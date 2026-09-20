@@ -21,13 +21,24 @@ below the line and does not get picked up early.
 8d. AI generation for non-representational slots only, provenance recorded in media.license
 8e. Logo slot for businesses that have one
 9. Stage 1 DISCOVER and stage 2 CONFIRM: Places lookup, the confirmation screen, fact_candidates
-10. Preview hosting at `{slug}.northlight.site` with noindex and share token
+10. ~~Preview hosting at `{slug}.northlight.site` with noindex and share token~~ done, ADR-0008
+10b. `npm run preview:link <slug>` mint wrapper in `scripts/`; the recipe currently lives in a doc
+    comment in `src/app/_lib/preview-token.ts`
+10c. Favicon in the renderer output, found missing by the first Lighthouse run
+10d. A Lighthouse SEO run against a render with `previewBanner: false`; the preview's baked-in
+    noindex makes the current SEO score structurally unmeasurable
 11. Generate previews for 25 real prospects from the existing lead pipeline
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
 
 ## Phase 2: make it purchasable
 
 - Supabase schema and RLS, all tables in `docs/02-architecture.md` section 3
+- Per-link preview revocation as a table row once tenants land; keep ADR-0008's four invariants
+  (slug bound, expiring, 404 refusal, uncacheable). Secret rotation is the only revocation today
+- Token-gate `/api/` on preview hosts before any tenant-scoped API exists; the middleware matcher
+  excludes it today and only the 501 photos stub lives there
+- Host-to-tenant cache invalidation test, joins the derivation describe block in
+  `src/middleware.test.ts` when the lookup becomes a database read
 - Tenant isolation test, adversarial
 - Stripe Checkout, Billing, webhooks, and the mandated fee disclosure on invoices
 - Custom domain connect and verify, as a queued job

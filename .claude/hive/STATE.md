@@ -9,9 +9,12 @@ Read this first. Update it when ownership or status changes.
 default). First-session verification on 2026-09-20: agents load, commands register, the style hook
 fires and blocks, toolchain green (typecheck, 65 tests, build with the Middleware bundle present,
 fixture preview QA PASS). The generation pipeline runs end to end against fixtures and renders a
-complete five page site that passes the QA gate. Not yet done: a live model call (no key has been
-used, so cost and latency are unmeasured), a parallel sprint under the file ownership rule, image
-generation, the database, and billing. See `docs/04-roadmap.md` and `docs/11-running-locally.md`.
+complete five page site that passes the QA gate. Sprint 2026-09-20-b ran two agents in parallel
+under the one-writer rule with no collisions, measured Lighthouse for the first time (98 to 99
+performance, 100 accessibility, all four themes, mobile), and shipped share-token preview hosting
+(ADR-0008). Not yet done: a live model call (no key has been used, so cost and latency are
+unmeasured), image generation, the database, and billing. See `docs/04-roadmap.md` and
+`docs/11-running-locally.md`.
 
 ## Critical path
 
@@ -23,14 +26,8 @@ generation, the database, and billing. See `docs/04-roadmap.md` and `docs/11-run
 
 ## Current sprint
 
-**2026-09-20-b: preview share hosting, and Lighthouse proof.** The two Phase 1 items that need
-neither an API key nor a domain. Also the first test of parallel dispatch under the one-writer
-rule.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Share-token preview hosting with noindex | platform-engineer | `src/app/`, `src/middleware.ts`, colocated tests |
-| First Lighthouse run, four themes | qa-verifier | `out/lighthouse/` only, writes no feature code |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-b (preview share hosting and the
+first Lighthouse measurement), verified and journaled.
 
 ### File ownership map
 

@@ -119,8 +119,10 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
 ## Current state
 
 Phase 1, in progress. The generation pipeline runs end to end on fixtures and renders a complete
-site in four themes, all passing the QA gate. Not yet done: a live model call, so cost and latency
-are unmeasured; imagery; the database; billing.
+site in four themes, all passing the QA gate and now measured at Lighthouse 98 to 99 performance
+and 100 accessibility on mobile. Preview hosting is gated by derived share tokens with noindex
+and 404 refusal (ADR-0008). Not yet done: a live model call, so cost and latency are unmeasured;
+imagery; the database; billing.
 
 The critical path item remains Brendan submitting the Google Business Profile API access
 application, which has a multi-week approval latency and blocks all of Phase 3.

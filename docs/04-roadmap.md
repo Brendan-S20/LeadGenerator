@@ -26,8 +26,8 @@ owner reply?** No billing, no auth, no dashboard, no multi-tenancy.
 | Item | Owner | Status |
 |---|---|---|
 | Pipeline stages PLAN, WRITE, DRESS, QA against fixtures | pipeline-engineer | **done, fixture replay only** |
-| One renderer template, mobile first, Lighthouse 90+ / 95+ | platform-engineer | **done, Lighthouse not yet run** |
-| Preview hosting with noindex and share token | platform-engineer | not started |
+| One renderer template, mobile first, Lighthouse 90+ / 95+ | platform-engineer | **done, measured: 98 to 99 / 100 on all four themes, mobile** |
+| Preview hosting with noindex and share token | platform-engineer | **done in code, verified by curl; deploy waits on domain** |
 | Cost and latency instrumentation, target under $1.00 and 180s p95 | pipeline-engineer | **instrumented, never run live** |
 | 25 previews generated for real prospects from the existing lead pipeline | growth | not started |
 | Outbound sent on dedicated infrastructure, reply rate measured | growth | not started |

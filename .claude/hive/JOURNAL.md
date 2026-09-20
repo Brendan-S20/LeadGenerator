@@ -196,3 +196,18 @@ a token-free Location, cookie admits with 200, `X-Robots-Tag: noindex, nofollow`
 Next agent: the token minting helper is two lines in a doc comment because `scripts/` was not mine
 this sprint; a `npm run preview:link` wrapper belongs there. Unresolved custom domains are noindex
 for now, which must become conditional on a real `published_at` when the tenants table lands.
+
+**2026-09-20, queen, sprint 2026-09-20-b closed**
+Shipped: share-token preview hosting (platform-engineer, ADR-0008) and the first Lighthouse
+measurement (qa-verifier). Proven: independent verification re-ran typecheck, 115 tests, build
+with the middleware bundle, style scan, secret hygiene, and a five-case curl walkthrough including
+cross-tenant cookie replay refused. Lighthouse: performance 98 to 99, accessibility 100, all four
+themes, mobile. Two pre-existing defects fixed along the way: tenant headers now reach the Server
+Component, and a client-supplied slug header can no longer name its own tenant.
+Parallel dispatch held: two agents, disjoint paths, no collisions, checklist item 4 of the handoff
+is done. Still open, now in the backlog: mint wrapper script, favicon, a real SEO run with the
+preview banner off, per-link revocation and /api gating when the tenants table lands.
+Process note from the verifier, accepted: the platform commit landed before the verification
+verdict because this environment's stop hook requires pushing work rather than holding it. The
+rule going forward: the commit may precede the verdict, the sprint close never does, and a failed
+verification lands fix commits before anything is declared done.
