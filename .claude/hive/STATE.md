@@ -26,11 +26,19 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-d (heritage fixed, dispatch theme
-added, verified; dispatch renders but is not in the planner's rotation until Brendan approves,
-backlog 10f). Standing direction from Brendan: perfect, every company must feel different, excel
-at UI, IA and UX. The structural-differentiation test (every theme pair differs in at least 3 of
-9 structural choices) now enforces the "feel different" half mechanically.
+**2026-09-20-e: the elevation pass.** Brendan's brief: the sites still feel basic and template
+like; they need the wow factor and the buy-it-now factor. The preview is the cold email, so the
+first phone screen must read as a site built for this business, not a template filled with its
+name. Each site should be a feel, regenerated from the business's own materials.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Visual elevation of all five themes, gallery placeholder fix (10h) | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `out/screenshots/` |
+| ADR-0010: bespoke feel through derived variation, no model design decisions | architect | `docs/adr/0010-*.md` only |
+
+Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
+UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
+choices) enforces the "feel different" half mechanically.
 
 Generation channel decision, per Brendan: handoff for development and fixture recording, the API
 for the one measured live run and for production. The quality floor is structural; relaxing
