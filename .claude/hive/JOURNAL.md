@@ -384,3 +384,10 @@ Lesson recorded for verifiers: measure the box, not the text leaf; the first rou
 numbers for foundry and dispatch were text-leaf artifacts.
 Waiting on Brendan: ADR-0010 accept or amend, dispatch rotation (10f). Waiting on growth: 10i,
 the preview notice band and call bar timing sign-off.
+
+**2026-09-20, queen, ADR-0010 accepted and dispatch approved for rotation**
+Brendan, in writing: "Approve ADR-0010 and wire dispatch into rotation." ADR-0010 status flipped
+to accepted. Sprint 2026-09-20-f opened: industry-analyst adds dispatch to pack allowlists,
+pipeline-engineer adds it to THEME_CHOICE, compliance-officer registers INV-17 to INV-20 and
+answers the pending question on whether an option index derived from Google-supplied media falls
+under the 30-day rule. Derived-variation implementation is now unblocked and follows.

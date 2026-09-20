@@ -26,12 +26,16 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-e, the elevation pass: per-theme
-graphic signatures (stencil, keyline, lift, crest, ticket), composed brand lockups, designed
-photo plates, focus and pressed states, band pacing, and a structural guarantee that the call
-bar never covers the first screen. Verified with the fold defects it surfaced fixed and
-re-measured at zero intersections. ADR-0010 (derived variation) is written and awaits Brendan's
-accept or amend; dispatch rotation wiring (10f) awaits his approval; growth owes 10i.
+**2026-09-20-f: dispatch into rotation, ADR-0010 invariants registered.** Brendan approved both
+in writing (journal). Three agents, disjoint files.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Dispatch in pack theme allowlists | industry-analyst | `src/lib/industry/packs.ts` |
+| Dispatch in the planner's THEME_CHOICE | pipeline-engineer | `src/lib/prompts/site.ts` |
+| Register INV-17 to INV-20; rule on Google-media-derived option index | compliance-officer | `docs/03-compliance.md` |
+
+Growth still owes 10i (preview notice band, call bar timing).
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural

@@ -1,7 +1,6 @@
 # ADR-0010: Bespoke feel through derived variation
 
-- Status: **proposed**, pending Brendan's approval. It evolves hard rule 9, so it is not in force
-  until he accepts it.
+- Status: **accepted**. Approved by Brendan 2026-09-20, in writing, recorded in the journal.
 - Date: 2026-09-20
 
 ## Context
