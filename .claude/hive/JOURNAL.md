@@ -162,3 +162,18 @@ milestone needs either the laptop cutover in docs/11-running-locally.md or a key
 environment's configuration.
 Next agent: note that out/ is gitignored, so the theme screenshots behind open question 2 exist
 only in Brendan's local zip, not on GitHub. Regenerate with npm run shots if needed.
+
+**2026-09-20, qa-verifier, first Lighthouse measurement**
+Generated the vandenberg-roofing fixture in all four themes with `npm run preview vandenberg-roofing
+<theme>`, served `out/preview/` statically, and ran `lighthouse@latest` mobile mode against each
+via Chromium at `/opt/pw-browsers/chromium`. Reports in `out/lighthouse/vandenberg-roofing-<theme>/`
+(gitignored). Performance 98 to 99 and accessibility 100 on all four, clearing the 90 and 95 targets
+with margin. Best practices 96 on all four: one console error audit, a proxy TLS failure loading
+Google Fonts (environment artifact, not a site defect) plus a genuinely missing favicon.ico. SEO 63
+on all four, entirely from `is-crawlable` (weight 4 of about 10, the largest single audit in the
+category): the preview renderer bakes `<meta name="robots" content="noindex, nofollow">` into the
+HTML itself when `previewBanner: true`, which is correct behavior for an unpublished preview link
+and not a defect, but it means this run cannot measure the SEO category the published site will
+actually get. Next agent needs a render with `previewBanner: false` to get a real SEO number.
+Verdict: PASS on the roadmap's stated targets (Performance 90+, Accessibility 95+ mobile). SEO and
+best practices were not targets but are flagged for the reasons above.
