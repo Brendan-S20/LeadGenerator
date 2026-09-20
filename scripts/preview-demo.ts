@@ -6,9 +6,9 @@
  *
  *   npx tsx scripts/preview-demo.ts [fixture-name]
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BusinessFacts } from "../src/lib/schemas/site";
+import { BusinessFacts, ProofFeed } from "../src/lib/schemas/site";
 import { setProviders } from "../src/lib/providers";
 import { fakeModelProvider, loadFixture } from "../src/lib/providers/models/fake";
 import { generateSite } from "../src/lib/pipeline/run";
@@ -41,6 +41,9 @@ async function main() {
   });
 
   const facts = BusinessFacts.parse(loadFixture(dir, "facts.json"));
+  const proof = existsSync(join(dir, "proof.json"))
+    ? ProofFeed.parse(loadFixture(dir, "proof.json"))
+    : undefined;
   const result = await generateSite(facts);
   // Optional theme override so the same content can be rendered in every style.
   const override = process.argv[3] as (typeof THEME_IDS)[number] | undefined;
@@ -58,6 +61,7 @@ async function main() {
       plan,
       pages: result.pages,
       activePath: page.path,
+      proof,
       siteUrl: `https://${fixture}.northlight.site`,
       previewBanner: true,
     });
@@ -71,7 +75,9 @@ async function main() {
   console.log(`fixture         ${fixture}`);
   console.log(`business        ${facts.displayName}, ${facts.city ?? "unknown city"}`);
   console.log(`theme           ${plan.theme}`);
+  console.log(`pack            ${plan.pack}`);
   console.log(`pages           ${result.pages.length}`);
+  console.log(`home copy       ${result.qa.metrics.words} words, grade ${result.qa.metrics.readingGrade}`);
   console.log(`image slots     ${slots.length} pending`);
   console.log(`generation      $${result.costUsd.toFixed(4)} in ${result.ms}ms (fixture replay, not a live call)`);
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);

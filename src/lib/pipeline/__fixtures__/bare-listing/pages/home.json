@@ -19,7 +19,20 @@
       "cta": {
         "label": "Call (586) 771-0388",
         "href": "tel:+15867710388"
-      }
+      },
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 771-0388",
+          "href": "tel:+15867710388",
+          "kind": "call"
+        }
+      ]
     },
     {
       "kind": "services",
@@ -33,7 +46,14 @@
         }
       ],
       "items": [],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "contact",
@@ -50,7 +70,20 @@
       "cta": {
         "label": "Call (586) 771-0388",
         "href": "tel:+15867710388"
-      }
+      },
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 771-0388",
+          "href": "tel:+15867710388",
+          "kind": "call"
+        }
+      ]
     }
   ]
 }

@@ -1,65 +1,89 @@
 {
   "tone": "plainspoken",
+  "theme": "ironwood",
+  "pack": "trades_replacement",
   "pages": [
     {
       "path": "/",
       "title": "Vandenberg Roofing",
-      "purpose": "Get an east side homeowner with a leak or an aging roof to call today.",
+      "navLabel": "Home",
+      "purpose": "Get an east side homeowner with a leak or an aging roof to call or ask for an estimate.",
       "sections": [
         "hero",
+        "trust_bar",
         "services",
-        "proof",
+        "gallery",
+        "reviews",
+        "pricing",
+        "financing",
+        "process",
         "service_area",
-        "cta"
-      ],
-      "navLabel": "Home"
-    },
-    {
-      "path": "/roofing",
-      "title": "Roof Replacement and Repair",
-      "purpose": "Answer what the work involves and what an older house needs.",
-      "sections": [
-        "hero",
-        "services",
+        "team",
         "faq",
         "cta"
-      ],
-      "navLabel": "Roofing"
+      ]
+    },
+    {
+      "path": "/roof-replacement",
+      "title": "Roof Replacement",
+      "navLabel": "Roof Replacement",
+      "purpose": "The money page. What a tear-off involves and what it costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/roof-repair",
+      "title": "Roof Repair",
+      "navLabel": "Roof Repair",
+      "purpose": "Catch the leak searcher, who is a different buyer from the replacement searcher.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "reviews",
+        "cta"
+      ]
     },
     {
       "path": "/gutters-and-siding",
       "title": "Gutters and Siding",
-      "purpose": "Cover the secondary services so they are findable on their own.",
+      "navLabel": "Gutters & Siding",
+      "purpose": "Secondary services, findable on their own.",
       "sections": [
         "hero",
         "services",
+        "pricing",
         "cta"
-      ],
-      "navLabel": "Gutters and Siding"
+      ]
     },
     {
       "path": "/about",
-      "title": "About Vandenberg Roofing",
-      "purpose": "Establish that this is a small family company, not a call center.",
+      "title": "About",
+      "navLabel": "About",
+      "purpose": "Show who is actually coming to the house.",
       "sections": [
         "hero",
-        "about",
-        "proof",
+        "team",
+        "gallery",
         "cta"
-      ],
-      "navLabel": "About"
+      ]
     },
     {
       "path": "/contact",
       "title": "Contact",
-      "purpose": "Phone, hours, and service area in one place.",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours, address, service area.",
       "sections": [
         "hero",
         "contact",
         "service_area"
-      ],
-      "navLabel": "Contact"
+      ]
     }
-  ],
-  "theme": "ironwood"
+  ]
 }

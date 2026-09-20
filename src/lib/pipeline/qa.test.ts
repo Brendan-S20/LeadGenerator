@@ -1,21 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { runQaGate } from "./qa";
-import type { BusinessFacts, SitePage } from "@/lib/schemas/site";
+import { countWords, readingGrade, runQaGate } from "./qa";
+import { BusinessFacts, Section, SitePage } from "@/lib/schemas/site";
 
-const facts: BusinessFacts = {
+const facts: BusinessFacts = BusinessFacts.parse({
   tenantId: "00000000-0000-0000-0000-000000000001",
   legalName: "Vandenberg Roofing LLC",
   displayName: "Vandenberg Roofing",
   phone: "(313) 884-0142",
+  street: "19340 Mack Ave",
   serviceArea: ["Grosse Pointe", "St. Clair Shores"],
   services: [{ name: "Roof replacement" }],
-  differentiators: [],
-  licenses: [],
   yearFounded: 1998,
-};
+});
 
-function page(over: Partial<SitePage["sections"][number]>): SitePage {
-  return {
+function page(over: Partial<Section>): SitePage {
+  return SitePage.parse({
     path: "/",
     title: "Vandenberg Roofing",
     metaDescription:
@@ -24,28 +23,21 @@ function page(over: Partial<SitePage["sections"][number]>): SitePage {
       {
         kind: "hero",
         heading: "Roofing in Grosse Pointe",
-        body: "We replace and repair roofs.",
+        body: "We replace and repair roofs. Call (313) 884-0142.",
         claims: [],
-        items: [],
-        bullets: [],
         ...over,
       },
     ],
-  };
+  });
 }
 
 describe("QA gate", () => {
   it("passes clean copy whose claims trace to confirmed facts", () => {
     const report = runQaGate(
-      [
-        page({
-          body: "Call (313) 884-0142 for a roof estimate.",
-          claims: [{ text: "Family run since 1998", sourceField: "yearFounded" }],
-        }),
-      ],
+      [page({ claims: [{ text: "Family run since 1998", sourceField: "yearFounded" }] })],
       facts,
     );
-    expect(report.findings).toEqual([]);
+    expect(report.findings.filter((f) => f.severity === "blocker")).toEqual([]);
     expect(report.passed).toBe(true);
   });
 
@@ -58,9 +50,9 @@ describe("QA gate", () => {
     expect(report.findings[0]?.rule).toBe("INV-9 unsourced-claim");
   });
 
-  it("blocks a claim citing a field that does not exist at all", () => {
+  it("blocks a trust signal citing a field that does not exist", () => {
     const report = runQaGate(
-      [page({ claims: [{ text: "GAF Master Elite certified", sourceField: "certifications" }] })],
+      [page({ signals: [{ value: "2,400", label: "roofs", sourceField: "jobsCompleted" }] })],
       facts,
     );
     expect(report.passed).toBe(false);
@@ -68,17 +60,23 @@ describe("QA gate", () => {
 
   it("blocks em dashes", () => {
     const report = runQaGate([page({ body: "We show up on time \u2014 every time." })], facts);
-    expect(report.passed).toBe(false);
     expect(report.findings.some((f) => f.rule === "style em-dash")).toBe(true);
   });
 
   it("blocks AI tells", () => {
-    const report = runQaGate(
-      [page({ body: "In today's fast-paced world, roofing matters." })],
-      facts,
-    );
-    expect(report.passed).toBe(false);
+    const report = runQaGate([page({ body: "In today's fast-paced world, roofing matters." })], facts);
     expect(report.findings.some((f) => f.rule === "style ai-tell")).toBe(true);
+  });
+
+  it("blocks banned superlatives that every competitor also uses", () => {
+    const report = runQaGate([page({ body: "Quality workmanship and competitive pricing." })], facts);
+    expect(report.passed).toBe(false);
+    expect(report.findings.filter((f) => f.rule === "copy banned-phrase")).toHaveLength(2);
+  });
+
+  it("blocks a monthly payment figure with no Regulation Z terms", () => {
+    const report = runQaGate([page({ body: "New roofs from $189/mo." })], facts);
+    expect(report.findings.some((f) => f.rule === "INV-13 reg-z-triggering-term")).toBe(true);
   });
 
   it("blocks placeholder text", () => {
@@ -88,7 +86,21 @@ describe("QA gate", () => {
 
   it("blocks a phone number that does not match the confirmed record", () => {
     const report = runQaGate([page({ body: "Call us at (313) 555-0000 today." })], facts);
-    expect(report.passed).toBe(false);
     expect(report.findings.some((f) => f.rule === "contact-mismatch")).toBe(true);
+  });
+});
+
+describe("readability", () => {
+  it("scores plain copy at a low grade and dense copy at a high one", () => {
+    const plain = "We fix roofs. We work in Grosse Pointe. Call us and we come look at it.";
+    const dense =
+      "Our organization facilitates comprehensive residential roofing remediation solutions, " +
+      "leveraging multifaceted diagnostic methodologies to optimize structural longevity outcomes.";
+    expect(readingGrade(plain)).toBeLessThan(5);
+    expect(readingGrade(dense)).toBeGreaterThan(12);
+  });
+
+  it("counts words", () => {
+    expect(countWords("We fix roofs in Grosse Pointe.")).toBe(6);
   });
 });

@@ -1,7 +1,7 @@
 {
   "path": "/contact",
   "title": "Contact Vandenberg Roofing | (313) 884-0142",
-  "metaDescription": "Call Vandenberg Roofing at (313) 884-0142. Office at 19340 Mack Ave, Grosse Pointe Woods, MI 48236. Open weekdays.",
+  "metaDescription": "Call Vandenberg Roofing at (313) 884-0142. 19340 Mack Ave, Grosse Pointe Woods, MI 48236. Open weekdays, Saturday by appointment.",
   "sections": [
     {
       "kind": "hero",
@@ -10,7 +10,20 @@
       "body": "The fastest way to reach us is the phone.",
       "claims": [],
       "items": [],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
     },
     {
       "kind": "contact",
@@ -22,20 +35,23 @@
           "sourceField": "phone"
         },
         {
-          "text": "19340 Mack Ave, Grosse Pointe Woods, MI 48236",
+          "text": "19340 Mack Ave",
           "sourceField": "street"
         },
         {
-          "text": "business hours",
+          "text": "hours",
           "sourceField": "hours"
         }
       ],
       "items": [],
       "bullets": [],
-      "cta": {
-        "label": "Call (313) 884-0142",
-        "href": "tel:+13138840142"
-      }
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "service_area",
@@ -43,7 +59,7 @@
       "eyebrow": "Where we work",
       "claims": [
         {
-          "text": "service area list",
+          "text": "service area",
           "sourceField": "serviceArea"
         }
       ],
@@ -55,7 +71,14 @@
         "Harper Woods",
         "Eastpointe",
         "Roseville"
-      ]
+      ],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     }
   ]
 }

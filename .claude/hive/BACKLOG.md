@@ -13,9 +13,13 @@ below the line and does not get picked up early.
 6. ~~Renderer: fast, accessible, mobile first~~ done
 7. **Run the pipeline live against a real model.** Every number so far is a fixture replay at $0.00.
    Record the real fixture, measure real cost and latency against the $1.00 and 180 second budget.
-8. Image generation for the three pending slots, with license provenance recorded. This is the
-   largest remaining gap in how these sites look.
-8b. Logo slot for businesses that have one
+8. **Onboarding photo capture.** A one-link upload the owner completes from their phone in under
+   two minutes. Worth more than every other imagery task combined, because the photos already exist
+   on that phone. See `docs/09-imagery.md`.
+8b. Authorized Google Business Profile media pull, under the consent ledger, 30 day rule applies
+8c. Platform stock licence negotiated, sublicensing answered in writing, before any stock ships
+8d. AI generation for non-representational slots only, provenance recorded in media.license
+8e. Logo slot for businesses that have one
 9. Stage 1 DISCOVER and stage 2 CONFIRM: Places lookup, the confirmation screen, fact_candidates
 10. Preview hosting at `{slug}.northlight.site` with noindex and share token
 11. Generate previews for 25 real prospects from the existing lead pipeline
@@ -30,6 +34,19 @@ below the line and does not get picked up early.
 - Consent ledger UI: the two consent moments
 - 48-hour notification pipeline
 - Operator console, minimum viable
+
+## Named and not yet built
+
+- Packs for restaurants and personal services, and for recurring home services
+- Informational content workstream: Michigan and county specific cost, permit and seasonal
+  questions. This is the query tier where AI Overviews actually appear, unlike city pages
+- Missed-call-to-text and after-hours capture. 18 percent of home services calls go unanswered on
+  weekdays and 41 percent on weekends, so a perfect site feeding an unanswered phone is the modal
+  failure in this market
+- Template footprint audit: measure how similar our own output is across tenants, because an
+  identical DOM skeleton across hundreds of domains is a scaled-content fingerprint
+- An experimentation layer. Nobody has run a proper multi-site test of sticky call bars, before and
+  after galleries, or price-range display on local service sites. We will be in a position to
 
 ## Below the line, do not start early
 

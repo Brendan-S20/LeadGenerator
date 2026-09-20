@@ -13,7 +13,11 @@ The North.
 | `docs/02-architecture.md` | How it is built, and why one project rather than one per tenant |
 | `docs/03-compliance.md` | **What will get us shut down.** Ten invariants, each with a source |
 | `docs/04-roadmap.md` | Phases, owners, status |
-| `docs/05-design-system.md` | The design standard, the section catalog, and the four themes |
+| `docs/05-design-system.md` | The design standard, the scale, and the four themes |
+| `docs/06-conversion-standard.md` | **Evidence graded.** What actually makes these sites convert |
+| `docs/07-industry-packs.md` | The six packs, and how to build a seventh |
+| `docs/08-seo-standard.md` | **Evidence graded.** How these rank, and what we refuse to do |
+| `docs/09-imagery.md` | Photo sourcing hierarchy and what we will never do |
 | `docs/adr/` | Decisions that a future session should not reverse by accident |
 | `CLAUDE.md` | How the hive works: roster, rules, hard constraints |
 

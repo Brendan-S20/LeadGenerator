@@ -1,13 +1,18 @@
-import type { BusinessFacts, SitePage } from "@/lib/schemas/site";
+import type { BusinessFacts, Section, SitePage, SitePlan } from "@/lib/schemas/site";
 import { theme, type ThemeId } from "@/lib/design/themes";
+import { UNIVERSAL_BANNED_COPY, pack, type PackId } from "@/lib/industry/packs";
 
 /**
  * The QA gate. Stage 6 of the pipeline.
  *
  * This fails the build rather than warning. A generated site that asserts
  * something untrue about a business lands on that business's own domain under
- * their name, and the liability is theirs. Treat a hallucinated claim as a
- * severity-one defect, not a quality nit. See INV-9.
+ * their name, and the liability is theirs.
+ *
+ * Most of what is checked here is not taste. Reading level, word budget and
+ * banned superlatives are the three largest measured effects in the conversion
+ * research, and they are the three that a generator can enforce perfectly and a
+ * human copywriter usually cannot. docs/06-conversion-standard.md.
  */
 
 export type Severity = "blocker" | "warning";
@@ -22,6 +27,11 @@ export interface Finding {
 export interface QaReport {
   passed: boolean;
   findings: Finding[];
+  metrics: {
+    words: number;
+    readingGrade: number;
+    sections: number;
+  };
 }
 
 const EM_DASH = "\u2014";
@@ -39,7 +49,86 @@ const AI_TELLS = [
 
 const PLACEHOLDERS = [/lorem ipsum/i, /\[INSERT[^\]]*\]/i, /\{\{[^}]+\}\}/, /TODO:/, /XXX/];
 
-/** Fields of BusinessFacts that carry a value we are willing to assert publicly. */
+/* -------------------------------------------------------------------------- */
+/* Readability                                                                 */
+/* -------------------------------------------------------------------------- */
+
+function syllables(word: string): number {
+  const w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (w.length <= 3) return 1;
+  const trimmed = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "").replace(/^y/, "");
+  const groups = trimmed.match(/[aeiouy]{1,2}/g);
+  return Math.max(1, groups ? groups.length : 1);
+}
+
+/**
+ * Flesch-Kincaid grade level.
+ *
+ * Unbounce, across roughly 41,000 landing pages: copy at fifth to seventh grade
+ * converts at 11.1 percent, about 56 percent better than eighth to ninth grade
+ * and more than double "professional" language. In commercial and professional
+ * services the drop from fifth-to-seventh to eighth-to-ninth is 49 percent. It
+ * is the single largest documented effect in the corpus and it is fully
+ * automatable, which is why it is a gate and not a suggestion.
+ */
+export function readingGrade(text: string): number {
+  const sentences = text.split(/[.!?]+(?:\s|$)/).filter((s) => s.trim().length > 0).length || 1;
+  const words = text.split(/\s+/).filter((w) => /[a-z]/i.test(w));
+  if (words.length === 0) return 0;
+  const syl = words.reduce((sum, w) => sum + syllables(w), 0);
+  return 0.39 * (words.length / sentences) + 11.8 * (syl / words.length) - 15.59;
+}
+
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function sectionText(section: Section): string {
+  return [
+    section.eyebrow ?? "",
+    section.heading,
+    section.body ?? "",
+    ...section.items.flatMap((i) => [i.title, i.text ?? "", i.meta ?? ""]),
+    ...section.bullets,
+    ...section.prices.map((p) => `${p.label} ${p.includes ?? ""}`),
+    ...section.gallery.map((g) => `${g.caption} ${g.town}`),
+    ...section.people.flatMap((p) => [p.name, p.role ?? "", p.credential ?? "", p.bio ?? ""]),
+    ...section.signals.map((s) => `${s.value} ${s.label}`),
+    ...section.priceDrivers,
+    ...section.actions.map((a) => a.label),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Text that counts against the word budget.
+ *
+ * Review bodies are excluded. They are the customer's words, not ours, and the
+ * Unbounce word-count finding is about how much marketing copy a page asks a
+ * reader to absorb. Counting a business's own reviews against its budget would
+ * push the generator to show fewer of them, which is the opposite of what the
+ * evidence says to do.
+ */
+function budgetText(section: Section): string {
+  return [
+    section.eyebrow ?? "",
+    section.heading,
+    section.body ?? "",
+    ...section.items.flatMap((i) => [i.title, i.text ?? ""]),
+    ...section.bullets,
+    ...section.priceDrivers,
+    ...section.prices.map((p) => `${p.label} ${p.includes ?? ""}`),
+    ...section.people.flatMap((p) => [p.bio ?? ""]),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 function populatedFields(facts: BusinessFacts): Set<string> {
   const out = new Set<string>();
   for (const [key, value] of Object.entries(facts)) {
@@ -51,20 +140,28 @@ function populatedFields(facts: BusinessFacts): Set<string> {
   return out;
 }
 
-export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
+/* -------------------------------------------------------------------------- */
+/* The gate                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export function runQaGate(
+  pages: SitePage[],
+  facts: BusinessFacts,
+  packId?: PackId,
+): QaReport {
   const findings: Finding[] = [];
   const known = populatedFields(facts);
+  const industry = packId ? pack(packId) : null;
+
+  const home = pages.find((p) => p.path === "/") ?? pages[0];
+  const homeCopy = home ? home.sections.map(budgetText).join("\n") : "";
+  const words = countWords(homeCopy);
+  const grade = readingGrade(homeCopy);
 
   for (const page of pages) {
     for (const [i, section] of page.sections.entries()) {
       const where = `${page.path} section[${i}] (${section.kind})`;
-      const text = [
-        section.heading,
-        section.eyebrow ?? "",
-        section.body ?? "",
-        ...section.items.flatMap((i) => [i.title, i.text ?? ""]),
-        ...section.bullets,
-      ].join("\n");
+      const text = sectionText(section);
 
       // INV-9. Every claim must trace to a populated field of the confirmed record.
       for (const claim of section.claims) {
@@ -77,8 +174,17 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
           });
         }
       }
+      for (const signal of section.signals) {
+        if (!known.has(signal.sourceField)) {
+          findings.push({
+            severity: "blocker",
+            rule: "INV-9 unsourced-claim",
+            where,
+            detail: `Trust signal "${signal.value} ${signal.label}" cites business_facts.${signal.sourceField}, which is absent or empty.`,
+          });
+        }
+      }
 
-      // House rule 6.
       if (text.includes(EM_DASH)) {
         findings.push({
           severity: "blocker",
@@ -88,15 +194,9 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
         });
       }
 
-      // House rule 7.
       for (const tell of AI_TELLS) {
         if (tell.test(text)) {
-          findings.push({
-            severity: "blocker",
-            rule: "style ai-tell",
-            where,
-            detail: `Matched banned pattern ${tell}.`,
-          });
+          findings.push({ severity: "blocker", rule: "style ai-tell", where, detail: `Matched ${tell}.` });
         }
       }
 
@@ -111,48 +211,201 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
         }
       }
 
-      if (section.imageSlot && !section.imageSlot.trim()) {
+      // Superlatives are unfalsifiable, therefore ignored by a skeptical buyer.
+      const banned = [...UNIVERSAL_BANNED_COPY, ...(industry?.bannedCopy ?? [])];
+      for (const phrase of banned) {
+        if (text.toLowerCase().includes(phrase.toLowerCase())) {
+          findings.push({
+            severity: "blocker",
+            rule: "copy banned-phrase",
+            where,
+            detail: `"${phrase}" is banned. Replace it with a number, a name, or a date.`,
+          });
+        }
+      }
+
+      // Round marketing numbers read as invented. A real count reads as a record.
+      if (/\b\d{1,3},?\d{3}\+|\bthousands of\b|\bhundreds of\b/i.test(text)) {
         findings.push({
-          severity: "blocker",
-          rule: "media alt-text",
+          severity: "warning",
+          rule: "copy round-number",
           where,
-          detail: "Image slot present with no identifier; alt text cannot be resolved.",
+          detail: "Rounded or open-ended counts read as marketing. Use the real figure from the record.",
         });
       }
-    }
 
-    // Contact details must match the confirmed record digit for digit. The
-    // pattern has to tolerate tel: hrefs, which carry a country code, or it
-    // flags the site's own call buttons as mismatches.
-    const joined = JSON.stringify(page);
-    const normalize = (v: string) => {
-      const d = v.replace(/\D/g, "");
-      return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
-    };
-    const declared = facts.phone ? normalize(facts.phone) : null;
-    const phoneLike =
-      joined.match(/(?:\+?1[\s.\-]?)?\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}/g) ?? [];
-    for (const candidate of phoneLike) {
-      const found = normalize(candidate);
-      if (found.length !== 10) continue;
-      if (!declared || found !== declared) {
-        findings.push({
-          severity: "blocker",
-          rule: "contact-mismatch",
-          where: page.path,
-          detail: `Phone number ${candidate} does not match business_facts.phone.`,
-        });
+      for (const action of section.actions) {
+        if (industry && industry.cta.banned.some((b) => action.label.toLowerCase() === b.toLowerCase())) {
+          findings.push({
+            severity: "blocker",
+            rule: "cta banned-label",
+            where,
+            detail: `"${action.label}" describes what the form does, not what the buyer gets. This pack forbids it.`,
+          });
+        }
+      }
+
+      // Reviews must carry the neighbor signal, not just stars.
+      if (section.kind === "reviews") {
+        for (const review of section.reviews) {
+          if (!review.town) {
+            findings.push({
+              severity: "warning",
+              rule: "reviews missing-town",
+              where,
+              detail: `Review by ${review.author} has no town. Town plus job type is what turns a stranger's review into a neighbor's.`,
+            });
+          }
+        }
+        if (packId === "medical_dental") {
+          for (const review of section.reviews) {
+            if (review.ownerResponse) {
+              findings.push({
+                severity: "blocker",
+                rule: "INV-12 hipaa-owner-response",
+                where,
+                detail: "Owner responses are never rendered on a medical or dental site. A reply confirming someone is a patient is a disclosure.",
+              });
+            }
+            if (/\b[A-Z][a-z]+ [A-Z][a-z]+\b/.test(review.author)) {
+              findings.push({
+                severity: "blocker",
+                rule: "INV-12 hipaa-patient-name",
+                where,
+                detail: `"${review.author}" is a full name. Medical and dental reviews render first name and last initial unless a signed authorization is on file.`,
+              });
+            }
+          }
+        }
+      }
+
+      // Regulation Z: a monthly payment figure drags the whole disclosure with it.
+      if (/\$\s?\d+\s*(?:\/|\s)\s*(?:mo|month)/i.test(text)) {
+        const hasTerms = /\bAPR\b/i.test(text);
+        if (!hasTerms) {
+          findings.push({
+            severity: "blocker",
+            rule: "INV-13 reg-z-triggering-term",
+            where,
+            detail:
+              "A monthly payment amount is a triggering term. It requires APR, down payment and full repayment terms in the same place. 12 CFR 1026.24(d).",
+          });
+        }
+      }
+
+      // Phone numbers must match the confirmed record, tel: hrefs included.
+      // A bare ten digit run is not treated as a phone number: license numbers
+      // are ten digits in Michigan and were flagging as mismatches.
+      const joined = JSON.stringify(section);
+      const normalize = (v: string) => {
+        const d = v.replace(/\D/g, "");
+        return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
+      };
+      const declared = facts.phone ? normalize(facts.phone) : null;
+      const written = joined.match(/\(?\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}/g) ?? [];
+      const dialled = joined.match(/(?:tel|sms):\+?1?\d{10}/g) ?? [];
+      for (const candidate of [...written, ...dialled]) {
+        const found = normalize(candidate);
+        if (found.length !== 10) continue;
+        if (!declared || found !== declared) {
+          findings.push({
+            severity: "blocker",
+            rule: "contact-mismatch",
+            where,
+            detail: `Phone number ${candidate} does not match business_facts.phone.`,
+          });
+        }
       }
     }
   }
 
-  return { passed: findings.every((f) => f.severity !== "blocker"), findings };
+  /* ---------------------------------------------------------------------- */
+  /* Page-level and pack-level checks                                        */
+  /* ---------------------------------------------------------------------- */
+
+  if (industry && home) {
+    const present = new Set(home.sections.map((s) => s.kind));
+    for (const required of industry.required) {
+      if (!present.has(required)) {
+        findings.push({
+          severity: "blocker",
+          rule: "pack missing-required-section",
+          where: home.path,
+          detail: `The ${industry.label} pack requires a "${required}" section. Core fear: ${industry.coreFear}`,
+        });
+      }
+    }
+
+    if (grade > industry.readingGrade + 2) {
+      findings.push({
+        severity: "blocker",
+        rule: "copy reading-grade",
+        where: home.path,
+        detail: `Reading grade ${grade.toFixed(1)} exceeds the hard ceiling of ${industry.readingGrade + 2}. Shorter sentences, plainer words.`,
+      });
+    } else if (grade > industry.readingGrade) {
+      findings.push({
+        severity: "warning",
+        rule: "copy reading-grade",
+        where: home.path,
+        detail: `Reading grade ${grade.toFixed(1)} is above the ${industry.readingGrade} target for this pack.`,
+      });
+    }
+
+    if (words > industry.words.max) {
+      findings.push({
+        severity: "blocker",
+        rule: "copy word-budget",
+        where: home.path,
+        detail: `${words} words exceeds this pack's ceiling of ${industry.words.max}. Cut, do not condense.`,
+      });
+    } else if (words < industry.words.min) {
+      findings.push({
+        severity: "warning",
+        rule: "copy word-budget",
+        where: home.path,
+        detail: `${words} words is under this pack's floor of ${industry.words.min}.`,
+      });
+    }
+
+    // Michigan residential builders and M&A contractors. R 338.1532(1).
+    if (industry.id === "trades_replacement") {
+      const licensed = facts.licenses.some((l) => /builder|maintenance|alteration/i.test(l.kind));
+      if (licensed) {
+        const hasNumber = facts.licenses.some((l) => l.number && l.number.trim().length > 0);
+        if (!hasNumber) {
+          findings.push({
+            severity: "blocker",
+            rule: "INV-11 mi-builder-license",
+            where: "business_facts.licenses",
+            detail:
+              "A Michigan residential builder or M&A contractor must show the license number in advertising. R 338.1532(1). Collect it before publishing.",
+          });
+        }
+        if (!facts.street) {
+          findings.push({
+            severity: "blocker",
+            rule: "INV-11 mi-builder-address",
+            where: "business_facts.street",
+            detail:
+              "R 338.1532(1) requires an actual business street address. A phone number or PO box alone is expressly insufficient.",
+          });
+        }
+      }
+    }
+  }
+
+  const blockers = findings.filter((f) => f.severity === "blocker");
+  return {
+    passed: blockers.length === 0,
+    findings,
+    metrics: { words, readingGrade: Math.round(grade * 10) / 10, sections: home?.sections.length ?? 0 },
+  };
 }
 
-/* ------------------------------------------------------------------------- */
-/* Palette contrast. A generated theme has to pass WCAG AA before it ships,   */
-/* because the reader is often outside, on a phone, in the sun.              */
-/* ------------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Palette contrast                                                            */
+/* -------------------------------------------------------------------------- */
 
 function channel(hex: string, at: number): number {
   const v = parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -173,8 +426,8 @@ export function contrastRatio(a: string, b: string): number {
 
 /**
  * Every theme must pass AA on every pair it actually renders, checked as a test
- * rather than reviewed by eye. A theme that fails cannot ship, and because the
- * model only picks a theme id, a generated site cannot invent a failing palette.
+ * rather than reviewed by eye. Because the model only picks a theme id, a
+ * generated site cannot invent a failing palette.
  */
 export function checkTheme(id: ThemeId): Finding[] {
   const t = theme(id);
@@ -201,4 +454,18 @@ export function checkTheme(id: ThemeId): Finding[] {
     }
   }
   return findings;
+}
+
+/** The plan must pick a theme its industry pack allows. */
+export function checkPlanFit(plan: SitePlan): Finding[] {
+  const industry = pack(plan.pack);
+  if (industry.themes.includes(plan.theme)) return [];
+  return [
+    {
+      severity: "blocker",
+      rule: "pack theme-mismatch",
+      where: "plan.theme",
+      detail: `Theme "${plan.theme}" is not in the ${industry.label} pack's allowed set (${industry.themes.join(", ")}).`,
+    },
+  ];
 }

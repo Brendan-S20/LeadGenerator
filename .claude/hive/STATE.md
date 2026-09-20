@@ -28,6 +28,8 @@ None. Start one with `/sprint <goal>`.
 | `src/lib/pipeline/`, `src/lib/prompts/`, `src/lib/schemas/` | pipeline-engineer | Phase 1 |
 | `src/lib/render/`, `src/app/`, `middleware.ts` | platform-engineer | Phase 1 |
 | `src/lib/design/`, renderer visual layer | designer | Phase 1 |
+| `src/lib/seo/` | seo-engineer | Phase 1 |
+| `src/lib/industry/` | industry-analyst | Phase 1 |
 | `src/lib/providers/` | integrations-engineer | Phase 1 |
 
 Two agents must never own the same path in the same sprint. The queen assigns; workers do not
@@ -42,6 +44,10 @@ claim paths for themselves.
 - No provider SDK outside `src/lib/providers/`. ADR-0005.
 - Postgres is the queue. ADR-0006.
 - The model picks a theme id and makes no other design decision. ADR-0007.
+- Every site is built from an industry pack, chosen by the planner. docs/07-industry-packs.md.
+- Reading grade, word budget and banned superlatives are QA gates.
+- City pages publish only through the four-input gate, capped to the real service area. INV-15.
+- Photography: owner authorized first, then licensed stock. Never scraped. INV-14.
 - No SMS before Phase 4, and not without a per-client 10DLC plan approved by Brendan. INV-7.
 
 ## Open questions for Brendan

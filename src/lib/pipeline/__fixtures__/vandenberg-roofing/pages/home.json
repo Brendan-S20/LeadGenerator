@@ -1,97 +1,334 @@
 {
   "path": "/",
-  "title": "Vandenberg Roofing | Grosse Pointe Woods, MI",
-  "metaDescription": "Roof replacement, repair, gutters, and siding in the Grosse Pointes and St. Clair Shores. Family run since 1998. Call (313) 884-0142.",
+  "title": "Roofing in Grosse Pointe | Vandenberg Roofing",
+  "metaDescription": "Roof replacement and repair in the Grosse Pointes and St. Clair Shores. Family run since 1998. Price ranges posted. Call (313) 884-0142.",
   "sections": [
     {
       "kind": "hero",
       "heading": "Roofing on the east side since 1998",
       "eyebrow": "Grosse Pointe Woods, MI",
-      "body": "We replace and repair roofs in the Grosse Pointes, St. Clair Shores, and the neighborhoods around them. Most of the houses we work on were built before 1960, so we know what is under the shingles before we open it up.",
+      "body": "We replace and repair roofs in the Pointes and St. Clair Shores. Most houses here were built before 1960, so we know what is under the shingles before we open it up.",
       "claims": [
         {
           "text": "Roofing on the east side since 1998",
           "sourceField": "yearFounded"
         },
         {
-          "text": "works on houses built before 1960",
+          "text": "houses built before 1960",
           "sourceField": "differentiators"
         }
       ],
       "items": [],
       "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
       "imageSlot": "hero-house",
-      "cta": {
-        "label": "Call (313) 884-0142",
-        "href": "tel:+13138840142"
-      }
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "heading": "Verifiable facts",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "#2102214887",
+          "label": "Michigan builder license",
+          "sourceField": "licenses"
+        },
+        {
+          "value": "$2,000,000",
+          "label": "liability insurance",
+          "sourceField": "insuranceLiability"
+        },
+        {
+          "value": "1,412",
+          "label": "roofs since 1998",
+          "sourceField": "jobsCompleted"
+        },
+        {
+          "value": "10 years",
+          "label": "workmanship warranty",
+          "sourceField": "warranty"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "services",
       "heading": "Four things, one crew",
       "eyebrow": "What we do",
-      "body": "The same people do all of it, which is why the schedule works.",
+      "body": "The same people do all of it.",
       "claims": [
         {
-          "text": "Roof replacement, roof repair, gutters, and siding",
+          "text": "roof replacement, repair, gutters, siding",
           "sourceField": "services"
         }
       ],
       "items": [
         {
           "title": "Roof replacement",
-          "text": "Asphalt shingle tear-off and replacement on houses and garages."
+          "text": "Tear off to the deck. No layovers.",
+          "meta": "$11,000 to $19,000"
         },
         {
           "title": "Roof repair",
-          "text": "Leak tracing, flashing, vent boots, and storm damage."
+          "text": "Leak tracing, flashing, vent boots, storm damage.",
+          "meta": "$600 to $2,400"
         },
         {
-          "title": "Gutters",
-          "text": "Seamless aluminum gutter and downspout replacement."
+          "title": "Seamless gutters",
+          "text": "Cut on site so there are no seams to fail.",
+          "meta": "$1,200 to $3,800"
         },
         {
           "title": "Siding",
-          "text": "Vinyl and fiber cement siding replacement."
+          "text": "Vinyl and fiber cement.",
+          "meta": "$9,000 to $24,000"
         }
       ],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
-      "kind": "proof",
-      "heading": "Who you are dealing with",
-      "eyebrow": "Straight answer",
-      "body": "This is a small company. The owner looks at your roof, writes the estimate, and is there while the work happens. You are not going to get passed to a salesperson you never see again.",
+      "kind": "gallery",
+      "heading": "Recent jobs, and where",
+      "eyebrow": "Our work",
+      "body": "Every one of these is a house on the east side. Ask us for the address and go look at it.",
       "claims": [
         {
-          "text": "The owner is on every job",
-          "sourceField": "differentiators"
+          "text": "recent local jobs",
+          "sourceField": "gallery"
         }
       ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [
+        {
+          "caption": "Full tear-off, 1938 colonial",
+          "town": "Grosse Pointe Park",
+          "date": "June 2026",
+          "beforeSlot": "gp-before",
+          "afterSlot": "gp-after"
+        },
+        {
+          "caption": "Storm damage, two slopes replaced",
+          "town": "St. Clair Shores",
+          "date": "May 2026",
+          "beforeSlot": "scs-before",
+          "afterSlot": "scs-after"
+        },
+        {
+          "caption": "Roof and gutters, brick ranch",
+          "town": "Harper Woods",
+          "date": "April 2026",
+          "beforeSlot": "hw-before",
+          "afterSlot": "hw-after"
+        },
+        {
+          "caption": "Garage reroof and fascia repair",
+          "town": "Eastpointe",
+          "date": "March 2026",
+          "beforeSlot": "ep-before",
+          "afterSlot": "ep-after"
+        }
+      ],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "heading": "What neighbors said",
+      "eyebrow": "Reviews",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [
+        {
+          "author": "Dale R.",
+          "town": "St. Clair Shores",
+          "jobType": "Roof replacement",
+          "rating": 5,
+          "date": "June 2026",
+          "body": "Pete came out the same week, went up on the roof, and showed me photos of the deck before anything came off. The price he quoted was the price I paid. Crew cleaned up so well I could not tell they had been here.",
+          "platform": "google",
+          "ownerResponse": "Thanks Dale. That 1952 decking gave us a few surprises and you were patient about it."
+        },
+        {
+          "author": "Angela M.",
+          "town": "Grosse Pointe Park",
+          "jobType": "Storm damage repair",
+          "rating": 5,
+          "date": "May 2026",
+          "body": "We had water coming through a bedroom ceiling on a Sunday. They called back within the hour and had it tarped that afternoon. Permanent repair was done that week.",
+          "platform": "google"
+        },
+        {
+          "author": "Tom W.",
+          "town": "Harper Woods",
+          "jobType": "Gutters",
+          "rating": 4,
+          "date": "April 2026",
+          "body": "Good work on the gutters and a fair price. Scheduling slipped by about a week because of rain, which they told me up front would probably happen.",
+          "platform": "google"
+        }
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "heading": "What a roof costs here",
+      "eyebrow": "Pricing",
+      "body": "These are the ranges we actually quote. A roof at the top of a range is a big house with two layers to pull off.",
+      "claims": [
+        {
+          "text": "posted price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [
+        {
+          "label": "Full roof replacement",
+          "low": 11000,
+          "high": 19000,
+          "unit": "typical house",
+          "includes": "Tear off, deck repair, ice and water shield, new flashing, cleanup"
+        },
+        {
+          "label": "Roof repair",
+          "low": 600,
+          "high": 2400,
+          "includes": "Leak tracing, flashing, vent boots"
+        },
+        {
+          "label": "Seamless gutters",
+          "low": 1200,
+          "high": 3800,
+          "includes": "Gutters, downspouts, and hangers"
+        },
+        {
+          "label": "Siding replacement",
+          "low": 9000,
+          "high": 24000,
+          "includes": "Vinyl or fiber cement, trim, and disposal"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Square footage and how steep the roof is",
+        "How many old layers have to come off",
+        "Deck boards we find rotted underneath",
+        "Chimney, valley, and wall flashing"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "financing",
+      "heading": "Paying for it over time",
+      "eyebrow": "Financing",
+      "body": "We use a third party lender. A $14,000 roof runs about $189 a month at 9.99% APR over 84 months with no money down. Terms depend on credit.",
+      "claims": [
+        {
+          "text": "financing terms",
+          "sourceField": "financing"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "heading": "How a job goes",
+      "eyebrow": "What happens",
+      "body": "Five steps, and you see photos at step two.",
+      "claims": [],
       "items": [
         {
-          "title": "The owner is on every job",
-          "text": "Same person quotes it and stands on it."
+          "title": "We come look",
+          "text": "Usually the same week. We go up on the roof, not just the driveway."
         },
         {
-          "title": "Estimates within the same week",
-          "text": "We go up and look. We do not quote roofs from the driveway."
+          "title": "You see the photos",
+          "text": "We show you what is up there before anything comes off."
         },
         {
-          "title": "Licensed Michigan residential builder",
-          "text": "Family run since 1998."
+          "title": "You get a written price",
+          "text": "One number, with what is included spelled out."
+        },
+        {
+          "title": "We tear off and check the deck",
+          "text": "Rotted boards get replaced before anything goes back on."
+        },
+        {
+          "title": "We clean up",
+          "text": "Everything hauled away and a magnet run over the yard."
         }
       ],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "service_area",
       "heading": "Where we work",
       "eyebrow": "Service area",
-      "body": "We stay close to home. If you are outside this list, call anyway and we will tell you honestly whether it is worth our drive.",
+      "body": "Outside this list, call anyway and we will tell you if it is worth our drive.",
       "claims": [
         {
-          "text": "service area list",
+          "text": "service area",
           "sourceField": "serviceArea"
         }
       ],
@@ -103,19 +340,111 @@
         "Harper Woods",
         "Eastpointe",
         "Roseville"
-      ]
+      ],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "team",
+      "heading": "Who shows up",
+      "eyebrow": "The crew",
+      "claims": [
+        {
+          "text": "owner on every job",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Pete Vandenberg",
+          "role": "Owner",
+          "credential": "Michigan Residential Builder #2102214887",
+          "years": 28,
+          "bio": "Pete looks at every roof, writes every estimate, and is on site while the work happens."
+        },
+        {
+          "name": "Marcus Hale",
+          "role": "Crew lead",
+          "credential": "GAF Master Elite trained",
+          "years": 11,
+          "bio": "Marcus runs the tear-off crew and handles the flashing work on older chimneys."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "heading": "Questions people ask",
+      "eyebrow": "Before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "How fast can you look at it?",
+          "text": "Usually the same week."
+        },
+        {
+          "title": "Can you repair it instead of replacing it?",
+          "text": "Sometimes. If a repair will hold, we say so."
+        },
+        {
+          "title": "Do you work in winter?",
+          "text": "Yes, weather permitting. Leaks do not wait for spring."
+        },
+        {
+          "title": "Will you go up and look before quoting?",
+          "text": "Always."
+        },
+        {
+          "title": "What if you find rotted decking?",
+          "text": "We show you the photo and the price before we replace any of it."
+        }
+      ],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "cta",
       "heading": "Roof leaking, or just old?",
-      "body": "Call and describe what you are seeing. If it can wait, we will say so.",
+      "body": "Tell us what you are seeing. If it can wait, we will say so.",
       "claims": [],
       "items": [],
       "bullets": [],
-      "cta": {
-        "label": "Call (313) 884-0142",
-        "href": "tel:+13138840142"
-      }
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
     }
   ]
 }

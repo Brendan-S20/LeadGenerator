@@ -8,6 +8,11 @@ without a sales call.
 for how, and `docs/03-compliance.md` for what will get us shut down. The compliance document is
 not advisory.
 
+**Before touching anything that affects a generated site:** `docs/05-design-system.md`,
+`docs/06-conversion-standard.md`, `docs/07-industry-packs.md`, `docs/08-seo-standard.md`. Those four
+are evidence graded. Measured findings are enforced by the QA gate; consensus findings are held
+loosely and labeled. Do not add a rule without a source and a label.
+
 ---
 
 ## How this project is worked: the hive
@@ -47,6 +52,8 @@ do bounded work and hand back.
 | `pipeline-engineer` | generation stages, prompts, zod schemas, QA gate | routing, billing |
 | `integrations-engineer` | everything in `src/lib/providers/` | app routes, prompts |
 | `designer` | `src/lib/design/`, themes, the renderer's visual layer | copy, pipeline logic |
+| `seo-engineer` | `src/lib/seo/`, the city page gate, schema, indexation | design, copy |
+| `industry-analyst` | `src/lib/industry/`, packs, per-vertical research | code outside packs |
 | `compliance-officer` | `docs/03-compliance.md`, audits, veto | writes no feature code |
 | `qa-verifier` | builds, tests, Lighthouse, screenshots, proof | writes no feature code |
 | `growth` | outbound copy, landing pages, positioning | product code |
@@ -79,17 +86,25 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
    See ADR-0003.
 5. **No generated copy states a fact that is not in `business_facts`.** An invented certification
    on a customer's site is their legal exposure. See INV-9.
-6. **The model picks a theme id and makes no other design decision.** No model-chosen colors,
+6. **Every generated site is built from an industry pack.** The pack decides section order,
+   required proof, conversion action, word budget and reading grade. A generic template is a
+   defect. See `docs/07-industry-packs.md`.
+7. **Reading grade, word budget and banned superlatives are gates, not suggestions.** They are the
+   three largest measured effects in the conversion evidence and the three a generator can enforce
+   perfectly. See `docs/06-conversion-standard.md`.
+8. **City pages publish only through `canPublishCityPage`.** Four required inputs, capped count.
+   See INV-15.
+9. **The model picks a theme id and makes no other design decision.** No model-chosen colors,
    type, spacing, or layout. Themes are hand built and contrast tested. See ADR-0007 and
    `docs/05-design-system.md`.
-7. **No em dashes, anywhere.** Not in code comments, not in docs, not in generated site copy, not
+10. **No em dashes, anywhere.** Not in code comments, not in docs, not in generated site copy, not
    in outbound email. Use a comma, a colon, or a period. This is a house style rule and it is
    checked by `scripts/check-style.sh`.
-8. **Avoid AI tells in all customer-facing writing.** No "delve," no "in today's fast-paced world,"
+11. **Avoid AI tells in all customer-facing writing.** No "delve," no "in today's fast-paced world,"
    no "unlock," no triads of adjectives, no sentence that begins "It's not just X, it's Y." Write
    the way a competent person writes.
-9. **Transactional and cold email never share infrastructure.** See INV-8.
-10. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
+12. **Transactional and cold email never share infrastructure.** See INV-8.
+13. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
 
 ## Conventions
 

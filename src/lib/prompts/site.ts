@@ -1,4 +1,5 @@
 import type { BusinessFacts, SitePlan } from "@/lib/schemas/site";
+import { pack } from "@/lib/industry/packs";
 
 /**
  * Prompts are code. They are reviewed, versioned, and tested against fixtures
@@ -8,6 +9,25 @@ import type { BusinessFacts, SitePlan } from "@/lib/schemas/site";
  * in the confirmed record. That is stated here and enforced in the QA gate,
  * because a rule stated only in a prompt is a rule that fails silently.
  */
+
+export const EVIDENCE_RULES = `
+These are not style preferences. Each one is the largest measured effect available
+in its category, and the QA gate enforces it.
+
+- Write at a fifth to seventh grade reading level. Short sentences, plain words.
+  Copy at that level converts roughly 56 percent better than eighth to ninth
+  grade and more than double "professional" language.
+- Respect the word budget you are given. It is per industry and it is short.
+  When you run out of budget, cut a section, do not compress every sentence.
+- Specificity beats superlatives, always. A superlative is unfalsifiable and a
+  skeptical buyer ignores it. Use a number, a name, or a date. "1,412 roofs"
+  beats "thousands of satisfied customers". Never round a real count up.
+- Name the deliverable in every call to action and state the commitment level
+  honestly. "Submit" is banned. "Contact Us" is banned.
+- Never manufacture urgency. Real capacity, real seasonal deadlines and real
+  program deadlines are fine. Countdown language, invented scarcity and
+  limited-time claims without a stated end date are not.
+`.trim();
 
 export const HOUSE_STYLE = `
 Writing rules, all mandatory:
@@ -50,6 +70,27 @@ with a forty year history could take ironwood or heritage; pick the one whose
 customers you would rather reassure.
 `.trim();
 
+export const PACK_CHOICE = `
+Pick the industry pack that matches what this business actually does. The pack
+decides the section order, the required proof, the conversion action, and the
+compliance rules, so getting it wrong produces a site that is structurally wrong
+no matter how good the writing is.
+
+- trades_emergency: breakdown work where the customer is in trouble right now.
+  Plumbing, drain, emergency HVAC, water damage, locksmith.
+- trades_replacement: considered, expensive, scheduled. Roofing, siding,
+  concrete, windows, remodeling, HVAC replacement.
+- showroom_retail: the website's job is a physical visit. Flooring, furniture,
+  kitchen and bath, marine dealers, lighting, appliances.
+- auto_marine: repeated relationship service where the fear is being sold
+  repairs they do not need.
+- professional_b2b: law, accounting, insurance, consulting, financial advice.
+- medical_dental: any licensed health practice.
+
+When a business spans two, pick the one matching the most expensive job they
+want more of. A roofer who also does emergency tarping is trades_replacement.
+`.trim();
+
 export const PLAN_SYSTEM = `
 You plan the structure of a small local business website. You return JSON only,
 matching the SitePlan schema.
@@ -59,7 +100,17 @@ a business we know four things about, and inventing two more pages of material i
 worse than a short site. Never more than six. Prefer fewer, denser pages: this
 business's customers are deciding whether to call, not reading.
 
+${PACK_CHOICE}
+
 ${THEME_CHOICE}
+
+Pages: a dedicated page for each real service, because that is the single best
+supported on-site ranking factor for local businesses. Then, only if there is
+genuinely distinct material for it, a city page. As few pages as the confirmed
+facts support. One page is a legitimate answer for a business we know four
+things about, and inventing two more pages is worse than a short site.
+
+${EVIDENCE_RULES}
 
 ${HOUSE_STYLE}
 `.trim();
@@ -77,6 +128,8 @@ a section label.
 
 ${FACT_DISCIPLINE}
 
+${EVIDENCE_RULES}
+
 ${HOUSE_STYLE}
 `.trim();
 
@@ -89,8 +142,17 @@ export function writeUser(
   plan: SitePlan,
   spec: SitePlan["pages"][number],
 ): string {
+  const industry = pack(plan.pack);
   return [
     `CONFIRMED FACTS\n${JSON.stringify(facts, null, 2)}`,
+    `INDUSTRY PACK: ${industry.label}`,
+    `WHAT THIS BUYER IS AFRAID OF: ${industry.coreFear}`,
+    `PRIMARY ACTION: ${industry.cta.primary}. SECONDARY: ${industry.cta.secondary.join(", ")}.`,
+    `BANNED CTA LABELS: ${industry.cta.banned.join(", ")}`,
+    `WORD BUDGET FOR THE HOME PAGE: ${industry.words.min} to ${industry.words.max}, target ${industry.words.target}`,
+    `READING GRADE CEILING: ${industry.readingGrade}`,
+    `BANNED PHRASES: ${industry.bannedCopy.join("; ")}`,
+    `PACK RULES:\n- ${industry.rules.join("\n- ")}`,
     `TONE: ${plan.tone}`,
     `PAGE: ${spec.path} (${spec.title})`,
     `PURPOSE: ${spec.purpose}`,

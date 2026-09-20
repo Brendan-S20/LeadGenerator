@@ -26,10 +26,22 @@
     "sun": "closed"
   },
   "services": [
-    { "name": "Roof replacement", "description": "Asphalt shingle tear-off and replacement on houses and garages." },
-    { "name": "Roof repair", "description": "Leak tracing, flashing, vent boots, and storm damage." },
-    { "name": "Gutters", "description": "Seamless aluminum gutter and downspout replacement." },
-    { "name": "Siding", "description": "Vinyl and fiber cement siding replacement." }
+    {
+      "name": "Roof replacement",
+      "description": "Asphalt shingle tear-off and replacement on houses and garages."
+    },
+    {
+      "name": "Roof repair",
+      "description": "Leak tracing, flashing, vent boots, and storm damage."
+    },
+    {
+      "name": "Gutters",
+      "description": "Seamless aluminum gutter and downspout replacement."
+    },
+    {
+      "name": "Siding",
+      "description": "Vinyl and fiber cement siding replacement."
+    }
   ],
   "description": "Family run roofing company on the east side, working mostly on older homes in the Pointes and St. Clair Shores.",
   "differentiators": [
@@ -38,5 +50,97 @@
     "Works on houses built before 1960"
   ],
   "yearFounded": 1998,
-  "licenses": [{ "kind": "Michigan Residential Builder License" }]
+  "licenses": [
+    {
+      "kind": "Michigan Residential Builder",
+      "number": "2102214887"
+    }
+  ],
+  "insuranceLiability": "$2,000,000",
+  "certifications": [
+    "GAF Master Elite"
+  ],
+  "warranty": "10 year workmanship warranty, transferable once",
+  "financing": "Third party financing, 9.99% APR, up to 84 months, no money down",
+  "responsePromise": "We answer the phone. Missed calls get a callback within 15 minutes.",
+  "jobsCompleted": 1412,
+  "priceRanges": [
+    {
+      "label": "Full roof replacement",
+      "low": 11000,
+      "high": 19000,
+      "unit": "typical house",
+      "includes": "Tear off, deck repair, ice and water shield, new flashing, cleanup"
+    },
+    {
+      "label": "Roof repair",
+      "low": 600,
+      "high": 2400,
+      "includes": "Leak tracing, flashing, vent boots"
+    },
+    {
+      "label": "Seamless gutters",
+      "low": 1200,
+      "high": 3800,
+      "includes": "Gutters, downspouts, and hangers"
+    },
+    {
+      "label": "Siding replacement",
+      "low": 9000,
+      "high": 24000,
+      "includes": "Vinyl or fiber cement, trim, and disposal"
+    }
+  ],
+  "priceDrivers": [
+    "Square footage and how steep the roof is",
+    "How many old layers have to come off",
+    "Deck boards we find rotted underneath",
+    "Chimney, valley, and wall flashing"
+  ],
+  "people": [
+    {
+      "name": "Pete Vandenberg",
+      "role": "Owner",
+      "credential": "Michigan Residential Builder #2102214887",
+      "years": 28,
+      "bio": "Pete looks at every roof, writes every estimate, and is on site while the work happens."
+    },
+    {
+      "name": "Marcus Hale",
+      "role": "Crew lead",
+      "credential": "GAF Master Elite trained",
+      "years": 11,
+      "bio": "Marcus runs the tear-off crew and handles the flashing work on older chimneys."
+    }
+  ],
+  "gallery": [
+    {
+      "caption": "Full tear-off, 1938 colonial",
+      "town": "Grosse Pointe Park",
+      "date": "June 2026",
+      "beforeSlot": "gp-before",
+      "afterSlot": "gp-after"
+    },
+    {
+      "caption": "Storm damage, two slopes replaced",
+      "town": "St. Clair Shores",
+      "date": "May 2026",
+      "beforeSlot": "scs-before",
+      "afterSlot": "scs-after"
+    },
+    {
+      "caption": "Roof and gutters, brick ranch",
+      "town": "Harper Woods",
+      "date": "April 2026",
+      "beforeSlot": "hw-before",
+      "afterSlot": "hw-after"
+    },
+    {
+      "caption": "Garage reroof and fascia repair",
+      "town": "Eastpointe",
+      "date": "March 2026",
+      "beforeSlot": "ep-before",
+      "afterSlot": "ep-after"
+    }
+  ]
 }

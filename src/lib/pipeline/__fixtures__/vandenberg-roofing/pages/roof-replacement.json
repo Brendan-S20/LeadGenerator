@@ -1,0 +1,197 @@
+{
+  "path": "/roof-replacement",
+  "title": "Roof Replacement | Grosse Pointe, MI",
+  "metaDescription": "Asphalt shingle roof replacement in Grosse Pointe and St. Clair Shores. Tear off to the deck, posted price ranges, 10 year workmanship warranty.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "Roof replacement",
+      "eyebrow": "Roof replacement",
+      "body": "Tear off to the deck, every time. On a house from the forties there is usually something to fix underneath, and we would rather find it with the roof open.",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "roof-detail",
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "heading": "What is included",
+      "eyebrow": "The work",
+      "claims": [
+        {
+          "text": "replacement scope",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Full tear off",
+          "text": "Every old layer comes off so we can see the decking."
+        },
+        {
+          "title": "Deck repair",
+          "text": "Rotted boards replaced before anything goes back on."
+        },
+        {
+          "title": "Ice and water shield",
+          "text": "At the eaves and valleys, which is where this climate does its damage."
+        },
+        {
+          "title": "New flashing",
+          "text": "Chimneys, walls, vents. Old flashing is where most leaks start."
+        },
+        {
+          "title": "Cleanup",
+          "text": "Hauled away, magnet over the yard."
+        }
+      ],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "heading": "What it costs",
+      "eyebrow": "Pricing",
+      "body": "Two layers, a steep pitch, or bad decking push a job toward the top of the range.",
+      "claims": [
+        {
+          "text": "posted ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [
+        {
+          "label": "Full roof replacement",
+          "low": 11000,
+          "high": 19000,
+          "unit": "typical house",
+          "includes": "Tear off, deck repair, ice and water shield, new flashing, cleanup"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Square footage and how steep the roof is",
+        "How many old layers have to come off",
+        "Deck boards we find rotted underneath",
+        "Chimney, valley, and wall flashing"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "heading": "How a replacement goes",
+      "eyebrow": "What happens",
+      "claims": [],
+      "items": [
+        {
+          "title": "We come look",
+          "text": "Same week, up on the roof."
+        },
+        {
+          "title": "You see the photos",
+          "text": "Before anything comes off."
+        },
+        {
+          "title": "Written price",
+          "text": "With what is included."
+        },
+        {
+          "title": "Tear off and deck check"
+        },
+        {
+          "title": "Cleanup and final walk"
+        }
+      ],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "heading": "Questions",
+      "eyebrow": "Before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "How long does it take?",
+          "text": "Most houses here are one or two days."
+        },
+        {
+          "title": "Do I need to be home?",
+          "text": "No, but we would rather walk the roof with you first."
+        },
+        {
+          "title": "What about my landscaping?",
+          "text": "We tarp the beds and move what we can."
+        }
+      ],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "heading": "Get a number on it",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

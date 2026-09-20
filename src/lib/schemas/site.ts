@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { THEME_IDS } from "@/lib/design/themes";
+import { PACK_IDS } from "@/lib/industry/packs";
 
 /**
  * Structured output contracts for the generation pipeline.
@@ -10,15 +11,48 @@ import { THEME_IDS } from "@/lib/design/themes";
  * asked for, or we left room to invent where an enum belonged.
  */
 
+/**
+ * The section catalog. docs/06-conversion-standard.md.
+ *
+ * The model may only emit these kinds. It cannot invent a layout and it cannot
+ * pass raw HTML. Which kinds appear, and in what order, comes from the industry
+ * pack, because the ordering is driven by what the buyer is afraid of.
+ */
 export const SectionKind = z.enum([
+  // universal
   "hero",
+  "trust_bar",
   "services",
-  "about",
-  "proof",
-  "faq",
+  "reviews",
+  "process",
   "service_area",
-  "contact",
+  "faq",
   "cta",
+  "about",
+  "contact",
+  "team",
+  // trades
+  "gallery",
+  "pricing",
+  "financing",
+  "availability",
+  "warranty",
+  // showroom retail
+  "catalog",
+  "brands",
+  "showroom",
+  // auto and marine
+  "specialties",
+  "diagnostic_policy",
+  "booking",
+  // professional services
+  "bios",
+  "results",
+  "fees",
+  // medical and dental
+  "insurance",
+  "new_patient",
+  "office",
 ]);
 export type SectionKind = z.infer<typeof SectionKind>;
 
@@ -33,12 +67,84 @@ export const Claim = z.object({
 });
 export type Claim = z.infer<typeof Claim>;
 
-/** A titled item. Services, proof points, and FAQ entries are all this shape. */
+/** A titled item. Services, process steps, and FAQ entries are all this shape. */
 export const Item = z.object({
   title: z.string().min(1).max(90),
   text: z.string().max(400).optional(),
+  /** Short qualifier rendered alongside: a price, a duration, a count. */
+  meta: z.string().max(40).optional(),
 });
 export type Item = z.infer<typeof Item>;
+
+/**
+ * A published review.
+ *
+ * Town and job type are required because they are the difference between
+ * wisdom of crowds and wisdom of neighbors. In a small town, "Dale R.,
+ * St. Clair Shores, metal roof, March 2025" is functionally a personal
+ * recommendation, and national templates never render it.
+ *
+ * Reviews are NOT part of business_facts. They are Google-derived content under
+ * a 30-day cache ceiling (INV-6), so they are passed to the renderer separately
+ * and refreshed, never baked into a stored page version.
+ */
+export const Review = z.object({
+  author: z.string().min(1).max(60),
+  town: z.string().max(60).optional(),
+  jobType: z.string().max(60).optional(),
+  rating: z.number().int().min(1).max(5),
+  date: z.string().max(20).optional(),
+  body: z.string().min(1).max(900),
+  platform: z.enum(["google", "yelp", "facebook", "owner_collected"]),
+  ownerResponse: z.string().max(600).optional(),
+});
+export type Review = z.infer<typeof Review>;
+
+/** A published price range. A bare number invites undercutting; a range with its drivers does not. */
+export const PriceRange = z.object({
+  label: z.string().min(1).max(70),
+  low: z.number().int().positive(),
+  high: z.number().int().positive(),
+  unit: z.string().max(20).optional(),
+  includes: z.string().max(200).optional(),
+});
+export type PriceRange = z.infer<typeof PriceRange>;
+
+/** A before and after pair from a real job. Town caption is required. */
+export const GalleryItem = z.object({
+  caption: z.string().min(1).max(120),
+  town: z.string().min(1).max(60),
+  date: z.string().max(20).optional(),
+  beforeSlot: z.string().optional(),
+  afterSlot: z.string().optional(),
+});
+export type GalleryItem = z.infer<typeof GalleryItem>;
+
+/** A person. The individual is the product in several packs. */
+export const Person = z.object({
+  name: z.string().min(1).max(70),
+  role: z.string().max(70).optional(),
+  credential: z.string().max(90).optional(),
+  years: z.number().int().optional(),
+  photoSlot: z.string().optional(),
+  bio: z.string().max(500).optional(),
+});
+export type Person = z.infer<typeof Person>;
+
+/** A single hard number for the trust bar. Verifiable or it does not belong. */
+export const TrustSignal = z.object({
+  value: z.string().min(1).max(40),
+  label: z.string().min(1).max(50),
+  sourceField: z.string().min(1),
+});
+export type TrustSignal = z.infer<typeof TrustSignal>;
+
+export const Action = z.object({
+  label: z.string().min(1).max(40),
+  href: z.string(),
+  kind: z.enum(["call", "text", "form", "booking", "anchor", "directions"]),
+});
+export type Action = z.infer<typeof Action>;
 
 export const Section = z.object({
   kind: SectionKind,
@@ -47,12 +153,17 @@ export const Section = z.object({
   heading: z.string().min(1).max(120),
   body: z.string().max(1200).optional(),
   claims: z.array(Claim).default([]),
-  /** Structured entries. Preferred over bullets wherever an item has a title. */
-  items: z.array(Item).max(6).default([]),
-  /** Plain list, for things with no title of their own such as a place list. */
-  bullets: z.array(z.string().max(200)).max(12).default([]),
+  items: z.array(Item).max(8).default([]),
+  bullets: z.array(z.string().max(200)).max(14).default([]),
+  /** Typed payloads. A section uses at most one, matching its kind. */
+  reviews: z.array(Review).max(6).default([]),
+  prices: z.array(PriceRange).max(6).default([]),
+  gallery: z.array(GalleryItem).max(8).default([]),
+  people: z.array(Person).max(8).default([]),
+  signals: z.array(TrustSignal).max(6).default([]),
+  priceDrivers: z.array(z.string().max(120)).max(4).default([]),
   imageSlot: z.string().optional(),
-  cta: z.object({ label: z.string().max(40), href: z.string() }).optional(),
+  actions: z.array(Action).max(2).default([]),
 });
 export type Section = z.infer<typeof Section>;
 
@@ -60,24 +171,26 @@ export const SitePage = z.object({
   path: z.string().regex(/^\/[a-z0-9\-\/]*$/),
   title: z.string().min(1).max(70),
   metaDescription: z.string().min(50).max(160),
-  sections: z.array(Section).min(1).max(8),
+  sections: z.array(Section).min(1).max(14),
 });
 export type SitePage = z.infer<typeof SitePage>;
 
 export const SitePlan = z.object({
   tone: z.enum(["plainspoken", "established", "premium", "technical"]),
   /**
-   * The model's entire design authority: pick one theme. It does not choose
-   * colors, type, or layout. See docs/05-design-system.md section 1.
+   * The model's entire design authority: pick one theme, constrained to the set
+   * the industry pack allows. It does not choose colors, type, or layout.
+   * See docs/05-design-system.md section 1.
    */
   theme: z.enum(THEME_IDS),
+  /** Which industry pack governs section order, required proof, and compliance. */
+  pack: z.enum(PACK_IDS),
   pages: z
     .array(
       z.object({
         path: z.string(),
         title: z.string(),
-        // Short label for the menu. The page title is written for a search
-        // result and is far too long to sit in a nav bar.
+        /** Short label for the menu. The page title is written for a search result. */
         navLabel: z.string().min(1).max(20),
         purpose: z.string(),
         sections: z.array(SectionKind).min(1),
@@ -87,7 +200,7 @@ export const SitePlan = z.object({
     // a short honest site, and forcing a three page minimum is an instruction to
     // invent two pages of material. Found by the bare-listing fixture.
     .min(1)
-    .max(8),
+    .max(12),
 });
 export type SitePlan = z.infer<typeof SitePlan>;
 
@@ -109,5 +222,37 @@ export const BusinessFacts = z.object({
   differentiators: z.array(z.string()).default([]),
   yearFounded: z.number().int().optional(),
   licenses: z.array(z.object({ kind: z.string(), number: z.string().optional() })).default([]),
+
+  /* Confirmed proof material. Everything here is owner-stated and verifiable. */
+  insuranceLiability: z.string().optional(),
+  certifications: z.array(z.string()).default([]),
+  warranty: z.string().optional(),
+  financing: z.string().optional(),
+  responsePromise: z.string().optional(),
+  diagnosticFee: z.string().optional(),
+  jobsCompleted: z.number().int().optional(),
+  priceRanges: z.array(PriceRange).default([]),
+  priceDrivers: z.array(z.string()).default([]),
+  people: z.array(Person).default([]),
+  brands: z.array(z.string()).default([]),
+  insuranceAccepted: z.array(z.string()).default([]),
+  specialties: z.array(z.string()).default([]),
+  gallery: z.array(GalleryItem).default([]),
 });
 export type BusinessFacts = z.infer<typeof BusinessFacts>;
+
+/**
+ * Live proof, kept separate from business_facts on purpose.
+ *
+ * Google-derived content may not be cached beyond 30 days (INV-6), so it is
+ * never baked into a stored site version. The renderer receives it fresh.
+ */
+export const ProofFeed = z.object({
+  averageRating: z.number().min(0).max(5).optional(),
+  reviewCount: z.number().int().min(0).optional(),
+  /** Displayed reviews. The FTC bars filtering by rating while implying representativeness. */
+  reviews: z.array(Review).default([]),
+  profileUrl: z.string().optional(),
+  fetchedAt: z.string().optional(),
+});
+export type ProofFeed = z.infer<typeof ProofFeed>;

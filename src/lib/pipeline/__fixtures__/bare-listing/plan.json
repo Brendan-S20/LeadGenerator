@@ -13,5 +13,6 @@
       "navLabel": "Home"
     }
   ],
-  "theme": "foundry"
+  "theme": "foundry",
+  "pack": "trades_emergency"
 }

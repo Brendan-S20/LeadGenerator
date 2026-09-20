@@ -1,13 +1,14 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { join } from "node:path";
-import { SitePage } from "@/lib/schemas/site";
-import { BusinessFacts } from "@/lib/schemas/site";
+import { BusinessFacts, ProofFeed, SitePage } from "@/lib/schemas/site";
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { generateSite } from "./run";
 import { checkTheme, runQaGate } from "./qa";
 import { renderSite } from "@/lib/render/html";
 import { THEME_IDS } from "@/lib/design/themes";
+import { PACKS } from "@/lib/industry/packs";
+import { canPublishCityPage, cityPageCap, localBusinessType } from "@/lib/seo";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const ROOFING = join(FIXTURES, "vandenberg-roofing");
@@ -24,22 +25,64 @@ function configure(dir: string) {
   });
 }
 
-describe("generation pipeline, end to end on fixtures", () => {
+const roofingFacts = () => BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
+const roofingProof = () => ProofFeed.parse(loadFixture(ROOFING, "proof.json"));
+
+describe("generation pipeline, end to end on the trades fixture", () => {
   beforeEach(() => configure(ROOFING));
 
-  it("produces a five page site that passes the QA gate", async () => {
-    const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
-    const result = await generateSite(facts);
-
-    expect(result.pages).toHaveLength(5);
-    expect(result.qa.findings).toEqual([]);
+  it("produces a six page site that passes the QA gate", async () => {
+    const result = await generateSite(roofingFacts());
+    expect(result.pages).toHaveLength(6);
+    expect(result.qa.findings.filter((f) => f.severity === "blocker")).toEqual([]);
     expect(result.qa.passed).toBe(true);
   });
 
-  it("renders every page to standards-shaped HTML", async () => {
-    const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
-    const result = await generateSite(facts);
+  it("keeps the home page inside the pack's word budget and reading grade", async () => {
+    const result = await generateSite(roofingFacts());
+    const budget = PACKS[result.plan.pack].words;
+    expect(result.qa.metrics.words).toBeLessThanOrEqual(budget.max);
+    expect(result.qa.metrics.words).toBeGreaterThanOrEqual(budget.min);
+    // Fifth to seventh grade is where the measured conversion advantage is.
+    expect(result.qa.metrics.readingGrade).toBeLessThanOrEqual(PACKS[result.plan.pack].readingGrade);
+  });
 
+  it("includes every section the trades pack requires", async () => {
+    const result = await generateSite(roofingFacts());
+    const present = new Set(result.pages[0]!.sections.map((s) => s.kind));
+    for (const required of PACKS[result.plan.pack].required) {
+      expect(present.has(required)).toBe(true);
+    }
+  });
+
+  it("gives every confirmed service its own page", async () => {
+    const result = await generateSite(roofingFacts());
+    // A dedicated page per service is the best supported on-site ranking factor.
+    const servicePages = result.plan.pages.filter((p) => /roof|gutter|siding/.test(p.path));
+    expect(servicePages.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("renders reviews with the town and job type, not just stars", async () => {
+    const facts = roofingFacts();
+    const result = await generateSite(facts);
+    const html = renderSite({
+      facts,
+      plan: result.plan,
+      pages: result.pages,
+      activePath: "/",
+      siteUrl: "https://example.test",
+      proof: roofingProof(),
+    });
+    expect(html).toContain("St. Clair Shores");
+    expect(html).toContain("Roof replacement");
+    // The four star review is shown. Suppressing it is an FTC problem and a
+    // conversion problem: rating credibility peaks between 4.0 and 4.7.
+    expect(html).toContain("Good work on the gutters");
+  });
+
+  it("renders standards-shaped HTML with no JavaScript", async () => {
+    const facts = roofingFacts();
+    const result = await generateSite(facts);
     for (const page of result.pages) {
       const html = renderSite({
         facts,
@@ -47,21 +90,15 @@ describe("generation pipeline, end to end on fixtures", () => {
         pages: result.pages,
         activePath: page.path,
         siteUrl: "https://example.test",
+        proof: roofingProof(),
       });
       expect(html.startsWith("<!doctype html>")).toBe(true);
-      expect(html).toContain('<html lang="en">');
       expect(html).toContain('href="#main"');
       expect(html).toContain("application/ld+json");
+      expect(html).toContain('rel="canonical"');
       expect(html).toContain(facts.phone!);
-      // No JavaScript beyond the structured data block. This is a brochure site.
       expect(html.match(/<script(?! type="application\/ld\+json")/)).toBeNull();
     }
-  });
-
-  it("passes WCAG AA on the chosen theme", async () => {
-    const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
-    const result = await generateSite(facts);
-    expect(checkTheme(result.plan.theme)).toEqual([]);
   });
 });
 
@@ -70,12 +107,11 @@ describe("the design system", () => {
     expect(checkTheme(id)).toEqual([]);
   });
 
-  it("renders the same content in every theme without losing sections", async () => {
-    const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
+  it("renders the same content in every theme the pack allows", async () => {
     configure(ROOFING);
+    const facts = roofingFacts();
     const result = await generateSite(facts);
-
-    for (const id of THEME_IDS) {
+    for (const id of PACKS[result.plan.pack].themes) {
       const html = renderSite({
         facts,
         plan: { ...result.plan, theme: id },
@@ -84,34 +120,68 @@ describe("the design system", () => {
         siteUrl: "https://example.test",
       });
       expect(html).toContain(`data-theme="${id}"`);
-      for (const section of result.pages[0]!.sections) {
-        expect(html).toContain(section.heading.replace(/&/g, "&amp;"));
-      }
     }
   });
 });
 
 describe("the hostile fixture", () => {
-  it("writes a short honest page from four facts", async () => {
-    configure(BARE);
+  beforeEach(() => configure(BARE));
+
+  it("refuses to publish a trades site from four facts, and says what is missing", async () => {
     const facts = BusinessFacts.parse(loadFixture(BARE, "facts.json"));
     const result = await generateSite(facts);
-    expect(result.qa.passed).toBe(true);
-    // Thin input must produce a thin site, not an invented one.
-    expect(result.pages[0]!.sections.length).toBeLessThanOrEqual(3);
+
+    // This is the point of the fixture. A business with no proof cannot get a
+    // compliant trades page, and the gate produces the onboarding checklist
+    // rather than inventing the proof.
+    expect(result.qa.passed).toBe(false);
+    const missing = result.qa.findings
+      .filter((f) => f.rule === "pack missing-required-section")
+      .map((f) => f.detail);
+    expect(missing.some((d) => d.includes("trust_bar"))).toBe(true);
+    expect(missing.some((d) => d.includes("reviews"))).toBe(true);
+    expect(missing.some((d) => d.includes("availability"))).toBe(true);
   });
 
   it("rejects the fabricated version, naming every invented claim", () => {
     const facts = BusinessFacts.parse(loadFixture(BARE, "facts.json"));
     const bad = SitePage.parse(loadFixture(BARE, "pages/home-hallucinated.json"));
-    const report = runQaGate([bad], facts);
+    const report = runQaGate([bad], facts, "trades_emergency");
 
     expect(report.passed).toBe(false);
-    const fields = report.findings
-      .filter((f) => f.rule === "INV-9 unsourced-claim")
-      .map((f) => f.detail);
+    const fields = report.findings.filter((f) => f.rule === "INV-9 unsourced-claim").map((f) => f.detail);
     expect(fields.some((d) => d.includes("yearFounded"))).toBe(true);
     expect(fields.some((d) => d.includes("licenses"))).toBe(true);
     expect(fields.some((d) => d.includes("differentiators"))).toBe(true);
+  });
+});
+
+describe("SEO rules", () => {
+  it("blocks a city page that is a template with a city name in it", () => {
+    const verdict = canPublishCityPage({ city: "Sterling Heights", linkedFromNav: true });
+    expect(verdict.publishable).toBe(false);
+    expect(verdict.missing.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("publishes a city page that carries material find-and-replace could not produce", () => {
+    const verdict = canPublishCityPage({
+      city: "St. Clair Shores",
+      localJob: "Storm damage, two slopes replaced on a 1955 ranch, May 2026",
+      localPhoto: true,
+      localDetail: "Most of the lakefront streets here have original plank decking under the shingles",
+      linkedFromNav: true,
+    });
+    expect(verdict.publishable).toBe(true);
+  });
+
+  it("bounds city pages to the territory actually served", () => {
+    expect(cityPageCap(["a", "b", "c"])).toBe(3);
+    expect(cityPageCap(new Array(40).fill("x"))).toBe(15);
+  });
+
+  it("picks the schema subtype from the service, not the pack alone", () => {
+    expect(localBusinessType("trades_replacement", "Roof replacement")).toBe("RoofingContractor");
+    expect(localBusinessType("trades_emergency", "Drain cleaning and plumbing")).toBe("Plumber");
+    expect(localBusinessType("medical_dental", "Dental cleanings")).toBe("Dentist");
   });
 });

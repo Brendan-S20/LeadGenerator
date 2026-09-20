@@ -1,0 +1,36 @@
+{
+  "averageRating": 4.7,
+  "reviewCount": 87,
+  "profileUrl": "https://maps.google.com/?cid=example",
+  "fetchedAt": "2026-09-20",
+  "reviews": [
+    {
+      "author": "Dale R.",
+      "town": "St. Clair Shores",
+      "jobType": "Roof replacement",
+      "rating": 5,
+      "date": "June 2026",
+      "body": "Pete came out the same week, went up on the roof, and showed me photos of the deck before anything came off. The price he quoted was the price I paid. Crew cleaned up so well I could not tell they had been here.",
+      "platform": "google",
+      "ownerResponse": "Thanks Dale. That 1952 decking gave us a few surprises and you were patient about it."
+    },
+    {
+      "author": "Angela M.",
+      "town": "Grosse Pointe Park",
+      "jobType": "Storm damage repair",
+      "rating": 5,
+      "date": "May 2026",
+      "body": "We had water coming through a bedroom ceiling on a Sunday. They called back within the hour and had it tarped that afternoon. Permanent repair was done that week.",
+      "platform": "google"
+    },
+    {
+      "author": "Tom W.",
+      "town": "Harper Woods",
+      "jobType": "Gutters",
+      "rating": 4,
+      "date": "April 2026",
+      "body": "Good work on the gutters and a fair price. Scheduling slipped by about a week because of rain, which they told me up front would probably happen.",
+      "platform": "google"
+    }
+  ]
+}

@@ -60,3 +60,26 @@ heritage showed a near invisible block; foundry's panel hero pushed content far 
 Verified: typecheck clean, 19 tests passing, style scan clean, QA gate PASS on all four themes,
 `checkTheme` asserts AA on every rendered pair, screenshots captured at 390 and 1280 for each.
 Next agent: the largest remaining visual gap is real photography. After that, a logo slot.
+
+**2026-09-20, queen with seo-engineer and industry-analyst, the craft sprint**
+Brendan: the sites read as basic, they need to be a craft, industry aware, photography sourced, and
+an SEO machine. Four research streams run in parallel: local ranking evidence, conversion and
+component evidence, imagery rights, and Michigan plus federal industry compliance. All four briefs
+are graded by evidence quality and cited in `docs/research/sources.md`.
+Built: six industry packs in `src/lib/industry/packs.ts`, each with a core fear, section order,
+required proof, conversion actions, word budget, reading grade, allowed themes, imagery direction
+and compliance rules. Expanded the section catalog from 8 kinds to 28, and the content model now
+carries reviews with town and job type, price ranges with drivers, before and after with town
+captions, people, and trust signals. `src/lib/seo/` adds the city page gate, the schema subtype map,
+sitemap and robots. Four new compliance invariants: INV-11 industry licensing, INV-12 HIPAA,
+INV-13 Regulation Z triggering terms, INV-14 imagery provenance, INV-15 city pages, INV-16 ADA.
+The QA gate now enforces the three largest measured effects: Flesch-Kincaid reading grade, per-pack
+word budget, and a banned superlative list. It also blocks a monthly payment figure with no APR, a
+full patient name on a medical site, an owner reply on a medical site, and a missing Michigan
+builder license number.
+Verified: typecheck clean, build clean, 30 tests passing, style scan clean, QA gate PASS on the
+trades fixture at 505 words and grade 4.4, screenshots at 390 and 1280.
+Defects found: a Michigan licence number is ten digits and was tripping the phone mismatch check.
+The bare-listing fixture now fails on purpose, and its failure list is the onboarding checklist.
+Next agent: imagery is the gap. The photo upload flow in onboarding is worth more than any other
+work on the list, because the owner already has the photos on their phone.

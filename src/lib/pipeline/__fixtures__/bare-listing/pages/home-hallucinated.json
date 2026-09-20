@@ -26,7 +26,14 @@
         "label": "Call now",
         "href": "tel:+15867710388"
       },
-      "items": []
+      "items": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     }
   ]
 }

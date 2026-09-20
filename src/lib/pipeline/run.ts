@@ -1,6 +1,6 @@
 import { SitePage, SitePlan, type BusinessFacts } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
-import { runQaGate, type QaReport } from "./qa";
+import { checkPlanFit, runQaGate, type QaReport } from "./qa";
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
 
 /**
@@ -50,7 +50,9 @@ export async function generateSite(facts: BusinessFacts): Promise<GenerationResu
     pages.push(written.value);
   }
 
-  const qa = runQaGate(pages, facts);
+  const qa = runQaGate(pages, facts, planned.value.pack);
+  qa.findings.push(...checkPlanFit(planned.value));
+  qa.passed = qa.findings.every((f) => f.severity !== "blocker");
 
   return { plan: planned.value, pages, qa, costUsd, ms: Date.now() - started };
 }

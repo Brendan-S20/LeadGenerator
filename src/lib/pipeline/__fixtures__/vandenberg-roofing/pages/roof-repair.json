@@ -1,0 +1,149 @@
+{
+  "path": "/roof-repair",
+  "title": "Roof Repair and Leaks | Vandenberg Roofing",
+  "metaDescription": "Roof leak repair in Grosse Pointe, St. Clair Shores and Harper Woods. Leak tracing, flashing, vent boots and storm damage. Call (313) 884-0142.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "There is a stain on the ceiling",
+      "eyebrow": "Roof repair",
+      "body": "Most leaks are not the shingles. They are the flashing, a vent boot, or a valley. Tracing it is the job.",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "repair-detail",
+      "actions": [
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        },
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "heading": "What we fix",
+      "eyebrow": "Repairs",
+      "claims": [
+        {
+          "text": "repair scope",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Leak tracing",
+          "text": "Finding where water actually gets in, which is rarely where the stain is."
+        },
+        {
+          "title": "Flashing",
+          "text": "Chimneys, walls, and valleys."
+        },
+        {
+          "title": "Vent boots",
+          "text": "The cracked rubber collar that causes a lot of ceiling stains."
+        },
+        {
+          "title": "Storm damage",
+          "text": "Lifted or missing shingles after a wind event."
+        }
+      ],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "heading": "Repair pricing",
+      "eyebrow": "Pricing",
+      "claims": [
+        {
+          "text": "posted ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [
+        {
+          "label": "Roof repair",
+          "low": 600,
+          "high": 2400,
+          "includes": "Leak tracing, flashing, vent boots"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "heading": "Repairs we did",
+      "eyebrow": "Reviews",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [
+        {
+          "author": "Angela M.",
+          "town": "Grosse Pointe Park",
+          "jobType": "Storm damage repair",
+          "rating": 5,
+          "date": "May 2026",
+          "body": "We had water coming through a bedroom ceiling on a Sunday. They called back within the hour and had it tarped that afternoon. Permanent repair was done that week.",
+          "platform": "google"
+        }
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "heading": "Describe what you are seeing",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        },
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        }
+      ]
+    }
+  ]
+}

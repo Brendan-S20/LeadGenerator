@@ -1,7 +1,7 @@
 {
   "path": "/about",
   "title": "About Vandenberg Roofing | Grosse Pointe Woods",
-  "metaDescription": "A family run roofing company working the east side of Detroit since 1998, mostly on homes built before 1960.",
+  "metaDescription": "A family run roofing company on Detroit's east side since 1998, working mostly on homes built before 1960.",
   "sections": [
     {
       "kind": "hero",
@@ -15,47 +15,90 @@
         }
       ],
       "items": [],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
     },
     {
-      "kind": "about",
-      "heading": "How we work",
-      "eyebrow": "Straight answer",
-      "body": "The owner looks at the roof, writes the estimate, and is on site while the work happens. We do not run three crews in three counties. That means we are sometimes booked out a couple of weeks, and it also means the person who quoted your job is the person standing on it.",
+      "kind": "team",
+      "heading": "Who you are dealing with",
+      "eyebrow": "The crew",
       "claims": [
         {
-          "text": "The owner is on every job",
+          "text": "owner on every job",
           "sourceField": "differentiators"
         }
       ],
       "items": [],
-      "bullets": []
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Pete Vandenberg",
+          "role": "Owner",
+          "credential": "Michigan Residential Builder #2102214887",
+          "years": 28,
+          "bio": "Pete looks at every roof, writes every estimate, and is on site while the work happens."
+        },
+        {
+          "name": "Marcus Hale",
+          "role": "Crew lead",
+          "credential": "GAF Master Elite trained",
+          "years": 11,
+          "bio": "Marcus runs the tear-off crew and handles the flashing work on older chimneys."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
-      "kind": "proof",
-      "heading": "The houses we know",
-      "eyebrow": "Experience",
-      "body": "Most of our work is on homes built before 1960. Older decking, older framing, chimneys that were never flashed right the first time. We price for what we expect to find.",
+      "kind": "gallery",
+      "heading": "Work from this year",
+      "eyebrow": "Our work",
       "claims": [
         {
-          "text": "works on houses built before 1960",
-          "sourceField": "differentiators"
+          "text": "recent jobs",
+          "sourceField": "gallery"
         }
       ],
-      "items": [
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [
         {
-          "title": "Pre-1960 housing stock",
-          "text": "Plaster, plank decking, and additions that were never permitted."
+          "caption": "Full tear-off, 1938 colonial",
+          "town": "Grosse Pointe Park",
+          "date": "June 2026",
+          "beforeSlot": "gp-before",
+          "afterSlot": "gp-after"
         },
         {
-          "title": "Licensed Michigan residential builder"
-        },
-        {
-          "title": "Family run since 1998",
-          "text": "Same name on the truck the whole time."
+          "caption": "Storm damage, two slopes replaced",
+          "town": "St. Clair Shores",
+          "date": "May 2026",
+          "beforeSlot": "scs-before",
+          "afterSlot": "scs-after"
         }
       ],
-      "bullets": []
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
     },
     {
       "kind": "cta",
@@ -64,10 +107,19 @@
       "claims": [],
       "items": [],
       "bullets": [],
-      "cta": {
-        "label": "Call (313) 884-0142",
-        "href": "tel:+13138840142"
-      }
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 884-0142",
+          "href": "tel:+13138840142",
+          "kind": "call"
+        }
+      ]
     }
   ]
 }
