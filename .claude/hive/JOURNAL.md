@@ -83,3 +83,25 @@ Defects found: a Michigan licence number is ten digits and was tripping the phon
 The bare-listing fixture now fails on purpose, and its failure list is the onboarding checklist.
 Next agent: imagery is the gap. The photo upload flow in onboarding is worth more than any other
 work on the list, because the owner already has the photos on their phone.
+
+**2026-09-20, queen with industry-analyst, teardowns**
+Tore down thirty leading sites across the five verticals, selected two ways: top of competitive
+commercial queries, and the reference work of the specialist agencies and award programs. Findings
+in `docs/10-teardowns.md`.
+The convergent finding: the leaders publish a number where the buyer hits the question, and almost
+nobody else does. Zero of six auto leaders publish a diagnostic fee. Five of six medical leaders do
+not answer insurance on the homepage. Five of six retail leaders hide address and hours below the
+fold on sites whose conversion action is a physical visit. Two Detroit roofers raise price and then
+refuse to give one.
+Encoded ten new gates, every one of them a defect found live on a site that ranks or wins awards:
+default template headings, FAQ entries that are not questions, single abstract nouns as value props,
+pricing and financing sections with no number, hand-typed review counts, internal links that 404
+(three of six trade leaders fail this on their own conversion path), Michigan prohibited
+solicitations including yard sign discounts and referral bonuses under R 338.1532(2), and per-pack
+requiredData which is now the onboarding checklist.
+Renderer: the sticky mobile bar is pack aware, and medical and dental promotes insurance and cost
+above services on a phone. Neither existed on any of the six medical leaders.
+Verified: typecheck clean, build clean, 40 tests passing including 10 new teardown rules, style scan
+clean, QA gate PASS on the trades fixture.
+Next agent: the named methodology component is the highest-value thing the leaders have that we do
+not. After that, the question-architecture service page.

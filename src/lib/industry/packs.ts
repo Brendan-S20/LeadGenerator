@@ -48,6 +48,16 @@ export interface IndustryPack {
   rules: string[];
   /** Phrases this pack must never emit, beyond the universal ban. */
   bannedCopy: string[];
+  /**
+   * business_facts fields that must carry data before this pack can publish.
+   *
+   * From the teardowns: the single largest separator between the leaders and
+   * everyone else is publishing a number where the buyer hits the question.
+   * Raising a subject and then refusing it ("Pricing Factors" with no price,
+   * "flexible financing available" with no figure) is worse than silence, so
+   * the gate requires the data rather than the section.
+   */
+  requiredData: Array<{ field: string; why: string }>;
 }
 
 const UNIVERSAL_BANNED_CTA = ["Submit", "Contact Us", "Learn More", "Get Started", "Inquire"];
@@ -75,6 +85,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Response time claims come from the record, never invented",
     ],
     bannedCopy: ["fast, friendly service", "your satisfaction is our priority"],
+    requiredData: [
+      { field: "responsePromise", why: "Availability is the whole pitch in a breakdown. An implied 24/7 that is not true is worse than a stated window." },
+    ],
   },
 
   /* ------------------------------------------------------------------ */
@@ -123,6 +136,11 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "thousands of satisfied customers",
       "we'll pay your deductible",
     ],
+    requiredData: [
+      { field: "priceRanges", why: "Published ranges are the biggest separator between the leaders and the rest, and no Metro Detroit roofer in the teardown publishes one." },
+      { field: "licenses", why: "Mich. Admin. Code R 338.1532(1) requires the licence number in all advertising." },
+      { field: "gallery", why: "Before and after with the town is the category's signature proof and the thing storm-chaser-scarred buyers actually check." },
+    ],
   },
 
   /* ------------------------------------------------------------------ */
@@ -148,6 +166,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Brand names carried appear prominently. These are the one logo type with a measured effect, because the buyer already recognizes them",
     ],
     bannedCopy: ["wide selection", "something for everyone", "unbeatable prices"],
+    requiredData: [
+      { field: "brands", why: "Authorized dealer status is the strongest credential this category has, and the buyer's shortlist is often brand first." },
+      { field: "hours", why: "The conversion action is a physical visit. Hours and address belong above the fold, and five of six leaders fail this." },
+    ],
   },
 
   /* ------------------------------------------------------------------ */
@@ -186,6 +208,12 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Advertised repair prices must reflect what will actually be charged",
     ],
     bannedCopy: ["honest mechanic", "we treat you like family", "guaranteed repair"],
+    requiredData: [
+      { field: "diagnosticFee", why: "Zero of six leaders publish it. It is the biggest unclaimed advantage in the category and the first thing callers ask." },
+      { field: "specialties", why: "Do you work on my vehicle is a qualification gate, and it has to be answerable in the first viewport." },
+      { field: "warranty", why: "A warranty badge is not a warranty. Months, miles, parts and labour scope, or it does not render." },
+      { field: "people", why: "Named, certified technicians are the direct antidote to the category's core fear. Zero of six leaders do it." },
+    ],
   },
 
   /* ------------------------------------------------------------------ */
@@ -222,6 +250,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "aggressive representation",
       "we fight for you",
       "no case too big",
+    ],
+    requiredData: [
+      { field: "people", why: "The individual practitioner is the product. Nobody hires a firm, they hire a person." },
+      { field: "priceRanges", why: "Not knowing whether they can afford it is the biggest reason people do not call a lawyer or an accountant." },
     ],
   },
 
@@ -267,6 +299,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "No cure, guarantee, or unjustified expectation of beneficial treatment. MCL 333.16221",
     ],
     bannedCopy: ["pain-free guaranteed", "results guaranteed", "cure", "painless", "best dentist", "state-of-the-art"],
+    requiredData: [
+      { field: "insuranceAccepted", why: "A hard qualification gate. Five of six leaders fail to answer it on the homepage and a patient whose plan is not taken is not a lead at any price." },
+      { field: "people", why: "This category is chosen on comfort, and the comfort decision is made on the doctor's face and credentials." },
+    ],
   },
 };
 
@@ -301,4 +337,59 @@ export const UNIVERSAL_BANNED_COPY = [
   "peace of mind",
   "cutting edge",
   "top notch",
+  "top-notch",
+  "premier",
+  "world-class",
+  "world class",
+  "trusted destination",
+  "your trusted",
+  "wide range of",
+  "look no further",
+  "we pride ourselves",
+  "dedicated to providing",
+  "committed to excellence",
+];
+
+/**
+ * Section headings the generator may never emit.
+ *
+ * From the teardowns: the leaders write headings as the reader's question or
+ * problem ("How much does it cost to hire a car accident attorney in Austin?",
+ * "The pressure starts before you know your rights"). The nouns below are the
+ * default set every template ships, they carry no information, and they are the
+ * clearest single tell that a site came out of a builder.
+ */
+export const BANNED_HEADINGS = [
+  "our services",
+  "about us",
+  "why choose us",
+  "our process",
+  "testimonials",
+  "what we offer",
+  "our work",
+  "our team",
+  "welcome",
+  "contact us",
+  "service areas",
+  "faqs",
+  "frequently asked questions",
+];
+
+/**
+ * Offers that are prohibited or legally dangerous in Michigan home improvement.
+ *
+ * R 338.1532(2) bars soliciting a contract by promising a bonus contingent on
+ * the buyer displaying the dwelling or producing referrals, which makes yard
+ * sign discounts and referral bounties, both extremely common roofing offers,
+ * prohibited solicitations. Deductible absorption is a misrepresentation to the
+ * insurer. Negotiating a claim on the homeowner's behalf for compensation is
+ * unlicensed public adjusting.
+ */
+export const PROHIBITED_OFFERS: Array<{ pattern: RegExp; rule: string }> = [
+  { pattern: /(pay|waive|cover|absorb)\s+(your\s+)?deductible/i, rule: "deductible absorption is a misrepresentation to the insurer" },
+  { pattern: /no (money )?out of pocket/i, rule: "reads as deductible absorption" },
+  { pattern: /(sign in your yard|yard sign discount|display your home|model home)/i, rule: "R 338.1532(2) prohibits bonuses contingent on displaying the dwelling" },
+  { pattern: /refer a (friend|neighbor).{0,40}(\$|cash|bonus|credit)/i, rule: "R 338.1532(2) prohibits referral bonuses" },
+  { pattern: /(we|our team) (will )?(handle|manage|negotiate|fight).{0,30}(insurance )?claim/i, rule: "negotiating a claim for compensation is unlicensed public adjusting" },
+  { pattern: /meet (with )?(the |your )?adjuster/i, rule: "edges toward unlicensed public adjusting" },
 ];

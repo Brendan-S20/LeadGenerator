@@ -18,6 +18,7 @@ The North.
 | `docs/07-industry-packs.md` | The six packs, and how to build a seventh |
 | `docs/08-seo-standard.md` | **Evidence graded.** How these rank, and what we refuse to do |
 | `docs/09-imagery.md` | Photo sourcing hierarchy and what we will never do |
+| `docs/10-teardowns.md` | Thirty leading sites torn down, and the rules that came out of it |
 | `docs/adr/` | Decisions that a future session should not reverse by accident |
 | `CLAUDE.md` | How the hive works: roster, rules, hard constraints |
 

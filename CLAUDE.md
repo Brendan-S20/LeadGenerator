@@ -9,8 +9,9 @@ for how, and `docs/03-compliance.md` for what will get us shut down. The complia
 not advisory.
 
 **Before touching anything that affects a generated site:** `docs/05-design-system.md`,
-`docs/06-conversion-standard.md`, `docs/07-industry-packs.md`, `docs/08-seo-standard.md`. Those four
-are evidence graded. Measured findings are enforced by the QA gate; consensus findings are held
+`docs/06-conversion-standard.md`, `docs/07-industry-packs.md`, `docs/08-seo-standard.md`, and
+`docs/10-teardowns.md`, which is thirty leading sites torn down and the rules that came out of it.
+Those are evidence graded. Measured findings are enforced by the QA gate; consensus findings are held
 loosely and labeled. Do not add a rule without a source and a label.
 
 ---

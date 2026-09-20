@@ -35,6 +35,21 @@ below the line and does not get picked up early.
 - 48-hour notification pipeline
 - Operator console, minimum viable
 
+## From the teardowns, in value order
+
+- Named branded methodology that propagates into the hero action, the process section and every
+  service page. The best single idea on any Michigan site in the study, and its own author fails to
+  carry it across pages
+- Question-architecture service page: H2s are literal customer questions, including one whose honest
+  answer helps a competitor
+- Learning centre distinct from a blog, as a permanent answer library
+- The inspection artifact shown rather than described, for auto and marine
+- Catalog and inventory data model in three shapes, with per-vertical facet libraries
+- Self-qualification quiz, routed to the right path, never clinical triage
+- New patient logistics block, the largest uncontested differentiator in medical
+- Freshness rules: compute years from a founding date, auto-unpublish expired offers, flag badges
+  over eighteen months old
+
 ## Named and not yet built
 
 - Packs for restaurants and personal services, and for recurring home services

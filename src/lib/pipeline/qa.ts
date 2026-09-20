@@ -1,6 +1,12 @@
 import type { BusinessFacts, Section, SitePage, SitePlan } from "@/lib/schemas/site";
 import { theme, type ThemeId } from "@/lib/design/themes";
-import { UNIVERSAL_BANNED_COPY, pack, type PackId } from "@/lib/industry/packs";
+import {
+  BANNED_HEADINGS,
+  PROHIBITED_OFFERS,
+  UNIVERSAL_BANNED_COPY,
+  pack,
+  type PackId,
+} from "@/lib/industry/packs";
 
 /**
  * The QA gate. Stage 6 of the pipeline.
@@ -293,6 +299,103 @@ export function runQaGate(
         }
       }
 
+      // Headings that every template ships and that carry no information. The
+      // leaders write headings as the reader's question or problem.
+      if (BANNED_HEADINGS.includes(section.heading.trim().toLowerCase())) {
+        findings.push({
+          severity: "blocker",
+          rule: "copy default-heading",
+          where,
+          detail: `"${section.heading}" is the default template heading for this section. Write the reader's question or problem instead.`,
+        });
+      }
+
+      // FAQ entries are literal customer questions, or they are not an FAQ.
+      if (section.kind === "faq") {
+        for (const item of section.items) {
+          if (!item.title.includes("?")) {
+            findings.push({
+              severity: "blocker",
+              rule: "copy faq-not-a-question",
+              where,
+              detail: `"${item.title}" is not a question. FAQ headings are the words the customer would use.`,
+            });
+          }
+        }
+      }
+
+      // A value prop that is a single abstract noun is unfalsifiable and
+      // therefore worthless. Every leader's weak triad looked like this.
+      if (section.kind === "trust_bar" || section.kind === "process" || section.kind === "services") {
+        for (const item of section.items) {
+          const words = item.title.trim().split(/\s+/);
+          if (words.length === 1 && !/\d/.test(item.title) && !item.text) {
+            findings.push({
+              severity: "blocker",
+              rule: "copy abstract-value-prop",
+              where,
+              detail: `"${item.title}" is a single abstract noun with nothing behind it. Make it a checkable commitment.`,
+            });
+          }
+        }
+      }
+
+      // Raising price and then refusing it is worse than silence. Every leader
+      // that separated from the pack published a number here.
+      if (section.kind === "pricing" || section.kind === "fees") {
+        const hasNumbers = section.prices.length > 0 || /\$\s?\d/.test(text);
+        if (!hasNumbers) {
+          findings.push({
+            severity: "blocker",
+            rule: "pricing empty-price-section",
+            where,
+            detail:
+              "A pricing section with no number in it. Publish a range, a starting figure or a fee structure, or remove the section entirely.",
+          });
+        }
+      }
+      if (section.kind === "financing") {
+        const hasNumbers = /\d/.test(text);
+        if (!hasNumbers) {
+          findings.push({
+            severity: "blocker",
+            rule: "pricing empty-financing-section",
+            where,
+            detail:
+              "\"Financing available\" with no figure is the pattern five of six leaders shipped and it removes no objection. Publish terms or remove the section.",
+          });
+        }
+      }
+
+      // Review counts render from the feed or not at all. A hand-typed count
+      // goes stale silently and cannot be verified by the reader.
+      for (const signal of section.signals) {
+        if (/review/i.test(signal.label) || /review/i.test(signal.value)) {
+          findings.push({
+            severity: "blocker",
+            rule: "proof hand-typed-review-count",
+            where,
+            detail:
+              "Review counts and ratings render from the live proof feed, never as a typed trust signal. See ProofFeed.",
+          });
+        }
+      }
+
+      // Michigan home improvement solicitation rules, and the storm chasing
+      // language that shades into insurance fraud or unlicensed adjusting.
+      if (packId === "trades_replacement" || packId === "trades_emergency") {
+        for (const { pattern, rule } of PROHIBITED_OFFERS) {
+          if (pattern.test(text)) {
+            findings.push({
+              severity: "blocker",
+              rule: "INV-11 prohibited-offer",
+              where,
+              detail: `Matched ${pattern}. ${rule}.`,
+            });
+          }
+        }
+      }
+
       // Phone numbers must match the confirmed record, tel: hrefs included.
       // A bare ten digit run is not treated as a phone number: license numbers
       // are ten digits in Michigan and were flagging as mismatches.
@@ -323,8 +426,42 @@ export function runQaGate(
   /* Page-level and pack-level checks                                        */
   /* ---------------------------------------------------------------------- */
 
+  // Every internal action href resolves to a page this site actually has.
+  // Three of six leading sites in the teardown had 404s on their own primary
+  // conversion path, which is a defect a generator should make impossible.
+  const knownPaths = new Set(pages.map((p) => p.path));
+  for (const page of pages) {
+    for (const section of page.sections) {
+      for (const action of section.actions) {
+        if (!action.href.startsWith("/")) continue;
+        const target = action.href.split("#")[0] ?? "";
+        if (target === "" || knownPaths.has(target)) continue;
+        findings.push({
+          severity: "blocker",
+          rule: "link internal-404",
+          where: `${page.path} action "${action.label}"`,
+          detail: `Points at ${action.href}, which is not a page on this site.`,
+        });
+      }
+    }
+  }
+
   if (industry && home) {
     const present = new Set(home.sections.map((s) => s.kind));
+
+    // The data the pack cannot publish without. This list is the onboarding
+    // checklist: it is what the owner has to give us before a site can exist.
+    for (const { field, why } of industry.requiredData) {
+      if (!known.has(field)) {
+        findings.push({
+          severity: "blocker",
+          rule: "pack missing-required-data",
+          where: `business_facts.${field}`,
+          detail: `The ${industry.label} pack cannot publish without ${field}. ${why}`,
+        });
+      }
+    }
+
     for (const required of industry.required) {
       if (!present.has(required)) {
         findings.push({

@@ -312,7 +312,7 @@ function band(
   }
 
   const isCta = section.kind === "cta";
-  return `<section class="band k-${section.kind}${alt}${isCta ? " final" : ""}">
+  return `<section id="${section.kind}" class="band k-${section.kind}${alt}${isCta ? " final" : ""}">
     <div class="wrap">
       ${rule}${eyebrow(t, section.eyebrow)}
       <h2>${esc(section.heading)}</h2>
@@ -511,7 +511,15 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .notice{background:var(--ink);color:var(--surface);font-size:13px;padding:9px 0}
 .notice .wrap{display:flex;gap:8px;flex-wrap:wrap}
 
+/* Medical and dental on a phone: insurance and cost are the qualification
+   gate, so they outrank services, technology and anything else. */
+body[data-pack="medical_dental"] main{display:flex;flex-direction:column}
+body[data-pack="medical_dental"] .k-insurance{order:-3}
+body[data-pack="medical_dental"] .k-financing{order:-2}
+body[data-pack="medical_dental"] .k-trust_bar{order:-1}
+
 @media (min-width:760px){
+  body[data-pack="medical_dental"] main{display:block}
   :root{--band-y:${d.band[1]}px}
   body{padding-bottom:0}
   .callbar{display:none}
@@ -540,6 +548,41 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .btn:hover{opacity:.92}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
+}
+
+/**
+ * The sticky mobile bar.
+ *
+ * There is no published lift figure for this pattern on local service sites, so
+ * we ship it on mechanism rather than on a number: attention decays sharply
+ * below the fold, mobile is 73 to 88 percent of traffic in these categories,
+ * and the one vertical where mobile outconverts desktop is the one where the
+ * conversion action is a tap to call.
+ *
+ * The actions are per pack. Zero of six leading dental sites had an insurance
+ * check in reach on a phone, and insurance is the hard qualification gate for
+ * that category.
+ */
+function stickyBar(facts: BusinessFacts, industry: ReturnType<typeof pack>): string {
+  if (!facts.phone) return "";
+  const digits = facts.phone.replace(/\D/g, "").slice(-10);
+  const links: string[] = [`<a href="tel:+1${digits}">Call</a>`];
+
+  if (industry.cta.secondary.includes("Text Us")) {
+    links.push(`<a href="sms:+1${digits}">Text</a>`);
+  }
+  if (industry.id === "medical_dental") {
+    links.push(`<a href="#booking">Book</a>`);
+    links.push(`<a href="#insurance">Insurance</a>`);
+  } else if (industry.id === "auto_marine") {
+    links.push(`<a href="#booking">Book</a>`);
+  } else if (industry.id === "showroom_retail") {
+    links.push(`<a href="#showroom">Directions</a>`);
+  } else if (industry.required.includes("pricing")) {
+    links.push(`<a href="#pricing">Prices</a>`);
+  }
+
+  return `<div class="callbar">${links.join("")}</div>`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -631,14 +674,7 @@ ${body}
     <p>${esc(facts.legalName)}${licence ? ` &middot; ${esc(licence.kind)} #${esc(licence.number!)}` : ""}</p>
   </div>
 </footer>
-${
-  phone
-    ? `<div class="callbar">
-  <a href="${telHref(phone)}">Call ${esc(phone)}</a>
-  ${industry.cta.secondary.includes("Text Us") ? `<a href="sms:+1${phone.replace(/\D/g, "").slice(-10)}">Text</a>` : ""}
-</div>`
-    : ""
-}
+${stickyBar(facts, industry)}
 </body>
 </html>`;
 }
