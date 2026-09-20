@@ -82,7 +82,13 @@ async function main() {
   const photos = readiness(plan.pack, new Set());
   console.log(`image slots     ${slots.length} in the layout`);
   console.log(`photos needed   ${photos.required} from the owner: ${photos.missing.map((m) => m.id).join(", ")}`);
-  console.log(`generation      $${result.costUsd.toFixed(4)} in ${result.ms}ms (fixture replay, not a live call)`);
+  const viaHandoff = existsSync(join(dir, "handoff.json"));
+  console.log(
+    `generation      $${result.costUsd.toFixed(4)} in ${result.ms}ms ` +
+      (viaHandoff
+        ? "(handoff recording, cost not measured; see ADR-0009)"
+        : "(fixture replay, not a live call)"),
+  );
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);
   for (const f of findings) console.log(`  [${f.severity}] ${f.rule} at ${f.where}: ${f.detail}`);
   console.log(`written to      out/preview/${fixture}/`);

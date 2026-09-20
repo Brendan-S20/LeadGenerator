@@ -27,7 +27,8 @@ below the line and does not get picked up early.
 10c. Favicon in the renderer output, found missing by the first Lighthouse run
 10d. A Lighthouse SEO run against a render with `previewBanner: false`; the preview's baked-in
     noindex makes the current SEO score structurally unmeasurable
-11. Generate previews for 25 real prospects from the existing lead pipeline
+11. Generate previews for 25 real prospects from the existing lead pipeline, through the handoff
+    channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
 
 ## Phase 2: make it purchasable

@@ -233,3 +233,18 @@ Next agent: the Phase 1 live-run milestone is still open and this channel cannot
 hostile `bare-listing` case cannot be recorded here by design, since its QA failure is the point,
 so it stays hand authored. `preview-demo.ts` still prints a bare $0.0000 without reading
 `handoff.json`, and that script is not mine to change.
+
+**2026-09-20, queen, sprint 2026-09-20-c closed**
+Shipped: the handoff generation channel (integrations-engineer, ADR-0009). Emit writes each
+pending model call as a prompt bundle Brendan answers in his own Claude session; ingest validates
+through the same zod schemas and QA gate and records a standard fixture. Proven by independent
+verification: 138 tests across 9 files, clean typecheck and style scan, and a live walkthrough
+that watched a schema-breaking response get rejected by name, --force refused, the fixture
+recorded only after all seven calls passed the gate, preview render PASS, and overwrite refused.
+Brendan's standing decision, recorded: handoff for development and fixture recording, API for the
+measured live run and production, and the channel never lowers the bar; relaxing ingest
+validation is his written call only. Queen closed the flagged loose end: npm run preview now
+labels a handoff-recorded fixture "cost not measured" per ADR-0009.
+Still open: one real API run to measure cost and latency (the Phase 1 milestone), and answer.sh
+is untested against a real local claude CLI; Brendan should try one prompt before trusting a
+whole round to it.

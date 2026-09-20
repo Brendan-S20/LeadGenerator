@@ -121,8 +121,10 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
 Phase 1, in progress. The generation pipeline runs end to end on fixtures and renders a complete
 site in four themes, all passing the QA gate and now measured at Lighthouse 98 to 99 performance
 and 100 accessibility on mobile. Preview hosting is gated by derived share tokens with noindex
-and 404 refusal (ADR-0008). Not yet done: a live model call, so cost and latency are unmeasured;
-imagery; the database; billing.
+and 404 refusal (ADR-0008). Generation has two channels (ADR-0009): the handoff channel records
+fixtures through Brendan's own Claude session behind the same schemas and QA gate, and the API
+channel serves production and the still-open measured live run. Not yet done: that live model
+call, so cost and latency are unmeasured; imagery; the database; billing.
 
 The critical path item remains Brendan submitting the Google Business Profile API access
 application, which has a multi-week approval latency and blocks all of Phase 3.

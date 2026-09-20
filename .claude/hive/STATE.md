@@ -26,14 +26,10 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-20-c: the handoff generation channel.** Brendan runs the model stages through his own
-Claude session instead of the metered API; the pipeline emits prompt bundles and ingests the
-responses through the same zod schemas and QA gate, recording a standard fixture. Development and
-recording channel only, never production; ADR to say so.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Handoff provider, emit and ingest scripts, ADR-0009 | integrations-engineer | `src/lib/providers/`, `scripts/handoff*`, `docs/adr/0009-*`, `package.json` scripts block |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-c (handoff generation channel,
+ADR-0009), verified and journaled. Generation channel decision, per Brendan: handoff for
+development and fixture recording, the API for the one measured live run and for production.
+The quality floor is structural; relaxing ingest validation is Brendan's written call only.
 
 ### File ownership map
 
