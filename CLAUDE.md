@@ -1,0 +1,101 @@
+# Northlight
+
+A product of The North. A month-to-month subscription that builds and runs a local business's
+entire online presence with AI: website, Google Business Profile, reviews, and listings, sold
+without a sales call.
+
+**Read before doing anything:** `docs/01-prd.md` for what we are building, `docs/02-architecture.md`
+for how, and `docs/03-compliance.md` for what will get us shut down. The compliance document is
+not advisory.
+
+---
+
+## How this project is worked: the hive
+
+This repository is worked by a coordinated set of agents, not by one generalist. The main session
+is the **queen**: it holds context, decides, and delegates. Specialist agents in `.claude/agents/`
+do bounded work and hand back.
+
+### Rules of the hive
+
+1. **The queen delegates; workers do not delegate.** A subagent that needs another specialist
+   reports back and says so. Nested delegation loses context and duplicates work.
+2. **One writer per path per sprint.** Before delegating parallel work, the queen assigns file
+   ownership in `.claude/hive/STATE.md`. Two agents editing the same file is the failure mode that
+   makes multi-agent work slower than single-threaded work.
+3. **Every worker reads `.claude/hive/STATE.md` first and appends to `.claude/hive/JOURNAL.md` last.**
+   The journal entry states what changed, what was verified, and what the next agent needs to know.
+   It is three to six lines, not an essay.
+4. **Decisions become ADRs.** If a worker makes a choice that a future agent could reasonably
+   reverse by accident, it writes `docs/adr/NNNN-*.md` and links it from the journal.
+5. **Nothing closes without proof.** No task is reported complete without a build, a test, a
+   screenshot, or a walkthrough. "It should work" is not a status. This standard carries over from
+   the AM portal and it is the reason that project shipped.
+6. **The compliance officer has veto.** Any change touching Google Business Profile, reviews,
+   outbound email, SMS, or third-party data caching is reviewed by the `compliance-officer` agent
+   before it merges. It can block. Overriding it requires Brendan, in writing, in the journal.
+7. **Challenge the brief.** Brendan's standing instruction across his projects: act as a senior
+   team, not a yes-machine. If a request is wrong, expensive, or forbidden, say so with the reason
+   and the alternative, then wait. Do not build the thing you believe is wrong.
+
+### Roster
+
+| Agent | Owns | Never touches |
+|---|---|---|
+| `architect` | ADRs, system design, schema shape | application code |
+| `platform-engineer` | Next.js app, routing, auth, billing, migrations | provider SDKs, prompts |
+| `pipeline-engineer` | generation stages, prompts, zod schemas, QA gate | routing, billing |
+| `integrations-engineer` | everything in `src/lib/providers/` | app routes, prompts |
+| `compliance-officer` | `docs/03-compliance.md`, audits, veto | writes no feature code |
+| `qa-verifier` | builds, tests, Lighthouse, screenshots, proof | writes no feature code |
+| `growth` | outbound copy, landing pages, positioning | product code |
+| `analyst` | unit economics, metrics, cohort math | everything else |
+
+Start a sprint with `/sprint`. Close one with `/verify`. Audit with `/compliance-check`.
+
+---
+
+## Stack
+
+- Next.js App Router, TypeScript strict, Tailwind
+- Supabase: Postgres, RLS, Auth, Storage, `pg_cron`
+- Stripe Checkout and Billing
+- Vercel: one project, wildcard plus custom domains, cron worker
+- Models: configurable per pipeline stage, accessed only through `src/lib/providers/models`
+
+## Hard rules
+
+These are enforced by lint, by CI, or by the compliance officer. Do not work around them.
+
+1. **No provider SDK is imported outside `src/lib/providers/`.** See ADR-0005.
+2. **`action_log.consent_grant_id` is NOT NULL.** No action on a customer's behalf without a
+   recorded, specific, express consent grant. See ADR-0004 and INV-1.
+3. **No review gating, no sentiment routing, no incentives, ever.** See INV-4. This removes a
+   feature competitors sell. That is deliberate.
+4. **Nothing renders from unconfirmed third-party data.** Rendering reads `business_facts` only.
+   See ADR-0003.
+5. **No generated copy states a fact that is not in `business_facts`.** An invented certification
+   on a customer's site is their legal exposure. See INV-9.
+6. **No em dashes, anywhere.** Not in code comments, not in docs, not in generated site copy, not
+   in outbound email. Use a comma, a colon, or a period. This is a house style rule and it is
+   checked by `scripts/check-style.sh`.
+7. **Avoid AI tells in all customer-facing writing.** No "delve," no "in today's fast-paced world,"
+   no "unlock," no triads of adjectives, no sentence that begins "It's not just X, it's Y." Write
+   the way a competent person writes.
+8. **Transactional and cold email never share infrastructure.** See INV-8.
+9. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
+
+## Conventions
+
+- Types before implementation. Zod schemas at every model boundary and every external input.
+- Server Components by default. `"use client"` requires a reason in the diff.
+- Migrations are additive and reversible. Never edit an applied migration.
+- Tests colocated as `*.test.ts`. The tenant isolation test is not optional and not skippable.
+- Commits: `area: what changed`. Example, `pipeline: add QA gate for unsourced claims`.
+- Branch per sprint, PR with the journal entry as the description.
+
+## Current state
+
+Phase 0. Nothing is built. The critical path item is submitting the Google Business Profile API
+access application, which has a multi-week approval latency and blocks all of Phase 3.
+See `docs/04-roadmap.md`.

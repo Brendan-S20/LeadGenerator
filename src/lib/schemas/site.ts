@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+/**
+ * Structured output contracts for the generation pipeline.
+ *
+ * Models return zod-validated JSON, never free-form HTML. A parse failure is a
+ * bug in the schema, not something to regex around. Most generated-quality
+ * problems are schema problems: the model is filling a field we should not have
+ * asked for, or we left room to invent where an enum belonged.
+ */
+
+export const SectionKind = z.enum([
+  "hero",
+  "services",
+  "about",
+  "proof",
+  "faq",
+  "service_area",
+  "contact",
+  "cta",
+]);
+export type SectionKind = z.infer<typeof SectionKind>;
+
+/**
+ * Every claim carries the business_facts field it came from. The QA gate
+ * rejects any claim whose source field is absent from the confirmed record.
+ * This is the mechanism behind INV-9.
+ */
+export const Claim = z.object({
+  text: z.string().min(1),
+  sourceField: z.string().min(1),
+});
+export type Claim = z.infer<typeof Claim>;
+
+export const Section = z.object({
+  kind: SectionKind,
+  heading: z.string().min(1).max(120),
+  body: z.string().max(1200).optional(),
+  claims: z.array(Claim).default([]),
+  bullets: z.array(z.string().max(200)).max(8).default([]),
+  imageSlot: z.string().optional(),
+  cta: z.object({ label: z.string().max(40), href: z.string() }).optional(),
+});
+export type Section = z.infer<typeof Section>;
+
+export const SitePage = z.object({
+  path: z.string().regex(/^\/[a-z0-9\-\/]*$/),
+  title: z.string().min(1).max(70),
+  metaDescription: z.string().min(50).max(160),
+  sections: z.array(Section).min(1).max(8),
+});
+export type SitePage = z.infer<typeof SitePage>;
+
+export const SitePlan = z.object({
+  tone: z.enum(["plainspoken", "established", "premium", "technical"]),
+  palette: z.object({
+    primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    surface: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    ink: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  }),
+  pages: z
+    .array(
+      z.object({
+        path: z.string(),
+        title: z.string(),
+        purpose: z.string(),
+        sections: z.array(SectionKind).min(1),
+      }),
+    )
+    .min(3)
+    .max(8),
+});
+export type SitePlan = z.infer<typeof SitePlan>;
+
+/** The confirmed record. The only legitimate input to generation. ADR-0003. */
+export const BusinessFacts = z.object({
+  tenantId: z.string().uuid(),
+  legalName: z.string(),
+  displayName: z.string(),
+  phone: z.string().optional(),
+  email: z.string().email().optional(),
+  street: z.string().optional(),
+  city: z.string().optional(),
+  region: z.string().optional(),
+  postalCode: z.string().optional(),
+  serviceArea: z.array(z.string()).default([]),
+  hours: z.record(z.string()).optional(),
+  services: z.array(z.object({ name: z.string(), description: z.string().optional() })).default([]),
+  description: z.string().optional(),
+  differentiators: z.array(z.string()).default([]),
+  yearFounded: z.number().int().optional(),
+  licenses: z.array(z.object({ kind: z.string(), number: z.string().optional() })).default([]),
+});
+export type BusinessFacts = z.infer<typeof BusinessFacts>;

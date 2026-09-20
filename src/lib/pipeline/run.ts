@@ -1,0 +1,56 @@
+import { SitePage, SitePlan, type BusinessFacts } from "@/lib/schemas/site";
+import { providers } from "@/lib/providers";
+import { runQaGate, type QaReport } from "./qa";
+import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
+
+/**
+ * The generation pipeline. docs/02-architecture.md section 4.
+ *
+ * Six stages: DISCOVER, CONFIRM, PLAN, WRITE, DRESS, QA. DISCOVER and CONFIRM
+ * live in the onboarding flow because CONFIRM is a human step and it is the
+ * licensing boundary (ADR-0003). This module owns PLAN through QA.
+ *
+ * Budget: under $1.00 and under 180 seconds at p95 for a full preview. Both are
+ * measured here and returned, because an unmeasured budget is a wish.
+ */
+
+export interface GenerationResult {
+  plan: SitePlan;
+  pages: SitePage[];
+  qa: QaReport;
+  costUsd: number;
+  ms: number;
+}
+
+export async function generateSite(facts: BusinessFacts): Promise<GenerationResult> {
+  const started = Date.now();
+  const { models } = providers();
+  let costUsd = 0;
+
+  const planned = await models.structured({
+    stage: "plan",
+    system: PLAN_SYSTEM,
+    user: planUser(facts),
+    parse: (raw) => SitePlan.parse(raw),
+  });
+  costUsd += planned.costUsd;
+
+  // Pages share a cached prompt prefix. That caching is the difference between
+  // roughly eighteen cents and sixty cents per site.
+  const pages: SitePage[] = [];
+  for (const spec of planned.value.pages) {
+    const written = await models.structured({
+      stage: "write",
+      system: WRITE_SYSTEM,
+      user: writeUser(facts, planned.value, spec),
+      parse: (raw) => SitePage.parse(raw),
+      cachePrefix: WRITE_SYSTEM,
+    });
+    costUsd += written.costUsd;
+    pages.push(written.value);
+  }
+
+  const qa = runQaGate(pages, facts);
+
+  return { plan: planned.value, pages, qa, costUsd, ms: Date.now() - started };
+}

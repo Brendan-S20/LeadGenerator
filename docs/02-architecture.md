@@ -1,0 +1,163 @@
+# Northlight: Architecture
+
+**Version 0.1. 2026-09-20.**
+
+---
+
+## 1. Shape of the system
+
+One Next.js application, one Supabase project, one Vercel project. Multi-tenancy is a runtime concern, not a deployment concern. Every decision below follows from that.
+
+```
+                    ┌──────────────────────────────────────┐
+  prospect / owner  │  app.northlight.io   (control plane) │
+  ────────────────▶ │  marketing, preview, publish, portal  │
+                    └───────────────┬──────────────────────┘
+                                    │
+  visitor           ┌───────────────▼──────────────────────┐
+  ────────────────▶ │  *.northlight.site + custom domains   │
+                    │  (tenant sites, host-based routing)   │
+                    └───────────────┬──────────────────────┘
+                                    │
+                    ┌───────────────▼──────────────────────┐
+                    │  Supabase: Postgres + RLS + Storage   │
+                    │  one row set per tenant, no schema    │
+                    │  per tenant, no project per tenant    │
+                    └───────────────┬──────────────────────┘
+                                    │
+        ┌───────────────────────────┼───────────────────────────┐
+        │                           │                           │
+┌───────▼────────┐        ┌─────────▼────────┐        ┌─────────▼────────┐
+│ job runner      │        │ provider adapters │        │ consent + audit  │
+│ (pg_cron +      │        │ gbp / places /    │        │ ledger           │
+│  queue table)   │        │ domains / email   │        │ (append only)    │
+└────────────────┘        └──────────────────┘        └──────────────────┘
+```
+
+### Why one project
+
+Supabase charges $10 per month per additional project and Vercel bills per project build. A project per tenant takes infrastructure from $0.35 per tenant per month to over $10 and destroys the margin the whole business depends on. Cloudflare Pages caps at 100 projects per account and is disqualified outright. One multi-tenant Vercel project supports unlimited custom domains on Pro with a soft abuse limit of 100,000 per project, at no per-domain fee.
+
+### The one rate limit that shapes onboarding
+
+Vercel allows **100 domain additions per hour per team**. Bulk onboarding is a queued job with backoff, never a loop. This is why domain attachment is a job row and not an inline API call in the publish flow.
+
+## 2. Routing
+
+`middleware.ts` inspects the `Host` header on every request.
+
+| Host | Behavior |
+|---|---|
+| `app.northlight.io`, `northlight.io` | Rewrite to `/(control)` route group. Auth via Supabase. |
+| `{slug}.northlight.site` | Look up tenant by slug, rewrite to `/(site)/[tenant]`. If tenant status is `preview`, attach `X-Robots-Tag: noindex, nofollow` and require a valid share token. |
+| any other host | Look up tenant by `custom_domain`. 404 if unmapped. Never wildcard-trust. |
+
+Tenant resolution is cached in a short-lived edge cache keyed by host. Cache invalidation on domain change is explicit, never TTL-only, because a stale mapping serves one customer's site on another customer's domain. That is the single worst possible bug in this system and it gets its own test.
+
+## 3. Data model
+
+Full DDL lives in `supabase/migrations/`. The shape:
+
+```
+organizations        The North, and later any reseller. Top of the RLS tree.
+tenants              One per customer business. Owns slug, custom_domain, status,
+                     plan, stripe_customer_id, place_id, lifecycle timestamps.
+business_facts       The confirmed record. Name, address, hours, services,
+                     description, differentiators. CUSTOMER-CONFIRMED ONLY.
+                     Anything unconfirmed lives in `fact_candidates` with a
+                     `source` and an `expires_at`, and is never rendered after expiry.
+sites                Generated site: version, theme tokens, status, published_at.
+site_pages           Page-level content as structured JSON, never raw HTML blobs.
+media                Generated and uploaded imagery. Storage paths, alt text,
+                     license/provenance field which is NOT NULL.
+gbp_connections      Encrypted OAuth tokens, account id, location id, scope,
+                     granted_at, revoked_at.
+consent_grants       APPEND ONLY. tenant, action_class, granted_by, granted_at,
+                     method, revoked_at, evidence (what screen, what wording).
+action_log           APPEND ONLY. Every action taken on a customer's behalf, with
+                     a NOT NULL FK to the consent_grant it relied on, plus
+                     notified_at for the 48-hour rule.
+reviews              Mirrored from Google, TTL 30 days, purged by cron.
+review_replies       Drafted, approved, published states.
+posts                Scheduled and published GBP posts.
+jobs                 The queue. type, tenant, payload, run_after, attempts,
+                     locked_by, locked_at, status, last_error.
+outbound_prospects   The acquisition side. Sourced business, preview id, touches.
+reports              Monthly artifacts, rendered and archived.
+```
+
+**Three invariants enforced in the database, not in application code:**
+
+1. `action_log.consent_grant_id` is `NOT NULL` with a foreign key. It is structurally impossible to record an action without naming the consent it relied on. If a code path cannot supply one, the insert fails and the job errors. That is the correct behavior.
+2. Row level security on every tenant-scoped table, keyed to organization membership. No service-role key in any code path that handles a request from a browser.
+3. A `CHECK` constraint plus a nightly job enforcing that no row in `reviews` or any Google-derived cache is older than 30 days, because Google's terms cap caching at 30 calendar days.
+
+## 4. The generation pipeline
+
+Six stages, each a pure function from typed input to typed output, each independently testable and replayable.
+
+```
+  place_id / business name
+        │
+   1. DISCOVER      Places lookup + site crawl of their current site (if any)
+        │           Output: fact_candidates[] with source + expiry. Stored, never rendered raw.
+        │
+   2. CONFIRM       Human (prospect or operator) confirms/edits. Output: business_facts.
+        │           THIS IS THE LICENSING BOUNDARY. Everything downstream uses only confirmed facts.
+        │
+   3. PLAN          Model call: site structure, page list, section outline, tone, palette.
+        │           Output: SitePlan (zod-validated JSON).
+        │
+   4. WRITE         Model calls, one per page, sharing a cached prompt prefix.
+        │           Output: SitePage[] (zod-validated). Never free-form HTML.
+        │
+   5. DRESS         Imagery (generated), palette tokens, schema.org JSON-LD, meta.
+        │
+   6. QA            Automated gate. Runs before anything is visible. See below.
+```
+
+**The QA gate is not optional and not advisory.** It fails the build rather than warning:
+
+- Every factual claim in the copy traces to a row in `business_facts`. No invented awards, years in business, certifications, or service areas. This is the highest-risk failure mode of the entire product, because an invented claim on a customer's website is their liability.
+- **No em dashes.** House style, enforced by lint.
+- No placeholder text, no lorem, no "[INSERT]", no unreplaced template variables.
+- Lighthouse thresholds: performance 90+, accessibility 95+ on mobile.
+- Every image has non-empty alt text and a non-null license provenance.
+- Phone, address, and hours match `business_facts` byte for byte.
+- Contrast ratios pass WCAG AA.
+
+## 5. Provider adapters
+
+Every external service sits behind an interface in `src/lib/providers/`. This is not premature abstraction, it is a response to specific researched instability:
+
+| Provider | Why it is wrapped |
+|---|---|
+| Google Business Profile | Posts, media, and all review operations are on legacy v4.9, which Google is retiring piecemeal. The Q&A API was fully discontinued 2025-11-03. Assume a forced migration. |
+| Places | Terms forbid caching anything but the place ID. The adapter enforces this so no caller can accidentally persist. |
+| Domains | Cloudflare's registrar API cannot renew or transfer yet. Porkbun supports the full lifecycle and has a sandbox. Start on Porkbun, keep the seam. |
+| Email | Resend for transactional only. Its AUP forbids cold outreach, so outbound is a different adapter with a different provider and different sending domains, and the type system keeps them apart. |
+| Models | Provider and model choice must be swappable per pipeline stage. Gemini Flash promo pricing doubles 2027-01-01; that is a dated cost event, not a surprise. |
+
+**Rule: no provider SDK is imported outside `src/lib/providers/`.** Enforced by lint rule, checked in CI.
+
+## 6. Job runner
+
+`pg_cron` in Supabase enqueues into a `jobs` table. A Vercel cron endpoint, running at most once per minute on Pro, leases and executes a batch with `FOR UPDATE SKIP LOCKED`. Jobs are idempotent by construction and keyed on `(tenant_id, type, period)` so a double-fire cannot double-post to a customer's Google profile.
+
+Google's per-profile edit limit is **10 edits per minute and cannot be raised**, so the runner throttles per tenant, not globally. A holiday-hours update across 400 tenants is 400 separately throttled jobs.
+
+## 7. Security posture
+
+- Google OAuth refresh tokens encrypted at rest with a key in Vercel environment, never in the database in plaintext, never logged.
+- Service-role Supabase key used only in job runner and webhook handlers, never in a path reachable from a browser request.
+- Stripe webhooks verified by signature, processed idempotently against an `events` table.
+- Tenant isolation tested adversarially: the test suite includes a case that attempts to read another tenant's rows with a valid session and asserts zero rows.
+- Custom domain verification before attach, so a customer cannot claim a domain they do not control.
+
+## 8. What is deliberately not built
+
+- No Kubernetes, no microservices, no message broker. A Postgres queue handles thousands of jobs an hour and is one less thing to operate.
+- No separate admin app. The operator console is a route group behind a role check.
+- No multi-region. Metro Detroit.
+- No custom auth. Supabase Auth.
+- No design system of our own beyond tokens. Tailwind plus a small component set.
