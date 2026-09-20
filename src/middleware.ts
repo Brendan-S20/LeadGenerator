@@ -14,7 +14,7 @@ const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.northlight.io";
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/webhooks).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };
 
 export function middleware(req: NextRequest) {

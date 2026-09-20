@@ -10,7 +10,8 @@
     "test": "vitest run",
     "style": "bash scripts/style-scan.sh",
     "preview": "tsx scripts/preview-demo.ts",
-    "shots": "node scripts/screenshot.mjs"
+    "shots": "node scripts/screenshot.mjs",
+    "start:local": "next start -p 3000"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

@@ -48,15 +48,26 @@ temporary: it is honest, and it is worse than the real thing.
 
 ## The work, in order
 
-1. **Onboarding photo capture.** A one-link upload flow the owner can complete from their phone in
-   under two minutes, because that is where the photos already are. This is worth more than any
-   other imagery work on this list.
+1. ~~**Onboarding photo capture.**~~ **Built, pending storage.** `src/lib/photos/` defines the slots
+   per pack, each written in the owner's words with one line of coaching, plus readiness scoring
+   that treats a before with no after as broken. `/u/<token>` is the page: no login, no password, no
+   dashboard, native camera inputs, and it works without JavaScript because it is opened from a text
+   message while standing next to a truck. What is left is storage, EXIF stripping and the send.
 2. **Authorized Google Business Profile media pull**, under the consent ledger, subject to the
    30-day rule for anything Google-derived.
 3. **A platform stock license**, negotiated, with the sublicensing question answered in writing
    before a single image ships.
 4. **AI generation for non-representational slots only**, with provenance recorded in
    `media.license`, which is NOT NULL by design.
+
+## The ask itself
+
+The reason these requests go unanswered is that they read like homework. The message says the
+business name, the number of photos, and that it takes about two minutes. The page asks for things
+in the owner's words, never "hero image asset", and every ask carries one line of coaching, because
+the difference between a usable photo and a thumb over the lens is knowing to stand back. Both are
+enforced by test: an ask containing the words image, asset or upload fails, and so does coaching
+under ten characters.
 
 ## Image mechanics, non-negotiable
 

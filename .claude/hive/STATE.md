@@ -4,7 +4,7 @@ Read this first. Update it when ownership or status changes.
 
 ## Phase
 
-**Phase 1, in progress.** The generation pipeline runs end to end against fixtures and renders a
+**Phase 1, in progress, and handing off to Claude Code.** See `docs/11-running-locally.md`. The generation pipeline runs end to end against fixtures and renders a
 complete five page site that passes the QA gate. Not yet done: a live model call (no key has been
 used, so cost and latency are unmeasured), image generation, the database, and billing.
 See `docs/04-roadmap.md`.

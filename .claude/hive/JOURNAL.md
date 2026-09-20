@@ -124,3 +124,24 @@ Verified: typecheck clean, build clean, 46 tests passing, style scan clean, QA g
 themes, no horizontal overflow at 390px, screenshots re-taken.
 Next agent: imagery is still the gap. The onboarding photo upload is worth more than anything else
 left on the list.
+
+**2026-09-20, queen, photo capture and the handoff**
+Built the onboarding photo flow, which was the largest remaining gap in how these sites look.
+`src/lib/photos/` defines the slots per pack, each ask written in the owner's words with one line of
+coaching, and readiness scoring that treats a before with no after as broken rather than partial.
+`/u/<token>` is the page: no login, no password, no dashboard, native camera inputs, works without
+JavaScript, because it is opened from a text message while standing next to a truck. Tests enforce
+the copy rules: an ask containing the words image, asset or upload fails, and so does coaching under
+ten characters. One of them caught lazy coaching I had written and it got rewritten.
+**Found a dead subsystem.** `middleware.ts` was at the repository root, but with a `src/` directory
+Next expects `src/middleware.ts`. The entire multi-tenant routing layer had never executed. It
+compiled, typechecked and passed tests as dead code. Moving it made a Middleware bundle appear in the
+build output for the first time, and all three host cases now verify by curl: control host serves the
+upload page, a tenant subdomain gets its slug header and `noindex`, an unknown custom domain gets its
+host header for lookup.
+Also made the screenshot scripts fall back to Playwright's own Chromium instead of the sandbox path,
+so `npm run shots` works on a laptop.
+Verified: typecheck clean, build clean with Middleware present, 65 tests passing, style scan clean,
+QA gate PASS, upload page renders at 390px with no horizontal overflow, host routing verified live.
+Next agent: read `docs/11-running-locally.md`. The next work is on Brendan's machine, starting with
+the first live model call, which is the Phase 1 milestone that is still unmet.

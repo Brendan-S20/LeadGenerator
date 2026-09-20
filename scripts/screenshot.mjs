@@ -7,7 +7,7 @@
  *   node scripts/screenshot.mjs <fixture> [page]
  */
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 
 const fixture = process.argv[2] ?? "vandenberg-roofing";
 const page = process.argv[3] ?? "index";
@@ -15,9 +15,31 @@ const url = `file://${process.cwd()}/out/preview/${fixture}/${page}.html`;
 const outDir = `out/screenshots/${fixture}`;
 mkdirSync(outDir, { recursive: true });
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium",
-});
+/**
+ * Launch Chromium.
+ *
+ * The sandbox this was built in ships a browser at a fixed path and blocks
+ * downloads; a normal machine has Playwright's own. Try the explicit path, then
+ * fall back, so `npm run shots` works on a laptop without ceremony.
+ */
+async function launch() {
+  const explicit = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
+  try {
+    if (existsSync(explicit)) return await chromium.launch({ executablePath: explicit });
+  } catch {
+    // fall through to Playwright's own browser
+  }
+  try {
+    return await chromium.launch();
+  } catch (err) {
+    console.error(
+      "Could not launch Chromium. Run `npx playwright install chromium`, or set CHROMIUM_PATH.",
+    );
+    throw err;
+  }
+}
+
+const browser = await launch();
 
 for (const [name, viewport, fullPage] of [
   ["mobile", { width: 390, height: 844 }, true],

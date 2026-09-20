@@ -14,6 +14,7 @@ import { fakeModelProvider, loadFixture } from "../src/lib/providers/models/fake
 import { generateSite } from "../src/lib/pipeline/run";
 import { checkTheme } from "../src/lib/pipeline/qa";
 import { collectImageSlots } from "../src/lib/pipeline/dress";
+import { readiness } from "../src/lib/photos/slots";
 import { renderSite } from "../src/lib/render/html";
 import { THEME_IDS } from "../src/lib/design/themes";
 
@@ -78,7 +79,9 @@ async function main() {
   console.log(`pack            ${plan.pack}`);
   console.log(`pages           ${result.pages.length}`);
   console.log(`home copy       ${result.qa.metrics.words} words, grade ${result.qa.metrics.readingGrade}`);
-  console.log(`image slots     ${slots.length} pending`);
+  const photos = readiness(plan.pack, new Set());
+  console.log(`image slots     ${slots.length} in the layout`);
+  console.log(`photos needed   ${photos.required} from the owner: ${photos.missing.map((m) => m.id).join(", ")}`);
   console.log(`generation      $${result.costUsd.toFixed(4)} in ${result.ms}ms (fixture replay, not a live call)`);
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);
   for (const f of findings) console.log(`  [${f.severity}] ${f.rule} at ${f.where}: ${f.detail}`);
