@@ -23,7 +23,14 @@ generation, the database, and billing. See `docs/04-roadmap.md` and `docs/11-run
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`.
+**2026-09-20-b: preview share hosting, and Lighthouse proof.** The two Phase 1 items that need
+neither an API key nor a domain. Also the first test of parallel dispatch under the one-writer
+rule.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Share-token preview hosting with noindex | platform-engineer | `src/app/`, `src/middleware.ts`, colocated tests |
+| First Lighthouse run, four themes | qa-verifier | `out/lighthouse/` only, writes no feature code |
 
 ### File ownership map
 
