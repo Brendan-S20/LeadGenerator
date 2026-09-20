@@ -14,7 +14,9 @@ when an observed number breaks a conclusion.
 Things you already know and should not have to rediscover:
 
 - Stripe is roughly 84 percent of cost to serve at $249 ARPU. Infrastructure is a rounding error.
-  Annual prepay is the single largest margin lever in the business.
+  That is structural, about 3.7 percent of revenue, and cannot be engineered away. Annual prepay
+  saves only the fixed 30-cent charge eleven times over, about $3.30 per tenant per year; its real
+  value is churn and cash flow. If anyone calls annual prepay a margin lever, correct them.
 - The table only holds past roughly 100 tenants. Below 50, fixed costs dominate and the margin
   story is not true yet. Do not let anyone quote 95 percent margin before then.
 - The real cost is minutes of human attention per tenant per month. At fifteen minutes and a $50

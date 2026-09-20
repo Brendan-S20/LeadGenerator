@@ -62,13 +62,13 @@ Google Places API terms permit storing the place ID indefinitely and essentially
 | Onboarding amortized over 24 months | $0.47 one time | 0.03 |
 | **Infrastructure and AI subtotal** | | **0.72** |
 | Domain, when Northlight registers it | ~$13/yr at Porkbun | 1.10 |
-| Stripe, at $249 ARPU | 2.9% + $0.30 + 0.7% Billing | 9.29 |
-| **All-in COGS at $249 ARPU** | | **11.11** |
+| Stripe, at $249 ARPU | 2.9% + $0.30 + 0.7% Billing | 9.26 |
+| **All-in COGS at $249 ARPU** | | **11.08** |
 | **Gross margin** | | **95.5%** |
 
 Two observations that should drive decisions:
 
-- **Stripe is 84 percent of cost to serve.** Infrastructure is a rounding error. Annual prepay, which converts twelve transaction fees into one, is the single largest margin lever in the business, worth roughly $102 per tenant per year at $249.
+- **Stripe is 84 percent of cost to serve.** Infrastructure is a rounding error. This is structural: payment processing is roughly 3.7 percent of revenue and cannot be engineered away. Annual prepay is worth having, but its value is churn reduction and cash flow, not fees: converting twelve charges into one saves only eleven fixed 30-cent charges, about $3.30 per tenant per year. Do not size annual prepay as a margin lever.
 - **Fixed costs dominate below fifty tenants.** At twenty tenants, the $45 of Vercel and Supabase is $2.25 each, not $0.35. The table above only holds past roughly one hundred tenants. Do not quote 95 percent margin to anyone until then.
 
 **The cost that is missing from this table is your time.** If a human spends fifteen minutes per tenant per month at a $50 loaded hourly rate, that is $12.50, more than every other line combined. Margin in this business is not an infrastructure question, it is a question of how many tenants one person can supervise. Target and measure **minutes of human attention per tenant per month** as the primary operating metric. Phase 1 will be 60+ minutes. The business works at under 10.
@@ -100,7 +100,7 @@ Two observations that should drive decisions:
 | Contract | **Month to month** | **Month to month** | **Month to month** |
 | Ownership | **Domain, profile, and content are yours, exportable on request** | same | same |
 
-Annual prepay at **two months free**, which is a 16.7 percent discount that costs roughly 4 percent of revenue in saved Stripe fees and materially reduces churn.
+Annual prepay at **two months free**. That is a 16.7 percent discount and it costs what it says: roughly 4 percent of revenue after the small fee saving. Buy it for what it actually delivers, which is a year of committed revenue and a churn rate that cannot spike in month three.
 
 Positioning against the field: Foundation at $149 sits above the single-function tools nobody can assemble and below Thryv Starter at $99 that does not build you a real site, Lead Oracle done-for-you at $297, and the $399 floor of Broadly, Podium, and Thryv Signature. Growth at $299 is the volume tier and the one the outbound motion should sell.
 
@@ -111,14 +111,14 @@ Assumptions, all conservative and all to be replaced with real numbers as they a
 | Input | Assumption |
 |---|---|
 | Blended ARPU | $249 |
-| Monthly logo churn | 4% (24-month average life) |
+| Monthly logo churn | 4% (about a 25-month average life) |
 | Gross margin at scale | 92% after support time |
 | Preview-to-reply rate, outbound | 8% |
 | Reply-to-customer rate | 12% |
 | Effective conversion, prospect to customer | ~1% |
 | Cost per prospect touched | $0.50 |
 
-That yields a **CAC of roughly $50 in hard cost**, plus your time. LTV at $249 and 24 months is $5,976 revenue, roughly $5,500 gross profit. The ratio is not the interesting number here; the interesting number is that **hard-cost CAC is under one month of revenue**, which means the business is constrained by delivery quality and human attention, not by acquisition budget.
+That yields a **CAC of roughly $50 in hard cost**, plus your time. LTV at $249 over a conservative 24 months is $5,976 revenue, roughly $5,500 gross profit. The ratio is not the interesting number here; the interesting number is that **hard-cost CAC is under one month of revenue**, which means the business is constrained by delivery quality and human attention, not by acquisition budget.
 
 Milestones:
 
