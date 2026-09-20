@@ -6,32 +6,48 @@
     {
       "kind": "hero",
       "heading": "Contact",
+      "eyebrow": "Get in touch",
       "body": "The fastest way to reach us is the phone.",
       "claims": [],
+      "items": [],
       "bullets": []
     },
     {
       "kind": "contact",
       "heading": "Vandenberg Roofing",
-      "body": "19340 Mack Ave, Grosse Pointe Woods, MI 48236",
+      "eyebrow": "Office",
       "claims": [
-        { "text": "(313) 884-0142", "sourceField": "phone" },
-        { "text": "19340 Mack Ave, Grosse Pointe Woods, MI 48236", "sourceField": "street" },
-        { "text": "business hours", "sourceField": "hours" }
+        {
+          "text": "(313) 884-0142",
+          "sourceField": "phone"
+        },
+        {
+          "text": "19340 Mack Ave, Grosse Pointe Woods, MI 48236",
+          "sourceField": "street"
+        },
+        {
+          "text": "business hours",
+          "sourceField": "hours"
+        }
       ],
-      "bullets": [
-        "Monday to Thursday, 7:00 to 17:00",
-        "Friday, 7:00 to 16:00",
-        "Saturday by appointment",
-        "Sunday closed"
-      ],
-      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+      "items": [],
+      "bullets": [],
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     },
     {
       "kind": "service_area",
       "heading": "Service area",
-      "body": "",
-      "claims": [{ "text": "service area list", "sourceField": "serviceArea" }],
+      "eyebrow": "Where we work",
+      "claims": [
+        {
+          "text": "service area list",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
       "bullets": [
         "Grosse Pointe",
         "Grosse Pointe Woods",

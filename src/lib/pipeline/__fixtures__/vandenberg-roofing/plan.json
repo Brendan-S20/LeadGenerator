@@ -1,10 +1,5 @@
 {
   "tone": "plainspoken",
-  "palette": {
-    "primary": "#1F4B3F",
-    "surface": "#F7F5F1",
-    "ink": "#16201C"
-  },
   "pages": [
     {
       "path": "/",
@@ -65,5 +60,6 @@
       ],
       "navLabel": "Contact"
     }
-  ]
+  ],
+  "theme": "ironwood"
 }

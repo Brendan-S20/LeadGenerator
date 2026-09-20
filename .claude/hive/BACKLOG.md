@@ -13,7 +13,9 @@ below the line and does not get picked up early.
 6. ~~Renderer: fast, accessible, mobile first~~ done
 7. **Run the pipeline live against a real model.** Every number so far is a fixture replay at $0.00.
    Record the real fixture, measure real cost and latency against the $1.00 and 180 second budget.
-8. Image generation for the three pending slots, with license provenance recorded
+8. Image generation for the three pending slots, with license provenance recorded. This is the
+   largest remaining gap in how these sites look.
+8b. Logo slot for businesses that have one
 9. Stage 1 DISCOVER and stage 2 CONFIRM: Places lookup, the confirmation screen, fact_candidates
 10. Preview hosting at `{slug}.northlight.site` with noindex and share token
 11. Generate previews for 25 real prospects from the existing lead pipeline

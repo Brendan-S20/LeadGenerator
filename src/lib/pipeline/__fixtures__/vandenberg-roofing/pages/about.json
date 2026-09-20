@@ -6,31 +6,68 @@
     {
       "kind": "hero",
       "heading": "A small company that stayed small",
+      "eyebrow": "About us",
       "body": "We started in 1998 and we still work the same few miles of the east side.",
-      "claims": [{ "text": "started in 1998", "sourceField": "yearFounded" }],
+      "claims": [
+        {
+          "text": "started in 1998",
+          "sourceField": "yearFounded"
+        }
+      ],
+      "items": [],
       "bullets": []
     },
     {
       "kind": "about",
       "heading": "How we work",
+      "eyebrow": "Straight answer",
       "body": "The owner looks at the roof, writes the estimate, and is on site while the work happens. We do not run three crews in three counties. That means we are sometimes booked out a couple of weeks, and it also means the person who quoted your job is the person standing on it.",
-      "claims": [{ "text": "The owner is on every job", "sourceField": "differentiators" }],
+      "claims": [
+        {
+          "text": "The owner is on every job",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
       "bullets": []
     },
     {
       "kind": "proof",
       "heading": "The houses we know",
+      "eyebrow": "Experience",
       "body": "Most of our work is on homes built before 1960. Older decking, older framing, chimneys that were never flashed right the first time. We price for what we expect to find.",
-      "claims": [{ "text": "works on houses built before 1960", "sourceField": "differentiators" }],
-      "bullets": ["Licensed Michigan residential builder"]
+      "claims": [
+        {
+          "text": "works on houses built before 1960",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [
+        {
+          "title": "Pre-1960 housing stock",
+          "text": "Plaster, plank decking, and additions that were never permitted."
+        },
+        {
+          "title": "Licensed Michigan residential builder"
+        },
+        {
+          "title": "Family run since 1998",
+          "text": "Same name on the truck the whole time."
+        }
+      ],
+      "bullets": []
     },
     {
       "kind": "cta",
       "heading": "Talk to the owner",
       "body": "That is who answers.",
       "claims": [],
+      "items": [],
       "bullets": [],
-      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     }
   ]
 }

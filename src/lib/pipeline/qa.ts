@@ -1,4 +1,5 @@
 import type { BusinessFacts, SitePage } from "@/lib/schemas/site";
+import { theme, type ThemeId } from "@/lib/design/themes";
 
 /**
  * The QA gate. Stage 6 of the pipeline.
@@ -57,7 +58,13 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
   for (const page of pages) {
     for (const [i, section] of page.sections.entries()) {
       const where = `${page.path} section[${i}] (${section.kind})`;
-      const text = [section.heading, section.body ?? "", ...section.bullets].join("\n");
+      const text = [
+        section.heading,
+        section.eyebrow ?? "",
+        section.body ?? "",
+        ...section.items.flatMap((i) => [i.title, i.text ?? ""]),
+        ...section.bullets,
+      ].join("\n");
 
       // INV-9. Every claim must trace to a populated field of the confirmed record.
       for (const claim of section.claims) {
@@ -164,12 +171,23 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-export function checkPalette(palette: { primary: string; surface: string; ink: string }): Finding[] {
+/**
+ * Every theme must pass AA on every pair it actually renders, checked as a test
+ * rather than reviewed by eye. A theme that fails cannot ship, and because the
+ * model only picks a theme id, a generated site cannot invent a failing palette.
+ */
+export function checkTheme(id: ThemeId): Finding[] {
+  const t = theme(id);
   const findings: Finding[] = [];
+  const c = t.color;
   const pairs: Array<[string, string, string]> = [
-    [palette.ink, palette.surface, "body text on the page background"],
-    ["#ffffff", palette.primary, "button text on the primary color"],
-    [palette.primary, palette.surface, "links and accents on the page background"],
+    [c.ink, c.surface, `${id}: body text on surface`],
+    [c.ink, c.surfaceAlt, `${id}: body text on the banded surface`],
+    [c.inkMuted, c.surface, `${id}: secondary text on surface`],
+    [c.inkMuted, c.surfaceAlt, `${id}: secondary text on the banded surface`],
+    [c.accentInk, c.accent, `${id}: button text on the accent`],
+    [c.accent, c.surface, `${id}: accent marks on surface`],
+    [c.accent, c.surfaceAlt, `${id}: accent marks on the banded surface`],
   ];
   for (const [fg, bg, label] of pairs) {
     const ratio = contrastRatio(fg, bg);

@@ -8,12 +8,25 @@
       "heading": "Serving Macomb County since 1987",
       "body": "Three generations of licensed master electricians, available 24 hours a day for emergency service.",
       "claims": [
-        { "text": "Serving Macomb County since 1987", "sourceField": "yearFounded" },
-        { "text": "licensed master electricians", "sourceField": "licenses" },
-        { "text": "24 hour emergency service", "sourceField": "differentiators" }
+        {
+          "text": "Serving Macomb County since 1987",
+          "sourceField": "yearFounded"
+        },
+        {
+          "text": "licensed master electricians",
+          "sourceField": "licenses"
+        },
+        {
+          "text": "24 hour emergency service",
+          "sourceField": "differentiators"
+        }
       ],
       "bullets": [],
-      "cta": { "label": "Call now", "href": "tel:+15867710388" }
+      "cta": {
+        "label": "Call now",
+        "href": "tel:+15867710388"
+      },
+      "items": []
     }
   ]
 }

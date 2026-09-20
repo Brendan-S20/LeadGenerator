@@ -44,3 +44,19 @@ Verified: typecheck clean, build clean, 14 tests passing, style scan clean, QA g
 fixtures, WCAG AA on the generated palette, screenshots captured at 390 and 1280.
 Next agent: no model provider has been run live. Cost and latency are instrumented and reported but
 every number so far is a fixture replay at $0.00. The first live run is the real Phase 1 milestone.
+
+**2026-09-20, queen and designer, the design system**
+Brendan's verdict on the first render: horrible. He was right, and the cause was architectural
+rather than cosmetic. The model was returning hex values and the renderer had one layout, so every
+site would have looked identical apart from the hue.
+Replaced it with `src/lib/design/`: one scale, four hand built themes (ironwood, harbor, foundry,
+heritage) that differ in header treatment, hero composition, list style, density, and type, not
+only in color. `SitePlan.palette` is gone; the model now picks a theme id from an enum and makes no
+other design decision. ADR-0007 and `docs/05-design-system.md`.
+Also added `Section.items` so services, proof points, and FAQ entries are titled objects rather
+than sentences crammed into bullets, which is what made the first render look like a list of notes.
+Defects found by looking at screenshots: the inverted hero rendered its visual accent on accent, so
+heritage showed a near invisible block; foundry's panel hero pushed content far down the page.
+Verified: typecheck clean, 19 tests passing, style scan clean, QA gate PASS on all four themes,
+`checkTheme` asserts AA on every rendered pair, screenshots captured at 390 and 1280 for each.
+Next agent: the largest remaining visual gap is real photography. After that, a logo slot.

@@ -13,6 +13,7 @@ The North.
 | `docs/02-architecture.md` | How it is built, and why one project rather than one per tenant |
 | `docs/03-compliance.md` | **What will get us shut down.** Ten invariants, each with a source |
 | `docs/04-roadmap.md` | Phases, owners, status |
+| `docs/05-design-system.md` | The design standard, the section catalog, and the four themes |
 | `docs/adr/` | Decisions that a future session should not reverse by accident |
 | `CLAUDE.md` | How the hive works: roster, rules, hard constraints |
 
@@ -33,6 +34,13 @@ Read `CLAUDE.md` before your first sprint. The rules about file ownership and ab
 closing without proof are what keep multi-agent work from being slower than working alone.
 
 ## Getting started
+
+Render a generated site and look at it:
+
+```bash
+npm run preview vandenberg-roofing ironwood   # also: harbor, foundry, heritage
+node scripts/screenshot.mjs vandenberg-roofing
+```
 
 ```bash
 npm install

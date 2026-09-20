@@ -6,43 +6,96 @@
     {
       "kind": "hero",
       "heading": "Roofing on the east side since 1998",
-      "body": "We replace and repair roofs in the Grosse Pointes, St. Clair Shores, and the surrounding neighborhoods. Most of the houses we work on were built before 1960, so we know what is under the shingles before we open it up.",
+      "eyebrow": "Grosse Pointe Woods, MI",
+      "body": "We replace and repair roofs in the Grosse Pointes, St. Clair Shores, and the neighborhoods around them. Most of the houses we work on were built before 1960, so we know what is under the shingles before we open it up.",
       "claims": [
-        { "text": "Roofing on the east side since 1998", "sourceField": "yearFounded" },
-        { "text": "works on houses built before 1960", "sourceField": "differentiators" }
+        {
+          "text": "Roofing on the east side since 1998",
+          "sourceField": "yearFounded"
+        },
+        {
+          "text": "works on houses built before 1960",
+          "sourceField": "differentiators"
+        }
       ],
+      "items": [],
       "bullets": [],
       "imageSlot": "hero-house",
-      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     },
     {
       "kind": "services",
-      "heading": "What we do",
-      "body": "Four things, done by the same crew.",
-      "claims": [{ "text": "Roof replacement, roof repair, gutters, and siding", "sourceField": "services" }],
-      "bullets": [
-        "Roof replacement. Asphalt shingle tear-off and replacement on houses and garages.",
-        "Roof repair. Leak tracing, flashing, vent boots, and storm damage.",
-        "Gutters. Seamless aluminum gutter and downspout replacement.",
-        "Siding. Vinyl and fiber cement siding replacement."
-      ]
+      "heading": "Four things, one crew",
+      "eyebrow": "What we do",
+      "body": "The same people do all of it, which is why the schedule works.",
+      "claims": [
+        {
+          "text": "Roof replacement, roof repair, gutters, and siding",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Roof replacement",
+          "text": "Asphalt shingle tear-off and replacement on houses and garages."
+        },
+        {
+          "title": "Roof repair",
+          "text": "Leak tracing, flashing, vent boots, and storm damage."
+        },
+        {
+          "title": "Gutters",
+          "text": "Seamless aluminum gutter and downspout replacement."
+        },
+        {
+          "title": "Siding",
+          "text": "Vinyl and fiber cement siding replacement."
+        }
+      ],
+      "bullets": []
     },
     {
       "kind": "proof",
       "heading": "Who you are dealing with",
+      "eyebrow": "Straight answer",
       "body": "This is a small company. The owner looks at your roof, writes the estimate, and is there while the work happens. You are not going to get passed to a salesperson you never see again.",
-      "claims": [{ "text": "The owner is on every job", "sourceField": "differentiators" }],
-      "bullets": [
-        "Licensed Michigan residential builder",
-        "Estimates within the same week",
-        "Family run since 1998"
-      ]
+      "claims": [
+        {
+          "text": "The owner is on every job",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [
+        {
+          "title": "The owner is on every job",
+          "text": "Same person quotes it and stands on it."
+        },
+        {
+          "title": "Estimates within the same week",
+          "text": "We go up and look. We do not quote roofs from the driveway."
+        },
+        {
+          "title": "Licensed Michigan residential builder",
+          "text": "Family run since 1998."
+        }
+      ],
+      "bullets": []
     },
     {
       "kind": "service_area",
       "heading": "Where we work",
+      "eyebrow": "Service area",
       "body": "We stay close to home. If you are outside this list, call anyway and we will tell you honestly whether it is worth our drive.",
-      "claims": [{ "text": "service area list", "sourceField": "serviceArea" }],
+      "claims": [
+        {
+          "text": "service area list",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
       "bullets": [
         "Grosse Pointe",
         "Grosse Pointe Woods",
@@ -57,8 +110,12 @@
       "heading": "Roof leaking, or just old?",
       "body": "Call and describe what you are seeing. If it can wait, we will say so.",
       "claims": [],
+      "items": [],
       "bullets": [],
-      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     }
   ]
 }

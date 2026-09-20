@@ -5,8 +5,9 @@ import { BusinessFacts } from "@/lib/schemas/site";
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { generateSite } from "./run";
-import { checkPalette, runQaGate } from "./qa";
+import { checkTheme, runQaGate } from "./qa";
 import { renderSite } from "@/lib/render/html";
+import { THEME_IDS } from "@/lib/design/themes";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const ROOFING = join(FIXTURES, "vandenberg-roofing");
@@ -57,10 +58,36 @@ describe("generation pipeline, end to end on fixtures", () => {
     }
   });
 
-  it("passes WCAG AA on the generated palette", async () => {
+  it("passes WCAG AA on the chosen theme", async () => {
     const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
     const result = await generateSite(facts);
-    expect(checkPalette(result.plan.palette)).toEqual([]);
+    expect(checkTheme(result.plan.theme)).toEqual([]);
+  });
+});
+
+describe("the design system", () => {
+  it.each(THEME_IDS)("theme %s passes WCAG AA on every rendered pair", (id) => {
+    expect(checkTheme(id)).toEqual([]);
+  });
+
+  it("renders the same content in every theme without losing sections", async () => {
+    const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
+    configure(ROOFING);
+    const result = await generateSite(facts);
+
+    for (const id of THEME_IDS) {
+      const html = renderSite({
+        facts,
+        plan: { ...result.plan, theme: id },
+        pages: result.pages,
+        activePath: "/",
+        siteUrl: "https://example.test",
+      });
+      expect(html).toContain(`data-theme="${id}"`);
+      for (const section of result.pages[0]!.sections) {
+        expect(html).toContain(section.heading.replace(/&/g, "&amp;"));
+      }
+    }
   });
 });
 

@@ -46,12 +46,15 @@ do bounded work and hand back.
 | `platform-engineer` | Next.js app, routing, auth, billing, migrations | provider SDKs, prompts |
 | `pipeline-engineer` | generation stages, prompts, zod schemas, QA gate | routing, billing |
 | `integrations-engineer` | everything in `src/lib/providers/` | app routes, prompts |
+| `designer` | `src/lib/design/`, themes, the renderer's visual layer | copy, pipeline logic |
 | `compliance-officer` | `docs/03-compliance.md`, audits, veto | writes no feature code |
 | `qa-verifier` | builds, tests, Lighthouse, screenshots, proof | writes no feature code |
 | `growth` | outbound copy, landing pages, positioning | product code |
 | `analyst` | unit economics, metrics, cohort math | everything else |
 
 Start a sprint with `/sprint`. Close one with `/verify`. Audit with `/compliance-check`.
+
+Visual work is never reviewed as code. Render it, screenshot it at 390 and 1280, and look at it.
 
 ---
 
@@ -76,14 +79,17 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
    See ADR-0003.
 5. **No generated copy states a fact that is not in `business_facts`.** An invented certification
    on a customer's site is their legal exposure. See INV-9.
-6. **No em dashes, anywhere.** Not in code comments, not in docs, not in generated site copy, not
+6. **The model picks a theme id and makes no other design decision.** No model-chosen colors,
+   type, spacing, or layout. Themes are hand built and contrast tested. See ADR-0007 and
+   `docs/05-design-system.md`.
+7. **No em dashes, anywhere.** Not in code comments, not in docs, not in generated site copy, not
    in outbound email. Use a comma, a colon, or a period. This is a house style rule and it is
    checked by `scripts/check-style.sh`.
-7. **Avoid AI tells in all customer-facing writing.** No "delve," no "in today's fast-paced world,"
+8. **Avoid AI tells in all customer-facing writing.** No "delve," no "in today's fast-paced world,"
    no "unlock," no triads of adjectives, no sentence that begins "It's not just X, it's Y." Write
    the way a competent person writes.
-8. **Transactional and cold email never share infrastructure.** See INV-8.
-9. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
+9. **Transactional and cold email never share infrastructure.** See INV-8.
+10. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
 
 ## Conventions
 
@@ -96,6 +102,10 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
 
 ## Current state
 
-Phase 0. Nothing is built. The critical path item is submitting the Google Business Profile API
-access application, which has a multi-week approval latency and blocks all of Phase 3.
-See `docs/04-roadmap.md`.
+Phase 1, in progress. The generation pipeline runs end to end on fixtures and renders a complete
+site in four themes, all passing the QA gate. Not yet done: a live model call, so cost and latency
+are unmeasured; imagery; the database; billing.
+
+The critical path item remains Brendan submitting the Google Business Profile API access
+application, which has a multi-week approval latency and blocks all of Phase 3.
+See `.claude/hive/STATE.md` and `docs/04-roadmap.md`.

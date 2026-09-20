@@ -26,6 +26,7 @@ function page(over: Partial<SitePage["sections"][number]>): SitePage {
         heading: "Roofing in Grosse Pointe",
         body: "We replace and repair roofs.",
         claims: [],
+        items: [],
         bullets: [],
         ...over,
       },

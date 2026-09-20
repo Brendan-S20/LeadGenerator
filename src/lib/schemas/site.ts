@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_IDS } from "@/lib/design/themes";
 
 /**
  * Structured output contracts for the generation pipeline.
@@ -32,12 +33,24 @@ export const Claim = z.object({
 });
 export type Claim = z.infer<typeof Claim>;
 
+/** A titled item. Services, proof points, and FAQ entries are all this shape. */
+export const Item = z.object({
+  title: z.string().min(1).max(90),
+  text: z.string().max(400).optional(),
+});
+export type Item = z.infer<typeof Item>;
+
 export const Section = z.object({
   kind: SectionKind,
+  /** Small uppercase label above the heading. Themes that use eyebrows render it. */
+  eyebrow: z.string().max(24).optional(),
   heading: z.string().min(1).max(120),
   body: z.string().max(1200).optional(),
   claims: z.array(Claim).default([]),
-  bullets: z.array(z.string().max(200)).max(8).default([]),
+  /** Structured entries. Preferred over bullets wherever an item has a title. */
+  items: z.array(Item).max(6).default([]),
+  /** Plain list, for things with no title of their own such as a place list. */
+  bullets: z.array(z.string().max(200)).max(12).default([]),
   imageSlot: z.string().optional(),
   cta: z.object({ label: z.string().max(40), href: z.string() }).optional(),
 });
@@ -53,11 +66,11 @@ export type SitePage = z.infer<typeof SitePage>;
 
 export const SitePlan = z.object({
   tone: z.enum(["plainspoken", "established", "premium", "technical"]),
-  palette: z.object({
-    primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    surface: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    ink: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  }),
+  /**
+   * The model's entire design authority: pick one theme. It does not choose
+   * colors, type, or layout. See docs/05-design-system.md section 1.
+   */
+  theme: z.enum(THEME_IDS),
   pages: z
     .array(
       z.object({

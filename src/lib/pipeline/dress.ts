@@ -1,4 +1,5 @@
 import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
+import { theme } from "@/lib/design/themes";
 
 /**
  * Stage 5, DRESS. Everything that is not words: structured data, image slots,
@@ -73,9 +74,14 @@ export function localBusinessJsonLd(facts: BusinessFacts, siteUrl: string): Reco
 }
 
 export function themeTokens(plan: SitePlan): Record<string, string> {
+  const t = theme(plan.theme);
   return {
-    "--primary": plan.palette.primary,
-    "--surface": plan.palette.surface,
-    "--ink": plan.palette.ink,
+    "--surface": t.color.surface,
+    "--surface-alt": t.color.surfaceAlt,
+    "--ink": t.color.ink,
+    "--ink-muted": t.color.inkMuted,
+    "--accent": t.color.accent,
+    "--accent-ink": t.color.accentInk,
+    "--line": t.color.line,
   };
 }

@@ -27,6 +27,7 @@ None. Start one with `/sprint <goal>`.
 |---|---|---|
 | `src/lib/pipeline/`, `src/lib/prompts/`, `src/lib/schemas/` | pipeline-engineer | Phase 1 |
 | `src/lib/render/`, `src/app/`, `middleware.ts` | platform-engineer | Phase 1 |
+| `src/lib/design/`, renderer visual layer | designer | Phase 1 |
 | `src/lib/providers/` | integrations-engineer | Phase 1 |
 
 Two agents must never own the same path in the same sprint. The queen assigns; workers do not
@@ -40,10 +41,13 @@ claim paths for themselves.
 - Consent is an append-only ledger and `action_log.consent_grant_id` is NOT NULL. ADR-0004.
 - No provider SDK outside `src/lib/providers/`. ADR-0005.
 - Postgres is the queue. ADR-0006.
+- The model picks a theme id and makes no other design decision. ADR-0007.
 - No SMS before Phase 4, and not without a per-client 10DLC plan approved by Brendan. INV-7.
 
 ## Open questions for Brendan
 
 1. Product name. "Northlight" is a working name and has not been trademark cleared.
+0. Which of the four themes earn their place, and what a fifth should be. Screenshots are in
+   `out/screenshots/themes/`.
 2. Registrant of record for domains we buy: the customer (recommended) or The North.
 3. Does this live under The North's Supabase organization alongside the AM portal, or its own?

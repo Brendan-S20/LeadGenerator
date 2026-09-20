@@ -1,10 +1,5 @@
 {
   "tone": "plainspoken",
-  "palette": {
-    "primary": "#243B53",
-    "surface": "#F8F8F7",
-    "ink": "#1A1A19"
-  },
   "pages": [
     {
       "path": "/",
@@ -17,5 +12,6 @@
       ],
       "navLabel": "Home"
     }
-  ]
+  ],
+  "theme": "foundry"
 }

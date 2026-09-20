@@ -6,30 +6,58 @@
     {
       "kind": "hero",
       "heading": "Gutters and siding",
+      "eyebrow": "Exteriors",
       "body": "We do these alongside roofing, usually on the same visit, which saves you a second trip and a second crew.",
       "claims": [],
+      "items": [],
       "bullets": [],
-      "imageSlot": "gutter-detail"
+      "imageSlot": "gutter-detail",
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     },
     {
       "kind": "services",
       "heading": "The work",
-      "body": "",
-      "claims": [{ "text": "gutters and siding services", "sourceField": "services" }],
-      "bullets": [
-        "Seamless aluminum gutters, cut on site to fit the run",
-        "Downspouts routed away from the foundation",
-        "Vinyl siding replacement",
-        "Fiber cement siding replacement"
-      ]
+      "eyebrow": "What we install",
+      "claims": [
+        {
+          "text": "gutters and siding services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Seamless aluminum gutters",
+          "text": "Cut on site to fit the run, so there are no seams to fail."
+        },
+        {
+          "title": "Downspouts",
+          "text": "Routed away from the foundation, which is the whole point of gutters."
+        },
+        {
+          "title": "Vinyl siding",
+          "text": "Replacement on houses and garages."
+        },
+        {
+          "title": "Fiber cement siding",
+          "text": "For the houses where vinyl is the wrong answer."
+        }
+      ],
+      "bullets": []
     },
     {
       "kind": "cta",
       "heading": "Doing the roof anyway?",
       "body": "Ask about the gutters while we are up there.",
       "claims": [],
+      "items": [],
       "bullets": [],
-      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+      "cta": {
+        "label": "Call (313) 884-0142",
+        "href": "tel:+13138840142"
+      }
     }
   ]
 }
