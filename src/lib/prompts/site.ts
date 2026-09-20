@@ -64,6 +64,10 @@ colors, type, spacing, or layout, and you cannot invent a theme.
   The safe default. Use it when nothing else clearly fits.
 - heritage: traditional, classic serif, cream and oxblood, a formal feel.
   Long established family businesses that trade on how long they have been there.
+- dispatch: utility first, condensed sans, inverted header rail, framed hero,
+  reference tables, deep teal, tight. Call-out and emergency trades, service
+  counters, anywhere hours and response time decide the call. Within those,
+  prefer it when the confirmed record is thin.
 
 Choose on what the business is, not on what would look interesting. A roofer
 with a forty year history could take ironwood or heritage; pick the one whose

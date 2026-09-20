@@ -391,3 +391,16 @@ to accepted. Sprint 2026-09-20-f opened: industry-analyst adds dispatch to pack 
 pipeline-engineer adds it to THEME_CHOICE, compliance-officer registers INV-17 to INV-20 and
 answers the pending question on whether an option index derived from Google-supplied media falls
 under the 30-day rule. Derived-variation implementation is now unblocked and follows.
+
+**2026-09-20, pipeline-engineer, dispatch in THEME_CHOICE (10f)**
+Added the dispatch entry to `THEME_CHOICE` in `src/lib/prompts/site.ts`, in the register of the
+other four: descriptors then audience, plus one precedence line steering it over foundry when the
+record is thin. ADR-0007 is intact, the model still picks an id and nothing else. New colocated
+`src/lib/prompts/site.test.ts` asserts THEME_CHOICE offers exactly `THEME_IDS`, so a sixth theme
+can never ship unofferable. Verified: typecheck clean, 173 tests (was 169), style scan clean, QA
+PASS on vandenberg-roofing, 566 words grade 4.6 unchanged.
+Next agent: a prompt change cannot be exercised by fixture replay, since the fixture's plan is
+recorded, so the real proof is the next handoff or live recorded generation. Also note the
+per-file style hook false-positives on site.ts, which quotes the banned phrases to ban them the
+way CLAUDE.md does; `scripts/check-style.sh` exempts CLAUDE.md by name only, and that script is
+not mine.

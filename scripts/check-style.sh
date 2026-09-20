@@ -32,10 +32,16 @@ if grep -qF -- "$EMDASH" "$file" 2>/dev/null; then
   problems="${problems}Em dash found on line(s): ${lines}. House rule 6: no em dashes. Replace with a comma, a colon, or two sentences.\n"
 fi
 
-# CLAUDE.md quotes the banned phrases in order to ban them, so it gets the
-# em dash check above but not the tell scan.
+# Files that quote the banned phrases in order to ban them get the em dash
+# check above but not the tell scan: CLAUDE.md (house rules) and the prompt
+# file whose HOUSE_STYLE block carries the ban list the model reads.
+tell_exempt=0
+case "$file" in
+  */CLAUDE.md|*/src/lib/prompts/site.ts) tell_exempt=1 ;;
+esac
+
 tells='delve|in today.s fast-paced|unlock the power|game-chang|leverage synergies|it.s not just .*, it.s|revolutioniz|seamlessly integrat|cutting-edge solution'
-if [ "${file##*/}" != "CLAUDE.md" ] && grep -qiE "$tells" "$file" 2>/dev/null; then
+if [ "$tell_exempt" -eq 0 ] && grep -qiE "$tells" "$file" 2>/dev/null; then
   found=$(grep -niE "$tells" "$file" | head -3)
   problems="${problems}AI tell detected (house rule 7):\n${found}\n"
 fi
