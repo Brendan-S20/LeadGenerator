@@ -1,6 +1,10 @@
 # Northlight: the design standard
 
-**Version 0.1. 2026-09-20.**
+**Version 0.2. 2026-09-20.**
+
+Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
+measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
+measured on our own rendered output is **[M]**, and the measurement is named.
 
 Generated sites are not designed one at a time. They are assembled from a fixed system, and the
 model's only design decision is which theme to use. Everything else is locked.
@@ -90,7 +94,7 @@ page ends with `cta` or `contact`, and no two adjacent sections use the same bac
 
 ## 5. The themes
 
-Four, chosen to cover the four target verticals. They differ structurally, not only by color.
+Five. They differ structurally, not only by color.
 
 | Theme | For | Character |
 |---|---|---|
@@ -98,9 +102,74 @@ Four, chosen to cover the four target verticals. They differ structurally, not o
 | `harbor` | professional services, B2B, clinics | Calm. Serif headings, wide whitespace, hairline borders, deep navy on warm sand. |
 | `foundry` | anything modern, the safe default | Clean. Geometric sans, soft cards, generous radius, deep green on near white. |
 | `heritage` | long established family businesses | Traditional. Classic serif, double rules, small caps eyebrows, cream and oxblood. |
+| `dispatch` | call-out and emergency trades, service counters | Utility. Inverted header rail, a framed hero notice, reference tables instead of cards, tight density, petrol teal on cool paper. |
 
 Adding a theme means: build the tokens, pass the contrast test, render both fixtures in it, and
-look at the screenshots. Four good themes beat twelve unreviewed ones.
+look at the screenshots. Five good themes beat twelve unreviewed ones.
+
+### 5.1 The axis a theme has to leave
+
+The first four themes were compared side by side at 390px in September 2026. All four render the
+same composition: a sticky bar header, then a left aligned hero of eyebrow, display heading, lead
+paragraph, two stacked buttons, a hairline, a proof strip, and a tall image panel, then a full
+bleed accent trust bar, then open bands. **They cluster on one axis: the composition is invariant
+and type and color do all the work.** Heritage makes the boldest move in the set, inverting the
+hero onto the accent, and still keeps the same vertical sequence.
+
+That is the axis `dispatch` was built to leave. It changes what the page is made of, not what it is
+colored:
+
+- **The header is an inverted rail.** Ink across the full width, the call button on the page
+  surface rather than the accent, because an accent button on ink measures 2.0:1 against its own
+  background and WCAG 1.4.11 asks 3:1 for a control's edge. **[M]**
+- **The hero is a framed notice, not an open band.** The copy sits in a bordered card with an
+  accent top edge, and the proof line is built into the card as its footer strip. On a wide screen
+  the card stays inset at 900px instead of stretching, so it reads as an object posted on the page.
+- **The image slot is a strip, not a wall.** Roughly 90px on a phone. A tall photo panel is a
+  promise of material the business may not have, and the median outbound prospect has four facts.
+  **[I]**
+- **Lists are reference tables.** One column at every width, hairline ruled, title and price band
+  on the left and the answer on the right once there is room. This is the theme that puts the
+  number next to the thing being priced, which is the largest single finding in `docs/10-teardowns.md`.
+  **[M]**
+- **Sections are marked with a filled tag, not a rule**, and the density is tight.
+
+**Rule: a new theme must differ from every existing theme in at least three structural choices,
+counted across density, header, hero, list, section marker, radius, heading case, type stack and
+hero inversion. [I]** Enforced in `src/lib/design/themes.test.ts`, which also asserts that every
+variant the renderer supports is used by some theme. A variant nothing uses is dead code, and two
+themes three choices apart are two themes.
+
+### 5.2 Header overflow
+
+**Rule: a column header never wraps. [M]** Measured on the rendered page. `heritage` is the only
+theme with a stacked header, and its `.hbar` inherited `flex-wrap: wrap` from the bar header. A
+wrapping column flex container sizes its single line to the widest item's max-content width, so
+the nav stopped being a scroller and pushed the document to **556px at a 390px viewport** while the
+other three measured exactly 390. Stacked headers are now `nowrap` with an explicit full width nav
+and `min-width: 0`, so the overflow stays inside the scroller. The nav is centered only where it
+fits, using `justify-content: safe center`, because centering an overflowing scroller puts the
+first link out of reach on a phone.
+
+Check it the same way: render, then read `document.documentElement.scrollWidth` at 390, or read the
+PNG width from `npm run shots`, which is 780 at the 2x device scale factor.
+
+### 5.3 The variant vocabulary
+
+A theme composes from this list and may not invent outside it. Every variant here is used by a
+theme, and the renderer's markup is identical across all of them: only the class changes.
+
+| Dimension | Options | Held by |
+|---|---|---|
+| header | `bar`, `stacked`, `split`, `rail` | ironwood and foundry, heritage, harbor, dispatch |
+| hero | `stacked`, `split`, `panel`, `card` | ironwood, harbor and foundry, heritage, dispatch |
+| list | `numbered`, `rules`, `cards`, `ticks`, `table` | ironwood, harbor, foundry, heritage, dispatch |
+| section marker | `none`, `accent-bar`, `double`, `tag` | harbor and foundry, ironwood, heritage, dispatch |
+| density | `tight`, `normal`, `open` | dispatch, three themes, harbor |
+
+Two files decide whether a built theme can ever be chosen, and neither belongs to the designer:
+the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
+`src/lib/prompts/site.ts`. A theme absent from both renders correctly and is never selected.
 
 ## 6. Non-negotiables
 

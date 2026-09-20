@@ -248,3 +248,25 @@ labels a handoff-recorded fixture "cost not measured" per ADR-0009.
 Still open: one real API run to measure cost and latency (the Phase 1 milestone), and answer.sh
 is untested against a real local claude CLI; Brendan should try one prompt before trusting a
 whole round to it.
+
+**2026-09-20, designer, heritage overflow and a fifth theme**
+Heritage root cause, reproduced before it was touched: `.hbar` keeps `flex-wrap:wrap` from the bar
+header, and heritage is the only `header:"stacked"` theme, so the column flex container sized its
+single line to the nav's max-content width. The nav stopped scrolling and the document went to
+556px at 390. Stacked headers are now nowrap with a full width `min-width:0` nav and
+`justify-content:safe center`, so the nav centers when it fits and stays flush left and reachable
+when it does not. Backlog 10e retired: all mobile PNGs now measure 780 at 2x.
+Fifth theme `dispatch`. The four existing themes cluster on one axis, and it is not color: the
+composition is invariant, and type and hue do all the work. Dispatch leaves it structurally with an
+inverted ink header rail, a framed hero notice whose proof line is the card's own footer, an image
+slot demoted to a 90px strip, one column reference tables instead of card grids, filled tag section
+markers and tight density. It is the theme that reads best on `bare-listing`, because nothing on it
+is sized for material a four-fact business does not have. Petrol teal on cool paper, AA on all
+seven pairs with the closest at 6.36.
+Verified: typecheck clean, 158 tests (was 139), style scan clean, QA PASS on vandenberg-roofing in
+heritage and dispatch, screenshots at 390 and 1280 for both themes on both fixtures, looked at.
+New `src/lib/design/themes.test.ts` now enforces ADR-0007's structural half: every pair of themes
+must differ in at least three structural choices, and every renderer variant must be used.
+Next agent: dispatch renders but cannot be chosen. `src/lib/industry/packs.ts` (industry-analyst)
+and `src/lib/prompts/site.ts` (pipeline-engineer) are the two files that gate selection and neither
+is the designer's. Suggested: add it to `trades_emergency` first, which is exactly its brief.

@@ -10,7 +10,7 @@ import type { Density } from "./tokens";
  * variants and different hues, one of them should not exist.
  */
 
-export const THEME_IDS = ["ironwood", "harbor", "foundry", "heritage"] as const;
+export const THEME_IDS = ["ironwood", "harbor", "foundry", "heritage", "dispatch"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export interface Theme {
@@ -37,14 +37,20 @@ export interface Theme {
   shape: {
     radius: number;
     borderWidth: number;
-    /** Emphasis rule under headings and above bands. */
-    rule: "none" | "accent-bar" | "double";
+    /**
+     * How a section marks its start. `accent-bar` draws a rule above the
+     * heading, `double` doubles the structural borders, `tag` turns the eyebrow
+     * into a filled label. One device per theme.
+     */
+    rule: "none" | "accent-bar" | "double" | "tag";
   };
   layout: {
     density: Density;
-    header: "bar" | "stacked" | "split";
-    hero: "split" | "stacked" | "panel";
-    list: "cards" | "rules" | "ticks" | "numbered";
+    /** `rail` inverts the whole header onto ink. */
+    header: "bar" | "stacked" | "split" | "rail";
+    /** `card` frames the hero copy and demotes the image slot to a strip. */
+    hero: "split" | "stacked" | "panel" | "card";
+    list: "cards" | "rules" | "ticks" | "numbered" | "table";
     eyebrows: boolean;
     /** Hero sits on the accent color rather than the page surface. */
     heroInverted: boolean;
@@ -175,6 +181,49 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "ticks",
       eyebrows: true,
       heroInverted: true,
+    },
+  },
+
+  /**
+   * Dispatch is the counter, not the brochure.
+   *
+   * The other four are left aligned statement layouts on an open page: a big
+   * heading, a lead paragraph, two buttons, a tall photo panel. They differ by
+   * type and color. Dispatch differs by composition. The header is an inverted
+   * rail, the hero is a framed notice with its proof line built into the frame,
+   * the image slot is a strip rather than a wall, lists are reference tables
+   * instead of card grids, and the density is tight. It is the theme that reads
+   * best when a business has four facts, because nothing on it is sized for
+   * material that does not exist.
+   */
+  dispatch: {
+    id: "dispatch",
+    label: "Dispatch",
+    bestFor: "Emergency and call-out trades, service counters, anywhere hours and response decide it",
+    color: {
+      surface: "#F4F6F6",
+      surfaceAlt: "#E4EAEA",
+      ink: "#0F1618",
+      inkMuted: "#485557",
+      accent: "#08505E",
+      accentInk: "#FFFFFF",
+      line: "#C6D0D0",
+    },
+    font: {
+      google: { family: "IBM+Plex+Sans+Condensed", weights: "wght@600;700" },
+      heading: `"IBM Plex Sans Condensed", ${SANS}`,
+      body: SANS,
+      headingWeight: 700,
+      headingTransform: "none",
+    },
+    shape: { radius: 0, borderWidth: 2, rule: "tag" },
+    layout: {
+      density: "tight",
+      header: "rail",
+      hero: "card",
+      list: "table",
+      eyebrows: true,
+      heroInverted: false,
     },
   },
 };

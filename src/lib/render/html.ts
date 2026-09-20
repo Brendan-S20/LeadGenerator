@@ -141,6 +141,9 @@ function hero(t: Theme, facts: BusinessFacts, section: Section, proof?: ProofFee
   if (t.layout.hero === "panel") {
     return `<section class="hero panel"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
   }
+  if (t.layout.hero === "card") {
+    return `<section class="hero card"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
+  }
   return `<section class="hero stacked"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
 }
 
@@ -393,6 +396,13 @@ a{color:inherit}
 .skip:focus{left:12px;top:12px;z-index:20;background:var(--accent);color:var(--accent-ink);padding:12px 16px;border-radius:var(--radius)}
 .eyebrow{font-size:${TYPE.eyebrow.min}px;letter-spacing:${TYPE.eyebrow.ls};text-transform:uppercase;font-weight:700;color:var(--accent);margin:0 0 12px}
 .bar{display:block;width:56px;height:var(--bw);background:var(--accent);margin:0 0 20px}
+${
+  t.shape.rule === "tag"
+    ? `/* The section marker is a filled label, not a rule. One device per theme. */
+.eyebrow{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:5px 10px 4px;margin-bottom:14px;letter-spacing:.09em}
+.band.final .eyebrow{background:var(--accent-ink);color:var(--accent);opacity:1}`
+    : ""
+}
 .stars{color:var(--accent);letter-spacing:2px;font-size:15px;white-space:nowrap}
 .star-off{opacity:.28}
 
@@ -411,10 +421,28 @@ nav a{white-space:nowrap}
 nav a{text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 .hcall{margin-left:auto;order:2;flex:0 0 auto;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:15px;padding:10px 13px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
-body[data-header="stacked"] .hbar{flex-direction:column;gap:9px;text-align:center}
-body[data-header="stacked"] nav{justify-content:center}
+/* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
+   the bar header, and a wrapping column container sizes its single flex line to
+   the widest item's max-content width, so the scrolling nav stopped being
+   scrollable and pushed the document to 556px at a 390px viewport. Column
+   headers never wrap: nowrap, an explicit 100 percent nav, and min-width:0 so
+   the overflow lands inside the nav where it belongs. */
+body[data-header="stacked"] .hbar{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:9px;text-align:center}
+/* Centered when the links fit, flush left when they overflow, which keeps the
+   first link reachable in the scroller. The plain flex-start declaration is the
+   fallback where the safe keyword is not understood. */
+body[data-header="stacked"] nav{flex:0 0 auto;width:100%;max-width:100%;min-width:0;justify-content:flex-start;justify-content:safe center}
 body[data-header="stacked"] .hcall{margin:0}
 body[data-header="split"] nav{width:100%;order:3;border-top:1px solid var(--line);padding-top:10px}
+/* The rail inverts the whole header onto ink. The call button goes to the page
+   surface rather than the accent, because an accent button on ink is 2:1 and
+   1.4.11 wants 3:1 on a control's own edge. The top hairline keeps the rail from
+   merging with the preview notice, which is the bar a prospect actually sees. */
+body[data-header="rail"] header{background:var(--ink);border-bottom:0;border-top:1px solid color-mix(in srgb, var(--surface) 26%, var(--ink))}
+body[data-header="rail"] .brand{color:var(--surface)}
+body[data-header="rail"] nav a{color:color-mix(in srgb, var(--surface) 74%, var(--ink))}
+body[data-header="rail"] nav a[aria-current]{color:var(--surface);box-shadow:inset 0 -2px 0 var(--surface)}
+body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
 
 /* hero */
 .hero{padding:calc(var(--band-y) * 1.05) 0 var(--band-y);border-bottom:1px solid var(--line)}
@@ -423,6 +451,20 @@ body[data-header="split"] nav{width:100%;order:3;border-top:1px solid var(--line
 .hero .grid{display:grid;gap:32px}
 .hero.panel .visual{margin-top:36px;max-width:780px;min-height:210px}
 .hero.stacked .visual{margin-top:38px;min-height:220px}
+/* The card hero. The page is the counter and this is the notice pinned to it:
+   the copy is framed, the proof line is the frame's own footer, and the image
+   slot is a strip. A tall photo panel is a promise of material this business may
+   not have, and the median prospect has four facts. */
+.hero.card{background:var(--surface-alt);padding:20px 0 var(--band-y)}
+.hero.card .hero-copy{background:var(--surface);border:var(--bw) solid var(--ink);border-top:6px solid var(--accent);padding:22px 20px}
+.hero.card .lead{margin:14px 0 22px}
+.hero.card h1{max-width:18ch}
+.hero.card .proofstrip{margin:22px -20px -22px;padding:13px 20px;background:var(--surface-alt);border-top:var(--bw) solid var(--ink);gap:8px 22px}
+.hero.card .takeaways{border-width:0 0 0 var(--bw);padding:2px 0 2px 15px;background:none}
+.hero.card .visual{margin-top:14px;min-height:88px;flex-direction:row;align-items:flex-end;gap:12px;padding:15px;background:linear-gradient(135deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 72%, var(--accent)) 100%)}
+.hero.card .visual-name{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hero.card .visual-note{margin-left:auto;white-space:nowrap}
+.hero.card .visual-mark{font-size:104px;top:-20px;right:6px;opacity:.13}
 .proofstrip{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);font-size:14px}
 .ps-item{display:inline-flex;align-items:center;gap:7px;color:var(--ink-muted)}
 .ps-item strong{color:var(--ink)}
@@ -478,6 +520,13 @@ ul{list-style:none;margin:0;padding:0}
 .items.numbered .num{font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--accent);font-size:26px;line-height:1.1;min-width:44px}
 .items.ticks li{display:flex;gap:14px;align-items:flex-start}
 .items.ticks .tick{flex:0 0 auto;width:11px;height:11px;margin-top:8px;background:var(--accent);transform:rotate(45deg)}
+/* A reference table, not a grid of cards. One column at every width, hairline
+   ruled, title left and answer right once there is room. Reads as a list of
+   facts a dispatcher would read down. */
+.items.table{gap:0;border-top:var(--bw) solid var(--ink)}
+.items.table li{border-bottom:1px solid var(--line);padding:13px 0}
+.items.table li:last-child{border-bottom:var(--bw) solid var(--ink)}
+.items.table li p{margin-top:3px}
 .plain{display:grid;gap:10px;grid-template-columns:1fr;margin-top:var(--gap)}
 .plain li{padding-left:20px;position:relative;color:var(--ink-muted)}
 .plain li::before{content:"";position:absolute;left:0;top:10px;width:8px;height:8px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
@@ -584,6 +633,14 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   .hero.stacked .visual{min-height:300px}
   .items{grid-template-columns:repeat(2,1fr)}
   .items.rules,.items.numbered{grid-template-columns:1fr 1fr}
+  .items.table{grid-template-columns:1fr}
+  .items.table li{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,11fr);gap:34px;align-items:baseline;padding:17px 0}
+  /* The card stays a posted notice on a wide screen: inset, not stretched.
+     Every other theme runs its hero to the full measure, so this is the one
+     that reads as an object on the page rather than the page itself. */
+  .hero.card .hero-copy{padding:36px 36px;max-width:900px;margin:0 auto}
+  .hero.card .proofstrip{margin:30px -36px -36px;padding:15px 36px}
+  .hero.card .visual{min-height:124px;padding:20px 24px;max-width:900px;margin:14px auto 0}
   .plain{grid-template-columns:repeat(3,1fr)}
   .reviews{grid-template-columns:repeat(3,1fr)}
   .gallery{grid-template-columns:repeat(2,1fr)}
@@ -597,6 +654,9 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   .prices td{margin-top:0}
   .drivers .plain{grid-template-columns:1fr}
   body[data-header="split"] nav{width:auto;order:0;border-top:0;padding-top:0}
+  /* Centered only where the nav fits. Centering an overflowing scroller puts
+     the first link out of reach on a phone. */
+  body[data-header="stacked"] nav{justify-content:center;flex-wrap:wrap}
 }
 @media (min-width:1040px){
   .items.cards{grid-template-columns:repeat(3,1fr)}
