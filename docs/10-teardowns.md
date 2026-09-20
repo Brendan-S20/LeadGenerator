@@ -101,14 +101,15 @@ Each of these was a live defect on a site that ranks or wins awards.
 
 Ranked by value, and now in the backlog.
 
-1. **A named, branded methodology that propagates.** One Detroit roofer has the best single idea on
-   any Michigan site in this study, a named estimate process, and then fails to carry it onto the
-   service page. A generator can make that impossible: ask once for a name and three to five steps,
-   render it in the hero action, the process section and every service page.
-2. **A question-architecture service page.** H2s are literal customer questions, including at least
-   one whose honest answer helps a competitor. That is the mechanism that makes everything else on
-   the page credible. Pair with a summary block at top and bottom, which is also how these pages get
-   quoted in AI answers.
+1. ~~A named, branded methodology that propagates.~~ **Built.** `business_facts.methodology` carries
+   a name, a promise and three to six steps. The gate blocks publication if the name does not appear
+   on the home page and on every service page, which is exactly the defect its Michigan originator
+   shipped: the best single idea on any site in this study, present once and missing from the
+   service page.
+2. ~~A question-architecture service page.~~ **Built.** Every service page needs at least three real
+   customer questions and at least one whose honest answer could send the reader elsewhere, flagged
+   `honest: true`. A takeaways block answers the page in the first viewport and is the shape a model
+   quotes when summarizing. The gate enforces all three.
 3. **A learning centre, distinct from a blog.** A blog is chronological company news. A learning
    centre is a permanent answer library keyed to cost, process, materials and hiring. One Nashville
    roofer outranks local companies in other states on this alone.

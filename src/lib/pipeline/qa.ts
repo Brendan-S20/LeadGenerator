@@ -97,6 +97,7 @@ function sectionText(section: Section): string {
   return [
     section.eyebrow ?? "",
     section.heading,
+    ...section.takeaways,
     section.body ?? "",
     ...section.items.flatMap((i) => [i.title, i.text ?? "", i.meta ?? ""]),
     ...section.bullets,
@@ -124,6 +125,7 @@ function budgetText(section: Section): string {
   return [
     section.eyebrow ?? "",
     section.heading,
+    ...section.takeaways,
     section.body ?? "",
     ...section.items.flatMap((i) => [i.title, i.text ?? ""]),
     ...section.bullets,
@@ -133,6 +135,11 @@ function budgetText(section: Section): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Pages that sell a service, as opposed to the home, about and contact pages. */
+function servicePages(pages: SitePage[]): SitePage[] {
+  return pages.filter((p) => p.path !== "/" && !/^\/(about|contact|privacy|terms)/.test(p.path));
 }
 
 function populatedFields(facts: BusinessFacts): Set<string> {
@@ -443,6 +450,76 @@ export function runQaGate(
           detail: `Points at ${action.href}, which is not a page on this site.`,
         });
       }
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* The named methodology must propagate                                    */
+  /* ---------------------------------------------------------------------- */
+
+  // A name that appears in one place is a slogan. The best idea found on any
+  // Michigan site in the teardown was a named estimate process that its own
+  // author failed to carry onto the service page. This is that defect, caught.
+  const method = facts.methodology;
+  if (method) {
+    // Match case-insensitively and without a leading article, because a name
+    // like "The Deck Check" is written "the Deck Check" mid-sentence.
+    const needle = method.name.replace(/^(the|our)\s+/i, "").toLowerCase();
+    const mentions = (page: SitePage) =>
+      page.sections.some((s) => sectionText(s).toLowerCase().includes(needle));
+    for (const page of servicePages(pages)) {
+      if (!mentions(page)) {
+        findings.push({
+          severity: "blocker",
+          rule: "methodology not-propagated",
+          where: page.path,
+          detail: `"${method.name}" is the named process but it does not appear on this service page. A method that appears once is a slogan.`,
+        });
+      }
+    }
+    if (home && !mentions(home)) {
+      findings.push({
+        severity: "blocker",
+        rule: "methodology not-propagated",
+        where: "/",
+        detail: `"${method.name}" does not appear on the home page.`,
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Service pages are built out of the customer's questions                 */
+  /* ---------------------------------------------------------------------- */
+
+  for (const page of servicePages(pages)) {
+    const faq = page.sections.find((s) => s.kind === "faq");
+    const questions = faq?.items ?? [];
+    if (questions.length < 3) {
+      findings.push({
+        severity: "blocker",
+        rule: "service-page no-questions",
+        where: page.path,
+        detail:
+          "A service page needs at least three real customer questions. The leaders build these pages out of questions; the rest write pages that only make sense to a reader who has already chosen them.",
+      });
+    }
+    if (questions.length > 0 && !questions.some((q) => q.honest)) {
+      findings.push({
+        severity: "blocker",
+        rule: "service-page no-honest-question",
+        where: page.path,
+        detail:
+          "No question here has an answer that could send the reader elsewhere. At least one must, because that is what makes the rest of the page credible. Try how many estimates should I get, or when is a repair the better call.",
+      });
+    }
+    if (!page.sections.some((s) => s.takeaways.length > 0)) {
+      findings.push({
+        severity: "warning",
+        rule: "service-page no-takeaways",
+        where: page.path,
+        detail:
+          "No takeaways block. It answers the page for a reader who will not scroll, and it is the shape that gets quoted when a model summarizes the page.",
+      });
     }
   }
 

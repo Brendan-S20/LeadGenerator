@@ -16,6 +16,8 @@ A pack is not a skin. It carries eight things:
 6. **Allowed themes.** The planner picks within the set.
 7. **Imagery direction**, fed to the sourcing step.
 8. **Compliance rules** on top of the universal ones.
+9. **`requiredData`**, the business_facts fields the pack cannot publish without. This list is the
+   onboarding checklist: it is what the owner has to give us before a site can exist at all.
 
 ---
 

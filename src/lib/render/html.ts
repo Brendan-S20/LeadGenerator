@@ -131,6 +131,7 @@ function hero(t: Theme, facts: BusinessFacts, section: Section, proof?: ProofFee
     <h1>${esc(section.heading)}</h1>
     ${lead}
     ${actionsHtml(section, fallback)}
+    ${takeawaysBlock(section)}
     ${proofStrip(facts, proof)}
   </div>`;
 
@@ -260,6 +261,32 @@ function peopleBlock(section: Section): string {
   </div>`;
 }
 
+/**
+ * Key takeaways.
+ *
+ * Renders the page's answer for the reader who will not scroll, and it is the
+ * shape a model quotes when it summarizes the page. Placed high, repeated
+ * nowhere: one per page.
+ */
+function takeawaysBlock(section: Section): string {
+  if (section.takeaways.length === 0) return "";
+  return `<aside class="takeaways" aria-label="Key points">
+    <ul>${section.takeaways.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+  </aside>`;
+}
+
+/**
+ * The named process.
+ *
+ * A name that appears once is a slogan. The QA gate requires it on the home page
+ * and on every service page, which is the defect this component prevents.
+ */
+function methodologyBadge(facts: BusinessFacts): string {
+  const m = facts.methodology;
+  if (!m) return "";
+  return `<p class="methodname"><strong>${esc(m.name)}</strong>${m.promise ? `<span>${esc(m.promise)}</span>` : ""}</p>`;
+}
+
 function contactBlock(facts: BusinessFacts): string {
   const addr = facts.street
     ? `<address>${esc(facts.street)}<br>${esc(facts.city ?? "")}, ${esc(facts.region ?? "")} ${esc(facts.postalCode ?? "")}</address>`
@@ -286,8 +313,14 @@ function band(
   const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
 
+  const takeaways = takeawaysBlock(section);
+  const method = section.kind === "process" ? methodologyBadge(facts) : "";
+
   let inner = "";
   switch (section.kind) {
+    case "summary":
+      inner = "";
+      break;
     case "reviews":
       inner = reviewsBlock(section, proof);
       break;
@@ -316,7 +349,9 @@ function band(
     <div class="wrap">
       ${rule}${eyebrow(t, section.eyebrow)}
       <h2>${esc(section.heading)}</h2>
+      ${method}
       ${body}
+      ${takeaways}
       ${inner}
       ${actionsHtml(section)}
     </div>
@@ -363,13 +398,21 @@ a{color:inherit}
 
 /* header */
 header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};position:sticky;top:0;z-index:10}
-.hbar{display:flex;align-items:center;gap:14px;padding:13px 0;flex-wrap:wrap}
-nav{flex:1 1 auto;display:flex;gap:16px;flex-wrap:wrap}
-.brand{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:19px;letter-spacing:-.01em;text-decoration:none;text-transform:${t.font.headingTransform}}
+.hbar{display:flex;align-items:center;gap:14px;padding:11px 20px;flex-wrap:wrap}
+/* On a phone the nav scrolls sideways instead of wrapping to three rows.
+   A wrapping nav was eating 230px of the first viewport, and the first
+   viewport is where 57 percent of viewing time goes. */
+nav{flex:1 0 100%;order:3;display:flex;gap:18px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{white-space:nowrap}
+/* The brand truncates so the call button never spills into the gutter.
+   A long business name was pushing it past the page padding on a phone. */
+.brand{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:17px;letter-spacing:-.01em;text-decoration:none;text-transform:${t.font.headingTransform};flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav a{text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
-.hcall{margin-left:auto;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);padding:11px 16px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
-body[data-header="stacked"] .hbar{flex-direction:column;gap:10px;text-align:center}
+.hcall{margin-left:auto;order:2;flex:0 0 auto;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:15px;padding:10px 13px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
+body[data-header="stacked"] .hbar{flex-direction:column;gap:9px;text-align:center}
+body[data-header="stacked"] nav{justify-content:center}
 body[data-header="stacked"] .hcall{margin:0}
 body[data-header="split"] nav{width:100%;order:3;border-top:1px solid var(--line);padding-top:10px}
 
@@ -438,6 +481,17 @@ ul{list-style:none;margin:0;padding:0}
 .plain{display:grid;gap:10px;grid-template-columns:1fr;margin-top:var(--gap)}
 .plain li{padding-left:20px;position:relative;color:var(--ink-muted)}
 .plain li::before{content:"";position:absolute;left:0;top:10px;width:8px;height:8px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
+
+/* takeaways and named method */
+.takeaways{margin:var(--gap) 0 0;padding:20px 22px;border:var(--bw) solid var(--accent);border-radius:var(--radius);background:var(--surface)}
+.band.alt .takeaways{background:var(--surface-alt)}
+.takeaways ul{display:grid;gap:9px}
+.takeaways li{position:relative;padding-left:20px;color:var(--ink);font-weight:500}
+.takeaways li::before{content:"";position:absolute;left:0;top:9px;width:9px;height:9px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
+.hero .takeaways{max-width:56ch}
+.methodname{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.methodname strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--accent);font-size:var(--f-h3);text-transform:${t.font.headingTransform}}
+.methodname span{color:var(--ink-muted);font-size:15px}
 
 /* reviews */
 .rev-summary{margin-top:14px;color:var(--ink)}
@@ -523,6 +577,9 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   :root{--band-y:${d.band[1]}px}
   body{padding-bottom:0}
   .callbar{display:none}
+  nav{flex:1 1 auto;order:0;overflow:visible;flex-wrap:wrap}
+  .brand{font-size:19px}
+  .hcall{font-size:16px;padding:11px 16px}
   .hero.split .grid{grid-template-columns:1.08fr .92fr;align-items:center}
   .hero.stacked .visual{min-height:300px}
   .items{grid-template-columns:repeat(2,1fr)}

@@ -38,7 +38,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     },
     {
       "kind": "trust_bar",
@@ -73,7 +74,8 @@
         }
       ],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "services",
@@ -90,22 +92,26 @@
         {
           "title": "Roof replacement",
           "text": "Tear off to the deck. No layovers.",
-          "meta": "$11,000 to $19,000"
+          "meta": "$11,000 to $19,000",
+          "honest": false
         },
         {
           "title": "Roof repair",
           "text": "Leak tracing, flashing, vent boots, storm damage.",
-          "meta": "$600 to $2,400"
+          "meta": "$600 to $2,400",
+          "honest": false
         },
         {
           "title": "Seamless gutters",
           "text": "Cut on site so there are no seams to fail.",
-          "meta": "$1,200 to $3,800"
+          "meta": "$1,200 to $3,800",
+          "honest": false
         },
         {
           "title": "Siding",
           "text": "Vinyl and fiber cement.",
-          "meta": "$9,000 to $24,000"
+          "meta": "$9,000 to $24,000",
+          "honest": false
         }
       ],
       "bullets": [],
@@ -115,7 +121,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "gallery",
@@ -165,7 +172,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "reviews",
@@ -209,7 +217,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "pricing",
@@ -261,7 +270,8 @@
         "Deck boards we find rotted underneath",
         "Chimney, valley, and wall flashing"
       ],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "financing",
@@ -282,34 +292,40 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "process",
-      "heading": "How a job goes",
+      "heading": "How a job goes, start to finish",
       "eyebrow": "What happens",
-      "body": "Five steps, and you see photos at step two.",
+      "body": "We call it the Deck Check. Five steps, and you see photos at step two.",
       "claims": [],
       "items": [
         {
           "title": "We come look",
-          "text": "Usually the same week. We go up on the roof, not just the driveway."
+          "text": "Usually the same week. We go up on the roof, not just the driveway.",
+          "honest": false
         },
         {
           "title": "You see the photos",
-          "text": "We show you what is up there before anything comes off."
+          "text": "Every soft spot, every bad flashing, photographed before we quote.",
+          "honest": false
         },
         {
           "title": "You get a written price",
-          "text": "One number, with what is included spelled out."
+          "text": "One number, with what is included spelled out, and what we expect to find underneath.",
+          "honest": false
         },
         {
-          "title": "We tear off and check the deck",
-          "text": "Rotted boards get replaced before anything goes back on."
+          "title": "We tear off and confirm",
+          "text": "If the deck is worse than the photos showed, you see that too, with the price, before we replace a board.",
+          "honest": false
         },
         {
           "title": "We clean up",
-          "text": "Everything hauled away and a magnet run over the yard."
+          "text": "Everything hauled away and a magnet run over the yard.",
+          "honest": false
         }
       ],
       "bullets": [],
@@ -319,7 +335,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "service_area",
@@ -347,7 +364,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "team",
@@ -382,33 +400,39 @@
       ],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "faq",
-      "heading": "Questions people ask",
+      "heading": "Questions people ask before they call",
       "eyebrow": "Before you call",
       "claims": [],
       "items": [
         {
           "title": "How fast can you look at it?",
-          "text": "Usually the same week."
+          "text": "Usually the same week.",
+          "honest": false
         },
         {
           "title": "Can you repair it instead of replacing it?",
-          "text": "Sometimes. If a repair will hold, we say so."
+          "text": "Often, yes. If a repair will hold five more years we will say so, and it is a much smaller number.",
+          "honest": true
+        },
+        {
+          "title": "How many estimates should I get?",
+          "text": "Three. Ask all three whether they tear off or lay over, and ask what happens if they find bad decking. The answers will not match.",
+          "honest": true
         },
         {
           "title": "Do you work in winter?",
-          "text": "Yes, weather permitting. Leaks do not wait for spring."
-        },
-        {
-          "title": "Will you go up and look before quoting?",
-          "text": "Always."
+          "text": "Yes, weather permitting. Leaks do not wait for spring.",
+          "honest": false
         },
         {
           "title": "What if you find rotted decking?",
-          "text": "We show you the photo and the price before we replace any of it."
+          "text": "You see the photo and the price before we replace any of it.",
+          "honest": false
         }
       ],
       "bullets": [],
@@ -418,7 +442,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "cta",
@@ -444,7 +469,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     }
   ]
 }

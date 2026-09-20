@@ -7,7 +7,7 @@
       "kind": "hero",
       "heading": "Gutters and siding",
       "eyebrow": "Exteriors",
-      "body": "We do these alongside roofing, usually on the same visit, which saves you a second crew.",
+      "body": "We do these alongside roofing, usually on the same visit, which saves you a second crew. Same crew, same process. We call it the Deck Check.",
       "claims": [],
       "items": [],
       "bullets": [],
@@ -29,6 +29,11 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
+      ],
+      "takeaways": [
+        "Seamless gutters are cut on site, so there are no seams to fail",
+        "Gutters with a roof job save you a second mobilization",
+        "Siding runs $9,000 to $24,000 depending on size and material"
       ]
     },
     {
@@ -44,19 +49,23 @@
       "items": [
         {
           "title": "Seamless aluminum gutters",
-          "text": "Cut on site to fit the run."
+          "text": "Cut on site to fit the run.",
+          "honest": false
         },
         {
           "title": "Downspouts",
-          "text": "Routed away from the foundation, which is the point of gutters."
+          "text": "Routed away from the foundation, which is the point of gutters.",
+          "honest": false
         },
         {
           "title": "Vinyl siding",
-          "text": "Houses and garages."
+          "text": "Houses and garages.",
+          "honest": false
         },
         {
           "title": "Fiber cement siding",
-          "text": "For houses where vinyl is the wrong answer."
+          "text": "For houses where vinyl is the wrong answer.",
+          "honest": false
         }
       ],
       "bullets": [],
@@ -66,7 +75,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "pricing",
@@ -99,6 +109,44 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
+      "actions": [],
+      "takeaways": []
+    },
+    {
+      "kind": "faq",
+      "eyebrow": "Before you call",
+      "heading": "The questions worth asking",
+      "items": [
+        {
+          "title": "Should gutters be done at the same time as the roof?",
+          "text": "If they are older than fifteen years, yes. The crew is already up there and you pay one mobilization instead of two.",
+          "honest": false
+        },
+        {
+          "title": "Do I need gutter guards?",
+          "text": "Only if you have heavy tree cover. On an open lot they are mostly money you do not need to spend.",
+          "honest": true
+        },
+        {
+          "title": "Vinyl or fiber cement siding?",
+          "text": "Vinyl on most houses. Fiber cement where the exposure is bad or the house wants the weight.",
+          "honest": false
+        },
+        {
+          "title": "What does siding cost?",
+          "text": "$9,000 to $24,000 depending on size and material.",
+          "honest": false
+        }
+      ],
+      "takeaways": [],
+      "claims": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
       "actions": []
     },
     {
@@ -125,7 +173,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     }
   ]
 }

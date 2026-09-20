@@ -32,7 +32,8 @@
           "href": "tel:+15867710388",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     },
     {
       "kind": "services",
@@ -53,7 +54,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "contact",
@@ -83,7 +85,8 @@
           "href": "tel:+15867710388",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     }
   ]
 }

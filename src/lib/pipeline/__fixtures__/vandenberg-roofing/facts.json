@@ -142,5 +142,31 @@
       "beforeSlot": "ep-before",
       "afterSlot": "ep-after"
     }
-  ]
+  ],
+  "methodology": {
+    "name": "The Deck Check",
+    "promise": "You see photos of what is under your shingles before anything comes off.",
+    "steps": [
+      {
+        "title": "We come look",
+        "text": "Usually the same week. We go up on the roof, not just the driveway."
+      },
+      {
+        "title": "You see the photos",
+        "text": "Every soft spot, every bad flashing, photographed before we quote."
+      },
+      {
+        "title": "You get a written price",
+        "text": "One number, with what is included spelled out, and what we expect to find underneath."
+      },
+      {
+        "title": "We tear off and confirm",
+        "text": "If the deck is worse than the photos showed, you see that too, with the price, before we replace a board."
+      },
+      {
+        "title": "We clean up",
+        "text": "Everything hauled away and a magnet run over the yard."
+      }
+    ]
+  }
 }

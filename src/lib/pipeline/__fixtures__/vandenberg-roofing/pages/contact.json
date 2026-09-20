@@ -23,7 +23,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     },
     {
       "kind": "contact",
@@ -51,7 +52,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "service_area",
@@ -78,7 +80,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     }
   ]
 }

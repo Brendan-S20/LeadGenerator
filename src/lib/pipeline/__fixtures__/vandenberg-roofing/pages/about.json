@@ -28,7 +28,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     },
     {
       "kind": "team",
@@ -63,7 +64,8 @@
       ],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "gallery",
@@ -98,7 +100,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "cta",
@@ -119,7 +122,8 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": []
     }
   ]
 }

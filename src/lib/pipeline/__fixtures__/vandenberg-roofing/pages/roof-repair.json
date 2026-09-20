@@ -7,7 +7,7 @@
       "kind": "hero",
       "heading": "There is a stain on the ceiling",
       "eyebrow": "Roof repair",
-      "body": "Most leaks are not the shingles. They are the flashing, a vent boot, or a valley. Tracing it is the job.",
+      "body": "Most leaks are not the shingles. They are the flashing, a vent boot, or a valley. Tracing it is the job. We photograph what we find before we quote. We call it the Deck Check.",
       "claims": [],
       "items": [],
       "bullets": [],
@@ -29,6 +29,11 @@
           "href": "/contact",
           "kind": "form"
         }
+      ],
+      "takeaways": [
+        "Most leaks are flashing, vent boots or valleys, not the shingles",
+        "Repairs run $600 to $2,400 on most east side houses",
+        "We trace the leak before quoting, and we tell you if a repair will hold"
       ]
     },
     {
@@ -44,19 +49,23 @@
       "items": [
         {
           "title": "Leak tracing",
-          "text": "Finding where water actually gets in, which is rarely where the stain is."
+          "text": "Finding where water actually gets in, which is rarely where the stain is.",
+          "honest": false
         },
         {
           "title": "Flashing",
-          "text": "Chimneys, walls, and valleys."
+          "text": "Chimneys, walls, and valleys.",
+          "honest": false
         },
         {
           "title": "Vent boots",
-          "text": "The cracked rubber collar that causes a lot of ceiling stains."
+          "text": "The cracked rubber collar that causes a lot of ceiling stains.",
+          "honest": false
         },
         {
           "title": "Storm damage",
-          "text": "Lifted or missing shingles after a wind event."
+          "text": "Lifted or missing shingles after a wind event.",
+          "honest": false
         }
       ],
       "bullets": [],
@@ -66,7 +75,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "pricing",
@@ -93,7 +103,8 @@
       "people": [],
       "signals": [],
       "priceDrivers": [],
-      "actions": []
+      "actions": [],
+      "takeaways": []
     },
     {
       "kind": "reviews",
@@ -113,6 +124,44 @@
           "platform": "google"
         }
       ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [],
+      "takeaways": []
+    },
+    {
+      "kind": "faq",
+      "eyebrow": "Before you call",
+      "heading": "The questions worth asking",
+      "items": [
+        {
+          "title": "Where is the leak actually coming from?",
+          "text": "Rarely where the stain is. Most are flashing, a vent boot, or a valley. Tracing it is the job.",
+          "honest": false
+        },
+        {
+          "title": "Is this a repair or a replacement?",
+          "text": "If the roof is under twenty years old and the deck is sound, a repair usually holds. We will say so even though the repair is the smaller job.",
+          "honest": true
+        },
+        {
+          "title": "What does a repair cost?",
+          "text": "$600 to $2,400 for most of what we see.",
+          "honest": false
+        },
+        {
+          "title": "Can it wait until spring?",
+          "text": "Sometimes. An active leak cannot, because the decking is getting wet every time it rains.",
+          "honest": false
+        }
+      ],
+      "takeaways": [],
+      "claims": [],
+      "bullets": [],
+      "reviews": [],
       "prices": [],
       "gallery": [],
       "people": [],
@@ -143,7 +192,8 @@
           "href": "/contact",
           "kind": "form"
         }
-      ]
+      ],
+      "takeaways": []
     }
   ]
 }

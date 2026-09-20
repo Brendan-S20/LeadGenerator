@@ -31,6 +31,7 @@ export const SectionKind = z.enum([
   "about",
   "contact",
   "team",
+  "summary",
   // trades
   "gallery",
   "pricing",
@@ -73,6 +74,16 @@ export const Item = z.object({
   text: z.string().max(400).optional(),
   /** Short qualifier rendered alongside: a price, a duration, a count. */
   meta: z.string().max(40).optional(),
+  /**
+   * Marks a question whose honest answer could send the reader to a competitor.
+   *
+   * From the teardowns: the two sites that separated from the pack in trades
+   * both answer questions like "how many estimates should I get" and "how do I
+   * hire a good contractor". That is the mechanism that makes every other claim
+   * on the page credible, and it is what the other four are missing. Every
+   * service page must carry at least one.
+   */
+  honest: z.boolean().default(false),
 });
 export type Item = z.infer<typeof Item>;
 
@@ -148,6 +159,12 @@ export type Action = z.infer<typeof Action>;
 
 export const Section = z.object({
   kind: SectionKind,
+  /**
+   * Key takeaways, rendered as a card. Answers the page's question in the first
+   * viewport for a reader who will not scroll, and is the shape that gets
+   * quoted when a model summarizes the page.
+   */
+  takeaways: z.array(z.string().max(200)).max(5).default([]),
   /** Small uppercase label above the heading. Themes that use eyebrows render it. */
   eyebrow: z.string().max(24).optional(),
   heading: z.string().min(1).max(120),
@@ -222,6 +239,23 @@ export const BusinessFacts = z.object({
   differentiators: z.array(z.string()).default([]),
   yearFounded: z.number().int().optional(),
   licenses: z.array(z.object({ kind: z.string(), number: z.string().optional() })).default([]),
+
+  /**
+   * The named process.
+   *
+   * The strongest single idea found on any Michigan site in the teardown was a
+   * named estimate process, and its own author failed to carry it onto their
+   * service page. A name that appears in one place is a slogan. A name that
+   * appears in the hero, the process section and every service page is a method,
+   * and the QA gate enforces the difference.
+   */
+  methodology: z
+    .object({
+      name: z.string().min(2).max(40),
+      promise: z.string().max(160).optional(),
+      steps: z.array(z.object({ title: z.string().max(70), text: z.string().max(240).optional() })).min(3).max(6),
+    })
+    .optional(),
 
   /* Confirmed proof material. Everything here is owner-stated and verifiable. */
   insuranceLiability: z.string().optional(),

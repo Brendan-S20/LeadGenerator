@@ -131,3 +131,130 @@ describe("teardown rules", () => {
     expect(report.findings.some((f) => f.rule === "INV-11 mi-builder-license")).toBe(true);
   });
 });
+
+describe("the named methodology", () => {
+  const withMethod = BusinessFacts.parse({
+    ...facts,
+    methodology: {
+      name: "The Deck Check",
+      promise: "You see photos of what is under your shingles before anything comes off.",
+      steps: [{ title: "We come look" }, { title: "You see the photos" }, { title: "You get a price" }],
+    },
+  });
+
+  function site(servicePageMentions: boolean): SitePage[] {
+    const faq = {
+      kind: "faq",
+      heading: "The questions worth asking",
+      items: [
+        { title: "How many estimates should I get?", text: "Three.", honest: true },
+        { title: "How long does it take?", text: "A day or two." },
+        { title: "Do I need to be home?", text: "No." },
+      ],
+    };
+    return [
+      SitePage.parse({
+        path: "/",
+        title: "Vandenberg Roofing",
+        metaDescription: "Roof replacement and repair in the Grosse Pointes and St. Clair Shores, since 1998.",
+        sections: [{ kind: "process", heading: "How a job goes", body: "We call it the Deck Check." }],
+      }),
+      SitePage.parse({
+        path: "/roof-replacement",
+        title: "Roof Replacement",
+        metaDescription: "What a roof replacement costs in the Grosse Pointes, and what is included in the price.",
+        sections: [
+          {
+            kind: "hero",
+            heading: "What a roof replacement costs",
+            body: servicePageMentions ? "We call it the Deck Check." : "We do good work.",
+            takeaways: ["Typical replacement is $11,000 to $19,000"],
+          },
+          faq,
+        ],
+      }),
+    ];
+  }
+
+  it("blocks a named process that does not reach the service page", () => {
+    // The best single idea on any Michigan site in the teardown, undone by its
+    // own author failing to carry it one page across.
+    const report = runQaGate(site(false), withMethod, "trades_replacement");
+    expect(report.findings.some((f) => f.rule === "methodology not-propagated")).toBe(true);
+  });
+
+  it("passes when the name carries across, article or not", () => {
+    const report = runQaGate(site(true), withMethod, "trades_replacement");
+    expect(report.findings.some((f) => f.rule === "methodology not-propagated")).toBe(false);
+  });
+});
+
+describe("service page architecture", () => {
+  const servicePage = (items: Array<Record<string, unknown>>) =>
+    SitePage.parse({
+      path: "/roof-replacement",
+      title: "Roof Replacement",
+      metaDescription: "What a roof replacement costs in the Grosse Pointes, and what is included in the price.",
+      sections: [
+        { kind: "hero", heading: "Roof replacement", takeaways: ["Typical replacement is $11,000 to $19,000"] },
+        { kind: "faq", heading: "The questions worth asking", items },
+      ],
+    });
+
+  it("blocks a service page with fewer than three customer questions", () => {
+    const report = runQaGate([servicePage([{ title: "How long does it take?" }])], facts, "trades_replacement");
+    expect(report.findings.some((f) => f.rule === "service-page no-questions")).toBe(true);
+  });
+
+  it("blocks a service page where no answer could send the reader elsewhere", () => {
+    const report = runQaGate(
+      [
+        servicePage([
+          { title: "How long does it take?" },
+          { title: "Do I need to be home?" },
+          { title: "What about my landscaping?" },
+        ]),
+      ],
+      facts,
+      "trades_replacement",
+    );
+    expect(report.findings.some((f) => f.rule === "service-page no-honest-question")).toBe(true);
+  });
+
+  it("passes when one question is answered against interest", () => {
+    const report = runQaGate(
+      [
+        servicePage([
+          { title: "How many estimates should I get?", text: "Three, and ask all of them about decking.", honest: true },
+          { title: "How long does it take?" },
+          { title: "Do I need to be home?" },
+        ]),
+      ],
+      facts,
+      "trades_replacement",
+    );
+    expect(report.findings.some((f) => f.rule.startsWith("service-page"))).toBe(false);
+  });
+
+  it("warns when a service page has no takeaways block", () => {
+    const page = SitePage.parse({
+      path: "/roof-repair",
+      title: "Roof Repair",
+      metaDescription: "Roof leak repair in the Grosse Pointes, St. Clair Shores and Harper Woods, Michigan.",
+      sections: [
+        { kind: "hero", heading: "Roof repair" },
+        {
+          kind: "faq",
+          heading: "The questions worth asking",
+          items: [
+            { title: "Is this a repair or a replacement?", honest: true },
+            { title: "What does it cost?" },
+            { title: "Can it wait?" },
+          ],
+        },
+      ],
+    });
+    const report = runQaGate([page], facts, "trades_replacement");
+    expect(report.findings.some((f) => f.rule === "service-page no-takeaways")).toBe(true);
+  });
+});

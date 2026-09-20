@@ -1,22 +1,19 @@
 {
   "path": "/roof-replacement",
-  "title": "Roof Replacement | Grosse Pointe, MI",
-  "metaDescription": "Asphalt shingle roof replacement in Grosse Pointe and St. Clair Shores. Tear off to the deck, posted price ranges, 10 year workmanship warranty.",
+  "title": "Roof Replacement in Grosse Pointe, MI | Vandenberg",
+  "metaDescription": "What a roof replacement costs in the Grosse Pointes, what is included, and how to compare three quotes. Tear off to the deck, 10 year warranty.",
   "sections": [
     {
       "kind": "hero",
-      "heading": "Roof replacement",
       "eyebrow": "Roof replacement",
-      "body": "Tear off to the deck, every time. On a house from the forties there is usually something to fix underneath, and we would rather find it with the roof open.",
-      "claims": [],
-      "items": [],
-      "bullets": [],
-      "reviews": [],
-      "prices": [],
-      "gallery": [],
-      "people": [],
-      "signals": [],
-      "priceDrivers": [],
+      "heading": "What a roof replacement costs here, and what you get",
+      "body": "Most houses on the east side run $11,000 to $19,000. Here is what moves that number and what is in the price.",
+      "takeaways": [
+        "Typical full replacement on an east side house: $11,000 to $19,000",
+        "We tear off to the deck. We do not lay new shingles over old ones",
+        "Rotted decking is photographed and priced before we replace a board",
+        "10 year workmanship warranty, transferable once"
+      ],
       "imageSlot": "roof-detail",
       "actions": [
         {
@@ -29,12 +26,56 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": []
+    },
+    {
+      "kind": "pricing",
+      "eyebrow": "Pricing",
+      "heading": "How much does a roof replacement cost in Grosse Pointe?",
+      "body": "Two layers to pull off, a steep pitch, or bad decking push a job toward the top of the range.",
+      "claims": [
+        {
+          "text": "posted ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "prices": [
+        {
+          "label": "Full roof replacement",
+          "low": 11000,
+          "high": 19000,
+          "unit": "typical house",
+          "includes": "Tear off, deck repair, ice and water shield, new flashing, cleanup"
+        }
+      ],
+      "priceDrivers": [
+        "Square footage and how steep the roof is",
+        "How many old layers have to come off",
+        "Deck boards we find rotted underneath",
+        "Chimney, valley, and wall flashing"
+      ],
+      "takeaways": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "actions": []
     },
     {
       "kind": "services",
-      "heading": "What is included",
       "eyebrow": "The work",
+      "heading": "What is actually included in that price?",
       "claims": [
         {
           "text": "replacement scope",
@@ -44,25 +85,31 @@
       "items": [
         {
           "title": "Full tear off",
-          "text": "Every old layer comes off so we can see the decking."
+          "text": "Every old layer comes off so we can see the decking.",
+          "honest": false
         },
         {
           "title": "Deck repair",
-          "text": "Rotted boards replaced before anything goes back on."
+          "text": "Rotted boards replaced before anything goes back on.",
+          "honest": false
         },
         {
           "title": "Ice and water shield",
-          "text": "At the eaves and valleys, which is where this climate does its damage."
+          "text": "At the eaves and valleys, which is where this climate does its damage.",
+          "honest": false
         },
         {
           "title": "New flashing",
-          "text": "Chimneys, walls, vents. Old flashing is where most leaks start."
+          "text": "Chimneys, walls, vents. Old flashing is where most leaks start.",
+          "honest": false
         },
         {
           "title": "Cleanup",
-          "text": "Hauled away, magnet over the yard."
+          "text": "Hauled away, magnet over the yard.",
+          "honest": false
         }
       ],
+      "takeaways": [],
       "bullets": [],
       "reviews": [],
       "prices": [],
@@ -73,64 +120,39 @@
       "actions": []
     },
     {
-      "kind": "pricing",
-      "heading": "What it costs",
-      "eyebrow": "Pricing",
-      "body": "Two layers, a steep pitch, or bad decking push a job toward the top of the range.",
-      "claims": [
-        {
-          "text": "posted ranges",
-          "sourceField": "priceRanges"
-        }
-      ],
-      "items": [],
-      "bullets": [],
-      "reviews": [],
-      "prices": [
-        {
-          "label": "Full roof replacement",
-          "low": 11000,
-          "high": 19000,
-          "unit": "typical house",
-          "includes": "Tear off, deck repair, ice and water shield, new flashing, cleanup"
-        }
-      ],
-      "gallery": [],
-      "people": [],
-      "signals": [],
-      "priceDrivers": [
-        "Square footage and how steep the roof is",
-        "How many old layers have to come off",
-        "Deck boards we find rotted underneath",
-        "Chimney, valley, and wall flashing"
-      ],
-      "actions": []
-    },
-    {
       "kind": "process",
-      "heading": "How a replacement goes",
       "eyebrow": "What happens",
-      "claims": [],
+      "heading": "How does the job actually run?",
+      "body": "We call it the Deck Check.",
       "items": [
         {
           "title": "We come look",
-          "text": "Same week, up on the roof."
+          "text": "Usually the same week. We go up on the roof, not just the driveway.",
+          "honest": false
         },
         {
           "title": "You see the photos",
-          "text": "Before anything comes off."
+          "text": "Every soft spot, every bad flashing, photographed before we quote.",
+          "honest": false
         },
         {
-          "title": "Written price",
-          "text": "With what is included."
+          "title": "You get a written price",
+          "text": "One number, with what is included spelled out, and what we expect to find underneath.",
+          "honest": false
         },
         {
-          "title": "Tear off and deck check"
+          "title": "We tear off and confirm",
+          "text": "If the deck is worse than the photos showed, you see that too, with the price, before we replace a board.",
+          "honest": false
         },
         {
-          "title": "Cleanup and final walk"
+          "title": "We clean up",
+          "text": "Everything hauled away and a magnet run over the yard.",
+          "honest": false
         }
       ],
+      "takeaways": [],
+      "claims": [],
       "bullets": [],
       "reviews": [],
       "prices": [],
@@ -142,23 +164,37 @@
     },
     {
       "kind": "faq",
-      "heading": "Questions",
       "eyebrow": "Before you call",
-      "claims": [],
+      "heading": "The questions worth asking any roofer",
       "items": [
         {
+          "title": "How many estimates should I get?",
+          "text": "Three. Ask each one whether they tear off or lay over, and what happens if they find bad decking. The answers will not match, and that tells you more than the price does.",
+          "honest": true
+        },
+        {
+          "title": "Do I actually need a replacement, or will a repair hold?",
+          "text": "If the roof is under twenty years old and the leak is at a flashing, a repair usually holds. That is $600 to $2,400 instead of $14,000. We will tell you which one you are looking at.",
+          "honest": true
+        },
+        {
           "title": "How long does it take?",
-          "text": "Most houses here are one or two days."
+          "text": "Most houses here are one or two days.",
+          "honest": false
         },
         {
           "title": "Do I need to be home?",
-          "text": "No, but we would rather walk the roof with you first."
+          "text": "No, but we would rather walk the roof with you first.",
+          "honest": false
         },
         {
-          "title": "What about my landscaping?",
-          "text": "We tarp the beds and move what we can."
+          "title": "What happens to my landscaping?",
+          "text": "We tarp the beds and move what we can. Anything fragile, tell us and we will work around it.",
+          "honest": false
         }
       ],
+      "takeaways": [],
+      "claims": [],
       "bullets": [],
       "reviews": [],
       "prices": [],
@@ -170,16 +206,8 @@
     },
     {
       "kind": "cta",
-      "heading": "Get a number on it",
-      "claims": [],
-      "items": [],
-      "bullets": [],
-      "reviews": [],
-      "prices": [],
-      "gallery": [],
-      "people": [],
-      "signals": [],
-      "priceDrivers": [],
+      "heading": "Get a number on your roof",
+      "body": "Same week, up on the roof, photos before a price.",
       "actions": [
         {
           "label": "Get My Free Estimate",
@@ -191,7 +219,17 @@
           "href": "tel:+13138840142",
           "kind": "call"
         }
-      ]
+      ],
+      "takeaways": [],
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "reviews": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": []
     }
   ]
 }

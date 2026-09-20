@@ -105,3 +105,22 @@ Verified: typecheck clean, build clean, 40 tests passing including 10 new teardo
 clean, QA gate PASS on the trades fixture.
 Next agent: the named methodology component is the highest-value thing the leaders have that we do
 not. After that, the question-architecture service page.
+
+**2026-09-20, queen with designer, methodology and the question page**
+Built the top two teardown gaps. `business_facts.methodology` carries a name, a promise and three to
+six steps, and the gate blocks publication unless the name appears on the home page and on every
+service page. That is the exact defect its Michigan originator ships today: the strongest single
+idea on any site in the study, present once and missing from their own service page.
+Service pages are now built out of the customer's questions. At least three real questions, at least
+one flagged `honest` because its answer could send the reader to a competitor, and a takeaways block
+that answers the page in the first viewport. All three are gates. The fixture's roof replacement page
+leads with what it costs and tells the reader to get three estimates and ask all of them about
+decking.
+Two real CSS defects found by measuring rather than looking: `.hbar` shares the `.wrap` class and its
+padding shorthand was resetting the 20px page gutter to zero, so the entire header sat flush to the
+screen edge; and the nav wrapped to three rows on a phone, eating 163px of a 844px viewport where 57
+percent of viewing time goes. Header is now 115px with a sideways-scrolling nav.
+Verified: typecheck clean, build clean, 46 tests passing, style scan clean, QA gate PASS on all four
+themes, no horizontal overflow at 390px, screenshots re-taken.
+Next agent: imagery is still the gap. The onboarding photo upload is worth more than anything else
+left on the list.
