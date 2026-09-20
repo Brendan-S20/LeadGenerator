@@ -28,3 +28,19 @@ an empty field and a claim citing a field that does not exist.
 Next agent: the pipeline has PLAN and WRITE wired but no model provider implementation. Build the
 fake provider that replays fixtures before building the real one, so the suite keeps passing with
 no API keys. See `.claude/skills/pipeline-fixture`.
+
+**2026-09-20, queen, Phase 1 pipeline**
+Wired PLAN through QA end to end. Added the fixture-replaying model provider, the live Anthropic
+provider with per-stage model selection and prompt caching, the DRESS stage (schema.org, theme
+tokens, image slots), the renderer, and `npm run preview` / `npm run shots`.
+Two fixtures: `vandenberg-roofing` (ordinary) and `bare-listing` (hostile, four facts). Both are
+composites, not recordings; see `src/lib/pipeline/__fixtures__/README.md`. A recorded fixture from
+a real prospect must replace them before the reply-rate test.
+Three real defects the fixtures caught, all fixed: `SitePlan` required a three page minimum, which
+is an instruction to invent two pages for a thin business; the QA phone matcher flagged the site's
+own `tel:` buttons as mismatches because of the country code; the fake provider returned pages in
+filename order, which silently reordered the navigation.
+Verified: typecheck clean, build clean, 14 tests passing, style scan clean, QA gate PASS on both
+fixtures, WCAG AA on the generated palette, screenshots captured at 390 and 1280.
+Next agent: no model provider has been run live. Cost and latency are instrumented and reported but
+every number so far is a fixture replay at $0.00. The first live run is the real Phase 1 milestone.

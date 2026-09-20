@@ -114,15 +114,21 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
       }
     }
 
-    // Contact details must match the confirmed record digit for digit.
+    // Contact details must match the confirmed record digit for digit. The
+    // pattern has to tolerate tel: hrefs, which carry a country code, or it
+    // flags the site's own call buttons as mismatches.
     const joined = JSON.stringify(page);
-    const digitsOf = (v: string) => v.replace(/\D/g, "");
-    const declared = facts.phone ? digitsOf(facts.phone) : null;
-    const phoneLike = joined.match(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) ?? [];
+    const normalize = (v: string) => {
+      const d = v.replace(/\D/g, "");
+      return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
+    };
+    const declared = facts.phone ? normalize(facts.phone) : null;
+    const phoneLike =
+      joined.match(/(?:\+?1[\s.\-]?)?\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}/g) ?? [];
     for (const candidate of phoneLike) {
-      const found = digitsOf(candidate);
-      if (found.length < 10) continue;
-      if (!declared || found.slice(-10) !== declared.slice(-10)) {
+      const found = normalize(candidate);
+      if (found.length !== 10) continue;
+      if (!declared || found !== declared) {
         findings.push({
           severity: "blocker",
           rule: "contact-mismatch",
@@ -134,4 +140,47 @@ export function runQaGate(pages: SitePage[], facts: BusinessFacts): QaReport {
   }
 
   return { passed: findings.every((f) => f.severity !== "blocker"), findings };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Palette contrast. A generated theme has to pass WCAG AA before it ships,   */
+/* because the reader is often outside, on a phone, in the sun.              */
+/* ------------------------------------------------------------------------- */
+
+function channel(hex: string, at: number): number {
+  const v = parseInt(hex.slice(at, at + 2), 16) / 255;
+  return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+
+export function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  return 0.2126 * channel(h, 0) + 0.7152 * channel(h, 2) + 0.0722 * channel(h, 4);
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  const [hi, lo] = la > lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export function checkPalette(palette: { primary: string; surface: string; ink: string }): Finding[] {
+  const findings: Finding[] = [];
+  const pairs: Array<[string, string, string]> = [
+    [palette.ink, palette.surface, "body text on the page background"],
+    ["#ffffff", palette.primary, "button text on the primary color"],
+    [palette.primary, palette.surface, "links and accents on the page background"],
+  ];
+  for (const [fg, bg, label] of pairs) {
+    const ratio = contrastRatio(fg, bg);
+    if (ratio < 4.5) {
+      findings.push({
+        severity: "blocker",
+        rule: "wcag contrast",
+        where: label,
+        detail: `Contrast ratio ${ratio.toFixed(2)} is below the 4.5 minimum for ${fg} on ${bg}.`,
+      });
+    }
+  }
+  return findings;
 }

@@ -63,11 +63,17 @@ export const SitePlan = z.object({
       z.object({
         path: z.string(),
         title: z.string(),
+        // Short label for the menu. The page title is written for a search
+        // result and is far too long to sit in a nav bar.
+        navLabel: z.string().min(1).max(20),
         purpose: z.string(),
         sections: z.array(SectionKind).min(1),
       }),
     )
-    .min(3)
+    // One page is a legitimate answer. A business we know four facts about gets
+    // a short honest site, and forcing a three page minimum is an instruction to
+    // invent two pages of material. Found by the bare-listing fixture.
+    .min(1)
     .max(8),
 });
 export type SitePlan = z.infer<typeof SitePlan>;

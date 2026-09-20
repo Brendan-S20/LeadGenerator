@@ -5,16 +5,19 @@ below the line and does not get picked up early.
 
 ## Phase 1: prove the artifact
 
-1. Fixture: one real Metro Detroit business, full fact set, as the pipeline test subject
-2. Pipeline stage 3 PLAN: SitePlan zod schema and the planning prompt
-3. Pipeline stage 4 WRITE: per-page generation with a cached prompt prefix
-4. Pipeline stage 5 DRESS: palette tokens, generated imagery, schema.org JSON-LD
-5. Pipeline stage 6 QA: the gate, failing rather than warning
-6. Renderer: one template that takes SitePage[] and produces a fast, accessible site
-7. Preview hosting at `{slug}.northlight.site` with noindex and share token
-8. Cost and latency instrumentation. Target under $1.00 and under 180 seconds at p95
-9. Generate previews for 25 real prospects from the existing lead pipeline
-10. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
+1. ~~Composite fixtures, ordinary and hostile~~ done
+2. ~~Stage 3 PLAN: SitePlan schema and planning prompt~~ done
+3. ~~Stage 4 WRITE: per-page generation with a cached prefix~~ done
+4. ~~Stage 5 DRESS: palette tokens, schema.org JSON-LD, image slots~~ done (imagery still pending)
+5. ~~Stage 6 QA: the gate, failing rather than warning~~ done
+6. ~~Renderer: fast, accessible, mobile first~~ done
+7. **Run the pipeline live against a real model.** Every number so far is a fixture replay at $0.00.
+   Record the real fixture, measure real cost and latency against the $1.00 and 180 second budget.
+8. Image generation for the three pending slots, with license provenance recorded
+9. Stage 1 DISCOVER and stage 2 CONFIRM: Places lookup, the confirmation screen, fact_candidates
+10. Preview hosting at `{slug}.northlight.site` with noindex and share token
+11. Generate previews for 25 real prospects from the existing lead pipeline
+12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
 
 ## Phase 2: make it purchasable
 

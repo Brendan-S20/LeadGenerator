@@ -1,0 +1,36 @@
+{
+  "path": "/about",
+  "title": "About Vandenberg Roofing | Grosse Pointe Woods",
+  "metaDescription": "A family run roofing company working the east side of Detroit since 1998, mostly on homes built before 1960.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "A small company that stayed small",
+      "body": "We started in 1998 and we still work the same few miles of the east side.",
+      "claims": [{ "text": "started in 1998", "sourceField": "yearFounded" }],
+      "bullets": []
+    },
+    {
+      "kind": "about",
+      "heading": "How we work",
+      "body": "The owner looks at the roof, writes the estimate, and is on site while the work happens. We do not run three crews in three counties. That means we are sometimes booked out a couple of weeks, and it also means the person who quoted your job is the person standing on it.",
+      "claims": [{ "text": "The owner is on every job", "sourceField": "differentiators" }],
+      "bullets": []
+    },
+    {
+      "kind": "proof",
+      "heading": "The houses we know",
+      "body": "Most of our work is on homes built before 1960. Older decking, older framing, chimneys that were never flashed right the first time. We price for what we expect to find.",
+      "claims": [{ "text": "works on houses built before 1960", "sourceField": "differentiators" }],
+      "bullets": ["Licensed Michigan residential builder"]
+    },
+    {
+      "kind": "cta",
+      "heading": "Talk to the owner",
+      "body": "That is who answers.",
+      "claims": [],
+      "bullets": [],
+      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+    }
+  ]
+}

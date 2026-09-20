@@ -4,8 +4,9 @@ Read this first. Update it when ownership or status changes.
 
 ## Phase
 
-**Phase 0.** Scaffold exists and verifies (typecheck, build, 9 tests, style scan). No product
-behavior is implemented: there is no model provider, no database connection, and no billing.
+**Phase 1, in progress.** The generation pipeline runs end to end against fixtures and renders a
+complete five page site that passes the QA gate. Not yet done: a live model call (no key has been
+used, so cost and latency are unmeasured), image generation, the database, and billing.
 See `docs/04-roadmap.md`.
 
 ## Critical path
@@ -24,7 +25,9 @@ None. Start one with `/sprint <goal>`.
 
 | Path | Owner agent | Sprint |
 |---|---|---|
-| (none assigned) | | |
+| `src/lib/pipeline/`, `src/lib/prompts/`, `src/lib/schemas/` | pipeline-engineer | Phase 1 |
+| `src/lib/render/`, `src/app/`, `middleware.ts` | platform-engineer | Phase 1 |
+| `src/lib/providers/` | integrations-engineer | Phase 1 |
 
 Two agents must never own the same path in the same sprint. The queen assigns; workers do not
 claim paths for themselves.

@@ -1,0 +1,12 @@
+{
+  "tenantId": "22222222-2222-4222-8222-222222222222",
+  "legalName": "Dobry Electric",
+  "displayName": "Dobry Electric",
+  "phone": "(586) 771-0388",
+  "city": "St. Clair Shores",
+  "region": "MI",
+  "serviceArea": ["St. Clair Shores"],
+  "services": [{ "name": "Electrical work" }],
+  "differentiators": [],
+  "licenses": []
+}

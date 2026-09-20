@@ -1,0 +1,64 @@
+{
+  "path": "/",
+  "title": "Vandenberg Roofing | Grosse Pointe Woods, MI",
+  "metaDescription": "Roof replacement, repair, gutters, and siding in the Grosse Pointes and St. Clair Shores. Family run since 1998. Call (313) 884-0142.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "Roofing on the east side since 1998",
+      "body": "We replace and repair roofs in the Grosse Pointes, St. Clair Shores, and the surrounding neighborhoods. Most of the houses we work on were built before 1960, so we know what is under the shingles before we open it up.",
+      "claims": [
+        { "text": "Roofing on the east side since 1998", "sourceField": "yearFounded" },
+        { "text": "works on houses built before 1960", "sourceField": "differentiators" }
+      ],
+      "bullets": [],
+      "imageSlot": "hero-house",
+      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+    },
+    {
+      "kind": "services",
+      "heading": "What we do",
+      "body": "Four things, done by the same crew.",
+      "claims": [{ "text": "Roof replacement, roof repair, gutters, and siding", "sourceField": "services" }],
+      "bullets": [
+        "Roof replacement. Asphalt shingle tear-off and replacement on houses and garages.",
+        "Roof repair. Leak tracing, flashing, vent boots, and storm damage.",
+        "Gutters. Seamless aluminum gutter and downspout replacement.",
+        "Siding. Vinyl and fiber cement siding replacement."
+      ]
+    },
+    {
+      "kind": "proof",
+      "heading": "Who you are dealing with",
+      "body": "This is a small company. The owner looks at your roof, writes the estimate, and is there while the work happens. You are not going to get passed to a salesperson you never see again.",
+      "claims": [{ "text": "The owner is on every job", "sourceField": "differentiators" }],
+      "bullets": [
+        "Licensed Michigan residential builder",
+        "Estimates within the same week",
+        "Family run since 1998"
+      ]
+    },
+    {
+      "kind": "service_area",
+      "heading": "Where we work",
+      "body": "We stay close to home. If you are outside this list, call anyway and we will tell you honestly whether it is worth our drive.",
+      "claims": [{ "text": "service area list", "sourceField": "serviceArea" }],
+      "bullets": [
+        "Grosse Pointe",
+        "Grosse Pointe Woods",
+        "St. Clair Shores",
+        "Harper Woods",
+        "Eastpointe",
+        "Roseville"
+      ]
+    },
+    {
+      "kind": "cta",
+      "heading": "Roof leaking, or just old?",
+      "body": "Call and describe what you are seeing. If it can wait, we will say so.",
+      "claims": [],
+      "bullets": [],
+      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+    }
+  ]
+}

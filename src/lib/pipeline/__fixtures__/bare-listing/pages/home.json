@@ -1,0 +1,30 @@
+{
+  "path": "/",
+  "title": "Dobry Electric | St. Clair Shores, MI",
+  "metaDescription": "Electrical work in St. Clair Shores, Michigan. Call Dobry Electric at (586) 771-0388.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "Dobry Electric",
+      "body": "Electrical work in St. Clair Shores. Call and tell us what you need.",
+      "claims": [{ "text": "Electrical work in St. Clair Shores", "sourceField": "serviceArea" }],
+      "bullets": [],
+      "cta": { "label": "Call (586) 771-0388", "href": "tel:+15867710388" }
+    },
+    {
+      "kind": "services",
+      "heading": "Electrical work",
+      "body": "Call for what you need and we will tell you whether it is something we do.",
+      "claims": [{ "text": "Electrical work", "sourceField": "services" }],
+      "bullets": []
+    },
+    {
+      "kind": "contact",
+      "heading": "Call (586) 771-0388",
+      "body": "St. Clair Shores, Michigan.",
+      "claims": [{ "text": "(586) 771-0388", "sourceField": "phone" }],
+      "bullets": [],
+      "cta": { "label": "Call (586) 771-0388", "href": "tel:+15867710388" }
+    }
+  ]
+}

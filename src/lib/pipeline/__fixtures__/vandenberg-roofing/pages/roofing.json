@@ -1,0 +1,48 @@
+{
+  "path": "/roofing",
+  "title": "Roof Replacement and Repair | Vandenberg Roofing",
+  "metaDescription": "Asphalt shingle roof replacement and leak repair for older homes in the Grosse Pointes and St. Clair Shores, Michigan.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "Roof replacement and repair",
+      "body": "Most calls we get are one of two things. There is a stain on a ceiling and nobody knows where the water is coming in, or the roof is twenty five years old and it is time.",
+      "claims": [],
+      "bullets": [],
+      "imageSlot": "roof-detail"
+    },
+    {
+      "kind": "services",
+      "heading": "What a replacement involves",
+      "body": "We tear off down to the deck. On a house from the forties or fifties there is usually something to fix underneath, and we would rather find it with the roof open than call you about it later.",
+      "claims": [{ "text": "asphalt shingle tear-off and replacement", "sourceField": "services" }],
+      "bullets": [
+        "Tear off the old layers and look at the decking",
+        "Replace rotted deck boards before anything goes back on",
+        "Ice and water shield at the eaves and valleys",
+        "New flashing at chimneys, walls, and vents",
+        "Haul everything away and run a magnet over the yard"
+      ]
+    },
+    {
+      "kind": "faq",
+      "heading": "Questions people ask",
+      "body": "",
+      "claims": [{ "text": "same-week estimates", "sourceField": "differentiators" }],
+      "bullets": [
+        "How fast can you look at it? Usually the same week.",
+        "Can you patch it instead? Sometimes. If a repair will hold, we will tell you that.",
+        "Do you work in winter? Yes, weather permitting. Leaks do not wait for spring.",
+        "Will you go up and look before quoting? Always. We do not quote roofs from the driveway."
+      ]
+    },
+    {
+      "kind": "cta",
+      "heading": "Get it looked at",
+      "body": "Call and tell us what you are seeing.",
+      "claims": [],
+      "bullets": [],
+      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "tone": "plainspoken",
+  "palette": {
+    "primary": "#1F4B3F",
+    "surface": "#F7F5F1",
+    "ink": "#16201C"
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Vandenberg Roofing",
+      "purpose": "Get an east side homeowner with a leak or an aging roof to call today.",
+      "sections": [
+        "hero",
+        "services",
+        "proof",
+        "service_area",
+        "cta"
+      ],
+      "navLabel": "Home"
+    },
+    {
+      "path": "/roofing",
+      "title": "Roof Replacement and Repair",
+      "purpose": "Answer what the work involves and what an older house needs.",
+      "sections": [
+        "hero",
+        "services",
+        "faq",
+        "cta"
+      ],
+      "navLabel": "Roofing"
+    },
+    {
+      "path": "/gutters-and-siding",
+      "title": "Gutters and Siding",
+      "purpose": "Cover the secondary services so they are findable on their own.",
+      "sections": [
+        "hero",
+        "services",
+        "cta"
+      ],
+      "navLabel": "Gutters and Siding"
+    },
+    {
+      "path": "/about",
+      "title": "About Vandenberg Roofing",
+      "purpose": "Establish that this is a small family company, not a call center.",
+      "sections": [
+        "hero",
+        "about",
+        "proof",
+        "cta"
+      ],
+      "navLabel": "About"
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "purpose": "Phone, hours, and service area in one place.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ],
+      "navLabel": "Contact"
+    }
+  ]
+}

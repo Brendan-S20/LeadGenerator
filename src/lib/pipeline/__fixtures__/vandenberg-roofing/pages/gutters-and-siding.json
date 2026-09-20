@@ -1,0 +1,35 @@
+{
+  "path": "/gutters-and-siding",
+  "title": "Gutters and Siding | Vandenberg Roofing",
+  "metaDescription": "Seamless aluminum gutters and vinyl or fiber cement siding replacement in Grosse Pointe Woods and St. Clair Shores, Michigan.",
+  "sections": [
+    {
+      "kind": "hero",
+      "heading": "Gutters and siding",
+      "body": "We do these alongside roofing, usually on the same visit, which saves you a second trip and a second crew.",
+      "claims": [],
+      "bullets": [],
+      "imageSlot": "gutter-detail"
+    },
+    {
+      "kind": "services",
+      "heading": "The work",
+      "body": "",
+      "claims": [{ "text": "gutters and siding services", "sourceField": "services" }],
+      "bullets": [
+        "Seamless aluminum gutters, cut on site to fit the run",
+        "Downspouts routed away from the foundation",
+        "Vinyl siding replacement",
+        "Fiber cement siding replacement"
+      ]
+    },
+    {
+      "kind": "cta",
+      "heading": "Doing the roof anyway?",
+      "body": "Ask about the gutters while we are up there.",
+      "claims": [],
+      "bullets": [],
+      "cta": { "label": "Call (313) 884-0142", "href": "tel:+13138840142" }
+    }
+  ]
+}

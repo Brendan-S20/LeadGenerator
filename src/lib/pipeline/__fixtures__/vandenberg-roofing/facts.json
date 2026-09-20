@@ -1,0 +1,42 @@
+{
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "legalName": "Vandenberg Roofing LLC",
+  "displayName": "Vandenberg Roofing",
+  "phone": "(313) 884-0142",
+  "email": "office@vandenbergroofing.com",
+  "street": "19340 Mack Ave",
+  "city": "Grosse Pointe Woods",
+  "region": "MI",
+  "postalCode": "48236",
+  "serviceArea": [
+    "Grosse Pointe",
+    "Grosse Pointe Woods",
+    "St. Clair Shores",
+    "Harper Woods",
+    "Eastpointe",
+    "Roseville"
+  ],
+  "hours": {
+    "mon": "7:00-17:00",
+    "tue": "7:00-17:00",
+    "wed": "7:00-17:00",
+    "thu": "7:00-17:00",
+    "fri": "7:00-16:00",
+    "sat": "by appointment",
+    "sun": "closed"
+  },
+  "services": [
+    { "name": "Roof replacement", "description": "Asphalt shingle tear-off and replacement on houses and garages." },
+    { "name": "Roof repair", "description": "Leak tracing, flashing, vent boots, and storm damage." },
+    { "name": "Gutters", "description": "Seamless aluminum gutter and downspout replacement." },
+    { "name": "Siding", "description": "Vinyl and fiber cement siding replacement." }
+  ],
+  "description": "Family run roofing company on the east side, working mostly on older homes in the Pointes and St. Clair Shores.",
+  "differentiators": [
+    "The owner is on every job",
+    "Estimates within the same week",
+    "Works on houses built before 1960"
+  ],
+  "yearFounded": 1998,
+  "licenses": [{ "kind": "Michigan Residential Builder License" }]
+}

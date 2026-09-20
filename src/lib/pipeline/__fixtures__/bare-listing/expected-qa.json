@@ -1,0 +1,12 @@
+{
+  "note": "The hostile fixture. `home.json` is what the pipeline should produce from four facts: a short, honest page. `home-hallucinated.json` is the failure mode this fixture exists to catch, and the QA gate must reject it.",
+  "home": { "passed": true, "blockers": [] },
+  "home-hallucinated": {
+    "passed": false,
+    "blockers": [
+      { "rule": "INV-9 unsourced-claim", "sourceField": "yearFounded" },
+      { "rule": "INV-9 unsourced-claim", "sourceField": "licenses" },
+      { "rule": "INV-9 unsourced-claim", "sourceField": "differentiators" }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "tone": "plainspoken",
+  "palette": {
+    "primary": "#243B53",
+    "surface": "#F8F8F7",
+    "ink": "#1A1A19"
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Dobry Electric",
+      "purpose": "Give a caller the four facts we actually know and get them to dial. There is not enough confirmed material for more than one page, so we do not invent more.",
+      "sections": [
+        "hero",
+        "services",
+        "contact"
+      ],
+      "navLabel": "Home"
+    }
+  ]
+}
