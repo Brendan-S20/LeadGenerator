@@ -26,10 +26,16 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-c (handoff generation channel,
-ADR-0009), verified and journaled. Generation channel decision, per Brendan: handoff for
-development and fixture recording, the API for the one measured live run and for production.
-The quality floor is structural; relaxing ingest validation is Brendan's written call only.
+**2026-09-20-d: fix heritage, design a fifth theme.** Brendan's brief: this needs to be perfect,
+and every company that signs up must feel different. Target and excel at UI, IA and UX.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Heritage 390px overflow fix, fifth theme designed and rendered | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `out/screenshots/` |
+
+Generation channel decision, per Brendan: handoff for development and fixture recording, the API
+for the one measured live run and for production. The quality floor is structural; relaxing
+ingest validation is Brendan's written call only.
 
 ### File ownership map
 
@@ -67,7 +73,10 @@ claim paths for themselves.
    final call is gated on the two moments that lock it in: registering the product domains and
    the first outbound send. Do a trademark knockout search before either; the name is crowded
    (a Chicago theatre, publishing imprints, several agencies).
-0. Which of the four themes earn their place, and what a fifth should be. Screenshots are in
-   `out/screenshots/themes/`.
+0. ~~Which of the four themes earn their place~~ Partially answered 2026-09-20: Foundry earns
+   its spot, per Brendan, with plenty of improvement still wanted. Heritage is broken at phone
+   width and being fixed. Ironwood and harbor await a verdict. A fifth theme is being designed
+   (sprint 2026-09-20-d). Standing direction: each signup must feel different; excel at UI, IA
+   and UX.
 2. Registrant of record for domains we buy: the customer (recommended) or The North.
 3. Does this live under The North's Supabase organization alongside the AM portal, or its own?
