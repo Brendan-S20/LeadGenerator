@@ -145,3 +145,20 @@ Verified: typecheck clean, build clean with Middleware present, 65 tests passing
 QA gate PASS, upload page renders at 390px with no horizontal overflow, host routing verified live.
 Next agent: read `docs/11-running-locally.md`. The next work is on Brendan's machine, starting with
 the first live model call, which is the Phase 1 milestone that is still unmet.
+
+**2026-09-20, queen, cutover to Claude Code and first hive verification**
+Repository pushed to GitHub with full history: Brendan-S20/LeadGenerator, branch
+claude/stoic-lamport-ns7vdn, now the default branch. First session ran in Claude Code on the web
+rather than the laptop, and the hive partially passed its first test in the target environment:
+all eleven agents load as dispatchable types, all five commands register, and the style hook fired
+on a real Write and blocked an em dash with the house rule message.
+Verified: typecheck clean, 65 tests passing, build clean with the Middleware bundle present,
+fixture preview QA PASS on vandenberg-roofing (566 words, grade 4.6, $0.00 fixture replay).
+Brendan confirmed Northlight as the working name for now. Final call is gated on domain
+registration and the first outbound send, with a trademark knockout search before either.
+Not yet verified: a parallel sprint under file ownership, the permission denials, and the live
+model call. No ANTHROPIC_API_KEY exists in this cloud environment, so the Phase 1 live-call
+milestone needs either the laptop cutover in docs/11-running-locally.md or a key added to this
+environment's configuration.
+Next agent: note that out/ is gitignored, so the theme screenshots behind open question 2 exist
+only in Brendan's local zip, not on GitHub. Regenerate with npm run shots if needed.

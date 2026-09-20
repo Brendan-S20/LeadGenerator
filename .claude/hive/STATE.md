@@ -4,10 +4,14 @@ Read this first. Update it when ownership or status changes.
 
 ## Phase
 
-**Phase 1, in progress, and handing off to Claude Code.** See `docs/11-running-locally.md`. The generation pipeline runs end to end against fixtures and renders a
+**Phase 1, in progress, now running in Claude Code.** The repository lives at
+`github.com/Brendan-S20/LeadGenerator` (branch `claude/stoic-lamport-ns7vdn`, currently the
+default). First-session verification on 2026-09-20: agents load, commands register, the style hook
+fires and blocks, toolchain green (typecheck, 65 tests, build with the Middleware bundle present,
+fixture preview QA PASS). The generation pipeline runs end to end against fixtures and renders a
 complete five page site that passes the QA gate. Not yet done: a live model call (no key has been
-used, so cost and latency are unmeasured), image generation, the database, and billing.
-See `docs/04-roadmap.md`.
+used, so cost and latency are unmeasured), a parallel sprint under the file ownership rule, image
+generation, the database, and billing. See `docs/04-roadmap.md` and `docs/11-running-locally.md`.
 
 ## Critical path
 
@@ -52,7 +56,11 @@ claim paths for themselves.
 
 ## Open questions for Brendan
 
-1. Product name. "Northlight" is a working name and has not been trademark cleared.
+1. ~~Product name.~~ Answered 2026-09-20: run with "Northlight" for now. The name is shallow in
+   the code (env-driven domains, a package name, the watermark), so nothing blocks on it. The
+   final call is gated on the two moments that lock it in: registering the product domains and
+   the first outbound send. Do a trademark knockout search before either; the name is crowded
+   (a Chicago theatre, publishing imprints, several agencies).
 0. Which of the four themes earn their place, and what a fifth should be. Screenshots are in
    `out/screenshots/themes/`.
 2. Registrant of record for domains we buy: the customer (recommended) or The North.
