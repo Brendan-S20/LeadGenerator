@@ -26,12 +26,11 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-20-d: fix heritage, design a fifth theme.** Brendan's brief: this needs to be perfect,
-and every company that signs up must feel different. Target and excel at UI, IA and UX.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Heritage 390px overflow fix, fifth theme designed and rendered | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `out/screenshots/` |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-d (heritage fixed, dispatch theme
+added, verified; dispatch renders but is not in the planner's rotation until Brendan approves,
+backlog 10f). Standing direction from Brendan: perfect, every company must feel different, excel
+at UI, IA and UX. The structural-differentiation test (every theme pair differs in at least 3 of
+9 structural choices) now enforces the "feel different" half mechanically.
 
 Generation channel decision, per Brendan: handoff for development and fixture recording, the API
 for the one measured live run and for production. The quality floor is structural; relaxing

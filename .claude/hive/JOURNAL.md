@@ -270,3 +270,18 @@ must differ in at least three structural choices, and every renderer variant mus
 Next agent: dispatch renders but cannot be chosen. `src/lib/industry/packs.ts` (industry-analyst)
 and `src/lib/prompts/site.ts` (pipeline-engineer) are the two files that gate selection and neither
 is the designer's. Suggested: add it to `trades_emergency` first, which is exactly its brief.
+
+**2026-09-20, queen, sprint 2026-09-20-d closed**
+Shipped: heritage's phone-width overflow fixed at the root (a wrapping column flex header sizing
+to max-content; stacked headers are now nowrap with a full-width safe-centered nav) and the
+dispatch theme, built off the compositional axis the four existing themes share. Proven by
+independent verification: 158 tests across 10 files, contrast enumeration includes dispatch,
+scrollWidth measured 390 on every checked page in both themes, Lighthouse on dispatch 100
+performance and 100 accessibility mobile, and a visual read of all four new screenshots.
+Dispatch renders but cannot be chosen: rotation wiring (packs allowlist, THEME_CHOICE) waits on
+Brendan's approval, backlog 10f. Also new: a structural differentiation test, every theme pair
+differs in at least 3 of 9 structural choices, enforcing Brendan's "every company must feel
+different" standard mechanically. The theme review artifact now shows all five themes.
+Next agent: 10f on approval, 10h (gallery placeholders read as broken images) is the next
+designer pass, and the sticky-bar duplication in full-page screenshots is a Playwright artifact,
+not a defect.
