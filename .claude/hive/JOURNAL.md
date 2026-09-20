@@ -285,3 +285,19 @@ different" standard mechanically. The theme review artifact now shows all five t
 Next agent: 10f on approval, 10h (gallery placeholders read as broken images) is the next
 designer pass, and the sticky-bar duplication in full-page screenshots is a Playwright artifact,
 not a defect.
+
+**2026-09-20, architect, ADR-0010 derived variation (proposed)**
+Wrote `docs/adr/0010-derived-variation.md`, status proposed, because it evolves hard rule 9 and
+needs Brendan's yes before anyone builds it. Core move: variation is derived by a pure function of
+the tenant's own identity and materials, selecting from hand-built pre-verified sets, so the model's
+design authority stays exactly `SitePlan.theme` and ADR-0007 holds. Four bounded axes (accent
+alternate, type alternate, band sequencing, signature parameter); the nine structural signature
+dimensions stay theme identity, so `themes.test.ts` keeps its meaning unchanged.
+Refused two things with reasons: a derivation function may never compute a value, only select an
+option id (an extracted logo color picks the nearest pre-tested accent, it never becomes a rendered
+color), and DOM class-name salting for template-fingerprint reasons is labeled [X] cargo cult, with
+the real footprint risk named as the site-wide footer link, which is the seo-engineer's.
+Proposed INV-17 to INV-20 for `docs/03-compliance.md`, which I do not own; compliance officer also
+owes one answer, whether a color index derived from Google-supplied media falls under INV-6.
+Next agent: nothing to implement until Brendan accepts. Designer's per-theme signature moves are
+the input the fourth axis waits on.
