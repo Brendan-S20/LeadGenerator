@@ -301,3 +301,43 @@ Proposed INV-17 to INV-20 for `docs/03-compliance.md`, which I do not own; compl
 owes one answer, whether a color index derived from Google-supplied media falls under INV-6.
 Next agent: nothing to implement until Brendan accepts. Designer's per-theme signature moves are
 the input the fourth axis waits on.
+
+**2026-09-20, designer, the elevation pass**
+Diagnosis first, five mobile folds side by side. All five rendered the same object: a two line
+brand text node, an eyebrow, a headline, a lead, two identical stacked rectangles, a hairline, a
+run of bold words. Concretely what read cheap: the business name was a 17px text node quieter than
+the phone button; the gallery was eight empty grey boxes, which on a phone is indistinguishable
+from images that failed to load; a nine section page had two changes of value in eighteen thousand
+pixels, so every screen of the scroll was the same screen; four of five themes shared one shadow
+declaration (`none`); there was no `:focus-visible` and no pressed state anywhere; and the preview
+notice ate 170 of 844 phone pixels before the hero started.
+**Loop 1** built the machinery: a graphic signature per theme in new `src/lib/design/signature.ts`
+(texture, hero edge, depth language, monogram), a brand lockup, a proof plate of value over label,
+drawn photo slots, and an inverted band. Looking at it: the header now wrapped to three rows in
+every theme, ironwood's clipped outline button cut its own border and read as a rendering fault,
+harbor's hero edge read as a progress bar, and heritage showed two crests within 700px.
+**Loop 2** made the header a grid (flex wrap moves an item that does not fit instead of shrinking
+it, which is why a lockup and a ten digit button could not share a row), turned ironwood's edge
+into a bracket that runs down the left of the hero, drew the outline button as an accent plate with
+the page colour clipped inside it, and rescaled heritage's two marks. Looking again: the business
+name was truncating to "VANDENBERG R...", and proof cells wrapped with a stray rule at the start of
+each new line.
+**Loop 3** let the name wrap to two lines rather than truncate, made the proof strip a grid with
+horizontal rules on a phone and vertical ones above 760, and found two real contrast defects by
+looking: dispatch's closing band put white text on a white button, and the filled tag eyebrow
+painted itself white on white on the inverted band, both from cascade order. Fixed and reshot.
+Verified: typecheck clean, 169 tests (was 158), style scan clean, build clean with the Middleware
+bundle, QA gate PASS on vandenberg-roofing in all five themes at an unchanged 566 words and grade
+4.6, bare-listing rendered in foundry and dispatch, scrollWidth exactly 390 on all 34 rendered
+pages, phone PNGs 780 wide at 2x, Lighthouse mobile 97 performance and 100 accessibility on
+ironwood and foundry with CLS 0 and TBT 0.
+The differentiation test bar went from 3 of 9 structural choices to 7 of 13, and a new test asserts
+that signature, depth and brand lockup are never shared and that exactly one theme leaves the left
+edge. Three apart was passing while five themes still read as one template.
+Next agent: hooks a deterministic seed could pick between, for ADR-0010, are named and unused
+today: `shape.signature` texture scale, `layout.align`, `DENSITY` band variants, and an accent
+duet, since every theme already routes colour through roles rather than raw values. Two new
+renderer chrome strings exist and are mine, not the model's: the proof plate label "Established"
+and the one line under an empty gallery naming the two photographs, which renders only when
+`previewBanner` is true. Still open: real photography, a logo slot, and dispatch's rotation wiring
+(10f), which is still not the designer's file.

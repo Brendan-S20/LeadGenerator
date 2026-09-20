@@ -25,6 +25,14 @@ export interface Theme {
     accent: string;
     accentInk: string;
     line: string;
+    /**
+     * Secondary text when a band is flipped onto `ink`. One page in a scroll
+     * gets an inverted band so the scroll has pacing, and `accent` fails AA on
+     * `ink` in every theme (1.67 to 3.00 measured), so the inverted band uses
+     * `surface` for marks and this for prose. Tested against `ink` in
+     * themes.test.ts.
+     */
+    inverse: string;
   };
   font: {
     /** One family per theme. Google Fonts family name, or null for system only. */
@@ -40,9 +48,24 @@ export interface Theme {
     /**
      * How a section marks its start. `accent-bar` draws a rule above the
      * heading, `double` doubles the structural borders, `tag` turns the eyebrow
-     * into a filled label. One device per theme.
+     * into a filled label, `index` numbers the bands from a CSS counter. One
+     * device per theme.
      */
-    rule: "none" | "accent-bar" | "double" | "tag";
+    rule: "none" | "accent-bar" | "double" | "tag" | "index";
+    /**
+     * The theme's one ownable graphic move, and the thing a viewer should be
+     * able to describe from memory. It sets the texture that fills every empty
+     * photo slot, the edge that opens the hero, and the treatment on a banded
+     * section, so the same move appears three times on one scroll.
+     */
+    signature: "stencil" | "keyline" | "lift" | "crest" | "ticket";
+    /**
+     * How a surface reads as raised. Five themes do not share one shadow.
+     * `cut` notches corners and carries weight in borders, `engrave` is a
+     * hairline with an inner highlight, `lift` is a layered soft shadow,
+     * `frame` is a double keyline ring, `step` is a hard offset that presses in.
+     */
+    depth: "cut" | "engrave" | "lift" | "frame" | "step";
   };
   layout: {
     density: Density;
@@ -54,6 +77,14 @@ export interface Theme {
     eyebrows: boolean;
     /** Hero sits on the accent color rather than the page surface. */
     heroInverted: boolean;
+    /**
+     * How the business name is set. It is a mark, not a text node: the header
+     * lockup is the first thing on the first phone viewport and it decides
+     * whether the page reads as a directory entry or as a business.
+     */
+    brand: "stamp" | "rule" | "plate" | "crest" | "tab";
+    /** Hero alignment. A centered hero is a structural difference, not a style. */
+    align: "left" | "center";
   };
 }
 
@@ -72,6 +103,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: "#E8643C",
       accentInk: "#1A0B05",
       line: "#33352D",
+      inverse: "#4E5048",
     },
     font: {
       google: { family: "Archivo", weights: "wght@600;800" },
@@ -80,7 +112,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       headingWeight: 800,
       headingTransform: "uppercase",
     },
-    shape: { radius: 0, borderWidth: 3, rule: "accent-bar" },
+    shape: { radius: 0, borderWidth: 3, rule: "accent-bar", signature: "stencil", depth: "cut" },
     layout: {
       density: "normal",
       header: "bar",
@@ -88,6 +120,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "numbered",
       eyebrows: true,
       heroInverted: false,
+      brand: "stamp",
+      align: "left",
     },
   },
 
@@ -103,6 +137,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: "#1B4E82",
       accentInk: "#FFFFFF",
       line: "#DDD3C4",
+      inverse: "#A8B7CA",
     },
     font: {
       google: { family: "Source+Serif+4", weights: "opsz,wght@8..60,400;8..60,600" },
@@ -111,7 +146,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       headingWeight: 600,
       headingTransform: "none",
     },
-    shape: { radius: 4, borderWidth: 1, rule: "none" },
+    shape: { radius: 4, borderWidth: 1, rule: "index", signature: "keyline", depth: "engrave" },
     layout: {
       density: "open",
       header: "split",
@@ -119,6 +154,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "rules",
       eyebrows: true,
       heroInverted: false,
+      brand: "rule",
+      align: "left",
     },
   },
 
@@ -134,6 +171,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: "#136A4E",
       accentInk: "#FFFFFF",
       line: "#E2E7E4",
+      inverse: "#A3B3AC",
     },
     font: {
       google: { family: "Inter", weights: "wght@400;500;700" },
@@ -142,7 +180,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       headingWeight: 700,
       headingTransform: "none",
     },
-    shape: { radius: 14, borderWidth: 1, rule: "none" },
+    shape: { radius: 14, borderWidth: 1, rule: "none", signature: "lift", depth: "lift" },
     layout: {
       density: "normal",
       header: "bar",
@@ -150,6 +188,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "cards",
       eyebrows: false,
       heroInverted: false,
+      brand: "plate",
+      align: "left",
     },
   },
 
@@ -165,6 +205,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: "#7A2320",
       accentInk: "#FDF8F0",
       line: "#D9CBB2",
+      inverse: "#BFAE95",
     },
     font: {
       google: { family: "Lora", weights: "wght@500;700" },
@@ -173,7 +214,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       headingWeight: 700,
       headingTransform: "none",
     },
-    shape: { radius: 2, borderWidth: 1, rule: "double" },
+    shape: { radius: 2, borderWidth: 1, rule: "double", signature: "crest", depth: "frame" },
     layout: {
       density: "normal",
       header: "stacked",
@@ -181,6 +222,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "ticks",
       eyebrows: true,
       heroInverted: true,
+      brand: "crest",
+      align: "center",
     },
   },
 
@@ -208,6 +251,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: "#08505E",
       accentInk: "#FFFFFF",
       line: "#C6D0D0",
+      inverse: "#A2B1B3",
     },
     font: {
       google: { family: "IBM+Plex+Sans+Condensed", weights: "wght@600;700" },
@@ -216,7 +260,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       headingWeight: 700,
       headingTransform: "none",
     },
-    shape: { radius: 0, borderWidth: 2, rule: "tag" },
+    shape: { radius: 0, borderWidth: 2, rule: "tag", signature: "ticket", depth: "step" },
     layout: {
       density: "tight",
       header: "rail",
@@ -224,6 +268,8 @@ export const THEMES: Record<ThemeId, Theme> = {
       list: "table",
       eyebrows: true,
       heroInverted: false,
+      brand: "tab",
+      align: "left",
     },
   },
 };

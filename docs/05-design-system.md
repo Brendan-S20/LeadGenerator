@@ -1,6 +1,6 @@
 # Northlight: the design standard
 
-**Version 0.2. 2026-09-20.**
+**Version 0.3. 2026-09-20.**
 
 Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
 measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
@@ -70,8 +70,15 @@ Themes define roles, never raw colors at the point of use.
 | `accent` | the one strong color: buttons, rules, marks |
 | `accentInk` | text on accent, must pass 4.5:1 |
 | `line` | hairline borders |
+| `inverse` | secondary text on a band flipped onto `ink`, must pass 4.5:1 on `ink` |
 
 A theme has exactly one accent. A second accent halves the value of the first.
+
+**Rule: nothing on an inverted band is drawn in `accent`. [M]** Measured across the five themes,
+`accent` on `ink` runs 1.67 to 3.00, so it fails AA as text and fails 1.4.11 as a control edge in
+four of five. An inverted band uses `surface` for headings and marks and `inverse` for prose.
+Asserted in `src/lib/design/themes.test.ts`, which is where the pairs `checkTheme` does not
+enumerate are checked.
 
 ## 4. The section catalog
 
@@ -92,17 +99,34 @@ layout, and it cannot pass raw HTML.
 Rhythm rules: a page alternates `surface` and `surfaceAlt` bands so the eye can find the joins, a
 page ends with `cta` or `contact`, and no two adjacent sections use the same background.
 
+### 4.1 Band tone, and why alternation was not enough
+
+`surface` and `surfaceAlt` are required to sit between 1.02 and 1.7 to one, which is deliberate:
+a banded section should be a join, not a second page. The consequence, looked at on a phone in
+September 2026, is that a nine section home page had **two** changes of value in eighteen thousand
+pixels, the accent trust bar and the accent close. Every screen of the scroll was the same screen.
+
+**Rule: one band per page flips onto `ink`. [M]** It is the `reviews` band where one exists, then
+`process`, `proof`, `team`. Reviews is the default because its content is already cards drawn on
+`surface`, so the flip changes only the band's own chrome and every contrast pair inside it is
+unchanged. Pages with fewer than four bands stay flat: one dark band on a thin page reads as a
+stripe rather than as pacing, and the thin page is the median outbound prospect.
+
+Note what this does in a dark theme. `ironwood` has a light `ink`, so its inverted band is a cream
+band with dark cards in the middle of a near black site. The rule is about changing value, not
+about going darker.
+
 ## 5. The themes
 
 Five. They differ structurally, not only by color.
 
 | Theme | For | Character |
 |---|---|---|
-| `ironwood` | trades, roofing, concrete, auto, marine | Industrial. Sharp corners, heavy condensed headings, thick rules, high contrast, safety orange. |
-| `harbor` | professional services, B2B, clinics | Calm. Serif headings, wide whitespace, hairline borders, deep navy on warm sand. |
-| `foundry` | anything modern, the safe default | Clean. Geometric sans, soft cards, generous radius, deep green on near white. |
-| `heritage` | long established family businesses | Traditional. Classic serif, double rules, small caps eyebrows, cream and oxblood. |
-| `dispatch` | call-out and emergency trades, service counters | Utility. Inverted header rail, a framed hero notice, reference tables instead of cards, tight density, petrol teal on cool paper. |
+| `ironwood` | trades, roofing, concrete, auto, marine | Industrial. A hazard bracket around the hero, notched buttons, heavy uppercase headings, safety orange on near black. |
+| `harbor` | professional services, B2B, clinics | Editorial. Serif headings, numbered sections, hairline rules, one button and a rule under a word, deep navy on warm sand. |
+| `foundry` | anything modern, the safe default | Soft. Pills, chips, layered shadow, a glow behind the headline, banded sections with rounded top corners, deep green on white. |
+| `heritage` | long established family businesses | Traditional. A double ruled crest over a centered headline, `Est.` between two rules, cream and oxblood. |
+| `dispatch` | call-out and emergency trades, service counters | Utility. Inverted header rail, a perforated edge, a framed notice, reference tables, buttons on a hard offset, petrol teal on cool paper. |
 
 Adding a theme means: build the tokens, pass the contrast test, render both fixtures in it, and
 look at the screenshots. Five good themes beat twelve unreviewed ones.
@@ -134,13 +158,54 @@ colored:
   **[M]**
 - **Sections are marked with a filled tag, not a rule**, and the density is tight.
 
-**Rule: a new theme must differ from every existing theme in at least three structural choices,
-counted across density, header, hero, list, section marker, radius, heading case, type stack and
-hero inversion. [I]** Enforced in `src/lib/design/themes.test.ts`, which also asserts that every
-variant the renderer supports is used by some theme. A variant nothing uses is dead code, and two
-themes three choices apart are two themes.
+**Rule: a new theme must differ from every existing theme in at least seven of thirteen structural
+choices: density, header, hero, list, section marker, radius, heading case, type stack, hero
+inversion, graphic signature, depth language, brand lockup and hero axis. [I]** Enforced in
+`src/lib/design/themes.test.ts`, which also asserts that every variant the renderer supports is
+used by some theme. A variant nothing uses is dead code.
 
-### 5.2 Header overflow
+The floor was three of nine and it was too low: all five themes passed it while still reading as
+one template with five palettes, which is the note that started the elevation pass. The four
+dimensions added in section 5.3 are the ones visible in the first second, so they are not shared at
+all: each theme owns its signature, its depth, its brand lockup, and exactly one theme leaves the
+left edge.
+
+### 5.2 The graphic signature
+
+**Rule: every theme owns one graphic move, and the move appears three times on one scroll. [I]**
+A palette is not a feel. The move shows up as the texture filling every empty photo slot, the edge
+that opens the hero, and the treatment on a banded section, plus the cap on the footer. Three
+sightings is roughly what it takes for a viewer to describe a thing afterwards, and being
+describable afterwards is the difference between a feel and a hue. All of them are CSS gradients
+and box shadows: no images, no second font, no JavaScript.
+
+| Theme | Signature | What you would say about it |
+|---|---|---|
+| `ironwood` | `stencil` | A hazard rule that turns the corner and runs down the left edge of the hero, with the copy inside the bracket. Notched buttons. |
+| `harbor` | `keyline` | Hairline rules and ruled paper, with the sections numbered from a CSS counter. One button; the second action is a rule under a word. |
+| `foundry` | `lift` | Pill buttons, chips, a dot grid, a glow behind the headline, and banded sections with rounded top corners like a plate laid on the page. |
+| `heritage` | `crest` | A monogram in a double keyline above a centered headline, with `Est.` set between two rules. The only theme that leaves the left edge. |
+| `dispatch` | `ticket` | A perforated edge, a framed notice, and buttons on a hard offset that press into the page when tapped. |
+
+Implementation: `src/lib/design/signature.ts`. The five depth languages are `cut`, `engrave`,
+`lift`, `frame` and `step`, one per theme, because one shared soft shadow across five themes is how
+a design system starts looking like a component library.
+
+### 5.2.1 The brand lockup
+
+**Rule: the business name is set as a mark, not a text node. [I]** A monogram plate, the name, and
+the town under it, with a per theme treatment of the plate. This is the first hundred pixels of the
+first phone viewport and it decides whether the page reads as a directory entry or as a business.
+
+The name wraps to a second line rather than truncating. A business name cut off mid word is the one
+thing on the page that cannot look generated.
+
+**Rule: a header is two rows on a phone, and it is a grid. [M]** Flex wrap moves an item that does
+not fit to the next line instead of shrinking it, so a brand lockup and a ten digit phone button
+could not share a row: the header became three rows and 150px of an 844px screen. A two area grid
+with a `minmax(0,1fr)` brand column forces the name to reflow and fixes the header at two rows.
+
+### 5.2.2 Header overflow
 
 **Rule: a column header never wraps. [M]** Measured on the rendered page. `heritage` is the only
 theme with a stacked header, and its `.hbar` inherited `flex-wrap: wrap` from the bar header. A
@@ -164,8 +229,12 @@ theme, and the renderer's markup is identical across all of them: only the class
 | header | `bar`, `stacked`, `split`, `rail` | ironwood and foundry, heritage, harbor, dispatch |
 | hero | `stacked`, `split`, `panel`, `card` | ironwood, harbor and foundry, heritage, dispatch |
 | list | `numbered`, `rules`, `cards`, `ticks`, `table` | ironwood, harbor, foundry, heritage, dispatch |
-| section marker | `none`, `accent-bar`, `double`, `tag` | harbor and foundry, ironwood, heritage, dispatch |
+| section marker | `none`, `accent-bar`, `double`, `tag`, `index` | foundry, ironwood, heritage, dispatch, harbor |
 | density | `tight`, `normal`, `open` | dispatch, three themes, harbor |
+| signature | `stencil`, `keyline`, `lift`, `crest`, `ticket` | one each, never shared |
+| depth | `cut`, `engrave`, `lift`, `frame`, `step` | one each, never shared |
+| brand | `stamp`, `rule`, `plate`, `crest`, `tab` | one each, never shared |
+| hero axis | `left`, `center` | four themes, heritage |
 
 Two files decide whether a built theme can ever be chosen, and neither belongs to the designer:
 the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
@@ -185,10 +254,37 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
 6. **Image slots degrade honestly.** Until real photography exists, a slot renders as a designed
    panel, never a stock photo of a stranger's house. The visitor is deciding whether these are real
    people who will show up.
+7. **A control has a focus state and a pressed state.** `:focus-visible` is a 3px accent outline at
+   3px offset, recoloured on inverted, accent and rail ground so it never lands accent on accent.
+   Pressed is the theme's own depth language. This is the layer where "basic" lives.
 
-## 7. What is not in the system yet
+## 7. The empty photo slot
+
+Real photography is still the largest gap in how these sites look, so the state that matters most
+is the empty one. The rule until then:
+
+**Rule: an empty slot is a drawn panel, and in a preview it names the photograph that belongs in
+it, in the owner's words. [I]** A gallery of grey rectangles reads as a page whose images failed to
+load, and a failed image on the first thing a stranger ever sees from us is worse than no photo at
+all. What ships instead:
+
+- A before and after pair is **one framed plate split down the middle**, not two empty boxes:
+  hairline frame, a register mark in opposite corners, a dashed fold between the halves, a labelled
+  tag plate on each side, and the theme's own texture as the fill.
+- The job around it is real. Caption, town and date are confirmed facts, so the only thing missing
+  is the picture.
+- One line under the grid names the two photographs, pulled from the asks in
+  `src/lib/photos/slots.ts` so the preview and the upload page say the same words. It renders only
+  when `previewBanner` is on, because it is written to the owner, not to their customer.
+- The hero slot is the same idea at a larger size: texture, the monogram cut into it, and a plate
+  naming the photograph.
+
+When the real photograph arrives it drops in behind all of this without a layout change.
+
+## 8. What is not in the system yet
 
 - Real photography, which is the single largest remaining gap in how these sites look
 - A logo slot, for businesses that have one
 - Review and testimonial components, which need the Google integration first
-- A gallery or before and after component, which is the most requested thing in the trades
+- Derived per business variation: accent duets and density variants a deterministic seed could pick
+  between, with no model involvement. ADR-0010 is being written; nothing is implemented

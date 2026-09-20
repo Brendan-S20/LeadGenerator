@@ -9,7 +9,16 @@ import type {
 import { localBusinessJsonLd } from "@/lib/pipeline/dress";
 import { DENSITY, TYPE, fluid } from "@/lib/design/tokens";
 import { theme as getTheme, type Theme } from "@/lib/design/themes";
+import {
+  depthCss,
+  edgeCss,
+  edgeHeight,
+  monogram,
+  textureCss,
+  textureSize,
+} from "@/lib/design/signature";
 import { pack } from "@/lib/industry/packs";
+import { slotsFor } from "@/lib/photos/slots";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -82,7 +91,7 @@ function eyebrow(t: Theme, text: string | undefined): string {
 }
 
 function actionHtml(action: Action, variant: "solid" | "ghost"): string {
-  return `<a class="btn ${variant} act-${action.kind}" href="${esc(action.href)}">${esc(action.label)}</a>`;
+  return `<a class="btn ${variant} act-${action.kind}" href="${esc(action.href)}"><span>${esc(action.label)}</span></a>`;
 }
 
 function actionsHtml(section: Section, fallback?: Action): string {
@@ -93,40 +102,133 @@ function actionsHtml(section: Section, fallback?: Action): string {
     .join("")}</div>`;
 }
 
-/** Hero proof strip: rating, count, and the two hardest verifiable numbers. */
+/**
+ * The proof plate: rating, count, and the two hardest verifiable numbers.
+ *
+ * It was a run of bold words on a hairline, which is what a caption looks like.
+ * It is now a plate of value over label cells with hairlines between them, so
+ * the numbers are the largest thing in the row and the strip reads as a spec
+ * panel rather than a sentence. Same three facts, same source, nothing added.
+ */
 function proofStrip(facts: BusinessFacts, proof?: ProofFeed): string {
-  const bits: string[] = [];
+  const cells: string[] = [];
   if (proof?.averageRating && proof.reviewCount) {
-    bits.push(
-      `<span class="ps-item">${stars(proof.averageRating)}<strong>${proof.averageRating.toFixed(1)}</strong> <span>${proof.reviewCount} Google reviews</span></span>`,
+    cells.push(
+      `<span class="ps-item"><span class="ps-v">${proof.averageRating.toFixed(1)} ${stars(proof.averageRating)}</span><span class="ps-l">${proof.reviewCount} Google reviews</span></span>`,
     );
   }
   const licence = facts.licenses.find((l) => l.number);
-  if (licence) bits.push(`<span class="ps-item"><strong>${esc(licence.kind)}</strong> <span>#${esc(licence.number!)}</span></span>`);
-  if (facts.yearFounded) bits.push(`<span class="ps-item"><strong>Since ${facts.yearFounded}</strong></span>`);
-  if (bits.length === 0) return "";
-  return `<div class="proofstrip">${bits.join("")}</div>`;
+  if (licence) {
+    cells.push(
+      `<span class="ps-item"><span class="ps-v">#${esc(licence.number!)}</span><span class="ps-l">${esc(licence.kind)}</span></span>`,
+    );
+  }
+  if (facts.yearFounded) {
+    cells.push(
+      `<span class="ps-item"><span class="ps-v">${facts.yearFounded}</span><span class="ps-l">Established</span></span>`,
+    );
+  }
+  if (cells.length === 0) return "";
+  return `<div class="proofstrip">${cells.join("")}</div>`;
+}
+
+/**
+ * The brand lockup.
+ *
+ * The business name used to be a 17px text node sitting beside a nav, which is
+ * how a directory entry is set, not how a business is. It is now a mark: a
+ * monogram plate, the name, and the town under it. This is the first thing on
+ * the first phone viewport, and the first viewport is the entire pitch.
+ */
+function brandLockup(facts: BusinessFacts): string {
+  /* City only. City plus region truncated under a serif name at 390 in the
+     theme with the widest call button, and the region is already in the hero
+     eyebrow, the footer address and the structured data. A truncated lockup is
+     worse than a shorter one. */
+  const sub = facts.city ?? "";
+  return `<a class="brand" href="/">
+    <span class="bmark" aria-hidden="true">${esc(monogram(facts.displayName))}</span>
+    <span class="btext"><span class="bname">${esc(facts.displayName)}</span>${sub ? `<span class="bsub">${esc(sub)}</span>` : ""}</span>
+  </a>`;
+}
+
+/**
+ * The hero mark. One theme shows it, the rest hide it in CSS, so the markup
+ * stays identical across themes. `aria-hidden` because the name is already in
+ * the header, the footer and the structured data, and a third reading of it is
+ * noise to anyone listening rather than looking.
+ */
+function heroMark(facts: BusinessFacts): string {
+  return `<div class="heromark" aria-hidden="true">
+    <span class="hm-mark">${esc(monogram(facts.displayName))}</span>
+    <span class="hm-name">${esc(facts.displayName)}</span>
+    ${facts.yearFounded ? `<span class="hm-est">Est. ${facts.yearFounded}</span>` : ""}
+  </div>`;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Sections                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function visual(facts: BusinessFacts, section: Section): string {
+/**
+ * What goes in this slot, in the owner's words.
+ *
+ * The asks already exist in `src/lib/photos/slots.ts`, written for a person
+ * reading them on a phone next to a truck. Reusing them here means the empty
+ * slot on the preview and the question on the upload page say the same thing,
+ * which is what turns a gap into an instruction.
+ */
+function slotAsk(ctx: Ctx, kinds: string[]): string | undefined {
+  if (!ctx.preview) return undefined;
+  const slot = slotsFor(ctx.industry.id).find((s) => kinds.includes(s.kind));
+  return slot?.ask;
+}
+
+/**
+ * Everything a section needs that is not the section. Threaded rather than
+ * passed piecemeal because two of these, the pack and whether this is a preview,
+ * now reach the photo slots, and a seven argument function is how a renderer
+ * starts rotting.
+ */
+interface Ctx {
+  t: Theme;
+  facts: BusinessFacts;
+  industry: ReturnType<typeof pack>;
+  /** True on a share link. The owner is reading it, so empty slots name their ask. */
+  preview: boolean;
+  proof?: ProofFeed;
+}
+
+/**
+ * The hero image slot.
+ *
+ * Empty is the normal state: real photography is the largest gap in the system
+ * and a stock photo of a stranger's house is worse than an honest panel, because
+ * the visitor is deciding whether these are real people who will turn up. So the
+ * panel is drawn: the theme's own texture, the monogram cut into it, and a plate
+ * naming the photograph that belongs here. When the owner sends it, it drops in
+ * behind all of this without a layout change.
+ */
+function visual(ctx: Ctx, section: Section): string {
   if (!section.imageSlot) return "";
+  const { facts } = ctx;
+  const ask = slotAsk(ctx, ["hero", "crew", "interior", "exterior"]);
   return `<div class="visual" role="img" aria-label="${esc(facts.displayName)}">
-    <span class="visual-mark" aria-hidden="true">${esc(facts.displayName.slice(0, 1))}</span>
+    <span class="visual-tex" aria-hidden="true"></span>
+    <span class="visual-mark" aria-hidden="true">${esc(monogram(facts.displayName))}</span>
     <span class="visual-name">${esc(facts.displayName)}</span>
-    <span class="visual-note">Photo pending</span>
+    ${ask ? `<span class="visual-note">${esc(ask)}</span>` : ""}
   </div>`;
 }
 
-function hero(t: Theme, facts: BusinessFacts, section: Section, proof?: ProofFeed): string {
+function hero(ctx: Ctx, section: Section): string {
+  const { t, facts, proof } = ctx;
   const lead = section.body ? `<p class="lead">${esc(section.body)}</p>` : "";
   const fallback: Action | undefined = facts.phone
     ? { label: `Call ${facts.phone}`, href: telHref(facts.phone), kind: "call" }
     : undefined;
   const copy = `<div class="hero-copy">
+    ${heroMark(facts)}
     ${eyebrow(t, section.eyebrow)}
     <h1>${esc(section.heading)}</h1>
     ${lead}
@@ -135,16 +237,22 @@ function hero(t: Theme, facts: BusinessFacts, section: Section, proof?: ProofFee
     ${proofStrip(facts, proof)}
   </div>`;
 
+  // The signature edge, full bleed, once per page, directly under the header.
+  // It is the first colour a prospect sees after the business name and it is a
+  // different object in every theme.
+  const edge = `<span class="hero-edge" aria-hidden="true"></span>`;
+  const vis = visual(ctx, section);
+
   if (t.layout.hero === "split") {
-    return `<section class="hero split"><div class="wrap grid">${copy}${visual(facts, section)}</div></section>`;
+    return `<section class="hero split">${edge}<div class="wrap grid">${copy}${vis}</div></section>`;
   }
   if (t.layout.hero === "panel") {
-    return `<section class="hero panel"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
+    return `<section class="hero panel">${edge}<div class="wrap">${copy}${vis}</div></section>`;
   }
   if (t.layout.hero === "card") {
-    return `<section class="hero card"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
+    return `<section class="hero card">${edge}<div class="wrap">${copy}${vis}</div></section>`;
   }
-  return `<section class="hero stacked"><div class="wrap">${copy}${visual(facts, section)}</div></section>`;
+  return `<section class="hero stacked">${edge}<div class="wrap">${copy}${vis}</div></section>`;
 }
 
 function trustBar(section: Section): string {
@@ -208,21 +316,38 @@ function reviewsBlock(section: Section, proof?: ProofFeed): string {
   </div>`;
 }
 
-function galleryBlock(section: Section): string {
+/**
+ * Before and after.
+ *
+ * This was eight empty grey rectangles, and looked at on a phone it read as a
+ * page whose images had failed to load, which is the worst possible first
+ * impression to send to a stranger. It is now one framed plate per job, split
+ * down the middle with a register mark in each corner, filled with the theme's
+ * own texture and labelled. The jobs are real: caption, town and date all come
+ * from confirmed facts. Only the photograph is missing, and the line under the
+ * grid says so in the owner's words rather than leaving them to guess.
+ */
+function galleryBlock(ctx: Ctx, section: Section): string {
   if (section.gallery.length === 0) return "";
+  const before = slotAsk(ctx, ["job_before"]);
+  const after = slotAsk(ctx, ["job_after"]);
+  const note =
+    before && after
+      ? `<p class="slot-note"><span class="slot-dot" aria-hidden="true"></span>These frames are waiting on your photos: ${esc(before.toLowerCase())}, and ${esc(after.toLowerCase())}.</p>`
+      : "";
   return `<div class="gallery">
     ${section.gallery
       .map(
         (g) => `<figure class="job">
       <div class="pair">
-        <div class="shot before"><span>Before</span></div>
-        <div class="shot after"><span>After</span></div>
+        <div class="shot before"><span class="shot-tag">Before</span></div>
+        <div class="shot after"><span class="shot-tag">After</span></div>
       </div>
       <figcaption><strong>${esc(g.caption)}</strong><span>${esc(g.town)}${g.date ? ` &middot; ${esc(g.date)}` : ""}</span></figcaption>
     </figure>`,
       )
       .join("")}
-  </div>`;
+  </div>${note}`;
 }
 
 function pricingBlock(section: Section): string {
@@ -305,14 +430,35 @@ function contactBlock(facts: BusinessFacts): string {
   return `<div class="contact-grid"><div>${phone}${addr}</div><div>${hours}</div></div>`;
 }
 
+/**
+ * Band tone, which is what gives a scroll a pulse.
+ *
+ * Alternating two surfaces one and a half stops apart meant a nine section home
+ * page had two changes of value in eighteen thousand pixels: the accent trust
+ * bar and the accent close. Looked at on a phone, every screen was the same
+ * screen. One band per page now flips onto `ink`, and the reviews band is the
+ * one that takes it, because its content is already cards on `surface`, so the
+ * flip costs nothing in contrast and lands on the section a prospect is most
+ * likely to stop at. Pages with fewer than four bands stay flat: a thin site
+ * with one dark band looks striped, not paced.
+ */
+function toneFor(sections: Section[]): (kind: string) => boolean {
+  const bands = sections.filter((s) => s.kind !== "hero" && s.kind !== "trust_bar");
+  if (bands.length < 4) return () => false;
+  const target = ["reviews", "process", "proof", "team"].find((k) =>
+    bands.some((s) => s.kind === k),
+  );
+  return (kind: string) => kind === target;
+}
+
 function band(
-  t: Theme,
-  facts: BusinessFacts,
+  ctx: Ctx,
   section: Section,
   index: number,
-  proof?: ProofFeed,
+  inverted: boolean,
 ): string {
-  const alt = index % 2 === 1 ? " alt" : "";
+  const { t, facts, proof } = ctx;
+  const tone = inverted ? " invert" : index % 2 === 1 ? " alt" : "";
   const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
 
@@ -328,7 +474,7 @@ function band(
       inner = reviewsBlock(section, proof);
       break;
     case "gallery":
-      inner = galleryBlock(section);
+      inner = galleryBlock(ctx, section);
       break;
     case "pricing":
     case "fees":
@@ -348,7 +494,7 @@ function band(
   }
 
   const isCta = section.kind === "cta";
-  return `<section id="${section.kind}" class="band k-${section.kind}${alt}${isCta ? " final" : ""}">
+  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}">
     <div class="wrap">
       ${rule}${eyebrow(t, section.eyebrow)}
       <h2>${esc(section.heading)}</h2>
@@ -365,14 +511,86 @@ function band(
 /* Stylesheet                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * The stylesheet.
+ *
+ * One catalog, five themes. The markup is identical across themes and only the
+ * class changes, so everything below is either shared craft or a branch on a
+ * variant the theme declared in `src/lib/design/themes.ts`. Three rules govern
+ * what is allowed in here: no JavaScript, one webfont family, and no colour
+ * that has not been through the contrast test.
+ */
 function stylesheet(t: Theme): string {
   const d = DENSITY[t.layout.density];
   const c = t.color;
   const soft = t.shape.radius > 8;
+  const sig = t.shape.signature;
+  const depth = depthCss(t);
+  const eh = edgeHeight(t);
+  const centered = t.layout.align === "center";
+
+  /* The brand lockup. The first hundred pixels of the first phone viewport. */
+  const brandCss = {
+    stamp: `.bmark{background:var(--accent);color:var(--accent-ink);border-radius:0}
+.bname{text-transform:uppercase;letter-spacing:.01em}`,
+    /* The rule is drawn as a background, not a flex child: a flex container
+       cannot ellipsis its own text, and the town was spilling past the header. */
+    rule: `.bmark{background:none;color:var(--accent);box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--radius)}
+.bsub{padding-left:20px;background-image:linear-gradient(var(--accent),var(--accent));background-size:12px 1px;background-position:0 55%;background-repeat:no-repeat}`,
+    plate: `.bmark{background:var(--accent);color:var(--accent-ink);border-radius:calc(var(--radius) - 3px);box-shadow:${depth.raised}}`,
+    crest: `/* The header carries a small single keyline mark; the hero carries the
+   full double ruled crest. Two crests one under the other is one crest too
+   many, so they differ in scale and in ring. */
+.bmark{width:30px;height:30px;font-size:13px;background:none;color:var(--accent);box-shadow:0 0 0 1px var(--accent);border-radius:0}
+.bname{letter-spacing:.02em}`,
+    tab: `.bmark{background:var(--accent);color:var(--accent-ink);border-radius:0}
+.bmark::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var(--accent)}`,
+  }[t.layout.brand];
+
+  /* The proof plate. Same three facts in every theme, five ways of setting them.
+     It is a grid rather than a wrapping row, because a wrapping row with rules
+     between cells puts a stray rule at the start of every new line. Cells stack
+     with horizontal rules on a phone and sit side by side with vertical rules
+     once there is width. */
+  const proofCss = {
+    stencil: `.proofstrip{border:1px solid var(--line);border-left:var(--bw) solid var(--accent)}
+.ps-item{padding:12px 16px}
+.ps-item+.ps-item{border-top:1px solid var(--line)}`,
+    keyline: `.proofstrip{border-top:1px solid var(--line)}
+.ps-item{padding:13px 0}
+.ps-item+.ps-item{border-top:1px solid var(--line)}`,
+    lift: `.proofstrip{gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.ps-item{border:1px solid var(--line);border-radius:calc(var(--radius) + 4px);padding:11px 16px;box-shadow:${depth.plate};background:var(--surface)}
+.band.alt .ps-item{background:var(--surface)}
+.ps-l{max-width:22ch}`,
+    crest: `.proofstrip{box-shadow:0 0 0 1px var(--line), 0 0 0 3px transparent, 0 0 0 4px var(--line)}
+.ps-item{padding:12px 18px;text-align:center;align-items:center}
+.ps-item+.ps-item{border-top:1px solid var(--line)}`,
+    ticket: `.proofstrip{border-top:var(--bw) solid var(--ink)}
+.ps-item{padding:10px 0}
+.ps-item+.ps-item{border-top:1px dashed var(--line)}`,
+  }[sig];
+
+  const inRow = `.proofstrip{grid-auto-flow:column;grid-auto-columns:max-content;grid-template-columns:none;justify-content:start}`;
+  const proofWideCss = {
+    stencil: `${inRow}
+.ps-item+.ps-item{border-top:0;border-left:1px solid var(--line)}`,
+    keyline: `${inRow}
+.ps-item{padding:14px 24px 4px 0}
+.ps-item+.ps-item{border-top:0;border-left:1px solid var(--line);padding-left:24px}`,
+    /* The chips already flow; forcing them into one row would squeeze them. */
+    lift: ``,
+    crest: `${inRow}
+.ps-item+.ps-item{border-top:0;border-left:1px solid var(--line)}`,
+    ticket: `${inRow}
+.ps-item{padding:11px 20px 11px 0}
+.ps-item+.ps-item{border-top:0;border-left:1px dashed var(--line);padding-left:20px}`,
+  }[sig];
+
   return `
 :root{
 --surface:${c.surface};--surface-alt:${c.surfaceAlt};--ink:${c.ink};--ink-muted:${c.inkMuted};
---accent:${c.accent};--accent-ink:${c.accentInk};--line:${c.line};
+--accent:${c.accent};--accent-ink:${c.accentInk};--line:${c.line};--inverse:${c.inverse};
 --radius:${t.shape.radius}px;--bw:${t.shape.borderWidth}px;
 --band-y:${d.band[0]}px;--gap:${d.gap}px;
 --f-display:${fluid(TYPE.display.min, TYPE.display.max)};
@@ -380,11 +598,15 @@ function stylesheet(t: Theme): string {
 --f-h3:${fluid(TYPE.h3.min, TYPE.h3.max)};
 --f-lead:${fluid(TYPE.lead.min, TYPE.lead.max)};
 --f-body:${fluid(TYPE.body.min, TYPE.body.max)};
---shadow:${soft ? "0 1px 2px rgba(0,0,0,.05), 0 8px 24px -12px rgba(0,0,0,.18)" : "none"};
+/* The signature: one texture, one edge, one depth language, per theme. */
+--tex:${textureCss(t)};--tex-size:${textureSize(t)};
+--edge:${edgeCss(t)};--edge-h:${eh}px;
+--sh-plate:${depth.plate};--sh-raised:${depth.raised};--sh-pressed:${depth.pressed};
+--shadow:${depth.plate};
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{margin:0;background:var(--surface);color:var(--ink);font-family:${t.font.body};font-size:var(--f-body);line-height:${TYPE.body.lh};padding-bottom:76px}
+body{margin:0;background:var(--surface);color:var(--ink);font-family:${t.font.body};font-size:var(--f-body);line-height:${TYPE.body.lh};padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 h1,h2,h3{font-family:${t.font.heading};font-weight:${t.font.headingWeight};text-transform:${t.font.headingTransform};margin:0}
 h1{font-size:var(--f-display);line-height:${TYPE.display.lh};letter-spacing:${TYPE.display.ls}}
 h2{font-size:var(--f-h2);line-height:${TYPE.h2.lh};letter-spacing:${TYPE.h2.ls}}
@@ -394,13 +616,30 @@ a{color:inherit}
 .wrap{max-width:1140px;margin:0 auto;padding:0 20px}
 .skip{position:absolute;left:-9999px}
 .skip:focus{left:12px;top:12px;z-index:20;background:var(--accent);color:var(--accent-ink);padding:12px 16px;border-radius:var(--radius)}
+/* Focus is a component, not an afterthought. Three pixels, offset, and it
+   changes colour on inverted ground so it never lands accent on accent. */
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.band.final a:focus-visible,.trustbar a:focus-visible,.callbar a:focus-visible{outline-color:var(--accent-ink)}
+.band.invert a:focus-visible{outline-color:var(--surface)}
+body[data-header="rail"] header a:focus-visible{outline-color:var(--surface)}
 .eyebrow{font-size:${TYPE.eyebrow.min}px;letter-spacing:${TYPE.eyebrow.ls};text-transform:uppercase;font-weight:700;color:var(--accent);margin:0 0 12px}
 .bar{display:block;width:56px;height:var(--bw);background:var(--accent);margin:0 0 20px}
 ${
   t.shape.rule === "tag"
-    ? `/* The section marker is a filled label, not a rule. One device per theme. */
-.eyebrow{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:5px 10px 4px;margin-bottom:14px;letter-spacing:.09em}
-.band.final .eyebrow{background:var(--accent-ink);color:var(--accent);opacity:1}`
+    ? `/* The section marker is a filled label, not a rule. One device per theme.
+   The inverted and closing bands are re-coloured further down, after the band
+   rules that would otherwise paint this label onto its own background. */
+.eyebrow{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:5px 10px 4px;margin-bottom:14px;letter-spacing:.09em}`
+    : ""
+}
+${
+  t.shape.rule === "index"
+    ? `/* The bands are numbered from a CSS counter. No markup, no copy, and it is
+   the device that makes this theme read as a document rather than a page. */
+main{counter-reset:band}
+.band h2::before{counter-increment:band;content:counter(band,decimal-leading-zero);display:block;font-family:${t.font.body};font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--accent);margin-bottom:11px}
+.band.final h2::before,.band.invert h2::before{color:var(--accent-ink)}
+.band.invert h2::before{color:var(--surface)}`
     : ""
 }
 .stars{color:var(--accent);letter-spacing:2px;font-size:15px;white-space:nowrap}
@@ -408,113 +647,242 @@ ${
 
 /* header */
 header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};position:sticky;top:0;z-index:10}
-.hbar{display:flex;align-items:center;gap:14px;padding:11px 20px;flex-wrap:wrap}
-/* On a phone the nav scrolls sideways instead of wrapping to three rows.
-   A wrapping nav was eating 230px of the first viewport, and the first
-   viewport is where 57 percent of viewing time goes. */
-nav{flex:1 0 100%;order:3;display:flex;gap:18px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+/* The header is a grid, not a wrapping flex row.
+   Flex wrap moves an item that does not fit to the next line instead of
+   shrinking it, so a brand lockup and a ten digit phone button could not share
+   a row and the header became three rows and 150px of a 844px phone screen.
+   A two area grid with a minmax(0,1fr) brand column forces the name to
+   truncate and guarantees the header is exactly two rows on a phone. */
+.hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand call" "nav nav";align-items:center;gap:6px 12px;padding:9px 20px}
+.brand{grid-area:brand}
+.hcall{grid-area:call}
+nav{grid-area:nav;min-width:0;display:flex;gap:18px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
-nav a{white-space:nowrap}
-/* The brand truncates so the call button never spills into the gutter.
-   A long business name was pushing it past the page padding on a phone. */
-.brand{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:17px;letter-spacing:-.01em;text-decoration:none;text-transform:${t.font.headingTransform};flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-nav a{text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
+nav a{white-space:nowrap;text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
-.hcall{margin-left:auto;order:2;flex:0 0 auto;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:15px;padding:10px 13px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
+/* The brand is a mark, not a text node: a monogram plate, the name, and the
+   town under it. It truncates rather than pushing the call button into the
+   gutter, which a long business name used to do. */
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;min-width:0}
+.bmark{position:relative;flex:0 0 auto;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:15px;letter-spacing:.02em}
+.btext{display:flex;flex-direction:column;min-width:0;gap:1px}
+/* The name wraps to a second line rather than truncating. A business name cut
+   off mid word is the one thing on this page that cannot look generated, and
+   two lines of a logotype is normal typesetting. */
+.bname{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;line-height:1.12;letter-spacing:-.01em;text-transform:${t.font.headingTransform};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bsub{font-size:10px;line-height:1.3;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${brandCss}
+.hcall{justify-self:end;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:14px;padding:10px 12px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
    the widest item's max-content width, so the scrolling nav stopped being
    scrollable and pushed the document to 556px at a 390px viewport. Column
    headers never wrap: nowrap, an explicit 100 percent nav, and min-width:0 so
    the overflow lands inside the nav where it belongs. */
-body[data-header="stacked"] .hbar{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:9px;text-align:center}
+body[data-header="stacked"] .hbar{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "call" "nav";justify-items:center;gap:8px;text-align:center}
+/* The mark sits beside the name rather than above it, even in a column header.
+   Stacking them cost 36px of a sticky header and put a second copy of the mark
+   directly above the crest in the hero. */
+body[data-header="stacked"] .brand{flex-direction:row;gap:10px;text-align:center;max-width:100%}
+body[data-header="stacked"] .btext{align-items:center}
+/* The hero carries the town in its own eyebrow, so the header lockup drops it
+   on a phone rather than spending a line on it twice. */
+body[data-header="stacked"] .bsub{display:none}
+body[data-header="stacked"] .hcall{justify-self:center}
 /* Centered when the links fit, flush left when they overflow, which keeps the
    first link reachable in the scroller. The plain flex-start declaration is the
    fallback where the safe keyword is not understood. */
-body[data-header="stacked"] nav{flex:0 0 auto;width:100%;max-width:100%;min-width:0;justify-content:flex-start;justify-content:safe center}
-body[data-header="stacked"] .hcall{margin:0}
-body[data-header="split"] nav{width:100%;order:3;border-top:1px solid var(--line);padding-top:10px}
+body[data-header="stacked"] nav{width:100%;max-width:100%;min-width:0;justify-content:flex-start;justify-content:safe center}
+body[data-header="split"] nav{border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
 /* The rail inverts the whole header onto ink. The call button goes to the page
    surface rather than the accent, because an accent button on ink is 2:1 and
    1.4.11 wants 3:1 on a control's own edge. The top hairline keeps the rail from
    merging with the preview notice, which is the bar a prospect actually sees. */
 body[data-header="rail"] header{background:var(--ink);border-bottom:0;border-top:1px solid color-mix(in srgb, var(--surface) 26%, var(--ink))}
-body[data-header="rail"] .brand{color:var(--surface)}
+body[data-header="rail"] .bname{color:var(--surface)}
+body[data-header="rail"] .bsub{color:var(--inverse)}
 body[data-header="rail"] nav a{color:color-mix(in srgb, var(--surface) 74%, var(--ink))}
 body[data-header="rail"] nav a[aria-current]{color:var(--surface);box-shadow:inset 0 -2px 0 var(--surface)}
 body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
 
 /* hero */
-.hero{padding:calc(var(--band-y) * 1.05) 0 var(--band-y);border-bottom:1px solid var(--line)}
+.hero{position:relative;overflow:hidden;padding:calc(var(--band-y) * 1.05 + var(--edge-h)) 0 var(--band-y);border-bottom:1px solid var(--line)}
+/* The signature edge. Full bleed, directly under the header, and the first
+   colour on the page after the business name. It is painted as a background
+   layer on an element that spans the whole hero, which is what lets one theme
+   turn it into a bracket down the left side as well without extra markup. */
+.hero-edge{position:absolute;inset:0;pointer-events:none;background-image:var(--edge);background-size:100% var(--edge-h);background-position:top left;background-repeat:no-repeat}
 .hero .lead{font-size:var(--f-lead);color:var(--ink);margin:18px 0 26px;max-width:54ch}
 .hero.stacked h1{max-width:17ch}
 .hero .grid{display:grid;gap:32px}
 .hero.panel .visual{margin-top:36px;max-width:780px;min-height:210px}
 .hero.stacked .visual{margin-top:38px;min-height:220px}
+.hero-copy{position:relative}
+/* The hero mark. One theme sets the business name as a crest above the
+   headline; the rest carry it in the header only, so this is display:none
+   almost everywhere and the markup stays identical across themes. */
+.heromark{display:none}
+.hm-mark{display:flex;align-items:center;justify-content:center;width:58px;height:58px;font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:23px;letter-spacing:.02em}
+.hm-name{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:15px;letter-spacing:.18em;text-transform:uppercase}
+.hm-est{font-size:11px;letter-spacing:.2em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.hm-est::before,.hm-est::after{content:"";width:22px;height:1px;background:currentColor}
 /* The card hero. The page is the counter and this is the notice pinned to it:
    the copy is framed, the proof line is the frame's own footer, and the image
    slot is a strip. A tall photo panel is a promise of material this business may
    not have, and the median prospect has four facts. */
-.hero.card{background:var(--surface-alt);padding:20px 0 var(--band-y)}
-.hero.card .hero-copy{background:var(--surface);border:var(--bw) solid var(--ink);border-top:6px solid var(--accent);padding:22px 20px}
+.hero.card{background:var(--surface-alt);padding:calc(20px + var(--edge-h)) 0 var(--band-y)}
+.hero.card .hero-copy{background:var(--surface);border:var(--bw) solid var(--ink);padding:22px 20px;box-shadow:${depth.plate}}
 .hero.card .lead{margin:14px 0 22px}
 .hero.card h1{max-width:18ch}
-.hero.card .proofstrip{margin:22px -20px -22px;padding:13px 20px;background:var(--surface-alt);border-top:var(--bw) solid var(--ink);gap:8px 22px}
+.hero.card .proofstrip{margin:22px -20px -22px;padding:13px 20px;background:var(--surface-alt);border-top:var(--bw) solid var(--ink)}
 .hero.card .takeaways{border-width:0 0 0 var(--bw);padding:2px 0 2px 15px;background:none}
 .hero.card .visual{margin-top:14px;min-height:88px;flex-direction:row;align-items:flex-end;gap:12px;padding:15px;background:linear-gradient(135deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 72%, var(--accent)) 100%)}
 .hero.card .visual-name{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero.card .visual-note{margin-left:auto;white-space:nowrap}
-.hero.card .visual-mark{font-size:104px;top:-20px;right:6px;opacity:.13}
-.proofstrip{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);font-size:14px}
-.ps-item{display:inline-flex;align-items:center;gap:7px;color:var(--ink-muted)}
-.ps-item strong{color:var(--ink)}
+.hero.card .visual-mark{font-size:88px;top:-14px;right:8px;opacity:.14}
+/* The proof plate. Value over label, hairline between cells: the numbers are
+   the largest thing in the row, which is the one finding the teardowns agreed
+   on across every vertical. */
+.proofstrip{display:grid;grid-template-columns:1fr;margin-top:26px}
+.ps-item{display:flex;flex-direction:column;gap:2px;color:var(--ink-muted)}
+.ps-v{display:flex;align-items:center;gap:8px;font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:19px;line-height:1.15;letter-spacing:-.01em;color:var(--ink)}
+.ps-v .stars{font-size:13px;letter-spacing:1px}
+.ps-l{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-muted)}
+${proofCss}
+${
+  centered
+    ? `/* The centered hero. One theme composes on an axis instead of a left edge,
+   which is a structural difference and not a style, so it is declared in the
+   theme and applied only to the first screen. Bands stay left aligned, because
+   centered body copy at 62 characters is a readability defect. */
+.hero .hero-copy{text-align:center;display:flex;flex-direction:column;align-items:center}
+.hero h1,.hero .lead,.hero p{margin-left:auto;margin-right:auto}
+.hero .actions{justify-content:center}
+.hero .proofstrip{justify-content:center}
+.hero{padding-top:calc(var(--band-y) * .72 + var(--edge-h))}
+.hero .eyebrow{width:100%}
+.heromark{display:flex;flex-direction:column;align-items:center;gap:9px;margin-bottom:20px}
+.hm-mark{width:52px;height:52px;font-size:21px}`
+    : ""
+}
+${
+  sig === "lift"
+    ? `/* Light rather than a frame. The soft theme lifts its hero off the page with
+   a single wide glow behind the headline instead of boxing it, because a box
+   here would be the same object the utility theme already owns. */
+.hero{background:radial-gradient(125% 92% at 6% -22%, color-mix(in srgb, var(--accent) 11%, var(--surface)) 0%, var(--surface) 64%)}`
+    : ""
+}
+${
+  sig === "stencil"
+    ? `/* The bracket. The hazard rule turns the corner and runs the full height of
+   the hero down the left edge, and the copy sits inside it. It is the one
+   deliberate asymmetry in this theme and it is visible in the first second. */
+.hero-edge{background-image:var(--edge), var(--edge);background-size:100% var(--edge-h), var(--edge-h) 100%;background-position:top left, top left}
+.hero .wrap{padding-left:calc(20px + var(--edge-h) + 8px)}`
+    : ""
+}
 ${
   t.layout.heroInverted
     ? `.hero{background:var(--accent);color:var(--accent-ink);border-bottom:0}
-.hero .lead,.hero p{color:var(--accent-ink);opacity:.92}
-.hero .eyebrow{color:var(--accent-ink);opacity:.82}
+/* The signature edge is drawn in accent, which is invisible on an accent hero.
+   It is redrawn in the ink that sits on top of it. */
+.hero .hero-edge{background-image:linear-gradient(180deg, var(--accent-ink) 0 2px, var(--accent) 2px 5px, var(--accent-ink) 5px 7px)}
+.hero .lead,.hero p{color:var(--accent-ink)}
+.hero .eyebrow{color:var(--accent-ink)}
 .hero .btn.solid{background:var(--surface);color:var(--ink)}
-.hero .btn.ghost{border-color:var(--accent-ink);color:var(--accent-ink)}
+.hero .btn.ghost{border-color:var(--accent-ink);color:var(--accent-ink);box-shadow:0 0 0 3px transparent, 0 0 0 4px var(--accent-ink)}
 .hero .bar,.hero .stars{background:none;color:var(--accent-ink)}
-.hero .proofstrip{border-color:color-mix(in srgb, var(--accent-ink) 30%, transparent)}
-.hero .ps-item,.hero .ps-item strong{color:var(--accent-ink)}
+.hero .proofstrip{border-color:color-mix(in srgb, var(--accent-ink) 34%, transparent);box-shadow:0 0 0 1px color-mix(in srgb, var(--accent-ink) 34%, transparent), 0 0 0 3px transparent, 0 0 0 4px color-mix(in srgb, var(--accent-ink) 34%, transparent)}
+.hero .ps-item+.ps-item{border-color:color-mix(in srgb, var(--accent-ink) 34%, transparent)}
+.hero .ps-v,.hero .ps-l{color:var(--accent-ink)}
+.hero .hm-mark{color:var(--accent-ink);box-shadow:0 0 0 1px var(--accent-ink), 0 0 0 3px var(--accent), 0 0 0 4px var(--accent-ink)}
 .hero .visual{background:linear-gradient(135deg, var(--surface) 0%, var(--surface-alt) 100%);color:var(--ink);border:1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent)}
-.hero .visual-mark{opacity:.1}`
+.hero .visual-mark{opacity:.12}
+.hero .takeaways{border-color:var(--accent-ink);background:none}
+.hero .takeaways li{color:var(--accent-ink)}
+.hero .takeaways li::before{background:var(--accent-ink)}`
     : ""
 }
 
-/* visual placeholder */
-.visual{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:240px;padding:22px;border-radius:var(--radius);background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 66%, var(--ink)) 100%);color:var(--accent-ink);overflow:hidden}
-.visual-mark{position:absolute;right:-6px;top:-38px;font-family:${t.font.heading};font-size:200px;line-height:1;font-weight:${t.font.headingWeight};opacity:.15}
-.visual-name{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:22px;text-transform:${t.font.headingTransform}}
-.visual-note{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+/* The photo slots.
+   Empty is the normal state until an owner sends their own pictures, and an
+   empty grey rectangle reads as an image that failed to load. These are drawn
+   panels instead: the theme's texture, the monogram, and a plate naming the
+   photograph that belongs here in the owner's own words. */
+.visual{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:8px;min-height:240px;padding:20px;border-radius:var(--radius);background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 66%, var(--ink)) 100%);color:var(--accent-ink);overflow:hidden}
+.visual-tex{position:absolute;inset:0;background-image:var(--tex);background-size:var(--tex-size);opacity:.55;pointer-events:none}
+.visual-mark{position:absolute;right:-4px;top:-26px;font-family:${t.font.heading};font-size:150px;line-height:1;font-weight:${t.font.headingWeight};letter-spacing:-.04em;opacity:.17}
+.visual-name{position:relative;font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:22px;text-transform:${t.font.headingTransform}}
+.visual-note{position:relative;display:inline-flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:6px 11px;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:calc(var(--radius) / 2)}
+.visual-note::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
 
 /* trust bar */
 .trustbar{background:var(--accent);color:var(--accent-ink)}
-.trustbar .wrap{display:flex;flex-wrap:wrap;gap:14px 34px;padding:16px 20px}
-.tb-item{display:flex;flex-direction:column;line-height:1.25}
-.tb-item strong{font-size:17px}
-.tb-item span{font-size:13px;opacity:.85}
+.trustbar .wrap{display:grid;grid-template-columns:1fr 1fr;padding:0 20px}
+.tb-item{display:flex;flex-direction:column;gap:2px;line-height:1.2;padding:14px 16px 14px 0}
+.tb-item strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:21px;letter-spacing:-.01em}
+.tb-item span{font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+.tb-item:nth-child(even){border-left:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);padding-left:16px}
+.tb-item:nth-child(n+3){border-top:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent)}
 
 /* bands */
-.band{padding:var(--band-y) 0;border-bottom:1px solid var(--line)}
+.band{position:relative;padding:var(--band-y) 0;border-bottom:1px solid var(--line)}
 .band.alt{background:var(--surface-alt)}
 .band:last-of-type{border-bottom:0}
 .band-lead{margin-top:14px;font-size:var(--f-lead)}
 .band h2+.items,.band h2+.plain,.band h2+.reviews,.band h2+.gallery,.band h2+.pricing,.band h2+.people,.band h2+.contact-grid,.band-lead+*{margin-top:var(--gap)}
+${
+  sig === "lift"
+    ? `/* A banded section is a plate laid over the page, not a stripe painted on
+   it. The corner radius is the tell. */
+.band.alt{border-radius:${Math.round(t.shape.radius * 2)}px ${Math.round(t.shape.radius * 2)}px 0 0;border-bottom:0;margin-bottom:-1px;box-shadow:0 -14px 30px -24px rgba(16,24,20,.45)}
+.band.alt+.band{border-top:1px solid var(--line)}`
+    : `/* The signature edge again, on every banded section. Third sighting on one
+   scroll, which is what makes it describable afterwards. */
+.band.alt::before{content:"";position:absolute;top:0;left:0;right:0;height:max(3px, calc(var(--edge-h) * .7));background:var(--edge)}`
+}
+/* One band per page flips onto ink so the scroll has a pulse. Its content is
+   cards on the page surface, so every contrast pair inside it is unchanged; only
+   the band's own chrome inverts, and it uses surface and --inverse rather than
+   accent, because accent on ink measures 1.67 to 3.00 across the five themes. */
+.band.invert{background:var(--ink);color:var(--surface);border-bottom:0;border-top:0}
+.band.invert h2,.band.invert h3,.band.invert strong{color:var(--surface)}
+.band.invert p,.band.invert .band-lead{color:var(--inverse)}
+.band.invert .eyebrow{color:var(--surface)}
+.band.invert .bar{background:var(--surface)}
+.band.invert .stars{color:var(--surface)}
+.band.invert .rev-summary{color:var(--surface)}
+.band.invert .review,.band.invert .items.cards li{background:var(--surface);color:var(--ink);border-color:transparent}
+.band.invert .review blockquote,.band.invert .review strong,.band.invert .items.cards h3{color:var(--ink)}
+.band.invert .review p,.band.invert .review figcaption span,.band.invert .items.cards li p{color:var(--ink-muted)}
+.band.invert .review .stars{color:var(--accent)}
+.band.invert .owner-reply strong{color:var(--accent)}
+.band.invert .takeaways{background:var(--surface)}
+.band.invert .takeaways li{color:var(--ink)}
 .band.final{background:var(--accent);color:var(--accent-ink);border-bottom:0}
-.band.final p{color:var(--accent-ink);opacity:.9}
-.band.final .eyebrow{color:var(--accent-ink);opacity:.8}
+.band.final p{color:var(--accent-ink)}
+.band.final .eyebrow{color:var(--accent-ink)}
 .band.final .btn.solid{background:var(--surface);color:var(--ink)}
 .band.final .btn.ghost{border-color:var(--accent-ink);color:var(--accent-ink)}
 .band.final .bar{background:var(--accent-ink)}
+.band.final::before{display:none}
+${
+  t.shape.rule === "tag"
+    ? `/* A filled label needs its own fill on a band that has already changed
+   colour, or it paints white on white. */
+.band.final .eyebrow{background:var(--accent-ink);color:var(--accent)}
+.band.invert .eyebrow{background:var(--surface);color:var(--ink)}`
+    : ""
+}
 
 /* lists */
 ul{list-style:none;margin:0;padding:0}
 .items{display:grid;gap:var(--gap)}
 .items li p{margin-top:6px}
-.items h3 .meta{display:block;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.04em;text-transform:uppercase;margin-top:4px}
-.items.cards li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.items h3 .meta{display:block;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.09em;text-transform:uppercase;margin-top:6px}
+.items.cards li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--sh-plate)}
+.band.alt .items.cards li{border-color:transparent}
 .items.rules li{border-top:1px solid var(--line);padding-top:18px}
 .items.numbered li{display:flex;gap:16px;align-items:flex-start}
 .items.numbered .num{font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--accent);font-size:26px;line-height:1.1;min-width:44px}
@@ -530,6 +898,8 @@ ul{list-style:none;margin:0;padding:0}
 .plain{display:grid;gap:10px;grid-template-columns:1fr;margin-top:var(--gap)}
 .plain li{padding-left:20px;position:relative;color:var(--ink-muted)}
 .plain li::before{content:"";position:absolute;left:0;top:10px;width:8px;height:8px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
+.band.invert .plain li{color:var(--inverse)}
+.band.invert .plain li::before{background:var(--surface)}
 
 /* takeaways and named method */
 .takeaways{margin:var(--gap) 0 0;padding:20px 22px;border:var(--bw) solid var(--accent);border-radius:var(--radius);background:var(--surface)}
@@ -541,26 +911,43 @@ ul{list-style:none;margin:0;padding:0}
 .methodname{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 .methodname strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--accent);font-size:var(--f-h3);text-transform:${t.font.headingTransform}}
 .methodname span{color:var(--ink-muted);font-size:15px}
+.band.invert .methodname strong{color:var(--surface)}
+.band.invert .methodname span{color:var(--inverse)}
 
 /* reviews */
 .rev-summary{margin-top:14px;color:var(--ink)}
 .reviews{display:grid;gap:var(--gap)}
-.review{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.review{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--sh-plate)}
+.band.alt .review{border-color:transparent}
 .review blockquote{margin:10px 0 14px;color:var(--ink);font-size:16px;line-height:1.55}
 .review figcaption{display:flex;flex-direction:column;gap:2px;font-size:14px}
 .review figcaption span{color:var(--ink-muted)}
 .owner-reply{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
-.owner-reply strong{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.owner-reply strong{display:block;margin-bottom:4px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
 
-/* gallery */
+/* before and after.
+   One framed plate per job, split down the middle, register marks in the
+   corners, filled with the theme's texture. The job is real: caption, town and
+   date are confirmed facts. Only the photograph is missing, and the note under
+   the grid says which two photographs, in the owner's words. */
 .gallery{display:grid;gap:var(--gap)}
 .job{margin:0}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.shot{position:relative;aspect-ratio:4/3;border-radius:var(--radius);display:flex;align-items:flex-end;padding:10px;background:linear-gradient(160deg, color-mix(in srgb, var(--ink) 16%, var(--surface-alt)), var(--surface-alt))}
-.shot.after{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface-alt)), var(--surface-alt))}
-.shot span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--ink-muted)}
-.job figcaption{margin-top:10px;display:flex;flex-direction:column;font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr}
+.shot{position:relative;aspect-ratio:4/3;display:flex;align-items:flex-end;padding:11px;background-color:var(--surface-alt);background-image:var(--tex);background-size:var(--tex-size);border:1px solid var(--line);color:var(--ink-muted);overflow:hidden}
+.band.alt .shot{background-color:var(--surface)}
+.shot.before{border-right:0;border-radius:var(--radius) 0 0 var(--radius)}
+.shot.after{border-left:1px dashed var(--line);border-radius:0 var(--radius) var(--radius) 0;background-color:color-mix(in srgb, var(--accent) 8%, var(--surface-alt))}
+.band.alt .shot.after{background-color:color-mix(in srgb, var(--accent) 8%, var(--surface))}
+.shot::before,.shot::after{content:"";position:absolute;width:13px;height:13px;opacity:.55}
+.shot::before{left:9px;top:9px;border-left:1px solid currentColor;border-top:1px solid currentColor}
+.shot::after{right:9px;bottom:9px;border-right:1px solid currentColor;border-bottom:1px solid currentColor}
+.shot-tag{position:relative;background:var(--surface);border:1px solid var(--line);padding:4px 9px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--ink)}
+.band.alt .shot-tag{background:var(--surface-alt)}
+.job figcaption{margin-top:11px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.job figcaption strong{font-size:15px}
 .job figcaption span{color:var(--ink-muted)}
+.slot-note{display:flex;gap:10px;align-items:flex-start;margin-top:var(--gap);font-size:13px;color:var(--ink-muted);max-width:62ch}
+.slot-dot{flex:0 0 auto;width:9px;height:9px;margin-top:6px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
 
 /* pricing */
 .pricing{display:grid;gap:var(--gap)}
@@ -571,14 +958,14 @@ ul{list-style:none;margin:0;padding:0}
 .prices td{margin-top:6px}
 .p-label{display:block;font-weight:700;color:var(--ink)}
 .p-includes{display:block;font-size:14px;color:var(--ink-muted);margin-top:3px}
-.p-range{text-align:right;white-space:nowrap;font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--ink)}
+.p-range{text-align:right;white-space:nowrap;font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--ink);font-size:var(--f-h3)}
 .p-range span{font-weight:400;color:var(--ink-muted);font-size:14px}
 .drivers h3{margin-bottom:6px}
 
 /* people */
 .people{display:grid;gap:var(--gap)}
 .person{margin:0}
-.avatar{width:64px;height:64px;border-radius:${soft ? "50%" : "var(--radius)"};background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-family:${t.font.heading};font-size:26px;font-weight:${t.font.headingWeight};margin-bottom:12px}
+.avatar{position:relative;width:64px;height:64px;border-radius:${soft ? "50%" : "var(--radius)"};background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-family:${t.font.heading};font-size:26px;font-weight:${t.font.headingWeight};margin-bottom:12px;box-shadow:var(--sh-raised)}
 .person figcaption{display:flex;flex-direction:column;gap:2px;font-size:14px}
 .person figcaption strong{font-size:17px}
 .person figcaption span{color:var(--ink-muted)}
@@ -587,32 +974,91 @@ ul{list-style:none;margin:0;padding:0}
 
 /* contact */
 .contact-grid{display:grid;gap:26px}
-.big-phone{font-family:${t.font.heading};font-size:var(--f-h2);font-weight:${t.font.headingWeight};color:var(--ink);margin-bottom:12px}
+.big-phone{font-family:${t.font.heading};font-size:var(--f-h2);font-weight:${t.font.headingWeight};color:var(--ink);margin-bottom:12px;letter-spacing:-.015em}
 .big-phone a{text-decoration:none}
 address{font-style:normal;color:var(--ink-muted)}
 .hours{border-collapse:collapse;width:100%;max-width:380px}
 .hours th,.hours td{text-align:left;padding:9px 0;border-bottom:1px solid var(--line);font-weight:400;color:var(--ink-muted);font-size:15px}
 .hours th{color:var(--ink);font-weight:600}
-.hours td{text-align:right}
+.hours td{text-align:right;font-variant-numeric:tabular-nums}
 
-/* actions */
+/* actions.
+   Two identical stacked rectangles is the cheapest pattern on the web, so the
+   shape, the depth and the pressed state come from the theme. Minimum 48px,
+   which is above the 44px floor, because these are tapped with a thumb from a
+   truck. */
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:var(--gap)}
 .hero .actions{margin-top:0}
-.btn{display:inline-flex;align-items:center;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:var(--radius);min-height:48px}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-weight:700;padding:15px 24px;border-radius:var(--radius);min-height:50px;letter-spacing:.005em}
 .btn.solid{background:var(--accent);color:var(--accent-ink)}
 .btn.ghost{background:transparent;color:var(--ink);border:var(--bw) solid var(--accent)}
+.btn:active{transform:translateY(1px)}
+${
+  {
+    cut: `/* The notched corner. No shadow reads on a near black page, so the weight
+   lives in the border and the shape is the thing you remember.
+   The outlined button is drawn as an accent plate with the page colour clipped
+   inside it, because clipping a bordered box cuts the border and leaves an open
+   corner that reads as a rendering fault rather than a decision. */
+.btn{clip-path:polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%)}
+.btn:active{transform:translateY(2px)}
+.btn.ghost{border:0;background:var(--accent);padding:var(--bw)}
+.btn.ghost>span{flex:1;display:inline-flex;align-items:center;justify-content:center;padding:13px 22px;background:var(--surface);color:var(--ink);clip-path:polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%)}
+.band.final .btn.ghost{background:var(--accent-ink)}
+.band.final .btn.ghost>span{background:var(--accent);color:var(--accent-ink)}
+.takeaways{clip-path:polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)}
+.visual{clip-path:polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%)}`,
+    engrave: `/* One button, and the second action is a rule under a word. A second
+   identical rectangle halves the value of the first. */
+.btn.solid{box-shadow:${depth.raised}}
+.btn.solid:active{box-shadow:${depth.pressed}}
+.btn.ghost{border:0;padding-left:2px;padding-right:2px;color:var(--accent);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+.hero .btn.ghost,.band.final .btn.ghost{border:0}
+.band.final .btn.ghost{color:var(--accent-ink);text-decoration-color:var(--accent-ink)}`,
+    lift: `/* Raised and rounded. The one theme with real shadow, and the pill is its
+   silhouette. */
+.btn{border-radius:999px;box-shadow:${depth.raised}}
+.btn.ghost{box-shadow:none;border-width:2px}
+.btn:active{box-shadow:${depth.pressed};transform:translateY(2px)}`,
+    frame: `/* A keyline ring around the primary, which is how a plate is engraved. */
+.btn.solid{box-shadow:${depth.raised}}
+.btn.solid:active{box-shadow:${depth.pressed}}
+.btn.ghost{border-width:1px;box-shadow:0 0 0 3px transparent, 0 0 0 4px var(--accent)}
+.btn{margin:4px}
+.actions{gap:8px}`,
+    /* A hard offset that the button presses into when it is tapped. On the
+       closing band the offset moves off ink, which would otherwise be a black
+       block under a white button on a coloured field, and the outlined button
+       keeps the band's own ink rather than inheriting a page surface fill that
+       made white text sit on white. */
+    step: `.btn{box-shadow:${depth.raised}}
+.btn:active{box-shadow:${depth.pressed};transform:translate(3px,3px)}
+.hero.card .btn.ghost{background:var(--surface)}
+.band.final .btn{box-shadow:3px 3px 0 color-mix(in srgb, var(--ink) 62%, var(--accent))}`,
+  }[t.shape.depth]
+}
 
 /* footer + call bar */
-footer{background:var(--surface-alt);border-top:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};padding:44px 0 40px;font-size:14px}
+footer{position:relative;background:var(--surface-alt);border-top:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};padding:calc(44px + var(--edge-h)) 0 40px;font-size:14px}
+footer::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--edge-h);background:var(--edge)}
 .fgrid{display:grid;gap:22px}
-footer strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;text-transform:${t.font.headingTransform};display:block;margin-bottom:6px}
+footer strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;text-transform:${t.font.headingTransform};display:block;margin-bottom:6px;color:var(--ink)}
 footer p{font-size:14px;color:var(--ink-muted)}
 .legal{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);font-size:13px}
-.callbar{position:fixed;left:0;right:0;bottom:0;background:var(--accent);z-index:12;display:flex}
-.callbar a{flex:1;text-align:center;color:var(--accent-ink);text-decoration:none;font-weight:700;padding:19px 10px;min-height:56px}
-.callbar a+a{border-left:1px solid color-mix(in srgb, var(--accent-ink) 25%, transparent)}
-.notice{background:var(--ink);color:var(--surface);font-size:13px;padding:9px 0}
-.notice .wrap{display:flex;gap:8px;flex-wrap:wrap}
+/* The sticky call bar. It sits over the page, so it gets a real edge and a
+   shadow, it respects the home indicator, and it reacts to a press. */
+.callbar{position:fixed;left:0;right:0;bottom:0;background:var(--accent);z-index:12;display:flex;border-top:2px solid color-mix(in srgb, var(--ink) 55%, var(--accent));box-shadow:0 -10px 24px -14px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom,0px)}
+.callbar a{flex:1;display:flex;align-items:center;justify-content:center;color:var(--accent-ink);text-decoration:none;font-weight:700;padding:19px 10px;min-height:56px;letter-spacing:.02em}
+.callbar a+a{border-left:1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent)}
+.callbar a:active{background:color-mix(in srgb, var(--accent-ink) 16%, var(--accent))}
+/* The preview notice. It is the first bar on the first screen of a cold link,
+   so it is a one line ribbon and not a paragraph: it used to take 170 of 844
+   phone pixels, which is 20 percent of the only viewport that matters. */
+.notice{background:var(--ink);color:var(--surface);font-size:12px;line-height:1.4;padding:7px 0}
+.notice .wrap{display:flex;gap:4px 9px;align-items:center;flex-wrap:wrap}
+.notice strong{font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.notice span:last-child{color:var(--inverse)}
+.notice-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 
 /* Medical and dental on a phone: insurance and cost are the qualification
    gate, so they outrank services, technology and anything else. */
@@ -626,9 +1072,17 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   :root{--band-y:${d.band[1]}px}
   body{padding-bottom:0}
   .callbar{display:none}
-  nav{flex:1 1 auto;order:0;overflow:visible;flex-wrap:wrap}
-  .brand{font-size:19px}
+  .hbar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand nav call";gap:0 28px;padding:11px 20px}
+  nav{overflow:visible;flex-wrap:wrap}
+  .bname{font-size:19px}
+  .bmark{width:42px;height:42px;font-size:17px}
+  .bsub{font-size:11px}
   .hcall{font-size:16px;padding:11px 16px}
+${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
+  .trustbar .wrap{display:flex;flex-wrap:wrap;padding:0 20px}
+  .tb-item{padding:16px 26px 16px 0}
+  .tb-item:nth-child(n+3){border-top:0}
+  .tb-item+.tb-item{border-left:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);padding-left:26px}
   .hero.split .grid{grid-template-columns:1.08fr .92fr;align-items:center}
   .hero.stacked .visual{min-height:300px}
   .items{grid-template-columns:repeat(2,1fr)}
@@ -653,7 +1107,11 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   .prices th,.prices td{display:table-cell;padding:16px 0;border-bottom:1px solid var(--line);vertical-align:top}
   .prices td{margin-top:0}
   .drivers .plain{grid-template-columns:1fr}
-  body[data-header="split"] nav{width:auto;order:0;border-top:0;padding-top:0}
+  body[data-header="split"] nav{border-top:0;padding-top:0;margin-top:0}
+  body[data-header="stacked"] .hbar{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "call" "nav"}
+  body[data-header="stacked"] .brand{flex-direction:row;gap:12px}
+  body[data-header="stacked"] .bsub{display:block}
+  body[data-header="stacked"] .btext{align-items:center}
   /* Centered only where the nav fits. Centering an overflowing scroller puts
      the first link out of reach on a phone. */
   body[data-header="stacked"] nav{justify-content:center;flex-wrap:wrap}
@@ -662,7 +1120,7 @@ body[data-pack="medical_dental"] .k-trust_bar{order:-1}
   .items.cards{grid-template-columns:repeat(3,1fr)}
   .k-services .items.cards{grid-template-columns:repeat(2,1fr)}
 }
-.btn:hover{opacity:.92}
+.btn:hover,.hcall:hover{filter:brightness(1.06)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
 }
@@ -725,12 +1183,21 @@ export function renderSite(input: RenderInput): string {
     ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${t.font.google.family}:${t.font.google.weights}&display=swap">`
     : "";
 
+  const ctx: Ctx = {
+    t,
+    facts,
+    industry,
+    preview: input.previewBanner === true,
+    proof,
+  };
+
+  const isInvert = toneFor(page.sections);
   let bandIndex = 0;
   const body = page.sections
     .map((section) => {
-      if (section.kind === "hero") return hero(t, facts, section, proof);
+      if (section.kind === "hero") return hero(ctx, section);
       if (section.kind === "trust_bar") return trustBar(section);
-      const html = band(t, facts, section, bandIndex, proof);
+      const html = band(ctx, section, bandIndex, isInvert(section.kind));
       bandIndex += 1;
       return html;
     })
@@ -756,12 +1223,12 @@ ${fontLink}
 <a class="skip" href="#main">Skip to content</a>
 ${
   input.previewBanner
-    ? `<div class="notice"><div class="wrap"><strong>Preview</strong> <span>Built by Northlight for ${esc(facts.displayName)}. Not published, not indexed.</span></div></div>`
+    ? `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>Preview</strong><span>Built by Northlight for ${esc(facts.displayName)}. Not published, not indexed.</span></div></div>`
     : ""
 }
 <header>
   <div class="wrap hbar">
-    <a class="brand" href="/">${esc(facts.displayName)}</a>
+    ${brandLockup(facts)}
     <nav aria-label="Main">${nav}</nav>
     ${phone ? `<a class="hcall" href="${telHref(phone)}">${esc(phone)}</a>` : ""}
   </div>

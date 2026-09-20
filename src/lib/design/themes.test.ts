@@ -24,6 +24,10 @@ function signature(t: Theme): string[] {
     `case:${t.font.headingTransform}`,
     `heading:${t.font.heading}`,
     `inverted:${t.layout.heroInverted}`,
+    `mark:${t.shape.signature}`,
+    `depth:${t.shape.depth}`,
+    `brand:${t.layout.brand}`,
+    `align:${t.layout.align}`,
   ];
 }
 
@@ -64,22 +68,44 @@ describe("themes", () => {
 
   /**
    * The real rule. Two themes may share a hue family; they may not share a
-   * composition. Three dimensions is the floor at which a stranger reading two
-   * sites in the same town does not think they got the same site.
+   * composition. The floor was three of nine dimensions. The elevation pass
+   * added four more that are visible in the first second, a graphic signature,
+   * a depth language, a brand lockup and a hero axis, and no theme borrows any
+   * of the four from another, so the honest floor is now seven of thirteen.
+   * Raising it is the point: three dimensions apart was passing while five
+   * themes still read as one template.
    */
-  it("keeps every pair of themes at least three structural choices apart", () => {
+  it("keeps every pair of themes at least seven structural choices apart", () => {
     const tooClose: string[] = [];
     for (let i = 0; i < THEME_IDS.length; i += 1) {
       for (let j = i + 1; j < THEME_IDS.length; j += 1) {
         const a = signature(theme(THEME_IDS[i]!));
         const b = signature(theme(THEME_IDS[j]!));
         const differences = a.filter((value, k) => value !== b[k]).length;
-        if (differences < 3) {
+        if (differences < 7) {
           tooClose.push(`${THEME_IDS[i]} and ${THEME_IDS[j]} differ in only ${differences}`);
         }
       }
     }
     expect(tooClose).toEqual([]);
+  });
+
+  /**
+   * The four signature dimensions are not shared at all. A texture, a shadow
+   * language, a way of setting the business name and a hero axis are the things
+   * a viewer could describe afterwards, and two themes that share one of them
+   * are one theme with two palettes.
+   */
+  it("gives every theme its own signature, depth, brand mark and hero axis", () => {
+    const unique = (key: (t: Theme) => string) =>
+      new Set(THEME_IDS.map((id) => key(theme(id)))).size;
+    expect(unique((t) => t.shape.signature)).toBe(THEME_IDS.length);
+    expect(unique((t) => t.shape.depth)).toBe(THEME_IDS.length);
+    expect(unique((t) => t.layout.brand)).toBe(THEME_IDS.length);
+    /* Alignment only has two values, so the rule is that exactly one theme
+       leaves the left edge. Two centered themes and the axis stops being a
+       differentiator. */
+    expect(THEME_IDS.filter((id) => theme(id).layout.align === "center")).toHaveLength(1);
   });
 
   it("uses every structural variant the renderer supports", () => {
@@ -89,5 +115,36 @@ describe("themes", () => {
     expect(used((t) => t.layout.list)).toEqual(
       new Set(["numbered", "rules", "cards", "ticks", "table"]),
     );
+    expect(used((t) => t.shape.rule)).toEqual(
+      new Set(["none", "accent-bar", "double", "tag", "index"]),
+    );
+  });
+
+  /**
+   * The inverted band. One band per page flips onto `ink` so a nine section
+   * scroll has more than two changes of value in it. `checkTheme` does not
+   * enumerate those pairs because they are a render decision rather than a
+   * palette one, so they are asserted here, at the same 4.5 floor.
+   *
+   * `accent` is deliberately absent: it measures 1.67 to 3.00 against `ink`
+   * across the five themes, which is why nothing on the inverted band is drawn
+   * in it.
+   */
+  it.each(THEME_IDS)("%s reads on the inverted band", (id) => {
+    const c = theme(id).color;
+    expect(contrastRatio(c.surface, c.ink)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c.inverse, c.ink)).toBeGreaterThanOrEqual(4.5);
+    /* The inverted band's own prose must still be quieter than its headings,
+       or the flip buys nothing. */
+    expect(contrastRatio(c.inverse, c.ink)).toBeLessThan(contrastRatio(c.surface, c.ink));
+  });
+
+  /**
+   * The preview notice sits on `ink` at the very top of a cold link, and its
+   * second line is set in the same muted inverse.
+   */
+  it.each(THEME_IDS)("%s keeps the preview notice legible", (id) => {
+    const c = theme(id).color;
+    expect(contrastRatio(c.inverse, c.ink)).toBeGreaterThanOrEqual(4.5);
   });
 });
