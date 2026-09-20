@@ -177,3 +177,22 @@ and not a defect, but it means this run cannot measure the SEO category the publ
 actually get. Next agent needs a render with `previewBanner: false` to get a real SEO number.
 Verdict: PASS on the roadmap's stated targets (Performance 90+, Accessibility 95+ mobile). SEO and
 best practices were not targets but are flagged for the reasons above.
+
+**2026-09-20, platform-engineer, preview share hosting**
+Built the share-token gate on `{slug}.northlight.site`. Token is derived, not stored, because Phase
+1 has no database: HMAC-SHA256 over slug plus expiry, keyed by `PREVIEW_SHARE_SECRET`, verified in
+the middleware, constant time, failing closed when the secret is absent. A valid `?k=` redirects to
+a clean URL and sets an HttpOnly cookie that is re-verified against the requested host's slug on
+every request. Refusal is 404 rather than 403 so the wildcard is not an oracle for which prospects
+we have built for. ADR-0008 records the four decisions worth not reversing by accident.
+Two defects found while verifying, both in existing code. The middleware set `x-northlight-host` and
+`x-northlight-slug` on the response only, so they were visible to curl and invisible to `headers()`
+in the Server Component: the renderer would never have learned its tenant. They now go into the
+rewritten request, and a client-supplied `x-northlight-slug` is stripped rather than forwarded.
+Verified: typecheck clean, 115 tests passing (was 65, 50 new), build clean with the Middleware
+bundle at 48.8 kB, style scan clean, and a curl walkthrough against `next start`: no token 404,
+wrong token 404, another tenant's token 404, expired token 404, valid token 307 with the cookie and
+a token-free Location, cookie admits with 200, `X-Robots-Tag: noindex, nofollow` on every one.
+Next agent: the token minting helper is two lines in a doc comment because `scripts/` was not mine
+this sprint; a `npm run preview:link` wrapper belongs there. Unresolved custom domains are noindex
+for now, which must become conditional on a real `published_at` when the tenants table lands.
