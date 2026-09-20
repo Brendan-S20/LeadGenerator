@@ -341,3 +341,32 @@ renderer chrome strings exist and are mine, not the model's: the proof plate lab
 and the one line under an empty gallery naming the two photographs, which renders only when
 `previewBanner` is true. Still open: real photography, a logo slot, and dispatch's rotation wiring
 (10f), which is still not the designer's file.
+
+**2026-09-20, designer, call bar fold clearance (verification follow-up)**
+Verification returned two overlap defects at the 390x844 fold. Measuring with getBoundingClientRect
+rather than by eye, the same defect class was in **all five** themes, not two: a proof cell clipped
+in ironwood, harbor, foundry and dispatch, and heritage's outlined call button clipped by 4.3px.
+The suggested fix, bottom padding on the hero, cannot work, and that is worth recording: the
+offending boxes are **mid hero**, so their position is set by the content above them, not below.
+Harbor's proof plate is 205px starting at 666.8 and would need 93px of savings to clear a bar top
+at 778.4; tightening every margin in the phone hero yields about 57. It is not nudgeable, and a
+per-theme nudge would hold only until a business turned up with a longer licence number.
+Structural fix instead. The bar is now `position:sticky` and the last child of `.tail`, the block
+that begins where the hero ends; a sticky box cannot be pulled above its containing block, so it is
+physically unable to enter the first viewport. The hero carries `min-height:calc(100svh - callbar)`
+on a phone so the clamp also holds for a four-fact business, and a short hero centers rather than
+top aligns, because a 300px hero top aligned in a 778px box is a void with a button in it. Two
+bonuses: the bar no longer sits on the footer, and reclaiming its 66px put another row of proof in
+the first screen. Also fixed a latent defect found on the way: the medical_dental order rules made
+`main` a flex column with the hero at order 0, so a section at order -3 rendered above the hero;
+the reorder now happens inside `.tail`, which the hero is not in.
+Measured clearance from the 844 fold line to the bar's top, all seven rendered fixtures: ironwood
++378, harbor +365.1, foundry +263.9, heritage +461.1, dispatch +142.9, bare-listing foundry and
+dispatch +87.2 each. Zero intersections with fold content. Scrolled: pinned at 778.4 to 844, 63.6px
+tap target, hit-tests to itself. At the document end it does not cover the footer.
+Verified: typecheck clean, 169 tests, style scan clean, build clean with the Middleware bundle, QA
+PASS in all five themes at an unchanged 566 words and grade 4.6, scrollWidth 390 on all rendered
+pages, Lighthouse mobile ironwood 99/100, heritage 99/100, foundry 97/100, CLS 0.
+Next agent: the guarantee depends on the header being at least 66px tall, which every theme clears
+by 34px or more. That dependency is written into docs/05-design-system.md section 6.1, and it must
+be re-measured if header height ever changes.

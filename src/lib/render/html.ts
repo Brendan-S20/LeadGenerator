@@ -601,12 +601,18 @@ function stylesheet(t: Theme): string {
 /* The signature: one texture, one edge, one depth language, per theme. */
 --tex:${textureCss(t)};--tex-size:${textureSize(t)};
 --edge:${edgeCss(t)};--edge-h:${eh}px;
+/* The call bar's own height, as a token, because two rules depend on it and a
+   number typed twice is a number that drifts. 56px tap target, 2px top edge,
+   8px of slack, plus the home indicator. */
+--callbar-h:calc(66px + env(safe-area-inset-bottom,0px));
 --sh-plate:${depth.plate};--sh-raised:${depth.raised};--sh-pressed:${depth.pressed};
 --shadow:${depth.plate};
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{margin:0;background:var(--surface);color:var(--ink);font-family:${t.font.body};font-size:var(--f-body);line-height:${TYPE.body.lh};padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+/* No bottom padding: the call bar is sticky rather than fixed, so it occupies
+   real space at the end of the content and nothing needs to be reserved for it. */
+body{margin:0;background:var(--surface);color:var(--ink);font-family:${t.font.body};font-size:var(--f-body);line-height:${TYPE.body.lh}}
 h1,h2,h3{font-family:${t.font.heading};font-weight:${t.font.headingWeight};text-transform:${t.font.headingTransform};margin:0}
 h1{font-size:var(--f-display);line-height:${TYPE.display.lh};letter-spacing:${TYPE.display.ls}}
 h2{font-size:var(--f-h2);line-height:${TYPE.h2.lh};letter-spacing:${TYPE.h2.ls}}
@@ -706,7 +712,20 @@ body[data-header="rail"] nav a[aria-current]{color:var(--surface);box-shadow:ins
 body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
 
 /* hero */
-.hero{position:relative;overflow:hidden;padding:calc(var(--band-y) * 1.05 + var(--edge-h)) 0 var(--band-y);border-bottom:1px solid var(--line)}
+/* The hero holds the first screen on a phone. Two reasons, and the second is
+   the load bearing one: a hero shorter than the screen leaves a thin site
+   looking like a fragment, and the sticky call bar is clamped inside .tail,
+   so the hero being at least a screen tall is what guarantees the bar starts
+   below the fold no matter how little the business gave us. vh first for
+   browsers without svh. */
+.hero{position:relative;overflow:hidden;padding:calc(var(--band-y) * 1.05 + var(--edge-h)) 0 var(--band-y);border-bottom:1px solid var(--line);min-height:calc(100vh - var(--callbar-h));min-height:calc(100svh - var(--callbar-h));display:flex;flex-direction:column;justify-content:flex-start;justify-content:safe center}
+/* A four fact business has a short hero, and a short hero top aligned in a full
+   screen box is a void with a button in it, which is worse than the overlap
+   this rule exists to prevent. Centering turns the same content into a composed
+   first screen. It has no effect on a hero that is already taller than the box,
+   which is every theme on a business with material, so the tall case is
+   untouched. */
+.tail{position:relative}
 /* The signature edge. Full bleed, directly under the header, and the first
    colour on the page after the business name. It is painted as a background
    layer on an element that spans the whole hero, which is what lets one theme
@@ -1045,9 +1064,17 @@ footer::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--ed
 footer strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;text-transform:${t.font.headingTransform};display:block;margin-bottom:6px;color:var(--ink)}
 footer p{font-size:14px;color:var(--ink-muted)}
 .legal{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);font-size:13px}
-/* The sticky call bar. It sits over the page, so it gets a real edge and a
-   shadow, it respects the home indicator, and it reacts to a press. */
-.callbar{position:fixed;left:0;right:0;bottom:0;background:var(--accent);z-index:12;display:flex;border-top:2px solid color-mix(in srgb, var(--ink) 55%, var(--accent));box-shadow:0 -10px 24px -14px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom,0px)}
+/* The sticky call bar.
+   It is sticky inside .tail, the block that begins where the hero ends,
+   rather than fixed to the viewport. A sticky box cannot be pulled above its
+   containing block, so while the hero fills the screen the bar is clamped off
+   screen and cannot cover anything in the first viewport. It pins to the bottom
+   the moment the reader scrolls into the content, which is where it earns its
+   place, and it releases at the end of the content so it never sits on the
+   footer. This is the only construction that makes the clearance provable
+   instead of nudged: the offending boxes were mid hero, so no amount of padding
+   under the hero could move them. See docs/05-design-system.md section 6.1. */
+.callbar{position:sticky;bottom:0;z-index:12;display:flex;background:var(--accent);border-top:2px solid color-mix(in srgb, var(--ink) 55%, var(--accent));box-shadow:0 -10px 24px -14px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom,0px)}
 .callbar a{flex:1;display:flex;align-items:center;justify-content:center;color:var(--accent-ink);text-decoration:none;font-weight:700;padding:19px 10px;min-height:56px;letter-spacing:.02em}
 .callbar a+a{border-left:1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent)}
 .callbar a:active{background:color-mix(in srgb, var(--accent-ink) 16%, var(--accent))}
@@ -1061,17 +1088,27 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .notice-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 
 /* Medical and dental on a phone: insurance and cost are the qualification
-   gate, so they outrank services, technology and anything else. */
-body[data-pack="medical_dental"] main{display:flex;flex-direction:column}
+   gate, so they outrank services, technology and anything else.
+   This now reorders inside .tail rather than inside main, which also fixes
+   a latent defect: the hero was a flex child of main at the default order of
+   0, so a section at order -3 was being placed above the hero. The hero is
+   outside .tail, so it can no longer be outranked by anything. */
+body[data-pack="medical_dental"] .tail{display:flex;flex-direction:column}
 body[data-pack="medical_dental"] .k-insurance{order:-3}
 body[data-pack="medical_dental"] .k-financing{order:-2}
 body[data-pack="medical_dental"] .k-trust_bar{order:-1}
+/* The bar is the last child of .tail and must stay last in the reordered
+   column, or it docks in the middle of the page. */
+body[data-pack="medical_dental"] .callbar{order:99}
 
 @media (min-width:760px){
-  body[data-pack="medical_dental"] main{display:block}
+  body[data-pack="medical_dental"] .tail{display:block}
   :root{--band-y:${d.band[1]}px}
-  body{padding-bottom:0}
+  /* The call bar is a phone control, and the full screen hero is the phone's
+     first impression. Neither applies once there is a pointer and a wide
+     viewport, where the header's own number is always in reach. */
   .callbar{display:none}
+  .hero{min-height:0}
   .hbar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand nav call";gap:0 28px;padding:11px 20px}
   nav{overflow:visible;flex-wrap:wrap}
   .bname{font-size:19px}
@@ -1193,15 +1230,29 @@ export function renderSite(input: RenderInput): string {
 
   const isInvert = toneFor(page.sections);
   let bandIndex = 0;
-  const body = page.sections
-    .map((section) => {
-      if (section.kind === "hero") return hero(ctx, section);
-      if (section.kind === "trust_bar") return trustBar(section);
-      const html = band(ctx, section, bandIndex, isInvert(section.kind));
-      bandIndex += 1;
-      return html;
-    })
-    .join("\n");
+  const rendered = page.sections.map((section) => {
+    if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
+    if (section.kind === "trust_bar") return { hero: false, html: trustBar(section) };
+    const html = band(ctx, section, bandIndex, isInvert(section.kind));
+    bandIndex += 1;
+    return { hero: false, html };
+  });
+
+  /**
+   * The hero sits outside `.tail`; everything after it sits inside, and the
+   * sticky call bar is `.tail`'s last child. A sticky box cannot be pulled
+   * above its containing block, so the bar is physically unable to enter the
+   * first viewport while the hero fills it. That is what makes the fold
+   * clearance provable rather than measured per theme and re-nudged whenever a
+   * business has a longer licence number.
+   */
+  const heroHtml = rendered.filter((r) => r.hero).map((r) => r.html);
+  const tailHtml = rendered.filter((r) => !r.hero).map((r) => r.html);
+  const body = `${heroHtml.join("\n")}
+<div class="tail">
+${tailHtml.join("\n")}
+${stickyBar(facts, industry)}
+</div>`;
 
   const licence = facts.licenses.find((l) => l.number);
 
@@ -1258,7 +1309,6 @@ ${body}
     <p>${esc(facts.legalName)}${licence ? ` &middot; ${esc(licence.kind)} #${esc(licence.number!)}` : ""}</p>
   </div>
 </footer>
-${stickyBar(facts, industry)}
 </body>
 </html>`;
 }

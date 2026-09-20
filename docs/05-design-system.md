@@ -258,6 +258,39 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
    3px offset, recoloured on inverted, accent and rail ground so it never lands accent on accent.
    Pressed is the theme's own depth language. This is the layer where "basic" lives.
 
+### 6.1 The call bar never covers the first screen
+
+**Rule: at a stock 390x844 load, no fold content may intersect the call bar. [M]** Measured with
+`getBoundingClientRect` against the bar's box in all five themes, not eyeballed.
+
+It used to be `position: fixed`, and it clipped something in **all five** themes: a proof cell in
+four of them and heritage's outlined call button in the fifth. The obvious fix does not work, and
+this is worth recording so nobody tries it again: **the offending boxes are mid hero, so their
+position is set by the content above them, not below.** No amount of bottom padding, scroll margin
+or safe area on the hero moves them. Harbor's proof plate is 205px starting at 666.8 and would need
+93px of savings above it to clear a bar top at 778.4; tightening every margin in the phone hero
+yields about 57px. It cannot be nudged, and nudging it per theme would only hold until a business
+turned up with a longer licence number.
+
+What ships instead is structural:
+
+- The bar is **`position: sticky`, not `fixed`**, and it is the last child of `.tail`, the block
+  that begins where the hero ends. A sticky box cannot be pulled above its containing block, so
+  while the hero fills the screen the bar is clamped off screen and **cannot** enter the first
+  viewport. It pins to the bottom as soon as the reader scrolls into the content, which is where it
+  was always earning its place, and it releases at the end of the content, so it no longer sits on
+  the footer either.
+- The hero carries `min-height: calc(100svh - var(--callbar-h))` on a phone, which is what
+  guarantees the clamp holds for a business with four facts as well as one with material. **This
+  depends on the header being at least 66px tall**, which every theme clears by 34px or more;
+  measured clearance on the thin fixture is 87px. A change to header height must be re-measured.
+- A short hero is **centered, not top aligned**. Top aligning a 300px hero inside a 778px box is a
+  void with a button in it, which is worse than the overlap the rule exists to prevent.
+
+Rules 2 and 3 are unaffected: the number is still in the header, still in the hero, and still in a
+bar fixed to the bottom of the screen for the whole scroll. What changed is that it no longer
+covers the first screen, where two tap-to-call targets already sit.
+
 ## 7. The empty photo slot
 
 Real photography is still the largest gap in how these sites look, so the state that matters most
