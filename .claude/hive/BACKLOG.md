@@ -27,6 +27,9 @@ below the line and does not get picked up early.
 10c. Favicon in the renderer output, found missing by the first Lighthouse run
 10d. A Lighthouse SEO run against a render with `previewBanner: false`; the preview's baked-in
     noindex makes the current SEO score structurally unmeasurable
+10e. Heritage theme: suspected horizontal overflow at phone width. The 2026-09-20 full-page
+    mobile screenshot measured 556px logical width; ironwood, harbor and foundry measured 390px.
+    Designer to reproduce at 390 and fix; the theme review artifact shows it
 11. Generate previews for 25 real prospects from the existing lead pipeline, through the handoff
     channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
