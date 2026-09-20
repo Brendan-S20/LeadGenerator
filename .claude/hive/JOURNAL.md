@@ -211,3 +211,25 @@ Process note from the verifier, accepted: the platform commit landed before the 
 verdict because this environment's stop hook requires pushing work rather than holding it. The
 rule going forward: the commit may precede the verdict, the sprint close never does, and a failed
 verification lands fix commits before anything is declared done.
+
+**2026-09-20, integrations-engineer, the handoff generation channel**
+Built the round trip that runs the pipeline's model stages through a Claude session instead of the
+metered API: a collecting `ModelProvider` in `src/lib/providers/models/handoff.ts`, the on-disk
+round in `handoff-files.ts`, a zod to JSON Schema renderer with no new dependency, and two scripts,
+`npm run handoff:emit <fixture> [--as <slug>]` and `npm run handoff:ingest <slug>`. The pipeline is
+untouched and does not know the channel exists. ADR-0009 records why it never becomes production:
+licensing, and a zero-touch product needs machine latency.
+Brendan's condition is built in structurally, not by convention. Ingest has no bypass: no force
+flag, no skip, no environment variable, and unknown flags are refused. A response below the zod
+schema is rejected by file name with the failing path; a round with a QA blocker is rejected with
+the blocker mapped back to the response file that caused it; either way nothing is written. Every
+prompt opens with the model tier floor (MODEL_WRITE or better) and the fresh context rule, in plain
+words. Emitting is round based because the stages are sequential, and each command prints the next.
+Verified: typecheck clean, 138 tests (was 115, 23 new), style scan clean, and the full walkthrough
+on vandenberg-roofing: three emit rounds, a schema rejection, a QA rejection that recorded nothing,
+then a clean ingest and `npm run preview` at 566 words, grade 4.6, QA PASS. Recorded fixtures carry
+`handoff.json` with `channel: "handoff"` and $0.00, which is an absence of measurement, not a cost.
+Next agent: the Phase 1 live-run milestone is still open and this channel cannot close it. The
+hostile `bare-listing` case cannot be recorded here by design, since its QA failure is the point,
+so it stays hand authored. `preview-demo.ts` still prints a bare $0.0000 without reading
+`handoff.json`, and that script is not mine to change.
