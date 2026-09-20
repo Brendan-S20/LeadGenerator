@@ -35,9 +35,12 @@ below the line and does not get picked up early.
     and auto_marine
 10g. `scripts/preview-demo.ts` prints `written to out/preview/<fixture>/` even when a theme
     override writes to `<fixture>-<theme>/`; one line, cosmetic
-10h. The before and after gallery placeholders render as pale empty boxes and read as broken
-    images rather than designed panels; the `.visual` slot is handled honestly, the gallery
-    slot is not. Deserves its own designer pass
+10h. ~~Gallery placeholders read as broken images~~ done 2026-09-20 in the elevation pass:
+    framed plates with the ask text pulled from the photo slots, preview renders only
+10i. Growth to review two conversion-adjacent calls made in the elevation pass: whether the
+    preview notice band's words are the best use of the first bar a cold prospect sees, and
+    sign-off on the call bar appearing on first scroll rather than first paint (the number
+    stays in the header and hero; design doc 6.1 has the reasoning)
 11. Generate previews for 25 real prospects from the existing lead pipeline, through the handoff
     channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact

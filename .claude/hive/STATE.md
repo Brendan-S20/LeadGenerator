@@ -26,15 +26,12 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-20-e: the elevation pass.** Brendan's brief: the sites still feel basic and template
-like; they need the wow factor and the buy-it-now factor. The preview is the cold email, so the
-first phone screen must read as a site built for this business, not a template filled with its
-name. Each site should be a feel, regenerated from the business's own materials.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Visual elevation of all five themes, gallery placeholder fix (10h) | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `out/screenshots/` |
-| ADR-0010: bespoke feel through derived variation, no model design decisions | architect | `docs/adr/0010-*.md` only |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-e, the elevation pass: per-theme
+graphic signatures (stencil, keyline, lift, crest, ticket), composed brand lockups, designed
+photo plates, focus and pressed states, band pacing, and a structural guarantee that the call
+bar never covers the first screen. Verified with the fold defects it surfaced fixed and
+re-measured at zero intersections. ADR-0010 (derived variation) is written and awaits Brendan's
+accept or amend; dispatch rotation wiring (10f) awaits his approval; growth owes 10i.
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural

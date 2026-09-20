@@ -370,3 +370,17 @@ pages, Lighthouse mobile ironwood 99/100, heritage 99/100, foundry 97/100, CLS 0
 Next agent: the guarantee depends on the header being at least 66px tall, which every theme clears
 by 34px or more. That dependency is written into docs/05-design-system.md section 6.1, and it must
 be re-measured if header height ever changes.
+
+**2026-09-20, queen, sprint 2026-09-20-e closed**
+Shipped: the elevation pass (designer) and ADR-0010 (architect, proposed). Every theme carries a
+named signature, a depth language and a brand lockup, never shared, enforced at 7 of 13
+structural choices; the business name is a composed lockup; empty photo slots are designed
+plates; the call bar is structurally unable to cover the first screen.
+Proven: 169 tests, QA PASS all five themes at 566 words grade 4.6 unchanged, scrollWidth 390
+everywhere, Lighthouse 97 to 100 performance and 100 accessibility across five spot runs, and
+two verification rounds: the first surfaced fold clipping that box measurement showed in all
+five themes, the fix was structural, and the queen re-measured zero fold intersections.
+Lesson recorded for verifiers: measure the box, not the text leaf; the first round's clearance
+numbers for foundry and dispatch were text-leaf artifacts.
+Waiting on Brendan: ADR-0010 accept or amend, dispatch rotation (10f). Waiting on growth: 10i,
+the preview notice band and call bar timing sign-off.
