@@ -99,6 +99,22 @@ below the line and does not get picked up early.
 
 ## Named and not yet built
 
+- **CAN-SPAM invariant (compliance-officer, F5 of the 2026-09-21 sprint-g review). BLOCKS the
+  25-prospect send.** docs/03 today governs only infrastructure separation (INV-8), nothing about
+  message content or opt-out. Needed before the first outbound: accurate from-name and subject,
+  physical postal address, working unsubscribe honored within 10 business days, and a suppression
+  list that survives across campaigns and re-sends.
+- Scheduled-activation subscription state plus dated-start reminder (platform-engineer +
+  integrations-engineer, from competitive-pricing.md 4.3). The reminder mail routes per the INV-8
+  boundary written into that section: cold until claimed, transactional after.
+- ADR: registrant of record for customer domains (architect, decision is Brendan's; buyer-side
+  research recommends customer-always, no we-hold-it option). Open question 2 in STATE.md.
+- Human task, Brendan or a trial signup: settle whether Thryv Signature's "hands-on Google
+  Business Profile help" is managed service or guided self-serve; determines our only true bundle
+  competitor at $399.
+- Michigan telemarketing provisions review (compliance-officer) before any discovery calls are
+  dialed.
+
 - Packs for restaurants and personal services, and for recurring home services
 - Informational content workstream: Michigan and county specific cost, permit and seasonal
   questions. This is the query tier where AI Overviews actually appear, unlike city pages

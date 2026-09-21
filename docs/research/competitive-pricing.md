@@ -43,11 +43,15 @@ A second correction, to `docs/00-business-case.md` section 4.3, is in section 6.
 | Setup fee | $0 | $0 | $0 |
 | Contract minimum | none, month to month | none | none |
 | Cancellation notice | none | none | none |
-| Ownership on exit | domain, site, content, profile; full export within 7 business days | same | same |
+| Ownership on exit | domain, site, content, profile are the customer's; exclusive control of the Google Business Profile returns within 7 business days of notice (Google's own third-party rule); the site/content/domain export ships, with no number attached until the export flow exists and is measured | same | same |
 
-Source: `docs/00-business-case.md` section 4.3. The 7-business-day export is not a marketing
-promise, it is the Google third-party management requirement we are already bound by
-(https://support.google.com/business/answer/7353941).
+Source: `docs/00-business-case.md` section 4.3. Compliance correction 2026-09-21: Google's
+7-business-day rule (https://support.google.com/business/answer/7353941) covers profile control
+only, nothing about a website, content, or a domain, and its clock starts at the customer's
+notice. The two claims must stay separate sentences everywhere: (1) profile control back in 7
+business days, Google's rule, hold any vendor to it; (2) site, content and domain are yours and
+we export them, no promised window until the export flow (roadmap: not started) ships and is
+measured end to end.
 
 ### 1.2 The bundles: site plus Google Business Profile plus reviews in one subscription
 
@@ -58,17 +62,17 @@ instead of us, not alongside us.
 |---|---|---|---|---|---|
 | Thryv Starter | $99/mo | [published] https://www.thryv.com/pricing/ (verified 2026-09-20, `sources.md`; site returns 403 to non-browser clients) | not stated | initial 6-month subscription, then month to month, 30-day cancellation notice [reported] https://www.thryv.com/thryv-ba-terms/ , https://www.thryv.com/faqs/ | CRM, messaging, scheduling. No site build of our scope, no managed GBP program |
 | Thryv Signature | $399/mo | [published] same page | not stated | same | the above plus marketing modules |
-| Hibu, website package | $99 to $159/mo | [reported] https://www.websitebuilderexpert.com/designing-websites/hibu-review/ | up to $499 one time [reported] same | **12 months, no exit in year one** [reported] same | built site, hosting, support. Ads and SEO are separate line items |
+| Hibu, website package | $99 to $159/mo | [reported] https://www.websitebuilderexpert.com/designing-websites/hibu-review/ | up to $499 one time [reported] same | owners report a 12-month minimum on some Order forms [reported] same; Hibu's published terms say terminable at will unless the Order specifies one [published] https://hibu.com/legal/general-terms | built site, hosting, support. Ads and SEO are separate line items |
 | Hibu, standard local bundle | $1,100 to $1,500/mo | [reported, single secondary source, low confidence] https://mybrandingagency.com/blog/hibu-reviews/ | [reported] varies | 12 months [reported] | site plus SEO plus managed Google and Facebook ads. Ad spend is inside the number |
-| Scorpion, home services | $500 to $2,500+/mo | [reported] https://gorillawebtactics.com/scorpion-marketing-pricing/ | [reported] varies | 12 to 24 months [reported] https://www.flashcrafter.ai/blog/scorpion-review-2026 | site on a proprietary CMS, SEO, PPC management, content. Management fee scales as a percentage of ad budget [reported] |
-| Scorpion, target client | $3,000+/mo management fee before ad spend | [reported] same | [reported] | 12 to 24 months [reported] | same, larger scope |
+| Scorpion, home services | $500 to $2,500+/mo | [reported] https://gorillawebtactics.com/scorpion-marketing-pricing/ | [reported] varies | "typically requires a 12-month contract" per Scorpion's own FAQ [published] https://www.scorpion.co/faq/ ; the secondary "12 to 24 months with ETFs" is [reported] only and never asserted at a prospect | site on a proprietary CMS, SEO, PPC management, content. Management fee scales as a percentage of ad budget [reported] |
+| Scorpion, target client | $3,000+/mo management fee before ad spend | [reported] same | [reported] | 12 months per Scorpion's FAQ [published]; longer terms [reported] only | same, larger scope |
 | LocaliQ, listings only | $9.99 and $14.99/mo | [reported] https://www.trustradius.com/products/localiq/pricing | none stated | none stated | directory listings sync only |
 | LocaliQ, managed | quote only, "low thousands" per month | [reported] https://mybrandingagency.com/blog/localiq-reviews/ | [reported] | 12 months; one BBB complaint documents a 12-month term at $114.64/mo [reported] same | managed campaigns; minimum ad spend commitment |
 | Podium Core | **$399/mo per location** | [published] https://www.podium.com/pricing/ , read from the page's own price data 2026-09-21 | not stated | not stated on the page | reviews, webchat, messaging, payments. **No website** |
 | Podium Pro | **$599/mo per location** | [published] same | not stated | not stated | the above plus AI features, up to 5 locations. **No website** |
 | Birdeye Standard | $299/mo per location, billed annually | [reported; birdeye.com/pricing is client-rendered and returns no price to a fetch] https://wiserreview.com/blog/birdeye-pricing/ , https://www.replifast.com/blog/birdeye-pricing-2026 | not stated | **12 months, auto-renew, 90 days written non-renewal notice** [published] https://birdeye.com/terms/ , https://birdeye.com/cancellation-policy/ | reviews, listings, messaging, surveys. **No website** |
 | Birdeye Professional | $449/mo per location, billed annually | [reported] same | not stated | same | the above plus more automation |
-| Broadly Standard | $399/mo | [published] https://broadly.com/pricing-ai-workforce/ (verified 2026-09-20, `sources.md`) | not stated | not stated | reviews, messaging, web chat, light site |
+| Broadly Standard | $399/mo | [published] https://broadly.com/pricing-ai-workforce/ (verified 2026-09-20, `sources.md`) | $350 onboarding and setup [published] same page | month to month, cancel anytime, by its own pricing page [published] | reviews, messaging, web chat, light site |
 | Broadly Pro / Premium | $699 / $999 per month | [published] same | | | |
 
 ### 1.3 The builders: a site and nothing on Google
@@ -210,7 +214,8 @@ win a negotiation we are not in the room for.
 
 **Three. Leave Command at $549 and revisit at 25 Command tenants with measured minutes.** On
 deliverable, Command is underpriced against a $1,000 to $3,000 agency retainer [reported]. But
-Command's incremental scope (geo-grid rank tracking, review recovery, weekly article, quarterly
+Command's incremental scope (geo-grid rank tracking, review recovery as defined on the business
+case ladder (drafted owner replies and policy-violation flagging only, INV-4), weekly article, quarterly
 strategy memo) is the most attention-expensive thing on the ladder and we have delivered zero of it.
 Underpricing a tier we have not run once is a cheaper mistake than pricing it for a margin we have
 not proven we can produce. The revisit trigger is measured minutes, not a calendar date.
@@ -253,17 +258,17 @@ anything but arithmetic on assumed shares. It tells us the breaking point, not t
 
 | Twelve months of | Cost | Label | Exit position at month 12 |
 |---|---|---|---|
-| **Northlight Foundation** | 12 x 149 = **$1,788**, or **$1,490** prepaid | ours | owns domain, site, content, profile; export in 7 business days |
+| **Northlight Foundation** | 12 x 149 = **$1,788**, or **$1,490** prepaid | ours | owns domain, site, content, profile; profile control back in 7 business days (Google's rule), export of the rest with no promised window until the flow ships |
 | **Northlight Growth** | 12 x 299 = **$3,588**, or **$2,990** prepaid | ours | same |
 | **Northlight Command** | 12 x 549 = **$6,588**, or **$5,490** prepaid | ours | same |
-| Hibu website package, low | 499 + (12 x 99) = 499 + 1,188 = **$1,687** | [reported] | no exit permitted in year one |
+| Hibu website package, low | 499 + (12 x 99) = 499 + 1,188 = **$1,687** | [reported] | owners report a 12-month minimum on some Order forms; published terms are terminable at will unless the Order specifies one |
 | Hibu website package, mid | 499 + (12 x 129) = 499 + 1,548 = **$2,047** | [reported] | same |
 | Hibu website package, high | 499 + (12 x 159) = 499 + 1,908 = **$2,407** | [reported] | same |
 | Podium Core | 12 x 399 = **$4,788** | [published] | no website was ever built |
 | Podium Pro | 12 x 599 = **$7,188** | [published] | no website was ever built |
 | Birdeye Standard | 12 x 299 = **$3,588** | [reported] | no website; auto-renews unless notice served by month 9 [published terms] |
 | Birdeye Professional | 12 x 449 = **$5,388** | [reported] | same |
-| Broadly Standard | 12 x 399 = **$4,788** | [published] | |
+| Broadly Standard | 350 + (12 x 399) = **$5,138** first year | [published] | month to month by its own pricing page; the $350 setup is sunk on exit |
 | Thryv Signature | 12 x 399 = **$4,788** | [published] | 6-month initial term, then monthly [reported] |
 | Thryv Starter | 12 x 99 = **$1,188** | [published] | not a comparable bundle, but the owner will quote it |
 | Scorpion-style, low-mid | 12 x 1,000 = **$12,000**, plus unpublished setup | [reported] | proprietary CMS; recoverability disputed, see 3.3 |
@@ -297,8 +302,10 @@ discount claim:
 > another year.
 
 Birdeye's price is [reported] and must be written as "owners report" in any copy. The 90-day notice
-term is [published] at https://birdeye.com/cancellation-policy/ and can be stated as fact with the
-link.
+term is [published] at https://birdeye.com/terms/ and can be stated as fact with that link. Note
+the public https://birdeye.com/cancellation-policy/ page deliberately does not state the number
+and tells the customer to read their contract; cite it only as the contrast, never as the source
+(compliance correction 2026-09-21).
 
 **We win very large at Command against the agency and Scorpion tier.**
 
@@ -389,7 +396,7 @@ payback on price            = never
 ```
 
 There is no price case. But there is a dated one: the contract auto-renews unless written notice
-lands 90 days before the renewal date [published, https://birdeye.com/cancellation-policy/]. On a
+lands 90 days before the renewal date [published, https://birdeye.com/terms/]. On a
 12-month term that decision is due in month 9. If the owner would otherwise miss it:
 
 ```
@@ -401,8 +408,10 @@ net in the owner's favor    = 1,794
 **Most sensitive to:** whether the owner serves notice on time. That is a calendar fact, not a price
 fact, which is why the correct play is section 4.3 rather than an overlap.
 
-**Case B. Hibu, month 4 of 12, P = $129 [reported mid of the $99 to $159 band], no year-one exit
-[reported]. Switching to Foundation, Q = $149.**
+**Case B. Hibu, month 4 of 12, P = $129 [reported mid of the $99 to $159 band], assuming this
+owner's Order specifies a 12-month minimum, which owners report on some Orders [reported];
+Hibu's published terms are otherwise terminable at will, in which case there is no lock to
+switch out of. Switching to Foundation, Q = $149.**
 
 ```
 remaining obligation        = 8 x 129 = 1,032
@@ -458,6 +467,12 @@ competitor's renewal date and their notice deadline, we send the notice reminder
 subscription starts on their renewal date. The owner pays nothing twice and we carry $0.45 of cost
 for as long as it takes.
 
+Compliance boundary (INV-8, ruled 2026-09-21): any reminder or re-send to a prospect who has not
+signed is cold mail and routes through the outbound stack, never `providers().email`. That stack
+does not exist yet (separate sending domains, STATE.md critical path). Once a prospect has a
+claimed account with a scheduled subscription, the dated-start reminder is transactional and may
+use the primary domain. The seam is the subscription record, not the sender's intent.
+
 This is also the answer to the acquisition question generally. At a $0.45 preview and a 1 percent
 cold conversion rate the hard-cost CAC is roughly $50, which is under one month of revenue at any
 tier on the ladder. Acquisition is not the constraint in this business. Delivery quality and minutes
@@ -476,7 +491,12 @@ That belongs to platform-engineer and integrations-engineer, not to this documen
 - Our prices against every published competitor price: Thryv $99 and $399, Podium $399 and $599,
   Broadly $399 / $699 / $999, B12 $24 and $78, Durable $25 and $99.
 - All 12-month arithmetic derived from those published numbers.
-- Birdeye's 90-day non-renewal notice and Hibu's 12-month no-exit-in-year-one term, as terms.
+- Birdeye's 90-day non-renewal notice, as a term, linked to https://birdeye.com/terms/ (the
+  public cancellation-policy page deliberately omits the number; cite it only as the contrast).
+  The Hibu 12-month claim is NOT on this list: Hibu's published terms say the website service is
+  terminable at will unless the Order specifies a minimum, so copy may only say "owners report a
+  12-month minimum on some Order forms," never state it as Hibu's term. Compliance ruling
+  2026-09-21.
 - The per-tier labor budget in minutes, which is arithmetic on our own price and cost lines.
 - The mix breakpoint at a 50 percent Foundation share.
 

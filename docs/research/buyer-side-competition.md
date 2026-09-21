@@ -312,7 +312,8 @@ Ranked by strength of evidence, not by how good the story is.
 
 1. **The cancellation fee, and not knowing its size.** LocaliQ's 100%-of-remaining-term is the worst
    case at a documented $3,000 on a 12-cycle $1,000 campaign cancelled at month 9; Hibu's $99 to
-   $449 is the mild case. [published, section 2.2] The brake is not only the money. It is that a
+   $449 is the mild case. [published, AU terms only; the US wording is unverified and is never
+   quoted at a US buyer; section 2.2] The brake is not only the money. It is that a
    buyer without his contract in hand (see the "no copy of my contract" complaint) cannot compute
    the number, and an uncomputable cost is treated as large.
 2. **The domain.** If the domain is registered to the vendor, leaving means losing the address on
@@ -373,7 +374,8 @@ chatbot. Losing the salesperson is a strength; losing the person who answers is 
 ### 4.3 No contract, no early termination fee. Strong, and quantifiable.
 
 This is the one with the arithmetic already done for us by the vendors: $99 to $449 at Hibu, 100% of
-the unpaid term at LocaliQ with a $3,000 worked example in their own document, twelve months at
+the unpaid term at LocaliQ with a $3,000 worked example in their own document [published, AU terms
+only; the US wording is unverified and is never quoted at a US buyer], twelve months at
 Scorpion, twelve-months-to-own at the cheap local end. The right expression is not "no contract,"
 which every vendor claims and which the buyer has learned to discount. It is the comparison: *what
 does leaving cost, on the day you decide to leave.* Handing analyst that framing for
@@ -382,7 +384,12 @@ does leaving cost, on the day you decide to leave.* Handing analyst that framing
 Note the timing implication from section 3.1: because buyers leave at renewal, not at
 dissatisfaction, our acquisition has a calendar, and a preview that arrives in the wrong month is
 wasted. **[inferred]** Worth testing whether a preview is worth re-sending at a later date rather
-than treating a non-reply as a dead prospect.
+than treating a non-reply as a dead prospect. Compliance boundary (INV-8, ruled 2026-09-21): any
+reminder or re-send to a prospect who has not signed is cold mail and routes through the outbound
+stack, never `providers().email`; that stack does not exist yet (separate sending domains,
+STATE.md critical path). Once a prospect has a claimed account with a scheduled subscription,
+such mail is transactional and may use the primary domain. Re-sends also honor the suppression
+list the forthcoming CAN-SPAM invariant will require.
 
 ### 4.4 Export in 7 days. Strong, but only if it is a term rather than a promise.
 

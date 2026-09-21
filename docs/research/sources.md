@@ -32,8 +32,9 @@ are not addressed and are permitted.
 ## Competitive pricing
 - https://www.thryv.com/pricing/  (Starter $99, Signature $399)
 - https://broadly.com/pricing-ai-workforce/  (Standard $399, Pro $699, Premium $999)
-- https://www.b12.io/pricing/  ($24 / $78; STALE as of 2026-09-21, Capterra reports $49/$199/$399 plus a
-  reported $1,999 setup on Professional; re-verify at b12.io before quoting anywhere)
+- https://www.b12.io/pricing/  ($24 / $78, confirmed CURRENT 2026-09-21 by a live fetch of the page's
+  own FAQ data during sprint-g verification. Capterra reports $49/$199/$399 plus a $1,999 setup, which
+  conflicts with the primary source and is not used; possibly an "experts build it" track or stale)
 - https://hibu.com/legal/general-terms  (domain Hibu provides "will be registered to us"; website service
   "terminable at will, unless a minimum term is specified in your Order"; on exit a licence to copy, not
   ownership. Primary source for the ownership attack; the "twelve months no exit" claim is NOT here)
@@ -45,7 +46,10 @@ are not addressed and are permitted.
 - https://www.webfx.com/local-seo/pricing/  (local SEO $500 to $3,000/mo; 45% of 11-50 employee firms spend $100-500)
 - https://www.omacomp.com/local-seo-cost-michigan-2026/  (Michigan consultants $1,000-$3,000/mo)
 
-Birdeye, Podium, Uberall, Hibu, Signpost, and Web.com do not publish prices. Third-party reported figures
+Birdeye, Uberall, Hibu, Signpost, and Web.com do not publish prices (corrected 2026-09-21: Podium
+does publish, $399 Core / $599 Pro in its pricing page's own embedded price data, with $459/$689 being
+the CAD secondary currency that review blogs misreport as a US increase; Broadly publishes $399/$699/$999
+plus a $350 setup and month-to-month terms). Third-party reported figures
 are labeled as such in the business case and must not be quoted to a customer as fact.
 
 ## Infrastructure and cost

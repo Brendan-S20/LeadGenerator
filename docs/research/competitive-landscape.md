@@ -107,9 +107,9 @@ from where a customer would look for it. That gap is itself the story.
 |---|---|---|---|---|---|
 | Thryv | CRM plus AI website builder, listings to 60+ directories, review management, tracked numbers | Starter $99, Signature $399, Custom quoted [published] | Not stated on the pricing page [published] | Not stated | Self-serve with a free trial on the lower tiers, sales call for Custom [published] |
 | Hibu | Website, SEO, Google Ads, LSAs, social ads, reputation, sold as a local rep relationship | Not published. Reported $55 to $10,000/mo, commonly $1,100 to $1,500/mo plus ad spend [reported] | Website terminable at will; Design 12 months if paid monthly, ETF $99 to $449 [published] | **Hibu, explicitly** [published] | Local rep, in person or phone, quote only |
-| Scorpion | Full agency: site, SEO, ads, LSAs, their own tech platform, mostly trades and legal | Not published. Reported $3,000 to $7,000+/mo management plus ad spend [reported] | Reported 12 months for platform and SEO, ads month to month; 12 to 24 months with ETFs [reported] | Reported no: client does not own the site or code [reported, https://mybrandingagency.com/blog/scorpion-marketing-reviews/] | Sales call, custom quote |
+| Scorpion | Full agency: site, SEO, ads, LSAs, their own tech platform, mostly trades and legal | Not published. Reported $3,000 to $7,000+/mo management plus ad spend [reported] | Reported 12 months for platform and SEO, ads month to month; 12 to 24 months with ETFs [reported] | Scorpion's own FAQ says "All the assets, domains, content, and imagery, are yours" at term end [published, https://www.scorpion.co/faq/]; the CMS does not transfer, so a departing client holds static files [reported]. The blanket "client does not own the site" claim from affiliate blogs contradicts the primary source and is never used | Sales call, custom quote |
 | LocaliQ (Gannett) | Ads management, listings, website, lead inbox | Not published, quote based on ad spend [reported] | One BBB complaint cites a 12 month term at $114.64/mo, which is one dispute and not a rate card [reported] | Not established | Sales call |
-| Podium | Messaging, webchat, AI receptionist, reviews, payments. No website. | Not published. Reported Core ~$399, Pro ~$599, Signature custom, effective $450 to $600 with add-ons [reported] | Reported 12 month auto-renewing [reported] | N/A, no website product | Sales call required for all tiers [reported] |
+| Podium | Messaging, webchat, AI receptionist, reviews, payments. No website. | Core $399, Pro $599, Signature custom [published, https://www.podium.com/pricing/ embedded price data, confirmed 2026-09-21; the $459/$689 in review blogs is the same page's CAD secondary currency, not a US increase]; effective $450 to $600 with add-ons [reported] | Reported 12 month auto-renewing [reported] | N/A, no website product | Sales call required for all tiers [reported] |
 | Birdeye | Reviews, listings, messaging, surveys, social. No website. | Not published. Reported ~$299 to $449 per location [reported] | **90 days written notice or it auto-renews** [published] | N/A | Sales call |
 | Broadly | AI chat receptionist, CRM, reviews, listings, social, SEO keywords. Website is an add-on, not the core. | Standard $399, Pro $699, Premium $999, AI Workforce bundle $799, **$350 setup fee** [published] | **"No long-term contract. You're billed month to month and can cancel anytime."** [published, https://broadly.com/pricing-ai-workforce/] | N/A | Demo offered, not required |
 | NiceJob | Review automation, referrals, widgets, a basic website add-on | Reported $75 Reviews, $125 Pro [reported]. Their pricing page returned 503 during this research and the numbers are not confirmed at source | Reported month to month [reported] | Website is an add-on product | Self-serve |
@@ -173,7 +173,7 @@ Worth knowing because our copy has to survive next to them.
 | Vendor | What they sell | Entry price | Preview before payment | Google Business Profile | Sales motion |
 |---|---|---|---|---|---|
 | Durable | AI site in about 30 seconds, plus invoicing and a light CRM | Free plan, paid from roughly $12 to $22/mo [reported, https://durable.com/pricing] | **Yes. Build and preview with no signup and no card. Private preview on a durable.site subdomain. Pay to publish and to connect a domain.** [reported, https://www.websiteplanet.com/website-builders/durable/ and https://www.tooltester.com/en/reviews/durable/] | No | Pure self-serve |
-| B12 | AI draft plus a human "experts do it for you" track for professional services | Free draft; $49 Basic, $199 Professional plus a reported $1,999 setup, $399 Advanced [reported, https://www.capterra.com/p/172544/B12/pricing/ ; the business case's older $24/$78 figures are stale] | Yes, but only after a signup form | No | Self-serve with an expert upsell |
+| B12 | AI draft plus a human "experts do it for you" track for professional services | Free draft; b12.io's own pricing page publishes $24 Website / $78 Website + Client Engagement, confirmed current 2026-09-21 by live fetch [published, https://www.b12.io/pricing/]. Capterra reports $49/$199/$399 plus a $1,999 setup, which conflicts with the primary source and is [reported] only | Yes, but only after a signup form | No | Self-serve with an expert upsell |
 | Wix | Full builder, AI onboarding, apps marketplace | Reported $16 to $17/mo entry [reported] | Yes, build free, pay to connect a domain and remove branding | **Yes, create and manage from the Wix dashboard via a Google partnership** [published] | Self-serve |
 | GoDaddy Airo | Domain-led AI setup: site, logo, email, social, generated from the domain and business type | $9.99 Basic, $20.99 Commerce, Airo Plus add-on ~$59.88 first year then ~$95.88 [reported, https://hostadvice.com/hosting-company/godaddy-reviews/airo-pricing/] | **Yes. A ready-to-publish placeholder site is generated from your domain before you commit, 7 day trial with no card, 50 free AI credits/mo** [reported] | Partial, via their marketing tools | Self-serve |
 | 10Web | AI generates a real WordPress site, hosted on Google Cloud, PageSpeed guarantee | From ~$10/mo, agency plans $24 to $60 [reported] | Yes | No | Self-serve |
@@ -306,9 +306,12 @@ not finished copy.
 
 1. **Ownership.** Hibu's own terms say "The Domain Name we provide you for your website will be
    registered to us," and their cancellation clause grants a licence to the copy rather than
-   assigning it. [published] Ours: the domain, the site and the profile are in the owner's name, and
-   a full export ships within 7 business days of a request. Google requires the 7 day return of
-   control anyway, so we are publishing a duty as a promise, which costs us nothing.
+   assigning it. [published] Ours: the domain, the site and the profile are in the owner's name.
+   On exit, two separate sentences, never merged (compliance correction 2026-09-21): exclusive
+   control of the Google Business Profile returns within 7 business days of the customer's notice,
+   which is Google's own rule for any third-party manager and covers the profile only; and the
+   site, content and domain are the customer's and we export them, with no promised window until
+   the export flow (roadmap: not started) ships and is measured.
 2. **Exit.** Birdeye requires 90 days written notice before renewal or the contract auto-renews at a
    term equal to the original, with an Innovation Fee applied on renewal. [published] Ours: cancel
    in the account page, this month, no notice period, no phone call.
@@ -369,7 +372,9 @@ Documented as refusals. None of these are proposals.
    essentially nothing else, Yelp caps caching at 24 hours and forbids building a derivative
    listings database, and creating content from Google Maps Content is separately forbidden.
    ADR-0011, INV-21, INV-22. Places is an identity resolver shown live with attribution. Previews
-   seed from the prospect's own site, public registries or operator research. **This is the single
+   seed from the prospect's own site, operator research, or what the prospect typed; registries
+   only once INV-24's allowlist admits one (INV-24 bars automated registry queries outright and
+   holds even manual LARA lookups pending counsel). **This is the single
    biggest constraint the outbound motion operates under and the preview generator must never be
    "fixed" by relaxing it.**
 
@@ -413,14 +418,19 @@ Documented as refusals. None of these are proposals.
   The General Terms say "unless a minimum term is specified in your Order," which means the real
   answer lives in a document we cannot see. An owner-operator who has been pitched by Hibu has that
   document. **Asking a prospect to forward their Hibu order form would settle this and would be a
-  genuinely good first conversation.** [inferred]
+  genuinely good first conversation.** [inferred] Compliance conditions on that ask, 2026-09-21:
+  the Order form is likely confidential to the prospect, so its contents are never republished,
+  "Hibu's Order Form says X" is never claimed publicly on the strength of one customer's copy,
+  and forwarding it is never a condition of anything.
 - **Whether Thryv Signature's "hands-on Google Business Profile help" is managed service or
   guided self-serve.** This determines whether Thryv is our only true bundle competitor at $399 or
   merely adjacent. Worth a trial signup.
 - **LocaliQ's actual rate card.** One BBB complaint is not evidence of a price.
 - **B12's setup fee.** The reported $1,999 on the Professional tier is from Capterra, not from B12.
-  Our sources file carries stale B12 figures of $24 and $78 that should be re-verified at
-  https://www.b12.io/pricing/ .
+  Resolved 2026-09-21 during verification: a live fetch of https://www.b12.io/pricing/ confirms
+  $24/$78 as B12's current published prices, so the Capterra figures conflict with the primary
+  source and are not used. What the Capterra tiers refer to (an "experts build it" track, or stale
+  data) remains unestablished.
 
 ---
 
