@@ -35,7 +35,9 @@ nothing merges.
 |---|---|---|
 | derivePresentation, option sets, golden test, renderer consumption | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `scripts/preview-demo.ts` (seed flag only), `out/screenshots/` |
 | 10i: preview notice band words, call bar timing sign-off | growth | done, journaled; band rewrite folded into designer's task |
-| Pre-code compliance review of DISCOVER and CONFIRM (rule 6, before any code) | compliance-officer | `docs/03-compliance.md` if needed; journal; writes no code |
+| Register INV-6 amendment, INV-21, INV-22 per the pre-code review | compliance-officer | `docs/03-compliance.md`; journal |
+| Fixture and handoff scan for Google Maps content markers (INV-21/22 enforcement) | pipeline-engineer | new test under `src/lib/pipeline/`, `scripts/` scan if needed |
+| ADR-0011 superseding ADR-0003, and the docs/02 amendments it requires | architect | `docs/adr/0011-*.md`, `docs/02-architecture.md` |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural

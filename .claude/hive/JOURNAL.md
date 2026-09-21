@@ -475,3 +475,24 @@ For Brendan, not for an agent: the rendered preview has no claim path at all tod
 who likes it can only reply to the email. Tier shown and checkout versus reply are his calls. Also
 flag for pipeline-engineer: the owner block adds roughly 90 words against the pack budget, so qa.ts
 either excludes it the way it excludes review bodies, or the headroom gets spent deliberately.
+
+**2026-09-21, compliance-officer, pre-code review of DISCOVER and CONFIRM (backlog 9)**
+Re-read the Maps Platform ToS and Service Specific Terms live rather than from the 2026-09-20
+notes, and three clauses change the planned shape. 3.2.3(a) bars "copy and save business names,
+addresses, or user reviews"; 3.2.3(c) bars creating content based on Google Maps Content at all;
+the Service Specific Terms cache only `place_id` (A.3) and lat/lng for 30 days (14.3). Ruling:
+`fact_candidates` does not become a table. Places-sourced values stay request scoped, are re-fetched
+on each render with Google Maps attribution, and only `place_id` persists. ADR-0003's decision line
+needs superseding; its own consequence line already says re-fetch live.
+Second ruling, harder: a speculative preview may not be generated from Places output. 3.2.3(c) plus
+3.2.3(d)(iii) read directly against it, and the handoff channel would carry the content into a
+consumer Claude session, which 3.2.3(c)(vii) reaches. Preview seeds from the prospect's own website,
+their own submission, or public registry data. A real-prospect fixture carries no Places-derived
+value and no place_id, because recorded fixtures are committed.
+Found one usable exception: the Autocomplete end-user address carve-out frees a street address the
+prospect types and selects, but explicitly not POI lookup, so it covers the address field and
+nothing else. Proposed INV-21 and INV-22 plus an amendment to INV-6; not written yet, pending the
+queen. For counsel: whether merchant adoption launders their own facts out of Google Maps Content,
+and whether a generated marketing site is "an advertising product" under 3.2.3(d)(iii).
+Next agent: no DISCOVER or CONFIRM code merges with a Places value reaching Postgres, a log line,
+`out/handoff/`, or `__fixtures__/`. That is the merge gate.
