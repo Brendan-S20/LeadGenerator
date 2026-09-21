@@ -858,3 +858,19 @@ wording and `actor` shape are marked pending compliance-officer review in code c
 `setProviders` bootstrap is still missing entirely and something will need to own it before any real
 provider (Places or otherwise) reaches a live request; nothing here was committed or pushed, per
 instruction.
+
+**2026-09-21, queen, sprint 2026-09-21-b closed**
+Shipped and verified: the three compliance rulings (10l: WRITE may never author review content
+for a real business; INV-23 facts not phrasing; INV-24 per-registry allowlist, with Michigan's
+terms forbidding automated access), the Places identity adapter with the branded suggestion
+type proven by the verifier's own failing scratch code, and the CONFIRM screen with the
+two-region layout, never-pre-filled form, coarse-enum attestations and honest sample-data
+notice, all walked live by curl and screenshotted at 390 and 1280.
+Operational note: the opus session limit killed all three agents mid-sprint; the tasks re-ran
+on sonnet and held the bar, with the verification pass deliberately harder. The queen closed
+10m during the outage: scanner relocated to src/lib/compliance, handoff writes backstopped.
+Next sprint, already the standing gate: 10l enforcement, Section.reviews out of the schema and
+prompts, QA gate receiving the proof feed with per-surface provenance, designer deciding the
+visual replacement. That gate is what still blocks the 25-prospect send.
+Open for Brendan: GBP application, domains, API keys (model and Places), ToU and privacy
+policy, and the LARA counsel questions.
