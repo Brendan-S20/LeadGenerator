@@ -461,6 +461,175 @@ today were checked by hand and are clean, carrying no place ID and no Google fie
 `out/` is gitignored so no emitted prompt has ever been committed. That is luck plus the fact that
 no Places call has ever been made, not a control, and it stops being true the first time one is.
 
+**Ruling 2026-09-21b, backlog 10l: WRITE may not author review content, on any surface, for real
+businesses.** The open design question the pipeline-engineer and the designer put to this office:
+an invented review ("Dale R., St. Clair Shores, June 2026", a star rating, a date) on a composite
+demo fixture is harmless; the same object on a real business's preview is a fabricated consumer
+testimonial presented as genuine, 16 CFR Part 465 territory at up to $53,088 per violation, whatever
+the JSON provenance field says. Ruled per surface, as asked.
+
+- **Composite demo fixture, no real business attached, never emitted through the handoff or live
+  channel.** Unchanged. `InventedReview` with disclosed `provenance: "invented_composite"` is
+  exactly what case 1 above already permits, and nothing about it names a real business or reaches a
+  real reader.
+- **A real prospect's unpublished, noindex, share-token preview.** Dies. Two reasons, either
+  sufficient. First, the audience is not nobody, it is the one person best placed to notice the
+  fraud: the business owner, who has no customer named Dale R. and who reads the card as either a lie
+  told about their own business or a capability being sold to them that the product cannot lawfully
+  ship once it is real. Noindex defeats a crawler, not a person holding the link, and a share token is
+  a bearer credential the owner can forward to anyone. Second, nothing between an unpublished preview
+  and a published site strips this content: publish is a payment event, not a regeneration, and
+  INV-20 pins presentation, never page copy. An invented review tolerated in a preview because "it is
+  not live yet" becomes, on the first missed step, the paradigm 16 CFR 465 violation on an indexed
+  site. Treating the unpublished state as a safe harbor requires a control that is not built and is
+  not proposed.
+- **A published site.** Dies, for the reason INV-4 and 16 CFR 465 exist.
+
+**Net rule: `Section.reviews`, the WRITE stage's authority to write review-shaped content (an author,
+a town, a rating, a date, a body) into a page it is generating, is withdrawn entirely, for every
+run.** Not "for real businesses only": a schema cannot know at parse time whether the business behind
+a WRITE call is fictional, and the one legitimate use of invented review content, demonstrating the
+reviews section's layout, already has a home that does not require the model to write it, a
+hand-authored `ProofFeed` fixture carrying `invented_composite` entries, exactly as
+`vandenberg-roofing/proof.json` does today. Reviews reach a rendered page through the proof feed
+alone (`owner_supplied` today, `gbp_live` once the consent ledger exists), never through generated
+page copy.
+
+**Enforcement, both, and both are the merge gate for backlog 10l:**
+1. **Schema.** `Section` in `src/lib/schemas/site.ts` drops the `reviews` field. `SectionKind =
+   "reviews"` becomes a layout marker whose content is supplied at render time from the `ProofFeed`,
+   never from the `SitePage` the model returns. A WRITE response carrying a `reviews` array fails the
+   parse, the same way a stray `platform` field does today.
+2. **QA gate.** `src/lib/pipeline/qa.ts` gains the check the backlog item itself asked for: a
+   "reviews" section fails the gate unless it is backed by a `ProofFeed` whose entries carry a
+   provenance valid for the surface being built, a preview may carry `invented_composite` or
+   `owner_supplied`, a publish run may carry `owner_supplied` or `gbp_live` and never
+   `invented_composite`. This is "the QA gate receiving the proof feed" and it is load bearing, not a
+   nice to have: the schema change alone cannot stop an `owner_supplied` or `gbp_live` claim from
+   reaching a publish run before the consent ledger and the 30-day purge exist to back it.
+
+**Visual replacement is the designer's**, per the brief. The card the pipeline-engineer flagged, an
+invented star rating, author, town and date with no disclosure, no longer exists once
+`Section.reviews` is gone. What the reviews section shows for a real business with no `ProofFeed`
+entries yet, which is every real business before backlog items 8 and 9 ship, is a design decision,
+not a compliance one, and the section should not silently vanish from a pack's word budget and layout
+rhythm without the designer deciding what replaces it.
+
+This closes backlog 10l. The 25-prospect send, backlog 11, stays blocked, but now on enforcement
+landing rather than on an open ruling: the ruling is done here, the schema change and the QA gate
+check are not yet built.
+
+## INV-23: A crawl of a prospect's own website extracts facts, never phrasing
+
+**Source:** 17 U.S.C. 102(b), "In no case does copyright protection for an original work of
+authorship extend to any idea, procedure, process, system, method of operation, concept, principle,
+or discovery"; *Feist Publications, Inc. v. Rural Telephone Service Co.*, 499 U.S. 340 (1991), which
+holds that facts are never copyrightable and only original selection or arrangement of them is
+protected. Internal: INV-9, and ADR-0011 open item 2, raised by the compliance officer 2026-09-21.
+
+Two independent risks force this rule. Either alone would be enough.
+
+**First, copyright.** DISCOVER runs before any consent moment: at speculative-preview time no
+engagement exists and no license from the prospect covers use of their own words. A fact standing
+alone, a phone number, a service offered, a license number, a founding year, is not protected
+expression and may be extracted regardless of who wrote the page it sits in. A sentence, a run of
+sentences, or a close paraphrase of one is somebody's expression, the prospect's or a prior web
+vendor's, and landing it in a preview we generate and may later sell is reproducing that expression
+without a license, before we have even asked the business for one.
+
+**Second, the INV-9 laundering risk.** The QA gate traces a claim to a populated field and treats
+that as sourced. It checks that a field exists, not that its content is true or independently
+verifiable. If a crawler writes "Michigan's most trusted roofer since 1998" verbatim into a facts
+field, the gate sees a claim with a `sourceField` and passes it, and an old site's unverifiable
+superlative reaches the new site wearing the clothes of a fact the customer confirmed. The gate was
+built to catch a claim with no source, not a copied claim wearing one. A crawler that lands phrasing
+defeats it by construction, not by a gap someone forgot to close.
+
+**Implementation:**
+- A crawler may extract, into `fact_candidates` with `source: 'own_site'`: business name, street
+  address, phone number, hours, a list of named services, license or registration numbers, and
+  stated service area, each as its own field, atomic and short.
+- A crawler may never extract, and no `fact_candidates` row may hold: a sentence or a near-paraphrase
+  copied from the site, a superlative or ranking claim ("best", "most trusted", "number one"), or an
+  unverifiable claim, an award, a certification, a years-in-business figure not independently
+  corroborated by a structured field such as a founding date. The practical test: a value fit for
+  `own_site` is a name, a number, a date, an address, or a short noun phrase drawn from an enumerable
+  list. A clause built around a verb doing rhetorical work is not a fact and is never extracted.
+- Each `own_site` candidate row carries the field name, the source URL, and the date crawled, per
+  field, not per page: an About page yields a `foundedYear` candidate, never a paragraph.
+- WRITE and the QA gate treat an `own_site` candidate the way INV-9 already requires of any
+  candidate: the candidate licenses the fact, never the sentence. Generated copy may state that a
+  business has operated since a given year; it may not reproduce the sentence the year was found in.
+- `robots.txt` is read and honored before any request past what it allows. A `Disallow` is a hard
+  stop, never a signal to route around. The crawler identifies itself with a real user agent naming
+  Northlight.
+- Rate limits are a hard rule, not a courtesy: one request in flight per domain, a minimum interval
+  between requests to the same domain, and a hard page cap per crawl, because a small business's own
+  site is often shared, unmetered hosting and a DISCOVER run must never be mistaken for an attack on
+  it.
+- This governs DISCOVER's crawl of a prospect's own site only. It narrows nothing in INV-21 or
+  INV-22, which remain the controlling rule wherever they would overlap; a prospect's own site cannot
+  supply a `place_id` or any value INV-21 reserves to Places.
+
+**Enforcement:** not yet built, same posture as INV-20 and INV-21 at registration. No DISCOVER
+crawler code merges until the field-versus-phrase boundary is enforced structurally, an extraction
+function that returns a typed fact record and never a string longer than an enumerable phrase, rather
+than left to a prompt's good behavior, and until `robots.txt` compliance and rate limiting live in the
+fetcher itself rather than in caller discipline.
+
+## INV-24: State registry access requires read, recorded terms per registry before any code queries it
+
+**Source:** Michigan.gov Terms of Use Policy, michigan.gov/som/footer/policies, updated December
+2021, read in full 2026-09-21. Verbatim: "You specifically agree not to access, or attempt to access,
+or allow any employee, agent, or contractor to access or attempt to access any of the website through
+any automated means (including, but not limited to, use of scripts, web crawlers or screen
+scrapers)... You agree not to use for commercial purposes, or resell, or allow your employees,
+agents, or contractors to use for commercial purposes or resell any of the data derived from this
+website unless you have been specifically allowed to do so in a separate, written agreement with the
+State of Michigan." The same page states each department or agency may carry additional policies.
+LARA's license verification (val.apps.lara.state.mi.us, statelicensing.apps.lara.state.mi.us) and
+business entity search (the Corporations Online Filing System and the MiBusiness Registry, both under
+LARA's Corporations, Securities and Commercial Licensing Bureau) run on state.mi.us application
+subdomains that could not be reached this session to confirm a page-specific policy. Only the
+statewide Michigan.gov policy is confirmed verbatim; the app-specific pages are unread and are not
+assumed to be looser.
+
+**What this bars outright, on the terms as read:** an automated crawler or script requesting LARA's
+license verification or business entity search pages, at any rate, is the access the terms name first
+and forbid without qualification. Whether an operator manually reading a search result in a browser
+and hand-typing the extracted fact clears the second bar, commercial use or resale of data derived
+from the site, is not settled by this text: the clause reaches "data derived from the website," not
+the mechanism used to derive it, and building a fee-generating website around a license number pulled
+from the search is commercial use by any ordinary reading. Counsel confirms before this source ships.
+See the checklist.
+
+**Implementation:**
+- No registry, license lookup, or entity search operated by a government body is queried by automated
+  code, a crawler, a script, a scheduled job, or a tool call hitting the site directly, unless that
+  registry's own terms are read in full and recorded here or in a linked source of truth, verbatim
+  quote and date read, and permit it.
+- LARA license verification and LARA business entity search are not queried by automated code today.
+  The Michigan.gov statewide terms forbid it without a separate written agreement, and none exists.
+- **A per-registry allowlist with recorded terms is an invariant, not a checklist item**, for the same
+  reason INV-21 is one: a third party's terms name the exact mechanism our own pipeline would use, a
+  script or a crawler, and forbid it outright; the penalty side is asymmetric, a state agency
+  terminating access to or pursuing a claim against a compliance-branded product is a cost out of
+  proportion to one registry's data; and an invariant is read before every merge that touches
+  DISCOVER's registry sources, where a checklist item is read once at launch and then forgotten. If a
+  future registry's terms permit automated access, or a written agreement is obtained from a state
+  agency, the registry is added to the allowlist here with the citation discipline INV-6 and INV-21
+  use, never assumed clean because a scraper for it got written first.
+- Manual, human-driven lookup, an operator typing a query into the state's own interface, reading the
+  result on screen, and typing the extracted fact into our system by hand, is not the automated-means
+  violation. Whether it is a commercial-use-of-derived-data violation is the open counsel question
+  above, and no registry-sourced fact reaches `fact_candidates` by any mechanism, automated or manual,
+  until that question is answered for the registry in question.
+
+**Enforcement:** none yet, matching the INV-20/INV-21 posture. No DISCOVER code path calls LARA
+license verification or LARA business entity search, and no registry-sourced `fact_candidates` row
+exists, until a registry sits on the allowlist above with its terms read and recorded and counsel has
+answered the manual-lookup question for that registry.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
@@ -481,3 +650,12 @@ no Places call has ever been made, not a control, and it stops being true the fi
 - [ ] Terms of Use and a Privacy Policy published and incorporating Google's own, before the first production Places call. Required verbatim by the Places policy page and not satisfied by the generic policy item above (blocks backlog item 9 reaching production)
 - [ ] Brendan accepts that the outbound preview is seeded from the prospect's own website, registry data or operator research rather than from Places. This changes what the acquisition motion can generate from. INV-22
 - [ ] Written agreement from the first real prospect that their business appears in development fixtures, separate from any Google question
+- [ ] **Counsel confirms whether an operator's manual, non-automated lookup of a LARA license or
+  entity record, transcribed by hand into `fact_candidates`, is "use for commercial purposes" or
+  "resale" of data derived from a Michigan.gov-operated website under the statewide Terms of Use
+  Policy. See INV-24**
+- [ ] A written agreement with LARA or the State of Michigan is obtained, or the manual-lookup
+  question above is answered clean, before any LARA-sourced fact reaches `fact_candidates`. INV-24
+- [ ] Confirm whether the LARA license verification and business entity search application
+  subdomains carry terms beyond the statewide Michigan.gov policy; they could not be reached this
+  session for a page-specific confirmation. INV-24

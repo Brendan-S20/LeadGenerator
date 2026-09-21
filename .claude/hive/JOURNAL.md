@@ -723,3 +723,43 @@ businesses. Queen added the fold capture mode to scripts/screenshot.mjs after th
 found it missing.
 Open gates carried forward: 10l blocks the 25-prospect send, 10m scanner relocation, the live
 model run, Brendan's Phase 0 list. The theme review artifact carries the seed comparison.
+
+**2026-09-21, compliance-officer, the rulings queue cleared (sprint 2026-09-21-b)**
+Three items, docs/03-compliance.md only, no code touched.
+1. **10l, ruled.** `Section.reviews` (WRITE-authored review content) is withdrawn for every run, not
+   scoped to real-versus-fixture, because a schema cannot know which one it is talking to. Composite
+   demo fixtures keep invented reviews the way they already do, through a hand-authored `ProofFeed`,
+   never through the model. A real prospect's unpublished preview does not get a pass: noindex stops
+   crawlers, not the owner holding the link, and publish is a payment click with no regeneration step
+   to strip anything. Enforcement named for the implementation sprint: schema drops `Section.reviews`
+   from `src/lib/schemas/site.ts`, and `qa.ts` gains the reviews-kind check against `ProofFeed`
+   provenance the backlog item itself asked for. Visual replacement left to the designer. Backlog 10l
+   closed; 11 stays blocked on the enforcement landing, not on an open ruling.
+2. **INV-23 registered.** DISCOVER's own-site crawl may extract atomic facts (name, address, phone,
+   hours, services, license numbers) into `fact_candidates` as `source: 'own_site'`, one field at a
+   time, and may never extract a sentence, a near-paraphrase, a superlative or an unverifiable claim.
+   Two independent reasons: copyright (no grant exists from the prospect at speculative-preview time)
+   and the INV-9 laundering risk (a copied claim with a `sourceField` passes the gate exactly like a
+   confirmed one). robots.txt and rate limits are hard rules in the fetcher, not caller discipline.
+   Enforcement not yet built, same INV-20/21 posture: no DISCOVER crawler code merges until the
+   field-versus-phrase boundary is structural.
+3. **Registry terms, read and registered as INV-24.** Michigan.gov's statewide Terms of Use Policy,
+   read in full and quoted verbatim in the doc, forbids automated access (names scripts, crawlers,
+   screen scrapers directly) and forbids commercial use or resale of site-derived data without a
+   separate written agreement. Neither exists. LARA license verification and business entity search
+   run on state.mi.us application subdomains I could not reach this session (DNS and TLS failures on
+   val.apps.lara.state.mi.us and cofs.lara.state.mi.us), so only the statewide policy is confirmed
+   verbatim; the app-specific pages are unread and not assumed looser. Ruled: a per-registry allowlist
+   with recorded terms is an invariant, not a checklist item, same reasoning as INV-21. No registry
+   queried by automated code until it is on the allowlist. Left open for counsel: whether an
+   operator's manual, hand-typed lookup (not automated access) still trips the commercial-use/resale
+   clause, since that clause reaches the data, not the mechanism. Three checklist items added under
+   INV-24.
+Verified: `scripts/check-style.sh` exit 0, no em dashes, `grep -n "^## INV-"` shows INV-1 through
+INV-24 in order with no gap or duplicate. Nothing committed, per instruction.
+For Brendan: 10l was the only thing blocking the 25-prospect send behind a ruling; it now needs the
+schema and QA gate change before that send can run. For counsel: two new open items under INV-24, and
+ADR-0011's three open items (merchant-adoption laundering, own-site crawl cleanliness, registry terms)
+are now answered here; the architect should mark them resolved in the ADR and cite INV-23/24.
+Next agent: implementing 10l's enforcement and INV-23's crawler both touch `src/lib/pipeline/` and
+`src/lib/schemas/`, which is pipeline-engineer's path this sprint per STATE.md; the queen assigns.
