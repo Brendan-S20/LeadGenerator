@@ -42,7 +42,7 @@ built.
 | Axis | Values per theme | Verified by | Status |
 |---|---|---|---|
 | Accent alternate (one accent, several pre-tested ones) | 3 | `checkTheme` over the full cross product, analytic | ship first |
-| Type alternate (one family per theme, several families) | 2 | one render plus one Lighthouse per value | ship first |
+| ~~Type alternate~~ struck 2026-09-21: this row contradicted decision 3 and INV-19, which name the type stack among the nine untouchable signature dimensions. The invariant wins; the heading family is the loudest carrier of theme identity, so a theme in a different face is a new theme owing the seven-of-thirteen rule, not a variant. Queen's resolution, designer's reasoning, recorded in the journal. | | | not an axis |
 | Band sequencing (which legal `surface` / `surfaceAlt` rhythm a page takes) | 3 | the existing rhythm rule, analytic, plus one render | ship first |
 | Signature element parameter | 2 to 3 | one render per value per theme | after the designer names the per-theme moves |
 

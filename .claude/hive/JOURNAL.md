@@ -637,3 +637,10 @@ predates this work and is not a design defect. And the thin hero is vertically c
 screen box, which leaves about 280px empty above the business name at 390 on the four fact fixture:
 the centring is load bearing for the call bar clearance in 6.1, so the answer there is content, not
 layout.
+
+**2026-09-21, queen, type-axis contradiction in ADR-0010 resolved**
+The designer built INV-19's compile guard and refused the type-alternate axis the same ADR's
+table listed, correctly: decision 3 and the registered invariant name the type stack as theme
+identity, and the table row contradicted them. Resolved in favor of the invariant; the row is
+struck with the reasoning inline. Adding such an axis later is a real decision that reopens
+INV-19 with the compliance officer, not a table row.
