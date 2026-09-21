@@ -317,7 +317,9 @@ and tells the customer to read their contract; cite it only as the contrast, nev
 ### 3.3 The exit asymmetry, made explicit
 
 At the end of twelve months with us, the owner holds a five to eight page site, the content, the
-domain, and an unimpaired Google Business Profile, exported on request inside 7 business days.
+domain, and an unimpaired Google Business Profile. On exit, profile control returns within 7
+business days of notice (Google's rule); the site, content and domain export with no promised
+window until the export flow ships and is measured.
 Replacement cost if they had to buy that fresh from a small agency: **$2,500 to $4,000** [reported].
 Use the conservative end, $2,500.
 
@@ -567,7 +569,8 @@ Published but not machine-readable; carried from `sources.md` verified 2026-09-2
 
 Reported, secondary sources:
 - https://www.websitebuilderexpert.com/designing-websites/hibu-review/ (Hibu $99 to $159/mo, up to
-  $499 build, 12 months, no year-one exit)
+  $499 build, 12 months, no year-one exit; that last claim is this page's own, contradicted by
+  Hibu's published terms, and is never used)
 - https://mybrandingagency.com/blog/hibu-reviews/ (Hibu standard local bundle $1,100 to $1,500/mo)
 - https://gorillawebtactics.com/scorpion-marketing-pricing/ (Scorpion $500 to $2,500+/mo, 12 months)
 - https://www.flashcrafter.ai/blog/scorpion-review-2026 (Scorpion $3,000 to $10,000+/mo, 12 to 24

@@ -131,6 +131,15 @@ fixtures through Brendan's own Claude session behind the same schemas and QA gat
 channel serves production and the still-open measured live run. Not yet done: that live model
 call, so cost and latency are unmeasured; imagery; the database; billing.
 
+The database is live: the north-leads Supabase project carries the full Northlight schema
+(migrations 0001 to 0005 applied 2026-09-21), the tenant isolation check passed against the real
+database, and the three scraper tables are untouched; the runtime store swap waits on client keys.
+The front house shipped: landing page, product palette, and the elevated claim/checkout/account
+funnel, screenshot-proven at 390 and 1280. The competitive landscape is researched and evidence
+graded (docs/research/competitive-landscape.md, buyer-side-competition.md, competitive-pricing.md);
+its standing rulings, including the banned Hibu twelve-month claim and the two-sentence export
+rule, are in `.claude/hive/STATE.md` and bind all customer-facing copy.
+
 The critical path item remains Brendan submitting the Google Business Profile API access
 application, which has a multi-week approval latency and blocks all of Phase 3.
 See `.claude/hive/STATE.md` and `docs/04-roadmap.md`.

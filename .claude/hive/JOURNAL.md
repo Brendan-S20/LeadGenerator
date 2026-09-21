@@ -1355,3 +1355,23 @@ Next agent / queen: three corrections owed to `docs/00-business-case.md` (sectio
 the largest being 4.3's "roughly 4 percent of revenue" for annual prepay, which is actually 16.5 to
 16.6 percent. Not my file. A dated start also needs a scheduled-activation subscription state that
 does not exist yet.
+
+**2026-09-21, queen, sprint 2026-09-21-g closed: the competitive landscape**
+Shipped three evidence-graded research docs: competitive-landscape.md (growth), buyer-side-
+competition.md (industry-analyst), competitive-pricing.md (analyst), every claim labeled and
+sourced. Proven by qa-verifier (arithmetic rechecked by hand, primary sources re-fetched live,
+Podium's embedded price data and Hibu's General Terms confirmed verbatim, toolchain untouched at
+499 tests) and by compliance-officer, which BLOCKED the pricing doc over the refuted Hibu
+twelve-month claim surviving in its copy-approved list and a Birdeye citation pointing at a page
+without the term; queen fixed both plus conditions F3 to F9, and the block cleared on re-read.
+The sprint corrected five claims we were carrying: Hibu's real lock is domain registration and a
+licence-on-exit, not the calendar; Wix has profile tools nobody presses; Broadly is genuinely
+month to month; B12's $24/$78 is current; Podium's $399/$599 is published, with review blogs
+misreading the CAD figures. Wedge re-ranked by evidence: ownership first, no-sales-call second,
+no-contract third, preview last (the preview earns the reading of the terms, it is not the
+argument). Foundation is not the cheap tier (above Thryv's $99 Starter, 61.4 percent margin at
+current stated minutes) and comes out of outbound until minutes are under 27; Growth matches
+Birdeye to the dollar and is the tier outbound sells. New backlog: CAN-SPAM invariant
+(compliance, blocks the 25-send), dated-start subscription state, registrant-of-record ADR,
+Thryv trial signup, Michigan telemarketing review. Reddit was unreachable; the switching-story
+half of the buyer research is honestly incomplete.
