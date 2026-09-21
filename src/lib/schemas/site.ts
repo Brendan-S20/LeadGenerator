@@ -286,6 +286,11 @@ export const ProofFeed = z.object({
   reviewCount: z.number().int().min(0).optional(),
   /** Displayed reviews. The FTC bars filtering by rating while implying representativeness. */
   reviews: z.array(Review).default([]),
+  /**
+   * Set at render time from the live fetch and never written to a file. A Maps
+   * URI in a committed fixture is Google Maps Content at rest, which INV-21
+   * forbids and `fixture-provenance.test.ts` fails the build over.
+   */
   profileUrl: z.string().optional(),
   fetchedAt: z.string().optional(),
 });

@@ -527,9 +527,19 @@ lat/lng 30-day allowance, the corrected attribution mark, and the narrow Autocom
 carve-out. The 2026-09-20 media ruling is strengthened by this, not overturned: it reasoned from
 silence in the Business Profile terms, and on the Maps side derivation is named and forbidden.
 INV-21 makes Places an identity resolver, kills `fact_candidates` as a Places holding table at any
-TTL, defines what "stored" covers down to log lines and `out/`, and specifies `fact_attestations`
-carrying a SHA-256 of the suggested value and never the value. INV-22 seeds speculative previews
-from non-Google sources only and states what a real-prospect fixture may and may not contain.
+TTL, defines what "stored" covers down to log lines and `out/`, and specifies the
+`fact_attestations` ledger. INV-22 seeds speculative previews from non-Google sources only and
+states what a real-prospect fixture may and may not contain.
+Ruled on ADR-0011's departure, and the architect is right on both counts, so the match outcome is
+accepted and my earlier `suggested_value_sha256` is struck. A business name and address is low
+entropy and enumerable, so that digest was a verification oracle rather than a one-way function,
+and my "a hash is not the content" line was true of high-entropy inputs and false of these. It also
+contradicted the 3.2.3(c) reading I registered two hours earlier: a durable digest of a Google
+suggestion is a durable derivative of Google Maps Content, and I cannot hold that a derived option
+index is Content while holding that this is not. Added one guardrail the ADR did not have: the
+outcome is `matched`, `differed`, `no_suggestion_shown` and nothing finer, because an edit distance
+or a field diff is a partial encoding of the suggestion wearing telemetry's clothes. The
+confirmed-value hash stays, for ledger tamper evidence rather than provenance.
 Both carry the INV-20 merge gate: no DISCOVER or CONFIRM code merges until the named enforcement
 exists. Three enforcers are named, none exist yet: the adapter's non-assignable `PlaceSuggestion`
 return type, the `fact_candidates.source` CHECK constraint, and the fixture and handoff marker scan,
@@ -539,3 +549,24 @@ gained three counsel items and three for Brendan. Nothing committed; the queen c
 Next agent: the two fixtures in the repo were checked by hand and are clean, and `out/` is
 gitignored, but that is luck plus no Places call ever having been made. It stops being true the
 first time one is, so the scan lands before the adapter does.
+
+**2026-09-21, pipeline-engineer, fixture and handoff scan for Google Maps content (INV-21/22)**
+New `src/lib/pipeline/maps-content-scan.ts` and colocated `fixture-provenance.test.ts` read every
+file under `__fixtures__/` recursively, any extension, plus `out/handoff/` when it exists, and fail
+the build on seven marker classes: place id (ChIJ tokens and place id key assignments), `places/`
+resource names, Maps URIs, the Maps URI field name, photo references, `photos/` resource names, and
+adjacent coordinate pairs. The message names file, line, class, one sentence of why, and cites
+INV-21 and INV-22. Coordinate detection needs three fractional digits unnamed, one when a geo
+keyword sits within 64 characters, so 9.99% APR, 4.3px, rating 4.7, ISO timestamps, R 338.1532 and
+12 CFR 1026.24 all pass clean; negative tests pin each of those.
+It caught a real one on first run: `vandenberg-roofing/proof.json` carried a Google Maps profile
+URL in `profileUrl`. Removed from the fixture, the schema field now documents that it is set at
+render time only, and `__fixtures__/README.md` gained the pre-recording rules. The scan then caught
+my own README, so no file in the tree spells a marker literally and there is no exemption list.
+Verified: typecheck clean, 234 tests (was 211), style scan clean, Next build clean with the
+Middleware bundle, preview QA PASS on vandenberg-roofing at 566 words grade 4.6 unchanged, and a
+deliberately seeded fixture produced eight named hits across five classes before deletion.
+Next agent: `scripts/handoff-emit.ts` should call `scanText` on each prompt before it writes, so a
+real-prospect round fails at emit rather than at the next test run; that script is not mine. The
+scan does not read binary files and does not cover review bodies or business names copied from
+Places, which 3.2.3(a) also bars and which no mechanical shape can catch.
