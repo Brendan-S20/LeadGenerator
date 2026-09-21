@@ -23,6 +23,8 @@ import { readFileSync, readdirSync } from "node:fs";
 const REPO_ROOT = join(__dirname, "..", "..", "..");
 const FIXTURES = join(REPO_ROOT, "src", "lib", "pipeline", "__fixtures__");
 const HANDOFF = join(REPO_ROOT, "out", "handoff");
+const PROSPECTS = join(REPO_ROOT, "data", "prospects");
+const SITES = join(REPO_ROOT, "data", "sites");
 
 function classes(text: string): MarkerClass[] {
   return scanText(text, "inline.json").map((h) => h.markerClass);
@@ -157,6 +159,21 @@ describe("the handoff output directory is clean when it exists", () => {
   const hits = scanTree(HANDOFF, REPO_ROOT);
 
   it("carries no Google Maps content marker", () => {
+    expect(hits.length === 0 || formatHits(hits)).toBe(true);
+  });
+});
+
+describe("the generate-on-request stores are clean when they exist", () => {
+  // data/prospects is hand-seeded exactly the way a fixture is, and data/sites
+  // carries whatever the prospect record held, rendered. Same human-error
+  // surface as the fixture tree, same scan. Compliance advisory, 2026-09-21.
+  it("data/prospects carries no Google Maps content marker", () => {
+    const hits = scanTree(PROSPECTS, REPO_ROOT);
+    expect(hits.length === 0 || formatHits(hits)).toBe(true);
+  });
+
+  it("data/sites carries no Google Maps content marker", () => {
+    const hits = scanTree(SITES, REPO_ROOT);
     expect(hits.length === 0 || formatHits(hits)).toBe(true);
   });
 });

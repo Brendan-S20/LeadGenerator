@@ -1004,3 +1004,14 @@ Next agent: this is the first path where an unauthenticated visitor request can 
 Also: nothing in the app calls a real `setProviders()` yet anywhere, `provider-bootstrap.ts` is a
 named stand-in, not a fix; wiring the live `anthropic` provider as the real production channel is a
 separate, later piece of work.
+
+**2026-09-21, compliance-officer, generate-on-request review**
+Reviewed commit 9cfeff3 against ADR-0012 and INV-21/22. Verdict PASS on spend bounding, token
+before record ordering, and store isolation (no write path to data/prospects, no Places call
+reachable, gbp_live structurally refused). Two advisory findings, neither blocking: (1) the Maps
+content marker scan does not walk data/prospects or data/sites, unlike the fixture and handoff
+trees it already covers, routed to pipeline-engineer; (2) store.ts carries no multi-instance
+warning of its own, only generate.ts's in-flight map does, and ADR-0012 decision 5 names the
+store as the other half of that boundary, routed to platform-engineer. Next agent: address both
+findings before this pattern is copied elsewhere. (Entry recorded by the queen from the
+officer's hand-back; the officer's own append did not reach disk.)

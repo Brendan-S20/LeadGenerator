@@ -7,6 +7,16 @@ import type { Finding } from "@/lib/pipeline/qa";
 /**
  * The two on-disk stores behind generate-on-request serving. Sprint 2026-09-21-d.
  *
+ * MULTI-INSTANCE WARNING, ADR-0012 decision 5, the other half of the boundary
+ * generate.ts's in-flight map states: this filesystem store must never reach a
+ * multi-instance deployment. On serverless or multi-instance hosting the
+ * instances do not share a filesystem, so writeStoredSite's effect may never
+ * become visible to another instance's readStoredSite, which is silent,
+ * permanent non-coalescence, worse than a race. Phase 2 replaces both stores
+ * with the database (ADR-0006's lease for single-flight, durable storage for
+ * sites) before anything multi-instance ships. Pointing these roots at a
+ * shared volume is not that fix.
+ *
  * Phase 1 has no database (ADR-0001's stated gap), so both stores are plain
  * directories, gitignored, read and written only from Node (never the Edge
  * middleware, which cannot touch the filesystem this way). Roots are
