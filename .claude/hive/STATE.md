@@ -26,19 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-a: derived variation, first implementation.** ADR-0010 is accepted; INV-17 to
-INV-20 are registered. The compliance gate binds this sprint: the golden rendezvous test and
-presentation-level contrast assertions land in the same change as the derivation code, or
-nothing merges.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| derivePresentation, option sets, golden test, renderer consumption | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `scripts/preview-demo.ts` (seed flag only), `out/screenshots/` |
-| 10i: preview notice band words, call bar timing sign-off | growth | done, journaled; band rewrite folded into designer's task |
-| Register INV-6 amendment, INV-21, INV-22 per the pre-code review | compliance-officer | `docs/03-compliance.md`; journal |
-| Fixture and handoff scan for Google Maps content markers (INV-21/22 enforcement) | pipeline-engineer | new test under `src/lib/pipeline/`, `scripts/` scan if needed |
-| ADR-0011 superseding ADR-0003, and the docs/02 amendments it requires | architect | done, committed |
-| Emit-time and ingest-time marker scan in the handoff channel | integrations-engineer | `scripts/handoff-emit.ts`, `scripts/handoff-common.ts`, handoff provider tests |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-a, nine hand-backs, verified
+twice. Shipped: derived variation live (135 presentations, golden table, INV-19 compile guard),
+the notice band rewrite, ADR-0011 with INV-6 amended and INV-21/22 registered, Maps-content
+scans at test time and at handoff write time with no bypass, review provenance declared in the
+schema and honored by the renderer (Google named only on gbp_live). Open gates: 10l (may WRITE
+invent reviews at all; blocks the 25-prospect send), 10m (scanner relocation and belt-and-braces
+guards), the live model run, and Brendan's Phase 0 list.
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural

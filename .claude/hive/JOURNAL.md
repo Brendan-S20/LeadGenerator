@@ -709,3 +709,17 @@ pipeline-engineer already put to the compliance officer, and the answer is a des
 make once there is a ruling. And the hero plate now duplicates the trust bar's licence number on
 the roofing fixture; deduplicating the plate against trust-bar signals by `sourceField` is the
 follow-up, and it needs the hero to see the page rather than just its own section.
+
+**2026-09-21, queen, sprint 2026-09-21-a closed**
+Nine hand-backs, two independent verification rounds, 266 tests (was 173 at open). Shipped:
+derived variation live with the golden table and the INV-19 compile guard; the notice band
+rewrite measured at two rows in five themes; ADR-0011 accepted with INV-6 amended and INV-21
+and INV-22 registered; Maps-content scanning at test time and at handoff write time, both
+proven by seeded refusals; review provenance as strict schema variants with the renderer
+honoring it, Google named only on gbp_live. The verifier's honest read of the seed folds is
+recorded: same fixture copy by construction, so pairs read as the same company under different
+shop signage, not different companies; the different-businesses claim waits on different
+businesses. Queen added the fold capture mode to scripts/screenshot.mjs after the verifier
+found it missing.
+Open gates carried forward: 10l blocks the 25-prospect send, 10m scanner relocation, the live
+model run, Brendan's Phase 0 list. The theme review artifact carries the seed comparison.

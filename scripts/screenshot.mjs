@@ -43,6 +43,7 @@ const browser = await launch();
 
 for (const [name, viewport, fullPage] of [
   ["mobile", { width: 390, height: 844 }, true],
+  ["fold", { width: 390, height: 844 }, false],
   ["desktop", { width: 1280, height: 900 }, false],
 ]) {
   const p = await browser.newPage({ viewport, deviceScaleFactor: 2 });

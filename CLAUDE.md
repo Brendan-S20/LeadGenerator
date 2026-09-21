@@ -119,9 +119,13 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
 ## Current state
 
 Phase 1, in progress. The generation pipeline runs end to end on fixtures and renders a complete
-site in five themes, all passing the QA gate, measured at Lighthouse 98 to 100 performance and
-100 accessibility on mobile, with no horizontal overflow at 390px measured on all five. The
-dispatch theme renders but stays out of the planner's rotation until Brendan approves it. Preview hosting is gated by derived share tokens with noindex
+site in five themes and 135 derived presentations (ADR-0010: accent, motif, rhythm selected by
+rendezvous hash from the tenant's identity), all passing the QA gate and presentation-level AA,
+measured at Lighthouse 97 to 100 performance and 100 accessibility on mobile, no horizontal
+overflow at 390px. All five themes are in rotation. Places is identity-only (ADR-0011, INV-21,
+INV-22): previews seed from non-Google sources, Maps-content scans guard fixtures and the
+handoff channel at write time, and review provenance is declared in the schema and honored by
+the renderer. Preview hosting is gated by derived share tokens with noindex
 and 404 refusal (ADR-0008). Generation has two channels (ADR-0009): the handoff channel records
 fixtures through Brendan's own Claude session behind the same schemas and QA gate, and the API
 channel serves production and the still-open measured live run. Not yet done: that live model
