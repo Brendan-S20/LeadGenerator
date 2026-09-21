@@ -172,3 +172,64 @@ describe("review attribution follows the feed's declared provenance", () => {
     expect(html).not.toContain('<p class="rev-summary">');
   });
 });
+
+/**
+ * The empty state. 10l, sprint 2026-09-21-c.
+ *
+ * A real prospect's preview carries no review data at all on day one, which
+ * `bare-listing` stands in for. Section.reviews is retired, so the reviews
+ * band has nothing of its own to fall back on: it renders only what the feed
+ * carries, and this is the "the feed carries nothing" case.
+ */
+describe("the reviews section with no data in the feed", () => {
+  const emptyProof = feed({ reviews: [] });
+
+  it("draws an owner-addressed plate in preview, naming what fills the slot", () => {
+    const html = renderSite({
+      facts,
+      plan,
+      pages,
+      activePath: "/",
+      siteUrl: "https://example.test",
+      proof: emptyProof,
+      previewBanner: true,
+    });
+    expect(html).toContain('class="review-empty"');
+    expect(html).toContain("Nothing here yet.");
+    expect(html).toContain("Connect your Google Business Profile");
+    // The section still occupies its slot in the page's IA: the heading the
+    // pack chose still renders above the plate.
+    expect(html).toContain("What neighbors say");
+  });
+
+  it("renders nothing at all when the same page is not a preview", () => {
+    // Instructional copy addressed to the owner has no business on a page a
+    // real customer reads. The band still occupies its slot, just with no
+    // body, which is the same "nothing to show" state a populated band with
+    // no aggregate already renders.
+    const html = renderSite({
+      facts,
+      plan,
+      pages,
+      activePath: "/",
+      siteUrl: "https://example.test",
+      proof: emptyProof,
+      previewBanner: false,
+    });
+    expect(html).not.toContain('class="review-empty"');
+    expect(html).not.toContain("Nothing here yet.");
+    expect(html).toContain("What neighbors say");
+  });
+
+  it("draws the plate with no proof feed at all, not only an empty one", () => {
+    const html = renderSite({
+      facts,
+      plan,
+      pages,
+      activePath: "/",
+      siteUrl: "https://example.test",
+      previewBanner: true,
+    });
+    expect(html).toContain('class="review-empty"');
+  });
+});

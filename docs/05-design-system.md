@@ -308,7 +308,19 @@ Rules 2 and 3 are unaffected: the number is still in the header, still in the he
 bar fixed to the bottom of the screen for the whole scroll. What changed is that it no longer
 covers the first screen, where two tap-to-call targets already sit.
 
-### 6.2 The page names a review source only when the feed carries one
+### 6.2 The reviews section renders from the proof feed alone
+
+**Rule: the reviews section has no content of its own. It renders only `proof.reviews`, and never a
+section's own data. [M]** Held by `src/lib/render/html.test.ts`.
+
+This is the visual half of the 10l ruling: a model may never author review content for a real
+business, an author, a town, a rating, a body, attributed to a customer who did not write it.
+`Section.reviews` is retired from the schema; a section of kind `reviews` survives only as a
+placement marker, its heading and eyebrow are ordinary WRITE copy, and its body is filled entirely
+at render time from the `ProofFeed`. The renderer does not know or care which surface it is
+rendering for. The QA gate decides which provenance may reach which surface (INV-22: preview may
+show `invented_composite` or `owner_supplied`, publish may show `owner_supplied` or `gbp_live`,
+never `invented_composite`); the renderer draws whatever the feed it was handed carries.
 
 **Rule: the renderer attributes a rating, a count or a profile link to Google only when the proof
 feed declares that content `gbp_live`. [M]** Held by `src/lib/render/html.test.ts`.
@@ -336,6 +348,41 @@ template stutter. The plate is a grid of content sized cells, so two cells close
 came out of looking at it: `stencil` is the only signature that draws a closed box around the
 plate, and at 1280 a two cell plate left an empty right hand third inside that box, so it now
 sizes to its cells. The other four hug already, chip up, or draw a rule meant to span the measure.
+
+#### 6.2.1 The reviews empty state
+
+A real prospect's preview carries no review data at all on day one: no Business Profile connected,
+nothing typed in by hand. `bare-listing`, the four-fact fixture, is the honest case; it does not
+even carry a reviews section in its plan, because a four-fact business has nothing to review yet
+either. The question is what the reviews band shows when the pack calls for one and the feed has
+nothing.
+
+**Decision: a designed plate in preview, addressed to the owner, and nothing at all everywhere
+else.** Two things were weighed against each other:
+
+- **Nothing.** The band's heading and eyebrow still render, since those are the pack's own copy
+  and not review content; the body underneath is empty, which is what already happens today for a
+  populated feed with no attributable aggregate. Structurally free: no new component, no new
+  contrast surface to test.
+- **A plate**, in the voice already used for an empty photo slot: named, addressed to the owner,
+  telling them what fills the gap. This was chosen. A heading over an empty band read the same way
+  the eight grey photo rectangles did before the photo slot redesign: like a page whose content
+  failed to load, not a page that is honestly incomplete. The plate turns that gap into the same
+  kind of instruction the photo slots already give, in the same dashed, "waiting" visual language
+  the after photo already carries. Unlike a gallery item, there is no real job to frame around zero
+  reviews, so this is one plate, not a row of empty cards standing in for reviews that do not exist.
+
+The plate renders only when `previewBanner` is true. Off the preview, on a page a real customer
+reads, the empty case renders nothing, the same as the "nothing" option above: instructional copy
+written to the owner has no business on the page their customers see. If a published site somehow
+reaches this state, that is a publish-gate question, not a rendering one; the renderer's job is not
+to paper over it with copy that misrepresents what is on the page.
+
+Band rhythm holds under both branches. In preview, the band with the plate is exactly as tall and
+as present as a band with real reviews, so `toneFor`'s alternation and the rhythm axis's band
+selection see the same section they always did; nothing in either is aware the content underneath
+is a placeholder. Off preview, the empty band was already the pre-existing behavior for a populated
+feed with no nameable aggregate, so no new pacing case was introduced.
 
 ## 7. The empty photo slot
 

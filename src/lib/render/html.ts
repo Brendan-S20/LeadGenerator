@@ -343,9 +343,36 @@ function bulletList(section: Section): string {
   return `<ul class="plain">${section.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
 }
 
-function reviewsBlock(section: Section, proof?: ProofFeed): string {
-  const list = section.reviews.length > 0 ? section.reviews : (proof?.reviews ?? []);
-  if (list.length === 0) return "";
+/**
+ * The reviews section, from the proof feed alone.
+ *
+ * Section.reviews (WRITE-authored review text) is gone from the schema under
+ * the 10l ruling: a model may never author review content for a real
+ * business, because a generated sentence attributed to a real customer is
+ * copy nobody wrote. This reads only `proof.reviews`. The pipeline decides
+ * which provenance may reach which surface (INV-22); the renderer draws
+ * whatever the feed carries and never filters by surface itself.
+ *
+ * A real prospect's preview carries no review data at all on day one, and a
+ * bare heading over nothing on the page reads as broken rather than pending,
+ * which is the exact defect the empty photo slot exists to prevent. So the
+ * empty case is not silent: in preview it draws one plate addressed to the
+ * owner, in the same voice as the photo asks, naming what fills the slot.
+ * Unlike a gallery item, there is no real job to frame around zero reviews,
+ * so this is a plate, not empty cards. Published copy never carries it: that
+ * text is an instruction to the owner, not something their customers read.
+ */
+function reviewsEmptyPlate(): string {
+  return `<div class="review-empty">
+    <span class="review-empty-dot" aria-hidden="true"></span>
+    <p><strong>Nothing here yet.</strong> Connect your Google Business Profile, or send us a few reviews in writing, and they will render here, labeled honestly by where they came from.</p>
+  </div>`;
+}
+
+function reviewsBlock(ctx: Ctx): string {
+  const { proof } = ctx;
+  const list = proof?.reviews ?? [];
+  if (list.length === 0) return ctx.preview ? reviewsEmptyPlate() : "";
   const attribution = reviewAttribution(proof);
   /* The link belongs under Google's own reviews, and the displayed list decides
      that, not the feed. Under text we wrote, "Read them on Google" invites the
@@ -532,7 +559,7 @@ function band(
   inverted: boolean,
   phase: 0 | 1,
 ): string {
-  const { t, facts, proof } = ctx;
+  const { t, facts } = ctx;
   const tone = inverted ? " invert" : index % 2 === phase ? " alt" : "";
   const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
@@ -546,7 +573,7 @@ function band(
       inner = "";
       break;
     case "reviews":
-      inner = reviewsBlock(section, proof);
+      inner = reviewsBlock(ctx);
       break;
     case "gallery":
       inner = galleryBlock(ctx, section);
@@ -1076,6 +1103,18 @@ ul{list-style:none;margin:0;padding:0}
 .review figcaption span{color:var(--ink-muted)}
 .owner-reply{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
 .owner-reply strong{display:block;margin-bottom:4px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+/* The reviews empty state. Dashed rather than solid, the same "waiting" mark
+   the after photo already carries, so a plate with nothing behind it reads as
+   pending rather than as a section that broke. Preview only: this text is
+   written to the owner, and it never reaches a real customer's screen. */
+.review-empty{display:flex;gap:12px;align-items:flex-start;margin-top:var(--gap);padding:20px 22px;border:var(--bw) dashed var(--accent);border-radius:var(--radius);background:var(--surface)}
+.band.alt .review-empty{background:var(--surface-alt)}
+.review-empty-dot{flex:0 0 auto;width:9px;height:9px;margin-top:7px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
+.review-empty p{margin:0;color:var(--ink);max-width:58ch}
+.review-empty strong{color:var(--ink)}
+.band.invert .review-empty{background:var(--surface);border-color:var(--surface)}
+.band.invert .review-empty p,.band.invert .review-empty strong{color:var(--ink)}
+.band.invert .review-empty-dot{background:var(--accent)}
 
 /* before and after.
    One framed plate per job, split down the middle, register marks in the

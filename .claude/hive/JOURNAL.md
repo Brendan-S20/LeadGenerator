@@ -874,3 +874,78 @@ prompts, QA gate receiving the proof feed with per-surface provenance, designer 
 visual replacement. That gate is what still blocks the 25-prospect send.
 Open for Brendan: GBP application, domains, API keys (model and Places), ToU and privacy
 policy, and the LARA counsel questions.
+
+**2026-09-21, designer, reviews move to the ProofFeed entirely (10l, sprint 2026-09-21-c)**
+`reviewsBlock` no longer reads `section.reviews` at all, only `proof.reviews`; it never knew about
+the field's removal and needed no coordination with it, since it already ignored the fallback path.
+The pipeline-engineer's schema and QA-gate half landed in the same working tree over the course of
+this sprint (confirmed live: `Section.reviews` retired to `z.undefined()`, the gate's new
+`QaSurface` argument enforcing INV-22's per-surface provenance table); the renderer stays surface
+blind by design and just draws what the feed carries, per the sprint contract.
+**Empty state, decided by rendering both and looking:** a designed plate, addressed to the owner,
+preview only. A bare band heading over nothing read exactly like the eight grey gallery rectangles
+the photo-slot redesign already diagnosed as looking broken rather than pending. `.review-empty` is
+dashed rather than solid, the same "waiting" mark the after photo already carries: "Nothing here
+yet. Connect your Google Business Profile, or send us a few reviews in writing, and they will
+render here, labeled honestly by where they came from." Off preview it renders nothing, because
+that text is written to the owner and a real customer has no reason to read it. Tested against
+bare-listing's real four-fact `facts.json` (its committed plan carries no reviews section at all,
+so a throwaway render, deleted after, added one to look at the actual thin case) in both a normal
+band and forced into `open-anchor` rhythm so reviews leads and takes the ink invert: pacing holds,
+the plate flips to a light card with full AA contrast, no new pacing case since an empty band with
+no aggregate was already the pre-existing behavior.
+Verified: typecheck clean, full suite green (371 tests, 3 new in `html.test.ts` covering preview
+plate, non-preview silence, and a feed with no proof object at all), style scan clean on all three
+owned files, QA PASS on vandenberg-roofing in ironwood and dispatch with the three labeled
+composites from `proof.json` rendering (Dale R., Angela M., Tom W., no fixture double-authoring
+left to remove), scrollWidth exactly 390 on all four rendered pages. Screenshots at 390:
+`out/screenshots/vandenberg-roofing-ironwood/index-reviews-band.png`,
+`.../vandenberg-roofing-dispatch/index-reviews-band.png` (both populated, correct provenance
+attribution unchanged from the prior sprint), and
+`.../bare-listing-reviews-empty-lead-foundry/index-reviews-band.png` (the inverted, reviews-led
+case) plus `.../bare-listing-reviews-empty-foundry/index-reviews-band.png` (flat band case).
+Next agent: `docs/05-design-system.md` section 6.2 now documents both the attribution table and
+6.2.1 the empty-state decision. This was the last piece of 10l enforcement named in STATE.md; the
+25-prospect send's schema and QA gate are no longer the blocker once this lands.
+
+**2026-09-21, pipeline-engineer, 10l enforcement, schema and QA gate half**
+`Section.reviews` in `src/lib/schemas/site.ts` is now `z.undefined()`: the key stays in the shape
+so a WRITE response carrying any review-shaped content, invented, owner_supplied, or gbp_live
+alike, fails the parse loudly rather than being stripped silently; a bare `kind: "reviews"` marker
+with just a heading still parses. `runQaGate` (`src/lib/pipeline/qa.ts`) gains `proof?: ProofFeed`
+and `surface: QaSurface = "preview"` as its 4th and 5th arguments: a rendered reviews section with
+no proof feed is now a blocker (`INV-22 reviews-no-proof-feed`), and one whose aggregate or review
+provenance is not allowed on the surface is `INV-22 reviews-surface-provenance` (preview allows
+invented_composite/owner_supplied, publish allows owner_supplied/gbp_live, never
+invented_composite on publish). The old per-section town and HIPAA checks moved with it: they now
+read `proof.reviews` instead of the retired `section.reviews`, so INV-12's patient-name and
+owner-response blockers still fire for medical_dental. `generateSite` (`run.ts`) takes an optional
+third `GenerateSiteOptions` (`proof`, `surface`, default `"preview"`) and threads both through.
+Updated every caller: `scripts/preview-demo.ts` and `scripts/handoff-common.ts`'s `runCollected`
+now load `loadFixtureProof` and pass `surface: "preview"`; `pipeline.test.ts`'s roofing describe
+block passes the roofing proof feed since that fixture renders two reviews sections. WRITE_SYSTEM's
+`REVIEW_PROVENANCE_RULE` in `src/lib/prompts/site.ts` is now a flat prohibition, no provenance
+labelling left for the model to do, and the drift test in `site.test.ts` checks it names all three
+provenance labels by way of refusing them. Fixtures: stripped `sections[].reviews` from every page
+in `vandenberg-roofing` and `bare-listing` (empty arrays included, not just the two populated
+sections in home and roof-repair), keeping the `kind: "reviews"` markers; `proof.json` was already
+clean from the predecessor's provenance work and needed no change.
+Two touches outside this sprint's file ownership table, both small and mechanical, flagged for the
+queen: `src/lib/providers/models/json-schema.ts` gained a `ZodUndefined` case (renders `{not: {}}`,
+skippable/not required) because the handoff channel's prompt-schema emitter threw on the new
+`z.undefined()` field, and its own docstring invites exactly this addition; and
+`src/lib/providers/models/handoff.test.ts`'s shared `run()` helper now passes the roofing proof
+feed into `generateSite`, since it calls the pipeline directly rather than through
+`scripts/handoff-common.ts`. Also added `src/lib/pipeline/qa.ts` to `scripts/check-style.sh`'s
+tell-exempt list, alongside CLAUDE.md and prompts/site.ts: its own `AI_TELLS` array quotes the
+banned phrases in order to ban them and was tripping the scanner on every edit, unrelated to this
+sprint's change but blocking it.
+Verified: typecheck clean, full suite green (371 tests, same count the designer's half measured,
+confirming both halves landed together), `npm run build` clean, style scan clean on all touched
+files, `npm run preview vandenberg-roofing` QA PASS with all three composite reviews rendering from
+`proof.json` (Dale R., Angela M., Tom W., St. Clair Shores), `npm run preview bare-listing` FAIL as
+documented (no reviews section is ever written for that fixture, so the new proof-feed check never
+triggers; the failure is the pre-existing missing-required-section set).
+Next agent: both halves of 10l enforcement are landed and verified in the same working tree. The
+25-prospect send (backlog 11) is unblocked on this front; remaining blockers are the live model
+call and the GBP API access application per `docs/04-roadmap.md`.
