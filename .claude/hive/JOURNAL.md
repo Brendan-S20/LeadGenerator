@@ -1015,3 +1015,18 @@ warning of its own, only generate.ts's in-flight map does, and ADR-0012 decision
 store as the other half of that boundary, routed to platform-engineer. Next agent: address both
 findings before this pattern is copied elsewhere. (Entry recorded by the queen from the
 officer's hand-back; the officer's own append did not reach disk.)
+
+**2026-09-21, queen, sprint 2026-09-21-d closed**
+Generate-on-request shipped, compliance-passed, and behaviorally verified: record gate, token
+before record ordering with converging 404s, single-flight proven at the unit and HTTP layers,
+immutability across process restarts, bounded retry on failure, and every generation writing
+its channel, cost and duration. The officer's two advisories closed in-sprint: the data stores
+joined the Maps scan tree and store.ts carries the multi-instance warning where a deploy-day
+agent will read it.
+Two verification notes reconciled: the 392 vs 394 test count was the queen's advisory commit
+landing mid-verification, and the real defect found (the fake provider's page cursor was
+process-lifetime, crashing the second site a server ever generated) is fixed at the root: the
+cursor resets when a plan begins, with a two-generation replay test. 395 tests.
+The self-serve loop is now mechanical end to end on the fixture channel: prospect record in,
+link out, site built on first click with a cost receipt. The live channel needs only a key and
+a real setProviders bootstrap, which is named, not built.

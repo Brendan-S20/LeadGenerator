@@ -31,6 +31,12 @@ export function fakeModelProvider(fixtureDir: string): ModelProvider {
       const started = Date.now();
 
       if (stage === "plan") {
+        // Every generation opens with its plan, so a plan call marks a new
+        // run: reset the page cursor. Without this, one provider instance
+        // registered for a process's lifetime (generate-on-request's
+        // bootstrap) crashed on the second site it ever generated, found by
+        // the 2026-09-21-d verification.
+        cursor = 0;
         return { value: parse(plan), costUsd: 0, ms: Date.now() - started };
       }
 
