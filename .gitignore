@@ -9,3 +9,11 @@ next-env.d.ts
 .DS_Store
 coverage/
 out/
+
+# Generate-on-request stores (sprint 2026-09-21-d). Operator input and
+# generation output, both real customer/prospect data, neither committed.
+# READMEs describing the shape stay tracked.
+/data/prospects/*
+!/data/prospects/README.md
+/data/sites/*
+!/data/sites/README.md

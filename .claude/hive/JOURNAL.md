@@ -979,3 +979,28 @@ before merge on that basis even though it changes no INV-21/22 mechanism.
 Next agent: platform-engineer builds `src/app/site/` and `src/app/_lib/sites/` against this; the
 Phase 1 filesystem store and in-process single-flight are explicitly single-instance only and must
 not reach a multi-instance deployment, per decision 5.
+
+**2026-09-21, platform-engineer, generate-on-request serving**
+Built against ADR-0012: `src/app/_lib/sites/store.ts` (prospect store reading `BusinessFacts` +
+`loadFixtureProof`; site store, `pages.json` written before `generation.json`, whose presence is the
+"finished" signal), `provider-bootstrap.ts` (Phase 1 stand-in registering fixture replay, the same
+role `confirm`'s dev-bootstrap plays, no-op the moment a real bootstrap runs first), `pages.ts`
+(pending/failure/not-found HTML), and `generate.ts` (single-flight orchestration: record gate, then
+failure gate, then stored-site gate, then an in-process `Map<slug, Promise>`, explicitly Phase-1-only
+per decision 5, a request races the generation against a timeout and shows the pending page rather
+than blocking). Converted `src/app/site/page.tsx` into `src/app/site/[[...path]]/route.ts`: it has to
+be a route handler, not a page, because `renderSite` returns a complete document and cannot nest
+inside `layout.tsx`'s own `<html>`.
+Verified: `npm run typecheck` clean, `npm test` 392/392 green including new coverage (record-gated
+404, single-flight coalescing under real concurrency, immutability with a provider that throws if
+called again, failure path with bounded retry, QA-fail path against the `bare-listing` fixture),
+`npm run build` clean. Live walkthrough on `next start`: minted a token, unknown slug 404s before and
+after a valid token, first request against a prospect copied from `vandenberg-roofing` generated and
+served in 82ms (`generation.json`: channel `fixture-replay`, cost 0, 12ms), second request served
+byte-identical bytes, nested page and unknown-path-within-a-site both correct. Test data deleted
+after, `data/prospects/` and `data/sites/` hold only their READMEs.
+Next agent: this is the first path where an unauthenticated visitor request can trigger a model call
+(ADR-0012's own consequences section flags it); it should get a compliance-officer pass before merge.
+Also: nothing in the app calls a real `setProviders()` yet anywhere, `provider-bootstrap.ts` is a
+named stand-in, not a fix; wiring the live `anthropic` provider as the real production channel is a
+separate, later piece of work.

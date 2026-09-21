@@ -1,0 +1,137 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { setProviders } from "@/lib/providers";
+import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { GET } from "./route";
+
+const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
+const VANDENBERG = join(FIXTURES, "vandenberg-roofing");
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "northlight-route-"));
+  process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
+  process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
+  setProviders({
+    models: fakeModelProvider(VANDENBERG),
+    places: null as never,
+    gbp: null as never,
+    domains: null as never,
+    email: null as never,
+    outbound: null as never,
+  });
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  delete process.env.NORTHLIGHT_PROSPECTS_DIR;
+  delete process.env.NORTHLIGHT_SITES_DIR;
+});
+
+function seedProspect(slug: string): void {
+  const pdir = join(process.env.NORTHLIGHT_PROSPECTS_DIR!, slug);
+  mkdirSync(pdir, { recursive: true });
+  writeFileSync(join(pdir, "facts.json"), readFileSync(join(VANDENBERG, "facts.json")));
+  writeFileSync(join(pdir, "proof.json"), readFileSync(join(VANDENBERG, "proof.json")));
+}
+
+function request(host: string, path: string, slug: string | null): NextRequest {
+  const headers = new Headers({ host, "x-northlight-host": host });
+  if (slug) headers.set("x-northlight-slug", slug);
+  return new NextRequest(new URL(`http://${host}${path}`), { headers });
+}
+
+function params(segments: string[]): { params: Promise<{ path?: string[] }> } {
+  return { params: Promise.resolve({ path: segments.length ? segments : undefined }) };
+}
+
+describe("/site, no prospect record", () => {
+  it("renders the existing 404-with-explanation, unchanged", async () => {
+    const res = await GET(request("ghost.northlight.site", "/", "ghost"), params([]));
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("This preview is not available");
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+});
+
+describe("/site, generate on request", () => {
+  it("generates on the first request and serves identical bytes on the second", async () => {
+    seedProspect("vandenberg-roofing");
+    const host = "vandenberg-roofing.northlight.site";
+
+    const first = await GET(request(host, "/", "vandenberg-roofing"), params([]));
+    expect([200, 200]).toContain(first.status); // ready, or pending (see below)
+    const firstBody = await first.text();
+
+    let body = firstBody;
+    if (first.status === 200 && firstBody.includes("Your preview is being built")) {
+      // Fixture replay is fast enough that this branch is not expected to be
+      // taken, but the contract allows it: retry until the stored site lands.
+      let ready = false;
+      for (let i = 0; i < 20 && !ready; i += 1) {
+        const res = await GET(request(host, "/", "vandenberg-roofing"), params([]));
+        const text = await res.text();
+        if (!text.includes("Your preview is being built")) {
+          body = text;
+          ready = true;
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      }
+      expect(ready).toBe(true);
+    }
+
+    expect(body).toContain("Vandenberg Roofing");
+    expect(body).toContain("Northlight Preview");
+
+    const second = await GET(request(host, "/", "vandenberg-roofing"), params([]));
+    expect(second.status).toBe(200);
+    const secondBody = await second.text();
+    expect(secondBody).toBe(body);
+  });
+
+  it("serves a nested page from the same generated site", async () => {
+    seedProspect("vandenberg-roofing");
+    const host = "vandenberg-roofing.northlight.site";
+    // Prime generation via the home page first.
+    await GET(request(host, "/", "vandenberg-roofing"), params([]));
+    let res = await GET(request(host, "/roof-repair", "vandenberg-roofing"), params(["roof-repair"]));
+    for (let i = 0; i < 20 && (await res.clone().text()).includes("being built"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      res = await GET(request(host, "/roof-repair", "vandenberg-roofing"), params(["roof-repair"]));
+    }
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Roof Repair");
+  });
+
+  it("404s a path that is not one of the site's pages", async () => {
+    seedProspect("vandenberg-roofing");
+    const host = "vandenberg-roofing.northlight.site";
+    let res = await GET(request(host, "/", "vandenberg-roofing"), params([]));
+    for (let i = 0; i < 20 && (await res.clone().text()).includes("being built"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      res = await GET(request(host, "/", "vandenberg-roofing"), params([]));
+    }
+    const missing = await GET(
+      request(host, "/does-not-exist", "vandenberg-roofing"),
+      params(["does-not-exist"]),
+    );
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain("Page not found");
+  });
+});
+
+describe("/site, no slug", () => {
+  it("serves the custom-domain stub unchanged", async () => {
+    const res = await GET(request("vandenbergroofing.com", "/", null), params([]));
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Tenant renderer");
+    expect(body).toContain("custom domain");
+  });
+});

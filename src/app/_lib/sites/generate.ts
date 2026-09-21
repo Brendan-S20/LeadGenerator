@@ -1,0 +1,168 @@
+import { generateSite } from "@/lib/pipeline/run";
+import { renderSite } from "@/lib/render/html";
+import { derivePresentation } from "@/lib/design/derive";
+import { ensureModelsProvider } from "./provider-bootstrap";
+import {
+  defaultRoots,
+  loadProspect,
+  readFailure,
+  readStoredSite,
+  writeFailure,
+  writeStoredSite,
+  type FailureRecord,
+  type GenerationRecord,
+  type ProspectRecord,
+  type StoreRoots,
+} from "./store";
+
+/**
+ * Generate-on-request: the orchestration behind the sprint contract in
+ * `.claude/hive/STATE.md`. A slug generates only if a prospect record exists,
+ * generation is single-flight per slug, and the stored result is immutable.
+ *
+ * Single-flight is an in-process `Map<slug, Promise>`, which is the whole of
+ * the concurrency control. That is correct for one Node process and wrong the
+ * moment there are two: a second instance holds its own empty map and would
+ * start a second generation for the same slug at the same time. Phase 1 runs
+ * one instance, so this is acceptable, and it is exactly the gap Phase 2's DB
+ * lease (a row claimed with a `SELECT ... FOR UPDATE SKIP LOCKED` or
+ * equivalent, per ADR-0006's queue) closes. Anyone deploying this behind
+ * multiple instances before that lands has reintroduced the double-generation
+ * bug this map exists to prevent.
+ */
+
+const TENANT_ROOT =
+  // Mirrors `middleware.ts`'s own default. Kept as a separate constant rather
+  // than imported from there: this value only ever builds a canonical URL and
+  // JSON-LD `@id`, never a host-to-tenant trust decision, so it does not
+  // belong sharing a definition with the file that makes that decision.
+  process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+
+const DEFAULT_TIMEOUT_MS = 2500;
+
+export type SiteOutcome =
+  | { status: "not_found" }
+  | { status: "pending" }
+  | { status: "failed"; failure: FailureRecord }
+  | { status: "ready"; pages: Record<string, string>; generation: GenerationRecord };
+
+type Settled =
+  | { status: "ready"; pages: Record<string, string>; generation: GenerationRecord }
+  | { status: "failed"; failure: FailureRecord };
+
+/** Phase 1's whole concurrency control. See the module comment. */
+const inflight = new Map<string, Promise<Settled>>();
+
+export interface RequestSiteOptions {
+  roots?: StoreRoots;
+  /** How long a request waits for a fresh generation before it is shown the
+   * pending page instead. Generation keeps running in the background either
+   * way; this only bounds how long the HTTP response holds the connection. */
+  timeoutMs?: number;
+}
+
+export async function requestSite(slug: string, opts: RequestSiteOptions = {}): Promise<SiteOutcome> {
+  const roots = opts.roots ?? defaultRoots();
+
+  const record = loadProspect(slug, roots);
+  if (!record) return { status: "not_found" };
+
+  // Checked before the in-flight map and before starting anything: a
+  // recorded failure is bounded. It is served as-is until the operator
+  // deletes `failure.json`, never retried automatically. This is what makes
+  // "clears the in-flight entry" on failure safe rather than a silent retry
+  // loop: the in-flight entry being gone does not mean generation is eligible
+  // again, this check does.
+  const failure = readFailure(slug, roots);
+  if (failure) return { status: "failed", failure };
+
+  // Immutability: once a site is stored, it is served, never regenerated.
+  const stored = readStoredSite(slug, roots);
+  if (stored) return { status: "ready", pages: stored.pages, generation: stored.generation };
+
+  let entry = inflight.get(slug);
+  if (!entry) {
+    entry = runGeneration(slug, record, roots);
+    inflight.set(slug, entry);
+    // No `await` between the `get` above and this `set`: single-flight holds
+    // because nothing yields the event loop in between, not because of any
+    // lock. Also true across the whole request: two requests racing into this
+    // function still only ever see the map after synchronous code has already
+    // populated it.
+    void entry.finally(() => {
+      if (inflight.get(slug) === entry) inflight.delete(slug);
+    });
+  }
+
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const PENDING = Symbol("pending");
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<typeof PENDING>((resolve) => {
+    timer = setTimeout(() => resolve(PENDING), timeoutMs);
+  });
+  const race = await Promise.race([entry, timeout]);
+  clearTimeout(timer!);
+  if (race === PENDING) return { status: "pending" };
+  return race;
+}
+
+async function runGeneration(slug: string, record: ProspectRecord, roots: StoreRoots): Promise<Settled> {
+  const startedAt = new Date();
+  const { channel } = ensureModelsProvider();
+
+  try {
+    const result = await generateSite(record.facts, { proof: record.proof, surface: "preview" });
+    const finishedAt = new Date();
+
+    if (!result.qa.passed) {
+      // The QA gate's word is final here exactly as it is on every other
+      // channel: a site that fails it is a failed generation, not a
+      // degraded one. Nothing is written to `pages.json`.
+      const blockers = result.qa.findings.filter((f) => f.severity === "blocker");
+      const failure: FailureRecord = {
+        error: `QA gate failed: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
+        at: finishedAt.toISOString(),
+        qa: { findings: result.qa.findings },
+      };
+      writeFailure(slug, failure, roots);
+      return { status: "failed", failure };
+    }
+
+    const seed = record.seed ?? slug;
+    const presentation = derivePresentation(seed, result.plan.theme);
+    const siteUrl = `https://${slug}.${TENANT_ROOT}`;
+
+    const pages: Record<string, string> = {};
+    for (const page of result.pages) {
+      pages[page.path] = renderSite({
+        facts: record.facts,
+        plan: result.plan,
+        pages: result.pages,
+        activePath: page.path,
+        siteUrl,
+        proof: record.proof,
+        previewBanner: true,
+        presentation,
+      });
+    }
+
+    const generation: GenerationRecord = {
+      channel,
+      costUsd: result.costUsd,
+      ms: result.ms,
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      qa: { passed: result.qa.passed, metrics: result.qa.metrics, findings: result.qa.findings },
+    };
+
+    writeStoredSite(slug, { pages, generation }, roots);
+    return { status: "ready", pages, generation };
+  } catch (err) {
+    const failure: FailureRecord = {
+      error: err instanceof Error ? err.message : String(err),
+      at: new Date().toISOString(),
+    };
+    writeFailure(slug, failure, roots);
+    return { status: "failed", failure };
+  }
+}
