@@ -36,6 +36,7 @@ waits on client keys (queen checks whether the publishable key suffices at apply
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
 | Migration set: reconcile the two never-applied migrations with docs/02 as amended, the subscription shape, and the lead bridge | platform-engineer | `supabase/migrations/`, colocated docs comments; no application code this sprint |
+| Landing page per spec section 8, interest capture, and the control-plane elevation pass | designer | `src/app/control/page.tsx` and layout/styles, a narrow `/api/interest` route writing `data/interest/` (granted by the queen as presentation-adjacent), presentation markup and CSS of claim/checkout/account/confirm pages (never their actions or logic), `docs/05-design-system.md`, `out/screenshots/` |
 
 Closed sprint 2026-09-21-e: the money loop. Brendan's brief, in writing: complete the product as a
 subscription service without API keys, test data where necessary; he overrides the business
