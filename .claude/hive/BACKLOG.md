@@ -37,10 +37,19 @@ below the line and does not get picked up early.
     when the theme is outside the pack allowlist, since override renders bypass checkPlanFit
 10h. ~~Gallery placeholders read as broken images~~ done 2026-09-20 in the elevation pass:
     framed plates with the ask text pulled from the photo slots, preview renders only
-10i. Growth to review two conversion-adjacent calls made in the elevation pass: whether the
-    preview notice band's words are the best use of the first bar a cold prospect sees, and
-    sign-off on the call bar appearing on first scroll rather than first paint (the number
-    stays in the header and hero; design doc 6.1 has the reasoning)
+10i. ~~Growth review of the notice band and call bar timing~~ done 2026-09-21. Call bar on
+    first scroll signed off (scope: packs whose primary action is a call; re-open if that ever
+    changes). Band rewrite recommended and handed to the designer in-sprint
+10j. **The preview has no claim path.** Growth's finding: no publish, claim or buy action
+    exists anywhere in the rendered preview; the only yes is replying to the cold email.
+    Growth drafted an owner-addressed block for the end of the home page (fee stated, free
+    profile disclosure included, preview renders only). Blocked on Brendan: which tier is
+    shown ($149 Foundation vs $299 Growth) and whether the action is Stripe Checkout or a
+    reply. If it ships, pipeline-engineer decides whether qa.ts excludes it from the word
+    budget the way review bodies are excluded
+10k. Make the fold guarantee a standing test, not prose: zero intersections with the call bar
+    box at 390x844 in all five themes, in the test suite; the 66px header dependency is
+    currently held by a sentence in docs/05 6.1
 11. Generate previews for 25 real prospects from the existing lead pipeline, through the handoff
     channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
