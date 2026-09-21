@@ -1158,3 +1158,32 @@ to swap these file stores for the north-leads-merged schema. Not done here: a re
 for the two unsent email bodies, and `/api/billing/webhook` does not catch an `IllegalTransitionError`
 into a graceful 4xx, it rejects the promise and relies on Next's default 500, which is fine for TEST
 mode and worth a look before a real provider posts here.
+
+**2026-09-21, designer, the owner block**
+Rendered growth's owner block (docs/copy-funnel-spec.md section 1) as the last element before the
+footer on a preview home page only: solid ink chrome bookending the top preview notice, using each
+theme's own surface/inverse/accent tokens so the button inherits the theme's own radius and depth
+language, no dashed "waiting" language since this is an offer, not a placeholder gap. Claim button
+and the report line both point at an absolute `https://<CONTROL_DOMAIN>/claim/<slug>#report`; the
+slug is read back out of siteUrl's own subdomain rather than threaded as a new required argument, and
+controlUrl defaults from the same env var and fallback as src/middleware.ts's CONTROL_DOMAIN, so
+neither platform's src/app/_lib/sites/generate.ts nor scripts/preview-demo.ts needed an edit. Picked
+/claim/{slug}#report over mailto for the "something wrong" line: a mailto opens whatever client is
+default, addressed to nobody in particular, logged nowhere; the claim page keeps the report on a
+surface we own. DISCLOSURE_GBP now exported once from src/lib/render/html.ts; platform's checkout,
+receipt and account copy should import it rather than retype it. Resolved the QA word-budget
+question growth flagged: no exclusion decision was needed, the block is not a Section so
+runQaGate never sees it, confirmed by rendering vandenberg-roofing at 566 words grade 4.6, QA PASS,
+unchanged from before this change.
+Verified: typecheck clean, 494 tests passing (46 files, html.test.ts now 17), scripts/check-style.sh
+clean. Rendered and screenshotted at 390 on vandenberg-roofing (material fixture, foundry and
+dispatch themes) and bare-listing (four-fact fixture, its own default foundry and heritage);
+scrollWidth 390 confirmed on all four via a headless render. bare-listing fails runQaGate on its own
+fixture data (missing responsePromise, missing required sections for trades_emergency) independent
+of this change, confirmed by reproducing the same failure on main before touching html.ts; not my
+fixture to fix. Owner block confirmed present only on preview home, absent on an interior page and
+on a non-preview render of the same page.
+Next agent: platform-engineer's /claim/<slug> route is what the button now points at; wire
+DISCLOSURE_GBP from src/lib/render/html.ts into checkout/receipt/account copy rather than retyping
+the sentence. bare-listing's trades_emergency QA failure is unrelated and pre-existing, worth a
+pipeline-engineer or industry-analyst look separately from this sprint.

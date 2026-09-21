@@ -1,6 +1,6 @@
 # Northlight: the design standard
 
-**Version 0.4. 2026-09-21.**
+**Version 0.5. 2026-09-21.**
 
 Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
 measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
@@ -486,7 +486,57 @@ option needs no migration and a pinned record naming a removed option renders th
 rather than a broken page. INV-20. The database half is Phase 2; the renderer half is done and
 tested.
 
-## 9. What is not in the system yet
+## 9. The owner block, the claim path entrance
+
+**Rule: the last element before the footer on a preview home page, and nowhere else, is a block
+addressed to the owner rather than to their customer. [I]** `docs/copy-funnel-spec.md` section 1 is
+the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render/html.test.ts`.
+
+- **Home page only, preview only.** `previewBanner === true` and the page being rendered is `/`.
+  An interior page of the same preview and any page of a published site render nothing. The rule
+  guarding it lives beside the render call, not in the markup: the component itself does not know
+  what page it is on.
+- **It sits outside `.tail`.** The sticky call bar in 6.1 depends on being `.tail`'s last child, so
+  the owner block renders as a sibling of `<main>`, between `</main>` and `<footer>`, and never
+  touches that structure.
+- **Presence, not the dashed "waiting" language.** The empty photo slot and the reviews empty
+  state (section 6.2.1 and 7) are named gaps, drawn dashed, addressed to what is missing. This is
+  an offer that is live now, so it is drawn solid: full-bleed `ink`, a bold accent cap along the
+  top, a full-weight heading and a full-size button, the same weight the page gives its own closing
+  `cta` band.
+- **The theme's own tokens, not a fixed palette.** Background `ink`, heading and button surface
+  `surface`, body text `inverse`, one accent-colored top edge. This is the exact "surface on ink"
+  pair `.band.invert` and `.band.final` already use, which `themes.test.ts` already holds every
+  theme to at 4.5:1 (`contrastRatio(c.surface, c.ink)` and `contrastRatio(c.inverse, c.ink)`), so
+  the block is provably AA in all five themes without a new contrast pair to test. It inherits each
+  theme's own radius and depth language on its button, which is why the button is a pill in
+  `foundry` and a sharp rectangle in `heritage` in the same markup.
+- **It bookends the preview notice.** Both chrome elements read on `ink` and both are Northlight
+  speaking, not the business: the notice opens the envelope at the top of a cold link, the owner
+  block closes it at the bottom.
+- **The link is absolute, off the control host.** A preview renders on the tenant's own host
+  (`<slug>.<TENANT_ROOT_DOMAIN>`), so a relative `/claim/<slug>` would 404 there. The button and the
+  "something wrong" line both point at `https://<CONTROL_DOMAIN>/claim/<slug>`, `CONTROL_DOMAIN`
+  read from the same env var `src/middleware.ts` uses, with the same fallback, so no caller needs to
+  supply it. The slug itself is read back out of `siteUrl`'s subdomain rather than threaded as a new
+  required argument, since every caller already builds `siteUrl` as `https://<slug>.<TENANT_ROOT>`.
+- **"Something wrong above?" links to `/claim/<slug>#report`, not a `mailto:`.** A `mailto:` link
+  hands the report to whichever mail client happens to be default on the reader's device, addressed
+  to nobody in particular, logged nowhere. Routing it through the claim page keeps the report on a
+  surface the product owns and can eventually log against the tenant, consistent with the project's
+  own preference for recorded action over an unaccountable side channel (ADR-0004's spirit, though
+  no consent grant is at stake here since nothing is being done on the owner's behalf yet).
+- **`DISCLOSURE_GBP` is exported from `src/lib/render/html.ts`, defined once.** The claim, checkout
+  and account surfaces the platform-engineer is building the same sprint show the same sentence;
+  they import it from here rather than retype it, so there is one place it can drift from
+  `docs/copy-funnel-spec.md` instead of several.
+- **It is not a `Section`.** The model does not write it, it never reaches `runQaGate`'s word budget
+  or reading grade, because those are computed from `SitePage.sections` alone (`budgetText` in
+  `src/lib/pipeline/qa.ts`), and it has no path onto a publish render. This resolves the "needs a
+  QA word-budget exclusion decision" note in the spec: no exclusion was needed, because the block
+  was never inside the counted content to begin with.
+
+## 10. What is not in the system yet
 
 - Real photography, which is the single largest remaining gap in how these sites look
 - A logo slot, for businesses that have one

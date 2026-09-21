@@ -60,6 +60,17 @@ export interface RenderInput {
    * every test that does not care about variation gets.
    */
   presentation?: Partial<PresentationRecord>;
+  /**
+   * Where the claim button in the owner block points. A preview renders on the
+   * tenant's own host, `<slug>.<TENANT_ROOT>`, so the claim path has to be an
+   * absolute link off it rather than a same-origin `/claim/<slug>`, or the tap
+   * lands on a 404 on the tenant subdomain instead of the control app.
+   *
+   * Optional, defaulting to `https://<CONTROL_DOMAIN>`, the same env var and
+   * fallback `src/middleware.ts` uses, so every existing caller of `renderSite`
+   * gets a correct link with no change to its own call site.
+   */
+  controlUrl?: string;
 }
 
 function esc(s: string): string {
@@ -73,6 +84,36 @@ function esc(s: string): string {
 function telHref(phone: string): string {
   return `tel:+1${phone.replace(/\D/g, "").slice(-10)}`;
 }
+
+/**
+ * Same env var and fallback as `src/middleware.ts`'s `CONTROL_DOMAIN`. Not
+ * imported from there: middleware is a Next.js edge entry point and this
+ * module also runs from `scripts/preview-demo.ts` and the test suite, neither
+ * of which should have to pull in `next/server` to render a page.
+ */
+const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.northlight.io";
+
+/**
+ * The slug out of a tenant's own site URL, `https://<slug>.<TENANT_ROOT>`,
+ * which is how every caller of `renderSite` builds `siteUrl` today (see
+ * `src/app/_lib/sites/generate.ts` and `scripts/preview-demo.ts`). Reading it
+ * back out of `siteUrl` means the claim link needs no new required argument
+ * threaded through callers that already have a slug: they already put it here.
+ */
+function slugFromSiteUrl(siteUrl: string): string {
+  const host = siteUrl.replace(/^https?:\/\//, "").split(/[/?#]/)[0] ?? siteUrl;
+  return host.split(".")[0] ?? host;
+}
+
+/**
+ * Growth's canonical wording, `docs/copy-funnel-spec.md` section 1, defined
+ * once. It reaches the checkout, receipt and account surfaces the
+ * platform-engineer is building this sprint too; import it from here rather
+ * than retyping it, so there is one place this sentence can drift from the
+ * spec instead of several.
+ */
+export const DISCLOSURE_GBP =
+  "A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the ongoing work, not for the profile itself.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",
@@ -607,6 +648,43 @@ function band(
       ${actionsHtml(section)}
     </div>
   </section>`;
+}
+
+/**
+ * The owner block. The claim path entrance, and the one block on a generated
+ * page allowed to speak in Northlight's own voice rather than the tenant's.
+ *
+ * It closes the envelope the preview notice opens at the top of the page:
+ * both read on `ink`, both are us talking, not the business, and both use the
+ * theme's own tokens (`ink`, `surface`, `inverse`, `accent`) rather than a
+ * fixed palette of their own, so the block never clashes with whichever of
+ * the five themes it lands in. `docs/copy-funnel-spec.md` section 1 is
+ * verbatim here; nobody paraphrases it.
+ *
+ * It draws the accessible "surface on ink" button that `.band.invert` and
+ * `.band.final` already use, so its contrast is the same pair
+ * `themes.test.ts` already holds every theme to at 4.5:1, not a new one.
+ *
+ * Preview-only and home-page-only, enforced by the caller (`renderSite`): a
+ * customer reading their own live site, or an interior page of a preview,
+ * never sees this. It is not a `Section`: the model does not write it, it
+ * never reaches `runQaGate`'s word budget or reading grade, because those are
+ * computed from `SitePage.sections` alone, and it has no path onto a publish
+ * render.
+ */
+function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): string {
+  const claimHref = `${controlUrl}/claim/${encodeURIComponent(slug)}`;
+  return `<aside class="ownerblock" aria-label="A note from Northlight">
+    <div class="wrap">
+      <p class="ob-eyebrow">Northlight</p>
+      <h2>This is your site if you want it.</h2>
+      <p>We built this from what&#39;s public about ${esc(facts.displayName)}. No one else has seen this link.</p>
+      <p>Plans start at $149/mo. Month to month. Cancel anytime. You own the domain, the site, and everything on it. Ask any time and we send you a full copy within seven business days.</p>
+      <p class="ob-disclosure">${esc(DISCLOSURE_GBP)}</p>
+      <div class="actions"><a class="btn solid" href="${esc(claimHref)}"><span>Claim This Site</span></a></div>
+      <p class="ob-report"><a href="${esc(claimHref)}#report">Something wrong above? Tell us before you claim it.</a></p>
+    </div>
+  </aside>`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1259,6 +1337,26 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .notice span:last-child{color:var(--inverse)}
 .notice-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 
+/* The owner block. It closes the envelope the preview notice opens: both sit
+   on \`ink\`, both are Northlight talking rather than the business, and this
+   is the one block on the page with presence rather than the dashed
+   "waiting" language the empty photo and review plates use. Those are a gap
+   to be filled later; this is an offer, live now. A solid accent cap along
+   the top is the one accent mark on the block, because accent text or an
+   accent button on ink measures 1.67 to 3.00 across the five themes and
+   fails AA, the same reason nothing else on an inverted band is drawn in it. */
+.ownerblock{position:relative;background:var(--ink);padding:calc(var(--band-y) * 1.15) 0;border-top:4px solid var(--accent)}
+.ownerblock .wrap{max-width:640px}
+.ob-eyebrow{font-size:${TYPE.eyebrow.min}px;letter-spacing:${TYPE.eyebrow.ls};text-transform:uppercase;font-weight:700;color:var(--surface);margin:0 0 14px}
+.ownerblock h2{color:var(--surface)}
+.ownerblock p{color:var(--inverse);margin-top:14px;max-width:56ch}
+.ob-disclosure{font-size:14px;margin-top:22px;padding-top:18px;border-top:1px solid color-mix(in srgb, var(--surface) 24%, var(--ink))}
+.ownerblock .actions{margin-top:26px}
+.ownerblock .btn.solid{background:var(--surface);color:var(--ink)}
+.ob-report{margin-top:16px;font-size:13px}
+.ob-report a{color:var(--inverse);text-decoration:underline;text-decoration-color:color-mix(in srgb, var(--surface) 45%, transparent);text-underline-offset:3px}
+.ownerblock a:focus-visible,.ownerblock .btn:focus-visible{outline-color:var(--surface)}
+
 /* Medical and dental on a phone: insurance and cost are the qualification
    gate, so they outrank services, technology and anything else.
    This now reorders inside .tail rather than inside main, which also fixes
@@ -1433,6 +1531,13 @@ ${stickyBar(facts, industry)}
 
   const licence = facts.licenses.find((l) => l.number);
 
+  /* The claim path entrance. Home page only, preview only: an interior page
+     is not where the pitch belongs, and a real customer's own live site never
+     carries an offer to claim itself. */
+  const showOwnerBlock = input.previewBanner === true && page.path === "/";
+  const controlUrl = input.controlUrl ?? `https://${CONTROL_DOMAIN}`;
+  const ownerBlockHtml = showOwnerBlock ? ownerBlock(facts, slugFromSiteUrl(siteUrl), controlUrl) : "";
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1470,6 +1575,7 @@ ${
 <main id="main">
 ${body}
 </main>
+${ownerBlockHtml}
 <footer>
   <div class="wrap fgrid">
     <div>

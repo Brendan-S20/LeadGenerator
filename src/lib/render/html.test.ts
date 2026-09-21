@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
-import { renderSite } from "./html";
+import { DISCLOSURE_GBP, renderSite } from "./html";
 
 /**
  * Provenance discipline in the template.
@@ -231,5 +231,108 @@ describe("the reviews section with no data in the feed", () => {
       previewBanner: true,
     });
     expect(html).toContain('class="review-empty"');
+  });
+});
+
+/**
+ * The owner block. `docs/copy-funnel-spec.md` section 1, growth's canonical
+ * words, wired up sprint 2026-09-21-e. Home page, preview only: it is the
+ * claim path entrance, and it is Northlight talking to the owner, not the
+ * business talking to a customer, so it has no business on an interior page
+ * or on a live site a customer reads.
+ */
+describe("the owner block, the claim path entrance", () => {
+  const twoPagePlan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "ironwood",
+    pack: "trades_replacement",
+    pages: [
+      { path: "/", title: "Roofing in Grosse Pointe Woods", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+      { path: "/about", title: "About", navLabel: "About", purpose: "About", sections: ["about"] },
+    ],
+  });
+  const twoPages = [
+    SitePage.parse({
+      path: "/",
+      title: "Roofing in Grosse Pointe Woods",
+      metaDescription:
+        "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew since 1998.",
+      sections: [{ kind: "hero", heading: "Roofing on the east side" }],
+    }),
+    SitePage.parse({
+      path: "/about",
+      title: "About Vandenberg Roofing",
+      metaDescription: "Vandenberg Roofing has worked the east side of Grosse Pointe Woods since 1998.",
+      sections: [{ kind: "about", heading: "Who we are" }],
+    }),
+  ];
+
+  const renderPage = (
+    activePath: string,
+    opts: { previewBanner?: boolean; controlUrl?: string } = { previewBanner: true },
+  ) =>
+    renderSite({
+      facts,
+      plan: twoPagePlan,
+      pages: twoPages,
+      activePath,
+      siteUrl: "https://vandenberg-roofing.northlight.site",
+      ...opts,
+    });
+
+  it("renders on the preview home page, with the canonical headline and button", () => {
+    const html = renderPage("/");
+    expect(html).toContain('class="ownerblock"');
+    expect(html).toContain("This is your site if you want it.");
+    expect(html).toContain("We built this from what&#39;s public about Vandenberg Roofing.");
+    expect(html).toContain("Plans start at $149/mo.");
+    expect(html).toContain("Claim This Site");
+  });
+
+  it("is absent on an interior page of the same preview", () => {
+    const html = renderPage("/about");
+    expect(html).not.toContain('class="ownerblock"');
+    // The page itself still rendered; this is not a blank-page failure.
+    expect(html).toContain("Who we are");
+  });
+
+  it("is absent when previewBanner is false, the same site a real customer reads", () => {
+    const html = renderPage("/", { previewBanner: false });
+    expect(html).not.toContain('class="ownerblock"');
+  });
+
+  it("is absent when previewBanner is not passed at all", () => {
+    const html = renderSite({
+      facts,
+      plan: twoPagePlan,
+      pages: twoPages,
+      activePath: "/",
+      siteUrl: "https://vandenberg-roofing.northlight.site",
+    });
+    expect(html).not.toContain('class="ownerblock"');
+  });
+
+  it("carries DISCLOSURE_GBP verbatim, not a paraphrase", () => {
+    const html = renderPage("/");
+    expect(html).toContain(DISCLOSURE_GBP);
+  });
+
+  it("links the button to the control host's claim path, not a same-origin path on the tenant host", () => {
+    const html = renderPage("/");
+    // The renderer runs on the tenant's own preview host, so a relative
+    // `/claim/<slug>` would 404 there. The slug is read back out of
+    // `siteUrl`'s subdomain, the same place every caller already puts it.
+    expect(html).toContain('href="https://app.northlight.io/claim/vandenberg-roofing"');
+  });
+
+  it("honors an explicit controlUrl over the CONTROL_DOMAIN default", () => {
+    const html = renderPage("/", { previewBanner: true, controlUrl: "https://app.example.test" });
+    expect(html).toContain('href="https://app.example.test/claim/vandenberg-roofing"');
+  });
+
+  it("points the something-wrong line at the same claim link, anchored to #report", () => {
+    const html = renderPage("/");
+    expect(html).toContain('href="https://app.northlight.io/claim/vandenberg-roofing#report"');
+    expect(html).toContain("Something wrong above? Tell us before you claim it.");
   });
 });
