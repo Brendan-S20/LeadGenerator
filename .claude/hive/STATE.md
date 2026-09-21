@@ -54,7 +54,8 @@ Contracts fixed by the queen so the tracks run in parallel:
 |---|---|---|
 | Billing and email provider interfaces plus fakes with test-mode event shapes | integrations-engineer | `src/lib/providers/billing/` (new), `src/lib/providers/email/` (new), `src/lib/providers/types.ts`, `index.ts`, colocated tests |
 | Accounts, claim, subscribe, publish state machine, magic-link auth, webhook handling | platform-engineer | `src/app/claim/` and `src/app/account/` under control routes, `src/app/_lib/accounts/` and `_lib/billing/` (new), tenant/subscription file stores, colocated tests |
-| Funnel copy: owner block with the claim path, tier ladder, checkout and receipt words, disclosures | growth | copy handed back as specs plus review of the platform copy; no product files; journal |
+| Funnel copy: owner block with the claim path, tier ladder, checkout and receipt words, disclosures | growth | done; canonical spec at `docs/copy-funnel-spec.md` |
+| Owner block rendered on preview home pages per the spec | designer | `src/lib/render/html.ts` and its test, `docs/05-design-system.md`, `out/screenshots/` |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
