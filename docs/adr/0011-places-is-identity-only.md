@@ -123,12 +123,13 @@ live response and its input is never written. Registered under INV-21.
   is messier than reading one JSON response. We take that trade because the alternative is not
   available to us.
 
-## Open items, for the compliance officer and for counsel
+## Open items, updated 2026-09-21 after the officer's rulings
 
-1. Whether merchant adoption launders the merchant's own facts out of Google Maps Content, already
-   on the checklist under INV-6.
-2. Whether crawling a prospect's own site for facts, then generating competing marketing copy from
-   them, is clean. Facts are not copyrightable, expression is. The crawler must extract facts and
-   never phrasing, and that belongs in an invariant if the officer agrees.
-3. Whether the public registries we would seed from permit automated access and reuse. None has
-   been read yet. No registry source ships before one is.
+1. Whether merchant adoption launders the merchant's own facts out of Google Maps Content: still
+   open, counsel's, on the checklist under INV-6.
+2. ~~Whether crawling a prospect's own site for facts is clean~~: resolved by **INV-23**, facts
+   never phrasing, with Feist as the ground and robots.txt plus rate limits as hard rules.
+3. ~~Whether public registries permit automated access~~: resolved by **INV-24**, a per-registry
+   allowlist with recorded terms. Michigan's statewide terms forbid automated access and
+   commercial reuse without a written agreement, so no LARA lookup is automated today, and
+   whether a manual lookup trips the commercial-use clause is counsel's.
