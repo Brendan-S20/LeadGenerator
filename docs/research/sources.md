@@ -32,7 +32,11 @@ are not addressed and are permitted.
 ## Competitive pricing
 - https://www.thryv.com/pricing/  (Starter $99, Signature $399)
 - https://broadly.com/pricing-ai-workforce/  (Standard $399, Pro $699, Premium $999)
-- https://www.b12.io/pricing/  ($24 / $78)
+- https://www.b12.io/pricing/  ($24 / $78; STALE as of 2026-09-21, Capterra reports $49/$199/$399 plus a
+  reported $1,999 setup on Professional; re-verify at b12.io before quoting anywhere)
+- https://hibu.com/legal/general-terms  (domain Hibu provides "will be registered to us"; website service
+  "terminable at will, unless a minimum term is specified in your Order"; on exit a licence to copy, not
+  ownership. Primary source for the ownership attack; the "twelve months no exit" claim is NOT here)
 - https://www.wix.com/plans  ($17.77 to $159.77)
 - https://www.squarespace.com/pricing  ($25 to $139 monthly)
 - https://www.brightlocal.com/pricing/ , https://moz.com/products/local  (per-location listings tools)

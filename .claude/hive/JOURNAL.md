@@ -1287,3 +1287,24 @@ Next agent: the hero's abstract "N" mark panel is a placeholder for a real logo 
 yet turns a submission into a prospect record or a mailed link, that is a future sprint. The
 `?sent=1` confirmation register ("Got it. Watch your inbox.") is marked pending growth review in
 the source, not yet growth's own sign-off.
+
+**2026-09-21, growth, the competitive landscape (sprint 2026-09-21-g)**
+Wrote `docs/research/competitive-landscape.md`: nine bundle vendors, six AI builders, the agency
+model, and sections on what to copy, counter and refuse, every finding labeled [published],
+[reported] or [inferred] with a URL. Six of the nine bundle vendors publish no price at all, which
+is the structural fact behind preview-first.
+**Three claims we are already using are wrong or overstated and section 0 of the doc carries the
+corrections.** Hibu's published General Terms say "Hibu Websites: Terminable at will," so the "twelve
+months, no year-one exit" line traces to review blogs and must leave outbound. The replacement is
+better and is Hibu's own sentence: "The Domain Name we provide you for your website will be
+registered to us." Wix has had Google Business Profile management in its dashboard since a 2021
+Google partnership, so "Wix does nothing for your profile" is false; the honest line is that Wix
+gives you a button and nobody presses it. Broadly publishes month to month with cancel anytime, so
+no-contract is not a universal wedge. Birdeye's 90 days held up at source and Yext's degrade-on-cancel
+held up with a narrowing (suppressed duplicates stay suppressed).
+Also: Durable already runs our exact preview-to-paywall funnel, and a cottage industry sells the
+cold-emailed-demo motion today, so the motion is validated and is not a moat; the moat is the
+Business Profile half plus the QA gate.
+Next agent: `docs/00-business-case.md` section 2 and `docs/research/sources.md` both need the Hibu
+and Wix corrections and B12's stale $24/$78 figures re-verified, and neither file was mine. Nothing
+in the refuse list changed: INV-4, ADR-0011, INV-21 and INV-22 all held under review.
