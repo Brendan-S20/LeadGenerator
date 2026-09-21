@@ -9,14 +9,13 @@ import type {
 import { localBusinessJsonLd } from "@/lib/pipeline/dress";
 import { DENSITY, TYPE, fluid } from "@/lib/design/tokens";
 import { theme as getTheme, type Theme } from "@/lib/design/themes";
+import { depthCss, monogram } from "@/lib/design/signature";
 import {
-  depthCss,
-  edgeCss,
-  edgeHeight,
-  monogram,
-  textureCss,
-  textureSize,
-} from "@/lib/design/signature";
+  presentationColor,
+  resolvePresentation,
+  type Presentation,
+  type PresentationRecord,
+} from "@/lib/design/variation";
 import { pack } from "@/lib/industry/packs";
 import { slotsFor } from "@/lib/photos/slots";
 
@@ -50,6 +49,17 @@ export interface RenderInput {
   siteUrl: string;
   proof?: ProofFeed;
   previewBanner?: boolean;
+  /**
+   * The tenant's resolved presentation: one option id per variation axis,
+   * derived from the slug at preview time and pinned on the site row at publish.
+   * ADR-0010 and INV-20.
+   *
+   * Optional, and an unknown id inside it falls back to the theme's own default,
+   * so the renderer is safe against a record written before an option was
+   * retired. Omitting it renders the theme exactly as designed, which is what
+   * every test that does not care about variation gets.
+   */
+  presentation?: Partial<PresentationRecord>;
 }
 
 function esc(s: string): string {
@@ -441,13 +451,27 @@ function contactBlock(facts: BusinessFacts): string {
  * flip costs nothing in contrast and lands on the section a prospect is most
  * likely to stop at. Pages with fewer than four bands stay flat: a thin site
  * with one dark band looks striped, not paced.
+ *
+ * Which band takes the flip is the `rhythm` axis, ADR-0010. The rule is
+ * unchanged, one band per page; the position is derived from the tenant's slug,
+ * so two roofers on the same theme do not have their dark band in the same place
+ * in the scroll. The thin-page exemption holds under every option.
  */
-function toneFor(sections: Section[]): (kind: string) => boolean {
+function toneFor(sections: Section[], rhythm: Presentation["rhythm"]): (kind: string) => boolean {
   const bands = sections.filter((s) => s.kind !== "hero" && s.kind !== "trust_bar");
   if (bands.length < 4) return () => false;
-  const target = ["reviews", "process", "proof", "team"].find((k) =>
-    bands.some((s) => s.kind === k),
-  );
+  let target: string | undefined;
+  if (rhythm.anchor === "opening") {
+    target = bands[0]?.kind;
+  } else if (rhythm.anchor === "closing") {
+    /* The closing band is the accent call to action, which is already a change
+       of value, so the flip goes on the band before it. Two full bleed colour
+       bands in a row is a stripe, not a close. */
+    const beforeCta = bands.filter((s) => s.kind !== "cta");
+    target = beforeCta[beforeCta.length - 1]?.kind;
+  } else {
+    target = ["reviews", "process", "proof", "team"].find((k) => bands.some((s) => s.kind === k));
+  }
   return (kind: string) => kind === target;
 }
 
@@ -456,9 +480,10 @@ function band(
   section: Section,
   index: number,
   inverted: boolean,
+  phase: 0 | 1,
 ): string {
   const { t, facts, proof } = ctx;
-  const tone = inverted ? " invert" : index % 2 === 1 ? " alt" : "";
+  const tone = inverted ? " invert" : index % 2 === phase ? " alt" : "";
   const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
 
@@ -519,14 +544,20 @@ function band(
  * variant the theme declared in `src/lib/design/themes.ts`. Three rules govern
  * what is allowed in here: no JavaScript, one webfont family, and no colour
  * that has not been through the contrast test.
+ *
+ * It takes a resolved presentation rather than a theme. Everything that varies
+ * per tenant arrives through that one argument, as option ids already looked up
+ * in a version controlled set, so there is no path from this function to a value
+ * nobody built.
  */
-function stylesheet(t: Theme): string {
+function stylesheet(p: Presentation): string {
+  const t = p.theme;
   const d = DENSITY[t.layout.density];
-  const c = t.color;
+  const c = presentationColor(p);
   const soft = t.shape.radius > 8;
   const sig = t.shape.signature;
   const depth = depthCss(t);
-  const eh = edgeHeight(t);
+  const eh = p.motif.edgeHeight;
   const centered = t.layout.align === "center";
 
   /* The brand lockup. The first hundred pixels of the first phone viewport. */
@@ -598,9 +629,10 @@ function stylesheet(t: Theme): string {
 --f-h3:${fluid(TYPE.h3.min, TYPE.h3.max)};
 --f-lead:${fluid(TYPE.lead.min, TYPE.lead.max)};
 --f-body:${fluid(TYPE.body.min, TYPE.body.max)};
-/* The signature: one texture, one edge, one depth language, per theme. */
---tex:${textureCss(t)};--tex-size:${textureSize(t)};
---edge:${edgeCss(t)};--edge-h:${eh}px;
+/* The signature: one texture, one edge, one depth language, per theme, composed
+   by the tenant's motif option. */
+--tex:${p.motif.texture};--tex-size:${p.motif.textureSize};
+--edge:${p.motif.edge};--edge-h:${eh}px;
 /* The call bar's own height, as a token, because two rules depend on it and a
    number typed twice is a number that drifts. 56px tap target, 2px top edge,
    8px of slack, plus the home indicator. */
@@ -785,23 +817,6 @@ ${
     : ""
 }
 ${
-  sig === "lift"
-    ? `/* Light rather than a frame. The soft theme lifts its hero off the page with
-   a single wide glow behind the headline instead of boxing it, because a box
-   here would be the same object the utility theme already owns. */
-.hero{background:radial-gradient(125% 92% at 6% -22%, color-mix(in srgb, var(--accent) 11%, var(--surface)) 0%, var(--surface) 64%)}`
-    : ""
-}
-${
-  sig === "stencil"
-    ? `/* The bracket. The hazard rule turns the corner and runs the full height of
-   the hero down the left edge, and the copy sits inside it. It is the one
-   deliberate asymmetry in this theme and it is visible in the first second. */
-.hero-edge{background-image:var(--edge), var(--edge);background-size:100% var(--edge-h), var(--edge-h) 100%;background-position:top left, top left}
-.hero .wrap{padding-left:calc(20px + var(--edge-h) + 8px)}`
-    : ""
-}
-${
   t.layout.heroInverted
     ? `.hero{background:var(--accent);color:var(--accent-ink);border-bottom:0}
 /* The signature edge is drawn in accent, which is invisible on an accent hero.
@@ -823,6 +838,14 @@ ${
 .hero .takeaways li::before{background:var(--accent-ink)}`
     : ""
 }
+/* The motif: the theme's one graphic move, composed for this tenant.
+   ${p.motif.label}. ${p.motif.note}
+   It is emitted last among the hero rules on purpose, because the inverted hero
+   above redraws the signature edge in its own ink and a motif that changes that
+   edge has to win. Nothing in here may set type, density, radius, or the header,
+   hero, list and inversion variants: those are theme identity, INV-19, and the
+   structural leakage test asserts it rather than trusting it. */
+${p.motif.heroCss}
 
 /* The photo slots.
    Empty is the normal state until an owner sends their own pictures, and an
@@ -879,6 +902,59 @@ ${
 .band.invert .owner-reply strong{color:var(--accent)}
 .band.invert .takeaways{background:var(--surface)}
 .band.invert .takeaways li{color:var(--ink)}
+/* The inverted band used to land only on reviews, process, proof or team.
+   The rhythm axis moves it: open-anchor puts it on the first band after the
+   hero and close-anchor on the last band before the close, so it now lands on
+   lists, tables, prices, hours, a gallery and a call to action as well. Every
+   mark those sections draw in the accent or in the ink is invisible or failing
+   on an ink band, which is the rule docs/05 section 3 already states and which
+   these selectors are the rest of.
+   Measured: Lighthouse caught ironwood's numbered list at 1.84 against its own
+   inverted band once an amber accent was in play. It was 3.0 with the original
+   orange, which is how it survived this long. */
+.band.invert .items.numbered .num,
+.band.invert .items h3 .meta,
+.band.invert .person .cred,
+.band.invert .p-label,
+.band.invert .p-range,
+.band.invert .big-phone,
+.band.invert .big-phone a,
+.band.invert .hours th{color:var(--surface)}
+.band.invert .items.ticks .tick,
+.band.invert .slot-dot{background:var(--surface)}
+.band.invert .person figcaption span,
+.band.invert .person p,
+.band.invert address,
+.band.invert .hours td,
+.band.invert .p-includes,
+.band.invert .p-range span,
+.band.invert .job figcaption span,
+.band.invert .slot-note{color:var(--inverse)}
+.band.invert .items.rules li,
+.band.invert .items.table,
+.band.invert .items.table li,
+.band.invert .items.table li:last-child,
+.band.invert .prices tr,
+.band.invert .prices th,
+.band.invert .prices td,
+.band.invert .hours th,
+.band.invert .hours td{border-color:color-mix(in srgb, var(--surface) 34%, transparent)}
+/* A control on the inverted band. The accent on the ink measures 1.67 to 3.00
+   across the five themes, so a solid accent button fails 1.4.11 on its own
+   edge. The closing band already answered this by going to the page surface,
+   and this is the same answer in the same place. */
+.band.invert .btn.solid{background:var(--surface);color:var(--ink)}
+.band.invert .btn.ghost{border-color:var(--surface);color:var(--surface);text-decoration-color:var(--surface)}
+${
+  {
+    cut: `.band.invert .btn.ghost{background:var(--surface)}
+.band.invert .btn.ghost>span{background:var(--ink);color:var(--surface)}`,
+    engrave: ``,
+    lift: ``,
+    frame: `.band.invert .btn.ghost{box-shadow:0 0 0 3px transparent, 0 0 0 4px var(--surface)}`,
+    step: `.band.invert .btn{box-shadow:3px 3px 0 color-mix(in srgb, var(--surface) 62%, var(--ink))}`,
+  }[t.shape.depth]
+}
 .band.final{background:var(--accent);color:var(--accent-ink);border-bottom:0}
 .band.final p{color:var(--accent-ink)}
 .band.final .eyebrow{color:var(--accent-ink)}
@@ -1205,6 +1281,11 @@ export function renderSite(input: RenderInput): string {
   if (!page) throw new Error("No pages to render");
 
   const t = getTheme(plan.theme);
+  /* The resolved presentation. The renderer consumes a record, it never derives
+     one: derivation happens once, at preview, and is pinned at publish, so a
+     paying customer's site does not change appearance because we shipped a new
+     accent on a Tuesday. INV-20. */
+  const present = resolvePresentation(plan.theme, input.presentation);
   const industry = pack(plan.pack);
   const phone = facts.phone;
 
@@ -1228,12 +1309,12 @@ export function renderSite(input: RenderInput): string {
     proof,
   };
 
-  const isInvert = toneFor(page.sections);
+  const isInvert = toneFor(page.sections, present.rhythm);
   let bandIndex = 0;
   const rendered = page.sections.map((section) => {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
     if (section.kind === "trust_bar") return { hero: false, html: trustBar(section) };
-    const html = band(ctx, section, bandIndex, isInvert(section.kind));
+    const html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
     bandIndex += 1;
     return { hero: false, html };
   });
@@ -1263,18 +1344,24 @@ ${stickyBar(facts, industry)}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.metaDescription)}">
-<meta name="theme-color" content="${t.color.accent}">
+<meta name="theme-color" content="${present.accent.color.accent}">
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${stylesheet(t)}</style>
+<style>${stylesheet(present)}</style>
 <script type="application/ld+json">${JSON.stringify(localBusinessJsonLd(facts, siteUrl))}</script>
 </head>
-<body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}">
+<body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
 <a class="skip" href="#main">Skip to content</a>
 ${
   input.previewBanner
-    ? `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>Preview</strong><span>Built by Northlight for ${esc(facts.displayName)}. Not published, not indexed.</span></div></div>`
+    ? /* Growth's 10i wording, adopted 2026-09-21. Attribution moves into the
+         eyebrow, the business name drops because it renders twice more within
+         200px, and the body names who holds the switch, which is the whole
+         positioning. The visible word "Preview" stays: the dot is not
+         disclosure. "Northlight" is hard-coded in this one string only, so a
+         rename stays cheap. */
+      `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>Northlight Preview</strong><span>Not live yet. It goes live when you say so.</span></div></div>`
     : ""
 }
 <header>

@@ -4,7 +4,14 @@
  * provider, so it proves the pipeline, the QA gate, and the renderer, not the
  * live model call.
  *
- *   npx tsx scripts/preview-demo.ts [fixture-name]
+ *   npx tsx scripts/preview-demo.ts [fixture-name] [theme] [--seed=<slug>]
+ *
+ * The seed is the tenant's stable identity and it is what ADR-0010 derives the
+ * presentation from. It defaults to the fixture name, so the plain command
+ * renders the production path rather than a special case. Passing `--seed`
+ * renders the same content as a different tenant, which is the only way to look
+ * at two businesses on one theme side by side and judge whether they read as
+ * two businesses.
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,10 +24,22 @@ import { collectImageSlots } from "../src/lib/pipeline/dress";
 import { readiness } from "../src/lib/photos/slots";
 import { renderSite } from "../src/lib/render/html";
 import { THEME_IDS } from "../src/lib/design/themes";
+import { derivePresentation } from "../src/lib/design/derive";
+import { resolvePresentation } from "../src/lib/design/variation";
+import { checkPresentation } from "../src/lib/design/contrast";
 
-const fixture = process.argv[2] ?? "vandenberg-roofing";
+const args = process.argv.slice(2);
+const flags = args.filter((a) => a.startsWith("--"));
+const positional = args.filter((a) => !a.startsWith("--"));
+
+const fixture = positional[0] ?? "vandenberg-roofing";
+const themeArg = positional[1];
+const seedFlag = flags.find((f) => f.startsWith("--seed="))?.slice("--seed=".length);
+const seed = seedFlag && seedFlag.length > 0 ? seedFlag : fixture;
+
 const dir = join(process.cwd(), "src/lib/pipeline/__fixtures__", fixture);
-const outDir = join(process.cwd(), "out/preview", process.argv[3] ? `${fixture}-${process.argv[3]}` : fixture);
+const outName = [fixture, themeArg, seedFlag].filter(Boolean).join("-");
+const outDir = join(process.cwd(), "out/preview", outName);
 
 function localize(html: string, paths: string[]): string {
   let out = html;
@@ -50,7 +69,7 @@ async function main() {
   // The override is applied after generateSite, so QA's checkPlanFit judged the
   // recorded theme, not this one; warn when the override is outside the pack's
   // allowlist so a preview PASS is never mistaken for allowlist proof.
-  const override = process.argv[3] as (typeof THEME_IDS)[number] | undefined;
+  const override = themeArg as (typeof THEME_IDS)[number] | undefined;
   const plan = override ? { ...result.plan, theme: override } : result.plan;
   if (override) {
     const { PACKS } = await import("../src/lib/industry/packs");
@@ -61,8 +80,16 @@ async function main() {
       );
     }
   }
-  const paletteFindings = checkTheme(plan.theme);
   const slots = collectImageSlots(result.pages, facts);
+
+  /* The tenant's presentation, derived from its identity and nothing else.
+     Pure, no model, no network. ADR-0010, INV-17. */
+  const presentation = derivePresentation(seed, plan.theme);
+  const resolved = resolvePresentation(plan.theme, presentation);
+  /* Both checks run. `checkTheme` judges the theme's own palette; once an
+     accent alternate exists that is no longer the colour on the screen, so the
+     presentation is checked too and it is the one that can actually fail. */
+  const paletteFindings = [...checkTheme(plan.theme), ...checkPresentation(resolved)];
 
   mkdirSync(outDir, { recursive: true });
   const paths = result.pages.map((p) => p.path);
@@ -77,6 +104,7 @@ async function main() {
       proof,
       siteUrl: `https://${fixture}.northlight.site`,
       previewBanner: true,
+      presentation,
     });
     const name = page.path === "/" ? "index.html" : `${page.path.replace(/^\//, "")}.html`;
     writeFileSync(join(outDir, name), localize(html, paths), "utf8");
@@ -89,6 +117,10 @@ async function main() {
   console.log(`business        ${facts.displayName}, ${facts.city ?? "unknown city"}`);
   console.log(`theme           ${plan.theme}`);
   console.log(`pack            ${plan.pack}`);
+  console.log(
+    `presentation    seed "${seed}" -> accent ${resolved.ids.accent} (${resolved.accent.label}), ` +
+      `motif ${resolved.ids.motif} (${resolved.motif.label}), rhythm ${resolved.ids.rhythm}`,
+  );
   console.log(`pages           ${result.pages.length}`);
   console.log(`home copy       ${result.qa.metrics.words} words, grade ${result.qa.metrics.readingGrade}`);
   const photos = readiness(plan.pack, new Set());
@@ -103,7 +135,7 @@ async function main() {
   );
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);
   for (const f of findings) console.log(`  [${f.severity}] ${f.rule} at ${f.where}: ${f.detail}`);
-  console.log(`written to      out/preview/${process.argv[3] ? `${fixture}-${process.argv[3]}` : fixture}/`);
+  console.log(`written to      out/preview/${outName}/`);
 
   if (blockers.length > 0) process.exit(1);
 }

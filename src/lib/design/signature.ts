@@ -16,77 +16,20 @@ import type { Theme } from "./themes";
  */
 
 /**
- * The fill for a surface that is waiting for a photograph.
+ * Where the texture, the edge and the hero composition went.
  *
- * An empty grey rectangle reads as a broken image, and a broken image on the
- * first site a stranger ever sees from us is worse than no photo at all. These
- * are drawn panels: they are meant to look deliberate while empty and to be
- * replaced without a layout change when the owner sends the real thing.
- */
-export function textureCss(t: Theme): string {
-  switch (t.shape.signature) {
-    case "stencil":
-      // Hazard hatch. Reads as site marking, which is where this theme lives.
-      return `repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 30%, transparent) 0 2px, transparent 2px 11px)`;
-    case "keyline":
-      // Ruled paper. The editorial theme fills its gaps with a ruled sheet.
-      return `repeating-linear-gradient(180deg, color-mix(in srgb, currentColor 16%, transparent) 0 1px, transparent 1px 9px)`;
-    case "lift":
-      // Dot grid, the drafting surface under a raised card.
-      return `radial-gradient(color-mix(in srgb, currentColor 24%, transparent) 1px, transparent 1px)`;
-    case "crest":
-      // Crosshatch, the engraving under a crest.
-      return `repeating-linear-gradient(45deg, color-mix(in srgb, currentColor 14%, transparent) 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, color-mix(in srgb, currentColor 14%, transparent) 0 1px, transparent 1px 8px)`;
-    case "ticket":
-      // Tick rule, the measure printed down the side of a dispatch ticket.
-      return `repeating-linear-gradient(90deg, color-mix(in srgb, currentColor 26%, transparent) 0 1px, transparent 1px 13px)`;
-  }
-}
-
-/** Texture tile size, because a dot grid and a hatch do not want the same one. */
-export function textureSize(t: Theme): string {
-  return t.shape.signature === "lift" ? "12px 12px" : "auto";
-}
-
-/**
- * The edge that opens the hero and closes a banded section.
+ * They used to be three switches on `t.shape.signature`, one arm per theme.
+ * They are now the `motif` option sets in `./variation.ts`, three per theme, and
+ * the renderer reads them off the resolved presentation. The move is not a
+ * refactor for its own sake: the three interact, so ADR-0010 decision 6 says
+ * they are one axis of pre-composed sets rather than three axes that multiply.
+ * The theme still owns which move it is, ironwood is still the hazard rule and
+ * dispatch is still the perforation; what varies per tenant is how that one
+ * move is composed on the first screen.
  *
- * Full bleed, 8 to 10px, drawn once per page at the top of the hero. It is the
- * first colour a prospect sees under the header and it is different in every
- * theme.
+ * `depthCss` stays here. Depth is never a variation axis: it is one of the four
+ * dimensions no two themes share.
  */
-export function edgeCss(t: Theme): string {
-  switch (t.shape.signature) {
-    case "stencil":
-      return `repeating-linear-gradient(135deg, var(--accent) 0 12px, color-mix(in srgb, var(--accent) 22%, var(--ink)) 12px 24px)`;
-    case "keyline":
-      // A rule, a gap, a hairline. A single bar of accent across a third of the
-      // width read as a progress indicator, which is the wrong object entirely.
-      return `linear-gradient(180deg, var(--accent) 0 2px, transparent 2px 4px, var(--line) 4px 5px)`;
-    case "lift":
-      return `linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 52%, var(--surface)))`;
-    case "crest":
-      return `linear-gradient(180deg, var(--accent) 0 2px, var(--surface) 2px 5px, var(--accent) 5px 100%)`;
-    case "ticket":
-      return `repeating-linear-gradient(90deg, var(--accent) 0 11px, transparent 11px 18px)`;
-  }
-}
-
-/** Height of that edge. The perforated one wants to be thinner. */
-export function edgeHeight(t: Theme): number {
-  switch (t.shape.signature) {
-    case "stencil":
-      return 10;
-    case "keyline":
-      return 5;
-    case "lift":
-      return 6;
-    case "crest":
-      return 9;
-    case "ticket":
-      return 7;
-  }
-}
 
 /**
  * Depth. Five themes, five ways of sitting above the page, because one shared

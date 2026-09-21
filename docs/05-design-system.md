@@ -1,6 +1,6 @@
 # Northlight: the design standard
 
-**Version 0.3. 2026-09-20.**
+**Version 0.4. 2026-09-21.**
 
 Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
 measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
@@ -72,7 +72,8 @@ Themes define roles, never raw colors at the point of use.
 | `line` | hairline borders |
 | `inverse` | secondary text on a band flipped onto `ink`, must pass 4.5:1 on `ink` |
 
-A theme has exactly one accent. A second accent halves the value of the first.
+A theme has exactly one accent. A second accent halves the value of the first. A theme has three
+*alternates* for that one accent, derived per tenant, never combined: see section 8.
 
 **Rule: nothing on an inverted band is drawn in `accent`. [M]** Measured across the five themes,
 `accent` on `ink` runs 1.67 to 3.00, so it fails AA as text and fails 1.4.11 as a control edge in
@@ -115,6 +116,16 @@ stripe rather than as pacing, and the thin page is the median outbound prospect.
 Note what this does in a dark theme. `ironwood` has a light `ink`, so its inverted band is a cream
 band with dark cards in the middle of a near black site. The rule is about changing value, not
 about going darker.
+
+**Rule: the inverted band is safe for every section kind, not only reviews. [M]** Which band takes
+the flip is now derived per tenant (section 8), so it lands on lists, tables, prices, hours,
+galleries and a call to action as well. Everything those sections draw in `accent` or in `ink`
+directly on the band moves to `surface`, everything secondary moves to `inverse`, and a solid
+button on the band goes to the page surface the way the closing band already does, because `accent`
+on `ink` fails 1.4.11 on the control's own edge. Measured: Lighthouse caught `ironwood`'s numbered
+list at **1.84:1** against its own inverted band the first time an amber accent was in play. It had
+been 3.0 with the original orange, which is how it survived four sprints. The lesson is the general
+one: an axis that moves a colour is also a test of every rule that assumed the old one.
 
 ## 5. The themes
 
@@ -257,6 +268,12 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
 7. **A control has a focus state and a pressed state.** `:focus-visible` is a 3px accent outline at
    3px offset, recoloured on inverted, accent and rail ground so it never lands accent on accent.
    Pressed is the theme's own depth language. This is the layer where "basic" lives.
+8. **The preview notice is one line of chrome, at most two rows at 390.** It is the first bar a
+   cold prospect sees and it is not the pitch. Wording is growth's, adopted 2026-09-21: the eyebrow
+   carries the attribution, "NORTHLIGHT PREVIEW", and the body names who holds the switch, "Not
+   live yet. It goes live when you say so." The word "Preview" is visible disclosure and does not
+   come out; the dot alone is not disclosure. Measured at 390 in all five themes: **two rows,
+   50.2px**, where the previous wording ran to three.
 
 ### 6.1 The call bar never covers the first screen
 
@@ -314,10 +331,94 @@ all. What ships instead:
 
 When the real photograph arrives it drops in behind all of this without a layout change.
 
-## 8. What is not in the system yet
+## 8. Derived per business variation
+
+Five themes is a ceiling. A pack allows about three of them, so two roofers in the same town have
+close to a one in three chance of receiving what reads as the same site with a different name in
+it, and the preview *is* the cold email. ADR-0010 answers that without giving the model a second
+design decision: variation is not chosen by anyone, it is **derived** from the tenant's own
+identity, selecting from sets that were hand built and contrast tested before they entered the
+code. `src/lib/design/variation.ts` holds the sets, `src/lib/design/derive.ts` holds the function.
+
+**Rule: the model's design authority is still exactly one theme id. [I]** Nothing in this section
+changes that, and a pull request adding a second design field to `SitePlan` reverses ADR-0007 and
+ADR-0010 at once.
+
+### 8.1 The three axes
+
+| Axis | Per theme | What it moves | Verified by |
+|---|---|---|---|
+| `accent` | 3 | The one accent, and the ink that sits on it | `checkPresentation`, analytic, over the full cross product |
+| `motif` | 3 | The composition of the first screen: where the signature edge runs, what fills an empty photo panel, where the monogram sits in it | one render at 390 and 1280 per option per theme |
+| `rhythm` | 3 | Which band flips onto `ink`, and which parity of band is tinted | the band tone rule in 4.1, plus one render |
+
+That is 27 presentations per theme and **135 in the system**, of which nine per theme are distinct
+above the fold, since `rhythm` lives below it. Against three presentations per pack before.
+
+**Rule: an accent alternate is a single accent from the theme's own world, not a hue rotation. [I]**
+`ironwood` gets the other two liveries you see on a work site, safety orange, hi-vis amber and a
+marine cyan. `harbor` gets the two other colours a serif on sand has been set in for a century,
+navy, pine and umber. The test is whether it reads as the same theme on a different day. A colour
+that does not is a sixth theme that skipped the seven of thirteen rule.
+
+**Rule: a motif is a composition, not a parameter. [M]** The first cut of this feature shipped two
+motifs per theme. Rendered at 390 under three seeds and looked at, the pair that shared a motif and
+differed only in accent read as one page with the hue changed, which is exactly the charge this
+feature exists to answer, and with two motifs half of all pairs share one. Three is what puts the
+first screen at roughly one in thirty per pack, which is the number ADR-0010 committed to. Every
+option carries a one sentence note in the source saying what the move *is*; an option that cannot
+be described in a sentence is a parameter sweep and does not ship.
+
+### 8.2 What variation may never touch
+
+**Rule: no axis touches the nine structural signature dimensions. [I]** Density, header, hero, list
+style, section marker, radius, heading case, type stack and hero inversion are theme identity, and
+the seven of thirteen separation rule in 5.1 depends on them staying at theme level: if a variation
+axis reached one of them, that test would keep passing while measuring nothing. This is a
+compile error, not a review note. `SIGNATURE_DIMENSIONS` and an `Extract` guard in
+`src/lib/design/variation.ts` make an axis that names one of them fail to typecheck, and a test
+asserts that no motif's CSS declares a custom property or sets type on anything but the two drawn
+monograms, which are graphics rather than text.
+
+**Type is not an axis, and this departs from ADR-0010's table.** The ADR lists a type alternate as
+ship-first while its own decision 3, and INV-19, name the type stack among the nine that variation
+may never touch. Both cannot hold. Design's position is that the invariant is right: the heading
+family is the loudest carrier of theme identity in the set, so `harbor` in a different serif is not
+`harbor` on a different day. Raised for the queen and the compliance officer; not resolved here.
+
+### 8.3 Selection, and why not a modulus
+
+**Rule: rendezvous, never `hash(seed) % n`. [M]** The option is the one maximizing
+`hash(seed + ":" + axisId + ":" + optionId)`. With a modulus, appending a fourth accent reshuffles
+every existing tenant. With rendezvous, appending moves about one tenant in four and moves them
+only *onto the new option*, and retiring one moves only that option's holders. Both halves are
+asserted in `src/lib/design/variation.test.ts` over two thousand synthetic seeds, alongside a
+distribution test that keeps every option between half and double its fair share over three
+thousand, measured at 32 to 35 percent on every axis of every theme.
+
+A **golden table** in the same file pins the resolved presentation for fifteen named slugs. It is
+not a snapshot of an implementation detail: every row is a site a real tenant would be looking at,
+so a diff there is a fleet-wide restyle that somebody has to agree to. If it fails, the question is
+not "what are the new values", it is "who agreed that existing customers' sites change".
+
+### 8.4 Pinning
+
+The renderer consumes a **resolved presentation record**, it never derives one. Derivation happens
+once, at preview; at publish the record is written to the site row and reused on every
+regeneration. An unknown option id falls back to the theme's default, per axis, so retiring an
+option needs no migration and a pinned record naming a removed option renders the theme as designed
+rather than a broken page. INV-20. The database half is Phase 2; the renderer half is done and
+tested.
+
+## 9. What is not in the system yet
 
 - Real photography, which is the single largest remaining gap in how these sites look
 - A logo slot, for businesses that have one
 - Review and testimonial components, which need the Google integration first
-- Derived per business variation: accent duets and density variants a deterministic seed could pick
-  between, with no model involvement. ADR-0010 is being written; nothing is implemented
+- Logo and photo derived accent selection. Extraction will pick the nearest member of the
+  pre-tested accent set, never a rendered colour, and it waits on storage, on EXIF stripping, and
+  on the INV-6 ruling in `docs/03-compliance.md`
+- A thin hero is vertically centred in a full screen box, which on the four fact fixture leaves
+  roughly 280px of empty above the business name at 390. Centring is deliberate and load bearing
+  for the call bar clearance in 6.1, but the emptiness is a real note and the answer is probably
+  content, not layout

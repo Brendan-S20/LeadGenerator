@@ -544,6 +544,17 @@ Both carry the INV-20 merge gate: no DISCOVER or CONFIRM code merges until the n
 exists. Three enforcers are named, none exist yet: the adapter's non-assignable `PlaceSuggestion`
 return type, the `fact_candidates.source` CHECK constraint, and the fixture and handoff marker scan,
 which the pipeline-engineer is building in this sprint and is cited as in progress.
+Third ruling, from the scan hand-back: review bodies. The scan catches shapes and not sentences, so
+a review copied by hand is prose no regex can tell from invented prose, and that gap is written into
+INV-22 rather than hidden. A proof feed may carry invented composite text marked as invented, or
+text the owner supplied in writing from their own records, and nothing else. Copying from a Google
+surface by hand is still copying: 3.2.3(a)(iii) names user reviews and says nothing about mechanism.
+Ratings and counts follow the bodies. Merge gate attached: the proof schema gains a zod-constrained
+`provenance` field with `gbp_live` rejected by the fixture loader, and vandenberg's proof.json is
+corrected, because its three composite bodies are labelled `"platform": "google"` with a `fetchedAt`
+date, which asserts a fetch that never happened and labels our own invented text as Google's. The
+bodies are clean; the labels are the defect. That file is another agent's this sprint, so I named
+the change and did not make it.
 Verified: style scan exit 0, no em dashes, register reads INV-1 to INV-22 in order, checklist
 gained three counsel items and three for Brendan. Nothing committed; the queen commits at close.
 Next agent: the two fixtures in the repo were checked by hand and are clean, and `out/` is
@@ -570,3 +581,59 @@ Next agent: `scripts/handoff-emit.ts` should call `scanText` on each prompt befo
 real-prospect round fails at emit rather than at the next test run; that script is not mine. The
 scan does not read binary files and does not cover review bodies or business names copied from
 Places, which 3.2.3(a) also bars and which no mechanical shape can catch.
+
+**2026-09-21, designer, derived variation shipped (ADR-0010, sprint 2026-09-21-a)**
+Three axes, three options each, per theme: `accent` (one accent, two hand-picked alternates from
+the theme's own world), `motif` (the theme's graphic move composed three ways, which is where the
+edge runs, what fills an empty photo panel and where the monogram sits in it) and `rhythm` (which
+band flips onto ink, and which parity of band is tinted). 27 presentations per theme, 135 total,
+nine per theme distinct above the fold. New `src/lib/design/variation.ts` holds the sets,
+`derive.ts` the rendezvous function, `contrast.ts` a presentation-level `checkPresentation` because
+once an accent alternate exists `checkTheme` is no longer checking what reaches the screen.
+Looked at it, and the first cut failed. Two motifs per theme meant half of all pairs shared a motif
+and differed only in hue, and rendered at 390 under three seeds that pair read as a palette swap,
+which is the exact charge this feature exists to answer. Went back and built a third motif per
+theme, five new compositions, each rendered at 390 and 1280 before it entered the set. Verdict on
+the three-seed test, ironwood, vandenberg-roofing content: **seed 1 (hivis/banner) against seed 2
+(safety/posted) reads as two different businesses**, because one runs the copy full bleed under a
+taped-off band and the other insets it against a stripe closing the right edge, and the measure
+changes with it; **seed 1 against seed 3 (marine/posted), the same**; **seed 2 against seed 3 is a
+palette swap and I am not going to claim otherwise**, same composition, different livery, which is
+the 1-in-3 within-theme case and roughly 1 in 27 within a pack. That meets the number ADR-0010
+committed to and it is the honest limit of an axis set this size.
+Three defects found by looking rather than by reading. Foundry's third motif drew its edge as an
+accent bar stopping at 34 percent and read as a progress indicator, the failure harbor's comment
+already warns about; redrawn full width. Foundry's `wash` anchored its tint at 62 percent of a full
+screen hero, which put 480px of flat colour above a four fact business's name; anchored in pixels
+instead. Dispatch's `docket` strip was drawn with negative margins matching the phone padding and
+fell 16px short of the card border at 1280; repainted as a background so it fills the padding box
+at every width.
+The big one came from Lighthouse: accessibility dropped to 96 on a seeded render, `ironwood`'s
+numbered list at **1.84:1** against its own inverted band. The rhythm axis moves that band onto any
+section kind, not just reviews, and a pile of marks there were still drawn in accent or ink. The
+band is now hardened for lists, tables, prices, hours, galleries and buttons, per depth language.
+It had been 3.0 with the original orange, which is how it survived four sprints: an axis that moves
+a colour is a test of every rule that assumed the old one.
+Also adopted growth's 10i notice wording. Eyebrow "NORTHLIGHT PREVIEW", body "Not live yet. It goes
+live when you say so." Measured at 390 in all five themes: two rows at 50.2px, where the old
+wording ran to three. A row of the only viewport that matters, recovered.
+**Refused one thing in the brief, in writing.** ADR-0010's axis table lists a type alternate as
+ship-first, while its own decision 3 and INV-19 both name the type stack among the nine dimensions
+variation may never touch, and INV-19 asks for a type-level guard making that unrepresentable. Both
+cannot hold. I built the guard, so the type axis is now a compile error, and did not build the
+axis. Design's reason: the heading family is the loudest carrier of theme identity in the set, so
+harbor in a different serif is not harbor on a different day, it is a sixth theme that skipped the
+seven-of-thirteen rule. Queen and compliance officer to settle it; nothing is blocked either way.
+Verified: typecheck clean, 234 tests including the golden table of 15 pinned slugs, the rendezvous
+growth and retirement assertions, the distribution test at 32 to 35 percent per option over 3000
+seeds, presentation-level AA over all 135 presentations and the structural leakage test; style scan
+clean; Next build clean with the Middleware bundle; QA PASS on vandenberg-roofing; **246 rendered
+pages measured at 390, every one scrollWidth exactly 390 and the notice at most two rows**;
+Lighthouse mobile on three seeded renders, 97/100, 97/100 and 99/100, CLS 0, TBT 0.
+Next agent: the renderer consumes a record and never derives one, so the Phase 2 pin is a column
+and a pass-through, not a design change; unknown ids fall back per axis so retiring an option needs
+no migration. `bare-listing` still fails the QA gate on `trades_emergency` pack requirements, which
+predates this work and is not a design defect. And the thin hero is vertically centred in a full
+screen box, which leaves about 280px empty above the business name at 390 on the four fact fixture:
+the centring is load bearing for the call bar clearance in 6.1, so the answer there is content, not
+layout.
