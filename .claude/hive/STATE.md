@@ -26,16 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-20-f: dispatch into rotation, ADR-0010 invariants registered.** Brendan approved both
-in writing (journal). Three agents, disjoint files.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Dispatch in pack theme allowlists | industry-analyst | `src/lib/industry/packs.ts` |
-| Dispatch in the planner's THEME_CHOICE | pipeline-engineer | `src/lib/prompts/site.ts` |
-| Register INV-17 to INV-20; rule on Google-media-derived option index | compliance-officer | `docs/03-compliance.md` |
-
-Growth still owes 10i (preview notice band, call bar timing).
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-f: dispatch is in rotation
+(three packs, refusals recorded), THEME_CHOICE carries it with a drift test, and INV-17 to
+INV-20 are registered with the compliance ruling: an option index derived from Google-supplied
+media is Google-derived data, purged at 30 days, never pinned; conservative reading, flagged
+for counsel. **Gate on the derivation implementation, set by the compliance officer: no
+derivation code merges until the golden rendezvous test and the presentation-level contrast
+assertions exist.** Growth still owes 10i (preview notice band, call bar timing).
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural

@@ -47,8 +47,20 @@ async function main() {
     : undefined;
   const result = await generateSite(facts);
   // Optional theme override so the same content can be rendered in every style.
+  // The override is applied after generateSite, so QA's checkPlanFit judged the
+  // recorded theme, not this one; warn when the override is outside the pack's
+  // allowlist so a preview PASS is never mistaken for allowlist proof.
   const override = process.argv[3] as (typeof THEME_IDS)[number] | undefined;
   const plan = override ? { ...result.plan, theme: override } : result.plan;
+  if (override) {
+    const { PACKS } = await import("../src/lib/industry/packs");
+    const allowed = PACKS[result.plan.pack]?.themes ?? [];
+    if (!allowed.includes(override)) {
+      console.log(
+        `note            ${override} is not in ${result.plan.pack}'s allowlist; this render bypasses checkPlanFit`,
+      );
+    }
+  }
   const paletteFindings = checkTheme(plan.theme);
   const slots = collectImageSlots(result.pages, facts);
 
@@ -91,7 +103,7 @@ async function main() {
   );
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);
   for (const f of findings) console.log(`  [${f.severity}] ${f.rule} at ${f.where}: ${f.detail}`);
-  console.log(`written to      out/preview/${fixture}/`);
+  console.log(`written to      out/preview/${process.argv[3] ? `${fixture}-${process.argv[3]}` : fixture}/`);
 
   if (blockers.length > 0) process.exit(1);
 }

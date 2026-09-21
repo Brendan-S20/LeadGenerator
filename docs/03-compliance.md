@@ -60,6 +60,33 @@ This invariant eliminates a feature that competitors openly sell. That is the po
 - Yelp data is not used at all in v1. The 24-hour cache limit plus the derivative-database clause make it a poor fit.
 - Google Maps attribution is rendered wherever Places-derived data is displayed.
 
+**Ruling 2026-09-20, a value derived from Google-supplied media is Google-derived data.** ADR-0010
+left one question to this document: when a presentation option index is derived from a photograph
+pulled from a Google Business Profile under the consent ledger, is the index itself covered by the
+30-day rule? **It is. Treat a value derived from Business Profile Content as Content.** The storage
+policy is verbatim: "You cannot pre-fetch, cache, index, or store any content provided through the
+Business Profile APIs ("Content")", stored Content "must be stored temporarily for no more than 30
+calendar days", and "It cannot be manipulated or aggregated in any way". Nothing in the published
+terms says a value computed from Content stops being Content, so the only clause that speaks to
+derivation at all reads against us. The contrary argument, that an integer carrying no place data
+and no likeness is our own artifact, is available and may well be right, but it is an argument and
+not a term, and the exposure is asymmetric: being wrong costs the Cloud project for every tenant at
+once under INV-1, being conservative costs one re-derivation measured in milliseconds.
+
+**Source:** developers.google.com/my-business/content/policies, "Content storage", read 2026-09-20.
+The terms are silent on derivative artifacts. This is a conservative reading, not a settled one, and
+it stands until counsel says otherwise.
+
+**What follows:**
+- An option index whose only provenance is Google-supplied media is stored on that media row, is
+  purged by the same nightly job at 30 days, and is re-derived on next use.
+- Such an index is never pinned under INV-20. A published presentation may pin only indices derived
+  from tenant identity, from confirmed `business_facts`, or from owner-supplied material under
+  INV-14. This is the existing INV-6 rule applied unchanged: derived data becomes durable at the
+  same moment its source does, which is **customer confirmation**.
+- Until the owner uploads or confirms the material, slug seeding is the path. ADR-0010 already makes
+  that the permanent default rather than a stopgap, so this ruling costs nothing shipped today.
+
 ## INV-7: No SMS until the 10DLC operation exists
 
 **Source:** Twilio A2P 10DLC documentation; TCPA statutory damages of $500 to $1,500 per message.
@@ -157,6 +184,81 @@ machine-detectable fingerprint and enforcement precedent is domain-wide.
 We never render an "ADA compliant" badge and never use an accessibility overlay widget. Both create
 liability rather than reducing it.
 
+## INV-17: A derivation function reads only tenant identity, confirmed facts and owner-supplied material
+
+**Source:** ADR-0010, decision 1 and invariant INV-17.
+
+**Implementation:** `derivePresentation(seed, themeId)` reads the tenant's stable identity, the slug
+in Phase 1, plus `business_facts` and media the owner supplied or authorized under INV-14. It makes
+no model call and reads no model output other than the theme id, which stays the only design field
+`SitePlan` may carry. It is pure: no network, no clock, no randomness. The same seed returns the
+same presentation permanently.
+
+**Enforcement:** the golden rendezvous-selection test pins the resolved presentation for a fixed
+list of slugs, so any change to the hash, the inputs or the option sets appears as a visible diff in
+review rather than as a silent restyle of the live fleet. Rendezvous selection is required and `%`
+is forbidden on these axes, because a modulus reshuffles every existing tenant when a set grows.
+
+**Boundary with INV-6:** derivation from Google-supplied media is additionally governed by the
+ruling recorded under INV-6. A derived index is Google-derived data and expires with its source.
+
+## INV-18: A derivation function returns option ids, never computed values
+
+**Source:** ADR-0010, decision 2 and invariant INV-18.
+
+**Implementation:** a derivation function returns option ids drawn from version controlled sets in
+`src/lib/design/`. It never returns a hex value, a pixel, a font stack, a ratio, or markup, and it
+performs no arithmetic on tokens. Every option was hand built, contrast tested, and rendered at 390
+and 1280 before merge. No option arrives at runtime from a database, a config file, an environment
+variable, or a model response. When logo and photo color extraction arrives, extraction selects the
+nearest member of the pre-tested accent set. **An extracted color is never a rendered color.**
+
+**Enforcement:** the design test suite, `src/lib/design/themes.test.ts`, with its contrast and
+single-family assertions iterating over presentations rather than themes, plus the distribution
+assertion that no option takes less than half or more than double its fair share across synthetic
+seeds.
+
+**Why this is an invariant and not a preference:** nobody reviews a generated site before a
+stranger's customers see it. ADR-0007 bounded that risk by giving the model one design decision.
+This rule is what keeps the bound: every path to the screen still runs through a set a person built
+and a machine verified. A pull request adding "just one small computed value" is reversing ADR-0007
+and ADR-0010 at once, and is refused rather than debated.
+
+## INV-19: Variation never touches the nine structural signature dimensions
+
+**Source:** ADR-0010, decision 3 and 7, and invariant INV-19.
+
+**Implementation:** density, header, hero, list style, section marker, radius, heading case, type
+stack and hero inversion are theme identity, not variation axes, now or later. Neither are accent
+duets or triads, since `docs/05-design-system.md` holds that a theme has exactly one accent and
+nothing in ADR-0010 is a reason to overturn it.
+
+**Enforcement:** a type-level guard makes a variation axis unable to name a signature dimension, and
+the pair separation test in `src/lib/design/themes.test.ts`, which keeps every pair of themes at
+least seven structural choices apart, retains its meaning only while these dimensions stay theme
+level. If a variation axis reached one of them, that test would still pass while silently measuring
+nothing.
+
+## INV-20: A published site's presentation is pinned, not recomputed
+
+**Source:** ADR-0010, decision 5 and invariant INV-20.
+
+**Implementation:** at publish, the resolved presentation is written to the site record and reused
+on every regeneration. The renderer reads the pinned record and never a fresh derivation. An unknown
+option id falls back to the theme default, so retiring an option needs no migration.
+
+**Why compliance owns this and not design:** a paying customer's site changing appearance because we
+shipped a new accent on a Tuesday is a change made to their property without their knowledge. That
+is the same shape INV-1 and INV-2 govern for Google Business Profile actions, and the answer is the
+same: do not do it silently. A deliberate fleet-wide restyle is a customer-notified event, not a
+deploy. Indices covered by the INV-6 ruling are never pinned, because pinning them would defeat the
+30-day purge.
+
+**Status of enforcement, 2026-09-20:** the golden rendezvous-selection test and the presentation
+level assertions named in INV-17 through INV-19 do not exist yet, because implementation follows
+this registration. **No derivation code merges until they do.** Registering an invariant whose
+enforcement is unwritten is how an invariant becomes a comment.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
@@ -169,4 +271,5 @@ liability rather than reducing it.
 - [ ] Offboarding export flow tested end to end before the first paying customer
 - [ ] **Counsel confirms the Michigan MRPC subsection lettering before the professional pack ships**
 - [ ] **Counsel confirms the platform stock licence permits end-client sublicensing**
+- [ ] **Counsel confirms whether a value derived from Business Profile Content is itself Content under the 30-day storage cap. We currently assume it is. See the ruling under INV-6**
 - [ ] Confirm whether R 338.1532 reaches websites specifically. No LARA ruling was found either way, and we currently assume it does

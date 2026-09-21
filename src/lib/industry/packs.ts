@@ -78,7 +78,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "trust_bar", "availability", "reviews", "service_area"],
     words: { min: 275, target: 420, max: 745 },
     readingGrade: 7,
-    themes: ["ironwood", "foundry"],
+    // dispatch leads here: a framed notice hero carries the response promise as a
+    // posted notice, and the reference table puts the after-hours rate next to the
+    // hour it starts. The caller is standing in water and reading one screen.
+    themes: ["dispatch", "ironwood", "foundry"],
     imagery: "The real crew and real trucks at work. Never a model in a clean uniform.",
     rules: [
       "Availability is a stated promise from business_facts, never an implied 24/7 that is not true",
@@ -119,7 +122,12 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "trust_bar", "gallery", "reviews", "pricing", "process", "service_area"],
     words: { min: 275, target: 500, max: 745 },
     readingGrade: 7,
-    themes: ["ironwood", "heritage", "foundry"],
+    // dispatch is the only theme whose lists are reference tables, and this is the
+    // pack that must publish price ranges. A page that reads as a quote sheet with
+    // the licence number in the hero card's footer answers the escalation fear
+    // directly. The gallery renders at 4/3 in every theme, so the before and after
+    // proof is not demoted by dispatch's short hero image strip.
+    themes: ["ironwood", "heritage", "foundry", "dispatch"],
     imagery:
       "Before and after pairs from real local jobs, captioned with the town. This is the category's signature proof and stock cannot substitute for it.",
     rules: [
@@ -158,6 +166,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "catalog", "showroom", "brands"],
     words: { min: 275, target: 480, max: 745 },
     readingGrade: 7,
+    // No dispatch. Its hero image is a 90px strip and this pack's whole pitch is a
+    // wide photograph of the room the buyer is deciding whether to drive to. A
+    // trade parts counter would suit it; a flooring or furniture showroom does not.
     themes: ["harbor", "foundry", "heritage"],
     imagery:
       "Wide interior photographs of the actual showroom, plus installed work in local homes. The showroom shot is the whole pitch.",
@@ -200,7 +211,11 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "specialties", "diagnostic_policy", "team", "warranty", "pricing"],
     words: { min: 275, target: 460, max: 745 },
     readingGrade: 7,
-    themes: ["ironwood", "foundry"],
+    // The antidote to being sold repairs you cannot check is a posted price sheet:
+    // diagnostic fee, warranty months and miles, labour scope, each number next to
+    // the thing it prices. That is dispatch's table list and a service counter is
+    // the room it was drawn from.
+    themes: ["ironwood", "foundry", "dispatch"],
     imagery: "Clean bays, named technicians, the actual shop. Clean bays signal competence and almost nobody shows them.",
     rules: [
       "The diagnostic fee is stated. Hiding it is the biggest call killer in this category",
@@ -232,6 +247,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "bios", "fees", "process"],
     words: { min: 400, target: 600, max: 900 },
     readingGrade: 8,
+    // No dispatch. The product is a person and the fear is depth of judgment, so a
+    // utility rate sheet reads as commodity work at the moment the buyer is judging
+    // competence. Fees still get published, in a theme that can carry a bio.
     themes: ["harbor", "heritage"],
     imagery:
       "Real practitioners, photographed properly. The individual is the product, so a stock boardroom is worse than nothing.",
@@ -285,6 +303,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
     required: ["hero", "insurance", "team", "office", "new_patient"],
     words: { min: 355, target: 620, max: 1020 },
     readingGrade: 7,
+    // No dispatch. This category is chosen on comfort, and a dispatch rail, a
+    // ticket edge and a notice card are the vocabulary of an emergency, which is
+    // what the patient is already afraid of. If a walk-in or urgent care pack is
+    // ever split out of this one, that pack is dispatch's, not this one.
     themes: ["harbor", "foundry"],
     imagery:
       "The real office interior and the real team. This category is chosen on comfort, and models in scrubs are the opposite of the signal the buyer wants.",

@@ -29,12 +29,12 @@ below the line and does not get picked up early.
     noindex makes the current SEO score structurally unmeasurable
 10e. ~~Heritage theme horizontal overflow at phone width~~ fixed 2026-09-20, root cause a
     wrapping column flex header; re-measured 390 on every page
-10f. Wire dispatch into rotation once Brendan approves it: pack theme allowlists in
-    `src/lib/industry/packs.ts` (industry-analyst) and THEME_CHOICE in `src/lib/prompts/site.ts`
-    (pipeline-engineer). Designer recommends trades_emergency first, then trades_replacement
-    and auto_marine
-10g. `scripts/preview-demo.ts` prints `written to out/preview/<fixture>/` even when a theme
-    override writes to `<fixture>-<theme>/`; one line, cosmetic
+10f. ~~Wire dispatch into rotation~~ done 2026-09-20, Brendan approved: trades_emergency (first
+    position), trades_replacement, auto_marine; refusals for showroom_retail, professional_b2b
+    and medical_dental recorded as comments in packs.ts. Real proof of planner behavior waits
+    on the next recorded generation; include a call-out plumber or bare-listing run
+10g. ~~preview-demo.ts stale written-to line~~ done 2026-09-20, and the theme override now warns
+    when the theme is outside the pack allowlist, since override renders bypass checkPlanFit
 10h. ~~Gallery placeholders read as broken images~~ done 2026-09-20 in the elevation pass:
     framed plates with the ask text pulled from the photo slots, preview renders only
 10i. Growth to review two conversion-adjacent calls made in the elevation pass: whether the

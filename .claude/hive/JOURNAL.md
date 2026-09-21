@@ -392,6 +392,23 @@ pipeline-engineer adds it to THEME_CHOICE, compliance-officer registers INV-17 t
 answers the pending question on whether an option index derived from Google-supplied media falls
 under the 30-day rule. Derived-variation implementation is now unblocked and follows.
 
+**2026-09-20, industry-analyst, dispatch in the pack allowlists (10f)**
+Dispatch added to three packs of six, reason beside each array in `packs.ts`: `trades_emergency`
+(first in the set, the notice hero posts the response promise), `trades_replacement` (the only table
+list, and this is the pack that must publish ranges), `auto_marine` (a counter price sheet answers
+being sold repairs you cannot check). Refused, and the refusal is a comment so nobody completes the
+set later: `showroom_retail` (a 90px hero strip deletes the showroom photograph that is its pitch),
+`professional_b2b` (a rate sheet reads as commodity work when the product is a person),
+`medical_dental` (rail, ticket and notice are emergency vocabulary in a category chosen on comfort).
+Not verified by me: Bash is disabled in this session, so typecheck, the suite and `npm run preview
+vandenberg-roofing dispatch` were not run and the queen or qa-verifier must run them. The edit adds
+only the literal `"dispatch"`, already in `THEME_IDS`, to three `ThemeId[]` arrays; no test
+enumerates pack to theme pairs, and `pipeline.test.ts:114` iterates `PACKS[...].themes` so it now
+also renders trades_replacement in dispatch.
+Next agent: `checkPlanFit` is the gate this unlocks, and `npm run preview <fixture> <theme>`
+overrides the theme after QA has already run, so earlier "QA PASS in dispatch" runs never
+exercised the allowlist at all.
+
 **2026-09-20, pipeline-engineer, dispatch in THEME_CHOICE (10f)**
 Added the dispatch entry to `THEME_CHOICE` in `src/lib/prompts/site.ts`, in the register of the
 other four: descriptors then audience, plus one precedence line steering it over foundry when the
@@ -404,3 +421,39 @@ recorded, so the real proof is the next handoff or live recorded generation. Als
 per-file style hook false-positives on site.ts, which quotes the banned phrases to ban them the
 way CLAUDE.md does; `scripts/check-style.sh` exempts CLAUDE.md by name only, and that script is
 not mine.
+
+**2026-09-20, compliance-officer, INV-17 to INV-20 registered and the Google-media ruling**
+Registered ADR-0010's four invariants in `docs/03-compliance.md` in the document's register, each
+with ADR-0010 as source and a named enforcer: INV-17 derivation reads only tenant identity,
+`business_facts` and owner-supplied material, pinned by the golden rendezvous-selection test;
+INV-18 derivation returns option ids and never a computed value, enforced by the design suite in
+`src/lib/design/themes.test.ts` over presentations rather than themes; INV-19 variation never
+names one of the nine signature dimensions, enforced by a type-level guard plus the existing pair
+separation test, which measures nothing if that guard is missing; INV-20 a published presentation
+is pinned, not recomputed.
+Ruled on the open question. A presentation option index derived from Google-supplied media **is**
+Google-derived data. The Business Profile content storage policy caps stored Content at 30 calendar
+days and says it "cannot be manipulated or aggregated in any way"; nothing published says a value
+computed from Content stops being Content, so the one clause touching derivation reads against us.
+Ruled conservatively: such an index lives on the media row, purges with it, and is never pinned
+under INV-20. Costs nothing today, since ADR-0010 already makes slug seeding the permanent default.
+Flagged for counsel in the pre-launch checklist.
+Next agent: derivation code does not merge until the golden test and the presentation level
+assertions exist. That condition is written into INV-20 so it cannot be lost. Whoever implements
+extraction reads the INV-6 ruling first: an index derived from Google media may render a preview
+but may not enter the pinned site record until the owner supplies or confirms the material.
+
+**2026-09-21, queen, sprint 2026-09-20-f closed**
+Shipped: dispatch in rotation (trades_emergency first position, trades_replacement, auto_marine,
+with refusals for showroom_retail, professional_b2b and medical_dental recorded in packs.ts),
+THEME_CHOICE carries dispatch with a new drift test pinning prompt ids to THEME_IDS, and INV-17
+to INV-20 registered with the Google-media ruling: a derived option index is Google-derived
+data, purged at 30 days, never pinned; conservative, flagged for counsel on the checklist.
+Proven: typecheck clean, 173 tests, dispatch preview QA PASS, and the data-driven pipeline test
+now exercises checkPlanFit with dispatch in trades_replacement. Queen also fixed preview-demo:
+the written-to line respects theme overrides (10g) and an override outside the pack allowlist
+now prints that the render bypasses checkPlanFit, both verified live.
+Standing gate from the compliance officer, binding on the next sprint: no derivation code
+merges until the golden rendezvous test and presentation-level contrast assertions exist.
+Next agent: planner behavior on the new THEME_CHOICE entry is unproven until the next recorded
+generation; use a call-out plumber or bare-listing, a roofer will not exercise it.
