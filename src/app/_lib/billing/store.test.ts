@@ -1,0 +1,81 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  addOneMonthClamped,
+  anchorDayFrom,
+  emptySubscription,
+  loadSubscription,
+  saveSubscription,
+  type StoreRoot,
+} from "./store";
+
+let dir: string;
+let root: StoreRoot;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "northlight-subs-"));
+  root = { subscriptionsRoot: join(dir, "subscriptions") };
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("subscription store", () => {
+  it("returns an empty, state none record for a slug with no file", () => {
+    const record = loadSubscription("nobody", root);
+    expect(record.state).toBe("none");
+    expect(record.ownerEmail).toBeNull();
+    expect(record.receipts).toEqual([]);
+    expect(record.processedEventKeys).toEqual([]);
+  });
+
+  it("round trips a saved record exactly", () => {
+    const record = emptySubscription("acme-hvac");
+    record.state = "claimed";
+    record.ownerEmail = "owner@acme.example";
+    record.claimedAt = "2026-09-21T00:00:00.000Z";
+    saveSubscription(record, root);
+
+    const reloaded = loadSubscription("acme-hvac", root);
+    expect(reloaded).toEqual(record);
+  });
+
+  it("does not leak one slug's record into another's", () => {
+    saveSubscription({ ...emptySubscription("a"), state: "claimed" }, root);
+    const b = loadSubscription("b", root);
+    expect(b.state).toBe("none");
+  });
+});
+
+describe("billing anchor day math", () => {
+  it("clamps the anchor day to 1-28", () => {
+    expect(anchorDayFrom(new Date(Date.UTC(2026, 0, 31)))).toBe(28);
+    expect(anchorDayFrom(new Date(Date.UTC(2026, 0, 15)))).toBe(15);
+    expect(anchorDayFrom(new Date(Date.UTC(2026, 0, 1)))).toBe(1);
+  });
+
+  it("advances one calendar month, landing on the anchor day", () => {
+    const activated = new Date(Date.UTC(2026, 8, 21)); // Sept 21
+    const next = addOneMonthClamped(activated, anchorDayFrom(activated));
+    expect(next.toISOString()).toBe(new Date(Date.UTC(2026, 9, 21)).toISOString());
+  });
+
+  it("handles a December-to-January rollover", () => {
+    const activated = new Date(Date.UTC(2026, 11, 10)); // Dec 10
+    const next = addOneMonthClamped(activated, anchorDayFrom(activated));
+    expect(next.getUTCFullYear()).toBe(2027);
+    expect(next.getUTCMonth()).toBe(0);
+    expect(next.getUTCDate()).toBe(10);
+  });
+
+  it("never lands on a day a short month does not have, because the anchor is pre-clamped to 28", () => {
+    const activated = new Date(Date.UTC(2026, 0, 30)); // Jan 30, clamps to 28
+    const anchor = anchorDayFrom(activated);
+    const next = addOneMonthClamped(activated, anchor);
+    expect(next.getUTCMonth()).toBe(1); // February
+    expect(next.getUTCDate()).toBe(28);
+  });
+});

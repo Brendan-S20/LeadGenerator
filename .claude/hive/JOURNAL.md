@@ -1100,3 +1100,61 @@ verified against live. The database sprint runs on money-loop close: reconcile t
 never-applied migrations with docs/02 as amended plus the subscription shape, apply via MCP
 additively, adversarial tenant isolation test, swap the file stores, and bridge leads to
 prospects so the 25-send seeds by join.
+
+**2026-09-21, platform-engineer, claim, magic-link auth, subscribe, cancel (2026-09-21-e)**
+Built the state machine and every route around it: `/claim/<slug>` (fold context, full ladder,
+disclosures, email ask), a magic-link cookie session opened at `/account/verify`, `/account`
+(site link via a minted preview token, tier picker, receipts, cancel), `/checkout/fake/<sessionId>`
+(TEST MODE, matches the fake's own redirect path), and `/api/billing/webhook` as the realistic
+production surface, idempotent by `${type}:${sessionId}:${occurredAt}` since `BillingEvent`
+carries no id of its own. State machine (`src/app/_lib/billing/state.ts`) guards all five states,
+`none -> claimed -> active -> past_due -> canceled`, with resubscribe (`canceled -> active`) and
+recovery (`past_due -> active`) both legal; `publishedAt` is stamped once on first activation and
+never cleared by a later cancel, which is the honest "published and billed in test" story the
+account page tells.
+Built against a local stand-in first (own `BillingProvider`/`TIERS`/fake), per the sprint's
+instruction, because `src/lib/providers/billing/` and `/email/` were not on disk yet; when the
+queen relayed that the integrations track landed, reconciled onto the real ones as directed: my
+`TIERS`, `provider.ts`, `events.ts` and `dispatch.ts` are deleted, `webhook.ts` and `store.ts`
+consume `@/lib/providers/billing`'s real `BillingEvent`/`TierId`/`tierById`, `claim.ts` sends
+through `providers().email!` with the `magic_link` template, and `bootstrap.ts`
+(`ensureBillingAndEmailProviders`) fills in `billing`/`email` on the registry only when missing,
+the same additive shape `sites/provider-bootstrap.ts` uses, then registers the webhook handler
+with `onEvent` exactly once. The real fake's session map lives inside `providers().billing` itself
+with no read-back method, so a small display-only cache (`billing/checkout-context.ts`) remembers
+which tenant and tier a pending session was opened for; it cannot affect settlement, which the real
+provider's own session state alone decides.
+Growth's canonical copy (`docs/copy-funnel-spec.md`) landed mid-build and is wired verbatim
+everywhere a render surface exists for it: `DISCLOSURE_FEE`/`DISCLOSURE_GBP` filled only from the
+record, the claim headline and pitch, the ladder's Growth badge and footer line, the TEST MODE
+banner, every "Choose {Tier}" and "Start My Site, Test Mode" button, the four account states, and
+the cancel confirmation. Two blocks (the magic-link and receipt email bodies) have no free-text
+field on the real `EmailMessage` union today, only structured data, so their canonical text sits in
+`copy.ts` unsent, marked for whenever a real Resend renderer composes one. Caught and fixed one real
+bug on the reconciliation pass: the receipt email's `gbpDisclosure` field was wired to the fee line
+instead of the actual GBP disclosure, same three characters short of the exact defect class INV-9
+exists to catch, just on our own invoice rather than a customer's site.
+Magic-link tokens (`accounts/magic-link.ts`) are the same HMAC pattern as `preview-token.ts`, own
+secret `ACCOUNT_MAGIC_LINK_SECRET`, 15 minute TTL, email and slug both inside the signed message
+since a verifier has no other way to learn who clicked. Billing anchor day: my call, documented in
+`billing/store.ts`, the day-of-month of first activation clamped to 1-28 so month-length math never
+has to decide what "the 31st" means in February.
+Verified: typecheck clean, 486 tests (was 371) across 46 files including the required set (state
+guards, magic-link expiry and tamper rejection on email/slug/expiry independently, webhook
+idempotency proven at both the handler and the HTTP route, the cancel path), style scan clean,
+`npm run build` clean with all five new routes in the table and the Middleware bundle intact. Live
+walkthrough on `next start`: claimed a slug seeded from the vandenberg-roofing fixture, read the
+magic link from `data/outbox/`, signed in, chose Growth, approved the fake checkout, saw active and
+published on `/account` with a receipt and a receipt email in the outbox, replayed the identical
+webhook body and got `applied:false` on the second delivery, drove `payment.failed` then a recovering
+`checkout.completed` by curl, canceled and saw the confirmation line and email, watched the ladder
+reappear as "Resubscribe". Test data deleted after; one self-inflicted cleanup accident (an overbroad
+`rm -rf data/accounts` before the walkthrough took its own just-written README with it) caught and
+fixed before commit.
+Waiting on: the designer for the owner-block injection point in `src/lib/render/html.ts` (this
+sprint's claim page stands alone and is what it should point to); pipeline-engineer's word-budget
+exclusion decision for that same block (10j, carried from growth's hand-back); the database sprint
+to swap these file stores for the north-leads-merged schema. Not done here: a real Resend renderer
+for the two unsent email bodies, and `/api/billing/webhook` does not catch an `IllegalTransitionError`
+into a graceful 4xx, it rejects the promise and relies on Next's default 500, which is fine for TEST
+mode and worth a look before a real provider posts here.

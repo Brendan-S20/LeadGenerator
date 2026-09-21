@@ -22,3 +22,11 @@ out/
 # email provider, never real customer email content. README stays tracked.
 /data/outbox/*
 !/data/outbox/README.md
+
+# Accounts and subscriptions (sprint 2026-09-21-e). Email-keyed accounts,
+# sign-in sessions, and the per-tenant subscription/publish record. Neither
+# committed; READMEs describing the shape stay tracked.
+/data/accounts/*
+!/data/accounts/README.md
+/data/subscriptions/*
+!/data/subscriptions/README.md

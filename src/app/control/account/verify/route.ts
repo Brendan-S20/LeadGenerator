@@ -1,0 +1,53 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { verifyMagicLinkToken } from "@/app/_lib/accounts/magic-link";
+import { getOrCreateAccount } from "@/app/_lib/accounts/store";
+import { ACCOUNT_SESSION_COOKIE, ACCOUNT_SESSION_MAX_AGE_SECONDS, createSession } from "@/app/_lib/accounts/session";
+import { loadSubscription } from "@/app/_lib/billing/store";
+
+/**
+ * Magic-link landing. GET `/account/verify?token=...`. A Route Handler, not a
+ * page, because it has to set an httpOnly cookie and redirect before any
+ * component renders, the same reason `middleware.ts` is a function and not a
+ * layout.
+ *
+ * Every rejection redirects to `/account?error=<reason>` rather than
+ * rendering here, so the failure copy lives in one place (`/account`'s own
+ * page) instead of being duplicated between a route handler and a page.
+ */
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  const token = req.nextUrl.searchParams.get("token");
+  if (!token) return redirectWithError(req, "missing_token");
+
+  const verdict = await verifyMagicLinkToken(token);
+  if (!verdict.ok) return redirectWithError(req, verdict.reason);
+
+  const subscription = loadSubscription(verdict.slug);
+  // A subscription whose owner email no longer matches the token's is either
+  // a stale link from before an email correction, or an attempt to replay a
+  // link against an account that no longer owns this claim. Either way, the
+  // link does not sign anyone in silently.
+  if (subscription.ownerEmail && subscription.ownerEmail !== verdict.email) {
+    return redirectWithError(req, "email_mismatch");
+  }
+
+  const account = getOrCreateAccount(verdict.email);
+  const session = createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
+
+  const res = NextResponse.redirect(new URL("/account", req.url), 303);
+  res.cookies.set({
+    name: ACCOUNT_SESSION_COOKIE,
+    value: session.id,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: req.nextUrl.protocol === "https:",
+    path: "/",
+    maxAge: ACCOUNT_SESSION_MAX_AGE_SECONDS,
+  });
+  return res;
+}
+
+function redirectWithError(req: NextRequest, reason: string): NextResponse {
+  const url = new URL("/account", req.url);
+  url.searchParams.set("error", reason);
+  return NextResponse.redirect(url, 303);
+}
