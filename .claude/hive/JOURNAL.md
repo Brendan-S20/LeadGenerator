@@ -1240,3 +1240,21 @@ Next agent (the queen, applying via MCP): apply 0001 through 0004 in order, then
 supabase/checks/tenant_isolation_check.sql by hand, watch for the auth.users insert being the one
 statement most likely to need adjusting against the live project's actual auth schema. The
 tenants-absorbs-prospects call and the site_pages doc drift both want a look from the architect.
+
+**2026-09-21, queen, migrations applied to live north-leads**
+Applied 0001 through 0004 to the live Supabase project through the MCP, in order, each clean.
+One self-inflicted failure on 0004 (a stray line I introduced while pasting, not in the file)
+rolled back atomically, verified zero partial columns, reapplied the file verbatim. The flagged
+auth.users insert in the isolation check needed no adjusting: ran the check by hand against the
+live database, all assertions passed, rollback verified (zero tenants rows, zero test users,
+scraper tables untouched at 546/181/8, one org "The North").
+Ran the security advisor after: the accounts/account_sessions no-policy INFOs are the documented
+service-role-only design; the SECURITY DEFINER RPC warnings on is_org_member/owns_tenant are the
+standard RLS-helper false positive (policies need callers to hold EXECUTE) and
+photo_request_by_token is anon-by-design (the token is the credential); the one real finding,
+mutable search_path on the three trigger guard functions, fixed by 0005 (applied live and
+mirrored to the repo). The scraper's touch_updated_at has the same lint and is left alone per
+the merge agreement.
+Next agent: the database exists and is proven isolated; the runtime store swap still waits on
+client keys. The tenants-absorbs-prospects call and the site_pages doc drift still want the
+architect's look.
