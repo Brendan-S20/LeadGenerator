@@ -51,14 +51,57 @@ This invariant eliminates a feature that competitors openly sell. That is the po
 
 ## INV-6: Third-party data caching limits
 
-**Sources:** Google Places API policies; Google Business Profile API policy 30-day storage cap; Yelp API Terms of Use, 24-hour cache limit and prohibition on building a derivative business database.
+**Sources:** Google Maps Platform Terms of Service section 3.2.3, cloud.google.com/maps-platform/terms; Google Maps Platform Service Specific Terms sections A.3 and 14, cloud.google.com/maps-platform/terms/maps-service-terms; Places API policies and attributions, developers.google.com/maps/documentation/places/web-service/policies; Google Business Profile API policy 30-day storage cap; Yelp API Terms of Use, 24-hour cache limit and prohibition on building a derivative business database. The Maps sources were re-read in full on 2026-09-21 and the amendment below is the result.
 
 **Implementation:**
-- Place IDs may be stored indefinitely. Nothing else from Places may be persisted.
+- Place IDs may be stored indefinitely. Service Specific Terms A.3, verbatim: "Customer may cache the Google ID values from the Services that return such field and allow caching, in accordance with its Documentation. For example, Customer may cache (a) place_id from Places API". A stored ID is refreshed once it is more than 12 months old, which the Place IDs guide recommends and which costs nothing when the request asks for the ID field alone.
+- Latitude and longitude from Places may be cached for at most 30 consecutive calendar days and must then be deleted. Service Specific Terms 14.3. v1 has no use for this and does not open it.
+- Nothing else from Places is persisted anywhere. Terms of Service 3.2.3(a) bars "pre-fetch, index, store, reshare, or rehost" and names our exact case: "copy and save business names, addresses, or user reviews".
 - Google Business Profile content, including reviews and performance metrics, is purged at 30 days by a nightly job with an alert if it fails.
-- Facts become durable only after **customer confirmation**, at which point they are customer-provided data. This is the single design decision that makes the product legal to operate.
+- Facts become durable only after **customer confirmation**, at which point we treat them as customer-provided data. **This is a position we take, not a term Google grants.** See the amendment below and the counsel item on the checklist.
 - Yelp data is not used at all in v1. The 24-hour cache limit plus the derivative-database clause make it a poor fit.
-- Google Maps attribution is rendered wherever Places-derived data is displayed.
+- Google Maps attribution is rendered wherever Places-derived data is displayed. The mark is the Google Maps logo, or the text "Google Maps" where space is tight. Not "Powered by Google", which is prior guidance, and not a bare "Google", which the policy page now reserves for existing implementations only.
+
+**Amendment 2026-09-21, the Places terms carry a derivation rule as well as a caching rule.** The
+2026-09-20 reading of this invariant was correct on place ID and incomplete everywhere else. Three
+clauses were not quoted in this document and each of them constrains Stage 1 DISCOVER and Stage 2
+CONFIRM. Verbatim, from Terms of Service 3.2.3, read 2026-09-21:
+
+- **(a) No Scraping.** "Customer will not export, extract, or otherwise scrape Google Maps Content
+  for use outside the Services. For example, Customer will not: (i) pre-fetch, index, store,
+  reshare, or rehost Google Maps Content outside the services; ... (iii) copy and save business
+  names, addresses, or user reviews".
+- **(c) No Creating Content From Google Maps Content.** "Customer will not create content based on
+  Google Maps Content. ... (vii) use Google Maps Content to improve machine learning and artificial
+  intelligence models, including to train, test, validate or fine-tune the models."
+- **(d)(iii)** "Customer will not ... use the Google Maps Core Services in a listings or directory
+  service or to create or augment an advertising product".
+
+Clause (c) is not a caching rule. It is a derivation rule, and it does not care that the source data
+was ephemeral in memory when the derivation happened. Service Specific Terms 10.2 grants the Maps
+Grounding Lite API a limited exception "to the prohibition on using Google Maps Content to create
+content", which confirms the prohibition is general and that we do not hold the exception.
+
+**This reads with the 2026-09-20 media ruling above rather than against it.** That ruling reasoned
+from silence in the Business Profile terms and was labelled conservative for that reason. On the
+Maps side the terms are not silent: derivation is named and forbidden outright. The conservative
+reading has become the plain one.
+
+**The one adoption carve-out that exists, and its limits.** The Places policy page grants exactly
+one, verbatim: "When an end user uses Autocomplete functionality within your Customer Application to
+type ahead a street address and that street address would have been completely and accurately
+provided by that end user without Autocomplete, the end user's selected address is then not subject
+to the Google Maps Content restrictions ... This exception applies only to the street address
+selected by the end user and solely for that end user's specific transaction; it does not apply to
+the list of suggested addresses ... or to other Google Maps Content. This exception does not apply
+to any POI or address lookup functionality offered by other Google Maps Platform Services." It
+frees the street address a prospect types and selects. It does not reach POI lookup, which is what
+"enter a business name and pick yourself from candidates" is. It covers one field of the
+confirmation form and nothing else.
+
+**What follows** is registered as INV-21 and INV-22 rather than buried here, because each needs its
+own enforcement and its own merge gate. The review-body ruling of the same date sits under
+INV-22, because it governs fixtures and previews rather than the live cache.
 
 **Ruling 2026-09-20, a value derived from Google-supplied media is Google-derived data.** ADR-0010
 left one question to this document: when a presentation option index is derived from a photograph
@@ -259,6 +302,165 @@ level assertions named in INV-17 through INV-19 do not exist yet, because implem
 this registration. **No derivation code merges until they do.** Registering an invariant whose
 enforcement is unwritten is how an invariant becomes a comment.
 
+## INV-21: Places is an identity resolver, never a content source
+
+**Source:** Google Maps Platform Terms of Service 3.2.3(a) and 3.2.3(b); Service Specific Terms A.3
+and 14.3; Places API policies, attribution and third-party data provider sections. Read 2026-09-21.
+Supersedes the `fact_candidates` decision in ADR-0003 and the DISCOVER stage output in
+`docs/02-architecture.md`.
+
+**Implementation:**
+- A Places lookup answers one question, which business is this, and yields one durable value, the
+  `place_id`. Everything else in the response is rendered to the prospect and then discarded.
+- **`fact_candidates` is not a holding table for Places data, under any TTL.** There is no cache
+  window that makes it lawful: the only Places time allowance in the terms is 30 days for latitude
+  and longitude, and 3.2.3(a)(iii) names saved business names and addresses directly. The table may
+  exist for non-Google sources, in which case it carries a CHECK constraint forbidding
+  `source = 'google_places'`, so the rule sits in the database rather than in caller discipline.
+- The allowed shape is request scoped. The confirmation screen fetches on render, renders, and holds
+  nothing. Across steps of a wizard the session carries the `place_id` only and the next step
+  re-fetches.
+- **"Stored" covers more than a table.** Forbidden: any module-scope or process-level cache, a
+  memoized or `revalidate`d fetch, an edge or Redis entry, a log line or error report carrying a
+  response body, `localStorage`, `sessionStorage`, IndexedDB, a cookie, a file under `out/`, and a
+  committed fixture. Allowed: a local variable inside one request handler, and the live DOM of the
+  page being viewed. The adapter logs the place ID and the HTTP status, never the body.
+- **Confirmation writes a provenance record.** An append-only `fact_attestations` row per field:
+  provenance (`typed`, `adopted_from_suggestion`, `own_website`, `operator`), suggestion source,
+  whether a suggestion was shown, the exact wording shown, the actor, a SHA-256 of the **confirmed**
+  value, and a `suggestion_match` outcome. Nothing derived from the suggested value is stored.
+  Storing the suggested value in plaintext "for audit" is `fact_candidates` under another name.
+- **Ruling 2026-09-21, the ledger stores a match outcome and never a hash of the suggestion.**
+  ADR-0011 departed from an earlier draft of this bullet, which called for a
+  `suggested_value_sha256`. The departure is accepted and the earlier draft was wrong, for two
+  independent reasons, either one sufficient. **First, the hash is not one way in practice.** A
+  business name and address is low entropy and enumerable, so a stored digest is a verification
+  oracle that anyone holding a candidate list can invert by enumeration, and a candidate list of
+  local businesses is the easiest artifact in this industry to obtain. The draft asserted that "a
+  hash is not the content and cannot be reversed to it", which is true of high-entropy inputs and
+  false of these. **Second, it contradicts the reading this document just adopted.** If an option
+  index derived from Google-supplied media is Content under the 2026-09-20 ruling, and if 3.2.3(c)
+  forbids creating content based on Google Maps Content, then a durable digest of a Google
+  suggestion is a durable derivative of one. Holding otherwise would make the derivation rule mean
+  whatever is convenient in the sprint that cites it.
+- **The match outcome is a coarse enum and stays coarse.** `matched`, `differed`,
+  `no_suggestion_shown`, and nothing finer. **No edit distance, no character or token diff, no
+  per-field similarity score, no "differed in 3 characters".** Any of those is a partial encoding of
+  the suggested value and reintroduces exactly what this ruling removed, in a shape that looks like
+  telemetry rather than like storage. The comparison happens in request memory against the live
+  response and the comparison input is never written anywhere.
+- **The confirmed-value hash stays**, because that value is customer-provided and is already durable
+  in `business_facts`. Its purpose in the ledger is tamper evidence for the ledger itself, not
+  provenance. The audit question this ledger has to answer is "did the customer supply this, and did
+  they agree with what we showed them", and provenance plus `suggestion_was_shown` plus the match
+  outcome answers it completely. The suggested value adds nothing to that answer and adds the whole
+  of the risk.
+- **Confirmation is not an action taken on a customer's behalf.** It does not enter `action_log` and
+  does not mint a `consent_grants` row. INV-1's classes are Business Profile action classes and
+  widening them to mean "the customer clicked a button" is how a NOT NULL foreign key becomes a
+  formality.
+- **Content authored by Google or by Google's users never enters `business_facts` under any
+  confirmation.** Review text, ratings, rating counts, photos, editorial and AI summaries, popular
+  times, price level, place types. No adoption theory reaches these, and each carries its own
+  display duties (author attribution, source link, `flagContentUri`, ordering and verification
+  notices). v1 requests a field mask narrow enough that they never arrive.
+- **Display duties when a suggestion is on screen.** Google Maps logo, or the text "Google Maps" in
+  Roboto at 12sp to 16sp in white, `#1F1F1F` or `#5E5E5E`, unlocalized, unwrapped, with
+  `translate="no"`. The suggestion sits in a visually distinct region, because the policy requires
+  distinguishing Google Maps Platform Content "from other content by using UI cues such as a border,
+  background color, shadow, or sufficient whitespace" and forbids mixing it "with content from other
+  sources". **Our form inputs are therefore not pre-filled from the response**, which is also what
+  makes the provenance record above honest rather than decorative. No non-Google map on or near that
+  screen, per 3.2.3(e). Service Specific Terms 14.1 permits Places content with no map at all, which
+  is the simplest compliant answer.
+
+**Enforcement:** the Places adapter returns a `PlaceSuggestion` type that is not structurally
+assignable to any `business_facts` insert type; the CHECK constraint on `fact_candidates.source`;
+and the repository marker scan described under INV-22.
+
+**Status of enforcement, 2026-09-21:** none of the three exist yet. The adapter is unwritten, the
+table is unmigrated, and the scan is in progress with the pipeline-engineer this sprint. **No
+DISCOVER or CONFIRM code merges until the enforcement named for the path it touches exists.** This
+is the INV-20 standard applied unchanged: registering an invariant whose enforcement is unwritten is
+how an invariant becomes a comment.
+
+## INV-22: A speculative preview is seeded only from non-Google sources
+
+**Source:** Google Maps Platform Terms of Service 3.2.3(c), "Customer will not create content based
+on Google Maps Content", and 3.2.3(d)(iii), which bars use "to create or augment an advertising
+product". Read 2026-09-21. Reconciles ADR-0002 with INV-6 as amended.
+
+**Implementation:**
+- A preview is seeded from the prospect's own website crawled with `robots.txt` respected, from a
+  public registry or licence lookup, from operator research, or from what the prospect typed. Places
+  contributes the `place_id` and the answer to "which of these is you". Nothing else.
+- The generated site is our content and persists under INV-10's 90-day unclaimed deletion. That
+  resolves cleanly only because, under the rule above, no field in it traces to a Places response.
+- `sites` can therefore exist before `business_facts` does. No schema may add a NOT NULL foreign key
+  from a site to a confirmed facts row, or the preview-first motion in ADR-0002 breaks on day one.
+- **The handoff channel is the live hazard.** ADR-0009 writes prompts to `out/handoff/` and a person
+  pastes them into a Claude session, and the recorded output lands in a committed fixture. A
+  Places-derived value on that path does three forbidden things at once: writes Google Maps Content
+  to disk, transmits it to a third-party AI service, and publishes it in a repository.
+- **A real-prospect fixture may contain** name, address, phone, hours, services, differentiators,
+  licences and photographs where every value came from the prospect's own website, the prospect's
+  own typing, a public registry, or the owner's written supply, with provenance recorded per field
+  before recording begins.
+- **A real-prospect fixture may not contain** any value whose only provenance is a Places response,
+  nor a `place_id`, a latitude or longitude, a rating, a rating count, review text, a Google photo or
+  photo reference, an editorial or AI summary, or a Google Maps URI. Not in `facts.json`, not in an
+  emitted `.prompt.md`, `.system.txt` or `.user.txt`, not in a recorded `.response.json`.
+
+**Ruling 2026-09-21, review bodies in a proof feed.** The pipeline-engineer's scan catches shapes,
+not sentences. A place ID has a form a regex can hold; a copied review is ordinary prose and no
+pattern distinguishes it from invented prose. So this rule is enforced by declared provenance and by
+review, and the enforcement gap is stated here rather than papered over.
+
+A proof feed, in a fixture or in a preview, may carry review text from exactly two places:
+
+1. **Invented composite content, marked as invented.** It is never attributed to a real named person
+   at a real business, and it never carries a rating, a count or a date presented as measured.
+2. **Content the owner supplied in writing from their own records**, such as a testimonial given to
+   them directly or their own copy of what a customer wrote. Provenance is recorded the same way
+   INV-14 records imagery provenance, and the owner's written supply is the artifact.
+
+Nothing else. **Review text is never copied from a Google surface, and "by hand" is not an
+exception.** 3.2.3(a)(iii) bars "copy and save business names, addresses, or user reviews" and says
+nothing about mechanism: a person retyping a review out of a browser is copying and saving it. The
+API is not the boundary, the content is.
+
+`averageRating` and `reviewCount` follow the review bodies. When real they are Google-authored
+aggregates, so in a fixture they are invented and marked, and on a live site they are Business
+Profile Content under the 30-day rule above and a factual claim under INV-9.
+
+**Once the GBP connection exists,** live review content flows only through the consent-ledger path,
+is purged at 30 days, is never pinned under INV-20, and never lands in a fixture, an emitted prompt
+file, or anything under `out/`. A fixture is a development artifact with an indefinite life, which
+is the one thing Business Profile Content may not have. INV-12 governs how any of it renders on a
+health practice site.
+
+**Required change to the proof schema, and it is a merge gate.** Every review object carries a
+`provenance` field, zod-constrained to `invented_composite`, `owner_supplied` or `gbp_live`, with
+`gbp_live` structurally rejected by the fixture loader. `platform: "google"` is not a provenance
+claim and must stop standing in for one. `src/lib/pipeline/__fixtures__/vandenberg-roofing/proof.json`
+carries three composite bodies labelled `"platform": "google"` with a `fetchedAt` date, which asserts
+a fetch that never happened and labels invented text as Google's. The bodies are clean, the labels
+are not. **No real-prospect fixture is recorded until that schema field exists and that file is
+corrected**, because the label is the only thing that will tell the next person which kind of text
+they are looking at.
+
+**Enforcement:** a marker scan over `src/lib/pipeline/__fixtures__/**` and `out/handoff/**` failing
+the build on place ID shape (`ChIJ` prefixed and the `places/` resource-name form), `maps.google.com`
+and `google.com/maps`, `googleMapsUri`, `photo_reference`, `photos/`, and latitude and longitude
+float pairs. `scripts/check-style.sh` is the working pattern to copy, hook included.
+
+**Status of enforcement, 2026-09-21:** the scan is being built by the pipeline-engineer in this
+sprint and does not exist at the time of writing. **No DISCOVER or CONFIRM code merges, and no real
+prospect fixture is recorded, until it runs in CI and in the hook.** Both fixtures in the repository
+today were checked by hand and are clean, carrying no place ID and no Google field of any kind, and
+`out/` is gitignored so no emitted prompt has ever been committed. That is luck plus the fact that
+no Places call has ever been made, not a control, and it stops being true the first time one is.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
@@ -273,3 +475,9 @@ enforcement is unwritten is how an invariant becomes a comment.
 - [ ] **Counsel confirms the platform stock licence permits end-client sublicensing**
 - [ ] **Counsel confirms whether a value derived from Business Profile Content is itself Content under the 30-day storage cap. We currently assume it is. See the ruling under INV-6**
 - [ ] Confirm whether R 338.1532 reaches websites specifically. No LARA ruling was found either way, and we currently assume it does
+- [ ] **Counsel confirms whether a merchant's adoption of their own business facts from a Places suggestion removes those values from "Google Maps Content" for storage purposes. No published term says it does, and `docs/00-business-case.md` section 3.3 rests on it. See INV-6 as amended and INV-21**
+- [ ] **Counsel confirms whether Northlight is "a listings or directory service" or "an advertising product" under Maps Platform Terms of Service 3.2.3(d)(iii)**
+- [ ] **Counsel confirms whether transmitting Places content to a third-party LLM breaches 3.2.3(c), and whether a provider's no-training commitment satisfies 3.2.3(c)(vii)**
+- [ ] Terms of Use and a Privacy Policy published and incorporating Google's own, before the first production Places call. Required verbatim by the Places policy page and not satisfied by the generic policy item above (blocks backlog item 9 reaching production)
+- [ ] Brendan accepts that the outbound preview is seeded from the prospect's own website, registry data or operator research rather than from Places. This changes what the acquisition motion can generate from. INV-22
+- [ ] Written agreement from the first real prospect that their business appears in development fixtures, separate from any Google question
