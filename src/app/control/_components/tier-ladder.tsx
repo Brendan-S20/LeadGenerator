@@ -3,8 +3,10 @@ import { DISCLOSURE_GBP, GROWTH_RECOMMENDATION_LABEL, TIER_SUMMARIES, tierButton
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
 /**
- * The tier ladder. Full ladder, Growth highlighted, per the STATE.md
- * contract and business case 4.3; numbers and the highlight flag come from
+ * The tier ladder, a designed object: three cards, one highlighted, on the
+ * Northlight product palette (`docs/05-design-system.md` "10. The product
+ * surface"). Full ladder, Growth highlighted, per the STATE.md contract and
+ * business case 4.3; numbers and the highlight flag come from
  * `@/lib/providers/billing`'s `TIERS`, the one place a price may drift.
  * Growth's DOM-order note: Foundation first in source order (desktop reading
  * order), Growth reordered first at phone width by CSS `order`, not by
@@ -12,18 +14,30 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * meets first without changing what a wider screen reads as the natural
  * left-to-right order.
  *
- * `onAction`, when given, names a server action and renders a
- * "Choose {Tier}" button per card, posting a hidden `tier` field; the
- * brief's step 1 (/claim) shows the ladder for context only, and step 3's
- * interactive picker (/account, state "claimed" or "canceled") passes an
- * action. No strikethrough pricing anywhere, per growth: this ladder has
- * never displayed a discounted price next to a crossed out one and does not
- * start here.
+ * Three ways a card's button can end up on the page, never more than one at
+ * once:
+ *   - `onAction`: names a server action, renders a real "Choose {Tier}"
+ *     submit button posting a hidden `tier` field. The interactive picker,
+ *     `/account` in state "claimed" or "canceled".
+ *   - `anchorTo`: an anonymous visitor has nothing to submit yet. Renders
+ *     "Choose {Tier}" as a plain anchor styled like the same button, per the
+ *     queen's routing decision (docs/copy-funnel-spec.md section 8.4): the
+ *     front-house landing page's ladder scrolls to `#get-started` rather
+ *     than posting anywhere.
+ *   - Neither: no button at all. `/claim/<slug>` shows the ladder for
+ *     context only; choosing a tier there means picking up the email form
+ *     below it, not a button on the card itself.
+ *
+ * No strikethrough pricing anywhere, per growth: this ladder has never
+ * displayed a discounted price next to a crossed out one and does not start
+ * here.
  */
 export function TierLadder({
   onAction,
+  anchorTo,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
+  anchorTo?: string;
 }) {
   return (
     <div className="tier-ladder">
@@ -31,20 +45,26 @@ export function TierLadder({
       <ul className="tiers">
         {TIERS.map((tier) => (
           <li key={tier.id} className={tier.highlighted ? "tier tier-highlight" : "tier"} data-tier={tier.id}>
-            {tier.highlighted ? <p className="badge">{GROWTH_RECOMMENDATION_LABEL}</p> : null}
-            <h3>{tier.name}</h3>
+            {tier.highlighted ? <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p> : null}
+            <h3 className="np-h3">{tier.name}</h3>
             <p className="price">${tier.priceUsd}/mo</p>
-            <p className="summary">{TIER_SUMMARIES[tier.id]}</p>
-            {onAction ? <TierChooseForm tier={tier} onAction={onAction} /> : null}
+            <p className="np-small summary">{TIER_SUMMARIES[tier.id]}</p>
+            {anchorTo ? (
+              <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
+                {tierButtonLabel(tier.name)}
+              </a>
+            ) : onAction ? (
+              <TierChooseForm tier={tier} onAction={onAction} />
+            ) : null}
           </li>
         ))}
       </ul>
-      <p className="footer">{LADDER_FOOTER}</p>
+      <p className="np-small footer">{LADDER_FOOTER}</p>
       {/* Each card itemizes its own fee (the "$X/mo" line above). The
           binding DISCLOSURE_FEE string is tier-specific and appears once a
           tier is actually in context: the checkout page and the account
           page's active state. */}
-      <p className="disclosure">{DISCLOSURE_GBP}</p>
+      <p className="np-disclosure">{DISCLOSURE_GBP}</p>
     </div>
   );
 }
@@ -59,30 +79,27 @@ function TierChooseForm({
   return (
     <form action={onAction}>
       <input type="hidden" name="tier" value={tier.id} />
-      <button type="submit">{tierButtonLabel(tier.name)}</button>
+      <button type="submit" className="np-btn np-btn-primary np-btn-block">
+        {tierButtonLabel(tier.name)}
+      </button>
     </form>
   );
 }
 
 const CSS = `
-.tier-ladder{margin:24px 0}
-.tiers{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(3,1fr)}
-.tier{border:1px solid #cfd6d2;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px}
-.tier-highlight{border-color:#136a4e;border-width:2px}
-.badge{margin:0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#136a4e}
-.tier h3{margin:0;font-size:18px}
-.tier .price{margin:0;font-size:22px;font-weight:700}
-.tier .summary{margin:0;font-size:14px;color:#576460;flex:1}
-.tier form{margin-top:8px}
-.tier button{width:100%;padding:10px;border-radius:8px;border:1px solid #14201b;background:#14201b;color:#fff;font-size:15px}
-.footer{font-size:13px;color:#576460;margin:12px 0 0;font-weight:600}
-.disclosure{font-size:13px;color:#576460;margin:6px 0 0}
+.tier-ladder{margin:8px 0}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
+.tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface)}
+.tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
+.tier .badge{align-self:flex-start}
+.tier .price{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.tier .summary{flex:1}
+.tier form{margin-top:10px}
+.tier a.np-btn,.tier form{margin-top:10px}
+.footer{margin:16px 0 0;font-weight:700;color:var(--np-ink)}
+.tier-ladder .np-disclosure{margin:6px 0 0}
 @media (max-width:640px){
   .tiers{grid-template-columns:1fr}
   .tier-highlight{order:-1}
-}
-@media (prefers-color-scheme:dark){
-  .tier{border-color:#2c3a34}
-  .tier button{background:#f2f4f3;color:#14201b;border-color:#f2f4f3}
 }
 `;

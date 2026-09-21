@@ -30,3 +30,8 @@ out/
 !/data/accounts/README.md
 /data/subscriptions/*
 !/data/subscriptions/README.md
+
+# Interest capture (sprint 2026-09-21-f). Front-house landing page submissions,
+# real names and email addresses. Neither committed; README stays tracked.
+/data/interest/*
+!/data/interest/README.md

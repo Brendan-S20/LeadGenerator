@@ -14,10 +14,11 @@ ensureDevPlacesPortForConfirm();
  */
 export default function ConfirmStart() {
   return (
-    <main className="confirm-start">
+    <main className="confirm-start np-container-narrow">
       <style>{CSS}</style>
-      <h1>Let&apos;s find your business</h1>
-      <p>
+      <p className="np-eyebrow">Northlight</p>
+      <h1 className="np-h1">Let&apos;s find your business</h1>
+      <p className="np-lead">
         Search for your business, or skip ahead and enter everything yourself. Either way, nothing
         is saved until you confirm it on the next page.
       </p>
@@ -27,22 +28,17 @@ export default function ConfirmStart() {
 }
 
 const CSS = `
-:root{color-scheme:light dark}
-*{box-sizing:border-box}
-.confirm-start{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  max-width:560px;margin:0 auto;padding:32px 20px 72px;color:#14201b}
-h1{font-size:26px;margin:0 0 10px;letter-spacing:-.02em}
-.name-search{margin-top:20px}
-label{display:block;font-weight:600;margin-bottom:6px}
-input[type=text]{width:100%;font-size:16px;padding:12px;border:1px solid #cfd6d2;border-radius:8px}
+.confirm-start{padding:40px 20px 72px}
+.confirm-start h1{margin:8px 0 8px}
+.name-search{margin-top:24px}
+.name-search label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.name-search input[type=text]{width:100%;font-size:16px;padding:12px 14px;border:1.5px solid var(--np-line);
+  border-radius:var(--np-radius-s);background:var(--np-surface);color:var(--np-ink)}
 .suggestions{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
 .suggestions form{margin:0}
-.suggestions button{width:100%;text-align:left;padding:12px;border:1px solid #cfd6d2;border-radius:8px;background:#fff;font-size:15px}
-.skip-form{margin-top:14px}
-.skip{background:none;border:0;padding:0;color:#136a4e;text-decoration:underline;font-size:14px}
-.hint{color:#576460;font-size:13px;margin:8px 0 0}
-@media (prefers-color-scheme:dark){
-  .confirm-start{color:#f2f4f3;background:#14201b}
-  input[type=text],.suggestions button{background:#1c2723;color:#f2f4f3;border-color:#2c3a34}
-}
+.suggestions button{width:100%;text-align:left;padding:12px 14px;border:1.5px solid var(--np-line);
+  border-radius:var(--np-radius-s);background:var(--np-surface);font-size:15px;color:var(--np-ink)}
+.skip-form{margin-top:16px}
+.skip{background:none;border:0;padding:0;color:var(--np-accent);text-decoration:underline;font-size:14px;font-weight:600}
+.hint{color:var(--np-ink-muted);font-size:13px;margin:8px 0 0}
 `;

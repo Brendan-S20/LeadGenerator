@@ -26,17 +26,19 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-f: the database, against north-leads.** Brendan approved the merge in writing; the
-backup schema northlight_backup_20260921 exists and is verified. The platform-engineer authors
-the migration set as files; the queen applies them through the connected Supabase MCP (agents
-cannot reach it) and runs the isolation checks by SQL. The three scraper tables are never
-modified; everything is additive; a lead bridge joins leads to prospects. Runtime store swap
-waits on client keys (queen checks whether the publishable key suffices at apply time).
+None open. Sprint 2026-09-21-f closed with both tasks verified.
 
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Migration set: reconcile the two never-applied migrations with docs/02 as amended, the subscription shape, and the lead bridge | platform-engineer | `supabase/migrations/`, colocated docs comments; no application code this sprint |
-| Landing page per spec section 8, interest capture, and the control-plane elevation pass | designer | `src/app/control/page.tsx` and layout/styles, a narrow `/api/interest` route writing `data/interest/` (granted by the queen as presentation-adjacent), presentation markup and CSS of claim/checkout/account/confirm pages (never their actions or logic), `docs/05-design-system.md`, `out/screenshots/` |
+Closed sprint 2026-09-21-f: the database against north-leads, plus the front house. Migrations
+0001 through 0005 are applied to the live Supabase project (elbcbgvlkhavoebnepes); the tenant
+isolation check ran against the real database and every assertion passed; the three scraper
+tables are untouched (546/181/8) and the advisor's one real finding is fixed (0005). The landing
+page (spec section 8), the Northlight product palette (docs/05 section 10), and the elevated
+claim/checkout/account/confirm surfaces shipped with screenshot proof at 390 and 1280, no
+horizontal overflow, disclosures verbatim. Runtime store swap still waits on client keys.
+Open threads for the next sprint: back-house operator console, serving glue (real prospect
+slugs currently replay the demo fixture), top-25 verified A-tier prospect records, `/api/interest`
+submissions do not yet become prospects, `?sent=1` copy pending growth review, tenants-absorbs-
+prospects wants an ADR from the architect.
 
 Closed sprint 2026-09-21-e: the money loop. Brendan's brief, in writing: complete the product as a
 subscription service without API keys, test data where necessary; he overrides the business

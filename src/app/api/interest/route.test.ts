@@ -1,0 +1,68 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { POST } from "./route";
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "northlight-interest-"));
+  process.env.NORTHLIGHT_INTEREST_DIR = dir;
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  delete process.env.NORTHLIGHT_INTEREST_DIR;
+});
+
+function postForm(fields: Record<string, string>): NextRequest {
+  const body = new URLSearchParams(fields);
+  return new NextRequest(new URL("http://app.northlight.io/api/interest"), {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+}
+
+describe("POST /api/interest", () => {
+  it("writes one JSON file and 303s to /?sent=1 on a valid submission", async () => {
+    const res = await POST(postForm({ businessName: "Vandenberg Roofing", email: "owner@vandenberg.example", city: "Grand Rapids" }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://app.northlight.io/?sent=1");
+
+    const files = readdirSync(dir);
+    expect(files).toHaveLength(1);
+    const record = JSON.parse(readFileSync(join(dir, files[0]!), "utf8")) as Record<string, unknown>;
+    expect(record.businessName).toBe("Vandenberg Roofing");
+    expect(record.email).toBe("owner@vandenberg.example");
+    expect(record.city).toBe("Grand Rapids");
+    expect(typeof record.submittedAt).toBe("string");
+  });
+
+  it("accepts a submission with no city", async () => {
+    const res = await POST(postForm({ businessName: "Bare Listing Co", email: "a@b.com" }));
+    expect(res.status).toBe(303);
+    const files = readdirSync(dir);
+    const record = JSON.parse(readFileSync(join(dir, files[0]!), "utf8")) as Record<string, unknown>;
+    expect(record.city).toBeUndefined();
+  });
+
+  it("400s on a missing business name", async () => {
+    const res = await POST(postForm({ businessName: "", email: "a@b.com" }));
+    expect(res.status).toBe(400);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it("400s on a malformed email", async () => {
+    const res = await POST(postForm({ businessName: "Acme", email: "not-an-email" }));
+    expect(res.status).toBe(400);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it("400s when email is missing entirely", async () => {
+    const res = await POST(postForm({ businessName: "Acme" }));
+    expect(res.status).toBe(400);
+  });
+});

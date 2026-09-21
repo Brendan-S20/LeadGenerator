@@ -1258,3 +1258,32 @@ the merge agreement.
 Next agent: the database exists and is proven isolated; the runtime store swap still waits on
 client keys. The tenants-absorbs-prospects call and the site_pages doc drift still want the
 architect's look.
+
+**2026-09-21, designer, front-house landing page and the control-plane elevation pass**
+Shipped `docs/copy-funnel-spec.md` section 8 verbatim as `src/app/control/page.tsx`, the control
+host root: hero, proof strip, tier ladder (anonymous "Choose {Tier}" buttons anchor to
+`#get-started` per the queen's routing call), how it works, two questions, and the interest form
+posting to a new `/api/interest` route (zod validated, one JSON file per submission in
+`data/interest/`, 303 to `/?sent=1`, logs only a timestamp and the email's domain). Added a
+Northlight product palette, `src/app/control/_components/product-surface.ts`, hand built and hand
+contrast checked (every pair at least 4.5:1, documented with the ratios in `docs/05-design-system.md`
+section 10), injected once by a new `src/app/control/layout.tsx` for every route under `/control`.
+Restyled claim, the fake checkout, account, and CONFIRM's two page-level CSS blocks onto it;
+`confirm-screen.tsx` and `name-search.tsx` (state, adopt logic, the Google attribution mark) were
+never touched, only the pages around them, so `confirm-screen.test.ts` needed no changes and still
+passes. No actions.ts file, state machine, or disclosure string was touched; both disclosures and
+the TEST MODE banner render verbatim.
+Two loops: the first got structure and copy right but the hero heading wrapped four ragged lines
+at 1280 and the header's "Sign in" link measured under a 44px tap target; the second widened the
+hero column, added `text-wrap:balance`, textured the hero mark panel instead of leaving it a flat
+box, and fixed the tap target. Verified by driving the real claim to magic link to checkout to
+account flow with Playwright against a built server (`scripts/screenshot-control.mjs`, new), not
+by mocking any of platform-engineer's logic: typecheck clean, 499 tests passing (5 new, one route
+test module), build clean with `/` present as a static route, style scan clean, screenshots at 390
+and 1280 of all four required surfaces under `out/screenshots/control/`, `scrollWidth` exactly 390
+and 1280 on every one, checked by eye.
+Next agent: the hero's abstract "N" mark panel is a placeholder for a real logo slot, same gap
+`docs/05-design-system.md` section 11 names for tenant sites. `/api/interest` records only; nothing
+yet turns a submission into a prospect record or a mailed link, that is a future sprint. The
+`?sent=1` confirmation register ("Got it. Watch your inbox.") is marked pending growth review in
+the source, not yet growth's own sign-off.

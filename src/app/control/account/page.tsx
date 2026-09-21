@@ -28,10 +28,11 @@ export default async function AccountPage({
 
   if (!session) {
     return (
-      <main className="account">
+      <main className="account np-container-narrow">
         <style>{CSS}</style>
-        <h1>Not signed in</h1>
-        <p>Use the link from your claim email, or claim your site again to get a fresh one.</p>
+        <p className="np-eyebrow">Northlight</p>
+        <h1 className="np-h1">Not signed in</h1>
+        <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
         {errorMessage(q.error)}
       </main>
     );
@@ -43,12 +44,14 @@ export default async function AccountPage({
   const previewLink = await safePreviewLink(session.slug);
 
   return (
-    <main className="account">
+    <main className="account np-container-narrow">
       <style>{CSS}</style>
       <header>
-        <p className="kicker">Northlight</p>
-        <h1>{businessName}</h1>
-        <p className="signed-in-as">Signed in as {session.email}</p>
+        <a href="/" className="np-eyebrow">
+          Northlight
+        </a>
+        <h1 className="np-h1">{businessName}</h1>
+        <p className="np-small signed-in-as">Signed in as {session.email}</p>
       </header>
 
       {q.canceled && subscription.canceledAt ? (
@@ -58,16 +61,17 @@ export default async function AccountPage({
       ) : null}
       {errorMessage(q.error)}
 
-      <section className="status">
+      <section className="status np-card">
         <p className="state-line" data-state={subscription.state}>
+          <span className={`state-dot state-${subscription.state}`} aria-hidden="true" />
           {stateCopy(subscription.state)}
         </p>
-        {subscription.state === "canceled" ? <p className="canceled-keeps">{CANCELED_KEEPS}</p> : null}
+        {subscription.state === "canceled" ? <p className="np-small canceled-keeps">{CANCELED_KEEPS}</p> : null}
         {subscription.state === "active" || subscription.state === "past_due" ? (
           <PublishedPanel subscription={subscription} previewLink={previewLink} />
         ) : (
           previewLink && (
-            <p className="preview-link">
+            <p className="preview-link np-small">
               Preview: <a href={previewLink}>{previewLink}</a>
             </p>
           )
@@ -76,7 +80,7 @@ export default async function AccountPage({
 
       {(subscription.state === "claimed" || subscription.state === "canceled") && (
         <section className="pick">
-          <h2>{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
+          <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           <TierLadder onAction={chooseTierAction} />
         </section>
       )}
@@ -84,9 +88,11 @@ export default async function AccountPage({
       {(subscription.state === "active" || subscription.state === "past_due") && (
         <section className="cancel">
           <form action={cancelAction}>
-            <button type="submit">Cancel subscription</button>
+            <button type="submit" className="np-btn np-btn-ghost cancel-btn">
+              Cancel subscription
+            </button>
           </form>
-          <p className="fine">
+          <p className="np-small fine">
             Immediate. Month to month, no retention offer, no fee for canceling. Billing stops the
             moment you confirm.
           </p>
@@ -95,7 +101,7 @@ export default async function AccountPage({
 
       {subscription.receipts.length > 0 ? (
         <section className="receipts">
-          <h2>Receipts</h2>
+          <h2 className="np-h2">Receipts</h2>
           <ul>
             {subscription.receipts.map((r) => (
               <li key={r.key}>
@@ -104,7 +110,7 @@ export default async function AccountPage({
               </li>
             ))}
           </ul>
-          <p className="disclosure">{DISCLOSURE_GBP}</p>
+          <p className="np-disclosure">{DISCLOSURE_GBP}</p>
         </section>
       ) : null}
     </main>
@@ -121,16 +127,16 @@ function PublishedPanel({
   const tier = subscription.tier ? tierById(subscription.tier) : null;
   return (
     <div className="published">
-      <p>
+      <p className="np-body">
         It goes live at your own domain once we finish connecting domains, no action needed from
         you; until then it&apos;s reachable at the preview link below.
       </p>
-      {tier ? <p className="disclosure">{disclosureFee(tier)}</p> : null}
+      {tier ? <p className="np-disclosure">{disclosureFee(tier)}</p> : null}
       {subscription.currentPeriodEnd ? (
-        <p>Next renewal (synthetic, test mode): {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
+        <p className="np-small">Next renewal (synthetic, test mode): {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
       ) : null}
       {previewLink ? (
-        <p className="preview-link">
+        <p className="preview-link np-small">
           Your site: <a href={previewLink}>{previewLink}</a>
         </p>
       ) : null}
@@ -171,37 +177,33 @@ function errorMessage(error: string | undefined) {
                 ? "There's nothing to cancel yet."
                 : "Something went wrong.";
   return (
-    <p className="error" role="alert">
+    <p className="np-error" role="alert">
       {text}
     </p>
   );
 }
 
 const CSS = `
-:root{color-scheme:light dark}
-*{box-sizing:border-box}
-.account{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  max-width:720px;margin:0 auto;padding:32px 20px 96px;color:#14201b}
-.kicker{margin:0;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#136a4e}
-h1{font-size:26px;margin:6px 0 4px;letter-spacing:-.02em}
-.signed-in-as{color:#576460;margin:0 0 20px;font-size:14px}
-.confirm{padding:10px 14px;border:1px solid #136a4e;border-radius:8px;margin:0 0 14px}
-.error{color:#a3271f;margin:0 0 14px}
-.status{border:1px solid #e2e7e4;border-radius:10px;padding:16px;margin-bottom:20px}
-.state-line{margin:0 0 8px;font-weight:600}
-.canceled-keeps{margin:0 0 8px;font-size:14px;color:#576460}
+.account{padding:40px 20px 96px}
+.account header{margin-bottom:20px}
+.account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px}
+.account h1{margin:0 0 4px}
+.confirm{padding:12px 14px;border:1.5px solid var(--np-accent);border-radius:var(--np-radius-m);background:var(--np-surface-alt);margin:0 0 16px}
+.status{margin-bottom:24px}
+.state-line{margin:0 0 8px;font-weight:700;display:flex;align-items:center;gap:8px}
+.state-dot{width:9px;height:9px;border-radius:999px;background:var(--np-ink-muted)}
+.state-dot.state-active{background:var(--np-accent)}
+.state-dot.state-past_due{background:var(--np-danger)}
+.state-dot.state-claimed{background:var(--np-ink-muted)}
+.state-dot.state-canceled{background:var(--np-ink-muted)}
+.canceled-keeps{margin:0 0 8px}
 .published p{margin:6px 0}
-.disclosure{font-size:13px;color:#576460}
 .preview-link a{word-break:break-all}
-.pick h2, .cancel, .receipts h2{margin-top:24px}
-.cancel button{padding:10px 18px;border-radius:8px;border:1px solid #a3271f;background:none;color:#a3271f;font-size:15px}
-.cancel .fine{color:#576460;font-size:13px;margin-top:8px}
-.receipts ul{list-style:none;padding:0;margin:8px 0}
-.receipts li{padding:6px 0;border-bottom:1px solid #e2e7e4;font-size:14px}
-.test-marker{font-weight:700;color:#a3271f;font-size:12px;letter-spacing:.04em}
-@media (prefers-color-scheme:dark){
-  .account{color:#f2f4f3;background:#14201b}
-  .status{border-color:#2c3a34}
-  .receipts li{border-color:#2c3a34}
-}
+.pick h2, .receipts h2{margin:28px 0 12px}
+.cancel{margin-top:24px}
+.cancel-btn{border-color:var(--np-danger);color:var(--np-danger)}
+.cancel .fine{margin-top:8px}
+.receipts ul{list-style:none;padding:0;margin:8px 0 12px}
+.receipts li{padding:8px 0;border-bottom:1px solid var(--np-line);font-size:14px}
+.test-marker{font-weight:800;color:var(--np-danger);font-size:12px;letter-spacing:.04em}
 `;

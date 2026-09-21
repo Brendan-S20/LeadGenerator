@@ -536,7 +536,74 @@ the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render
   QA word-budget exclusion decision" note in the spec: no exclusion was needed, because the block
   was never inside the counted content to begin with.
 
-## 10. What is not in the system yet
+## 10. The product surface
+
+Everything above this section is the tenant system: what a generated site for one of our
+customers looks like. Northlight's own surfaces, the landing page at the control domain's root,
+claim, checkout, account, and the CONFIRM wizard, are not a tenant site. Nobody picks a theme for
+them, they are not rendered per business, and they carry Northlight's own name, not a customer's.
+They still need one hand built, contrast tested palette rather than whatever ad hoc hex values
+each page accumulated on its own, for the same reason a tenant theme does: an unreviewed color is
+a risk, not a feature, and a product that tells customers to stop picking their own colors should
+not be improvising its own.
+
+This is not a sixth theme. It is not selected by anything, it does not vary per anything, and it
+does not go through `src/lib/design/`. `src/app/control/_components/product-surface.ts` is a
+single, always-on stylesheet the control layout (`src/app/control/layout.tsx`) injects once for
+every route under `/control`, including the root the middleware rewrites `/` to on `CONTROL_DOMAIN`.
+
+**Palette**, chosen sprint 2026-09-21-f, replacing the ad hoc greens and near-blacks the claim,
+checkout and account pages had each been carrying independently since sprint 2026-09-21-e:
+
+| Role | Hex | Role | Hex |
+|---|---|---|---|
+| `ink` | `#122019` | `accentInk` | `#FFFFFF` |
+| `surface` | `#FBFAF5` | `inkMuted` | `#55625B` |
+| `surfaceAlt` | `#F1EEE4` | `line` | `#DCE2D8` |
+| `accent` | `#12684C` | `inverse` | `#CFE0D6` |
+| `danger` | `#A3271F` | `dangerInk` | `#FFFFFF` |
+
+Every pair the stylesheet actually draws was checked by hand against WCAG AA (4.5:1) before this
+shipped: body `ink` on `surface` 16.1:1, `ink` on `surfaceAlt` 14.5:1, `inkMuted` on `surface`
+6.1:1, `inkMuted` on `surfaceAlt` 5.5:1, `accentInk` on `accent` 6.75:1, `accent` on `surface`
+6.5:1, `accent` on `surfaceAlt` 5.8:1, `surface` on `ink` 16.1:1, `inverse` on `ink` 12.3:1, white
+on `danger` 7.3:1, `danger` on `surface` 7.0:1. `accent` on `ink` measures 2.5:1, below the 3:1 a
+control edge needs (WCAG 1.4.11), so section 3's rule for tenant themes holds here too: **nothing
+on an inverted (`.on-ink`) section is drawn in `accent`.** Marks go to `surface`, secondary text to
+`inverse`, and a button on an inverted section (the landing page's closing call to action) is
+`np-btn-on-ink`, page `surface` on `ink`, never the accent button.
+
+`surface` and `surfaceAlt` sit at 1.11:1, inside the same 1.02 to 1.7 band rule 4.1 sets for a
+tenant theme: a banded section is a join, not a second page, here as much as anywhere else.
+
+**One palette, no `prefers-color-scheme` variant.** Every page this replaced carried its own
+ad hoc dark-mode flip, a second, unreviewed palette nobody had contrast checked. A product's own
+brand surface is allowed to be one fixed thing, the way a printed logo is; shipping a reviewed
+light palette beats shipping two, one of them unreviewed.
+
+**Type.** A fluid clamp scale distinct from the tenant system's (section 2's table is for
+generated sites; this is Northlight's own), five sizes: `display` 34 to 56px for the landing
+page's hero, `h1` 28 to 40px for a page's own heading (`Make {business} yours.`, `{Tier} plan`,
+the business name on `/account`), `h2` 22 to 28px for a section heading, `h3` 18 to 20px for a
+card heading, `lead` 17 to 19px for intro copy. Body text is a fixed 16px, small print 13px, and
+an eyebrow label is 11px uppercase, tracked, in `accent`.
+
+**Radius and depth.** One radius language, not a theme choice among four: 6px on inputs, 10px on
+buttons, 16px on cards, because this is one surface, not five. Buttons carry a focus state
+(`:focus-visible`, a 3px `accent` outline at 3px offset, recoloured to `surface` on an inverted or
+TEST MODE section so it never lands accent on accent, non-negotiable 7) and a pressed state
+(`translateY(1px)` on `:active`), the same two states the tenant system requires of a control.
+
+**Where it is used.** The front-house landing page (`src/app/control/page.tsx`,
+`docs/copy-funnel-spec.md` section 8) and the elevation pass on claim, the fake checkout, account,
+and the CONFIRM wizard's two visible steps (sprint 2026-09-21-f). The Google Places suggestion
+panel on CONFIRM's details step keeps its own neutral grey, deliberately outside this palette: it
+is the visually distinct region INV-21 requires between what a visitor typed and what Google
+suggested, and dressing it in Northlight's own colors would blur exactly the line that section
+exists to draw. The Google Maps attribution mark beside it is untouched regardless, fixed by
+Google's own Places attribution spec, not by either palette.
+
+## 11. What is not in the system yet
 
 - Real photography, which is the single largest remaining gap in how these sites look
 - A logo slot, for businesses that have one
