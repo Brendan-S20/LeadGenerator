@@ -26,12 +26,26 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-c, 10l enforced and behaviorally
-verified: the model cannot author review content (schema wall), a publish surface refuses
-invented_composite by name (gate wall), reviews render only from the proof feed, and the
-day-one empty state is a designed owner-addressed plate, preview only. **The 25-prospect send
-is unblocked on the code side.** It waits on Brendan: the lead list, seeding per INV-22/23,
-handoff rounds or an API key, and written fixture consent per prospect recorded.
+**2026-09-21-d: generate on request.** Brendan's brief: a preview that does not exist yet is
+generated the moment its link is first requested, once, then served as a stored site. The
+semantics, fixed by the queen as the sprint contract:
+- A slug generates only if a prospect record exists for it (facts JSON per INV-22/23 seeding,
+  optional proof feed) in the server-side prospect store; an unknown slug stays a 404, so no
+  open endpoint can spend tokens on arbitrary names.
+- Generation is single-flight per slug: concurrent first requests coalesce, one generation
+  runs, later requests read the stored site. Generation runs in the Node route, never in the
+  Edge middleware.
+- The stored site is immutable once generated (regeneration is an operator action, Phase 1:
+  delete the stored site). The generation record stores channel, cost and duration so every
+  on-demand build reports what it cost.
+- While generating, the visitor sees a pending page that refreshes into the site; a failed
+  generation shows the visitor a neutral retry state and the operator the real error.
+- Share-token gating (ADR-0008) is unchanged and sits in front of all of it.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| ADR-0012, generate-on-request semantics, and the docs/02 serving-path amendment | architect | `docs/adr/0012-*.md`, `docs/02-architecture.md` |
+| Prospect store, single-flight generation, site store, pending and failure states, serving | platform-engineer | `src/app/site/`, `src/app/_lib/sites/` (new), `src/middleware.ts` only if serving requires it, colocated tests |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
