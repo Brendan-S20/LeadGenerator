@@ -26,26 +26,12 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-d: generate on request.** Brendan's brief: a preview that does not exist yet is
-generated the moment its link is first requested, once, then served as a stored site. The
-semantics, fixed by the queen as the sprint contract:
-- A slug generates only if a prospect record exists for it (facts JSON per INV-22/23 seeding,
-  optional proof feed) in the server-side prospect store; an unknown slug stays a 404, so no
-  open endpoint can spend tokens on arbitrary names.
-- Generation is single-flight per slug: concurrent first requests coalesce, one generation
-  runs, later requests read the stored site. Generation runs in the Node route, never in the
-  Edge middleware.
-- The stored site is immutable once generated (regeneration is an operator action, Phase 1:
-  delete the stored site). The generation record stores channel, cost and duration so every
-  on-demand build reports what it cost.
-- While generating, the visitor sees a pending page that refreshes into the site; a failed
-  generation shows the visitor a neutral retry state and the operator the real error.
-- Share-token gating (ADR-0008) is unchanged and sits in front of all of it.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| ADR-0012, generate-on-request semantics, and the docs/02 serving-path amendment | architect | `docs/adr/0012-*.md`, `docs/02-architecture.md` |
-| Prospect store, single-flight generation, site store, pending and failure states, serving | platform-engineer | `src/app/site/`, `src/app/_lib/sites/` (new), `src/middleware.ts` only if serving requires it, colocated tests |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-d, generate on request (ADR-0012):
+record-gated, single-flight, immutable, cost-receipted serving, compliance-passed and
+behaviorally verified, with the officer's advisories and the verification's cursor defect fixed
+in-sprint. The self-serve loop is mechanical end to end on the fixture channel: prospect record
+in `data/prospects/<slug>/`, link out, site built on first click. The live channel waits on an
+API key and a real setProviders production bootstrap (named, unbuilt).
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
