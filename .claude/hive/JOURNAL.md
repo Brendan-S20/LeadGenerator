@@ -1187,3 +1187,15 @@ Next agent: platform-engineer's /claim/<slug> route is what the button now point
 DISCLOSURE_GBP from src/lib/render/html.ts into checkout/receipt/account copy rather than retyping
 the sentence. bare-listing's trades_emergency QA failure is unrelated and pre-existing, worth a
 pipeline-engineer or industry-analyst look separately from this sprint.
+
+**2026-09-21, queen, sprint 2026-09-21-e closed**
+The money loop is real end to end on test rails, verified live: preview owner block to claim to
+magic link to TEST checkout to active with publishedAt stamped, replayed webhooks refused
+through a ledger shared by the in-process and HTTP delivery paths, past_due recovery, cancel
+with no retention tricks, resubscribe. 494 tests. Verification's four findings fixed by the
+queen in-close: DISCLOSURE_GBP now has one source (the renderer's export, re-exported by billing
+copy), the tier ladder shows Foundation first at desktop as the spec and its own comment
+promised (the unscoped order rule was the bug), the account active state no longer says the
+same sentence twice, and the state test now covers all 25 edges.
+Next: the database sprint against north-leads (backup already taken), then front-house landing
+and back-house console with the design pass. Brendan gets the funnel screenshots now.

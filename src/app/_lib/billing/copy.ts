@@ -41,6 +41,6 @@ export function disclosureFee(tier: Tier): string {
 }
 
 /** Verbatim, `DISCLOSURE_GBP` in docs/copy-funnel-spec.md. Identical
- * everywhere money is shown. */
-export const DISCLOSURE_GBP =
-  "A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the ongoing work, not for the profile itself.";
+ * everywhere money is shown. Single source: the renderer's export, so the
+ * owner block and every money surface can never drift apart. */
+export { DISCLOSURE_GBP } from "@/lib/render/html";

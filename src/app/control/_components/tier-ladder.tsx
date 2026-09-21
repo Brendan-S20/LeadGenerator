@@ -68,7 +68,7 @@ const CSS = `
 .tier-ladder{margin:24px 0}
 .tiers{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(3,1fr)}
 .tier{border:1px solid #cfd6d2;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px}
-.tier-highlight{border-color:#136a4e;border-width:2px;order:-1}
+.tier-highlight{border-color:#136a4e;border-width:2px}
 .badge{margin:0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#136a4e}
 .tier h3{margin:0;font-size:18px}
 .tier .price{margin:0;font-size:22px;font-weight:700}

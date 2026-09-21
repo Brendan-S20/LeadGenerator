@@ -25,6 +25,7 @@ describe("subscription state machine", () => {
       ["claimed", "past_due"],
       ["claimed", "canceled"],
       ["claimed", "claimed"],
+      ["claimed", "none"],
       ["active", "claimed"],
       ["active", "none"],
       ["active", "active"],

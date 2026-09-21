@@ -122,9 +122,8 @@ function PublishedPanel({
   return (
     <div className="published">
       <p>
-        Billed in test mode. Your site is built and paid for. It goes live at your own domain once
-        we finish connecting domains, no action needed from you; until then it&apos;s reachable at
-        the preview link below.
+        It goes live at your own domain once we finish connecting domains, no action needed from
+        you; until then it&apos;s reachable at the preview link below.
       </p>
       {tier ? <p className="disclosure">{disclosureFee(tier)}</p> : null}
       {subscription.currentPeriodEnd ? (
