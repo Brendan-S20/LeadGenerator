@@ -1,6 +1,7 @@
 # ADR-0003: Confirmed facts are the licensing boundary
 
-- Status: accepted
+- Status: **superseded by ADR-0011** on 2026-09-21. The consequences paragraph here was right
+  and the decision line was wrong on the Google Maps Platform terms; read ADR-0011.
 - Date: 2026-09-20
 
 ## Context

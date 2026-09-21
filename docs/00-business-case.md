@@ -42,7 +42,7 @@ Google's user contribution policy prohibits merchants from "selectively solicit[
 
 ### 3.3 The business data you generate a site from cannot be stored
 
-Google Places API terms permit storing the place ID indefinitely and essentially nothing else. Yelp caps caching at 24 hours and forbids using its content to build your own listing database. The pattern that survives this: Places is an **onboarding suggestion engine shown to the prospect**, the prospect confirms or edits the facts, and the confirmed record becomes customer-provided data that Northlight owns and may render forever. This is also better onboarding UX, so the constraint costs nothing.
+Google Places API terms permit storing the place ID indefinitely and essentially nothing else. Yelp caps caching at 24 hours and forbids using its content to build your own listing database. The pattern that survives this, tightened 2026-09-21 after a live re-read of the Maps terms (ADR-0011): Places is an **identity resolver shown live to the prospect with attribution**, the prospect types or explicitly adopts their own facts on a form never pre-filled from the response, and the customer-entered record is what Northlight owns and may render forever. Previews are seeded from the prospect's own website, public registries, or operator research, never from Places output, because the terms separately forbid creating content from Google Maps Content. This remains better onboarding UX, so the constraint still costs little, and the counsel question on merchant adoption is on the pre-launch checklist.
 
 ---
 
