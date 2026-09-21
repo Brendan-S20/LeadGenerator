@@ -1030,3 +1030,27 @@ cursor resets when a plan begins, with a two-generation replay test. 395 tests.
 The self-serve loop is now mechanical end to end on the fixture channel: prospect record in,
 link out, site built on first click with a cost receipt. The live channel needs only a key and
 a real setProviders bootstrap, which is named, not built.
+
+**2026-09-21, growth, funnel copy for the money loop (2026-09-21-e)**
+Seven blocks handed back: owner block (fee, ownership, /claim/{slug}, something's-wrong line),
+claim page (pitch, full ladder with Growth honestly labeled "Our recommendation," no
+strikethrough anchoring, email ask), magic-link email, fake checkout (TEST MODE unmistakable),
+receipt email, four account states, cancel confirmation. Two disclosure sentences fixed
+verbatim (DISCLOSURE_FEE, DISCLOSURE_GBP) for reuse across every money-bearing surface.
+Carried from 10j: the owner block's roughly 78 words need a QA word-budget exclusion decision
+from pipeline-engineer before platform renders it. No code touched. Full spec at
+docs/copy-funnel-spec.md, added by the queen from the hand-back.
+
+**2026-09-21, queen, database decision: Northlight takes over north-leads**
+Brendan authorized taking over a Supabase project if the business case supports it, and it
+does: north-leads (project elbcbgvlkhavoebnepes, org TheNorth) holds the existing lead
+pipeline the business case's step 4 seeds from: 546 leads with business_name, city, vertical,
+website_url, phone, verification_status, tier and pitch analysis, plus 181 outreach drafts and
+8 runs, RLS on. Decision: extend north-leads additively. No name collisions between the
+planned Northlight tables and runs/leads/outreach_drafts; the three existing tables are never
+modified; migrations stay additive and reversible per convention. Open question 3 closed: same
+org, the lead-pipeline project, so lead to prospect to preview to claim becomes a join, not an
+export. brendan-business-site stays untouched and inactive; HoundStackApp is out of bounds.
+The database sprint runs after the money loop closes, so the subscription shape lands in the
+same migration set: reconcile the two never-applied migrations with docs/02 as amended, apply
+via MCP, adversarial tenant isolation test, then swap the file stores behind their interfaces.
