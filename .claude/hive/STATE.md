@@ -34,8 +34,7 @@ nothing merges.
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
 | derivePresentation, option sets, golden test, renderer consumption | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `scripts/preview-demo.ts` (seed flag only), `out/screenshots/` |
-
-Growth still owes 10i (preview notice band, call bar timing).
+| 10i: preview notice band words, call bar timing sign-off | growth | recommendation and proposed copy only, no product files; journal |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
