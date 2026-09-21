@@ -496,3 +496,10 @@ queen. For counsel: whether merchant adoption launders their own facts out of Go
 and whether a generated marketing site is "an advertising product" under 3.2.3(d)(iii).
 Next agent: no DISCOVER or CONFIRM code merges with a Places value reaching Postgres, a log line,
 `out/handoff/`, or `__fixtures__/`. That is the merge gate.
+
+**2026-09-21, queen, Brendan accepts the preview-seeding change**
+Brendan, in writing: "Accept the preview-seeding change." Speculative previews are seeded only
+from non-Google sources: the prospect's own website, public registries, operator research, and
+what the prospect typed. Places contributes the place_id and identity resolution, nothing else.
+ADR-0011 records it as accepted; INV-22 enforces it. Consequence accepted with it: a prospect
+with no website is previewable through a registry-seeded or operator-researched candidate set.
