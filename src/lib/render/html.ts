@@ -113,18 +113,59 @@ function actionsHtml(section: Section, fallback?: Action): string {
 }
 
 /**
+ * Who measured the rating, in the only words we are allowed to use for it.
+ *
+ * A star average with a count beside it is a measurement claim about a real
+ * business, so the page prints it only when it can name who did the measuring.
+ * A live Business Profile aggregate is Google's and says so. An owner supplied
+ * count is the owner's own claim and is labelled as the owner's, because a self
+ * reported number set in the same plate as a platform average is read as a
+ * platform average. An invented aggregate gets no line at all: relabelling
+ * "87 Google reviews" to "87 reviews" keeps the whole claim and drops only the
+ * part a reader could have checked, which is the wrong half to drop.
+ *
+ * Returns null when there is nothing honest to print, and every caller treats
+ * null as "render no attribution", never as "render the number bare".
+ * INV-22, and the provenance correction of 2026-09-21.
+ */
+function reviewAttribution(proof?: ProofFeed): { label: string; summary: string } | null {
+  if (!proof?.averageRating || !proof.reviewCount) return null;
+  const n = proof.reviewCount;
+  switch (proof.aggregateProvenance) {
+    case "gbp_live":
+      return { label: `${n} Google reviews`, summary: `from ${n} Google reviews` };
+    case "owner_supplied":
+      return {
+        label: `${n} reviews, owner reported`,
+        summary: `from ${n} reviews, as reported by the owner`,
+      };
+    default:
+      return null;
+  }
+}
+
+/**
  * The proof plate: rating, count, and the two hardest verifiable numbers.
  *
  * It was a run of bold words on a hairline, which is what a caption looks like.
  * It is now a plate of value over label cells with hairlines between them, so
  * the numbers are the largest thing in the row and the strip reads as a spec
  * panel rather than a sentence. Same three facts, same source, nothing added.
+ *
+ * The rating leads when it can be attributed and is simply absent when it
+ * cannot. Nothing is promoted into the empty slot: the obvious candidate, the
+ * confirmed jobs figure, is the number the trust bar one screen below already
+ * carries, and the same figure twice in two screens under two labels reads as
+ * a template stutter. The plate is a grid of content sized cells, so two cells
+ * close up rather than leaving a hole. A shorter honest plate is the correct
+ * output when the only thing we could have added is a repeat.
  */
 function proofStrip(facts: BusinessFacts, proof?: ProofFeed): string {
   const cells: string[] = [];
-  if (proof?.averageRating && proof.reviewCount) {
+  const attribution = reviewAttribution(proof);
+  if (attribution && proof?.averageRating) {
     cells.push(
-      `<span class="ps-item"><span class="ps-v">${proof.averageRating.toFixed(1)} ${stars(proof.averageRating)}</span><span class="ps-l">${proof.reviewCount} Google reviews</span></span>`,
+      `<span class="ps-item"><span class="ps-v">${proof.averageRating.toFixed(1)} ${stars(proof.averageRating)}</span><span class="ps-l">${attribution.label}</span></span>`,
     );
   }
   const licence = facts.licenses.find((l) => l.number);
@@ -305,10 +346,19 @@ function bulletList(section: Section): string {
 function reviewsBlock(section: Section, proof?: ProofFeed): string {
   const list = section.reviews.length > 0 ? section.reviews : (proof?.reviews ?? []);
   if (list.length === 0) return "";
-  const summary =
-    proof?.averageRating && proof?.reviewCount
-      ? `<p class="rev-summary">${stars(proof.averageRating)} <strong>${proof.averageRating.toFixed(1)}</strong> from ${proof.reviewCount} Google reviews${proof.profileUrl ? `. <a href="${esc(proof.profileUrl)}">Read them on Google</a>` : ""}</p>`
+  const attribution = reviewAttribution(proof);
+  /* The link belongs under Google's own reviews, and the displayed list decides
+     that, not the feed. Under text we wrote, "Read them on Google" invites the
+     reader to go and check something that is not there. */
+  const link =
+    proof?.profileUrl && list.some((r) => r.provenance === "gbp_live")
+      ? `<a href="${esc(proof.profileUrl)}">Read them on Google</a>`
       : "";
+  const line =
+    attribution && proof?.averageRating
+      ? `${stars(proof.averageRating)} <strong>${proof.averageRating.toFixed(1)}</strong> ${attribution.summary}${link ? `. ${link}` : ""}`
+      : link;
+  const summary = line ? `<p class="rev-summary">${line}</p>` : "";
   return `${summary}<div class="reviews">
     ${list
       .map(
@@ -603,8 +653,15 @@ function stylesheet(p: Presentation): string {
   }[sig];
 
   const inRow = `.proofstrip{grid-auto-flow:column;grid-auto-columns:max-content;grid-template-columns:none;justify-content:start}`;
+  /* Stencil is the one signature that draws a closed box around the plate, so
+     it is the one that shows an empty right hand third when the plate is two
+     cells rather than three. It sizes to its cells instead of to the measure;
+     the other four either hug already, chip up, or draw a rule that is meant to
+     span the measure. */
+  const hugWide = `.proofstrip{width:max-content;max-width:100%}`;
   const proofWideCss = {
     stencil: `${inRow}
+${hugWide}
 .ps-item+.ps-item{border-top:0;border-left:1px solid var(--line)}`,
     keyline: `${inRow}
 .ps-item{padding:14px 24px 4px 0}

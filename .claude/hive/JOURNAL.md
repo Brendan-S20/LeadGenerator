@@ -681,3 +681,31 @@ removed from the data re-created by the template, and it is the designer's file.
 says invented text is never attributed to a real named person at a real business, which is what a
 generated review on a customer's site is, so whether WRITE may write reviews at all is a question
 for the compliance officer rather than a schema fix.
+
+**2026-09-21, designer, the template stopped attributing invented reviews to Google**
+`src/lib/render/html.ts` printed "87 Google reviews" in the hero proof plate and "4.7 from 87
+Google reviews" over the reviews section from an aggregate the corrected fixture declares
+`invented_composite`, which re-created in the template the exact mislabel the pipeline-engineer had
+just removed from the data. One helper, `reviewAttribution`, now decides both spots from
+`aggregateProvenance`: Google named on `gbp_live` only, "87 reviews, owner reported" and "as
+reported by the owner" on `owner_supplied`, and nothing at all on an invented or absent aggregate.
+A bare "87 reviews" was rejected as the fix: it keeps the whole measurement claim and drops only
+the checkable half. "Read them on Google" now follows the reviews on the page rather than the feed,
+so a live aggregate over generated text gets no link. Rendered output for the roofing fixture now
+contains no occurrence of "Google" at all.
+The dropped cell is not backfilled. I built the jobs-figure substitution first, looked at it, and
+took it out: the trust bar one screen below already reads "1,412 ROOFS SINCE 1998", and the same
+number twice under two labels is a template stutter. Looking at the two cell plate at 1280 did find
+a real hole, `stencil` being the one signature that draws a closed box, so that box now sizes to
+its cells instead of to the measure. Documented as 05-design-system.md section 6.2 with the
+rendering table, because a future agent could otherwise "restore" the missing rating cell.
+Verified: typecheck clean, 266 tests (was 260) including a new colocated `html.test.ts` with six
+provenance cases, style scan clean, Next build clean with the Middleware bundle, QA PASS on
+vandenberg-roofing at 566 words grade 4.6, scrollWidth exactly 390 on both fixtures and all five
+themes, and the plate and reviews band read at 390 and 1280 in all five.
+Next agent: two things I did not touch. Individual invented review cards still render an invented
+star rating, author, town and date with no disclosure, which is the INV-22 case 1 question the
+pipeline-engineer already put to the compliance officer, and the answer is a design change I will
+make once there is a ruling. And the hero plate now duplicates the trust bar's licence number on
+the roofing fixture; deduplicating the plate against trust-bar signals by `sourceField` is the
+follow-up, and it needs the hero to see the page rather than just its own section.

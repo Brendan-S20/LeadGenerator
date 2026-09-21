@@ -308,6 +308,35 @@ Rules 2 and 3 are unaffected: the number is still in the header, still in the he
 bar fixed to the bottom of the screen for the whole scroll. What changed is that it no longer
 covers the first screen, where two tap-to-call targets already sit.
 
+### 6.2 The page names a review source only when the feed carries one
+
+**Rule: the renderer attributes a rating, a count or a profile link to Google only when the proof
+feed declares that content `gbp_live`. [M]** Held by `src/lib/render/html.test.ts`.
+
+The schema learned to declare review provenance (INV-22) and the template was quietly re-creating
+the mislabel that work had removed: it printed "87 Google reviews" in the hero plate and "4.7 from
+87 Google reviews" over the reviews section from a fixture aggregate that declares itself
+`invented_composite`. Presentation can assert a fact as loudly as data can, so the attribution is
+now a function of provenance, in one helper both spots call:
+
+| `aggregateProvenance` | Hero plate cell | Reviews summary line |
+|---|---|---|
+| `gbp_live` | `4.7 ★` over `87 GOOGLE REVIEWS` | `★ 4.7 from 87 Google reviews`, plus the profile link |
+| `owner_supplied` | `4.7 ★` over `87 REVIEWS, OWNER REPORTED` | `★ 4.7 from 87 reviews, as reported by the owner` |
+| `invented_composite`, or absent | no cell | no line |
+
+Relabelling to a bare "87 reviews" was rejected. It keeps the whole measurement claim about a real
+business and drops only the part a reader could have checked, which is the wrong half to drop. The
+"Read them on Google" link follows the reviews actually on the page, not the feed, because under
+text we wrote it invites the reader to go and check something that is not there.
+
+The dropped cell is **not** backfilled. The obvious filler, the confirmed jobs figure, is what the
+trust bar one screen below already carries, and the same number twice under two labels reads as a
+template stutter. The plate is a grid of content sized cells, so two cells close up. One follow up
+came out of looking at it: `stencil` is the only signature that draws a closed box around the
+plate, and at 1280 a two cell plate left an empty right hand third inside that box, so it now
+sizes to its cells. The other four hug already, chip up, or draw a rule meant to span the measure.
+
 ## 7. The empty photo slot
 
 Real photography is still the largest gap in how these sites look, so the state that matters most

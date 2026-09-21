@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
+import { renderSite } from "./html";
+
+/**
+ * Provenance discipline in the template.
+ *
+ * The data layer learned to declare where a review came from (INV-22), and the
+ * template was re-creating the exact mislabel that work had just removed: it
+ * printed "87 Google reviews" over an aggregate the feed declared invented.
+ * These tests hold the two surfaces that name a review source, the hero proof
+ * plate and the reviews summary line, to what the feed actually claims.
+ *
+ * The negative assertions are the load bearing ones. A bare "87 reviews" is
+ * still a measurement claim about a real business that nobody measured, so the
+ * test checks for the count as well as for the word Google.
+ */
+
+const facts = BusinessFacts.parse({
+  tenantId: "11111111-1111-4111-8111-111111111111",
+  legalName: "Vandenberg Roofing LLC",
+  displayName: "Vandenberg Roofing",
+  phone: "(313) 884-0142",
+  city: "Grosse Pointe Woods",
+  region: "MI",
+  yearFounded: 1998,
+  jobsCompleted: 1412,
+  licenses: [{ kind: "Michigan Residential Builder", number: "2102214887" }],
+  services: [{ name: "Roof replacement" }],
+});
+
+const plan = SitePlan.parse({
+  tone: "plainspoken",
+  theme: "ironwood",
+  pack: "trades_replacement",
+  pages: [
+    {
+      path: "/",
+      title: "Roofing in Grosse Pointe Woods",
+      navLabel: "Home",
+      purpose: "Home",
+      sections: ["hero", "reviews"],
+    },
+  ],
+});
+
+const pages = [
+  SitePage.parse({
+    path: "/",
+    title: "Roofing in Grosse Pointe Woods",
+    metaDescription:
+      "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew working since 1998.",
+    sections: [
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "reviews", heading: "What neighbors say" },
+    ],
+  }),
+];
+
+const body = {
+  author: "Dale R.",
+  town: "St. Clair Shores",
+  jobType: "Roof replacement",
+  rating: 5,
+  date: "June 2026",
+  body: "Pete came out the same week and showed me photos of the deck before anything came off.",
+};
+
+const feed = (extra: Record<string, unknown>) => ProofFeed.parse(extra);
+
+const render = (proof: ProofFeed) =>
+  renderSite({
+    facts,
+    plan,
+    pages,
+    activePath: "/",
+    siteUrl: "https://example.test",
+    proof,
+  });
+
+describe("review attribution follows the feed's declared provenance", () => {
+  it("attributes an invented aggregate to nobody, and prints no count", () => {
+    const html = render(
+      feed({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "invented_composite",
+        reviews: [{ provenance: "invented_composite", ...body }],
+      }),
+    );
+    expect(html).not.toContain("Google");
+    // The count itself is gone, not just the word Google. The licence number
+    // happens to end in 87, so the assertion is on the count in context.
+    expect(html).not.toContain("87 reviews");
+    expect(html).not.toContain("87 Google");
+    expect(html).not.toContain("4.7");
+    expect(html).not.toContain('<p class="rev-summary">');
+    expect(html).not.toContain("Read them on Google");
+    // The review bodies still render. Suppressing the aggregate is about the
+    // measurement claim, not about the section.
+    expect(html).toContain("St. Clair Shores");
+  });
+
+  it("closes the plate up to two cells rather than promoting a repeat into the slot", () => {
+    const html = render(
+      feed({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "invented_composite",
+        reviews: [{ provenance: "invented_composite", ...body }],
+      }),
+    );
+    // The confirmed jobs figure is the obvious filler and is deliberately not
+    // used: the trust bar one screen below already carries it, and the same
+    // number twice under two labels reads as a template stutter.
+    expect(html.match(/class="ps-item"/g)).toHaveLength(2);
+    expect(html).toContain("Michigan Residential Builder");
+    expect(html).toContain("Established");
+  });
+
+  it("names Google only when the aggregate is live Business Profile content", () => {
+    const html = render(
+      feed({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "gbp_live",
+        fetchedAt: "2026-09-21T00:00:00Z",
+        profileUrl: "https://maps.example/profile",
+        reviews: [{ provenance: "gbp_live", fetchedAt: "2026-09-21T00:00:00Z", ...body }],
+      }),
+    );
+    expect(html).toContain("87 Google reviews");
+    expect(html).toContain("from 87 Google reviews");
+    expect(html).toContain("Read them on Google");
+  });
+
+  it("marks an owner supplied aggregate as the owner's claim, not a platform's", () => {
+    const html = render(
+      feed({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "owner_supplied",
+        reviews: [{ provenance: "owner_supplied", ...body }],
+      }),
+    );
+    expect(html).toContain("87 reviews, owner reported");
+    expect(html).toContain("as reported by the owner");
+    expect(html).not.toContain("Google");
+  });
+
+  it("drops the profile link when the reviews on the page are not the profile's", () => {
+    // A feed can be live in the aggregate while the page shows generated text.
+    // "Read them on Google" under text we wrote sends the reader to check
+    // something that is not there.
+    const html = render(
+      feed({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "gbp_live",
+        fetchedAt: "2026-09-21T00:00:00Z",
+        profileUrl: "https://maps.example/profile",
+        reviews: [{ provenance: "invented_composite", ...body }],
+      }),
+    );
+    expect(html).toContain("87 Google reviews");
+    expect(html).not.toContain("Read them on Google");
+  });
+
+  it("names no source at all when the feed carries no aggregate", () => {
+    const html = render(feed({ reviews: [{ provenance: "invented_composite", ...body }] }));
+    expect(html).not.toContain("Google");
+    expect(html).not.toContain('<p class="rev-summary">');
+  });
+});
