@@ -37,7 +37,8 @@ nothing merges.
 | 10i: preview notice band words, call bar timing sign-off | growth | done, journaled; band rewrite folded into designer's task |
 | Register INV-6 amendment, INV-21, INV-22 per the pre-code review | compliance-officer | `docs/03-compliance.md`; journal |
 | Fixture and handoff scan for Google Maps content markers (INV-21/22 enforcement) | pipeline-engineer | new test under `src/lib/pipeline/`, `scripts/` scan if needed |
-| ADR-0011 superseding ADR-0003, and the docs/02 amendments it requires | architect | `docs/adr/0011-*.md`, `docs/02-architecture.md` |
+| ADR-0011 superseding ADR-0003, and the docs/02 amendments it requires | architect | done, committed |
+| Emit-time and ingest-time marker scan in the handoff channel | integrations-engineer | `scripts/handoff-emit.ts`, `scripts/handoff-common.ts`, handoff provider tests |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
