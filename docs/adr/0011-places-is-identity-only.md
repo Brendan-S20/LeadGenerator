@@ -72,8 +72,14 @@ the same strict reading of 3.2.3(c) that removes the preview seed, a durable has
 suggestion is a durable derivative of Google Maps Content, and it is not meaningfully less than the
 value itself. The match outcome answers the only audit question we actually have, whether the
 customer typed the value or adopted ours and whether the two agreed. The confirmed-value hash stays
-because a confirmed value is customer-provided data. If the compliance officer rules the other way,
-adding the column back is one additive migration.
+because a confirmed value is customer-provided data, its purpose tamper evidence for the ledger.
+
+Ruled on by the compliance officer 2026-09-21: departure accepted, spec struck, and one guardrail
+added that binds this design. The outcome is a coarse enum, `matched`, `differed`,
+`no_suggestion_shown`, and nothing finer. No edit distance, no character or token diff, no
+similarity score: any of those partially encodes the suggested value and reintroduces what the
+ruling removed, wearing telemetry's clothes. The comparison runs in request memory against the
+live response and its input is never written. Registered under INV-21.
 
 ## Schema shape
 
