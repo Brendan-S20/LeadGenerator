@@ -115,13 +115,13 @@
       "bullets": [],
       "reviews": [
         {
+          "provenance": "invented_composite",
           "author": "Angela M.",
           "town": "Grosse Pointe Park",
           "jobType": "Storm damage repair",
           "rating": 5,
           "date": "May 2026",
-          "body": "We had water coming through a bedroom ceiling on a Sunday. They called back within the hour and had it tarped that afternoon. Permanent repair was done that week.",
-          "platform": "google"
+          "body": "We had water coming through a bedroom ceiling on a Sunday. They called back within the hour and had it tarped that afternoon. Permanent repair was done that week."
         }
       ],
       "prices": [],

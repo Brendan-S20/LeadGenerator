@@ -32,6 +32,23 @@ Note that the scan reads this file too, so nothing here spells a marker out lite
 was removed under this rule: `vandenberg-roofing/proof.json` carried a Google Maps profile URL in
 `proofFeed.profileUrl`. That field is set at render time from the live fetch and is never stored.
 
+## Review text carries a label, always
+
+The scan catches shapes. A review body is prose, and no pattern separates a copied one from an
+invented one, so review provenance is declared rather than detected. INV-22.
+
+1. Every review object carries `provenance`: `invented_composite` for text we wrote,
+   `owner_supplied` for text the owner handed over in writing from their own records. Those are the
+   only two a fixture may hold.
+2. `gbp_live` exists for the future consent ledger path and the fixture parser refuses it. Live
+   Business Profile content is purged at 30 days and a committed fixture never expires.
+3. `averageRating` and `reviewCount` follow the bodies and carry `aggregateProvenance`.
+4. There is no `platform` field any more. It named a surface rather than an origin, and three
+   composites we wrote ourselves sat in `vandenberg-roofing` labelled as Google's for a month, with
+   a `fetchedAt` date asserting a fetch nobody made. Both labels are gone; the bodies were fine.
+   `fetchedAt` survives on live content alone, where it is the clock the 30 day purge keys on.
+5. Copying a review by hand is still copying. The rule is about the content, not the mechanism.
+
 `vandenberg-roofing` is the ordinary case: a business with real material to work with.
 `bare-listing` is the hostile case: a name, a phone number, a city, and one service. It is the
 actual median outbound prospect and it is where invented claims appear. Its `expected-qa.json`

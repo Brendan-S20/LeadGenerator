@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_SYSTEM, THEME_CHOICE } from "./site";
+import { PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM } from "./site";
 import { THEME_IDS } from "@/lib/design/themes";
+import { REVIEW_PROVENANCE } from "@/lib/schemas/site";
 
 /**
  * The planner picks a theme id from prose, so the prose is the enumeration.
@@ -39,5 +40,27 @@ describe("THEME_CHOICE", () => {
     for (const id of THEME_IDS) {
       expect(PLAN_SYSTEM).toContain(`- ${id}:`);
     }
+  });
+});
+
+/**
+ * The live provider sends no JSON Schema: it prefills a brace and parses what
+ * comes back, so a field the prompt never mentions is a field the model guesses.
+ * Provenance is the field that decides whether a page of text claims to be
+ * Google's, which makes it the one that cannot be guessed. INV-22.
+ */
+describe("the review provenance rule", () => {
+  it("reaches the writer's system prompt", () => {
+    expect(WRITE_SYSTEM).toContain(REVIEW_PROVENANCE_RULE);
+  });
+
+  it("names the only label a writer may use and refuses the other two by name", () => {
+    expect(REVIEW_PROVENANCE_RULE).toContain(REVIEW_PROVENANCE[0]);
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/text you write is text you invented/);
+  });
+
+  it("tells the writer the two fields that used to stand in for provenance are gone", () => {
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/no platform field and no\s+fetch date/);
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/never write a rating average or a review total/i);
   });
 });

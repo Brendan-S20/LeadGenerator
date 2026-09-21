@@ -660,3 +660,24 @@ bundle, plus a clean live emit on vandenberg-roofing and three live refusals at 
 written and the manifest untouched. Temp material deleted, git status clean of it.
 Next agent: the compliance officer may want INV-21's enforcer list to say write time rather than
 test time, since it now has two enforcers and the earlier one was the weaker of them.
+
+**2026-09-21, pipeline-engineer, review provenance is declared, not implied (INV-22 merge gate)**
+Every review now carries `provenance`, one of `invented_composite`, `owner_supplied`, `gbp_live`,
+as three strict zod variants, and `FixtureProofFeed` refuses `gbp_live` on disk so the live path
+parses in production and cannot parse from a file. `platform` is deleted outright: its only honest
+value was derivable from provenance and its other values named surfaces INV-22 forbids copying
+from. `fetchedAt` survives on live content alone, required there, because it is the clock the
+30-day purge keys on and there is no fetch to date on text we wrote. Aggregates carry
+`aggregateProvenance`, and generated copy may only hold invented composites, which the WRITE prompt
+now states because the live provider sends no JSON Schema.
+Corrected `vandenberg-roofing`: proof.json and the two page fixtures lose `"platform": "google"`
+and a `fetchedAt` that dated a fetch nobody made, and gain the invented label. Bodies untouched.
+Verified: typecheck clean, 260 tests (was 239), style scan clean, build clean with the Middleware
+bundle, preview QA PASS at 566 words grade 4.6 in 0.54s and $0.0000, which is a replay, so the
+under-$1.00 and under-180s targets stay unmeasured until the live run.
+Next agent: two things I could not fix. `src/lib/render/html.ts` prints "87 Google reviews" and
+"4.7 from 87 Google reviews" from an aggregate now declared invented, which is the defect I just
+removed from the data re-created by the template, and it is the designer's file. And INV-22 case 1
+says invented text is never attributed to a real named person at a real business, which is what a
+generated review on a customer's site is, so whether WRITE may write reviews at all is a question
+for the compliance officer rather than a schema fix.

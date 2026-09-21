@@ -15,10 +15,11 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BusinessFacts, ProofFeed } from "../src/lib/schemas/site";
+import { BusinessFacts } from "../src/lib/schemas/site";
 import { setProviders } from "../src/lib/providers";
 import { fakeModelProvider, loadFixture } from "../src/lib/providers/models/fake";
 import { generateSite } from "../src/lib/pipeline/run";
+import { loadFixtureProof } from "../src/lib/pipeline/fixture-proof";
 import { checkTheme } from "../src/lib/pipeline/qa";
 import { collectImageSlots } from "../src/lib/pipeline/dress";
 import { readiness } from "../src/lib/photos/slots";
@@ -61,9 +62,9 @@ async function main() {
   });
 
   const facts = BusinessFacts.parse(loadFixture(dir, "facts.json"));
-  const proof = existsSync(join(dir, "proof.json"))
-    ? ProofFeed.parse(loadFixture(dir, "proof.json"))
-    : undefined;
+  /* Loaded through the fixture parser, not through `ProofFeed`, so a feed
+     carrying live Business Profile content refuses to render from disk. INV-22. */
+  const proof = loadFixtureProof(dir);
   const result = await generateSite(facts);
   // Optional theme override so the same content can be rendered in every style.
   // The override is applied after generateSite, so QA's checkPlanFit judged the

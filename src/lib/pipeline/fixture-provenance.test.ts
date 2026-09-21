@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { formatHits, scanText, scanTree, type MarkerClass } from "./maps-content-scan";
+import { fixtureProofFiles, loadFixtureProof, parseFixtureProof } from "./fixture-proof";
+import { FixtureProofFeed, ProofFeed, Review, SitePage } from "@/lib/schemas/site";
+import { readFileSync, readdirSync } from "node:fs";
 
 /**
  * The fixture and handoff provenance gate.
@@ -203,5 +206,200 @@ describe("the failure message", () => {
 
   it("returns no hits for a directory that does not exist", () => {
     expect(scanTree(join(dir, "absent"), dir)).toEqual([]);
+  });
+});
+
+/**
+ * The declared-provenance half of INV-22.
+ *
+ * The scan above catches shapes. A copied review body is ordinary prose and no
+ * pattern separates it from invented prose, so that half is carried by a
+ * declared label, and the label has to be the kind of thing a parser can refuse.
+ * `platform: "google"` was not: it named a surface, not an origin, and three
+ * sentences we wrote ourselves sat behind it for a month.
+ */
+const BODY = "They showed up when they said they would and the price held.";
+const base = { author: "Dale R.", town: "St. Clair Shores", rating: 5, body: BODY };
+
+describe("a review declares where its text came from", () => {
+  it("rejects a review with no provenance", () => {
+    expect(Review.safeParse(base).success).toBe(false);
+  });
+
+  it("rejects platform standing in for a provenance claim", () => {
+    expect(Review.safeParse({ ...base, platform: "google" }).success).toBe(false);
+    expect(
+      Review.safeParse({ ...base, provenance: "invented_composite", platform: "google" }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a provenance outside the three the ruling allows", () => {
+    expect(Review.safeParse({ ...base, provenance: "scraped" }).success).toBe(false);
+    expect(Review.safeParse({ ...base, provenance: "yelp" }).success).toBe(false);
+  });
+
+  it("accepts invented composite text with no fetch and no surface attached", () => {
+    expect(Review.safeParse({ ...base, provenance: "invented_composite" }).success).toBe(true);
+  });
+
+  it("rejects a fetch date on text nobody fetched", () => {
+    expect(
+      Review.safeParse({ ...base, provenance: "invented_composite", fetchedAt: "2026-09-20" })
+        .success,
+    ).toBe(false);
+    expect(
+      Review.safeParse({ ...base, provenance: "owner_supplied", fetchedAt: "2026-09-20" }).success,
+    ).toBe(false);
+  });
+
+  it("accepts owner supplied text and dates it by the supply, not by a fetch", () => {
+    expect(
+      Review.safeParse({ ...base, provenance: "owner_supplied", suppliedOn: "2026-08-14" }).success,
+    ).toBe(true);
+  });
+
+  it("requires the fetch date on live Business Profile content, because the purge clock keys on it", () => {
+    expect(Review.safeParse({ ...base, provenance: "gbp_live" }).success).toBe(false);
+    expect(
+      Review.safeParse({ ...base, provenance: "gbp_live", fetchedAt: "2026-09-21" }).success,
+    ).toBe(true);
+  });
+});
+
+describe("a proof feed's aggregates follow its bodies", () => {
+  it("refuses a rating or a count with no provenance of its own", () => {
+    expect(ProofFeed.safeParse({ averageRating: 4.7, reviews: [] }).success).toBe(false);
+    expect(ProofFeed.safeParse({ reviewCount: 87, reviews: [] }).success).toBe(false);
+    expect(
+      ProofFeed.safeParse({
+        averageRating: 4.7,
+        reviewCount: 87,
+        aggregateProvenance: "invented_composite",
+        reviews: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("refuses a fetch date and a profile link on a feed with nothing live in it", () => {
+    const invented = { aggregateProvenance: "invented_composite" as const, averageRating: 4.7 };
+    expect(ProofFeed.safeParse({ ...invented, fetchedAt: "2026-09-20" }).success).toBe(false);
+    expect(ProofFeed.safeParse({ ...invented, profileUrl: "https://example.com/x" }).success).toBe(
+      false,
+    );
+  });
+
+  it("allows both once the feed is live, which is the only case where either is true", () => {
+    expect(
+      ProofFeed.safeParse({
+        aggregateProvenance: "gbp_live",
+        averageRating: 4.7,
+        reviewCount: 87,
+        fetchedAt: "2026-09-21",
+        reviews: [{ ...base, provenance: "gbp_live", fetchedAt: "2026-09-21" }],
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("a fixture may not carry live Business Profile content", () => {
+  const liveFeed = {
+    aggregateProvenance: "gbp_live" as const,
+    averageRating: 4.7,
+    reviewCount: 87,
+    fetchedAt: "2026-09-21",
+    reviews: [{ ...base, provenance: "gbp_live" as const, fetchedAt: "2026-09-21" }],
+  };
+
+  it("parses as a rendered feed and refuses to parse as a fixture", () => {
+    expect(ProofFeed.safeParse(liveFeed).success).toBe(true);
+    expect(FixtureProofFeed.safeParse(liveFeed).success).toBe(false);
+  });
+
+  it("refuses a live aggregate even when every body is invented", () => {
+    const result = FixtureProofFeed.safeParse({
+      aggregateProvenance: "gbp_live",
+      averageRating: 4.7,
+      reviews: [{ ...base, provenance: "invented_composite" }],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("names the file and cites both invariants when a loader hits one", () => {
+    expect(() => parseFixtureProof(JSON.stringify(liveFeed), "seeded/proof.json")).toThrow(
+      /seeded\/proof\.json/,
+    );
+    expect(() => parseFixtureProof(JSON.stringify(liveFeed), "seeded/proof.json")).toThrow(
+      /INV-21, INV-22/,
+    );
+  });
+});
+
+describe("the committed fixtures declare what their review text is", () => {
+  const roofing = join(FIXTURES, "vandenberg-roofing");
+
+  it("loads every proof feed in the tree through the fixture parser", () => {
+    const files = fixtureProofFiles(FIXTURES);
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      expect(() => parseFixtureProof(readFileSync(file, "utf8"), file)).not.toThrow();
+    }
+  });
+
+  it("reads the roofing feed as three invented composites and an invented aggregate", () => {
+    const feed = loadFixtureProof(roofing);
+    expect(feed?.aggregateProvenance).toBe("invented_composite");
+    expect(feed?.reviews.map((r) => r.provenance)).toEqual([
+      "invented_composite",
+      "invented_composite",
+      "invented_composite",
+    ]);
+  });
+
+  it("carries no platform label and no fetch date in the file itself", () => {
+    const raw = readFileSync(join(roofing, "proof.json"), "utf8");
+    expect(raw).not.toContain("platform");
+    expect(raw).not.toContain("fetchedAt");
+  });
+
+  it("parses every recorded page, so reviews written into copy are labelled too", () => {
+    const pages = join(roofing, "pages");
+    const files = readdirSync(pages).filter(
+      (f) => f.endsWith(".json") && !f.includes("hallucinated"),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    let reviewed = 0;
+    for (const file of files) {
+      const page = SitePage.parse(JSON.parse(readFileSync(join(pages, file), "utf8")));
+      for (const section of page.sections) {
+        for (const review of section.reviews) {
+          expect(review.provenance).toBe("invented_composite");
+          reviewed += 1;
+        }
+      }
+    }
+    expect(reviewed).toBeGreaterThan(0);
+  });
+
+  it("refuses a generated page that labels its own sentences as anything but invented", () => {
+    const page = {
+      path: "/",
+      title: "Roofing in St. Clair Shores",
+      metaDescription:
+        "A roofer in St. Clair Shores who answers the phone, quotes in writing, and holds the price.",
+      sections: [
+        {
+          kind: "reviews",
+          heading: "What neighbors said",
+          reviews: [{ ...base, provenance: "gbp_live", fetchedAt: "2026-09-21" }],
+        },
+      ],
+    };
+    expect(SitePage.safeParse(page).success).toBe(false);
+    const owner = structuredClone(page);
+    owner.sections[0]!.reviews[0] = { ...base, provenance: "owner_supplied" } as never;
+    expect(SitePage.safeParse(owner).success).toBe(false);
+    const invented = structuredClone(page);
+    invented.sections[0]!.reviews[0] = { ...base, provenance: "invented_composite" } as never;
+    expect(SitePage.safeParse(invented).success).toBe(true);
   });
 });

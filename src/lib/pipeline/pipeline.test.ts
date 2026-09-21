@@ -1,9 +1,10 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { join } from "node:path";
-import { BusinessFacts, ProofFeed, SitePage } from "@/lib/schemas/site";
+import { BusinessFacts, SitePage } from "@/lib/schemas/site";
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { generateSite } from "./run";
+import { loadFixtureProof } from "./fixture-proof";
 import { checkTheme, runQaGate } from "./qa";
 import { renderSite } from "@/lib/render/html";
 import { THEME_IDS } from "@/lib/design/themes";
@@ -26,7 +27,7 @@ function configure(dir: string) {
 }
 
 const roofingFacts = () => BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
-const roofingProof = () => ProofFeed.parse(loadFixture(ROOFING, "proof.json"));
+const roofingProof = () => loadFixtureProof(ROOFING);
 
 describe("generation pipeline, end to end on the trades fixture", () => {
   beforeEach(() => configure(ROOFING));

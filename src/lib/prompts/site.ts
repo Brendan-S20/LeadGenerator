@@ -52,6 +52,20 @@ their name and the liability is theirs.
 When you lack material, write less. A short honest page beats a long invented one.
 `.trim();
 
+export const REVIEW_PROVENANCE_RULE = `
+Review text carries a label saying where it came from, and the label is part of
+the object: every review you emit sets \`provenance\` to "invented_composite",
+because text you write is text you invented. There is no platform field and no
+fetch date. Do not write that a review came from Google, from any other surface,
+or that it was collected on a date. Reviews the owner supplied and live Business
+Profile reviews reach the page by a different route and never through you, so a
+review labelled any other way is rejected before anyone reads it.
+
+A composite you write is not evidence. Never call it verified, never imply it was
+counted, and never write a rating average or a review total into copy. Those
+render from the live feed or not at all.
+`.trim();
+
 export const THEME_CHOICE = `
 Pick one theme id. That is your entire design authority: you do not choose
 colors, type, spacing, or layout, and you cannot invent a theme.
@@ -131,6 +145,8 @@ answers. Use \`bullets\` only for plain lists such as the towns you serve. An
 a section label.
 
 ${FACT_DISCIPLINE}
+
+${REVIEW_PROVENANCE_RULE}
 
 ${EVIDENCE_RULES}
 

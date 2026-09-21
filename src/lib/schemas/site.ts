@@ -88,27 +88,84 @@ export const Item = z.object({
 export type Item = z.infer<typeof Item>;
 
 /**
- * A published review.
+ * Where a review body came from. INV-22, review-body ruling of 2026-09-21.
  *
- * Town and job type are required because they are the difference between
- * wisdom of crowds and wisdom of neighbors. In a small town, "Dale R.,
+ * A proof feed may carry review text from exactly two places: text we invented
+ * as a composite and label as invented, or text the owner supplied in writing
+ * from their own records. The third member exists for the future consent-ledger
+ * path and is structurally refused anywhere a fixture is loaded, because a
+ * fixture is a development artifact with an indefinite life and Business Profile
+ * Content may not have one.
+ *
+ * `platform` used to sit here and is gone. It was never a provenance claim and
+ * it was standing in for one: three invented composites in the roofing fixture
+ * were labelled `"platform": "google"`, which told the next reader that Google
+ * held that text when we wrote it ourselves.
+ */
+export const REVIEW_PROVENANCE = ["invented_composite", "owner_supplied", "gbp_live"] as const;
+export const ReviewProvenance = z.enum(REVIEW_PROVENANCE);
+export type ReviewProvenance = z.infer<typeof ReviewProvenance>;
+
+/**
+ * Town and job type carry the weight here, because they are the difference
+ * between wisdom of crowds and wisdom of neighbors. In a small town, "Dale R.,
  * St. Clair Shores, metal roof, March 2025" is functionally a personal
  * recommendation, and national templates never render it.
  *
- * Reviews are NOT part of business_facts. They are Google-derived content under
- * a 30-day cache ceiling (INV-6), so they are passed to the renderer separately
- * and refreshed, never baked into a stored page version.
+ * Reviews are NOT part of business_facts. Live ones are Google-derived content
+ * under a 30-day cache ceiling (INV-6), so they are passed to the renderer
+ * separately and refreshed, never baked into a stored page version.
  */
-export const Review = z.object({
+const reviewBase = {
   author: z.string().min(1).max(60),
   town: z.string().max(60).optional(),
   jobType: z.string().max(60).optional(),
   rating: z.number().int().min(1).max(5),
   date: z.string().max(20).optional(),
   body: z.string().min(1).max(900),
-  platform: z.enum(["google", "yelp", "facebook", "owner_collected"]),
   ownerResponse: z.string().max(600).optional(),
-});
+};
+
+/**
+ * Text we wrote. Every field in it is invented, including the author, the town,
+ * the rating and the date, and nothing in it may be presented as measured.
+ * Strict, so a stray `platform` or `fetchedAt` fails the parse rather than being
+ * stripped in silence and re-appearing in the next hand edit.
+ */
+export const InventedReview = z
+  .object({ provenance: z.literal("invented_composite"), ...reviewBase })
+  .strict();
+export type InventedReview = z.infer<typeof InventedReview>;
+
+/** Text the owner supplied in writing from their own records. INV-22 case 2. */
+export const OwnerSuppliedReview = z
+  .object({
+    provenance: z.literal("owner_supplied"),
+    /** When the owner handed it over. The written supply is the artifact, per INV-14's pattern. */
+    suppliedOn: z.string().max(20).optional(),
+    ...reviewBase,
+  })
+  .strict();
+export type OwnerSuppliedReview = z.infer<typeof OwnerSuppliedReview>;
+
+/**
+ * Live Business Profile content, reachable only through the consent ledger.
+ *
+ * `fetchedAt` survives on this variant alone, and is required on it, because it
+ * is the only field the 30-day purge under INV-6 can key on. It asserts a
+ * network event, so on text we invented or the owner typed there is nothing for
+ * it to assert.
+ */
+export const GbpLiveReview = z
+  .object({
+    provenance: z.literal("gbp_live"),
+    fetchedAt: z.string().min(4).max(30),
+    ...reviewBase,
+  })
+  .strict();
+export type GbpLiveReview = z.infer<typeof GbpLiveReview>;
+
+export const Review = z.union([InventedReview, OwnerSuppliedReview, GbpLiveReview]);
 export type Review = z.infer<typeof Review>;
 
 /** A published price range. A bare number invites undercutting; a range with its drivers does not. */
@@ -172,8 +229,21 @@ export const Section = z.object({
   claims: z.array(Claim).default([]),
   items: z.array(Item).max(8).default([]),
   bullets: z.array(z.string().max(200)).max(14).default([]),
-  /** Typed payloads. A section uses at most one, matching its kind. */
-  reviews: z.array(Review).max(6).default([]),
+  /**
+   * Typed payloads. A section uses at most one, matching its kind.
+   *
+   * Review text a model writes is invented by definition, so the only
+   * provenance a WRITE response may carry is `invented_composite`. A model that
+   * labels its own sentences `owner_supplied` or `gbp_live` is asserting an
+   * artifact and a fetch that do not exist, and that fails the parse.
+   */
+  reviews: z
+    .array(InventedReview)
+    .max(6)
+    .default([])
+    .describe(
+      "Review text written into page copy is an invented composite and says so. Owner supplied and live Business Profile reviews reach the page through the proof feed, never through generated copy, so a WRITE response that labels its own sentences owner_supplied or gbp_live is asserting an artifact or a fetch that does not exist and fails the parse.",
+    ),
   prices: z.array(PriceRange).max(6).default([]),
   gallery: z.array(GalleryItem).max(8).default([]),
   people: z.array(Person).max(8).default([]),
@@ -281,17 +351,95 @@ export type BusinessFacts = z.infer<typeof BusinessFacts>;
  * Google-derived content may not be cached beyond 30 days (INV-6), so it is
  * never baked into a stored site version. The renderer receives it fresh.
  */
-export const ProofFeed = z.object({
-  averageRating: z.number().min(0).max(5).optional(),
-  reviewCount: z.number().int().min(0).optional(),
-  /** Displayed reviews. The FTC bars filtering by rating while implying representativeness. */
-  reviews: z.array(Review).default([]),
-  /**
-   * Set at render time from the live fetch and never written to a file. A Maps
-   * URI in a committed fixture is Google Maps Content at rest, which INV-21
-   * forbids and `fixture-provenance.test.ts` fails the build over.
-   */
-  profileUrl: z.string().optional(),
-  fetchedAt: z.string().optional(),
-});
+export const ProofFeed = z
+  .object({
+    averageRating: z.number().min(0).max(5).optional(),
+    reviewCount: z.number().int().min(0).optional(),
+    /**
+     * Where the two aggregates came from. They follow the review bodies: when
+     * real they are Google-authored aggregates under the 30-day rule and a
+     * factual claim under INV-9, and in a fixture they are invented and marked.
+     * Required whenever either aggregate is present, because a bare number on a
+     * page is read as a measurement.
+     */
+    aggregateProvenance: ReviewProvenance.optional(),
+    /** Displayed reviews. The FTC bars filtering by rating while implying representativeness. */
+    reviews: z.array(Review).default([]),
+    /**
+     * Set at render time from the live fetch and never written to a file. A Maps
+     * URI in a committed fixture is Google Maps Content at rest, which INV-21
+     * forbids and `fixture-provenance.test.ts` fails the build over.
+     */
+    profileUrl: z.string().optional(),
+    /** The fetch clock the 30-day purge keys on. Live content only. */
+    fetchedAt: z.string().optional(),
+  })
+  .strict()
+  .superRefine((feed, ctx) => {
+    if ((feed.averageRating !== undefined || feed.reviewCount !== undefined) && !feed.aggregateProvenance) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["aggregateProvenance"],
+        message:
+          "A rating or a review count is a claim about the business and carries its own provenance. " +
+          "Aggregates follow the review bodies: invented in a fixture and marked as invented, Business Profile Content when live. INV-22.",
+      });
+    }
+
+    const live =
+      feed.aggregateProvenance === "gbp_live" || feed.reviews.some((r) => r.provenance === "gbp_live");
+
+    if (feed.fetchedAt !== undefined && !live) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fetchedAt"],
+        message:
+          "fetchedAt asserts a network fetch. Nothing in this feed is live, so no fetch happened. " +
+          "Remove it rather than dating invented text.",
+      });
+    }
+
+    if (feed.profileUrl !== undefined && !live) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["profileUrl"],
+        message:
+          "profileUrl points at a Business Profile surface and is set at render time from a live fetch. " +
+          "A feed with no live content has nothing to link to. INV-21.",
+      });
+    }
+  });
 export type ProofFeed = z.infer<typeof ProofFeed>;
+
+/**
+ * The same feed, loaded in a fixture context, where live content is refused.
+ *
+ * A fixture is committed and has an indefinite life. Business Profile Content
+ * may not: it is purged at 30 days, is never pinned, and never lands in a file
+ * under `__fixtures__/`, `out/handoff/` or anything else on disk. So the
+ * `gbp_live` path parses in production and cannot parse here, and the refusal
+ * is structural rather than a convention someone has to remember. INV-21,
+ * INV-22.
+ */
+export const FIXTURE_GBP_REFUSAL =
+  "gbp_live content may not be loaded from a fixture. Live Business Profile content is purged at 30 days " +
+  "and a committed fixture has an indefinite life, so this path exists only for the consent-ledger flow. INV-21, INV-22.";
+
+export const FixtureProofFeed = ProofFeed.superRefine((feed, ctx) => {
+  if (feed.aggregateProvenance === "gbp_live") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["aggregateProvenance"],
+      message: FIXTURE_GBP_REFUSAL,
+    });
+  }
+  feed.reviews.forEach((review, index) => {
+    if (review.provenance === "gbp_live") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["reviews", index, "provenance"],
+        message: FIXTURE_GBP_REFUSAL,
+      });
+    }
+  });
+});
