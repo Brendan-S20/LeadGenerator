@@ -26,7 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-e: the money loop.** Brendan's brief, in writing: complete the product as a
+**2026-09-21-f: the database, against north-leads.** Brendan approved the merge in writing; the
+backup schema northlight_backup_20260921 exists and is verified. The platform-engineer authors
+the migration set as files; the queen applies them through the connected Supabase MCP (agents
+cannot reach it) and runs the isolation checks by SQL. The three scraper tables are never
+modified; everything is additive; a lead bridge joins leads to prospects. Runtime store swap
+waits on client keys (queen checks whether the publishable key suffices at apply time).
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Migration set: reconcile the two never-applied migrations with docs/02 as amended, the subscription shape, and the lead bridge | platform-engineer | `supabase/migrations/`, colocated docs comments; no application code this sprint |
+
+Closed sprint 2026-09-21-e: the money loop. Brendan's brief, in writing: complete the product as a
 subscription service without API keys, test data where necessary; he overrides the business
 case's build-billing-later guidance knowingly. Boundary stated to him: published is a recorded,
 billed state; sites stay noindex behind tokens until domains exist. Tier presentation: full
