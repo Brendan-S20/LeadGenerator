@@ -25,7 +25,7 @@ import {
   type HandoffManifest,
 } from "../src/lib/providers/models/handoff-files";
 import { generateSite, type GenerationResult } from "../src/lib/pipeline/run";
-import { formatHits, scanText, type MapsContentHit } from "../src/lib/pipeline/maps-content-scan";
+import { formatHits, scanText, type MapsContentHit } from "../src/lib/compliance/maps-content-scan";
 
 export const ROOT = process.cwd();
 export const FIXTURES = join(ROOT, "src/lib/pipeline/__fixtures__");

@@ -1,5 +1,16 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { formatHits, scanText } from "../../compliance/maps-content-scan";
+
+/** The unconditional backstop behind every write this module performs. */
+function scanOrThrow(files: ReadonlyArray<{ name: string; body: string }>, where: string): void {
+  const hits = files.flatMap((f) => scanText(f.body, f.name));
+  if (hits.length > 0) {
+    throw new Error(
+      `${formatHits(hits)}\nRefused at ${where}: nothing was written and nothing was recorded. INV-21, INV-22.`,
+    );
+  }
+}
 import {
   HANDOFF_CHANNEL,
   parseResponseText,
@@ -95,11 +106,10 @@ export function readResponses(
  * marker in the fifth prompt must not leave the first four on disk for someone
  * to paste into a session.
  *
- * It is injected rather than imported because the scanner lives in the pipeline
- * layer and the pipeline consumes providers, so an import here would reverse the
- * dependency. It is a required argument, not an optional one, so that adding a
- * call site is a decision about which guard to pass rather than a silent opt
- * out. Both CLIs pass the Google Maps content scan. See INV-21 and INV-22.
+ * The scanner now lives in the neutral compliance layer, so the write path also
+ * scans unconditionally after the injected guard runs: the guard exists for
+ * caller-facing refusal output with real paths, and the direct scan makes a
+ * no-op guard a dead end rather than a bypass. See INV-21 and INV-22.
  */
 export type EmitGuard = (files: ReadonlyArray<{ name: string; body: string }>) => void;
 
@@ -203,6 +213,10 @@ export function emitRound(args: EmitArgs): EmitResult {
 
   // The refusal point. Throwing here leaves the round untouched.
   args.guard(files.map(({ name, body }) => ({ name, body })));
+  scanOrThrow(
+    files.map(({ name, body }) => ({ name: join(args.dir, name), body })),
+    "emit",
+  );
 
   mkdirSync(args.dir, { recursive: true });
   for (const file of files) {
@@ -426,6 +440,18 @@ export function recordFixture(args: RecordArgs): RecordResult {
       `${planFile} already exists and ingest never overwrites a recorded fixture. Ingest under a new slug, or delete that directory yourself if you mean to replace it.`,
     );
   }
+
+  scanOrThrow(
+    [
+      { name: join(args.fixtureDir, "facts.json"), body: readFileSync(args.factsPath, "utf8") },
+      { name: join(args.fixtureDir, "plan.json"), body: JSON.stringify(args.plan) },
+      ...args.pages.map((page) => ({
+        name: join(args.fixtureDir, "pages", `${slugifyPath(page.path)}.json`),
+        body: JSON.stringify(page),
+      })),
+    ],
+    "recordFixture",
+  );
 
   mkdirSync(join(args.fixtureDir, "pages"), { recursive: true });
   const files: string[] = [];

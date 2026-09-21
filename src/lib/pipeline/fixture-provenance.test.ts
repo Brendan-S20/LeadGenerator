@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { formatHits, scanText, scanTree, type MarkerClass } from "./maps-content-scan";
+import { formatHits, scanText, scanTree, type MarkerClass } from "../compliance/maps-content-scan";
 import { fixtureProofFiles, loadFixtureProof, parseFixtureProof } from "./fixture-proof";
 import { FixtureProofFeed, ProofFeed, Review, SitePage } from "@/lib/schemas/site";
 import { readFileSync, readdirSync } from "node:fs";
