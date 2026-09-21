@@ -34,7 +34,8 @@ nothing merges.
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
 | derivePresentation, option sets, golden test, renderer consumption | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `scripts/preview-demo.ts` (seed flag only), `out/screenshots/` |
-| 10i: preview notice band words, call bar timing sign-off | growth | recommendation and proposed copy only, no product files; journal |
+| 10i: preview notice band words, call bar timing sign-off | growth | done, journaled; band rewrite folded into designer's task |
+| Pre-code compliance review of DISCOVER and CONFIRM (rule 6, before any code) | compliance-officer | `docs/03-compliance.md` if needed; journal; writes no code |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
