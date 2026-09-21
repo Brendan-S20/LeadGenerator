@@ -457,3 +457,21 @@ Standing gate from the compliance officer, binding on the next sprint: no deriva
 merges until the golden rendezvous test and presentation-level contrast assertions exist.
 Next agent: planner behavior on the new THEME_CHOICE entry is unproven until the next recorded
 generation; use a call-out plumber or bare-listing, a roofer will not exercise it.
+
+**2026-09-21, growth, preview notice band and call bar sign-off (10i)**
+Notice band, recommended: eyebrow `NORTHLIGHT PREVIEW`, body `Not live yet. It goes live when you
+say so.` 43 characters, two rows at 390 against today's three, with two alternates in the handback.
+The business name leaves the band because it already renders twice within 200px below it; the word
+Northlight stays, because that band is the only attribution anywhere in the preview.
+Call bar at first scroll: signed off, no objection. The bar has no measured lift and docs/06 labels
+any figure for it [X], while the boxes it was clipping in all five themes were Tier 1 [M] proof, the
+rating and count and the licence number. Trading measured proof for an unmeasured component on the
+screen that holds 57 percent of viewing time is the wrong trade. A real test belongs in the backlog
+experimentation layer: tap-to-call by source element, first scroll as control.
+Position taken rather than deferred: the claim action does not belong in the band. It belongs in one
+owner-addressed block at the end of the home page, preview only, carrying the fee, the month to
+month terms, the ownership line and the free-profile disclosure. Proposed words are in the handback.
+For Brendan, not for an agent: the rendered preview has no claim path at all today, so a prospect
+who likes it can only reply to the email. Tier shown and checkout versus reply are his calls. Also
+flag for pipeline-engineer: the owner block adds roughly 90 words against the pack budget, so qa.ts
+either excludes it the way it excludes review bodies, or the headroom gets spent deliberately.
