@@ -26,13 +26,16 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-20-f: dispatch is in rotation
-(three packs, refusals recorded), THEME_CHOICE carries it with a drift test, and INV-17 to
-INV-20 are registered with the compliance ruling: an option index derived from Google-supplied
-media is Google-derived data, purged at 30 days, never pinned; conservative reading, flagged
-for counsel. **Gate on the derivation implementation, set by the compliance officer: no
-derivation code merges until the golden rendezvous test and the presentation-level contrast
-assertions exist.** Growth still owes 10i (preview notice band, call bar timing).
+**2026-09-21-a: derived variation, first implementation.** ADR-0010 is accepted; INV-17 to
+INV-20 are registered. The compliance gate binds this sprint: the golden rendezvous test and
+presentation-level contrast assertions land in the same change as the derivation code, or
+nothing merges.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| derivePresentation, option sets, golden test, renderer consumption | designer | `src/lib/design/`, visual layer of `src/lib/render/`, `docs/05-design-system.md`, `scripts/preview-demo.ts` (seed flag only), `out/screenshots/` |
+
+Growth still owes 10i (preview notice band, call bar timing).
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
