@@ -62,11 +62,23 @@ Full DDL lives in `supabase/migrations/`. The shape:
 organizations        The North, and later any reseller. Top of the RLS tree.
 tenants              One per customer business. Owns slug, custom_domain, status,
                      plan, stripe_customer_id, place_id, lifecycle timestamps.
+                     `place_id` is the only Google-sourced value that persists anywhere.
 business_facts       The confirmed record. Name, address, hours, services,
-                     description, differentiators. CUSTOMER-CONFIRMED ONLY.
-                     Anything unconfirmed lives in `fact_candidates` with a
-                     `source` and an `expires_at`, and is never rendered after expiry.
+                     description, differentiators. CUSTOMER-POPULATED ONLY: every
+                     durable value originates from a keystroke or an explicit
+                     adoption click, never written from a Places response. ADR-0011.
+fact_attestations    APPEND ONLY. Provenance per confirmed field: field, origin
+                     (typed | adopted), whether the confirmed value matched what was
+                     suggested, hash of the confirmed value, actor, timestamp.
+                     Never stores a suggested value.
+fact_candidates      Unconfirmed facts from NON-GOOGLE sources only: the prospect's own
+                     website, public registries, operator research. `source` is an
+                     allowlist enum with a CHECK forbidding `google_places`. Carries
+                     `expires_at`, may seed a speculative preview, never renders on a
+                     published site. INV-21, INV-22.
 sites                Generated site: version, theme tokens, status, published_at.
+                     May exist before `business_facts`, because a speculative preview
+                     precedes any customer, so no NOT NULL FK between them. ADR-0011.
 site_pages           Page-level content as structured JSON, never raw HTML blobs.
 media                Generated and uploaded imagery. Storage paths, alt text,
                      license/provenance field which is NOT NULL.
@@ -97,13 +109,19 @@ reports              Monthly artifacts, rendered and archived.
 Six stages, each a pure function from typed input to typed output, each independently testable and replayable.
 
 ```
-  place_id / business name
+  slug / prospect record. No Google-sourced value is ever in the seed.
         │
-   1. DISCOVER      Places lookup + site crawl of their current site (if any)
-        │           Output: fact_candidates[] with source + expiry. Stored, never rendered raw.
+   1. DISCOVER      Crawl of their current site, public registries, operator research.
+        │           Output: fact_candidates[] with source + expiry. NON-GOOGLE SOURCES
+        │           ONLY. Places is not part of this stage: it is a request-scoped
+        │           identity lookup inside CONFIRM that yields place_id and nothing
+        │           else, rendered live with Google Maps attribution and never stored.
+        │           ADR-0011, INV-21, INV-22.
         │
-   2. CONFIRM       Human (prospect or operator) confirms/edits. Output: business_facts.
-        │           THIS IS THE LICENSING BOUNDARY. Everything downstream uses only confirmed facts.
+   2. CONFIRM       The customer types, or clicks to adopt on a form that is never
+        │           pre-filled from the Places response. Output: business_facts plus
+        │           fact_attestations. THIS IS THE LICENSING BOUNDARY. A published site
+        │           renders from confirmed facts alone.
         │
    3. PLAN          Model call: site structure, page list, section outline, tone, palette.
         │           Output: SitePlan (zod-validated JSON).
@@ -118,7 +136,7 @@ Six stages, each a pure function from typed input to typed output, each independ
 
 **The QA gate is not optional and not advisory.** It fails the build rather than warning:
 
-- Every factual claim in the copy traces to a row in `business_facts`. No invented awards, years in business, certifications, or service areas. This is the highest-risk failure mode of the entire product, because an invented claim on a customer's website is their liability.
+- Every factual claim in the copy traces to a row in the allowed source set: `business_facts` alone for a published site, `fact_candidates` as well for a speculative preview, which by ADR-0011 has no confirmed facts yet. No invented awards, years in business, certifications, or service areas. This is the highest-risk failure mode of the entire product, because an invented claim on a customer's website is their liability.
 - **No em dashes.** House style, enforced by lint.
 - No placeholder text, no lorem, no "[INSERT]", no unreplaced template variables.
 - Lighthouse thresholds: performance 90+, accessibility 95+ on mobile.
@@ -133,7 +151,7 @@ Every external service sits behind an interface in `src/lib/providers/`. This is
 | Provider | Why it is wrapped |
 |---|---|
 | Google Business Profile | Posts, media, and all review operations are on legacy v4.9, which Google is retiring piecemeal. The Q&A API was fully discontinued 2025-11-03. Assume a forced migration. |
-| Places | Terms forbid caching anything but the place ID. The adapter enforces this so no caller can accidentally persist. |
+| Places | Terms forbid caching anything but the place ID, and separately forbid creating content from the response at all. The adapter returns request-scoped values and a persistable `place_id`, so no caller can accidentally persist or feed a generation stage. ADR-0011. |
 | Domains | Cloudflare's registrar API cannot renew or transfer yet. Porkbun supports the full lifecycle and has a sandbox. Start on Porkbun, keep the seam. |
 | Email | Resend for transactional only. Its AUP forbids cold outreach, so outbound is a different adapter with a different provider and different sending domains, and the type system keeps them apart. |
 | Models | Provider and model choice must be swappable per pipeline stage. Gemini Flash promo pricing doubles 2027-01-01; that is a dated cost event, not a surprise. |

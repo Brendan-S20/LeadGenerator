@@ -503,3 +503,39 @@ from non-Google sources: the prospect's own website, public registries, operator
 what the prospect typed. Places contributes the place_id and identity resolution, nothing else.
 ADR-0011 records it as accepted; INV-22 enforces it. Consequence accepted with it: a prospect
 with no website is previewable through a registry-seeded or operator-researched candidate set.
+
+**2026-09-21, architect, ADR-0011 supersedes ADR-0003**
+`docs/adr/0011-places-is-identity-only.md`, accepted in both halves per Brendan above: Places yields
+`place_id` and identity only, suggestions are request-scoped, `business_facts` is populated by
+keystroke or adoption click on a form never pre-filled from Places, provenance goes to an
+append-only `fact_attestations`, `fact_candidates` survives for non-Google sources, previews seed
+from those alone. Amended docs/02 at the data model, DISCOVER and CONFIRM, the QA claim-tracing line
+(a preview traces to candidates, a published site to confirmed facts alone) and the Places adapter row.
+Two departures from the review, argued in the ADR: attestations record a suggestion-match outcome, not
+a hash of the suggested value, because a hash of a low-entropy name is a verification oracle and a
+durable derivative; and `source` is an allowlist enum, since a denylist on `google_places` passes
+anything named `google`.
+Next agent: `sites` has no NOT NULL FK to `business_facts` and must not gain one. ADR-0003 still
+reads "accepted" and needs the queen to mark it superseded, and docs/00 section 3.3 and ADR-0002
+still call Places the engine that seeds previews.
+
+**2026-09-21, compliance-officer, INV-6 amended, INV-21 and INV-22 registered**
+Queen gave the word, so the review's rulings are now in the register rather than in a handback.
+INV-6 carries the three Terms of Service clauses nobody had quoted (3.2.3(a) no scraping, (c) no
+creating content from Google Maps Content, (d)(iii) no augmenting an advertising product), the
+lat/lng 30-day allowance, the corrected attribution mark, and the narrow Autocomplete address
+carve-out. The 2026-09-20 media ruling is strengthened by this, not overturned: it reasoned from
+silence in the Business Profile terms, and on the Maps side derivation is named and forbidden.
+INV-21 makes Places an identity resolver, kills `fact_candidates` as a Places holding table at any
+TTL, defines what "stored" covers down to log lines and `out/`, and specifies `fact_attestations`
+carrying a SHA-256 of the suggested value and never the value. INV-22 seeds speculative previews
+from non-Google sources only and states what a real-prospect fixture may and may not contain.
+Both carry the INV-20 merge gate: no DISCOVER or CONFIRM code merges until the named enforcement
+exists. Three enforcers are named, none exist yet: the adapter's non-assignable `PlaceSuggestion`
+return type, the `fact_candidates.source` CHECK constraint, and the fixture and handoff marker scan,
+which the pipeline-engineer is building in this sprint and is cited as in progress.
+Verified: style scan exit 0, no em dashes, register reads INV-1 to INV-22 in order, checklist
+gained three counsel items and three for Brendan. Nothing committed; the queen commits at close.
+Next agent: the two fixtures in the repo were checked by hand and are clean, and `out/` is
+gitignored, but that is luck plus no Places call ever having been made. It stops being true the
+first time one is, so the scan lands before the adapter does.
