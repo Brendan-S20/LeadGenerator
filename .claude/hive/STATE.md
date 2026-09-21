@@ -26,13 +26,20 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-a, nine hand-backs, verified
-twice. Shipped: derived variation live (135 presentations, golden table, INV-19 compile guard),
-the notice band rewrite, ADR-0011 with INV-6 amended and INV-21/22 registered, Maps-content
-scans at test time and at handoff write time with no bypass, review provenance declared in the
-schema and honored by the renderer (Google named only on gbp_live). Open gates: 10l (may WRITE
-invent reviews at all; blocks the 25-prospect send), 10m (scanner relocation and belt-and-braces
-guards), the live model run, and Brendan's Phase 0 list.
+**2026-09-21-b: the rulings queue, and the first DISCOVER/CONFIRM code.** Built under the
+2026-09-21 pre-code constraint list (journal) and INV-21/22. The interface contract between the
+two build tracks, fixed by the queen so they can run in parallel: the Places adapter exposes
+`searchByName(query)` returning branded `PlaceSuggestion[]` and `getById(placeId)`, through
+`providers()`, with a fake for development and tests.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| 10l ruling (invented reviews), the crawl facts-not-phrasing invariant, registry terms read | compliance-officer | `docs/03-compliance.md`; journal; no code |
+| Places identity adapter: branded types, identity field mask, fake | integrations-engineer | `src/lib/providers/places/`, `src/lib/providers/types.ts`, `src/lib/providers/index.ts`, colocated tests |
+| CONFIRM screen against the fake: attributed suggestion panel, never pre-filled form, attestation record | platform-engineer | `src/app/confirm/`, `src/app/_lib/` additions, colocated tests |
+
+Open gates carried: 10l blocks the 25-prospect send until ruled; 10m queen glue at close; the
+live model run; Brendan's Phase 0 list.
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
