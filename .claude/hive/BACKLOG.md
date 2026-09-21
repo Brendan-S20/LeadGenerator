@@ -50,8 +50,22 @@ below the line and does not get picked up early.
 10k. Make the fold guarantee a standing test, not prose: zero intersections with the call bar
     box at 390x844 in all five themes, in the test suite; the 66px header dependency is
     currently held by a sentence in docs/05 6.1
+10l. **Gate before any real-prospect preview: may the WRITE stage invent reviews at all?**
+    Raised by the pipeline-engineer 2026-09-21. An invented review ("Dale R., St. Clair
+    Shores, June 2026") on a composite demo fixture is harmless; the same object on a real
+    business's preview is a fabricated testimonial, FTC 16 CFR 465 territory, whatever the
+    JSON provenance says. Compliance-officer to rule; likely shape: Section.reviews goes,
+    reviews arrive only through the proof feed (owner_supplied or, later, gbp_live), and a
+    real-prospect preview renders no reviews section until real data exists. Also then: the
+    QA gate should receive the proof feed so a rule can see aggregate provenance
+10m. Move `maps-content-scan.ts` to a neutral `src/lib/compliance/` layer so the handoff
+    write guard can import it directly and scan unconditionally, deleting the injectable
+    no-op bypass; add the optional belt-and-braces guard on recordFixture and the
+    FixtureProofFeed check in the fake provider's loadFixture. Re-record the gitignored
+    out/handoff dev artifacts, which now fail ingest on the dead platform field
 11. Generate previews for 25 real prospects from the existing lead pipeline, through the handoff
-    channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009
+    channel (`npm run handoff:emit`, Brendan answers, `npm run handoff:ingest`), ADR-0009.
+    **Blocked on 10l.**
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
 
 ## Phase 2: make it purchasable
