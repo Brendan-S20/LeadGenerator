@@ -949,3 +949,14 @@ triggers; the failure is the pre-existing missing-required-section set).
 Next agent: both halves of 10l enforcement are landed and verified in the same working tree. The
 25-prospect send (backlog 11) is unblocked on this front; remaining blockers are the live model
 call and the GBP API access application per `docs/04-roadmap.md`.
+
+**2026-09-21, queen, sprint 2026-09-21-c closed**
+The 10l enforcement is live and behaviorally verified: review-shaped content fails to parse
+under any provenance label, the QA gate refuses invented_composite on a publish surface by
+name, the only review text in any rendered page traces to proof.json, and the day-one empty
+state renders the owner-addressed plate on preview and nothing off it. 371 tests. Two stray
+dev servers from the render loops were found by the verifier and stopped by the queen.
+The 25-prospect send is now unblocked on the code side. What it still needs is all Brendan:
+the lead list, the handoff rounds (or an API key for the live run), each prospect's facts
+seeded per INV-22 and INV-23, and the written fixture consent where a prospect becomes a
+recorded fixture. The gate that watches all of it is built.
