@@ -26,20 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-b: the rulings queue, and the first DISCOVER/CONFIRM code.** Built under the
-2026-09-21 pre-code constraint list (journal) and INV-21/22. The interface contract between the
-two build tracks, fixed by the queen so they can run in parallel: the Places adapter exposes
-`searchByName(query)` returning branded `PlaceSuggestion[]` and `getById(placeId)`, through
-`providers()`, with a fake for development and tests.
+**2026-09-21-c: 10l enforcement.** The ruling is registered; this sprint builds its two named
+enforcement mechanisms, which are the merge gate on the 25-prospect send. Contract between the
+tracks, fixed by the queen: pages carry no review content at all (Section.reviews is gone from
+the schema and the WRITE prompt); the reviews section kind renders entirely from the ProofFeed,
+and the QA gate receives the proof feed with per-surface provenance rules (preview:
+invented_composite or owner_supplied; publish: owner_supplied or gbp_live, never
+invented_composite).
 
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
-| 10l ruling (invented reviews), the crawl facts-not-phrasing invariant, registry terms read | compliance-officer | `docs/03-compliance.md`; journal; no code |
-| Places identity adapter: branded types, identity field mask, fake | integrations-engineer | `src/lib/providers/places/`, `src/lib/providers/types.ts`, `src/lib/providers/index.ts`, colocated tests |
-| CONFIRM screen against the fake: attributed suggestion panel, never pre-filled form, attestation record | platform-engineer | `src/app/confirm/`, `src/app/_lib/` additions, colocated tests |
-
-Open gates carried: 10l blocks the 25-prospect send until ruled; 10m queen glue at close; the
-live model run; Brendan's Phase 0 list.
+| Drop Section.reviews from schema, prompts, fixtures; QA gate takes the proof feed with per-surface rules | pipeline-engineer | `src/lib/schemas/site.ts`, `src/lib/prompts/`, `src/lib/pipeline/` incl. fixtures, colocated tests |
+| Reviews render from the proof feed alone; decide what replaces the section when no reviews exist | designer | `src/lib/render/html.ts` and its test, `docs/05-design-system.md`, `out/screenshots/` |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
