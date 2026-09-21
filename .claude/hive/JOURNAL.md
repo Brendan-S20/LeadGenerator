@@ -1334,3 +1334,24 @@ Next agent: growth owns the one true thing nobody else will tell a switching buy
 profile and its reviews survive a manager change under Google's published policy while a bad site
 migration is what actually costs ranking. Compliance should confirm the 7-day export is a written
 subscription term, since section 2.5 shows it is Google's own rule and not our generosity.
+
+## 2026-09-21-g, task #22, analyst: competitive pricing position
+
+Wrote `docs/research/competitive-pricing.md`, the only file I touched. Every price carries
+[published], [reported], or [assumed] with a source URL. Read Podium ($399 Core, $599 Pro), Durable,
+B12, Birdeye's terms and Scorpion's FAQ off the vendors' own pages; Hibu, Scorpion, LocaliQ, and
+Birdeye publish no rate card, so all four are secondary-source only and copy must say "owners
+report."
+Headline finding, and it cuts against leading outbound with the cheap tier: Foundation at $149 is
+above Thryv Starter ($99 published) and inside Hibu's reported $99 to $159 band, and at Phase 1's
+stated 60-plus support minutes it runs a 61.4 percent margin. Foundation's labor budget is 26.8
+minutes per tenant per month before it drops under 80 percent. Recommendation: hold all three
+prices, sell Growth, bench Foundation from outbound until measured minutes are under 27.
+Growth at $299 matches Birdeye Standard to the dollar over 12 months ($3,588 both) and adds a
+website; do not discount it. Switching math yields a general payback formula and the conclusion that
+overlap only pays above roughly $549/mo competitor spend, so the play is a dated start on the
+prospect's renewal date, cost to us $0.45.
+Next agent / queen: three corrections owed to `docs/00-business-case.md` (section 6 of the new doc),
+the largest being 4.3's "roughly 4 percent of revenue" for annual prepay, which is actually 16.5 to
+16.6 percent. Not my file. A dated start also needs a scheduled-activation subscription state that
+does not exist yet.
