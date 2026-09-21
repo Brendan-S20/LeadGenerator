@@ -26,18 +26,12 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-21-c: 10l enforcement.** The ruling is registered; this sprint builds its two named
-enforcement mechanisms, which are the merge gate on the 25-prospect send. Contract between the
-tracks, fixed by the queen: pages carry no review content at all (Section.reviews is gone from
-the schema and the WRITE prompt); the reviews section kind renders entirely from the ProofFeed,
-and the QA gate receives the proof feed with per-surface provenance rules (preview:
-invented_composite or owner_supplied; publish: owner_supplied or gbp_live, never
-invented_composite).
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Drop Section.reviews from schema, prompts, fixtures; QA gate takes the proof feed with per-surface rules | pipeline-engineer | `src/lib/schemas/site.ts`, `src/lib/prompts/`, `src/lib/pipeline/` incl. fixtures, colocated tests |
-| Reviews render from the proof feed alone; decide what replaces the section when no reviews exist | designer | `src/lib/render/html.ts` and its test, `docs/05-design-system.md`, `out/screenshots/` |
+None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-c, 10l enforced and behaviorally
+verified: the model cannot author review content (schema wall), a publish surface refuses
+invented_composite by name (gate wall), reviews render only from the proof feed, and the
+day-one empty state is a designed owner-addressed plate, preview only. **The 25-prospect send
+is unblocked on the code side.** It waits on Brendan: the lead list, seeding per INV-22/23,
+handoff rounds or an API key, and written fixture consent per prospect recorded.
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
