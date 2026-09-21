@@ -1,0 +1,65 @@
+/**
+ * The pricing ladder. One export, everywhere: billing, receipts and funnel
+ * copy all read `TIERS` rather than each keeping its own copy of the three
+ * prices, so a price change is one edit instead of a grep-and-hope.
+ *
+ * Source: docs/00-business-case.md and the standing pricing decision in
+ * `.claude/hive/STATE.md` (sprint 2026-09-21-e, "full ladder, Growth
+ * highlighted, per business case 4.3, reversible on Brendan's word"). Month
+ * to month, no setup fee, on every tier: there is no annual commitment and
+ * no onboarding charge to wire into Checkout.
+ */
+
+export type TierId = "foundation" | "growth" | "command";
+
+export interface Tier {
+  readonly id: TierId;
+  readonly name: string;
+  readonly priceUsd: number;
+  readonly cadence: "month_to_month";
+  readonly setupFeeUsd: 0;
+  /** Shown as the recommended tier on the ladder. Exactly one is true. */
+  readonly highlighted: boolean;
+}
+
+export const TIERS: readonly Tier[] = Object.freeze([
+  Object.freeze({
+    id: "foundation",
+    name: "Foundation",
+    priceUsd: 149,
+    cadence: "month_to_month",
+    setupFeeUsd: 0,
+    highlighted: false,
+  }),
+  Object.freeze({
+    id: "growth",
+    name: "Growth",
+    priceUsd: 299,
+    cadence: "month_to_month",
+    setupFeeUsd: 0,
+    highlighted: true,
+  }),
+  Object.freeze({
+    id: "command",
+    name: "Command",
+    priceUsd: 549,
+    cadence: "month_to_month",
+    setupFeeUsd: 0,
+    highlighted: false,
+  }),
+]);
+
+const BY_ID: ReadonlyMap<TierId, Tier> = new Map(TIERS.map((t) => [t.id, t]));
+
+/** Runtime guard for a tier id read from an untyped boundary: a form post, a query string, a stored record. */
+export function isTierId(value: string): value is TierId {
+  return BY_ID.has(value as TierId);
+}
+
+/** Throws rather than returning `undefined`: a `TierId` that has no row here is a defect in this file, not a caller mistake. */
+export function tierById(id: TierId): Tier {
+  const tier = BY_ID.get(id);
+  /* istanbul ignore next: TierId is closed to the three ids above; this only fires if the union and the table drift. */
+  if (!tier) throw new Error(`No tier definition for ${id}`);
+  return tier;
+}

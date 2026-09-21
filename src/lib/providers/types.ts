@@ -10,6 +10,9 @@
  */
 
 import type { PlaceSuggestion } from "./places/suggestion";
+import type { BillingEventHandler } from "./billing/events";
+import type { TierId } from "./billing/tiers";
+import type { EmailMessage } from "./email/templates";
 
 export interface ModelProvider {
   /** Returns validated JSON matching the caller's schema, or throws. */
@@ -81,14 +84,55 @@ export interface Registrant {
   country: string;
 }
 
+export interface CheckoutSessionResult {
+  readonly sessionId: string;
+  /**
+   * Where the caller sends the customer next. The fake points inside our own
+   * app (`/checkout/fake/<sessionId>`, a stand-in hosted page); the live
+   * Stripe adapter would set this to the Checkout Session's own `url`
+   * (`https://checkout.stripe.com/...`), which is a full external URL rather
+   * than a path despite the field's name, because that is what a real
+   * Checkout redirect target is. The field name stays `redirectPath` across
+   * both because the caller's job, "send the browser here next", is the same
+   * either way.
+   */
+  readonly redirectPath: string;
+}
+
+/**
+ * Billing. `TIERS` (`./billing/tiers`) is the one place the pricing ladder is
+ * defined; this interface only ever accepts a `TierId` from it, never a raw
+ * amount, so a price can't drift between what Checkout charges and what the
+ * ladder advertises.
+ *
+ * There is no `cancelSubscription` or `refund` method here: this sprint
+ * (2026-09-21-e) is the money loop's first cut, checkout and the events a
+ * subscription's lifecycle produces. Cancellation is something a customer or
+ * Stripe's dashboard initiates, which is why it arrives as an event
+ * (`subscription.canceled`) rather than as a call this interface makes.
+ */
+export interface BillingProvider {
+  createCheckoutSession(args: { tenantSlug: string; tier: TierId }): Promise<CheckoutSessionResult>;
+  /**
+   * Registers the handler the app uses to react to billing events. Replaces
+   * any handler registered before it: there is one webhook endpoint per
+   * environment in the real integration, so there is one handler slot here,
+   * not a subscribe/unsubscribe list to keep in sync.
+   */
+  onEvent(handler: BillingEventHandler): void;
+}
+
 /**
  * Two email systems that must never be confused. INV-8. The transactional
  * provider's terms forbid cold outreach and terminate accounts over complaint
- * rates; outbound runs on separate domains through a provider that permits it.
+ * rates; outbound runs on separate domains through a provider that permits
+ * it. `EmailMessage` (`./email/templates`) is a closed, transactional-only
+ * template union for exactly this reason: there is no template here a cold
+ * send could use, and there never will be.
  */
 export interface TransactionalEmail {
   readonly kind: "transactional";
-  send(args: { to: string; subject: string; html: string; tenantId: string }): Promise<void>;
+  send(message: EmailMessage): Promise<void>;
 }
 
 export interface OutboundEmail {

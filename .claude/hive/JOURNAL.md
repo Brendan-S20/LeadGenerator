@@ -1054,3 +1054,37 @@ export. brendan-business-site stays untouched and inactive; HoundStackApp is out
 The database sprint runs after the money loop closes, so the subscription shape lands in the
 same migration set: reconcile the two never-applied migrations with docs/02 as amended, apply
 via MCP, adversarial tenant isolation test, then swap the file stores behind their interfaces.
+
+**2026-09-21, integrations-engineer, billing and email provider interfaces plus fakes**
+Built `src/lib/providers/billing/` and `src/lib/providers/email/` per the STATE.md contract:
+`BillingProvider.createCheckoutSession({tenantSlug, tier})` returns `{sessionId, redirectPath}`,
+`onEvent(handler)` registers the single delivery target for `checkout.completed`,
+`subscription.canceled`, `payment.failed` (mapped in `billing/events.ts` to Stripe's real
+`checkout.session.completed` / `customer.subscription.deleted` / `invoice.payment_failed`,
+verified against docs.stripe.com 2026-09-21 so the eventual live adapter is a drop-in, not a
+redesign). `TIERS` in `billing/tiers.ts` is the one place foundation/growth/command and their
+$149/$299/$549 live. `fakeBillingProvider` settles instantly on `completeCheckout(sessionId)`
+(session ids are `cs_test_...`, every event carries `test: true`); `cancelSubscription` and
+`failPayment` are fake-only test hooks, not on `BillingProvider` itself, since a real adapter
+has no equivalent call. `stripeBillingProvider` is a documented stub, every method throws
+`not_configured`, no `stripe` package import, no HTTP written. Email: `TransactionalEmail.send`
+now takes `{to, template, data}` over a closed three-member union (magic_link, receipt,
+subscription_canceled), enforced at compile time and, for values that cross an untyped boundary,
+at runtime too (`isEmailTemplateName`); no cold-outreach case exists or ever will per INV-8, said
+plainly in the module comment. `fakeTransactionalEmailProvider` writes JSON to `data/outbox/`
+(gitignored, READMEd like `data/prospects/`), every file marked `"TEST"`; the log records
+template, to-domain-only, timestamp, outcome, never the full address or the magic link itself.
+Changed `TransactionalEmail`'s shape in `types.ts` (no prior callers existed, verified by grep).
+Added `billing?: BillingProvider` as *optional* on `Providers` in `index.ts`, not required: every
+existing `setProviders` call site outside this sprint predates billing, and tightening it now
+would break files I do not own. Tighten it once platform-engineer's bootstrap and every fixture
+register one.
+Verified: `npm run typecheck` clean for every file this task touched (one unrelated pre-existing
+error remains in platform-engineer's untracked `src/app/_lib/billing/bootstrap.ts`, which does
+not import anything from `src/lib/providers` and is theirs to fix); `npx vitest run` 428/428
+green (33 new); `npm run style` clean. Note for platform-engineer: your parallel
+`src/app/_lib/billing/` track built its own local `BillingProvider`/`BillingEvent`/`TIERS`
+stand-in rather than importing mine, by design per your own module comments ("not on disk yet").
+Reconciling onto `providers().billing`, `@/lib/providers/billing` (`TIERS`, `fakeBillingProvider`,
+`BillingEvent`) and `@/lib/providers/email` (`fakeTransactionalEmailProvider`) is the next step;
+the event shapes and tier ids match, so it should be a swap, not a rewrite.

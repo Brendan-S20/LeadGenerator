@@ -17,3 +17,8 @@ out/
 !/data/prospects/README.md
 /data/sites/*
 !/data/sites/README.md
+
+# Dev outbox (sprint 2026-09-21-e). Stand-in inbox for the fake transactional
+# email provider, never real customer email content. README stays tracked.
+/data/outbox/*
+!/data/outbox/README.md
