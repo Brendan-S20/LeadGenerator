@@ -960,3 +960,22 @@ The 25-prospect send is now unblocked on the code side. What it still needs is a
 the lead list, the handoff rounds (or an API key for the live run), each prospect's facts
 seeded per INV-22 and INV-23, and the written fixture consent where a prospect becomes a
 recorded fixture. The gate that watches all of it is built.
+
+**2026-09-21, architect, ADR-0012 generate-on-request**
+Wrote `docs/adr/0012-generate-on-request.md`, accepted per Brendan's written request in the sprint
+contract, and a minimal amendment to `docs/02-architecture.md` section 2 describing the trigger.
+Decision in three sentences: a slug generates on the first request that reaches the site route only
+if an operator-created prospect record exists for it, so no open endpoint can spend model tokens on
+an arbitrary name; concurrent first requests coalesce into one generation and the stored site never
+regenerates on a later request, which pins cost to prospect count rather than to traffic the same way
+INV-20 pins presentation instead of recomputing it; the generation record stores channel, cost and
+duration, which is how the still-open ADR-0009 live-run milestone gets its first real numbers.
+No disagreement with the contract. One thing named rather than silently accepted: ADR-0002 calls
+the preview "instantly generated," and read literally that stops being true once the first click, not
+an operator batch, pays the p95 latency; ADR-0012 states this as an amendment to that reading rather
+than editing ADR-0002's decision line. Also flagged, not blocking: this is the first path where an
+unauthenticated visitor request can cause a model call, and it should get a compliance-officer pass
+before merge on that basis even though it changes no INV-21/22 mechanism.
+Next agent: platform-engineer builds `src/app/site/` and `src/app/_lib/sites/` against this; the
+Phase 1 filesystem store and in-process single-flight are explicitly single-instance only and must
+not reach a multi-instance deployment, per decision 5.

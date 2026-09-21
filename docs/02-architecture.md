@@ -54,6 +54,19 @@ Vercel allows **100 domain additions per hour per team**. Bulk onboarding is a q
 
 Tenant resolution is cached in a short-lived edge cache keyed by host. Cache invalidation on domain change is explicit, never TTL-only, because a stale mapping serves one customer's site on another customer's domain. That is the single worst possible bug in this system and it gets its own test.
 
+### When a preview site is generated
+
+A preview slug's site does not have to exist before the first request for it. The route behind the
+middleware's token check generates it on the first request that reaches it: looks up the prospect
+record for the slug (404 if none), single-flights the build so concurrent first requests share one
+generation, and stores the result as an immutable site record that every later request reads without
+regenerating. The visitor sees a pending page while that first build runs. Regeneration is an
+operator action, never a side effect of a later request. Generation runs in the Node route, never in
+the Edge middleware, which only ever verifies the share token (ADR-0008) before handing off. See
+ADR-0012 for the record-gating, single-flight, immutable-storage and generation-record reasoning,
+and for the Phase 1 to Phase 2 storage boundary: the Phase 1 in-process lease and filesystem store
+are single-instance only and are not to be deployed to a multi-instance target.
+
 ## 3. Data model
 
 Full DDL lives in `supabase/migrations/`. The shape:
