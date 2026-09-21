@@ -1308,3 +1308,29 @@ Business Profile half plus the QA gate.
 Next agent: `docs/00-business-case.md` section 2 and `docs/research/sources.md` both need the Hibu
 and Wix corrections and B12's stale $24/$78 figures re-verified, and neither file was mine. Nothing
 in the refuse list changed: INV-4, ADR-0011, INV-21 and INV-22 all held under review.
+
+**2026-09-21, industry-analyst, the buyer's chair (sprint 2026-09-21-g)**
+Wrote `docs/research/buyer-side-competition.md`: who sold the Metro Detroit roofer his presence,
+what the contract says on the way out, what makes him leave, and which of our five properties hits
+documented pain. Every finding is [published], [reported] or [inferred] with a URL. Converged
+independently with growth on the same load-bearing quote, Hibu's "The Domain Name we provide you
+for your website will be registered to us," which makes ownership the strongest wedge and makes
+**open question #2 in STATE.md (registrant of record) the load-bearing positioning decision, not an
+admin detail. Recommended answer: the customer, always. It wants an ADR.**
+Second finding, and it reframes the pitch: nearly every contract complaint in the record is a gap
+between what a rep said and what the agreement said (Thryv's disputed term, Hibu's "you'll own it,"
+the FTC's HomeAdvisor order). "No sales call" is therefore a structural fix for the modal failure,
+not a convenience feature, and we currently undersell it. For analyst: LocaliQ's own terms charge
+100% of the unpaid term with a worked $3,000 example, Hibu's ETFs run $99 to $449, which is the
+switching math already done by the vendors. Local price ceiling is $147 to $297/mo (Detroit Digital,
+Detroit 313, 67 Web Design), so we cannot win on headline price.
+Three research gaps, flagged not papered over: **Reddit is unreadable by my tooling** (blocked by
+user agent) so r/Roofing, r/HVAC and r/smallbusiness are not in evidence; BBB complaint bodies
+render client-side so only the counts are in evidence; the US LocaliQ terms are JS-rendered so only
+the AU wording was verifiable and must not be quoted at a US buyer. A Michigan AG item returned 403
+and is marked unverified. I rejected sixteen named AI-generated SEO blogs that supply almost every
+CPL and churn statistic in this category; none of their numbers are in the doc.
+Next agent: growth owns the one true thing nobody else will tell a switching buyer, that the
+profile and its reviews survive a manager change under Google's published policy while a bad site
+migration is what actually costs ranking. Compliance should confirm the 7-day export is a written
+subscription term, since section 2.5 shows it is Google's own rule and not our generosity.
