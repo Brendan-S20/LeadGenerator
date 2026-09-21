@@ -1088,3 +1088,15 @@ stand-in rather than importing mine, by design per your own module comments ("no
 Reconciling onto `providers().billing`, `@/lib/providers/billing` (`TIERS`, `fakeBillingProvider`,
 `BillingEvent`) and `@/lib/providers/email` (`fakeTransactionalEmailProvider`) is the next step;
 the event shapes and tier ids match, so it should be a swap, not a rewrite.
+
+**2026-09-21, queen, Brendan's merge decision and the backup**
+Brendan, in writing: replace north-leads; export the leads if needed; merge the two projects
+so the lead scraper survives inside the product. Executed as: the three scraper tables stay
+in place and unmodified (whatever writes them keeps working), Northlight's schema joins them
+in the same project with a lead bridge on the prospect record, and the identity change is
+naming, not data. Safety net taken before any migration: server-side snapshot schema
+northlight_backup_20260921 holding leads (546), outreach_drafts (181), runs (8), counts
+verified against live. The database sprint runs on money-loop close: reconcile the two
+never-applied migrations with docs/02 as amended plus the subscription shape, apply via MCP
+additively, adversarial tenant isolation test, swap the file stores, and bridge leads to
+prospects so the 25-send seeds by join.
