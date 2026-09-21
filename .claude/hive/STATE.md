@@ -26,7 +26,19 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-21-f closed with both tasks verified.
+**2026-09-21-g: the competitive landscape.** Brendan's brief: "We can do way better; let's again
+look at our competition. See what you're able to find, how we can compete, and copy." Research
+only, no product code this sprint; findings drive the next build sprint. Compliance boundary
+stated up front: features competitors sell that our invariants forbid (review gating, sentiment
+routing, incentivized reviews, INV-4) are documented as "we do not copy, and why," never
+proposed. docs/10-teardowns.md already covers generated-site quality; this sprint is the
+product-level competition: the offer, the pricing, the funnel, the positioning.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Product competition: who sells website+GBP+reviews to local trades, pricing, terms, funnels, preview-first motions, what to copy/counter/refuse | growth | `docs/research/competitive-landscape.md` |
+| Buyer side: what Metro Detroit trades currently pay, who sold it, documented complaints, where the wedge is | industry-analyst | `docs/research/buyer-side-competition.md` |
+| Pricing position: our ladder against the field with sources, the no-contract wedge quantified, switching math | analyst | `docs/research/competitive-pricing.md` |
 
 Closed sprint 2026-09-21-f: the database against north-leads, plus the front house. Migrations
 0001 through 0005 are applied to the live Supabase project (elbcbgvlkhavoebnepes); the tenant
