@@ -50,14 +50,12 @@ below the line and does not get picked up early.
 10k. Make the fold guarantee a standing test, not prose: zero intersections with the call bar
     box at 390x844 in all five themes, in the test suite; the 66px header dependency is
     currently held by a sentence in docs/05 6.1
-10l. **Gate before any real-prospect preview: may the WRITE stage invent reviews at all?**
-    Raised by the pipeline-engineer 2026-09-21. An invented review ("Dale R., St. Clair
-    Shores, June 2026") on a composite demo fixture is harmless; the same object on a real
-    business's preview is a fabricated testimonial, FTC 16 CFR 465 territory, whatever the
-    JSON provenance says. Compliance-officer to rule; likely shape: Section.reviews goes,
-    reviews arrive only through the proof feed (owner_supplied or, later, gbp_live), and a
-    real-prospect preview renders no reviews section until real data exists. Also then: the
-    QA gate should receive the proof feed so a rule can see aggregate provenance
+10l. ~~May WRITE invent reviews?~~ **Ruled 2026-09-21: no, on any surface for a real
+    business.** Now an implementation task, still gating item 11: drop Section.reviews from
+    the schema, prompts and fixtures (pipeline-engineer), give the QA gate the proof feed
+    with per-surface provenance rules (pipeline-engineer), and move review rendering to the
+    proof feed alone with the designer deciding what replaces the section visually. One
+    coordinated sprint, two agents
 10m. Move `maps-content-scan.ts` to a neutral `src/lib/compliance/` layer so the handoff
     write guard can import it directly and scan unconditionally, deleting the injectable
     no-op bypass; add the optional belt-and-braces guard on recordFixture and the
