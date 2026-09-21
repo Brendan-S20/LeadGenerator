@@ -9,6 +9,8 @@
  * a published expiry.
  */
 
+import type { PlaceSuggestion } from "./places/suggestion";
+
 export interface ModelProvider {
   /** Returns validated JSON matching the caller's schema, or throws. */
   structured<T>(args: {
@@ -21,19 +23,28 @@ export interface ModelProvider {
 }
 
 /**
- * Places. The interface deliberately cannot return a persistable record: only
- * the place id may be stored. Everything else is returned as a candidate with
- * an expiry, and the caller must route it through customer confirmation.
- * ADR-0003, INV-6.
+ * Places. ADR-0011, INV-21. Superseded the ADR-0003/INV-6 shape: there is no
+ * cacheable "candidate with an expiry" anymore, because nothing Places returns
+ * may be stored at all except the place id. A lookup answers one question,
+ * which of these is you, and the response is request scoped: fetched inside
+ * the request that renders it, and gone when the request ends.
+ *
+ * `PlaceSuggestion` is defined in `./places/suggestion` rather than inline,
+ * because it is not a plain data shape: it is branded so that it cannot be
+ * assigned to any `business_facts`-bound type, and every readable field is a
+ * `ShownText` wrapper rather than a `string`, so a suggestion cannot be handed
+ * to a persistence helper by accident. `placeIdOf(suggestion)` is the one
+ * escape hatch, deliberately named so a reviewer can grep for it.
  */
 export interface PlacesProvider {
-  search(query: string, near?: string): Promise<Array<{ placeId: string; label: string }>>;
-  candidates(placeId: string): Promise<{
-    placeId: string;
-    fields: Array<{ field: string; value: unknown; source: "places" }>;
-    expiresAt: Date;
-    attribution: string;
-  }>;
+  /**
+   * Free text identity search, "which of these is you". Returns an empty
+   * array rather than throwing when nothing matches. Never returns a
+   * suggestion built from a cached or stored response.
+   */
+  searchByName(query: string): Promise<PlaceSuggestion[]>;
+  /** One identity by place id, for a disambiguation step or a returning session. */
+  getById(placeId: string): Promise<PlaceSuggestion>;
 }
 
 export type ActionClass = "posts" | "reviews" | "profile_info" | "listings" | "media";

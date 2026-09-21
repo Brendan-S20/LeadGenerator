@@ -724,6 +724,47 @@ found it missing.
 Open gates carried forward: 10l blocks the 25-prospect send, 10m scanner relocation, the live
 model run, Brendan's Phase 0 list. The theme review artifact carries the seed comparison.
 
+**2026-09-21, integrations-engineer, Places identity adapter (INV-21's named merge gate exists)**
+New `src/lib/providers/places/`: `suggestion.ts` (branded `PlaceSuggestion`, symbol-keyed place id,
+`ShownText`-wrapped fields, frozen, `toJSON` throws), `errors.ts`/`log.ts` (typed errors, place-id-
+and-status-only logging), `validate.ts` (shared query/place-id checks), `google.ts` (Places API (New)
+REST, field mask limited to id/displayName/formattedAddress/nationalPhoneNumber/websiteUri/
+businessStatus/types/attributions, `cache: "no-store"`, retry with full jitter on 429/5xx, verified
+against developers.google.com 2026-09-21 rather than memory), `fake.ts` (ten deterministic Metro
+Detroit trade businesses incl. one closed listing), `index.ts` barrel. `types.ts` now declares
+`PlacesProvider.searchByName(query)`/`getById(placeId)` returning `PlaceSuggestion`/`PlaceSuggestion[]`
+per the sprint contract, replacing ADR-0003's `search`/`candidates` shape; `index.ts` (root) needed no
+change. Kept from the partial draft: `errors.ts`, `log.ts`, `suggestion.ts` nearly verbatim, sound as
+written. Rewrote `google.ts`'s header construction, which read the field mask back out of
+`init.headers` with a `Headers`-instance branch that could never be true from either call site;
+`request()` now takes the field mask as an explicit argument. Added `validate.ts` so `google.ts` and
+`fake.ts` share one query/place-id check instead of drifting.
+Found, did not fix (not my path): `src/app/_lib/confirm/places-port.ts`'s `normalizeSuggestion` reads
+a raw suggestion as `Record<string, unknown>` and looks for plain-string `placeId`/`displayName` etc.
+My real `PlaceSuggestion` has neither, by design: the place id lives on an unexported symbol and every
+field is a `ShownText`. Wired to the real `fakePlacesProvider`, every suggestion normalizes to `null`
+today. The file's own comments already anticipate this ("When the real adapter's types land... this
+function is where a typed call replaces the cast"), so this is sequencing, not a defect either side
+introduced; platform-engineer's next step is reading `.text` and `placeIdOf()` instead of bracket keys.
+Unexercised: `google.ts` has never made a real HTTP call, no `GOOGLE_PLACES_API_KEY` exists. REST
+shape (endpoints, headers, field names, `businessStatus` enum, `displayName`/`attributions` shape)
+verified via WebFetch against the Text Search, Place Details and Place resource reference pages.
+Verified: `npm run typecheck` clean, `npm test` 351 passed (was 334) incl. 0 failures across five new
+colocated files (errors/validate/suggestion/fake/google), a compile-only `@ts-expect-error` pair in
+`suggestion.test.ts` proving `PlaceSuggestion` assigns to neither a facts-named shape nor
+`Record<string, unknown>`, and google.test.ts asserting no query text or body ever reaches the logger.
+`npm run style` clean. `npm run build` fails, unrelated to this path: `src/app/control/confirm/
+actions.ts:70` references a typed route `/confirm/details` with no matching page yet, platform-
+engineer's in-progress file; running the build also leaves `.next/types` behind, which then makes
+plain `tsc --noEmit` pick up that same route error, so I `rm -rf .next` and re-confirmed typecheck
+clean. At the very end of this session, `src/app/control/confirm/confirm-screen.test.ts` appeared
+(9 tests, `ReferenceError: React is not defined` in `confirm-screen.tsx`) and is also unrelated,
+not touched: `src/lib/providers/places/*` alone is 53/53 green in isolation.
+Next agent: wire `providers().places` to `googlePlacesProvider()`/`fakePlacesProvider()` at startup
+once one exists (nothing does today, matching every other provider); update
+`adaptPlacesProvider`/`normalizeSuggestion` for the real branded shape; INV-21's third named enforcer
+(the `fact_candidates.source` CHECK constraint) is still unbuilt, not this sprint's path.
+
 **2026-09-21, compliance-officer, the rulings queue cleared (sprint 2026-09-21-b)**
 Three items, docs/03-compliance.md only, no code touched.
 1. **10l, ruled.** `Section.reviews` (WRITE-authored review content) is withdrawn for every run, not
