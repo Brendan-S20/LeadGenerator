@@ -26,12 +26,35 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None. Start one with `/sprint <goal>`. Last closed: 2026-09-21-d, generate on request (ADR-0012):
-record-gated, single-flight, immutable, cost-receipted serving, compliance-passed and
-behaviorally verified, with the officer's advisories and the verification's cursor defect fixed
-in-sprint. The self-serve loop is mechanical end to end on the fixture channel: prospect record
-in `data/prospects/<slug>/`, link out, site built on first click. The live channel waits on an
-API key and a real setProviders production bootstrap (named, unbuilt).
+**2026-09-21-e: the money loop.** Brendan's brief, in writing: complete the product as a
+subscription service without API keys, test data where necessary; he overrides the business
+case's build-billing-later guidance knowingly. Boundary stated to him: published is a recorded,
+billed state; sites stay noindex behind tokens until domains exist. Tier presentation: full
+ladder, Growth highlighted, per business case 4.3, reversible on his word. Database stays
+file-backed test stores until he answers the Supabase org question.
+
+Contracts fixed by the queen so the tracks run in parallel:
+- Billing provider (`providers().billing`): `createCheckoutSession({tenantSlug, tier})` returns
+  a session with a redirect path; webhook-shaped events (`checkout.completed`,
+  `subscription.canceled`, `payment.failed`) arrive through a `handleEvent` the app registers.
+  The fake settles instantly, marks everything TEST plainly, and emits the same event shapes
+  Stripe test mode would.
+- Email provider (`providers().email`): transactional only (INV-8), `send({to, template,
+  data})`; the fake writes to a dev outbox directory the back-house can list. No cold outreach
+  templates exist in it, ever.
+- Subscription record (file store beside sites): none -> claimed (account attached) -> active
+  (tier, startedAt, TEST marker) -> past_due -> canceled. Month to month, cancel anytime, no
+  setup fee, per the pricing ladder. Publish is a state on the tenant record requiring active.
+- Accounts: email-keyed, magic-link sign-in via signed token sent through the email provider;
+  in test mode the link is readable in the dev outbox. No passwords, no external auth service.
+- Invoices and checkout copy carry the mandated disclosures: the fee itemized, and the
+  statement that a Google Business Profile is free to create and manage yourself.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Billing and email provider interfaces plus fakes with test-mode event shapes | integrations-engineer | `src/lib/providers/billing/` (new), `src/lib/providers/email/` (new), `src/lib/providers/types.ts`, `index.ts`, colocated tests |
+| Accounts, claim, subscribe, publish state machine, magic-link auth, webhook handling | platform-engineer | `src/app/claim/` and `src/app/account/` under control routes, `src/app/_lib/accounts/` and `_lib/billing/` (new), tenant/subscription file stores, colocated tests |
+| Funnel copy: owner block with the claim path, tier ladder, checkout and receipt words, disclosures | growth | copy handed back as specs plus review of the platform copy; no product files; journal |
 
 Standing direction from Brendan: perfect, every company must feel different, excel at UI, IA and
 UX. The structural-differentiation test (every theme pair differs in at least 3 of 9 structural
