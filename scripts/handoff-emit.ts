@@ -13,7 +13,15 @@
  */
 import { HandoffResponseError } from "../src/lib/providers/models/handoff";
 import { describeModelFloor, emitRound, promptDrift } from "../src/lib/providers/models/handoff-files";
-import { fail, parseFlags, rel, resolveFromManifest, resolveTarget, runCollected } from "./handoff-common";
+import {
+  emitGuard,
+  fail,
+  parseFlags,
+  rel,
+  resolveFromManifest,
+  resolveTarget,
+  runCollected,
+} from "./handoff-common";
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
@@ -65,6 +73,11 @@ async function main() {
     fixtureDir: target.fixtureDir,
     calls: outcome.calls,
     complete: false,
+    // Nothing is created until every body in this round has been read for
+    // Google Maps content markers. A prompt file is the thing a human pastes
+    // into a Claude session, so the check has to precede the write rather than
+    // follow it. INV-21, INV-22.
+    guard: emitGuard(target.dir),
   });
 
   console.log(`round           ${emitted.manifest.round}`);

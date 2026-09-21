@@ -87,6 +87,22 @@ export function readResponses(
   return { responses, unknownFiles };
 }
 
+/**
+ * The content guard every emit must pass before a single byte lands.
+ *
+ * It is handed the complete round, file name and body, and throws to refuse.
+ * The whole round is offered in one call so a refusal is all-or-nothing: a
+ * marker in the fifth prompt must not leave the first four on disk for someone
+ * to paste into a session.
+ *
+ * It is injected rather than imported because the scanner lives in the pipeline
+ * layer and the pipeline consumes providers, so an import here would reverse the
+ * dependency. It is a required argument, not an optional one, so that adding a
+ * call site is a decision about which guard to pass rather than a silent opt
+ * out. Both CLIs pass the Google Maps content scan. See INV-21 and INV-22.
+ */
+export type EmitGuard = (files: ReadonlyArray<{ name: string; body: string }>) => void;
+
 export interface EmitArgs {
   dir: string;
   slug: string;
@@ -94,6 +110,7 @@ export interface EmitArgs {
   fixtureDir: string;
   calls: HandoffCall[];
   complete: boolean;
+  guard: EmitGuard;
 }
 
 /**
@@ -123,9 +140,16 @@ export interface EmitResult {
   written: string[];
 }
 
-/** Writes this round's prompts and rewrites the manifest with every call known so far. */
+/**
+ * Writes this round's prompts and rewrites the manifest with every call known so far.
+ *
+ * Every byte of the round is composed in memory first and offered to
+ * `args.guard` as one set. Nothing is created until the guard returns, not even
+ * the directory, so a refusal leaves the round exactly as it was. That ordering
+ * is the point of the guard: the prompt files are the thing a human pastes into
+ * a Claude session, so a check that runs after they exist has already lost.
+ */
 export function emitRound(args: EmitArgs): EmitResult {
-  mkdirSync(args.dir, { recursive: true });
   const previous = readManifest(args.dir);
   const written: string[] = [];
 
@@ -149,22 +173,18 @@ export function emitRound(args: EmitArgs): EmitResult {
   // system prompt goes to the session as a system prompt rather than as text
   // glued onto the front of the user turn.
   const pending = args.calls.filter((c) => !c.answered);
+  const files: Array<{ name: string; body: string; mode?: number }> = [];
   for (const call of pending) {
-    const files: Array<[string, string]> = [
-      [`${call.id}.prompt.md`, renderPrompt(call, args.slug)],
-      [`${call.id}.system.txt`, call.system],
-      [`${call.id}.user.txt`, call.user],
-      [`${call.id}.schema.json`, `${JSON.stringify(call.schema, null, 2)}\n`],
-    ];
-    for (const [name, body] of files) {
-      writeFileSync(join(args.dir, name), body, "utf8");
-      written.push(name);
-    }
+    files.push(
+      { name: `${call.id}.prompt.md`, body: renderPrompt(call, args.slug) },
+      { name: `${call.id}.system.txt`, body: call.system },
+      { name: `${call.id}.user.txt`, body: call.user },
+      { name: `${call.id}.schema.json`, body: `${JSON.stringify(call.schema, null, 2)}\n` },
+    );
   }
 
   if (pending.length > 0) {
-    writeFileSync(join(args.dir, "answer.sh"), renderAnswerScript(pending, args.slug), { mode: 0o755 });
-    written.push("answer.sh");
+    files.push({ name: "answer.sh", body: renderAnswerScript(pending, args.slug), mode: 0o755 });
   }
 
   const manifest: HandoffManifest = {
@@ -176,9 +196,22 @@ export function emitRound(args: EmitArgs): EmitResult {
     complete: args.complete,
     calls,
   };
-  writeFileSync(join(args.dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-  writeFileSync(join(args.dir, "README.md"), renderReadme(args.slug), "utf8");
-  written.push("manifest.json", "README.md");
+  files.push(
+    { name: "manifest.json", body: `${JSON.stringify(manifest, null, 2)}\n` },
+    { name: "README.md", body: renderReadme(args.slug) },
+  );
+
+  // The refusal point. Throwing here leaves the round untouched.
+  args.guard(files.map(({ name, body }) => ({ name, body })));
+
+  mkdirSync(args.dir, { recursive: true });
+  for (const file of files) {
+    writeFileSync(join(args.dir, file.name), file.body, {
+      encoding: "utf8",
+      ...(file.mode === undefined ? {} : { mode: file.mode }),
+    });
+    written.push(file.name);
+  }
 
   return { manifest, written };
 }

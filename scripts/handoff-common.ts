@@ -21,9 +21,11 @@ import {
   handoffDir,
   readManifest,
   readResponses,
+  type EmitGuard,
   type HandoffManifest,
 } from "../src/lib/providers/models/handoff-files";
 import { generateSite, type GenerationResult } from "../src/lib/pipeline/run";
+import { formatHits, scanText, type MapsContentHit } from "../src/lib/pipeline/maps-content-scan";
 
 export const ROOT = process.cwd();
 export const FIXTURES = join(ROOT, "src/lib/pipeline/__fixtures__");
@@ -109,6 +111,77 @@ export function resolveFromManifest(slug: string): { target: Target; manifest: H
   };
 }
 
+/**
+ * The Google Maps content refusal, raised before a byte is written or recorded.
+ *
+ * The scan already exists as a test gate over `__fixtures__/` and `out/handoff/`,
+ * but a test runs after the prompt files are on disk and possibly after they
+ * have been pasted into a Claude session, which is the moment INV-21 and INV-22
+ * are actually broken. So the same scan runs at the write, and at the read of a
+ * response coming back from a session.
+ *
+ * There is no flag that disables it, for the reason ADR-0009 gives for the QA
+ * gate: a channel whose gates can be waived is a channel with different rules
+ * from the API path, and then the gate means nothing on either.
+ */
+export class MapsContentRefusal extends Error {
+  readonly hits: MapsContentHit[];
+
+  constructor(hits: MapsContentHit[]) {
+    super(`Google Maps content markers found in ${hits.length} place(s)`);
+    this.name = "MapsContentRefusal";
+    this.hits = hits;
+  }
+
+  format(): string {
+    return [
+      formatHits(this.hits),
+      "",
+      "  Nothing was written and nothing was recorded. There is no flag that turns this scan",
+      "  off, the same as the schemas and the QA gate. If a marker reached a prompt, the facts",
+      "  behind it are Places derived and the round should not be answered at all: reseed from",
+      "  the prospect's own site, their own submission, or public registry data. INV-22.",
+    ].join("\n");
+  }
+}
+
+/** Scans a set of named bodies and refuses the lot if any one of them carries a marker. */
+export function guardFiles(files: ReadonlyArray<{ name: string; body: string }>): void {
+  const hits: MapsContentHit[] = [];
+  for (const file of files) hits.push(...scanText(file.body, file.name));
+  if (hits.length > 0) throw new MapsContentRefusal(hits);
+}
+
+/**
+ * The guard `emitRound` calls before it creates anything, with the file names
+ * reported as the paths they would have been written to.
+ */
+export function emitGuard(dir: string): EmitGuard {
+  return (files) => guardFiles(files.map((f) => ({ name: `${rel(dir)}/${f.name}`, body: f.body })));
+}
+
+/**
+ * Scans what the round already holds: the confirmed facts every prompt is built
+ * from, and every response file a session has handed back. Both commands run
+ * this, so a pasted-back response carrying a Maps URI is refused at the next
+ * emit as well as at the ingest, and in neither case does the pipeline see it.
+ */
+export function guardRound(target: Target): void {
+  const files: Array<{ name: string; body: string }> = [
+    { name: rel(target.factsPath), body: readFileSync(target.factsPath, "utf8") },
+  ];
+  if (existsSync(target.dir)) {
+    for (const name of readdirSync(target.dir).sort()) {
+      if (!name.endsWith(".response.json")) continue;
+      files.push({
+        name: `${rel(target.dir)}/${name}`,
+        body: readFileSync(join(target.dir, name), "utf8"),
+      });
+    }
+  }
+  guardFiles(files);
+}
+
 export interface RunOutcome {
   calls: HandoffCall[];
   answered: HandoffCall[];
@@ -126,6 +199,10 @@ export interface RunOutcome {
  * do with the outcome.
  */
 export async function runCollected(target: Target): Promise<RunOutcome> {
+  // Before anything is read into the pipeline. A marker in the facts or in a
+  // response is refused here, so neither command reaches a write or a record.
+  guardRound(target);
+
   const manifest = readManifest(target.dir);
   const { responses, unknownFiles } = readResponses(target.dir, manifest);
 
@@ -172,7 +249,9 @@ export function readFacts(factsPath: string): BusinessFacts {
 
 /** Prints a handoff failure the way a person reads it, then exits non-zero. */
 export function fail(err: unknown): never {
-  if (err instanceof HandoffResponseError) {
+  if (err instanceof MapsContentRefusal) {
+    console.error(err.format());
+  } else if (err instanceof HandoffResponseError) {
     console.error(err.format());
   } else {
     console.error(err instanceof Error ? err.message : String(err));

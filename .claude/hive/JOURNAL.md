@@ -644,3 +644,19 @@ table listed, correctly: decision 3 and the registered invariant name the type s
 identity, and the table row contradicted them. Resolved in favor of the invariant; the row is
 struck with the reasoning inline. Adding such an axis later is a real decision that reopens
 INV-19 with the compliance officer, not a table row.
+
+**2026-09-21, integrations-engineer, the Maps content scan moved from test time to write time**
+The pipeline-engineer's scan fired after the prompt files were on disk and possibly after one was
+pasted into a Claude session, which is the transmission INV-21 and INV-22 forbid, so `emitRound`
+now composes the whole round in memory and calls a guard before it creates anything, the directory
+included, and `runCollected` scans the confirmed facts and every `*.response.json` before the
+pipeline reads them. Emit and ingest therefore both refuse a pasted-back response, and the ingest
+refuses before `recordFixture` is reached. No flag disables it, per ADR-0009.
+The scanner is injected rather than imported because `src/lib/providers/` may not import
+`src/lib/pipeline/`; the residual bypass is a caller passing a no-op guard, and the fix is to move
+`maps-content-scan.ts` to a neutral layer. Proposed to the queen, not done here.
+Verified: typecheck clean, 239 tests (was 234), style scan clean, build clean with the Middleware
+bundle, plus a clean live emit on vandenberg-roofing and three live refusals at exit 1 with nothing
+written and the manifest untouched. Temp material deleted, git status clean of it.
+Next agent: the compliance officer may want INV-21's enforcer list to say write time rather than
+test time, since it now has two enforcers and the earlier one was the weaker of them.

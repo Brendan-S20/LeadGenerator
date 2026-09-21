@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,6 +27,14 @@ import {
   updateManifest,
 } from "./handoff-files";
 import { toJsonSchema } from "./json-schema";
+// The CLIs' own guard, imported rather than reimplemented: a test that builds
+// its own scanner proves the test, not the command a human runs.
+import {
+  MapsContentRefusal,
+  emitGuard,
+  guardRound,
+  type Target,
+} from "../../../../scripts/handoff-common";
 
 const ROOFING = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
 
@@ -261,6 +269,7 @@ describe("the round on disk", () => {
       fixtureDir: ROOFING,
       calls: collector.calls,
       complete: false,
+      guard: emitGuard(dir),
     });
 
     expect(emitted.written).toContain("01-plan.prompt.md");
@@ -293,6 +302,7 @@ describe("the round on disk", () => {
       fixtureDir: ROOFING,
       calls: collector.calls,
       complete: false,
+      guard: emitGuard(dir),
     });
 
     writeFileSync(
@@ -375,6 +385,137 @@ describe("the round on disk", () => {
   });
 });
 
+/**
+ * INV-21 and INV-22 at the write, not at the next test run.
+ *
+ * The fixture and handoff scan is a build gate over `__fixtures__/` and
+ * `out/handoff/`, which means it fires after the prompt files exist and possibly
+ * after a human has pasted one into a Claude session. That session is the
+ * transmission the Maps terms name, so the window between the write and the test
+ * is the whole problem. These pin the guard shut at both ends of the channel:
+ * the emit that writes the prompts, and the read of the responses that come back.
+ *
+ * Nothing here carries a real marker. The positive cases are synthetic strings
+ * in a temp directory outside the repository.
+ */
+describe("the emit refuses Google Maps content before it writes", () => {
+  const tmp = () => mkdtempSync(join(tmpdir(), "northlight-handoff-scan-"));
+  const MARKER = "https://maps.google.com/?cid=00000000000000000";
+
+  it("lets a clean round through, prompts and all", async () => {
+    const dir = join(tmp(), "clean");
+    const { collector } = await run(recordedResponses().slice(0, 2));
+    const emitted = emitRound({
+      dir,
+      slug: "clean",
+      factsPath: join(ROOFING, "facts.json"),
+      fixtureDir: ROOFING,
+      calls: collector.calls,
+      complete: false,
+      guard: emitGuard(dir),
+    });
+    expect(emitted.written).toContain("03-write-roof-replacement.prompt.md");
+    expect(emitted.written).toContain("answer.sh");
+  });
+
+  it("refuses the whole round when one prompt body carries a marker", async () => {
+    const dir = join(tmp(), "refused");
+    const { collector } = await run(recordedResponses().slice(0, 2));
+    // A Places derived fact reaches the prompt through the user message. One
+    // poisoned call out of five, to prove the refusal is not per file.
+    const calls = collector.calls.map((c, i) =>
+      i === 3 ? { ...c, user: `${c.user}\nprofileUrl: ${MARKER}` } : c,
+    );
+
+    expect(() =>
+      emitRound({
+        dir,
+        slug: "refused",
+        factsPath: join(ROOFING, "facts.json"),
+        fixtureDir: ROOFING,
+        calls,
+        complete: false,
+        guard: emitGuard(dir),
+      }),
+    ).toThrow(MapsContentRefusal);
+
+    // Not one file, and not the directory either.
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("names the file, the class and both invariants, and says nothing was written", async () => {
+    const dir = join(tmp(), "message");
+    const { collector } = await run([]);
+    const calls = collector.calls.map((c) => ({ ...c, user: `${c.user}\nprofileUrl: ${MARKER}` }));
+    let caught: MapsContentRefusal | null = null;
+    try {
+      emitRound({
+        dir,
+        slug: "message",
+        factsPath: join(ROOFING, "facts.json"),
+        fixtureDir: ROOFING,
+        calls,
+        complete: false,
+        guard: emitGuard(dir),
+      });
+    } catch (err) {
+      caught = err as MapsContentRefusal;
+    }
+
+    expect(caught).toBeInstanceOf(MapsContentRefusal);
+    const printed = caught?.format() ?? "";
+    // The marker rides into three of the emitted files: the prompt a human
+    // pastes, the user turn the CLI sends, and nothing else.
+    expect(caught?.hits.map((h) => h.markerClass)).toContain("maps_uri");
+    expect(printed).toContain("01-plan.prompt.md");
+    expect(printed).toContain("01-plan.user.txt");
+    expect(printed).toContain("[maps_uri]");
+    expect(printed).toContain("INV-21");
+    expect(printed).toContain("INV-22");
+    expect(printed).toContain("Nothing was written and nothing was recorded");
+    expect(printed).toContain("no flag that turns this scan");
+  });
+
+  it("refuses a response pasted back from a session with a marker in it", () => {
+    const dir = join(tmp(), "response");
+    mkdirSync(dir, { recursive: true });
+    const target: Target = {
+      slug: "response",
+      factsPath: join(ROOFING, "facts.json"),
+      fixtureDir: ROOFING,
+      dir,
+    };
+    writeFileSync(join(dir, "01-plan.response.json"), `{ "theme": "ironwood" }\n`, "utf8");
+    expect(() => guardRound(target)).not.toThrow();
+
+    writeFileSync(
+      join(dir, "02-write-home.response.json"),
+      `{ "sections": [{ "kind": "map", "href": "${MARKER}" }] }\n`,
+      "utf8",
+    );
+    const caught = (() => {
+      try {
+        guardRound(target);
+        return null;
+      } catch (err) {
+        return err as MapsContentRefusal;
+      }
+    })();
+    expect(caught).toBeInstanceOf(MapsContentRefusal);
+    expect(caught?.format()).toContain("02-write-home.response.json");
+    expect(caught?.format()).toContain("[maps_uri]");
+  });
+
+  it("refuses the round when the confirmed facts themselves carry a marker", () => {
+    const dir = tmp();
+    const factsPath = join(dir, "facts.json");
+    writeFileSync(factsPath, `{ "placeReference": "ChIJN1t_tDeuEmsRUsoyG83frY4" }\n`, "utf8");
+    expect(() =>
+      guardRound({ slug: "seeded", factsPath, fixtureDir: dir, dir: join(dir, "round") }),
+    ).toThrow(MapsContentRefusal);
+  });
+});
+
 describe("the quality floor the prompt states", () => {
   it("names the configured write tier when there is one", () => {
     expect(describeModelFloor({ MODEL_WRITE: "claude-sonnet-5" })).toBe(
@@ -398,6 +539,7 @@ describe("the quality floor the prompt states", () => {
       fixtureDir: ROOFING,
       calls: collector.calls,
       complete: false,
+      guard: emitGuard(dir),
     });
 
     const prompt = readFileSync(join(dir, "01-plan.prompt.md"), "utf8");
