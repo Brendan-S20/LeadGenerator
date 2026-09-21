@@ -1199,3 +1199,44 @@ promised (the unscoped order rule was the bug), the account active state no long
 same sentence twice, and the state test now covers all 25 edges.
 Next: the database sprint against north-leads (backup already taken), then front-house landing
 and back-house console with the design pass. Brendan gets the funnel screenshots now.
+
+**2026-09-21, platform-engineer, the database migration set (files only, sprint 2026-09-21-f)**
+Rewrote the two never-applied migrations rather than layering on top of them, stated here as the
+reconciliation call: neither was ever applied to any database, so this is a rewrite, not an edit
+of an applied migration, and the ADR-0011 rewrite (Places identity-only, fact_attestations,
+allowlisted fact_candidates.source) touches too much of 0001's surface for a bolt-on to stay
+readable. Four files, apply in order: 0001_init.sql (core schema, RLS, append-only triggers,
+"The North" bootstrap org), 0002_photos.sql (untouched, still valid), 0003_money_loop.sql
+(accounts, account_sessions, subscriptions, matching the file stores' shapes field for field),
+0004_lead_bridge_and_generation_fields.sql (tenants.lead_id references public.leads(id) on
+delete set null, plus the ProspectRecord/GenerationRecord fields the stores need). Reconciliation
+call flagged for the queen or architect: tenants absorbs the prospect concept rather than a
+separate `prospects` table, since docs/02's tenant_status already starts at 'preview' and
+ADR-0011 already says sites may exist before business_facts; this is a real design call that
+could reasonably be reversed and probably wants a short ADR if it survives review. Doc drift
+flagged: docs/02 says site_pages is never raw HTML blobs, but src/app/_lib/sites/store.ts's
+StoredSite caches full rendered documents; followed the store, added site_pages.rendered_html as
+a documented cache column, sections stays canonical.
+Append-only is enforced twice: RLS policies with no update/delete grant, and triggers that fire
+for every role including service_role and the table owner, so the guarantee holds even against
+code that legitimately needs the service-role key server-side. consent_grants and action_log get
+surgical guards (exactly one field may change once, revoked_at and notified_at respectively);
+fact_attestations is fully immutable.
+Proof beyond reading: started a local scratch Postgres 16, built a minimal stub of Supabase's
+auth schema and the three live tables (id-only, never touched again), applied all four migration
+files in order with ON_ERROR_STOP, and they applied clean. Ran the isolation check script against
+that stub and it caught a real bug in itself: request.jwt.claims set to '' broke auth.uid()'s
+::json cast for the anon case, fixed to '{}'. Reran clean: "TENANT ISOLATION CHECK: ALL ASSERTIONS
+PASSED", rollback left zero rows behind. Then proved the check isn't vacuous: dropped the real
+tenant policy, installed a `using (true)` policy in its place inside a nested transaction, reran
+the check, and it failed loudly with "ISOLATION FAILURE: tenants: user B sees 1 of tenant A's
+rows" and aborted, exactly as designed. Scratch database and all temp files deleted after,
+Postgres service stopped, nothing touched the real Supabase project (unreachable from here by
+design this sprint).
+Verified: typecheck clean, 494 tests passing (unchanged, no app code touched), build clean (14
+routes, Middleware bundle 48.8 kB), style scan clean including the new SQL files (em dashes in
+the isolation check's error strings caught by the hook and fixed).
+Next agent (the queen, applying via MCP): apply 0001 through 0004 in order, then run
+supabase/checks/tenant_isolation_check.sql by hand, watch for the auth.users insert being the one
+statement most likely to need adjusting against the live project's actual auth schema. The
+tenants-absorbs-prospects call and the site_pages doc drift both want a look from the architect.
