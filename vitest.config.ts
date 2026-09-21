@@ -6,4 +6,10 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  // Matches Next's own compiler default (the automatic JSX runtime), so a
+  // .tsx component can be imported and rendered from a .test.ts file with
+  // react-dom/server, the same way it runs under Next, without every
+  // component needing its own `import React from "react"` just to satisfy
+  // esbuild's classic transform.
+  esbuild: { jsx: "automatic" },
 });

@@ -804,3 +804,57 @@ ADR-0011's three open items (merchant-adoption laundering, own-site crawl cleanl
 are now answered here; the architect should mark them resolved in the ADR and cite INV-23/24.
 Next agent: implementing 10l's enforcement and INV-23's crawler both touch `src/lib/pipeline/` and
 `src/lib/schemas/`, which is pipeline-engineer's path this sprint per STATE.md; the queen assigns.
+
+**2026-09-21, platform-engineer, CONFIRM screen built against the landed Places adapter**
+Built at `src/app/control/confirm/` (search, `/details`, `/receipt/[id]`), not `src/app/confirm/` as
+first assigned: `middleware.ts` unconditionally rewrites every control-host request to `/control/*`,
+so a page outside `src/app/control/` is unreachable there. Verified live with curl against `next
+start` on the control host: `/confirm` and `/confirm/details` both carry `x-middleware-rewrite:
+/control/confirm...`, an unrelated Host still falls through to `/site` and 404s, and the two request
+paths never collide. Pure logic lives in `src/app/_lib/confirm/` (`fields.ts`, `places-port.ts`,
+`attestation.ts`, `record.ts`, `session.ts`, `store.ts`, plus `testing.ts` for a port double, colocated
+`.test.ts` files) so it is unit-testable without Next; the Server/Client Components consume it.
+The integrations-engineer's real adapter landed mid-sprint with a materially different shape than the
+sprint contract implied: `PlaceSuggestion` is symbol-branded, every field is a frozen `ShownText` read
+via `.text`, the place id is reachable only through `placeIdOf`, `toJSON` throws, and address arrives
+as one `formattedAddress` line rather than street/city/region/postalCode. `places-port.ts` normalizes
+that onto a plain, RSC-prop-safe `IdentitySuggestion` and is the only file that touches the branded
+type. Consequence: only `displayName` and `phone` are ever adoptable now, not the four address parts
+the partial draft assumed; `fields.ts` reflects that with a comment, and street stays typed-only per
+spec regardless. The adapter also carries `attribution.requiredMark`/`sampleDataNotice`, so
+`GoogleAttribution` renders the Google mark only for real data and a plain "sample data" notice for
+`fakePlacesProvider`'s output, never crediting Google for data Google never sent.
+Compliance shape: suggestions are fetched inside the request that renders them (search step never
+stores results beyond page-lifetime React state; details step re-fetches by place id via `getById`,
+never trusting anything else carried over); only the place id rides a 30-minute httpOnly cookie
+between steps; form inputs start empty and are never set from `suggestion.fields` server-side, only
+by a client "adopt" click or a keystroke; `fact_attestations` records carry `field`, `provenance`
+(`typed`/`adopted_from_suggestion`), `suggestionShown`, the coarse `suggestionMatch` enum
+(`matched`/`differed`/`no_suggestion_shown`) and nothing finer, a sha-256 of the confirmed value only,
+the attestation wording, timestamp, and a nullable `actor` (no auth exists yet). A submission with no
+typed or adopted value, or without the attestation checkbox, refuses (`processConfirmSubmission`,
+tested). Attribution element: exact text "Google Maps", Roboto, 14px, `#5E5E5E`, `translate="no"`,
+`white-space:nowrap`, commented external-spec so a design pass does not restyle it. No map anywhere on
+the route. Two regions (`.google-panel`, `.confirm-form`) are visually distinct via border/background,
+commented as a compliance layout constraint.
+Phase 1 has no database: CONFIRM's output is validated JSON (`ConfirmedFactsRecordSchema`, zod) held
+in an in-process `Map` (`store.ts`), retrievable at `/confirm/receipt/[id]` on the same server
+instance only, explicitly labeled as a Phase 2 gap (business_facts/fact_attestations tables) rather
+than hidden. No app-wide provider bootstrap exists anywhere in the repo yet (nothing outside a test
+calls `setProviders`), so `src/app/_lib/confirm/dev-bootstrap.ts` injects `fakePlacesProvider()`
+through the same `setConfirmPlacesPort` test seam, idempotently and only when nothing else configured
+a port, logging a loud warning every time it fires; wiring the real adapters app-wide is out of scope
+here and flagged as a gap for whoever owns that bootstrap next.
+Verified: `npm run typecheck` clean, `npm test` 367/367 (24 files, includes 10 colocated confirm
+tests), `npm run build` clean (`/control/confirm`, `/control/confirm/details`,
+`/control/confirm/receipt/[id]` all present in the route table), and a `next start` + curl walkthrough
+confirming both regions, the attribution/sample-data branches, empty initial form values, the
+no-cookie degraded mode, and the missing-receipt Phase-1 notice. Files: `src/app/_lib/confirm/*`,
+`src/app/control/confirm/*` (including `details/`, `receipt/[id]/`), `vitest.config.ts` (added
+`esbuild.jsx: "automatic"` so a `.tsx` component can be rendered from a `.test.ts` file the same way
+Next compiles it; additive, does not touch any other test).
+Next agent / open items: no DB writes yet (Phase 2, per ADR-0011 schema shape); the attestation
+wording and `actor` shape are marked pending compliance-officer review in code comments; an app-wide
+`setProviders` bootstrap is still missing entirely and something will need to own it before any real
+provider (Places or otherwise) reaches a live request; nothing here was committed or pushed, per
+instruction.
