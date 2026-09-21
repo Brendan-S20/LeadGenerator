@@ -33,14 +33,18 @@ describe("generation pipeline, end to end on the trades fixture", () => {
   beforeEach(() => configure(ROOFING));
 
   it("produces a six page site that passes the QA gate", async () => {
-    const result = await generateSite(roofingFacts());
+    // The roofing fixture renders a reviews section on two pages, so the gate
+    // needs the site's proof feed to check what those sections will actually
+    // be filled with. Preview surface: the feed's invented composite reviews
+    // are allowed here. Ruling 2026-09-21b, 10l.
+    const result = await generateSite(roofingFacts(), { proof: roofingProof(), surface: "preview" });
     expect(result.pages).toHaveLength(6);
     expect(result.qa.findings.filter((f) => f.severity === "blocker")).toEqual([]);
     expect(result.qa.passed).toBe(true);
   });
 
   it("keeps the home page inside the pack's word budget and reading grade", async () => {
-    const result = await generateSite(roofingFacts());
+    const result = await generateSite(roofingFacts(), { proof: roofingProof(), surface: "preview" });
     const budget = PACKS[result.plan.pack].words;
     expect(result.qa.metrics.words).toBeLessThanOrEqual(budget.max);
     expect(result.qa.metrics.words).toBeGreaterThanOrEqual(budget.min);
@@ -49,7 +53,7 @@ describe("generation pipeline, end to end on the trades fixture", () => {
   });
 
   it("includes every section the trades pack requires", async () => {
-    const result = await generateSite(roofingFacts());
+    const result = await generateSite(roofingFacts(), { proof: roofingProof(), surface: "preview" });
     const present = new Set(result.pages[0]!.sections.map((s) => s.kind));
     for (const required of PACKS[result.plan.pack].required) {
       expect(present.has(required)).toBe(true);
@@ -57,7 +61,7 @@ describe("generation pipeline, end to end on the trades fixture", () => {
   });
 
   it("gives every confirmed service its own page", async () => {
-    const result = await generateSite(roofingFacts());
+    const result = await generateSite(roofingFacts(), { proof: roofingProof(), surface: "preview" });
     // A dedicated page per service is the best supported on-site ranking factor.
     const servicePages = result.plan.pages.filter((p) => /roof|gutter|siding/.test(p.path));
     expect(servicePages.length).toBeGreaterThanOrEqual(3);
@@ -65,7 +69,7 @@ describe("generation pipeline, end to end on the trades fixture", () => {
 
   it("renders reviews with the town and job type, not just stars", async () => {
     const facts = roofingFacts();
-    const result = await generateSite(facts);
+    const result = await generateSite(facts, { proof: roofingProof(), surface: "preview" });
     const html = renderSite({
       facts,
       plan: result.plan,
@@ -83,7 +87,7 @@ describe("generation pipeline, end to end on the trades fixture", () => {
 
   it("renders standards-shaped HTML with no JavaScript", async () => {
     const facts = roofingFacts();
-    const result = await generateSite(facts);
+    const result = await generateSite(facts, { proof: roofingProof(), surface: "preview" });
     for (const page of result.pages) {
       const html = renderSite({
         facts,

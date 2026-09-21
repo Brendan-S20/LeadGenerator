@@ -1,4 +1,4 @@
-import type { BusinessFacts, Section, SitePage, SitePlan } from "@/lib/schemas/site";
+import type { BusinessFacts, ProofFeed, ReviewProvenance, Section, SitePage, SitePlan } from "@/lib/schemas/site";
 import { theme, type ThemeId } from "@/lib/design/themes";
 import {
   BANNED_HEADINGS,
@@ -157,10 +157,21 @@ function populatedFields(facts: BusinessFacts): Set<string> {
 /* The gate                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Which surface a run is being built for. Governs which review provenance the
+ * gate allows a reviews section to be backed by. Ruling 2026-09-21b, 10l: a
+ * preview may carry an invented composite because the audience already knows
+ * the site is not live; a publish run may never carry one, because it is then
+ * a fabricated consumer testimonial reaching a real reader. 16 CFR Part 465.
+ */
+export type QaSurface = "preview" | "publish";
+
 export function runQaGate(
   pages: SitePage[],
   facts: BusinessFacts,
   packId?: PackId,
+  proof?: ProofFeed,
+  surface: QaSurface = "preview",
 ): QaReport {
   const findings: Finding[] = [];
   const known = populatedFields(facts);
@@ -255,40 +266,6 @@ export function runQaGate(
             where,
             detail: `"${action.label}" describes what the form does, not what the buyer gets. This pack forbids it.`,
           });
-        }
-      }
-
-      // Reviews must carry the neighbor signal, not just stars.
-      if (section.kind === "reviews") {
-        for (const review of section.reviews) {
-          if (!review.town) {
-            findings.push({
-              severity: "warning",
-              rule: "reviews missing-town",
-              where,
-              detail: `Review by ${review.author} has no town. Town plus job type is what turns a stranger's review into a neighbor's.`,
-            });
-          }
-        }
-        if (packId === "medical_dental") {
-          for (const review of section.reviews) {
-            if (review.ownerResponse) {
-              findings.push({
-                severity: "blocker",
-                rule: "INV-12 hipaa-owner-response",
-                where,
-                detail: "Owner responses are never rendered on a medical or dental site. A reply confirming someone is a patient is a disclosure.",
-              });
-            }
-            if (/\b[A-Z][a-z]+ [A-Z][a-z]+\b/.test(review.author)) {
-              findings.push({
-                severity: "blocker",
-                rule: "INV-12 hipaa-patient-name",
-                where,
-                detail: `"${review.author}" is a full name. Medical and dental reviews render first name and last initial unless a signed authorization is on file.`,
-              });
-            }
-          }
         }
       }
 
@@ -450,6 +427,87 @@ export function runQaGate(
           detail: `Points at ${action.href}, which is not a page on this site.`,
         });
       }
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Reviews render from the proof feed alone. Ruling 2026-09-21b, 10l.      */
+  /* ---------------------------------------------------------------------- */
+
+  // Section.reviews is gone: a "reviews" kind section is a layout marker,
+  // filled at render time from the ProofFeed, never from what WRITE returns.
+  // The gate checks the feed the section will actually be filled from, and it
+  // is the only place review content can come from now.
+  const reviewsSections = pages.flatMap((page) =>
+    page.sections
+      .map((section, index) => ({ page, index, section }))
+      .filter((x) => x.section.kind === "reviews"),
+  );
+
+  if (reviewsSections.length > 0) {
+    const locations = reviewsSections.map((r) => `${r.page.path} section[${r.index}]`).join(", ");
+    const allowed: ReviewProvenance[] =
+      surface === "publish" ? ["owner_supplied", "gbp_live"] : ["invented_composite", "owner_supplied"];
+
+    if (!proof) {
+      findings.push({
+        severity: "blocker",
+        rule: "INV-22 reviews-no-proof-feed",
+        where: locations,
+        detail:
+          "Renders a reviews section with no ProofFeed passed to the gate. Reviews reach a page through " +
+          "the proof feed alone, so runQaGate needs the site's ProofFeed to check what will actually render.",
+      });
+    } else {
+      if (proof.aggregateProvenance && !allowed.includes(proof.aggregateProvenance)) {
+        findings.push({
+          severity: "blocker",
+          rule: "INV-22 reviews-surface-provenance",
+          where: "proof feed aggregate",
+          detail:
+            `The proof feed's rating and count are provenance "${proof.aggregateProvenance}", not allowed ` +
+            `on a ${surface} surface. Allowed here: ${allowed.join(" or ")}. Renders on: ${locations}.`,
+        });
+      }
+      proof.reviews.forEach((review, i) => {
+        const where = `proof feed review[${i}] (${review.author})`;
+        if (!allowed.includes(review.provenance)) {
+          findings.push({
+            severity: "blocker",
+            rule: "INV-22 reviews-surface-provenance",
+            where,
+            detail:
+              `Provenance "${review.provenance}" is not allowed on a ${surface} surface. Allowed here: ` +
+              `${allowed.join(" or ")}. A publish run may never carry invented_composite. Renders on: ${locations}.`,
+          });
+        }
+        if (!review.town) {
+          findings.push({
+            severity: "warning",
+            rule: "reviews missing-town",
+            where,
+            detail: `Review by ${review.author} has no town. Town plus job type is what turns a stranger's review into a neighbor's.`,
+          });
+        }
+        if (packId === "medical_dental") {
+          if (review.ownerResponse) {
+            findings.push({
+              severity: "blocker",
+              rule: "INV-12 hipaa-owner-response",
+              where,
+              detail: "Owner responses are never rendered on a medical or dental site. A reply confirming someone is a patient is a disclosure.",
+            });
+          }
+          if (/\b[A-Z][a-z]+ [A-Z][a-z]+\b/.test(review.author)) {
+            findings.push({
+              severity: "blocker",
+              rule: "INV-12 hipaa-patient-name",
+              where,
+              detail: `"${review.author}" is a full name. Medical and dental reviews render first name and last initial unless a signed authorization is on file.`,
+            });
+          }
+        }
+      });
     }
   }
 

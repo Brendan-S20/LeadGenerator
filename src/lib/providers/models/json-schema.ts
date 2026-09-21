@@ -142,6 +142,13 @@ export function toJsonSchema(schema: ZodTypeAny): JsonSchema {
     case "ZodUnknown":
       return described({});
 
+    // A field retired on purpose: `Section.reviews` under the 10l ruling. The
+    // key stays in the shape so a value there fails `parse`, but nothing
+    // satisfies `not: {}`, so the emitted prompt tells a human answering it by
+    // hand the same thing the parser tells a model: never provide this key.
+    case "ZodUndefined":
+      return described({ not: {} });
+
     default:
       throw new Error(
         `toJsonSchema does not handle ${def.typeName}. Add it rather than emitting a prompt with a schema that is quietly wrong.`,
@@ -153,6 +160,9 @@ export function toJsonSchema(schema: ZodTypeAny): JsonSchema {
 function isSkippable(schema: ZodTypeAny): boolean {
   const def = defOf(schema);
   if (def.typeName === "ZodOptional" || def.typeName === "ZodDefault") return true;
+  // Forbidden, not required: the whole point is that it is absent-legal and
+  // present-illegal, the opposite of every other required field here.
+  if (def.typeName === "ZodUndefined") return true;
   if (def.typeName === "ZodEffects") return isSkippable(def.schema as ZodTypeAny);
   return false;
 }

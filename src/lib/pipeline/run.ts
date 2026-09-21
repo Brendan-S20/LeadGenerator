@@ -1,6 +1,6 @@
-import { SitePage, SitePlan, type BusinessFacts } from "@/lib/schemas/site";
+import { SitePage, SitePlan, type BusinessFacts, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
-import { checkPlanFit, runQaGate, type QaReport } from "./qa";
+import { checkPlanFit, runQaGate, type QaReport, type QaSurface } from "./qa";
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
 
 /**
@@ -22,7 +22,21 @@ export interface GenerationResult {
   ms: number;
 }
 
-export async function generateSite(facts: BusinessFacts): Promise<GenerationResult> {
+export interface GenerateSiteOptions {
+  /**
+   * The site's live proof, reviews included. The QA gate needs this to check
+   * what a rendered reviews section will actually be filled with: reviews no
+   * longer travel through generated page copy. Ruling 2026-09-21b, 10l.
+   */
+  proof?: ProofFeed;
+  /** Which surface this run is being built for. Defaults to the safer, narrower preview rules. */
+  surface?: QaSurface;
+}
+
+export async function generateSite(
+  facts: BusinessFacts,
+  options: GenerateSiteOptions = {},
+): Promise<GenerationResult> {
   const started = Date.now();
   const { models } = providers();
   let costUsd = 0;
@@ -50,7 +64,7 @@ export async function generateSite(facts: BusinessFacts): Promise<GenerationResu
     pages.push(written.value);
   }
 
-  const qa = runQaGate(pages, facts, planned.value.pack);
+  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, options.surface ?? "preview");
   qa.findings.push(...checkPlanFit(planned.value));
   qa.passed = qa.findings.every((f) => f.severity !== "blocker");
 

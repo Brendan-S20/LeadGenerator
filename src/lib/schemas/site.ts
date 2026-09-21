@@ -230,20 +230,20 @@ export const Section = z.object({
   items: z.array(Item).max(8).default([]),
   bullets: z.array(z.string().max(200)).max(14).default([]),
   /**
-   * Typed payloads. A section uses at most one, matching its kind.
+   * Typed payloads follow. A section uses at most one, matching its kind.
    *
-   * Review text a model writes is invented by definition, so the only
-   * provenance a WRITE response may carry is `invented_composite`. A model that
-   * labels its own sentences `owner_supplied` or `gbp_live` is asserting an
-   * artifact and a fetch that do not exist, and that fails the parse.
+   * Retired. Ruling 2026-09-21b, backlog 10l: WRITE may not author review
+   * content, an author, a town, a rating, a date, a body, on any surface, for
+   * any business. A section of kind "reviews" survives as a placement marker
+   * only, heading and eyebrow and nothing else; its content is filled at render
+   * time from the `ProofFeed`, never from what the model returns here.
+   *
+   * The key stays in the shape, typed so only `undefined` parses, so a WRITE
+   * response that still carries review-shaped content under it fails the parse
+   * loudly instead of being silently stripped as an unrecognized field and
+   * rediscovered, the way `platform` was, by the next person to look.
    */
-  reviews: z
-    .array(InventedReview)
-    .max(6)
-    .default([])
-    .describe(
-      "Review text written into page copy is an invented composite and says so. Owner supplied and live Business Profile reviews reach the page through the proof feed, never through generated copy, so a WRITE response that labels its own sentences owner_supplied or gbp_live is asserting an artifact or a fetch that does not exist and fails the parse.",
-    ),
+  reviews: z.undefined(),
   prices: z.array(PriceRange).max(6).default([]),
   gallery: z.array(GalleryItem).max(8).default([]),
   people: z.array(Person).max(8).default([]),

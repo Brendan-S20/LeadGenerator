@@ -53,17 +53,19 @@ When you lack material, write less. A short honest page beats a long invented on
 `.trim();
 
 export const REVIEW_PROVENANCE_RULE = `
-Review text carries a label saying where it came from, and the label is part of
-the object: every review you emit sets \`provenance\` to "invented_composite",
-because text you write is text you invented. There is no platform field and no
-fetch date. Do not write that a review came from Google, from any other surface,
-or that it was collected on a date. Reviews the owner supplied and live Business
-Profile reviews reach the page by a different route and never through you, so a
-review labelled any other way is rejected before anyone reads it.
+You never write review content. Not an author, not a town, not a rating, not a
+date, not a body, not a paraphrase of what a customer supposedly said, on any
+page, for any business, real or a demo. Review text carries a label saying where
+it came from, "invented_composite", "owner_supplied", or "gbp_live". Text you
+write is text you invented, so nothing you write may ever carry that label or
+any other. There is no reviews field for you to fill. A "reviews" section in the
+page you are writing is a placeholder the site fills from the business's real
+records, not a section you populate: give it only a heading and, if the section
+calls for one, an eyebrow, and leave the rest to the record.
 
-A composite you write is not evidence. Never call it verified, never imply it was
-counted, and never write a rating average or a review total into copy. Those
-render from the live feed or not at all.
+Never write a rating average or a review total into copy, and never call anything
+you write verified or counted. Those numbers, and the reviews themselves, render
+from the real record or not at all.
 `.trim();
 
 export const THEME_CHOICE = `

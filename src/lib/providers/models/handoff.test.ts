@@ -6,6 +6,7 @@ import { z } from "zod";
 import { SitePage, SitePlan } from "@/lib/schemas/site";
 import { setProviders } from "@/lib/providers";
 import { generateSite } from "@/lib/pipeline/run";
+import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { loadFixture } from "./fake";
 import {
   HandoffPause,
@@ -77,7 +78,9 @@ async function run(responses: HandoffResponseInput[]) {
   let paused = false;
   let result: Awaited<ReturnType<typeof generateSite>> | null = null;
   try {
-    result = await generateSite(facts());
+    // The roofing fixture renders a reviews section, so the gate needs the
+    // fixture's proof feed to check it. Ruling 2026-09-21b, 10l.
+    result = await generateSite(facts(), { proof: loadFixtureProof(ROOFING), surface: "preview" });
   } catch (err) {
     if (!(err instanceof HandoffPause)) throw err;
     paused = true;

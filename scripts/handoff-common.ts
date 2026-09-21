@@ -25,6 +25,7 @@ import {
   type HandoffManifest,
 } from "../src/lib/providers/models/handoff-files";
 import { generateSite, type GenerationResult } from "../src/lib/pipeline/run";
+import { loadFixtureProof } from "../src/lib/pipeline/fixture-proof";
 import { formatHits, scanText, type MapsContentHit } from "../src/lib/compliance/maps-content-scan";
 
 export const ROOT = process.cwd();
@@ -218,9 +219,16 @@ export async function runCollected(target: Target): Promise<RunOutcome> {
 
   const facts = readFacts(target.factsPath);
 
+  // The handoff channel records development and demo fixtures, never a
+  // publish run, so it checks against the preview surface's wider provenance
+  // allowlist. A fixture that is missing proof.json, or that carries a
+  // reviews section with nothing valid behind it, fails here the same way it
+  // would fail scripts/preview-demo.ts. Ruling 2026-09-21b, 10l.
+  const proof = loadFixtureProof(target.fixtureDir);
+
   let result: GenerationResult | null = null;
   try {
-    result = await generateSite(facts);
+    result = await generateSite(facts, { proof, surface: "preview" });
   } catch (err) {
     if (!(err instanceof HandoffPause)) throw err;
   }

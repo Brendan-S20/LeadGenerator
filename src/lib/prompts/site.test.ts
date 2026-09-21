@@ -46,21 +46,33 @@ describe("THEME_CHOICE", () => {
 /**
  * The live provider sends no JSON Schema: it prefills a brace and parses what
  * comes back, so a field the prompt never mentions is a field the model guesses.
- * Provenance is the field that decides whether a page of text claims to be
- * Google's, which makes it the one that cannot be guessed. INV-22.
+ * Ruling 2026-09-21b, backlog 10l: WRITE may not author review content at all,
+ * on any surface, for any business, so this prompt is now a prohibition rather
+ * than a labelling rule, and the schema backs it: `Section.reviews` only parses
+ * as `undefined`. INV-22.
  */
 describe("the review provenance rule", () => {
   it("reaches the writer's system prompt", () => {
     expect(WRITE_SYSTEM).toContain(REVIEW_PROVENANCE_RULE);
   });
 
-  it("names the only label a writer may use and refuses the other two by name", () => {
-    expect(REVIEW_PROVENANCE_RULE).toContain(REVIEW_PROVENANCE[0]);
-    expect(REVIEW_PROVENANCE_RULE).toMatch(/text you write is text you invented/);
+  it("states plainly that the writer never authors review content", () => {
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/you never write review content/i);
+    // \s+ rather than a literal space: the prompt is hand word-wrapped, and a
+    // phrase this long is not guaranteed to land on one line.
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/text\s+you\s+write\s+is\s+text\s+you\s+invented/i);
   });
 
-  it("tells the writer the two fields that used to stand in for provenance are gone", () => {
-    expect(REVIEW_PROVENANCE_RULE).toMatch(/no platform field and no\s+fetch date/);
-    expect(REVIEW_PROVENANCE_RULE).toMatch(/never write a rating average or a review total/i);
+  it("names every provenance label so the writer knows none of them are its to use", () => {
+    for (const label of REVIEW_PROVENANCE) {
+      expect(REVIEW_PROVENANCE_RULE).toContain(label);
+    }
+  });
+
+  it("tells the writer the reviews section is a placeholder it does not populate", () => {
+    expect(REVIEW_PROVENANCE_RULE).toMatch(
+      /placeholder\s+the\s+site\s+fills\s+from\s+the\s+business's\s+real\s+records/i,
+    );
+    expect(REVIEW_PROVENANCE_RULE).toMatch(/never\s+write\s+a\s+rating\s+average\s+or\s+a\s+review\s+total/i);
   });
 });

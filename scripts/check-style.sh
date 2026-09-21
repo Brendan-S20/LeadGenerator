@@ -33,11 +33,12 @@ if grep -qF -- "$EMDASH" "$file" 2>/dev/null; then
 fi
 
 # Files that quote the banned phrases in order to ban them get the em dash
-# check above but not the tell scan: CLAUDE.md (house rules) and the prompt
-# file whose HOUSE_STYLE block carries the ban list the model reads.
+# check above but not the tell scan: CLAUDE.md (house rules), the prompt file
+# whose HOUSE_STYLE block carries the ban list the model reads, and the QA
+# gate whose AI_TELLS array is that same ban list compiled to regex.
 tell_exempt=0
 case "$file" in
-  */CLAUDE.md|*/src/lib/prompts/site.ts) tell_exempt=1 ;;
+  */CLAUDE.md|*/src/lib/prompts/site.ts|*/src/lib/pipeline/qa.ts) tell_exempt=1 ;;
 esac
 
 tells='delve|in today.s fast-paced|unlock the power|game-chang|leverage synergies|it.s not just .*, it.s|revolutioniz|seamlessly integrat|cutting-edge solution'

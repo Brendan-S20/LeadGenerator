@@ -65,7 +65,9 @@ async function main() {
   /* Loaded through the fixture parser, not through `ProofFeed`, so a feed
      carrying live Business Profile content refuses to render from disk. INV-22. */
   const proof = loadFixtureProof(dir);
-  const result = await generateSite(facts);
+  // A preview surface: an invented composite proof feed is allowed here and
+  // refused at publish. Ruling 2026-09-21b, 10l.
+  const result = await generateSite(facts, { proof, surface: "preview" });
   // Optional theme override so the same content can be rendered in every style.
   // The override is applied after generateSite, so QA's checkPlanFit judged the
   // recorded theme, not this one; warn when the override is outside the pack's

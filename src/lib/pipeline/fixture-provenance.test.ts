@@ -361,26 +361,30 @@ describe("the committed fixtures declare what their review text is", () => {
     expect(raw).not.toContain("fetchedAt");
   });
 
-  it("parses every recorded page, so reviews written into copy are labelled too", () => {
+  it("carries no review content in any recorded page, reviews sections included", () => {
+    // Ruling 2026-09-21b, backlog 10l: Section.reviews is gone. Every recorded
+    // page parses, and no section, "reviews" kind included, carries anything
+    // review shaped. The review bodies live in proof.json alone.
     const pages = join(roofing, "pages");
     const files = readdirSync(pages).filter(
       (f) => f.endsWith(".json") && !f.includes("hallucinated"),
     );
     expect(files.length).toBeGreaterThan(0);
-    let reviewed = 0;
+    let reviewsSections = 0;
     for (const file of files) {
-      const page = SitePage.parse(JSON.parse(readFileSync(join(pages, file), "utf8")));
+      const raw = readFileSync(join(pages, file), "utf8");
+      expect(raw).not.toContain('"author"');
+      expect(raw).not.toContain('"provenance"');
+      const page = SitePage.parse(JSON.parse(raw));
       for (const section of page.sections) {
-        for (const review of section.reviews) {
-          expect(review.provenance).toBe("invented_composite");
-          reviewed += 1;
-        }
+        expect(section.reviews).toBeUndefined();
+        if (section.kind === "reviews") reviewsSections += 1;
       }
     }
-    expect(reviewed).toBeGreaterThan(0);
+    expect(reviewsSections).toBeGreaterThan(0);
   });
 
-  it("refuses a generated page that labels its own sentences as anything but invented", () => {
+  it("refuses a generated page that carries review-shaped content, whatever it claims its provenance is", () => {
     const page = {
       path: "/",
       title: "Roofing in St. Clair Shores",
@@ -398,8 +402,14 @@ describe("the committed fixtures declare what their review text is", () => {
     const owner = structuredClone(page);
     owner.sections[0]!.reviews[0] = { ...base, provenance: "owner_supplied" } as never;
     expect(SitePage.safeParse(owner).success).toBe(false);
+    // No exception for invented_composite either, unlike before this ruling: the
+    // model has no legitimate route to write review content at all now, so the
+    // schema refuses this shape regardless of the label attached to it.
     const invented = structuredClone(page);
     invented.sections[0]!.reviews[0] = { ...base, provenance: "invented_composite" } as never;
-    expect(SitePage.safeParse(invented).success).toBe(true);
+    expect(SitePage.safeParse(invented).success).toBe(false);
+    // The marker survives with no reviews key at all.
+    const marker = { ...page, sections: [{ kind: "reviews", heading: "What neighbors said" }] };
+    expect(SitePage.safeParse(marker).success).toBe(true);
   });
 });
