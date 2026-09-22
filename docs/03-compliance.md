@@ -630,6 +630,135 @@ license verification or LARA business entity search, and no registry-sourced `fa
 exists, until a registry sits on the allowlist above with its terms read and recorded and counsel has
 answered the manual-lookup question for that registry.
 
+## INV-25: Commercial outbound carries the CAN-SPAM content duties, and the send path checks a suppression list
+
+**Sources:** CAN-SPAM Act, 15 U.S.C. 7704(a), read 2026-09-22 at uscode.house.gov; the FTC's CAN-SPAM
+Rule, 16 CFR Part 316, sections 316.2, 316.3 and 316.5; FTC, "CAN-SPAM Act: A Compliance Guide for
+Business," ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business, edited January
+2024, read in full 2026-09-22. Penalty stated by the FTC on that guide: "up to $53,088" per violating
+message, and each separate email in violation counts separately. Registered per finding F5 of the
+sprint-g compliance review, which recorded that this document governed only sending infrastructure
+and said nothing about message content or opt-out.
+
+**Evidence note on one source.** eCFR was unreachable from this session, so Part 316 was read from the
+govinfo CFR annual edition XML rather than from eCFR's current text. The FTC compliance guide, which
+is the FTC's own restatement of the same duties, was read live and agrees with it on every point
+below. Re-verify Part 316 against eCFR before the first send, and treat the FTC guide as controlling
+if the two ever differ.
+
+**Why this is separate from INV-8, and why neither one covers for the other.** INV-8 is an
+infrastructure rule: it decides which stack a message leaves on, and it exists because Resend's
+acceptable use policy forbids cold outreach and terminates accounts over it. INV-25 is a content and
+consent rule: it decides what a commercial message must say, who it may be sent to, and what happens
+when someone asks to stop. Both apply to every outbound send. Moving a message onto the outbound
+stack satisfies INV-8 and does nothing for INV-25. A perfect CAN-SPAM footer satisfies nothing in
+INV-8 and does not license a cold send through the transactional provider.
+
+**Scope, and the exemption that does not apply to us.** This governs every message whose primary
+purpose is commercial and whose recipient has no active subscription record. The seam is the same
+seam INV-8 uses, per the sprint-g ruling: mail to an unsigned prospect is cold. A preview offer, a
+follow-up on an unanswered preview, a re-send of an earlier campaign, and a "your preview expires
+soon" note to a prospect who never signed are all commercial and all in scope. 16 CFR 316.3 decides
+primary purpose by content, so wrapping a sales message in transactional framing does not convert it.
+The transactional or relationship exemption is defined at 15 U.S.C. 7702(17) and carried into the
+Rule at 316.2(o), and it turns on an existing transaction, warranty, subscription, membership or
+account relationship. A prospect who has not signed has none of those. **No outbound message is ever
+classified transactional because classifying it that way removes a duty.**
+
+**Implementation:**
+
+- **Sending identity is accurate.** 15 U.S.C. 7704(a)(1) makes it unlawful to send a commercial
+  message with "header information that is materially false or materially misleading." The FTC guide:
+  "Your 'From,' 'To,' 'Reply-To,' and routing information ... must be accurate and identify the person
+  or business who initiated the message." The from-name names The North or Northlight, the from-domain
+  is one of the registered outbound domains, and reply-to resolves to a mailbox a person reads. No
+  lookalike domain, no invented sender who does not work here, no reply-to that discards mail.
+- **Subject lines describe the message.** 7704(a)(2) bars a subject heading "likely to mislead a
+  recipient, acting reasonably under the circumstances, about a material fact"; the FTC guide states
+  it plainly: "The subject line must accurately reflect the content of the message." Banned outright
+  on a first-contact message: a "Re:" or "Fwd:" prefix, any phrasing implying prior correspondence, a
+  fabricated referral, a fabricated deadline, and a personalization token standing in for a fact we do
+  not hold. These are the cheap tricks an outbound copy task reaches for, so they are named.
+- **Every commercial message discloses that it is an advertisement.** 7704(a)(5)(A)(i), "an
+  advertisement or solicitation," clear and conspicuous. The statutory exemption for prior affirmative
+  consent is unavailable to us by definition: cold means no consent.
+- **Every commercial message carries a valid physical postal address.** 7704(a)(5)(A)(iii); the FTC
+  guide: "Your message must include your valid physical postal address," being a street address, a
+  registered post office box, or a commercial mail receiving agency address. Brendan supplies the
+  address before the first send. A placeholder in a template is a failed build, not a TODO.
+- **A working opt-out, honored fast.** 7704(a)(3)(A) requires "a functioning return electronic mail
+  address or other Internet-based mechanism," functional for "no less than 30 days after the
+  transmission." 7704(a)(4)(A) makes further sending unlawful more than 10 business days after receipt
+  of the request. The FTC guide states both: the mechanism works "for at least 30 days" and requests
+  are honored "within 10 business days." **Our implementation target is immediate, on receipt**, and
+  the 10 business days is the legal ceiling we never plan against. The unsubscribe endpoint carries no
+  expiry at all, which is cheaper than tracking one.
+- **The opt-out costs the recipient nothing and asks nothing.** 16 CFR 316.5, verbatim: "Neither a
+  sender nor any person acting on behalf of a sender may require that any recipient pay any fee,
+  provide any information other than the recipient's electronic mail address and opt-out preferences,
+  or take any other steps except sending a reply electronic mail message or visiting a single Internet
+  Web page, in order to" submit or have honored an opt-out request. So: no login, no account, no form
+  asking why, no multi-step preference center, no second confirmation page. One link, one page, one
+  confirmation, done.
+- **A suppression list that outlives every campaign.** Append-only, keyed on the normalized address
+  (trimmed and lowercased), recording the address, the source of the request (link, reply, complaint,
+  hard bounce, operator), and the timestamp. It survives campaign boundaries, re-sends, list rebuilds,
+  prospect record deletion and prospect record re-creation. **There is no delete path in application
+  code.** A deleted suppression row is an address that gets mailed again, which is the exact failure
+  this invariant exists to prevent, and it is the failure a spreadsheet produces by default.
+- **An opt-out does not require a prospect record.** The list accepts an address matching nothing in
+  the database, because a forwarded message reaches people no list of ours ever named.
+- **A suppressed address is never sold, transferred or released.** 7704(a)(4)(A)(iv) makes it unlawful
+  to "sell, lease, exchange, or otherwise transfer or release the electronic mail address" of someone
+  who opted out, except as necessary to comply with the law. The list exists to suppress and for
+  nothing else, and it is not shared with any vendor for any other purpose.
+- **A hard bounce and a spam complaint both enter suppression.** INV-8 owns the rate thresholds that
+  end the account. This owns the fact that the address stops being mailed.
+- **Delegation does not move the liability.** FTC guide: "you can't contract away your legal
+  responsibility to comply with the law." If any part of the sending is ever run by a vendor, an
+  agency or a contractor, The North is still the sender and every duty above is still ours to prove.
+
+**Enforcement, and this is the merge gate for backlog 11:**
+
+1. **The suppression check lives inside the send path.** `OutboundEmail.send` in
+   `src/lib/providers/types.ts` today takes `{ to, subject, html, prospectId }` and performs no check
+   of any kind. The adapter itself queries suppression on the normalized recipient immediately before
+   handing the message to the provider, and refuses otherwise. **An operator consulting a list before
+   pressing send is not an implementation of this invariant.** Neither is a check in a campaign builder
+   that a re-send path can go around, which is the specific hole named in F5.
+2. **The required footer elements are assembled structurally, never authored.** The postal address,
+   the advertisement disclosure and the unsubscribe link are built by the outbound adapter, and a
+   message that lacks any of the three fails to construct. This is the pattern `EmailMessage` already
+   uses on the transactional side, where a closed template union makes a cold send unspellable, and it
+   is chosen for the same reason: a copy edit must not be able to drop a legal element.
+3. **A test that proves a re-send suppresses.** The named case, because it is the one that will
+   actually happen: an address opts out after send 1, the same campaign is re-sent, and the send path
+   refuses that address. Plus a test that suppression survives deleting and re-creating the prospect
+   record, and a test that the adapter refuses an address suppressed under different casing or
+   surrounding whitespace.
+4. **The unsubscribe endpoint is reachable with no session and no cookie**, records the suppression
+   synchronously before it returns a success page, and never expires.
+5. **The suppression store is append-only in the schema**, not by convention, with the same posture as
+   `consent_grants` under INV-1.
+
+**Status of enforcement, 2026-09-22: none of it exists.** There is no outbound provider, no
+suppression store, no unsubscribe endpoint, no recorded postal address, and `OutboundEmail` is a bare
+type with one method and no suppression argument. **This invariant blocks the 25-prospect send,
+backlog 11, until items 1 through 5 exist and are verified with proof.** Sprint c cleared the last
+code-side blocker on that send, so as of today this is the gate on it, and that is deliberate. Same
+posture as INV-20, INV-21 and INV-24: registering an invariant whose enforcement is unwritten is how
+an invariant becomes a comment.
+
+**Brendan-side prerequisites, none of which an agent can supply:** the physical postal address, the
+separate outbound sending domains already on the critical path in `.claude/hive/STATE.md`, and an
+outbound provider whose acceptable use policy permits cold outreach.
+
+**What this invariant does not cover.** State law. CAN-SPAM is the federal floor for commercial email,
+and whether any Michigan provision adds to it is the open backlog item on Michigan telemarketing,
+which is not settled here and must be before any discovery call is dialed. Recipients outside the
+United States are also out of scope: a send list carrying a Canadian or EU address raises CASL and
+GDPR questions this document has never examined. v1 mails Michigan businesses only.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
@@ -659,3 +788,9 @@ answered the manual-lookup question for that registry.
 - [ ] Confirm whether the LARA license verification and business entity search application
   subdomains carry terms beyond the statewide Michigan.gov policy; they could not be reached this
   session for a page-specific confirmation. INV-24
+- [ ] **Physical postal address for outbound recorded and wired into the outbound footer builder,
+  before the first commercial send. INV-25**
+- [ ] Outbound provider selected whose acceptable use policy permits cold outreach, on sending
+  domains separate from the transactional stack. INV-8 and INV-25
+- [ ] Re-verify 16 CFR Part 316 against eCFR before the first send. This session read the govinfo
+  CFR annual edition because eCFR was unreachable. INV-25

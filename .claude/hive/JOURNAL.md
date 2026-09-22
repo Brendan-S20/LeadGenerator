@@ -1375,3 +1375,38 @@ Birdeye to the dollar and is the tier outbound sells. New backlog: CAN-SPAM inva
 (compliance, blocks the 25-send), dated-start subscription state, registrant-of-record ADR,
 Thryv trial signup, Michigan telemarketing review. Reddit was unreachable; the switching-story
 half of the buyer research is honestly incomplete.
+
+**2026-09-22, architect, two ADRs (sprint 2026-09-22-h, task #24)**
+ADR-0013, registrant of record, status **PENDING BRENDAN**: recommends customer always, set at
+registration and never changed later (a later change of registrant can attach a 60 day ICANN
+transfer lock, so "hold it for convenience" is worse than it sounds), DNS by API while active, a
+domain they already own is never transferred in, transfer-out never gated on payment status, and the
+unresponsive-customer states defined. Numbers for the analyst: about $0.92 per tenant per month,
+cost of goods rather than infrastructure, so outside CLAUDE.md's sub-dollar ceiling. If he answers
+"The North," growth withdraws the ownership wedge in the same commit.
+ADR-0014 **ratifies** tenants-absorbs-prospects on the merits (a separate table forces a promotion
+copy at claim time and re-parents every tenant_id-keyed child row), not because it is already
+applied: prospect rows purge at 90 days, so reversal is a drain, not a migration. Three binding
+conditions: customer-facing reads carry a `status` predicate through one tested accessor, the INV-10
+purge never touches a subscribed tenant or one holding a domain, and outbound touch history goes in
+an append-only child table rather than more `tenants` columns (the table CAN-SPAM will want).
+Verified: no em dashes (grep), format matches 0008 and 0011, no code touched. Left for the doc's
+owner: docs/02 section 3 still lists `outbound_prospects`, which no migration creates.
+
+**2026-09-22, compliance-officer, INV-25 CAN-SPAM registered (sprint-h task 23, closes sprint-g F5)**
+Wrote INV-25 into `docs/03-compliance.md`: accurate from-name and subject, advertisement disclosure,
+physical postal address, an opt-out that works with no fee and no information beyond the address
+(16 CFR 316.5, quoted verbatim), honored on receipt against a 10-business-day legal ceiling, and an
+append-only suppression list with no delete path that survives campaigns, re-sends and prospect
+record deletion. Stated the INV-8 boundary explicitly: INV-8 picks the stack, INV-25 governs content
+and consent, and neither substitutes for the other. Also closed the exemption route: 15 U.S.C.
+7702(17) and 316.2(o) need an existing relationship, which an unsigned prospect does not have.
+Verified: primary sources read this session (15 U.S.C. 7704(a) at uscode.house.gov, 16 CFR 316 via
+govinfo because eCFR was unreachable, FTC compliance guide live and agreeing on every point); style
+gate PASS on the file; no code touched. Three checklist items added for Brendan.
+Next agent: **the 25-prospect send stays blocked, now on INV-25 enforcement.** Five named items must
+exist and be proven: a suppression check inside `OutboundEmail.send` (today `{to, subject, html,
+prospectId}` with no check at all), a structurally assembled footer, a re-send suppression test, a
+sessionless never-expiring unsubscribe endpoint, and an append-only store. An operator checking a
+list by hand does not clear this. Brendan still owes the postal address, the outbound domains and a
+provider whose AUP permits cold outreach.
