@@ -59,7 +59,11 @@ defect, not a style preference. The number is Google's rule for profile control 
 - `EXPORT_PROFILE`: "Exclusive control of your Google Business Profile comes back to you within 7
   business days of your notice. That is Google's rule for anyone who manages a profile for a
   business, not a favor from us."
-- `EXPORT_SITE`: "The site, its content and the domain are yours. Ask and we export them to you."
+- `EXPORT_SITE`: "The site and its content are yours. Ask and we export them to you."
+
+[changed 2026-09-22, compliance F2: while ADR-0013 (registrant of record) is open, no customer-facing
+sentence claims the domain. The word returns to `EXPORT_SITE` and every fallback below in the same
+commit that records Brendan's answer as "the customer," and only then.]
 
 Rules for the pair, enforced in review:
 
@@ -97,8 +101,8 @@ Roughly 86 words, up from 78. Still needs the QA word-budget exclusion decision
 ladder lives on the claim page.
 
 Safe-now fallback for the first two lines, if open question #2 is still open on the day this ships:
-"This is yours the day you say yes. The site, the content and the domain are yours, and we export
-them when you ask." Ship that rather than delaying the block.
+"This is yours the day you say yes. The site and its content are yours, and we export them when
+you ask." Ship that rather than delaying the block.
 
 ## 2. Claim page (`/claim/{slug}`)
 
@@ -111,8 +115,8 @@ the previous paragraph led with the bundle and buried ownership in the fourth se
 Pitch, three paragraphs, in this order:
 
 > The domain goes in your name. The site, the writing and the photos are yours. Your Google
-> Business Profile stays yours the whole time, and we work on it as your manager, which is the only
-> way Google allows it.
+> Business Profile stays yours the whole time, and we work on it as your manager, which is how
+> Google requires anyone who works on your profile to do it.
 >
 > There is no sales call. What this page says is the deal. There is no rep whose promises land
 > somewhere different from the agreement, because there is no rep.
@@ -121,6 +125,11 @@ Pitch, three paragraphs, in this order:
 >
 > [EXPORT_PROFILE]
 > [EXPORT_SITE]
+
+Implementation note, recorded 2026-09-22: `tier-ladder.tsx` renders `DISCLOSURE_GBP` inside the
+component itself, so every surface reusing the ladder gets the disclosure without naming it; this
+section not repeating the constant is deliberate, not an omission. Do not "deduplicate" it out of
+the component.
 
 Tier ladder: full three columns, Foundation first in layout, Growth first in DOM order at
 phone width, Growth labeled "Our recommendation" (attributed to us, never dressed as a customer
@@ -165,7 +174,7 @@ Full-width TEST MODE banner, above the fold:
 
 Order summary: {Tier} plan, then `DISCLOSURE_FEE`, then `DISCLOSURE_GBP`.
 Line directly above the button: "When this goes live, the domain is registered in your name."
-(Safe-now fallback if open question #2 is open: "The site, the content and the domain are yours.")
+(Safe-now fallback if open question #2 is open: "The site and its content are yours.")
 Button: **Start My Site, Test Mode**
 If card fields render for visual completeness they are disabled with: "Card fields are
 disabled in test mode."
@@ -212,7 +221,8 @@ Past due:
 
 Canceled:
 > Canceled as of {date}. We've stopped writing, posting, and watching your profile.
-> You keep the domain, the Google Business Profile, and everything on the site as it stands today.
+> You keep the Google Business Profile and everything on the site as it stands today. [domain
+> word gated on ADR-0013, per 0.1]
 >
 > [EXPORT_PROFILE]
 > [EXPORT_SITE]
@@ -281,8 +291,8 @@ CTA button: **See Yours First** (anchors to `#get-started`). Alternate, if the a
 disagree: "Build Mine Free." The previous "Get My Free Preview" is retired because it sells the
 preview as the offer, and the preview is proof of the offer.
 
-Safe-now fallback for headline A while open question #2 is open: "You own the site, the content and
-the domain. We do the work."
+Safe-now fallback for headline A while open question #2 is open: "You own the site and everything
+on it. We do the work."
 
 ## 8.3 Proof strip
 
@@ -299,8 +309,8 @@ site export, which 0.1 forbids. The number now lives in 8.6 beside its own sente
 
 Directly under the strip: [DISCLOSURE_GBP], imported from html.ts, never retyped.
 
-Safe-now fallback for cell one while open question #2 is open: "You own it | The site, the content
-and the domain are yours."
+Safe-now fallback for cell one while open question #2 is open: "You own it | The site and its
+content are yours."
 
 ## 8.4 Tier ladder
 
@@ -354,7 +364,7 @@ lift, and deliberately includes the part that argues against switching today, wh
 makes the first two answers believable.
 
 Safe-now fallback for answer one while open question #2 is open: cut the first two sentences and run
-"The site, the writing, the photos and the domain are yours, and we export them when you ask."
+"The site, the writing and the photos are yours, and we export them when you ask."
 
 ## 8.7 The single call to action (`id="get-started"`)
 

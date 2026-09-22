@@ -1,3 +1,5 @@
+import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
+
 /**
  * Funnel copy for the accounts flow. Canonical source:
  * `docs/copy-funnel-spec.md` (growth, sprint 2026-09-21-e). Every string
@@ -14,9 +16,16 @@ export function claimHeadline(businessName: string): string {
   return `Make ${businessName} yours.`;
 }
 
-/** Verbatim, section 2's pitch paragraph. */
+/**
+ * Section 2's pitch. The merged seven-day export sentence was removed
+ * 2026-09-22 (INV-26, compliance F1); the export pair from
+ * src/lib/render/html.ts closes it, profile sentence first.
+ */
 export const CLAIM_PITCH =
-  "Northlight runs your website, your Google Business Profile, and your reviews, all under one roof, month to month. No contract, no setup fee. Cancel any time from your account. You own the domain, the site, and the profile. Ask and we export everything to you within seven business days.";
+  "Northlight runs your website, your Google Business Profile, and your reviews, all under one roof, month to month. No contract, no setup fee. Cancel any time from your account. " +
+  EXPORT_PROFILE +
+  " " +
+  EXPORT_SITE;
 
 /** Verbatim, section 2. */
 export const LADDER_FOOTER = "$0 setup, month to month, cancel anytime, all three tiers.";
@@ -92,9 +101,15 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "past_due" | "can
   canceled: "We've stopped writing, posting, and watching your profile.",
 };
 
-/** Verbatim, section 6, "Canceled" state, second line. */
+/**
+ * Section 6, "Canceled" state, second line. Domain word gated on ADR-0013
+ * and the seven-day number moved to the profile sentence alone (INV-26).
+ */
 export const CANCELED_KEEPS =
-  "You keep: the domain, the Google Business Profile, and everything on the site as it stands today. Want a copy of everything? Ask and we'll send it within seven business days.";
+  "You keep the Google Business Profile and everything on the site as it stands today. " +
+  EXPORT_PROFILE +
+  " " +
+  EXPORT_SITE;
 
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {

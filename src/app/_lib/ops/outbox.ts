@@ -39,6 +39,30 @@ export function listOutbox(roots: OpsRoots = defaultOpsRoots()): OutboxRow[] {
   });
 }
 
+/**
+ * A magic-link record's URL is a live sign-in credential for a customer's
+ * account, not data. The console lists that the send happened; it never
+ * re-serves the credential (compliance F3, 2026-09-22). Any field whose
+ * value parses as a URL with a query string is replaced with its origin,
+ * path and the marker, so the row stays diagnosable without being usable.
+ */
+function redactLiveCredentials(record: OutboxRecord): unknown {
+  return JSON.parse(
+    JSON.stringify(record, (_key, value) => {
+      if (typeof value !== "string") return value;
+      try {
+        const url = new URL(value);
+        if (url.search.length > 1) {
+          return `${url.origin}${url.pathname}?[redacted: live credential, see the store file on disk]`;
+        }
+        return value;
+      } catch {
+        return value;
+      }
+    }),
+  );
+}
+
 function read(dir: string, file: string): OutboxRow {
   try {
     const raw = readFileSync(join(dir, file), "utf8");
@@ -49,7 +73,7 @@ function read(dir: string, file: string): OutboxRow {
       template: record.template,
       sentAt: record.sentAt,
       marker: record.marker,
-      body: JSON.stringify(record, null, 2),
+      body: JSON.stringify(redactLiveCredentials(record), null, 2),
       error: null,
     };
   } catch (err) {

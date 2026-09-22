@@ -1,5 +1,5 @@
 import { tierById } from "@/lib/providers/billing";
-import { DISCLOSURE_GBP } from "@/lib/render/html";
+import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 import { TierLadder } from "./_components/tier-ladder";
 
@@ -75,11 +75,11 @@ export default async function ControlHome({
               </li>
               <li>
                 <p className="np-h2 stat-figure">You own it</p>
-                <p className="np-small stat-caption">Domain, site, and profile are yours.</p>
+                <p className="np-small stat-caption">The site and its content are yours.</p>
               </li>
               <li>
-                <p className="np-h2 stat-figure">7 business days</p>
-                <p className="np-small stat-caption">how long a full export takes if you ever leave</p>
+                <p className="np-h2 stat-figure">No sales call</p>
+                <p className="np-small stat-caption">You never have to talk to anyone.</p>
               </li>
             </ul>
             <p className="np-disclosure stats-disclosure">{DISCLOSURE_GBP}</p>
@@ -139,9 +139,8 @@ export default async function ControlHome({
               <div>
                 <dt>What if I cancel?</dt>
                 <dd>
-                  You keep the domain, the Google Business Profile, and everything on the site as
-                  it stands that day. No fee, no notice period. Ask and we send a full copy within
-                  seven business days.
+                  You keep the Google Business Profile and everything on the site as it stands
+                  that day. No fee, no notice period. {EXPORT_PROFILE} {EXPORT_SITE}
                 </dd>
               </div>
               <div>

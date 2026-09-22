@@ -7,11 +7,14 @@ import { OPS_CSS } from "./_components/ops-surface";
  * The back house. Read only, operator gated, file stores as the source of
  * truth.
  *
- * Nothing under here writes anything. Every page is a listing of what is
- * already on disk, which is what makes a static shared token an acceptable
- * gate for Phase 1: the worst a leaked token does is disclose, and disclosure
- * is bad enough that the gate exists, but it cannot cancel a subscription or
- * regenerate a site because no such control is here to press.
+ * Nothing under here writes anything. But do NOT reason about the gate's
+ * required strength from "read only": the outbox page lists magic-link
+ * records, and a magic link is write access to a customer's account (sign
+ * in, cancel the plan). A leaked token therefore discloses credentials, not
+ * just data. Compliance ruling 2026-09-22: the day any POST, form action or
+ * control lands under /ops, the raw-token cookie becomes a derived, expiring
+ * session before that control merges, and the compliance officer registers
+ * the invariant.
  *
  * The gate runs in this layout and again in every page. See
  * `require-operator.ts` for why both.

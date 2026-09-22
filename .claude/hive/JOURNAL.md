@@ -1456,3 +1456,46 @@ recorded anywhere for a prospect, so the column reads "not recorded"; the fix is
 from a half written site directory because `generate.ts`'s single flight map is in process and
 unexported; ADR-0006's lease closes it. Also stale now: `data/interest/README.md` still says
 "What reads this: nothing yet."
+
+**2026-09-22, compliance-officer, sprint-h review of the funnel re-cut and the operator console: PASS WITH CONDITIONS**
+Reviewed `docs/copy-funnel-spec.md` in full against the sprint-g rulings, plus `src/app/control/ops/`
+and `src/app/_lib/ops/` for data-handling posture. No INV-1, INV-4, INV-6, INV-8, INV-21 or INV-22
+finding: the console writes nothing, takes no action on a customer's behalf, renders no Google
+content, and the spec's out-of-scope section states the outbound gate correctly as INV-25 enforcement
+in code rather than registration. `EXPORT_PROFILE` does not overstate Google's text, which was
+re-read verbatim this session and is now quoted in INV-5.
+Registered **INV-26, the ownership claim is true at the registrar or it is not made**, the invariant
+ADR-0013 decision 5 asked for, carrying the sprint-g two-sentence export rule out of STATE.md so it
+outlives the sprint, plus the no-payment-gate transfer-out clause and the rule that "domain" may not
+appear in an ownership sentence while open question 2 is open. It is in violation today on four
+shipped lines that predate this sprint: `src/lib/render/html.ts:682`,
+`src/app/_lib/accounts/copy.ts:19` and `:97`, `src/app/control/page.tsx:78/81/142`, all still
+carrying the merged "full export within seven business days" claim the re-cut removed from the spec.
+Conditions on this sprint, in the handback: (1) those four surfaces corrected before the next
+customer-facing deploy, (2) every safe-now fallback and `EXPORT_SITE` itself drop the domain
+ownership claim, since they currently assert the conclusion the open question governs, (3) the
+`/ops` layout comment's "the worst a leaked token does is disclose" is corrected, because
+`/ops/outbox` prints live `magic_link` bodies and a magic link is write access to a customer account,
+(4) `Cache-Control: no-store, private` and `X-Robots-Tag` set as response headers on `/ops/*` for
+full ADR-0008 parity. The 12-hour raw-token cookie is acceptable Phase 1 posture for a read-only
+surface once (3) is answered; it is not acceptable the day a control is added under `/ops`.
+
+**2026-09-22, queen, sprint 2026-09-22-h closed: research becomes product**
+Shipped: INV-25 (CAN-SPAM, blocks the 25-send on enforcement), INV-26 (registrar-truth and the
+two-sentence export rule, registered by compliance during close review), ADR-0013 (registrant of
+record, PENDING BRENDAN) and ADR-0014 (tenants absorbs prospects, ratified on the merits), the
+funnel spec re-cut to the ownership wedge, and the /control/ops operator console (read-only,
+token-gated, 404 refusal, 41 new tests). Verified: qa-verifier VERIFIED (540 tests, gate proven
+fail-closed live over HTTP including unset and sub-24-char token, zero measured overflow);
+compliance PASS WITH CONDITIONS. All four conditions fixed by queen in-close: the six shipped
+merged-export/domain-claim lines replaced by single-sourced EXPORT_PROFILE/EXPORT_SITE constants
+(domain word gated on ADR-0013 everywhere, spec fallbacks included); the ops layout comment no
+longer argues gate strength from "read only" (magic links are credentials); outbox bodies redact
+credential-bearing URLs (test flipped to assert redaction); X-Robots-Tag and no-store now ride
+every /control/ops response via next.config headers. Toolchain green after fixes: 540/540,
+typecheck, build, style.
+Next agent: designer implements the re-cut spec on the landing and funnel surfaces (the copy
+constants are already correct in code, the layout and remaining spec sections are not); the
+raw-token ops cookie must become a derived session before any write control lands under /ops.
+Brendan owes: ADR-0013 decision, scraper provenance, postal address and outbound domains for
+INV-25.

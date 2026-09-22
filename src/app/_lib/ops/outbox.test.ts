@@ -68,8 +68,12 @@ describe("listOutbox", () => {
     );
 
     const [row] = listOutbox(fixture.roots);
-    expect(row?.body).toContain("token=abc123");
+    // A magic link is a live sign-in credential (compliance F3, 2026-09-22):
+    // the body stays diagnosable but never re-serves the token.
+    expect(row?.body).not.toContain("token=abc123");
+    expect(row?.body).toContain("https://app.example/account/verify?[redacted");
     expect(row?.body).toContain("\"marker\": \"TEST\"");
+    expect(row?.body).toContain("expiresAt");
   });
 
   it("lists an unreadable file rather than dropping it silently", () => {

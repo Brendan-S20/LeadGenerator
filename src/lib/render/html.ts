@@ -115,6 +115,20 @@ function slugFromSiteUrl(siteUrl: string): string {
 export const DISCLOSURE_GBP =
   "A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the ongoing work, not for the profile itself.";
 
+/**
+ * The export pair, docs/copy-funnel-spec.md section 0.1, single-sourced here
+ * like DISCLOSURE_GBP. INV-26 rules: two separate sentences, profile first
+ * where both appear, EXPORT_PROFILE never runs alone, and no time window is
+ * ever attached to EXPORT_SITE until the export flow ships and is measured.
+ * While ADR-0013 (registrant of record) is open, neither sentence claims the
+ * domain; the word returns in the commit that records Brendan's answer as
+ * "the customer," and only then.
+ */
+export const EXPORT_PROFILE =
+  "Exclusive control of your Google Business Profile comes back to you within 7 business days of your notice. That is Google's rule for anyone who manages a profile for a business, not a favor from us.";
+export const EXPORT_SITE =
+  "The site and its content are yours. Ask and we export them to you.";
+
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",
   tue: "Tuesday",
@@ -679,7 +693,7 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
       <p class="ob-eyebrow">Northlight</p>
       <h2>This is your site if you want it.</h2>
       <p>We built this from what&#39;s public about ${esc(facts.displayName)}. No one else has seen this link.</p>
-      <p>Plans start at $149/mo. Month to month. Cancel anytime. You own the domain, the site, and everything on it. Ask any time and we send you a full copy within seven business days.</p>
+      <p>Plans start at $149/mo. Month to month. Cancel anytime. ${esc(EXPORT_SITE)}</p>
       <p class="ob-disclosure">${esc(DISCLOSURE_GBP)}</p>
       <div class="actions"><a class="btn solid" href="${esc(claimHref)}"><span>Claim This Site</span></a></div>
       <p class="ob-report"><a href="${esc(claimHref)}#report">Something wrong above? Tell us before you claim it.</a></p>

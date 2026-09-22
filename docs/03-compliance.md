@@ -41,11 +41,17 @@ This invariant eliminates a feature that competitors openly sell. That is the po
 
 ## INV-5: The client owns the profile, always
 
-**Source:** support.google.com/business/answer/7353941.
+**Source:** support.google.com/business/answer/7353941, re-read verbatim 2026-09-22. The three
+clauses this invariant rests on: "Within 7 business days of notice from an end customer, you must
+provide that client the ability to disassociate the Google Account"; "If a client already has a
+Business Profile, ask them to invite you as a manager, not as an owner"; "all end customers must
+retain ownership or co-ownership of their Business Profile at all times".
 
 **Implementation:**
 - Northlight requests **manager** access, never owner.
 - Offboarding returns exclusive control within **seven business days**, automated, not ticket-driven.
+  The number is Google's rule for profile control and it never travels to the site, the content or
+  the domain. See INV-26.
 - Invoices itemize the management fee and state that a Google Business Profile is free to create and manage.
 - Never use "Google certified," never imply partnership with Google, never guarantee rankings.
 
@@ -758,6 +764,62 @@ and whether any Michigan provision adds to it is the open backlog item on Michig
 which is not settled here and must be before any discovery call is dialed. Recipients outside the
 United States are also out of scope: a send list carrying a Canadian or EU address raises CASL and
 GDPR questions this document has never examined. v1 mails Michigan businesses only.
+
+## INV-26: The ownership claim is true at the registrar, or it is not made
+
+**Sources:** ADR-0013 decision 5, which asks this office to register the clause at the next free
+number; FTC Act section 5, 15 U.S.C. 45(a), unfair or deceptive acts or practices; ICANN Transfer
+Policy, under which a change of registrant can attach a sixty day transfer lock;
+support.google.com/business/answer/7353941 for the profile half, which is INV-5. Registered
+2026-09-22 out of the sprint-h review of `docs/copy-funnel-spec.md`.
+
+**Why this is an invariant and not a copy preference.** Ownership is the whole wedge, and it is the
+one claim in the funnel a buyer can check himself in two minutes at a registrar. A claim that fails
+that check is not a weak line, it is a deceptive representation on a money-bearing surface, made to
+the exact audience best placed to catch it. The failure mode is cheap to reach: a sentence that says
+"the domain is yours" survives an edit that removes the mechanism making it true.
+
+**Implementation:**
+
+- **No customer-facing surface states or implies that the customer owns, holds, or is the registrant
+  of a domain unless the registrant of record on that domain is the customer.** While open question 2
+  in `.claude/hive/STATE.md` is open, the word "domain" does not appear in an ownership sentence on
+  any shipped surface, including a line labelled a safe-now fallback. The sentence that is true under
+  either answer is about the site and its content, and that is the only one that ships.
+- **A domain the customer already owns is theirs by fact, not by our promise.** A surface may say we
+  ask for a DNS record and never for the name, because that is true today under either answer.
+- **No time window is ever attached to the site, the content or the domain export** until the export
+  flow ships and someone measures it. The seven business day number is Google's rule for profile
+  control only. The profile sentence and the site sentence render as two sentences, profile first,
+  never merged, never joined by "and," never summarized as everything in seven days. The profile
+  sentence never runs alone. This is the sprint-g standing ruling, moved here from
+  `.claude/hive/STATE.md` so it outlives the sprint that made it.
+- **Transfer-out is never gated on payment status.** Not on an unpaid invoice, a chargeback, the
+  reason for leaving, or a conversation with anyone. No auth code held as leverage, no transfer fee,
+  no retention interstitial in front of the unlock, no export path that requires a human to answer.
+  The only permitted gate is legal compulsion, such as a court order or a UDRP proceeding. ADR-0013
+  decision 5.
+- **Export is the customer acting, so it does not touch `action_log`.** No "domain export" consent
+  class is added and INV-1 is not widened to fit it. This is the same boundary INV-21 draws for
+  confirmation: `action_log` records what we do on a customer's behalf. ADR-0013 decision 6.
+
+**Enforcement:** the exit sentences are code constants beside `DISCLOSURE_FEE` and `DISCLOSURE_GBP`
+in `src/lib/render/html.ts` and `src/app/_lib/billing/copy.ts`, with a test that no surface renders
+them concatenated and that the profile sentence never renders without the site sentence. Any sentence
+claiming the customer owns a domain lives behind a single exported constant that does not exist in
+the codebase until Brendan answers "the customer," so an implementer cannot reach the claim by
+typing it.
+
+**Status of enforcement, 2026-09-22: the six shipped violations are fixed; automated enforcement
+does not exist yet.** The merged export claim and the unqualified domain claims in
+`src/lib/render/html.ts`, `src/app/_lib/accounts/copy.ts` and `src/app/control/page.tsx` were
+replaced the same day by the queen, in-close of sprint 2026-09-22-h: `EXPORT_PROFILE` and
+`EXPORT_SITE` are now single-sourced constants in `src/lib/render/html.ts` beside
+`DISCLOSURE_GBP`, imported everywhere they render, with the domain word absent while ADR-0013 is
+open. What still does not exist is a check that would catch a regression (a scan for a number
+attached to the site-export sentence, or for an ownership claim outside the constants). Until one
+does, this invariant is enforced by review. Same posture as INV-20, INV-21, INV-24 and INV-25:
+registering an invariant whose enforcement is unwritten is how an invariant becomes a comment.
 
 ---
 

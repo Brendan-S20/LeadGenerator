@@ -26,7 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-22-h: research becomes product.** Four parallel tracks, all keyless, none waiting on
+None open. Sprint 2026-09-22-h closed and verified (qa VERIFIED; compliance PASS WITH CONDITIONS,
+all four conditions fixed in-close). New since: INV-25 and INV-26 registered, ADR-0013 pending
+Brendan, ADR-0014 ratified, the export pair single-sourced in code with the domain word gated on
+ADR-0013, the operator console live behind OPS_TOKEN. Next build item: designer implements the
+re-cut funnel spec.
+
+Closed sprint 2026-09-22-h: research becomes product. Four parallel tracks, all keyless, none waiting on
 Brendan's open answers (scraper provenance and the registrant decision stay open; the ADR records
 the recommendation and waits).
 
