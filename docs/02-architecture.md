@@ -92,7 +92,10 @@ fact_candidates      Unconfirmed facts from NON-GOOGLE sources only: the prospec
 sites                Generated site: version, theme tokens, status, published_at.
                      May exist before `business_facts`, because a speculative preview
                      precedes any customer, so no NOT NULL FK between them. ADR-0011.
-site_pages           Page-level content as structured JSON, never raw HTML blobs.
+site_pages           Page-level content as structured JSON, the canonical form.
+                     Also carries `rendered_html`, a regenerable serving cache added
+                     by migration 0004 so a generation serves byte-identical (ADR-0012);
+                     `sections` stays the source of truth, the cache is never edited.
 media                Generated and uploaded imagery. Storage paths, alt text,
                      license/provenance field which is NOT NULL.
 gbp_connections      Encrypted OAuth tokens, account id, location id, scope,
@@ -107,7 +110,10 @@ review_replies       Drafted, approved, published states.
 posts                Scheduled and published GBP posts.
 jobs                 The queue. type, tenant, payload, run_after, attempts,
                      locked_by, locked_at, status, last_error.
-outbound_prospects   The acquisition side. Sourced business, preview id, touches.
+(prospects)          No separate table. `tenants` is the slug-identity table spanning
+                     prospect and customer: it starts at status `preview` carrying the
+                     operator-authored preview fields and lead bridge, and the claim
+                     transitions the same row. ADR-0014.
 reports              Monthly artifacts, rendered and archived.
 ```
 

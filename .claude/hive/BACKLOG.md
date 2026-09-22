@@ -99,6 +99,15 @@ below the line and does not get picked up early.
 
 ## Named and not yet built
 
+- ADR-0014's three conditions (platform-engineer): a single accessor/view carrying the
+  status-aware predicate with a test that a preview row is excluded from customer queries; the
+  INV-10 purge guard (status = 'preview' AND no subscription AND purge_after < now(), never a
+  tenant holding a registered domain); per-send history and suppression evidence in an
+  append-only child table, not new tenants columns. That child table is also what INV-25's
+  suppression enforcement needs; build them together.
+- Register domain-transfer-out-never-gated (ADR-0013 clause 5) as an invariant at the next free
+  INV number (compliance-officer), once Brendan decides ADR-0013.
+
 - **CAN-SPAM invariant (compliance-officer, F5 of the 2026-09-21 sprint-g review). BLOCKS the
   25-prospect send.** docs/03 today governs only infrastructure separation (INV-8), nothing about
   message content or opt-out. Needed before the first outbound: accurate from-name and subject,
