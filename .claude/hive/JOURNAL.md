@@ -1433,3 +1433,26 @@ the owner block in `src/lib/render/html.ts`. The owner block grows from about 78
 QA word-budget exclusion question for pipeline-engineer is still open and now costs more. Cold
 outbound copy is deliberately not in this spec and stays blocked on INV-8 and on INV-25 enforcement
 in code, which registration did not clear.
+
+**2026-09-22, platform-engineer, back house operator console, read only v1 (sprint 2026-09-22-h, task #25)**
+New only, no existing file edited except `.env.example` (documents `OPS_TOKEN`, flagged for the queen):
+`src/app/_lib/ops/` (gate, require-operator, roots, dirs, prospects, subscriptions, interest, outbox,
+overview, testing helpers) and `src/app/control/ops/` (layout, overview, prospects, subscriptions,
+interest, outbox, `enter` route, shared table region and CSS). Every store is read through its own
+existing loader (`loadProspect`, `readStoredSite`/`readFailure`, `loadSubscription`, `OutboxRecord`,
+`InterestRecord`); the console owns no parsing and no store of its own, and writes nothing anywhere.
+Gate: static `OPS_TOKEN` (min 24 chars), checked in the layout and again in every page, refusal is
+`notFound()` and the `/ops/enter?t=` exchange 404s a wrong or missing token, ADR-0008 posture; it
+fails closed with `OPS_TOKEN` unset. Cookie is HttpOnly, SameSite=Lax, 12 hours, holding the token
+itself: Phase 1, replaced by the Supabase role check in Phase 2.
+Verified: typecheck clean, 540 tests in 54 files pass (41 new, including the gate 404 cases and each
+page's data assembly against temp-dir fixtures written through the real writers), `npm run build`
+green with all six `/ops` routes dynamic, style scan clean. Live proof against `next start`: no
+cookie 404, wrong token 404, tampered cookie 404, valid token 303 then 200 on all five pages showing
+the real `data/` records; screenshots at 390 and 1280 with zero horizontal overflow.
+Next agent: two interface gaps this console could not close from its own paths. (1) No vertical is
+recorded anywhere for a prospect, so the column reads "not recorded"; the fix is one `pack` field on
+`GenerationRecord` in `src/app/_lib/sites/store.ts`, not a guess here. (2) "generating" is inferred
+from a half written site directory because `generate.ts`'s single flight map is in process and
+unexported; ADR-0006's lease closes it. Also stale now: `data/interest/README.md` still says
+"What reads this: nothing yet."

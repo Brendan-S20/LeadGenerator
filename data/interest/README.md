@@ -23,7 +23,9 @@ data/interest/<ISO-timestamp>-<rand>.json
 
 ## What reads this
 
-Nothing yet. This sprint's grant is narrow: validate, record, redirect. No
+The operator console lists submissions read-only at `/control/ops/interest`
+(`src/app/_lib/ops/interest.ts`). Nothing else. The write path's grant stays
+narrow: validate, record, redirect. No
 email send, no automatic prospect record, no pipeline trigger. Turning a
 submission here into a running preview (writing `data/prospects/<slug>/` and
 mailing a link) is a future sprint's work, not this route's.
