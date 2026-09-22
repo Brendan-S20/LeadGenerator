@@ -1,48 +1,132 @@
 # Funnel copy, canonical
 
-Written by growth, sprint 2026-09-21-e. These words are the source of truth for every
-money-bearing surface. Implementers wire them; nobody paraphrases them. The two disclosure
-constants are defined once in code and filled only from the subscription record.
+Written by growth, sprint 2026-09-21-e. Re-cut by growth, sprint 2026-09-22-h, task #26, to the
+evidence-ranked wedge. These words are the source of truth for every money-bearing surface.
+Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
+code and filled only from the subscription record.
 
-## Disclosure constants, verbatim everywhere money is shown
+## What changed in the 2026-09-22 re-cut, and why
+
+The wedge is ranked by evidence, not by how it sounds
+(`docs/research/buyer-side-competition.md` section 4, `docs/research/competitive-landscape.md`
+section 5). Every surface below now argues in this order:
+
+1. **Ownership.** The only claim that answers a pain documented in a competitor's own contract, and
+   the only one the buyer can check himself at a registrar in two minutes.
+2. **No sales call, framed as integrity.** Nearly every contract complaint in the record is a gap
+   between what a rep said and what the agreement said. Removing the rep removes the gap at the
+   source. It is not a time saving. What the page says is the deal.
+3. **No contract, no setup fee, no notice period.**
+4. **The preview, as proof.** Buyers do not complain that they could not see a site before buying.
+   They complain about terms, billing and exit. The preview earns the reading of the terms. It is
+   not the argument.
+
+Rules that bind every line in this document:
+
+- **No competitor is named on any customer-facing surface.** The ownership wedge is always expressed
+  as what we do, never as an accusation about someone else. "Your domain, registered to you, from
+  day one," not "unlike them."
+- **The Hibu twelve-month claim is banned outright** (refuted by Hibu's own General Terms, sprint-g
+  ruling in `.claude/hive/STATE.md`). It does not appear here and must not be reintroduced.
+- **No competitor prices appear on any page.** If a tier-ladder comparison is ever needed, unpublished
+  competitor prices are written "owners report" and nothing else. The better answer, used here, is no
+  competitor numbers at all.
+- **Never guarantee rankings or call volume. Never imply a Google partnership, certification or
+  preferred status.** Both are explicit violations of Google's third-party rules and both are what
+  the vendors this buyer distrusts do.
+- No em dashes. No AI tells.
+
+**Blocking dependency, read before implementing.** Every "registered in your name" line below is
+written to the recommended answer to open question #2 in `.claude/hive/STATE.md` (registrant of
+record: the customer, always). That question is still open and the ADR is pending Brendan. **No
+surface ships a registrant claim until he answers "the customer."** If he answers "The North," the
+ownership wedge is gone and this document comes back to growth for a rewrite, not to an implementer
+for a word swap. Ownership lines that hold either way are marked "safe now" where they appear.
+
+## 0. Disclosure constants, verbatim everywhere money is shown
 
 - `DISCLOSURE_FEE`: "Northlight fee: ${price}/mo, {tier} plan. Month to month. Cancel anytime."
 - `DISCLOSURE_GBP`: "A Google Business Profile is free to create and manage yourself. This fee
   is for the site, the writing, and the ongoing work, not for the profile itself."
 
+### 0.1 Exit constants, two sentences, never merged
+
+[changed 2026-09-22: added the two exit constants below. The two disclosure constants above are
+byte-identical to the previous revision and were not touched. Reason: four surfaces in the previous
+revision attached "seven business days" to the site and content export, which is a compliance
+defect, not a style preference. The number is Google's rule for profile control only.]
+
+- `EXPORT_PROFILE`: "Exclusive control of your Google Business Profile comes back to you within 7
+  business days of your notice. That is Google's rule for anyone who manages a profile for a
+  business, not a favor from us."
+- `EXPORT_SITE`: "The site, its content and the domain are yours. Ask and we export them to you."
+
+Rules for the pair, enforced in review:
+
+1. They render as two separate sentences, in this order, profile first. Never merged, never joined
+   by "and," never summarized as "everything in 7 days."
+2. **No time window is ever attached to `EXPORT_SITE`.** Not seven days, not any number, until the
+   export flow ships and someone measures it. A number here is a promise we have never kept once.
+3. Where only one line fits, `EXPORT_SITE` runs alone. `EXPORT_PROFILE` never runs alone, because
+   the seven-day number without the site sentence beside it reads as the whole export policy.
+
 ## 1. Owner block (end of a preview home page, previewBanner only)
 
-> This is your site if you want it.
+[changed 2026-09-22: opens on ownership instead of on the preview, adds the no-call line, and
+removes "we send you a full copy within seven business days," which merged the export pair. Reason:
+wedge rank, and the 0.1 constants.]
+
+> This is yours the day you say yes.
 >
-> We built this from what's public about {business_name}. No one else has seen this link.
+> The domain goes in your name, not ours. So does the site and everything on it.
 >
-> Plans start at $149/mo. Month to month. Cancel anytime. You own the domain, the site, and
-> everything on it. Ask any time and we send you a full copy within seven business days.
+> We built this from what is public about {business_name}. No one else has this link, and no one
+> here is going to call you.
+>
+> Plans start at $149/mo. Month to month. Cancel from your account, no notice period.
+>
+> [EXPORT_SITE]
 >
 > [DISCLOSURE_GBP]
 >
 > Button: **Claim This Site** (links `/claim/{slug}`)
 > Small line under the button: "Something wrong above? Tell us before you claim it."
 
-Roughly 78 words. Needs the QA word-budget exclusion decision (pipeline-engineer) before the
-render lands. Foundation's $149 is the number shown here; the full ladder lives on the claim
-page.
+Roughly 86 words, up from 78. Still needs the QA word-budget exclusion decision
+(pipeline-engineer) before the render lands. Foundation's $149 is the number shown here; the full
+ladder lives on the claim page.
+
+Safe-now fallback for the first two lines, if open question #2 is still open on the day this ships:
+"This is yours the day you say yes. The site, the content and the domain are yours, and we export
+them when you ask." Ship that rather than delaying the block.
 
 ## 2. Claim page (`/claim/{slug}`)
 
 Headline: **Make {business_name} yours.**
 
-Pitch paragraph:
+[changed 2026-09-22: the pitch paragraph is now three short paragraphs in wedge order, ownership,
+then integrity, then terms, and the merged seven-day sentence is replaced by the 0.1 pair. Reason:
+the previous paragraph led with the bundle and buried ownership in the fourth sentence.]
 
-> Northlight runs your website, your Google Business Profile, and your reviews, all under one
-> roof, month to month. No contract, no setup fee. Cancel any time from your account. You own
-> the domain, the site, and the profile. Ask and we export everything to you within seven
-> business days.
+Pitch, three paragraphs, in this order:
+
+> The domain goes in your name. The site, the writing and the photos are yours. Your Google
+> Business Profile stays yours the whole time, and we work on it as your manager, which is the only
+> way Google allows it.
+>
+> There is no sales call. What this page says is the deal. There is no rep whose promises land
+> somewhere different from the agreement, because there is no rep.
+>
+> No contract. No setup fee. Cancel from your account any time, no notice period.
+>
+> [EXPORT_PROFILE]
+> [EXPORT_SITE]
 
 Tier ladder: full three columns, Foundation first in layout, Growth first in DOM order at
 phone width, Growth labeled "Our recommendation" (attributed to us, never dressed as a customer
-count). No strikethroughs, no fake anchoring. Every button reads "Choose {Tier}". Footer line:
-"$0 setup, month to month, cancel anytime, all three tiers."
+count). No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder.
+Every button reads "Choose {Tier}". Footer line: "$0 setup, month to month, cancel anytime, all
+three tiers."
 
 Email ask, after a tier is picked:
 
@@ -52,6 +136,9 @@ Email ask, after a tier is picked:
 > Button: **Send My Link**
 
 ## 3. Magic-link email
+
+[unchanged 2026-09-22. Reviewed against the wedge and left alone: it is a utility message and
+selling in it would be the first thing here that behaves like a vendor.]
 
 Subject: **Here's your link**
 
@@ -68,16 +155,25 @@ Subject: **Here's your link**
 
 ## 4. Fake checkout page
 
+[changed 2026-09-22: one ownership line added above the button. Nothing else moved, and the TEST
+MODE banner and both disclosure constants are untouched. Reason: this is the moment the buyer
+expects the terms to change on him.]
+
 Full-width TEST MODE banner, above the fold:
 
 > TEST MODE. No real card is charged. This confirms your plan and starts your site.
 
 Order summary: {Tier} plan, then `DISCLOSURE_FEE`, then `DISCLOSURE_GBP`.
+Line directly above the button: "When this goes live, the domain is registered in your name."
+(Safe-now fallback if open question #2 is open: "The site, the content and the domain are yours.")
 Button: **Start My Site, Test Mode**
 If card fields render for visual completeness they are disabled with: "Card fields are
 disabled in test mode."
 
 ## 5. Receipt email
+
+[changed 2026-09-22: one ownership sentence added after the cancel line. Both disclosure constants
+render verbatim and in the same order as before.]
 
 Subject: **Your Northlight receipt**
 
@@ -92,11 +188,17 @@ Subject: **Your Northlight receipt**
 >
 > Cancel any time from your account page. No fee, no notice period.
 >
+> The domain is in your name. It stays that way whether you stay or not.
+>
 > [ View Your Site ]   [ Manage Account ]
 >
 > Northlight, a product of The North.
 
 ## 6. Account page states
+
+[changed 2026-09-22: the canceled state's "we'll send it within seven business days" is replaced by
+the 0.1 pair, profile first. This was the clearest instance of the merged-export defect, and it sat
+on the one screen where the buyer is already deciding whether we lied to him.]
 
 Active:
 > Plan: {Tier}, ${price}/mo. Next charge: {date}.
@@ -110,9 +212,10 @@ Past due:
 
 Canceled:
 > Canceled as of {date}. We've stopped writing, posting, and watching your profile.
-> You keep: the domain, the Google Business Profile, and everything on the site as it stands
-> today.
-> Want a copy of everything? Ask and we'll send it within seven business days.
+> You keep the domain, the Google Business Profile, and everything on the site as it stands today.
+>
+> [EXPORT_PROFILE]
+> [EXPORT_SITE]
 
 Published but not live yet:
 > Billed in test mode. Your site is built and paid for. It goes live at {domain} once we
@@ -120,69 +223,144 @@ Published but not live yet:
 
 ## 7. Cancel confirmation
 
+[changed 2026-09-22: the export pair added, because this is the screen where the buyer finds out
+whether leaving costs him anything.]
+
 > Canceled, effective {date}. No fee, no notice period. You're welcome to come back any time.
+>
+> [EXPORT_PROFILE]
+> [EXPORT_SITE]
 
 # 8. Front-house landing page (control host root, `/`)
 
-Written by growth, sprint 2026-09-21-f. Audience: a curious prospect with no preview link, a
-claimer poking around before paying, or anyone who lands on the product's own domain. This page
-never assumes the visitor has been sent a link. It sells the offer cold and asks for an email in
-return for a preview, the only self-serve path that exists (DISCOVER is not shipped).
+Written by growth, sprint 2026-09-21-f. Re-cut 2026-09-22-h. Audience: a curious prospect with no
+preview link, a claimer poking around before paying, or anyone who lands on the product's own
+domain. This page never assumes the visitor has been sent a link. It sells the offer cold and asks
+for an email in return for a preview, the only self-serve path that exists (DISCOVER is not
+shipped).
+
+The test for the first screen: a Metro Detroit owner who has been burned by a web vendor should read
+it and think "this is the opposite of the thing that burned me," before a single feature is named.
 
 ## 8.1 Header
+
+[unchanged 2026-09-22.]
 
 Left: wordmark "Northlight". Right: single link, **Sign in** (routes to the existing magic-link
 entry point, not a password form). No dropdown, no second nav item.
 
 ## 8.2 Hero
 
-Headline (chosen from three options, 61 chars, reads in three even beats):
-**"Your website, your Google profile, your reviews. One company."**
+[changed 2026-09-22: headline leads with ownership, was the bundle; subhead leads with no-sales-call
+framed as integrity, was "no twelve-month contract, no sales call." Reason: wedge rank, and the
+twelve-month framing invited the banned Hibu claim back in through the side door.]
 
-Subhead:
-> Built and run by one team, month to month. No twelve-month contract, no sales call to get
-> started.
+Headline options, all three written, one recommended.
 
-CTA button: **Get My Free Preview** (anchors to `#get-started`).
+- **A (recommended): "You own the domain, the site and the Google profile. We do the work."**
+- B: "Your domain, in your name, from day one."
+- C: "The domain is registered to you, not to us."
+
+Send A. It carries both halves of the positioning in one line: ownership first, then one company
+doing the whole local presence. B and C are sharper but they only claim the domain, which makes the
+bundle a surprise later instead of a promise up front, and C is phrased against an unnamed someone
+else, which is the accusation posture we do not use.
+
+Subhead options, two written, one recommended.
+
+- **A (recommended): "No sales call. What this page says is the deal. Month to month, and you can
+  leave from your account."**
+- B: "Nobody from here will call you. The page is the whole agreement, and the plan is month to
+  month."
+
+Send A. It states the integrity claim in four words and then proves it with the thing the buyer can
+verify on this very page, which is that the price is printed. B is warmer and one beat slower, and
+this buyer reads the first line and decides.
+
+CTA button: **See Yours First** (anchors to `#get-started`). Alternate, if the analytics ever
+disagree: "Build Mine Free." The previous "Get My Free Preview" is retired because it sells the
+preview as the offer, and the preview is proof of the offer.
+
+Safe-now fallback for headline A while open question #2 is open: "You own the site, the content and
+the domain. We do the work."
 
 ## 8.3 Proof strip
 
+[changed 2026-09-22: reordered to wedge rank, price moved from first cell to last, and the "7
+business days / full export" cell is deleted. Reason: that cell attached the seven-day number to the
+site export, which 0.1 forbids. The number now lives in 8.6 beside its own sentence.]
+
 | Stat | Caption |
 |---|---|
-| $149/mo | to start. No setup fee. |
+| In your name | The domain is registered to you, not to us. |
+| No sales call | You never have to talk to anyone. |
 | Cancel anytime | No notice period, no penalty. |
-| You own it | Domain, site, and profile are yours. |
-| 7 business days | how long a full export takes if you ever leave |
+| $149/mo | to start. No setup fee. |
 
 Directly under the strip: [DISCLOSURE_GBP], imported from html.ts, never retyped.
 
+Safe-now fallback for cell one while open question #2 is open: "You own it | The site, the content
+and the domain are yours."
+
 ## 8.4 Tier ladder
 
-Reuse the claim page's tier presentation exactly (section 2). Routing, settled by the queen:
-anonymous visitors' "Choose {Tier}" buttons scroll to `#get-started`; a signed-in-claimer
-override to /claim/{slug} is a later nicety, not v1. Footer line verbatim from section 2, then
-[DISCLOSURE_GBP] again since three prices just rendered.
+[changed 2026-09-22: no price and no tier moved. One sentence added about what may not appear near
+the ladder.]
+
+Reuse the claim page's tier presentation exactly (section 2). Foundation stays on the page as the
+anchor, Growth stays the highlighted recommendation, and the three prices are unchanged. No
+competitor price, competitor name, or "compare to" framing appears in or near this ladder, ever.
+Routing, settled by the queen: anonymous visitors' "Choose {Tier}" buttons scroll to `#get-started`;
+a signed-in-claimer override to /claim/{slug} is a later nicety, not v1. Footer line verbatim from
+section 2, then [DISCLOSURE_GBP] again since three prices just rendered.
 
 ## 8.5 How it works
 
-**1. We build it first.** We put together a real site for your business, before you talk to
-anyone.
-**2. You see it free.** You get a private link. Nothing about it is public. Nothing is charged.
-**3. It goes live when you say so.** Like it, pick a plan, and it goes live under your name.
-Don't like it, close the tab. Nothing happens either way.
+[changed 2026-09-22: step 2 now says what the preview is for, and step 3 carries the registrant
+line. Reason: the preview is proof, so the page should say what it proves.]
 
-## 8.6 Two questions
+**1. We build it first.** We put together a real site for your business, before anyone talks to you.
+**2. You look at the work.** You get a private link. Nothing about it is public, nothing is charged.
+You are judging a finished site, not a proposal and not a promise about one.
+**3. It goes live when you say so.** Like it, pick a plan, and it goes live under your name on a
+domain registered to you. Don't like it, close the tab. Nothing happens either way.
 
-**What if I cancel?** You keep the domain, the Google Business Profile, and everything on the
-site as it stands that day. No fee, no notice period. Ask and we send a full copy within seven
-business days.
+Safe-now fallback for step 3 while open question #2 is open: "goes live under your name."
 
-**Is this a twelve-month contract?** No. Month to month, from day one. Cancel from your account
-any time, no notice period, no penalty.
+## 8.6 Three questions
 
-No competitor is named, per north-voice.
+[changed 2026-09-22: was "Two questions." The twelve-month question is replaced by an ownership
+question, and a third question is added carrying the one true thing no incumbent has an incentive to
+explain (`docs/research/buyer-side-competition.md` section 4.7). Reason: the old question 2 put the
+words "twelve-month contract" on the page, which is the refuted claim wearing a question mark, and
+answering a question nobody asked in this market is weaker than answering the one everybody asks.]
+
+**Who owns the domain?** You do. It is registered in your name from the day your site goes live,
+and you can check that at the registrar yourself. The site, the writing and the photos are yours
+too.
+
+**What if I cancel?** You keep the domain, the Google Business Profile, and everything on the site
+as it stands that day. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
+
+**Will I lose my rankings if I switch to you?** Your Google Business Profile keeps its reviews and
+its history when the manager changes, because the profile belongs to your business and not to
+whoever works on it. That is Google's rule. A website is different: moving a site can cost you
+search position, and anybody who promises you otherwise is guessing. We keep your existing pages and
+their addresses where we can, and point the old addresses at the new ones where we cannot. If you
+are mid-term with someone else, the cheapest month to switch is usually the month your term ends.
+
+No competitor is named, per north-voice. The third answer states no ranking outcome, promises no
+lift, and deliberately includes the part that argues against switching today, which is the part that
+makes the first two answers believable.
+
+Safe-now fallback for answer one while open question #2 is open: cut the first two sentences and run
+"The site, the writing, the photos and the domain are yours, and we export them when you ask."
 
 ## 8.7 The single call to action (`id="get-started"`)
+
+[changed 2026-09-22: small print leads with no-call instead of no-card, and the post-submit register
+is now signed off rather than pending. Reason: the open thread from sprint f, and the integrity
+wedge.]
 
 Heading: **Want to see yours?**
 Body: "We'll build your site and send you the link. Free to look."
@@ -190,9 +368,28 @@ Instruction: "Tell us your business name and where to send it."
 Fields: Business name (placeholder "e.g. Vandenberg Roofing"), Email address, City (optional,
 marked optional in the label).
 Button: **Build My Site**
-Small print: "No card, no contract. We only use this to send you the link."
+Small print: "Nobody will call you. No card, no contract. We only use this to send you the link."
 Second line: "Already claimed your site? [Sign in]"
+
+Post-submit register (`?sent=1`), growth sign-off, replaces "Got it. Watch your inbox.":
+
+> Got it. We'll send the link when your site is built. Nobody will call you.
 
 ## 8.8 Footer
 
+[unchanged 2026-09-22.]
+
 One line: "Northlight, a product of The North." Nothing else.
+
+---
+
+## Out of scope for this document
+
+Cold outbound copy (subject lines, openers, the preview link email) is **not** in this spec and must
+not be added to it. Any mail to a prospect who has not signed is cold mail: it routes through the
+separate outbound stack on separate sending domains, never through `providers().email` (INV-8), and
+it is gated on INV-25 being enforced in code, not merely registered: a suppression check inside the
+send path, the postal address, advertisement disclosure and unsubscribe assembled structurally
+rather than typed into a template, and the tests that prove all of it. When that stack exists and
+that gate is cleared, outbound copy gets its own document owned by growth, reviewed by the
+compliance officer before a single send.
