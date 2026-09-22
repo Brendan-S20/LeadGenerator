@@ -1410,3 +1410,26 @@ prospectId}` with no check at all), a structurally assembled footer, a re-send s
 sessionless never-expiring unsubscribe endpoint, and an append-only store. An operator checking a
 list by hand does not clear this. Brendan still owes the postal address, the outbound domains and a
 provider whose AUP permits cold outreach.
+
+**2026-09-22, growth, funnel copy re-cut to the evidence-ranked wedge (sprint 2026-09-22-h, task #26)**
+Re-cut `docs/copy-funnel-spec.md`, the only file I touched, to ownership, then no-sales-call framed
+as integrity (what the page says is the deal, there is no rep whose promises differ from the
+agreement), then no-contract, with the preview demoted to proof. Sections 0 through 8 kept, each
+change carrying a bracketed reason line for the implementer. Both disclosure constants are
+byte-identical and untouched, no price or tier moved, no competitor is named or priced, and the
+refuted Hibu twelve-month claim appears only where the doc bans it.
+**Found a compliance defect in the shipped spec, four instances, now fixed:** sections 1, 2, 6 and
+8.3 attached "seven business days" to the site and content export, which merges the pair the
+sprint-g ruling says never merges. New section 0.1 defines `EXPORT_PROFILE` (7 business days,
+profile control, stated as Google's rule) and `EXPORT_SITE` (no window, ever), with three rules:
+profile sentence first, never joined, and `EXPORT_PROFILE` never runs alone.
+Every "registered in your name" line is gated on ADR-0013 and carries a safe-now fallback that ships
+today; if Brendan answers "The North," this document comes back to growth, not to an implementer.
+Verified: style gate PASS on write, no em dashes, no tell matches, banned-term grep clean.
+Next agent (designer, when this is implemented): the changes reach `src/app/control/page.tsx`
+(hero, proof strip, 8.5, 8.6 now three questions, 8.7 small print, the `?sent=1` register which is
+now signed off as "Got it. We'll send the link when your site is built. Nobody will call you.") and
+the owner block in `src/lib/render/html.ts`. The owner block grows from about 78 to 86 words, so the
+QA word-budget exclusion question for pipeline-engineer is still open and now costs more. Cold
+outbound copy is deliberately not in this spec and stays blocked on INV-8 and on INV-25 enforcement
+in code, which registration did not clear.
