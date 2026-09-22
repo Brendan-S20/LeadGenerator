@@ -26,7 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-21-g closed, verified by qa-verifier and compliance-officer (one BLOCK,
+**2026-09-22-h: research becomes product.** Four parallel tracks, all keyless, none waiting on
+Brendan's open answers (scraper provenance and the registrant decision stay open; the ADR records
+the recommendation and waits).
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| CAN-SPAM invariant (sprint-g F5): content rules, unsubscribe, suppression list | compliance-officer | `docs/03-compliance.md` |
+| Two ADRs: registrant of record (decision pending Brendan) and tenants-absorbs-prospects ratification | architect | `docs/adr/` new files only |
+| Back-house operator console, read-only v1, operator-token gated | platform-engineer | `src/app/control/ops/` (new), `src/app/_lib/ops/` (new) |
+| Funnel copy re-cut to the evidence-ranked wedge (ownership, no-sales-call, no-contract, preview last) | growth | `docs/copy-funnel-spec.md` |
+
+Closed sprint 2026-09-21-g, verified by qa-verifier and compliance-officer (one BLOCK,
 fixed in-close, cleared on re-read). See the journal for the full close entry.
 
 Standing rulings out of sprint g that every future copy or outbound task obeys:
