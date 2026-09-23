@@ -1636,3 +1636,22 @@ vandenberg-roofing on foundry and bare-listing on heritage, at 390 and 1280 with
 `scrollWidth` exact on all of them; `scripts/screenshot.mjs` now prints it on every shot.
 
 **2026-09-23, compliance-officer, amendment 2026-09-23c under INV-22:** contact columns closed (class C, never used, `contact_source` not read again; BBB terms read verbatim and bar sales and marketing use), and the no-website rows ruled **(b), unusable**, on three independent grounds, so the motion pivots to `/api/interest` plus fresh prospecting that is never seeded from the table and uses only sources with read, recorded terms; canonical query corrected, since the three-row count came from an illustrative `confirmed` predicate and at least 29 tier-A rows with a website remain usable under the recipe.
+
+**2026-09-23, queen, sprint 2026-09-23-i closed: the two answers became work**
+Shipped: ADR-0013 accepted (customer as registrant, buy-or-bring as product surfaces, five
+revenue-share criteria); the registrar research (OpenSRS primary, the only candidate whose
+contract names the customer as registrant with self-serve exit by API; Porkbun demoted to our
+own domains); three compliance resolutions culminating in the leads rulings (predicate versus
+projection pin, no-website rows unusable on three independent grounds, contact columns closed,
+fresh-prospecting conditions, BBB terms bar it as a source); INV-27 registered; the FTC
+merit-first constraint on the kickback; and the ownership-first front house implemented end to
+end including the owner block re-cut, with a shipped AA button defect found and fixed by
+looking. Verified: qa-verifier VERIFIED (542/542, every gated copy surface diffed word for word
+against the spec live and in source, redaction standard held under grep, screenshot scripts
+re-run rather than trusted). Batch reality corrected in-close: the compliant tier-A pool is at
+least 29 rows with websites, not 3 (the confirmed predicate was illustrative) and not 25
+no-website rows (those are dead).
+Next: OpenSRS onboarding question (Essential-tier .com wholesale vs the $3 privacy fee) decides
+whether the kickback exists; the top-batch own-site crawls; INV-25 enforcement before any send;
+growth's question whether has-website leads are the same buyer. Brendan owes: postal address,
+outbound domains, product domain, the GBP API application.

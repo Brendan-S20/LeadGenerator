@@ -26,7 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-23-i: the two answers become work.** Brendan, in writing, 2026-09-23: (1) registrant is
+None open. Sprint 2026-09-23-i closed, qa-verifier VERIFIED (542/542, copy diffed live against
+the spec, screenshot scripts re-run). Standing out of it: ADR-0013 accepted and implemented in
+copy; INV-27; the kickback is a tiebreak never a reason (FTC ruling in docs/03); the no-website
+lead rows are unusable and the compliant tier-A pool is the has-website rows (29+); BBB and
+unread directories are not sources; fresh prospecting has three written conditions.
+
+Closed sprint 2026-09-23-i: the two answers become work. Brendan, in writing, 2026-09-23: (1) registrant is
 the customer; streamline buy-or-bring, seek a registrar with a revenue share; (2) the scraper
 leads came from Google Maps, so INV-21/22 bar their content from seeding previews and the
 compliance officer rules on exactly what the lead rows may still be used for.
