@@ -1634,3 +1634,5 @@ registrant line and the retired fallback's absence, one asserting EXPORT_SITE al
 390 and 1280 plus the `?sent=1#get-started` landing view, and both preview fixtures,
 vandenberg-roofing on foundry and bare-listing on heritage, at 390 and 1280 with owner-block crops.
 `scrollWidth` exact on all of them; `scripts/screenshot.mjs` now prints it on every shot.
+
+**2026-09-23, compliance-officer, amendment 2026-09-23c under INV-22:** contact columns closed (class C, never used, `contact_source` not read again; BBB terms read verbatim and bar sales and marketing use), and the no-website rows ruled **(b), unusable**, on three independent grounds, so the motion pivots to `/api/interest` plus fresh prospecting that is never seeded from the table and uses only sources with read, recorded terms; canonical query corrected, since the three-row count came from an illustrative `confirmed` predicate and at least 29 tier-A rows with a website remain usable under the recipe.

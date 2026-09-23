@@ -710,6 +710,8 @@ proposal, or any sentence shown to a prospect.** That is Google Maps Content der
 advertising product, 3.2.3(c) and 3.2.3(d)(iii) in the same act, and it is the most expensive-looking
 thing this column list makes possible.
 
+**Superseded by amendment 2026-09-23c below, which closes all three: class C, forbidden, not read.**
+The paragraph that follows is kept as the record of why they were held open.
 **`email`, `contact_name` and `contact_source` are held open rather than resolved, and are forbidden
 until they are.** They are the one place in this table where a non-Maps provenance is genuinely
 plausible, because a Maps listing does not generally carry an email address or a named contact, and
@@ -728,12 +730,20 @@ it in seconds:
 select id, website_url, domain
 from public.leads
 where tier = 'A'
-  and verification_status = 'confirmed'
   and state = 'MI'
   and website_url is not null
+  and verification_status not in ('defunct', 'not_found', 'duplicate', 'wrong_location', 'off_spec')
 order by priority_score desc
 limit 25;
 ```
+
+**Corrected 2026-09-23c.** The first version of this query carried `verification_status = 'confirmed'`,
+which was an illustrative predicate and not a compliance requirement, and it is what produced the
+three-row result recorded below. The scraper's verification is a judgment formed against the Maps
+listing and is worth nothing to us as proof of anything. **The verification that counts is the INV-23
+visit to the business's own site**, which either yields facts or drops the row. Excluding statuses
+that say the business is gone or out of scope is a sensible queue filter; requiring the scraper's
+`confirmed` is not.
 
 Three columns in the projection, anything in the predicate, nothing else. **A `select *` against this
 table is a violation on its own, whatever is done with the result**, and it is the cheapest thing for
@@ -745,12 +755,145 @@ under the category ruling above, and **if the crawl contradicts the predicate, t
 row is reclassified or dropped.** Without this sentence, filtering becomes a back door to the adoption
 this whole ruling forbids.
 
+**Amendment 2026-09-23c, the contact columns close, and the no-website rows are unusable. The answer
+is (b).**
+
+**Recorded reads this amendment rests on:** queen, Supabase MCP, 2026-09-23, two reads made at this
+office's request under amendment 2026-09-23b. Read 1, `contact_source` grouped with counts: 480 of 546
+rows carry a null `contact_source`, and 18 of those null rows carry an `email` with no recorded
+provenance at all. Roughly 66 rows carry a value, nearly all `depth = 'verified'`, and the values are
+researcher-authored prose citing sources: the business's own website, contact or About page; Better
+Business Bureau profiles naming principals; chamber of commerce member directories; Justia and
+Martindale; manufacturer dealer locators; BuildZoom licence records; and in one row, "Business own
+website + Google Business Profile". One value is an inference rather than a citation, of the form
+"Probable - inferred from published email local-part [redacted]@; site never states a full name".
+Read 2, the batch arithmetic: the canonical query as first written returned three rows. Of tier A, 228
+are `unchecked` with 26 carrying a website, 64 are `confirmed` with 3 carrying a website, and the rest
+are defunct, not found or similar. The scraper deliberately sought businesses without websites.
+
+**Personal data is deliberately not reproduced here.** The verbatim read named individual principals
+and quoted email local parts. This document is committed to a repository, and copying a named person
+out of a Maps-derived table into version control is the act the ruling forbids, performed by the
+ruling. Values are quoted above with personal identifiers redacted, and that is the standard for any
+future quotation of this table.
+
+**Resolution 1: `email`, `contact_name` and `contact_source` close. Class C, forbidden, and not read by
+a human again.**
+
+The queen's framing of the difficulty is right and deserves a direct answer. `contact_source` is
+researcher-authored prose, which puts it under sub-rule (a) of amendment 2026-09-23b, yet it is the
+only thing that could establish per-row provenance. **The answer is that per-row provenance of a lead
+value never needs establishing, because we never use a lead value.** The one-sentence test at the top
+of this ruling makes the question moot rather than hard. Taking the populations in turn:
+
+- **The 18 emails with no provenance** are unprovenanced by the record's own admission. INV-22 requires
+  provenance per field before anything is recorded. They are never mailed, never copied, never used as
+  a pointer.
+- **Rows citing the business's own website.** A researcher's prose assertion that an address was
+  "printed on their homepage" is a claim about provenance, not provenance to this document's standard,
+  which is field name, source URL and date read, recorded by us (INV-23). The recipe already sends us to
+  that website. If the address is there, we read it ourselves and hold it under our own `own_site`
+  record, and the lead column contributes nothing except the temptation to skip the visit. If it is not
+  there any longer, the lead column is stale and we do not have an address.
+- **Rows citing BBB.** Barred by BBB's own terms, read 2026-09-23 at bbb.org/terms-of-use (no revision
+  date is displayed on the page). The licence grant, verbatim: "you may only use and access, download and
+  copy the BBB Content for your personal, non-commercial use". The prohibited-conduct list, verbatim:
+  "You further agree and warrant that you will not: ... Use the Sites for sales and marketing
+  purposes". And: "you shall not directly or indirectly (a) use the Sites to create, supplement, or
+  compile data for any service, website, application, or documentation that performs substantially the
+  same functionality as the Sites". A principal's name or an address taken from a BBB profile to address
+  a sales email is the prohibited use in its plainest form.
+- **Rows citing chamber directories, Justia, Martindale, dealer locators or BuildZoom.** Each is a third
+  party's compilation with its own terms, and none of those terms has been read. The INV-24 posture
+  applies by extension, and this amendment extends it in terms: **a compiled directory whose terms are
+  unread is not a source.** Unread is not permitted.
+- **The row citing Google Business Profile.** Forbidden outright under INV-6 and INV-21.
+- **Inferred values.** A name inferred from an email local part is not a fact, and putting it in a
+  greeting is INV-25's banned "personalization token standing in for a fact we do not hold". INV-9
+  forbids the same move on a site.
+
+`contact_name` falls with the sources above. **`contact_source` is not read again by a human, per row or
+in aggregate.** The queen's grouped read was the one audit read amendment 2026-09-23b asked for,
+performed once for classification and recorded here; it answered its question, and repeating it per row
+would be reading class C prose to decide how to use class C values, which is the thing this ruling
+forbids. The checklist item that asked for the read is closed.
+
+**Resolution 2: the no-website rows. The answer is (b), unusable, and it is not close.**
+
+The question put: is there a compliant path from a no-website lead row to a prospect record, with
+`business_name` used only as a handle for a person locating the business in non-Google sources, never
+persisted or rendered, and every fact independently derived from what those sources publish? **No.**
+Three independent grounds, each sufficient on its own.
+
+**Ground 1: the justification for the URL pointer does not transfer to a name.** At the level of Terms
+of Service 3.2.3(a), a scraped URL and a scraped name used as a pointer are the same act, extracted
+Content used outside the Services, and this ruling said so when it permitted the URL. What earned the
+URL its narrow permission was what happens next. Following a URL lands on the business's own
+publication, which defines the business on its own authority: no identity question is left for Maps
+Content to answer, nothing downstream depends on the row being right, and nothing is compared with
+anything. A name has none of those properties. It is a search key into somebody else's index, the match
+is probabilistic, and "Elite Roofing" returns dozens. **Resolving it requires comparing candidates
+against the row's city, phone or address**, which is class C projection onto a person's screen, made
+mandatory by the procedure rather than risked by it. The prospect record would then exist because a
+third-party listing agreed with Google's. That is the comparison ledger this ruling forbade, performed
+live in an operator's head, and an identity established by matching Maps Content is content created
+based on Maps Content under 3.2.3(c). A carve-out for names distinctive enough to need no city fails in
+practice: nobody knows a name is distinctive until the results are on screen, at which point the
+temptation already is. A rule that works only for the operator who never glances does not work. It
+would also reverse the pin for `business_name`, the very column 3.2.3(a)(iii) names first.
+
+**Ground 2: even a clean pointer would lead to no lawful facts today.** A business with no website has
+no first-party publication for us to read. Every fact reachable about it is a third party's
+compilation. BBB, which the verified rows lean on most, forbids exactly this use in the terms quoted
+above. The chambers, Justia, Martindale, BuildZoom and the dealer locators are unread and therefore not
+sources. LARA is barred to automation and held pending counsel for manual use under INV-24. So the path
+in (a) ends at a preview seeded from nothing.
+
+**Ground 3: a preview with nothing lawful to seed it from has no facts, and generating one anyway is
+invention.** INV-9 and INV-22 bar that directly. There is no version of a no-website preview built from
+this table that is not either Maps-derived, BBB-derived in breach of BBB's terms, or made up.
+
+**So: every lead row with no `website_url`, including 61 of the 64 scraper-confirmed tier A rows, is
+unusable as a source of prospects.** What survives is the market fact that Metro Detroit trades without
+websites exist in numbers. That is not Google Maps Content, it is the kind of general knowledge nobody
+owns, and it carries no restriction.
+
+**What (b) does not change.** Rows with a `website_url` remain usable under the recipe below exactly as
+before, and the batch arithmetic is larger than three: the three-row result came from the illustrative
+`confirmed` predicate corrected above, not from the rule. Read 2 records at least 29 tier A rows with a
+website before tiers B and C are counted, and each either survives an INV-23 visit or is dropped. Whether
+a business that already has a website is the buyer growth wants is a positioning question for growth,
+not a compliance one, and this office notes only that the scraper hunted the opposite segment.
+
+**What "fresh operator prospecting" must clear, because it is not clean by default.** The pivot the
+queen named, `/api/interest` plus prospecting that never opens the lead table, is the right one. Three
+conditions make the second half of it hold:
+
+1. **Never seeded from the table, by list or by memory.** A business found independently that happens to
+   also appear in `public.leads` is fine, and nobody needs to check. A business looked up because the
+   operator remembers its name from the table is the name pointer by another road, and it is exactly what
+   (b) forbids. The operators who have seen the table are the ones this sentence is for.
+2. **Only from sources whose terms are read, recorded here, and permit it.** BBB fails on the terms quoted
+   above. Every other directory is unread. Moving from Google's compilation to BBB's does not change the
+   shape of the problem, only the owner of it.
+3. **The first-party paths are the clean ones.** In order: the owner's own words through `/api/interest`,
+   which is the cleanest source this product has because the owner is both the source and the person
+   asking; the business's own website under INV-23; and the business's own advertising read by a person,
+   a truck, a yard sign, a flyer, which is its own publication in the INV-23 sense, facts only. A
+   business's own page on a social platform is not first-party in that sense: it sits under the
+   platform's terms, which are unread, and INV-14 already bars that surface for imagery.
+
+The INV-8 flag in recipe step 7 is unchanged and now applies to fresh prospecting as well: an address
+collected by any route other than the owner giving it to us is "scraped contact data" until the outbound
+provider's own terms say otherwise.
+
 **Operational recipe for one compliant top-25 prospect record.** Follow it in order.
 
 1. **Queue.** Run the canonical query above. Predicate on whatever is useful, project `id`,
    `website_url` and `domain`, and nothing else. **If `website_url` is empty, the lead is not a v1
    prospect.** Drop it; there is no compliant path from a row with no pointer, and inventing one is how
-   the other columns get used.
+   the other columns get used. Ruled as answer (b) in amendment 2026-09-23c: `business_name` is not a
+   pointer, and no third-party search may stand in for one.
 2. **Close the lead row.** Everything after this step happens with that row not on screen. This is a
    control rather than a ritual: the failure mode is an operator with two windows open, typing from
    whichever one has the field.
@@ -1412,10 +1555,15 @@ enforcement is unwritten is how an invariant becomes a comment.
   delete.** Under the 2026-09-23 ruling at the end of INV-22 their only lawful use is `website_url` as
   a crawl pointer, and that use is exhausted once the top-25 batch has taken its pointers. The
   exposure does not shrink with time. INV-22
-- [ ] **Read and record the actual `public.leads.contact_source` values before any address in
-  `public.leads.email` is used.** The column is held open in amendment 2026-09-23b, not cleared. It
-  opens only on that recorded read plus the outbound-provider AUP answer below, and both are needed,
-  not either. INV-22 and INV-8
+- [x] ~~Read and record the actual `public.leads.contact_source` values before any address in
+  `public.leads.email` is used.~~ **Done 2026-09-23 (queen, Supabase MCP) and resolved closed**, not
+  cleared: `email`, `contact_name` and `contact_source` are class C and are never used. Amendment
+  2026-09-23c under INV-22
+- [ ] **Any directory, association listing, or compiled source an operator proposes to prospect from
+  has its terms read in full and recorded in this document, verbatim with the date read, before a single
+  business is taken from it.** BBB was read 2026-09-23 and fails. Chamber directories, Justia,
+  Martindale, BuildZoom and manufacturer dealer locators are unread. Amendment 2026-09-23c, INV-24 by
+  extension
 - [ ] **Counsel confirms whether using a pre-existing Google Maps-derived lead list as the target list
   for outbound marketing is "use ... to create or augment an advertising product" under Maps Platform
   Terms of Service 3.2.3(d)(iii), separately from the listings-or-directory question already on this
