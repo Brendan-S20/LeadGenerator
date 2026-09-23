@@ -36,3 +36,6 @@ out/
 /data/interest/*
 !/data/interest/README.md
 /data/outbound-outbox/*
+
+# Suppression events (INV-25). Real addresses, never committed.
+/data/suppression/*

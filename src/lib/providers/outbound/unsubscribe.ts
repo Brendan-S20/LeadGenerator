@@ -12,7 +12,10 @@
  *     endpoint never expires.
  *
  * 16 CFR 316.5: the opt-out may ask for nothing but the address and the
- * preference. The URL carries both, so the endpoint's page needs no form.
+ * preference. The URL carries both. The endpoint's GET page renders one
+ * POST button (scanner-prefetch protection; the platform's route comments
+ * carry the reasoning) and asks for nothing further; RFC 8058 one-click
+ * POSTs skip the page entirely.
  */
 
 import { normalizeEmail } from "./normalize";
