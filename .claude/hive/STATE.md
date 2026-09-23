@@ -26,7 +26,11 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-23-j: the crawl and the suppression list.** Brendan's brief: continue with the crawls
+None open. Sprint 2026-09-23-j closed and verified; the pilot crawl ran under the compliance
+conditions. Yield: 3 written prospect records from 24 crawls of the tier-A pool; half the pool
+sits behind robots or bot protection and was dropped compliantly. See the journal.
+
+Closed sprint 2026-09-23-j: the crawl and the suppression list. Brendan's brief: continue with the crawls
 and INV-25 enforcement. Machinery this sprint; the pilot crawl run is queen-driven after
 verification because only the queen may hold lead pointers in process (INV-22 pin: website_url
 is never persisted, so no pointer list is ever written to a file or an agent prompt).

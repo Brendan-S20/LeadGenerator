@@ -1679,3 +1679,24 @@ page with one POST button is the single page. Backlog 11 still blocked on Brenda
 and live-adapter conditions (source gate, from-domain allowlist, reply and bounce paths).
 Verified: 195/195 sprint tests run; the claim-screen gap proven with a probe, not committed.
 Edit was disabled for this agent, so the queen applied the docs/03 text verbatim.
+
+**2026-09-23, queen, sprint 2026-09-23-j closed; pilot crawl run (aggregates only, per the
+pilot conditions)**
+Sprint j verified: qa-verifier clean on every technical check (737/737, live adversarial
+suppression and crawler probes, poisoned-fetch full-suite run proving zero network in tests);
+compliance PASS WITH CONDITIONS on both surfaces, the three merge conditions (config clamps and
+pinned UA, marker-classes-only error, zero-candidate write refusal) fixed in-close and the
+docs/03 enforcement statuses, rulings 2026-09-23d, and pilot conditions applied verbatim on the
+compliance officer's authorization. Migration 0006 applied to the live project after the pass.
+Pilot crawl, first full pass of the canonical tier-A pool, one origin at a time, no origin
+twice: 27 leads processed, 3 skipped before any request (2 pointer values annotated dead or
+broken, 1 third-party catalog platform named to the refusal list), 24 crawled. Outcomes:
+3 written (12 candidates total: displayName 4, phone 3, email 1, street 1, city 1, region 1,
+postalCode 1), 12 robots or bot-protection stops (dropped, never routed around), 5 http errors,
+3 fetched with zero admitted candidates, 1 offsite redirect. No Maps-scan hit. Nothing
+committed; output only in the gitignored prospect store under opaque pilot slugs.
+Next agent: anchor discovery found no follow links on several sites that did serve HTML (two
+writes came from a single page), so link discovery breadth is the highest-yield crawler
+improvement; the F4 claim-screen patterns are still required before any candidate seeds a
+preview; the three written records need operator research or prospect confirmation to become
+generable (services and hours are absent from all three).
