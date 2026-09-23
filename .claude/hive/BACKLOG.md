@@ -99,6 +99,10 @@ below the line and does not get picked up early.
 
 ## Named and not yet built
 
+- Dedupe normalizeEmail: `src/app/_lib/accounts/store.ts` carries a pre-existing second
+  trim+lowercase implementation; the canonical one is `src/lib/providers/outbound/normalize.ts`.
+  Harmless today, drift risk later (found by qa-verifier, sprint j).
+
 - ADR-0014's three conditions (platform-engineer): a single accessor/view carrying the
   status-aware predicate with a test that a preview row is excluded from customer queries; the
   INV-10 purge guard (status = 'preview' AND no subscription AND purge_after < now(), never a
