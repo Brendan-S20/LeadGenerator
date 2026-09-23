@@ -1,0 +1,184 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { makeOpsFixture, writeProspect, type OpsFixture } from "@/app/_lib/ops/testing";
+import { discover } from "@/lib/pipeline/discover/discover";
+import { DomainLimiter } from "@/lib/pipeline/discover/fetcher";
+import { writeCandidates } from "@/lib/pipeline/discover/store";
+import { fakeClock, siteTransport } from "@/lib/pipeline/discover/testing";
+
+/**
+ * The crawl detail page at its enforcement point: the page itself, called the
+ * way the App Router calls it, with the cookie read and `notFound()` faked the
+ * same way `require-operator.test.ts` fakes them. Asserting that `notFound()`
+ * was thrown is asserting the 404.
+ *
+ * The gate test does not get skipped: this page lists a prospect's phone,
+ * email and street.
+ */
+
+const shared = vi.hoisted(() => ({ cookie: undefined as string | undefined }));
+
+vi.mock("next/headers", () => ({
+  cookies: () =>
+    Promise.resolve({
+      get: (name: string) =>
+        name === "nl_ops" && shared.cookie !== undefined ? { name, value: shared.cookie } : undefined,
+    }),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+
+import OpsProspectDetailPage from "./page";
+
+const TOKEN = "d".repeat(OPS_TOKEN_MIN_LENGTH);
+const HOST = "lakeshore-roofing.test";
+const ENV_KEYS = [
+  "OPS_TOKEN",
+  "NORTHLIGHT_PROSPECTS_DIR",
+  "NORTHLIGHT_SITES_DIR",
+  "NORTHLIGHT_SUBSCRIPTIONS_DIR",
+  "PREVIEW_SHARE_SECRET",
+] as const;
+const saved: Record<string, string | undefined> = {};
+
+let fixture: OpsFixture;
+
+beforeEach(async () => {
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
+  fixture = makeOpsFixture();
+  process.env.OPS_TOKEN = TOKEN;
+  process.env.NORTHLIGHT_PROSPECTS_DIR = fixture.roots.prospectsRoot;
+  process.env.NORTHLIGHT_SITES_DIR = fixture.roots.sitesRoot;
+  process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = fixture.roots.subscriptionsRoot;
+  delete process.env.PREVIEW_SHARE_SECRET;
+  shared.cookie = undefined;
+
+  // A real crawl of a vendored fixture site through the discover module's own
+  // transport double, landed by the store's own writer.
+  const served = siteTransport("lakeshore-roofing", HOST);
+  const result = await discover(`https://${HOST}/`, {
+    transport: served.transport,
+    clock: fakeClock(),
+    limiter: new DomainLimiter(),
+  });
+  writeCandidates("lakeshore", result, fixture.roots.prospectsRoot);
+  writeProspect(fixture.roots, "lakeshore");
+});
+
+afterEach(() => {
+  fixture.cleanup();
+  for (const k of ENV_KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
+});
+
+async function render(slug: string): Promise<string> {
+  const element = await OpsProspectDetailPage({ params: Promise.resolve({ slug }) });
+  return renderToStaticMarkup(element);
+}
+
+describe("/ops/prospects/[slug] gate", () => {
+  it("404s without the operator cookie, for a slug that exists", async () => {
+    await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s with a wrong token", async () => {
+    shared.cookie = `${TOKEN.slice(0, -1)}X`;
+    await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s when OPS_TOKEN is unset, even presenting the old token", async () => {
+    delete process.env.OPS_TOKEN;
+    shared.cookie = TOKEN;
+    await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s a slug with neither file, the same refusal as a wrong token", async () => {
+    shared.cookie = TOKEN;
+    await expect(render("nobody-here")).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(render("..")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("/ops/prospects/[slug] content", () => {
+  beforeEach(() => {
+    shared.cookie = TOKEN;
+  });
+
+  it("renders the prospect summary above the candidates and the crawl log", async () => {
+    const html = await render("lakeshore");
+    const summary = html.indexOf("Prospect record");
+    const candidates = html.indexOf("Crawl candidates");
+    const log = html.indexOf("Crawl log");
+    expect(summary).toBeGreaterThan(-1);
+    expect(candidates).toBeGreaterThan(summary);
+    expect(log).toBeGreaterThan(candidates);
+    expect(html).toContain("Testbed Roofing");
+  });
+
+  it("renders values with method, source path and crawl date per field", async () => {
+    const html = await render("lakeshore");
+    expect(html).toContain("5865550142");
+    expect(html).toContain("31200 Harper Ave");
+    expect(html).toContain("mon tue wed thu fri 07:00 to 17:00");
+    expect(html).toContain("json_ld");
+    expect(html).toContain("/services/");
+    expect(html).toContain("2026-09-23");
+    expect(html).toContain("robots");
+    expect(html).toContain("parsed");
+  });
+
+  it("never renders the crawled domain or a full source URL", async () => {
+    const html = await render("lakeshore");
+    expect(html).not.toContain(`https://${HOST}`);
+    expect(html).not.toContain(`//${HOST}`);
+    // The only place the host may appear is inside the email value, which is
+    // an own-site fact the crawl admitted.
+    expect(html.replaceAll(`office@${HOST}`, "")).not.toContain(HOST);
+  });
+
+  it("carries no write control: no form, no button, no POST", async () => {
+    const html = (await render("lakeshore")).toLowerCase();
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<input");
+    expect(html).not.toContain("formaction");
+    expect(html).not.toContain('method="post"');
+  });
+
+  it("renders a candidates-only slug with a no-record note instead of a summary", async () => {
+    const served = siteTransport("lakeshore-roofing", HOST);
+    const result = await discover(`https://${HOST}/`, {
+      transport: served.transport,
+      clock: fakeClock(),
+      limiter: new DomainLimiter(),
+    });
+    writeCandidates("crawl-only", result, fixture.roots.prospectsRoot);
+    const html = await render("crawl-only");
+    expect(html).toContain("No <span class=\"ops-mono\">facts.json</span> for this slug");
+    expect(html).toContain("5865550142");
+  });
+
+  it("renders a schema failure as an error row with the error name, not the file and not a blank page", async () => {
+    const dir = join(fixture.roots.prospectsRoot, "bad-crawl");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "candidates.json"),
+      JSON.stringify({ schemaVersion: 1, slug: "bad-crawl", domain: HOST, note: "Proudly the best in town" }),
+      "utf8",
+    );
+    const html = await render("bad-crawl");
+    expect(html).toContain("ZodError");
+    expect(html).toContain("candidates.json");
+    expect(html).not.toContain("Proudly the best");
+    expect(html).not.toContain(HOST);
+  });
+});

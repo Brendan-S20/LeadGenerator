@@ -83,7 +83,9 @@ export default async function OpsProspectsPage() {
 function Row({ row }: { row: ProspectRow }) {
   return (
     <tr>
-      <td className="ops-mono">{row.slug}</td>
+      <td className="ops-mono">
+        <a href={`/ops/prospects/${encodeURIComponent(row.slug)}`}>{row.slug}</a>
+      </td>
       <td>{row.businessName ?? <span className="ops-err">unreadable</span>}</td>
       <td>{orNone(row.city)}</td>
       <td>{row.vertical ?? <span className="ops-none">not recorded</span>}</td>
