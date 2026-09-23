@@ -898,9 +898,10 @@ provider's own terms say otherwise.
    control rather than a ritual: the failure mode is an operator with two windows open, typing from
    whichever one has the field.
 3. **Visit the origin.** INV-23 governs from here: facts and never phrasing, `robots.txt` honoured, rate
-   limited, atomic fields each carrying field name, source URL and date crawled. INV-23's structural
-   enforcement does not exist yet, so for the top-25 batch this step is a person reading the site in a
-   browser and typing fields, not a crawler. That is also the only posture clean under INV-24 if any
+   limited, atomic fields each carrying field name, source URL and date crawled. As of 2026-09-23 INV-23's
+   enforcement is built, and the DISCOVER crawler may perform this step on the pilot conditions
+   recorded under INV-23; a person reading in a browser remains permitted, except for an origin
+   whose robots.txt stopped the crawler, which is dropped. That is also the only posture clean under INV-24 if any
    registry step is ever added.
 4. **Record provenance per field**, `own_site` plus URL plus date, or `operator` plus the artifact for
    independent research. Every field, before anything is generated.
@@ -1001,11 +1002,25 @@ defeats it by construction, not by a gap someone forgot to close.
   and a field the crawl did not produce is never backfilled from the row. The full pointer-use ruling,
   including the operational recipe for the top-25 batch, is at the end of INV-22.
 
-**Enforcement:** not yet built, same posture as INV-20 and INV-21 at registration. No DISCOVER
-crawler code merges until the field-versus-phrase boundary is enforced structurally, an extraction
-function that returns a typed fact record and never a string longer than an enumerable phrase, rather
-than left to a prompt's good behavior, and until `robots.txt` compliance and rate limiting live in the
-fetcher itself rather than in caller discipline.
+**Enforcement:** the gate set at registration was: no DISCOVER crawler code merges until the field-versus-phrase boundary is enforced structurally, an extraction function that returns a typed fact record and never a string longer than an enumerable phrase, and until `robots.txt` compliance and rate limiting live in the fetcher itself rather than in caller discipline.
+
+**Status of enforcement, 2026-09-23 (sprint j, ADR-0015, reviewed against c893531..5b7daa3): built, with three merge conditions and the review-only residuals below.** Read in code, suites run (195 passing):
+- Typed extraction. `FactCandidate` (`src/lib/schemas/discover.ts`) is a closed strict union of twelve fields; every value is a number, a date, a digit string, an enum member, an `{days, opens, closes}` object, or a short string under a character cap, a word cap, and sentence-shape, rhetoric and superlative refusals. Refusals are logged by reason code, never by value. No model call; a test fails on any provider, prompt or database import. 37 CFR 202.1(a) excludes "words and short phrases such as names, titles, and slogans" from copyright, and nothing longer is admitted.
+- robots.txt in the fetcher, per origin, before every request and redirect hop, no skip option; 4xx allows all, 5xx, timeout, network failure or an off-domain redirect disallows all; a group naming Northlight wins over `*`; a longer `crawl-delay` is honoured.
+- Rate limits in the fetcher: one request in flight per registered domain process wide, 2 s end-to-start interval, 12 pages, 2 MiB per page, 8 MiB and 120 s per crawl, 15 s per request, HTML only.
+- Refusal before any request of Google surfaces, the named social and directory platforms, BBB, `michigan.gov`, `state.mi.us`, and private hosts, on entry and on every redirect.
+- The pointer is reduced to scheme and host on entry; the crawl log carries the registered domain once, paths, host labels and reason codes, never a full URL.
+- The Maps-content scan runs on the output and again at write time; a hit throws and nothing is written.
+
+**Merge conditions, fixed in-close and re-read by this office:** (1) fetcher config may only tighten (clamp interval up, caps and deadline down, redirects to five) and the user agent always names Northlight; (2) `MapsContentInCrawlError` carries marker classes and a count only, never the excerpt or the domain, in `discover.ts` and `store.ts`; (3) `writeCandidates` refuses a result with zero candidates.
+
+**Review-only residuals.** The claim screen is lexical: probed 2026-09-23, "Licensed & Insured", "Fully Bonded", "BBB A+ Rating", "Voted Macomb County Favorite", "Owens Corning Preferred Contractor", "Angi Super Service", "Lifetime Warranty", "Veteran Owned" and "Family Owned Since 1972" all pass as services and names. **Before any candidate seeds a preview**, the patterns gain licensed, insured, bonded, preferred, voted, favorite, winner, BBB, `A+`, warranty, owned and `since <year>`, with those strings as tests. The origin refusal is a blocklist; unlisted directories are crawled as if own-site. Links are followed by registered domain, so shared hosts can cross businesses. DNS rebinding is not caught.
+
+**Ruling 2026-09-23d, ADR-0015 item 7: `sourceUrl` may populate `fact_candidates.source_url`.** The one-sentence test asks about provenance, not bytes. `sourceUrl` is our own record of the page whose server answered, built by the fetcher from the request it sent and the redirects the site issued, recorded only on a candidate that page yielded. That is the provenance INV-23 requires and amendment 2026-09-23c defines ("field name, source URL and date read, recorded by us"); a reading of the pointer ruling that forbade it would make the one lawful road from a lead row unlawful. Byte identity with `public.leads.domain` is irrelevant for the reason it is irrelevant for a name. Four conditions: (1) filled only from a fetched 2xx HTML page that yielded the candidate, never from the caller's argument or a query; (2) a crawl with zero candidates persists nothing; (3) no code path compares or joins a `source_url` host or a candidate file's `domain` with `public.leads.domain` or `website_url`, including through `tenants.lead_id`; (4) `sourceUrl` and `domain` are never rendered, mailed, or placed in a WRITE prompt.
+
+**Ruling 2026-09-23d, the queen passing `website_url` into `discover()` in process.** Matches permitted use 1 as written: it decides which origin the crawl visits, and "either channel" names ADR-0009's generation channels, which the queen's operator session is not; amendments b and c already treated that session as the operator's screen. Caveat: the session is a model context transcribed to disk, so "never sent to a model" holds for the product, not the operator tooling. Accepted for the pilot only. Before any other crawl the pointer travels from the canonical query into `discover()` inside one server process without passing through a model context, and no subagent prompt carries one.
+
+**Pilot conditions, followed literally; any deviation stops the run.** (1) Origins: only `website_url` from the canonical query as corrected 2026-09-23c, projecting `id, website_url, domain`; no substitution of host, scheme or path; a pointer plainly not the business's own site is skipped and named for the refusal list. (2) `discover(websiteUrl)` with no options argument, one crawl at a time, no origin twice. (3) A robots stop or unavailable home page drops the prospect: no retry, no person sent in the crawler's place. (4) A Maps-scan hit stops the run, nothing is written, the error text is not copied anywhere, the marker class is reported to this office, which reviews before resuming. (5) Output only at `data/prospects/pilot-NN/candidates.json` via `writeCandidates`, only with at least one candidate; opaque slugs, no slug-to-lead mapping, no `facts.json`, nothing under `out/`, `src/` or a fixture tree. (6) The journal carries aggregates only. (7) Nothing committed. (8) Nothing downstream until the claim-screen condition lands.
 
 ## INV-24: State registry access requires read, recorded terms per registry before any code queries it
 
@@ -1171,13 +1186,16 @@ classified transactional because classifying it that way removes a duty.**
 5. **The suppression store is append-only in the schema**, not by convention, with the same posture as
    `consent_grants` under INV-1.
 
-**Status of enforcement, 2026-09-22: none of it exists.** There is no outbound provider, no
-suppression store, no unsubscribe endpoint, no recorded postal address, and `OutboundEmail` is a bare
-type with one method and no suppression argument. **This invariant blocks the 25-prospect send,
-backlog 11, until items 1 through 5 exist and are verified with proof.** Sprint c cleared the last
-code-side blocker on that send, so as of today this is the gate on it, and that is deliberate. Same
-posture as INV-20, INV-21 and INV-24: registering an invariant whose enforcement is unwritten is how
-an invariant becomes a comment.
+**Status of enforcement, 2026-09-23 (sprint j, reviewed against c893531..5b7daa3): items 1 to 4 exist with proof; item 5 is written and not applied.**
+1. Exists. `createOutboundEmailProvider` (`src/lib/providers/outbound/send.ts`) is the one send path; the gate is a required constructor argument, asked on the normalized recipient immediately before delivery; a throw, timeout or non-boolean fails closed; transports are unexported; `send()` refuses any message `composeOutbound` did not build.
+2. Exists. `composeOutbound` appends the ad disclosure, the address from `OUTBOUND_POSTAL_ADDRESS` and the tokened unsubscribe URL, refuses to build when the address is unset, blank, a placeholder or has no ZIP, and checks all three rendered in text and HTML. Templates are structured blocks and take no business name. `List-Unsubscribe` and `List-Unsubscribe-Post` are set.
+3. Exists. `src/app/_lib/suppression/inv25-proof.test.ts`: the named re-send case end to end, prospect deletion and re-creation, casing and whitespace, a forwarded address matching no record.
+4. Exists. `/api/unsubscribe` is outside the middleware matcher, reads and sets no cookie, fsyncs the append before the success page, returns 500 "Nothing was recorded" on failure; the token carries no timestamp.
+5. Written. `supabase/migrations/0006_suppression.sql` (no foreign key, service_role select and insert only, update, delete and truncate revoked, row and truncate triggers) is not applied to the live project. The file store has one writer, exclusive create, and a test pinning its exports. The store swap backfills every event file before reading from the table.
+
+**Ruling 2026-09-23d, 16 CFR 316.5, the GET page with one POST button: permitted.** The rule bars requiring any step "except sending a reply electronic mail message or visiting a single Internet Web page", and the same sentence lets the sender ask for "the recipient's electronic mail address and opt-out preferences", which can only be given by acting on that page; a button that asks for nothing is less than the rule allows. The Statement of Basis and Purpose, 73 FR 29654, 29675-76 (May 21, 2008), read 2026-09-23 at govinfo, refused requiring recipients "to interface with more than one Internet Web page to opt out", extra personal information, passwords, and "sales pitches before the opt-out request is completed". The success page is the result of a request already submitted, not a page the recipient must visit to submit it. The button is this invariant's "one confirmation"; the banned second confirmation page is an "are you sure" after it, and there is none. RFC 8058 one-click is honoured with no page. The reason for the button is sound: a GET that records would unsubscribe every recipient behind a link-scanning gateway. Binding from now on: nothing is added to the GET page (no reason field, preference menu, retention offer, login or script dependency), and the POST response requires nothing further.
+
+**What still blocks backlog 11**, none of it in this sprint's code: Brendan's postal address, outbound domains and provider; growth-approved copy; a live transport that refuses `own_site_crawl` and `operator_verified` until the provider's acceptable use policy is recorded here as permitting that source (a crawled address is also within 15 U.S.C. 7704(b)(1)(A)(i), address harvesting by automated means, if the site carried a no-transfer notice); a from-domain allowlist of registered outbound domains refusing the transactional domain; a reply opt-out path and a read reply-to mailbox, since the template and the invalid-link page both point recipients to reply; hard bounce and complaint webhooks appending suppression; 0006 applied and backfilled. Same posture as INV-20, INV-21 and INV-24.
 
 **Brendan-side prerequisites, none of which an agent can supply:** the physical postal address, the
 separate outbound sending domains already on the critical path in `.claude/hive/STATE.md`, and an

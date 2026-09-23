@@ -1668,3 +1668,14 @@ Next agent: `/data/suppression/*` must be gitignored (it holds real addresses; `
 Changed: new `src/lib/pipeline/discover/` (a fetcher that owns robots.txt per RFC 9309, a process-wide one-in-flight lane per registered domain, a 2 s end-to-start interval stretched to any longer crawl-delay, 12 pages, 2 MiB per page, 8 MiB and 120 s per crawl, HTML only, scoped manual redirects; model-free extraction; `discover(originUrl)`; `writeCandidates(slug, result)`) and `src/lib/schemas/discover.ts` (a closed 12-field strict `FactCandidate` union with per-field validators, prose, rhetoric and superlative refusal using the QA gate's imported list). Maps scan runs on the output and again at write. Proposed ADR-0015 at `docs/adr/0015-discover-crawler-boundaries.md`.
 Verified: typecheck clean, 737/737 tests in 67 files (118 new, all fixture HTML, zero network; the lane tests were mutation-checked and fail when serialization is removed), build clean, style clean. Measured on a fixture with real timers: 9 requests in 16.0 s, 20 candidates, $0 (no model call).
 Next agent: compliance-officer review before the pilot crawl (rule 6), including ADR-0015 item 7: `sourceUrl` carries the site's own host, byte-identical to the leads `domain` column. The queen passes `website_url` in process only; the module drops path and query at entry and logs the registered domain. Not wired into stage order. `NORTHLIGHT_CRAWLER_CONTACT` wants a line in `.env.example` (platform-engineer's file this sprint).
+
+**2026-09-23, compliance-officer, sprint 2026-09-23-j review (rule 6).** DISCOVER PASS WITH
+CONDITIONS: in-close, fetcher config only tightens and the UA is pinned, MapsContentInCrawlError
+carries classes only, writeCandidates refuses zero candidates; claim-screen extension before any
+preview seeding. ADR-0015 item 7 ruled permitted on four conditions; the queen's in-process
+pointer matches use 1, caveat recorded, pilot only; eight pilot conditions under INV-23.
+INV-25 PASS WITH CONDITIONS: items 1-4 exist, item 5 written not applied; 316.5 ruled, the GET
+page with one POST button is the single page. Backlog 11 still blocked on Brendan's prerequisites
+and live-adapter conditions (source gate, from-domain allowlist, reply and bounce paths).
+Verified: 195/195 sprint tests run; the claim-screen gap proven with a probe, not committed.
+Edit was disabled for this agent, so the queen applied the docs/03 text verbatim.

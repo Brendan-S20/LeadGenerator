@@ -1,4 +1,4 @@
-import { formatHits, scanText, type MapsContentHit } from "@/lib/compliance/maps-content-scan";
+import { scanText, type MapsContentHit } from "@/lib/compliance/maps-content-scan";
 import { DiscoverResult, type FactCandidate, type Refusal } from "@/lib/schemas/discover";
 import { refuseOrigin, registeredDomain, type OriginRefusal } from "./domain";
 import { collate, extractPage, SERVICE_CHILD, SERVICES_HUB } from "./extract";
@@ -51,8 +51,21 @@ export class CrawlRefusedError extends Error {
 }
 
 export class MapsContentInCrawlError extends Error {
-  constructor(readonly hits: MapsContentHit[]) {
-    super(`DISCOVER output carries Google Maps content and was not returned.\n${formatHits(hits)}`);
+  // Compliance merge condition F2, 2026-09-23: the error carries marker
+  // classes and a count only, as properties as well as in the message. The
+  // hit excerpts are Maps content and the scan label carries the lead's
+  // domain; retaining either on the error object would put them in any
+  // caller's error logging via Node's property inspection.
+  readonly markerClasses: string[];
+  readonly hitCount: number;
+  constructor(hits: MapsContentHit[]) {
+    const classes = [...new Set(hits.map((h) => h.markerClass))].sort();
+    super(
+      `DISCOVER output carries Google Maps content and was not returned. ` +
+        `${hits.length} hit(s), marker classes: ${classes.join(", ")}`,
+    );
+    this.markerClasses = classes;
+    this.hitCount = hits.length;
     this.name = "MapsContentInCrawlError";
   }
 }

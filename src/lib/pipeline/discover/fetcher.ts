@@ -75,6 +75,34 @@ export const DEFAULT_FETCHER_CONFIG: Omit<FetcherConfig, "userAgent"> = {
   maxRedirects: 5,
 };
 
+/**
+ * Compliance merge condition F1, 2026-09-23: caller config may only TIGHTEN
+ * the defaults, never loosen them, because INV-23 says the limits live in
+ * the fetcher rather than in caller discipline. The interval clamps up, the
+ * caps and deadlines clamp down, and the user agent always names Northlight
+ * (a caller-supplied one that does not is refused, not corrected silently,
+ * so the misconfiguration is visible).
+ */
+export function clampConfig(overrides?: Partial<FetcherConfig>): FetcherConfig {
+  const ua = overrides?.userAgent ?? defaultUserAgent();
+  if (!ua.includes("Northlight")) {
+    throw new Error("DISCOVER user agent must name Northlight (INV-23)");
+  }
+  const d = DEFAULT_FETCHER_CONFIG;
+  const o = overrides ?? {};
+  return {
+    userAgent: ua,
+    minIntervalMs: Math.max(d.minIntervalMs, o.minIntervalMs ?? d.minIntervalMs),
+    pageCap: Math.min(d.pageCap, o.pageCap ?? d.pageCap),
+    robotsRequestCap: Math.min(d.robotsRequestCap, o.robotsRequestCap ?? d.robotsRequestCap),
+    pageByteCap: Math.min(d.pageByteCap, o.pageByteCap ?? d.pageByteCap),
+    totalByteCap: Math.min(d.totalByteCap, o.totalByteCap ?? d.totalByteCap),
+    requestTimeoutMs: Math.min(d.requestTimeoutMs, o.requestTimeoutMs ?? d.requestTimeoutMs),
+    crawlDeadlineMs: Math.min(d.crawlDeadlineMs, o.crawlDeadlineMs ?? d.crawlDeadlineMs),
+    maxRedirects: Math.min(d.maxRedirects, o.maxRedirects ?? d.maxRedirects),
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Clock                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -278,7 +306,7 @@ export class PoliteFetcher {
   private requestCount = 0;
 
   constructor(options: FetcherOptions) {
-    this.config = { ...DEFAULT_FETCHER_CONFIG, userAgent: defaultUserAgent(), ...options.config };
+    this.config = clampConfig(options.config);
     this.scope = options.scope;
     this.transport = options.transport ?? fetchTransport;
     this.limiter = options.limiter ?? SHARED_LIMITER;

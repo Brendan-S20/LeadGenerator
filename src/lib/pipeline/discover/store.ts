@@ -43,9 +43,21 @@ export function candidatesPath(slug: string, root = defaultProspectsRoot()): str
   return join(root, slug, "candidates.json");
 }
 
+export class NoCandidatesError extends Error {
+  constructor() {
+    // Compliance merge condition F3, 2026-09-23: a crawl that admitted zero
+    // candidates persists nothing, because the file would then carry only
+    // the lead's domain, which is the pointer itself (INV-22 pointer
+    // ruling). The prospect is simply dropped.
+    super("DISCOVER produced no candidates; nothing is written for this origin.");
+    this.name = "NoCandidatesError";
+  }
+}
+
 export function writeCandidates(slug: string, result: DiscoverResult, root = defaultProspectsRoot()): string {
   const path = candidatesPath(slug, root);
   const checked = DiscoverResult.parse(result);
+  if (checked.candidates.length === 0) throw new NoCandidatesError();
   const file: CandidatesFile = CandidatesFile.parse({
     schemaVersion: 1,
     slug,
