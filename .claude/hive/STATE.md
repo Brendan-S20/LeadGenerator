@@ -26,7 +26,31 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-23-i closed, qa-verifier VERIFIED (542/542, copy diffed live against
+**2026-09-23-j: the crawl and the suppression list.** Brendan's brief: continue with the crawls
+and INV-25 enforcement. Machinery this sprint; the pilot crawl run is queen-driven after
+verification because only the queen may hold lead pointers in process (INV-22 pin: website_url
+is never persisted, so no pointer list is ever written to a file or an agent prompt).
+
+Contracts fixed by the queen so the tracks run in parallel:
+- Email normalization: lowercase, trim, nothing cleverer; one function, exported from
+  `src/lib/providers/outbound/`, used by every suppression read and write.
+- `SuppressionGate` interface lives in `src/lib/providers/outbound/types` (integrations-engineer
+  declares it): `isSuppressed(email: string): Promise<boolean>`. The platform-engineer's store
+  implements it. `send()` takes the gate as a required constructor dependency; a suppressed
+  address makes `send()` return a typed refusal that callers must handle, never a silent skip
+  and never an exception that looks like infrastructure failure.
+- Unsubscribe token: HMAC over the normalized address with `OUTBOUND_UNSUBSCRIBE_SECRET`, no
+  expiry by design (INV-25), verified by the endpoint before the synchronous append.
+- The outbound provider is a separate tree from `providers/email` and neither imports the
+  other (INV-8). No real sender exists this sprint; the fake writes `data/outbound-outbox/`.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| DISCOVER crawler with INV-23 enforced structurally: robots.txt and rate limits in the fetcher, typed atomic-fact extraction, per-field provenance, Maps-content scan on output, fixture-HTML tests only | pipeline-engineer | `src/lib/pipeline/discover/` (new), additions to `src/lib/schemas/` |
+| Outbound provider with INV-25 items 1-2 structural: suppression check inside send, closed template union that cannot construct a message missing postal address, ad disclosure, or unsubscribe URL; fake; INV-8 separation | integrations-engineer | `src/lib/providers/outbound/` (new), `src/lib/providers/types.ts` additions, `index.ts` |
+| Suppression store (append-only, file now, migration 0006 for the table with consent_grants-style guards), unsubscribe endpoint (no session, synchronous write, never expires), the proving tests including re-send refusal end to end | platform-engineer | `src/app/_lib/suppression/` (new), `src/app/api/unsubscribe/` (new), `supabase/migrations/0006_suppression.sql` (new), `.env.example` |
+
+Prior close: sprint 2026-09-23-i, qa-verifier VERIFIED (542/542, copy diffed live against
 the spec, screenshot scripts re-run). Standing out of it: ADR-0013 accepted and implemented in
 copy; INV-27; the kickback is a tiebreak never a reason (FTC ruling in docs/03); the no-website
 lead rows are unusable and the compliant tier-A pool is the has-website rows (29+); BBB and
