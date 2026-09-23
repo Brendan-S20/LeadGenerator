@@ -171,7 +171,7 @@ Every external service sits behind an interface in `src/lib/providers/`. This is
 |---|---|
 | Google Business Profile | Posts, media, and all review operations are on legacy v4.9, which Google is retiring piecemeal. The Q&A API was fully discontinued 2025-11-03. Assume a forced migration. |
 | Places | Terms forbid caching anything but the place ID, and separately forbid creating content from the response at all. The adapter returns request-scoped values and a persistable `place_id`, so no caller can accidentally persist or feed a generation stage. ADR-0011. |
-| Domains | Cloudflare's registrar API cannot renew or transfer yet. Porkbun supports the full lifecycle and has a sandbox. Start on Porkbun, keep the seam. |
+| Domains | Superseded 2026-09-23 by ADR-0013 and docs/research/registrar-options.md: Porkbun fails ADR-0013 as accepted (no contact parameter at registration, no outbound auth-code or lock endpoint) and its role narrows to The North's own product domains. Customer domains: OpenSRS (Tucows) primary, customer as registrant in the contract text, auth code and lock by API. Keep the seam. |
 | Email | Resend for transactional only. Its AUP forbids cold outreach, so outbound is a different adapter with a different provider and different sending domains, and the type system keeps them apart. |
 | Models | Provider and model choice must be swappable per pipeline stage. Gemini Flash promo pricing doubles 2027-01-01; that is a dated cost event, not a surprise. |
 
