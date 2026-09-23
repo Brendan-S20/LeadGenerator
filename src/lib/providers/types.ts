@@ -135,7 +135,20 @@ export interface TransactionalEmail {
   send(message: EmailMessage): Promise<void>;
 }
 
-export interface OutboundEmail {
-  readonly kind: "outbound";
-  send(args: { to: string; subject: string; html: string; prospectId: string }): Promise<void>;
-}
+/**
+ * Outbound (cold) email, INV-8 and INV-25. Declared in `./outbound/types`
+ * and re-exported here so `Providers` can name it. Supersedes the old
+ * `OutboundEmail` stub (send with a raw to, subject, html and prospect id),
+ * which had no suppression check and no required footer and is removed
+ * rather than extended: a send takes only a message `composeOutbound` built,
+ * the provider cannot be constructed without a `SuppressionGate`, and a
+ * suppressed recipient resolves to a typed refusal.
+ */
+export type {
+  OutboundEmailProvider,
+  OutboundMessage,
+  OutboundSendArgs,
+  OutboundSendResult,
+  RecipientSource,
+  SuppressionGate,
+} from "./outbound/types";

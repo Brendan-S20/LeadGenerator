@@ -3,7 +3,7 @@ import type {
   DomainProvider,
   GbpProvider,
   ModelProvider,
-  OutboundEmail,
+  OutboundEmailProvider,
   PlacesProvider,
   TransactionalEmail,
 } from "./types";
@@ -18,7 +18,12 @@ export interface Providers {
   gbp: GbpProvider;
   domains: DomainProvider;
   email: TransactionalEmail;
-  outbound: OutboundEmail;
+  /**
+   * Outbound (cold) email, INV-8 and INV-25. Built only with a
+   * `SuppressionGate` (see `./outbound`), so whatever registers it here has
+   * already wired the suppression store in.
+   */
+  outbound: OutboundEmailProvider;
   /**
    * Optional as of 2026-09-21-e, the sprint that introduced it: every
    * existing `setProviders` call site outside this sprint's scope predates

@@ -35,3 +35,4 @@ out/
 # real names and email addresses. Neither committed; README stays tracked.
 /data/interest/*
 !/data/interest/README.md
+/data/outbound-outbox/*

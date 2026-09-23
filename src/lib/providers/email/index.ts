@@ -5,7 +5,8 @@
  *
  * Transactional only, INV-8. Nothing here, nothing importable from here, and
  * nothing added to `./templates.ts` may serve a cold-outreach send; that is a
- * different type (`OutboundEmail`) behind a different provider entirely.
+ * different type (`OutboundEmailProvider`, `../outbound/`) behind a different
+ * provider entirely.
  */
 
 export {

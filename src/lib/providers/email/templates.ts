@@ -5,7 +5,7 @@
  * because Resend's acceptable use policy forbids cold outreach outright and
  * a shared template union is exactly how "just this once" leaks a prospect
  * into a transactional send path. Outbound prospecting is a different type
- * (`OutboundEmail` in `../types.ts`), sent through a different provider, on a
+ * (`OutboundEmailProvider` in `../outbound/`), sent through a different provider, on a
  * different sending domain, and a lint rule (ADR-0005) forbids importing the
  * outbound client from any transactional path. This file is that boundary
  * from the transactional side: the union below is everything `send` will
