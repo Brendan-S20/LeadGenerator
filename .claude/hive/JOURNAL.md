@@ -1509,3 +1509,16 @@ fallbacks are retired for the primary gated lines. Consequence two: INV-21/22 ba
 lead content from seeding previews; the compliance officer rules this sprint on what the lead
 rows may still be used for (expected shape: pointers to the business's own site, never Maps
 content). Toolchain green after the restorations: 540/540, typecheck, style.
+
+**2026-09-23, architect, ADR-0013 accepted with the buy-or-bring and revenue-share constraints**
+ADR-0013 is accepted, decided by Brendan 2026-09-23, his sentence recorded verbatim in the header.
+Decisions 1 to 8 stand; two new clauses: 9, both buy and bring-over are product surfaces that never
+hand the customer a task and wait, and 10, the registrar pays us a share under five criteria
+(customer as registrant in the reseller model, API for search/buy/transfer-in/unlock, price at or
+below ordinary retail, no dark patterns in a flow we embed, no exclusivity or volume lock-in).
+Said plainly: the kickback is $30 to $100 a year at 100 tenants and $300 to $1,000 at 1000, a
+rebate on cost of goods and never an argument; the bring-over path pays us nothing and is still
+preferred; nothing differs in price, feature or prominence between the two paths. Disclosure duties
+point to the compliance officer's parallel ruling rather than being duplicated here.
+Next agent: `docs/research/registrar-options.md` scores vendors against decision 10 and does not
+add criteria; minutes leak on bring-over, so decision 9's self-verifying DNS check is a build item.
