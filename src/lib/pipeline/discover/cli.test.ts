@@ -59,7 +59,8 @@ describe("npm run discover -- <url> [slug]", () => {
     const wrote = out.find((l) => l.startsWith("wrote")) ?? "";
     const slugMatch = wrote.match(/(op-[0-9a-f]{8})/);
     expect(slugMatch, "default slug is op-<hex>").not.toBeNull();
-    const slug = slugMatch![1];
+    const slug = slugMatch![1] ?? "";
+    expect(slug).not.toBe("");
     expect(wrote).not.toContain("great-lakes-electric-test");
     const path = join(root, slug, "candidates.json");
     expect(wrote).toContain(path);
