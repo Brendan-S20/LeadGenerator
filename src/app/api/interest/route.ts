@@ -64,6 +64,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // Timestamp and email domain only, per the module comment above.
   console.log(`[interest] ${at.toISOString()} ${emailDomain(parsed.data.email)}`);
 
-  const redirectUrl = new URL("/?sent=1", req.url);
+  // The fragment lands the visitor back at the form section, where the
+  // confirmation register renders in place of the form.
+  const redirectUrl = new URL("/?sent=1#get-started", req.url);
   return NextResponse.redirect(redirectUrl, 303);
 }
