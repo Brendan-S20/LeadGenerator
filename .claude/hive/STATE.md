@@ -26,7 +26,12 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-23-k: see the crawl.** Brendan's brief: improve anchor discovery, re-crawl the dropped
+None open. Sprint 2026-09-23-k closed: discovery breadth, F4 and F5 claim-screen refusals, the
+local operator CLI (npm run discover, opaque slugs per C1), and the read-only crawl detail page,
+all compliance-reviewed (PASS WITH CONDITIONS, C1 fixed in-close, run conditions in docs/03
+under INV-23). Before the first preview seeds from crawl candidates: compliance re-probes F5.
+
+Closed sprint 2026-09-23-k: see the crawl. Brendan's brief: improve anchor discovery, re-crawl the dropped
 sites that served HTML, and run it locally so he can view what is going on. The pointer ruling
 bars lead URLs from a model context after the pilot, so: the queen re-crawls only the three
 written records (their domains are own-site data in their own candidate files); every other

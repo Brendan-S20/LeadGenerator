@@ -99,6 +99,11 @@ below the line and does not get picked up early.
 
 ## Named and not yet built
 
+- Compliance re-probe of the F5 strings directly through the schema (as done for F4) before the
+  first preview seeds from crawl candidates.
+- Ops prospects listing: a "crawl only" state label for candidates-only slugs (today reads
+  "unreadable / no facts.json"). src/app/_lib/ops/prospects.ts row().
+
 - Dedupe normalizeEmail: `src/app/_lib/accounts/store.ts` carries a pre-existing second
   trim+lowercase implementation; the canonical one is `src/lib/providers/outbound/normalize.ts`.
   Harmless today, drift risk later (found by qa-verifier, sprint j).

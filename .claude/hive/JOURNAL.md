@@ -1726,3 +1726,19 @@ docs/03 under INV-23; the queen applied text A, B, C verbatim, Edit being unavai
 office again.
 
 **2026-09-23, pipeline-engineer, sprint k F5 residual:** the claim screen now refuses license shorthand and classes, manufacturer programs, platform badges, star ratings and labelled tenure; the twelve F5 strings are tests as services and displayName (all 24 failed before the patterns) and "Master Bath Remodel" survives; typecheck, 898/898, build, style clean; compliance re-probe wanted before preview seeding.
+
+**2026-09-23, queen, sprint 2026-09-23-k closed: see the crawl**
+Shipped: discovery breadth (nav, header, footer, sitemap under the same caps, closed probe list;
+ADR-0016), the F4 and F5 claim-screen refusals (all 21 compliance strings refused with controls
+like "Master Bath Remodel" surviving, 898/898 tests), the local operator CLI (npm run discover,
+streams robots decisions, pages, accepts and refusals live; C1 opaque default slug fixed
+in-close), and the read-only crawl detail page at /control/ops/prospects/[slug]
+(screenshot-proven, no write control). Compliance reviewed the whole diff: PASS WITH CONDITIONS,
+C1 fixed in-close, run conditions for the re-crawl and the operator CLI recorded in docs/03.
+Re-crawl of the three written records under condition (a), aggregates: one site went from 3 to 7
+pages fetched with no new candidates (thin is thin), one now answers with bot protection (prior
+file stands; protection is intermittent), one exercised the probe fallback (8 cheap 404s inside
+budget) with no change. The crawler is no longer the bottleneck on those three; the breadth pays
+on sites with real inner pages, which the operator CLI can now reach.
+Open: compliance re-probes F5 through the schema before the first preview seeds from candidates;
+the ops listing wants a "crawl only" state label (platform, minor).
