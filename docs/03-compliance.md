@@ -380,6 +380,11 @@ Supersedes the `fact_candidates` decision in ADR-0003 and the DISCOVER stage out
   screen, per 3.2.3(e). Service Specific Terms 14.1 permits Places content with no map at all, which
   is the simplest compliant answer.
 
+**The scraped lead table is Places content that arrived by another road.** `public.leads` was
+confirmed by Brendan on 2026-09-23 to have been scraped from Google Maps, so every rule in this
+invariant about what a Places response may leave behind applies to those 546 rows unchanged. The
+pointer-use ruling that says what is left is recorded at the end of INV-22.
+
 **Enforcement:** the Places adapter returns a `PlaceSuggestion` type that is not structurally
 assignable to any `business_facts` insert type; the CHECK constraint on `fact_candidates.source`;
 and the repository marker scan described under INV-22.
@@ -525,6 +530,156 @@ This closes backlog 10l. The 25-prospect send, backlog 11, stays blocked, but no
 landing rather than on an open ruling: the ruling is done here, the schema change and the QA gate
 check are not yet built.
 
+**Ruling 2026-09-23, the Maps-sourced lead table. Pointer-use is permitted, content-use is not.**
+
+**The fact that forces this ruling.** Brendan confirmed in writing on 2026-09-23 that `public.leads`,
+the 546 rows carried by the north-leads project since before Northlight existed, was scraped from
+Google Maps. Every value in those rows is therefore Google Maps Content inside Terms of Service
+3.2.3(a)(iii), which names our exact case: "copy and save business names, addresses, or user reviews".
+The 181 rows in `public.outreach_drafts` are content created from that content, which is 3.2.3(c).
+
+INV-21 and INV-22 already answer whether Maps content may seed a preview. It may not, and the answer
+does not change because the copying happened earlier, by a different tool, for a different purpose.
+This ruling answers the question those invariants leave: what, if anything, the rows may still be used
+for. The growth motion for the top-25 batch will follow it literally, so it is written to be followed
+literally.
+
+**The distinction, and the one-sentence test.** *Pointer-use* reads a value as a location and then goes
+to that location to obtain the fact from a lawful source. *Content-use* treats the value itself as the
+fact. **The test: does any byte whose provenance is the lead row survive into something we store,
+render, send, or hand to a model? If yes, it is content-use and it is forbidden.** A URL used to decide
+which website to open leaves nothing behind; a business name copied into a field leaves the name behind.
+That is the entire line and there is no third category.
+
+**Permitted, pointer-use, and this list is exhaustive.**
+
+1. **`website_url`, read in process, to decide which origin an own-site crawl or an operator's browser
+   visits.** The URL is an address, what comes back is the business's own publication, and the facts we
+   end up holding are the site's, not Google's. The URL itself is never written into a Northlight table,
+   never rendered on a preview, never placed in an email, never emitted to `out/handoff/`, and never
+   sent to a model on either channel.
+2. **Row selection.** Which businesses we look at, and in what order. The lead table may order the
+   queue. Selection produces no stored value and no rendered word.
+3. **`tenants.lead_id`, the existing nullable foreign key from migration 0004.** A uuid minted by the
+   scraper carries no Maps Content, and it is genuinely useful for deduplication and for keeping the
+   suppression story straight. It is an operator key only: **no application code path may join through
+   it to read a content column of `public.leads`.**
+
+**Forbidden outright.**
+
+- **Every other column, as a value.** `business_name`, `city`, `vertical`, `phone`, any address,
+  category, `verification_status`, `tier`, the pitch analysis, and anything not listed above whether or
+  not this document names it. Not into `tenants.business_name`, `tenants.city`, `tenants.vertical`,
+  `tenants.preview_facts`, `tenants.preview_proof`. Not into `fact_candidates`, which INV-21 already
+  closes with a CHECK constraint, and not into `business_facts`. Not into an email subject or body, a
+  fixture, an emitted prompt, a screenshot, or anything under `out/`. Not to a model on the handoff
+  channel or the API channel.
+- **The 181 `outreach_drafts`.** They are content created from Google Maps Content, which 3.2.3(c)
+  forbids without reference to how long the source was held. They are not sent, not edited into
+  something sendable, not mined for a subject line or a phrase, and nothing in them is copied into
+  Northlight. Anyone reaching for them as a shortcut on the top-25 batch is reaching for the finished
+  form of the violation. Note also, for the record, that whatever produced them already transmitted
+  Maps Content to a model, which is the open counsel item on 3.2.3(c)(vii).
+- **Any growth of the copy.** No re-scrape, no re-run of the scraper, no new columns, no enrichment
+  pass, no export, no third copy. `northlight_backup_20260921` already holds a second copy of the 546
+  rows; it is a backup and stays one, and nothing reads from it.
+- **Directory or advertising-product use**, which remains the open counsel item already on the checklist
+  under 3.2.3(d)(iii) and is widened below.
+
+**The four questions the growth motion actually asked, answered directly.**
+
+- **May a scraped row's `website_url` point a crawl at the business's own site, given the URL was
+  learned from Maps?** **Yes**, on the terms in item 1 above and nowhere wider. This is the narrowest use
+  the table supports: it adds no copy, no storage, no publication, and no derivation, and everything that
+  reaches a customer or a model comes back from the prospect's own server under INV-23. It is not a clean
+  use, because holding the URL at all is the 3.2.3(a) act that already happened, and this office is not
+  pretending otherwise. It is the use with the least exposure that still lets the batch exist.
+- **May the scraped business name address an outbound email?** **No.** A name in a subject line or a
+  greeting is the name rendered to a third party, which is reshare, and it is the plainest content-use
+  there is. The name we use is the one the own-site crawl, the operator's independent research, the
+  prospect's own typing, or a permitted registry produced. **The independent-derivation rule, stated
+  plainly because it is the part people get wrong in both directions:** if the prospect's own site says
+  "Vandenberg Roofing", then the name we hold is an `own_site` fact with an `own_site` provenance record,
+  and the fact that a scraped row happens to carry the same string is irrelevant and is not recorded. A
+  fact is not owned by anybody, per *Feist*, 499 U.S. 340, and INV-23 already rests on that. What is
+  forbidden is not knowing the name. It is *copying our value from the Maps row*.
+- **Phone and address?** **Neither, in v1.** Content-use is forbidden for the reason above. No pointer-use
+  exists for either: there is no calling motion in v1, Michigan telemarketing is an unresolved backlog
+  item, and an address points at nothing we crawl. They are simply not used.
+- **Category and vertical?** **Forbidden, and this one is load bearing rather than tidy.** The industry
+  pack decides section order, required proof, conversion action, word budget and reading grade, per hard
+  rule 6. A pack chosen from a Maps category produces a generated site created based on Google Maps
+  Content, 3.2.3(c), in the most direct form this product is capable of producing. `tenants.vertical` is
+  populated from the crawled services and the planner picks the pack from those. The same reasoning
+  covers `city`, which drives copy and gates city pages under INV-15.
+
+**The no-backfill rule, which is the one that will actually get broken.** A gap in the crawl is a gap.
+The lead row is never consulted to fill a field the prospect's own site did not state. The moment an
+operator opens the lead row to find a phone number the website did not carry, the phone number in our
+database is Google Maps Content and the preview is in violation. If the own site yields too little for a
+preview, that prospect is not in the batch.
+
+**No comparison ledger.** Do not record whether an own-site value agreed with the lead row, in any shape:
+no match flag, no diff, no similarity score, no "confirmed against lead". INV-21's coarse match outcome
+exists for a live Places suggestion rendered on screen to a customer, and it answers an audit question
+about that customer's confirmation. There is no such question here, and a match column over the scraped
+table is a partial encoding of Maps Content wearing telemetry's clothes, which is exactly what the
+2026-09-21 ruling under INV-21 removed.
+
+**Operational recipe for one compliant top-25 prospect record.** Follow it in order.
+
+1. **Queue.** Order and filter the lead rows however is useful. Take `id` and `website_url` out of the
+   row and nothing else. **If `website_url` is empty, the lead is not a v1 prospect.** Drop it; there is
+   no compliant path from a row with no pointer, and inventing one is how the other columns get used.
+2. **Close the lead row.** Everything after this step happens with that row not on screen. This is a
+   control rather than a ritual: the failure mode is an operator with two windows open, typing from
+   whichever one has the field.
+3. **Visit the origin.** INV-23 governs from here: facts and never phrasing, `robots.txt` honoured, rate
+   limited, atomic fields each carrying field name, source URL and date crawled. INV-23's structural
+   enforcement does not exist yet, so for the top-25 batch this step is a person reading the site in a
+   browser and typing fields, not a crawler. That is also the only posture clean under INV-24 if any
+   registry step is ever added.
+4. **Record provenance per field**, `own_site` plus URL plus date, or `operator` plus the artifact for
+   independent research. Every field, before anything is generated.
+5. **Build the prospect record** in `tenants` from step 4 alone: `business_name`, `city`, `vertical`,
+   `preview_facts`. `tenants.lead_id` may hold the foreign key.
+6. **Proof feed:** `invented_composite` or `owner_supplied` only, per INV-22 and the 10l ruling. No
+   rating, no review count, nothing presented as measured. The database CHECK from migration 0004 already
+   refuses `gbp_live`.
+7. **Outbound:** the recipient address and every word of the message come from step 4, under INV-25's
+   content duties on INV-8's separate stack. **Flagged, not settled:** a contact address harvested from a
+   crawl is "scraped contact data" in the same words INV-8 quotes from Resend's acceptable use policy, and
+   a replacement outbound provider carrying that clause fails the same way. The outbound provider's own
+   policy is read against the actual address source before the first send, and that is now part of the
+   provider-selection item on the checklist.
+8. **If steps 3 and 4 yield fewer than 25 usable prospects, the batch is smaller than 25.** It is never
+   topped up from the lead rows. A batch of eleven clean prospects is a result; a batch of twenty-five
+   with fourteen backfilled from Maps is an incident.
+
+**Enforcement.** The INV-22 marker scan does not catch this and cannot: a business name is ordinary prose
+and no regex distinguishes a crawled one from a scraped one. This is the same declared enforcement gap
+INV-22 states for review bodies, and it is stated rather than papered over. One structural control does
+exist and is required before any code reads the table: **no application code path selects a content column
+of `public.leads`.** A scan over `src/` for those column names appearing alongside a database client call,
+in the pattern of `scripts/check-style.sh`, is cheap and is the merge gate.
+
+**Status, 2026-09-23.** No code reads `public.leads` today; the only reference anywhere in the repository
+is the nullable foreign key added by `supabase/migrations/0004_lead_bridge_and_generation_fields.sql`,
+which cannot read a lead column. This ruling holds trivially while that is true and becomes a live merge
+gate the first time a query is written. **Recorded as a column-class rule rather than a column list on
+purpose:** the column names here come from the 2026-09-21 journal entry rather than from a schema read
+this session, so a column not named above is covered by the class it falls into, and an unlisted column is
+forbidden rather than permitted.
+
+**Open for Brendan, and it is a business question rather than a code one.** The 546 rows are a wasting
+asset under this ruling: their only lawful use is one column, as a pointer, and the copy itself is the act
+3.2.3(a) forbids. This office does not order deletion of a pre-existing table Brendan owns and whose
+creation predates the product. It does record that the exposure does not shrink with time, that it grows
+with every additional copy and every additional system that touches it, and that once the top-25 batch has
+taken its pointers there is no further lawful use for the rows. A decision to keep, freeze, or delete
+belongs to him, and it should be made deliberately rather than by the table quietly persisting.
+
+
 ## INV-23: A crawl of a prospect's own website extracts facts, never phrasing
 
 **Source:** 17 U.S.C. 102(b), "In no case does copyright protection for an original work of
@@ -576,6 +731,10 @@ defeats it by construction, not by a gap someone forgot to close.
 - This governs DISCOVER's crawl of a prospect's own site only. It narrows nothing in INV-21 or
   INV-22, which remain the controlling rule wherever they would overlap; a prospect's own site cannot
   supply a `place_id` or any value INV-21 reserves to Places.
+- **Added 2026-09-23.** This crawl is the only lawful road from a scraped `public.leads` row to a
+  prospect record, and it is a one-way road: the lead row supplies the URL to visit and nothing else,
+  and a field the crawl did not produce is never backfilled from the row. The full pointer-use ruling,
+  including the operational recipe for the top-25 batch, is at the end of INV-22.
 
 **Enforcement:** not yet built, same posture as INV-20 and INV-21 at registration. No DISCOVER
 crawler code merges until the field-versus-phrase boundary is enforced structurally, an extraction
@@ -782,33 +941,55 @@ the exact audience best placed to catch it. The failure mode is cheap to reach: 
 **Implementation:**
 
 - **No customer-facing surface states or implies that the customer owns, holds, or is the registrant
-  of a domain unless the registrant of record on that domain is the customer.** While open question 2
-  in `.claude/hive/STATE.md` is open, the word "domain" does not appear in an ownership sentence on
-  any shipped surface, including a line labelled a safe-now fallback. The sentence that is true under
-  either answer is about the site and its content, and that is the only one that ships.
+  of a domain unless the registrant of record on that domain is the customer.**
+- **Amendment 2026-09-23, the open-question gate closes and takes its permanent form.** Open question
+  2 in `.claude/hive/STATE.md` closed on 2026-09-23 with Brendan's written answer, the customer is the
+  registrant, and ADR-0013 moved to accepted. The temporary rule this bullet carried, that the word
+  "domain" may not appear in an ownership sentence on any shipped surface, is retired, and the word is
+  correctly restored in `EXPORT_SITE`, `CANCELED_KEEPS` and `docs/copy-funnel-spec.md`. What replaces
+  it is not weaker, it is conditional. **The domain ownership claim is permitted for exactly as long
+  as ADR-0013 decisions 1, 2 and 5 hold in the implementation.** Decision 1, the registrant of record
+  is the customer on every domain, with no convenience exception. Decision 2, registrant is set at
+  registration and never changed later, so no change-of-registrant event and no sixty day Transfer
+  Policy lock ever enters the domain's life with us. Decision 5, registered below as INV-27,
+  transfer-out is never gated on payment status, a chargeback, a reason for leaving, or a call. Those
+  three are the mechanism, and the claim is a description of the mechanism rather than a promise about
+  it. **If any one of them is withdrawn, weakened, or made conditional, every sentence resting on it is
+  withdrawn in the same commit**, not in a follow-up ticket and not after a discussion. Growth cannot
+  keep the claim and lose the mechanism, and that coupling is the whole content of ADR-0013. The
+  operational consequence for reviewers: a pull request touching registrant assignment, the unlock
+  path, or the auth code path is a customer-facing copy change whether or not it edits a string.
 - **A domain the customer already owns is theirs by fact, not by our promise.** A surface may say we
-  ask for a DNS record and never for the name, because that is true today under either answer.
+  ask for a DNS record and never for the name. ADR-0013 decision 4 is what makes that true: a domain
+  the customer already holds is never transferred in, so the bring-your-own path never touches the
+  registrar account at all.
 - **No time window is ever attached to the site, the content or the domain export** until the export
   flow ships and someone measures it. The seven business day number is Google's rule for profile
   control only. The profile sentence and the site sentence render as two sentences, profile first,
   never merged, never joined by "and," never summarized as everything in seven days. The profile
   sentence never runs alone. This is the sprint-g standing ruling, moved here from
   `.claude/hive/STATE.md` so it outlives the sprint that made it.
-- **Transfer-out is never gated on payment status.** Not on an unpaid invoice, a chargeback, the
-  reason for leaving, or a conversation with anyone. No auth code held as leverage, no transfer fee,
-  no retention interstitial in front of the unlock, no export path that requires a human to answer.
-  The only permitted gate is legal compulsion, such as a court order or a UDRP proceeding. ADR-0013
-  decision 5.
+- **Transfer-out is never gated on payment status.** Moved to its own invariant on 2026-09-23.
+  ADR-0013 decision 5 asked for it at the next free number, and now that the ADR is accepted the
+  clause has code it will gate rather than copy it will check. It is **INV-27**, and this bullet is a
+  pointer, not a second copy. INV-26 governs what a surface may claim; INV-27 governs the mechanism
+  that makes the claim true. A reviewer reaching this line for a transfer-out question reads INV-27.
 - **Export is the customer acting, so it does not touch `action_log`.** No "domain export" consent
   class is added and INV-1 is not widened to fit it. This is the same boundary INV-21 draws for
   confirmation: `action_log` records what we do on a customer's behalf. ADR-0013 decision 6.
 
 **Enforcement:** the exit sentences are code constants beside `DISCLOSURE_FEE` and `DISCLOSURE_GBP`
 in `src/lib/render/html.ts` and `src/app/_lib/billing/copy.ts`, with a test that no surface renders
-them concatenated and that the profile sentence never renders without the site sentence. Any sentence
-claiming the customer owns a domain lives behind a single exported constant that does not exist in
-the codebase until Brendan answers "the customer," so an implementer cannot reach the claim by
-typing it.
+them concatenated and that the profile sentence never renders without the site sentence. Every
+sentence claiming the customer owns a domain lives behind `EXPORT_SITE` and `CANCELED_KEEPS` and is
+imported, never typed, so the claim has exactly one place it can be edited and exactly one place a
+reviewer has to look.
+
+**Updated 2026-09-23, what the constant gate now means.** Before Brendan answered, the gate was that
+the constant did not exist. That form is spent. The gate now is the conditional in the amendment
+above: `EXPORT_SITE` carries the domain word only while ADR-0013 decisions 1, 2 and 5 hold, and the
+enforcement that is still missing is a check that no ownership claim reaches a surface outside these
+constants. Until that scan exists this invariant is enforced by review.
 
 **Status of enforcement, 2026-09-22: the six shipped violations are fixed; automated enforcement
 does not exist yet.** The merged export claim and the unqualified domain claims in
@@ -820,6 +1001,255 @@ open. What still does not exist is a check that would catch a regression (a scan
 attached to the site-export sentence, or for an ownership claim outside the constants). Until one
 does, this invariant is enforced by review. Same posture as INV-20, INV-21, INV-24 and INV-25:
 registering an invariant whose enforcement is unwritten is how an invariant becomes a comment.
+
+
+**Ruling 2026-09-23, the registrar revenue share. Disclosure is owed, and disclosure is not the hard
+part.**
+
+**Sources, read 2026-09-23 from eCFR, 16 CFR Part 255, source note 88 FR 48102, July 26, 2023:**
+255.0(b), an endorsement is "any advertising, marketing, or promotional message for a product that
+consumers are likely to believe reflects the opinions, beliefs, findings, or experiences of a party
+other than the sponsoring advertiser"; 255.0(d), "the term 'product' includes any product, service,
+brand, company, or industry"; 255.0(f), the clear and conspicuous definition; 255.4(b)(3), the
+paid-ranking example; 255.5(a), material connections; 255.5(b)(11), the affiliate link example.
+FTC Act section 5, 15 U.S.C. 45(a). The Guides are administrative interpretations rather than a
+rule, and 255.0(a) says so in terms, but they interpret section 5 and section 5 is the enforceable
+thing.
+
+Brendan's instruction, in writing 2026-09-23 and recorded in `.claude/hive/STATE.md`: "seek a
+registrar that offers a kickback (revenue share)." Three duties follow, in severity order. The first
+constrains the instruction as written, which is why this ruling is not a one-line "add a disclosure
+sentence."
+
+**1. The revenue share may not be the reason for the choice, and disclosure does not cure it if it
+is.** 255.4(b)(3)(i), verbatim, on a site that ranks third-party products and takes money for
+position: "Regardless of whether the website makes express claims of objectivity or independence,
+such paid-for rankings are deceptive and the website operator is liable for the deception... **A
+disclosure that the website operator receives payments from headphone manufacturers would be
+inadequate because the payments actually determine the headphones' relative rankings.**" The
+following sentence draws the line we have to land on the right side of: "If, however, the review
+website does not take payments for higher rankings, but receives payments from some of the headphone
+manufacturers, such as for affiliate link referrals, it should clearly and conspicuously disclose
+that it receives such payments."
+
+That is our case with the nouns changed. A defaulted registrar in a buy-or-bring flow is a ranking of
+one. "Seek a registrar that offers a kickback" describes selection by payment, which is the branch
+where the Commission holds disclosure inadequate, and no amount of well-drafted disclosure copy moves
+it to the other branch. **The ordering is therefore fixed: merit first, revenue share as a tiebreak
+among candidates already acceptable on the merits, never as a criterion.**
+
+Binding on `docs/research/registrar-options.md` and on whichever provider it selects:
+
+- The evaluation criteria are fixed and written down before revenue share is scored, and revenue
+  share is not one of them. They are the criteria that serve the customer and INV-27: customer as
+  registrant of record with no reseller-of-record intermediary; the registrant can obtain the auth
+  code and the unlock from the registrar directly, without our cooperation; no change-of-registrant
+  event in the ordinary flow, per ADR-0013 decision 2; API coverage for registration, unlock and
+  nameservers; renewal price at or below the market rate; WHOIS privacy included; published
+  transfer-out terms adding no friction beyond ICANN's.
+- Revenue share breaks a tie between candidates that already pass. It may never lift a candidate above
+  one that beats it on the criteria above. **If the only registrar offering a share loses on the
+  merits, we take the winner and there is no share.** That outcome is acceptable and the research doc
+  must say it is acceptable, or the doc is a rationalisation with citations attached.
+- The ranking, the scores, and the point at which revenue share entered the analysis are recorded in
+  the research doc with dates. That record is the only artifact that answers "were you paid to pick
+  this," and an undocumented selection is indistinguishable from a paid one after the fact.
+
+**2. Where the customer chooses or pays, disclose, adjacent and unavoidable. There are two branches
+and which one we are in is a design decision, not a legal one.**
+
+- **Procurement branch.** We register on the customer's behalf at a registrar of our choosing, we pay
+  the registrar, and the cost sits inside the tier price per ADR-0013's consequences rather than as a
+  pass-through. The customer makes no registrar choice and pays no registrar. There is no consumer
+  purchase for a commission to attach to and no recommendation for the customer to weigh, so 255.5
+  does not attach to the supplier choice itself. Duty 1 still applies in full, because it is a section
+  5 question about our selection rather than an endorsement question, and so does duty 3.
+- **Endorsement branch.** Any surface that names, recommends, defaults, links or offers a choice of
+  registrar to the customer, and any structure in which the customer pays the registrar or the domain
+  cost is itemised to them. It includes the bring-your-own path the moment that path suggests where to
+  buy. Here Northlight is an endorser of the registrar under 255.0(b) read with 255.0(d), the payment
+  is a material connection under 255.5(a), and disclosure is owed.
+- **Which branch the shipped flow lands in is undecided today**, because buy-or-bring is unbuilt. The
+  platform-engineer and the designer decide it by what they render. Note the asymmetry: naming the
+  registrar on the domain step puts us in the endorsement branch even under a procurement structure,
+  because the customer reads a named supplier as a recommendation. Not naming it is the cheaper
+  compliant answer and is available.
+
+**What the disclosure must say, in the endorsement branch.** 255.5(a): "A disclosure of a material
+connection does not require the complete details of the connection, but it must clearly communicate
+the nature of the connection sufficiently for consumers to evaluate its significance." The percentage
+is not required. The fact that money moves is. A sentence shaped like "We earn a commission when you
+register through [registrar]" satisfies it. "We work with selected partners" does not, because it
+communicates a relationship and conceals the payment, which is the exact gap 255.5(a) closes.
+
+**Where it must sit.** 255.0(f): a disclosure is "difficult to miss (i.e., easily noticeable) and
+easily understandable by ordinary consumers", a visual disclosure "should stand out from any
+accompanying text or other visual elements so that it is easily noticed, read, and understood", and
+"in any communication using an interactive electronic medium, such as social media or the internet,
+the disclosure should be unavoidable." Applied, and these are merge-blocking specifics rather than
+guidance: the disclosure renders on the same screen and in the same visual region as the registrar
+name and the control that acts on it, in body text at body contrast. **Not** in the terms of service,
+**not** on a linked page, **not** behind a tooltip or a disclosure triangle, **not** in a footer,
+**not** only on the receipt, **not** in smaller or lighter type than the line it qualifies. A
+hyperlinked disclosure is avoidable by construction. It additionally renders on the receipt or invoice
+if a domain line appears there, because that surface is read again later, but the receipt never
+substitutes for the point of choice.
+
+**3. The revenue share is never funded by the customer.** If the share is paid out of a renewal price
+above the market rate, the customer funds our commission through a higher bill. That is a section 5
+materiality problem on a money-bearing surface and it contradicts the no-invoice-surprise position the
+entire funnel is built on. **Refuse that structure outright, whatever it pays.** The test is arithmetic
+and is run before signing: the customer's total cost over three years at the candidate registrar is at
+or below the total at the best non-paying candidate. If it is higher, the answer is no. The comparison
+goes in the research doc.
+
+**Interaction with INV-27, and this is the clause a future agent will slide past.** A revenue share
+creates a standing financial interest in the domain staying where it is. Disqualifying contract shapes,
+named because the first and fourth are ordinary reseller terms rather than exotic ones:
+
+1. Any commission clawback, penalty, or reduced rate triggered by a transfer out, a cancellation, or a
+   customer leaving.
+2. Any share payable only while the name sits in our reseller or partner account, or that stops when
+   the registrant takes direct control.
+3. Any reseller-of-record structure in which our account, rather than the customer's registrant record,
+   is what the registrar recognises for control purposes.
+4. Any term requiring our action, approval, or silence for the registrant to obtain an auth code or an
+   unlock.
+
+**A candidate registrar's contract is read for all four before selection, and any one of them
+disqualifies it regardless of the rate.** A revenue share that pays us to keep a customer is the Hibu
+mechanic wearing our copy, and the ownership wedge is the one claim in this product a buyer checks
+himself in two minutes.
+
+**Also barred, as wording.** No customer-facing surface calls the registrar our "partner", "trusted
+partner" or "recommended partner" in a way implying we evaluated it on the customer's behalf beyond
+what the research doc records, and none implies the registrar endorses us. 255.4(a) governs what an
+organisation's endorsement must rest on and we would have no expert evaluation to point at.
+
+**Enforcement: none yet, and nothing to enforce until a registrar is selected and the flow is built.**
+When it is: the disclosure sentence is a code constant beside `DISCLOSURE_FEE` and `DISCLOSURE_GBP`,
+imported by every surface that names a registrar, with a test that no registrar name renders on a
+customer-facing surface without it. That is the `EXPORT_PROFILE` and `EXPORT_SITE` pattern from INV-26,
+chosen for the same reason: a copy edit must not be able to drop a legal element. **No registrar is
+signed and no domain flow merges until duty 1's written ranking exists and duty 3's arithmetic has been
+run.**
+
+## INV-27: Transfer-out and export are unconditional, and only legal compulsion gates them
+
+**Sources:** ADR-0013 decision 5, accepted 2026-09-23, which asked this office to register the clause
+at the next free number. ICANN Transfer Policy, Section I.A.3.7, the reasons a Registrar of Record may
+deny a transfer, Section I.A.3.9, the reasons it may not, and the AuthInfo code delivery requirement,
+icann.org/en/contracted-parties/accredited-registrars/resources/domain-name-transfers/policy, read
+2026-09-23. FTC Act section 5, 15 U.S.C. 45(a) and the unfairness standard at 45(n). Internal: INV-26,
+which is the claim this invariant makes true, and INV-5, which is the same shape for the Google
+Business Profile.
+
+**The rule. Transfer-out and export are never gated on payment status, a chargeback, the reason for
+leaving, or a conversation with anyone.** Not on an unpaid invoice, not on a disputed one, not on a
+cancellation in progress, not on a retention offer having been declined first. The only permitted gate
+is legal compulsion: a court order, a UDRP or URS proceeding, or a documented law-enforcement demand.
+Nothing else qualifies, and "our terms say so" is not legal compulsion.
+
+**This is deliberately stricter than ICANN permits, and that gap is the whole invariant.** Transfer
+Policy I.A.3.7 lets a Registrar of Record deny a transfer for, among other listed reasons, "No payment
+for previous registration period", and I.A.3.9 bars denial only for "Nonpayment for a pending or future
+registration period". So a registrar may lawfully hold a name over an unpaid past period. **We never
+use that power, at any registrar, for any customer.** An invariant that restated ICANN's floor would
+permit exactly the thing INV-26's ownership claim tells a buyer cannot happen to him, and a buyer who
+reads "the domain is yours" and then cannot move it over a disputed invoice has been deceived within
+15 U.S.C. 45(a). The policy floor bounds what a registrar may do to us. It is not a menu we draw from.
+
+**Evidence note on the ICANN citation, labelled rather than assumed.** The two quoted denial
+phrases were read from ICANN's published Transfer Policy on 2026-09-23 and are reliable. The section
+lettering is less so: the policy was revised in February 2024 with a compliance deadline of August
+2025, a further Transfer Policy Review reported to the GNSO Council in February 2025, and the
+retrieved text numbered the AuthInfo delivery requirement inconsistently across two reads.
+**Confirm the section lettering against the then-current Transfer Policy before citing it to a
+customer, a registrar, or counsel**, the same discipline INV-11 applies to the MRPC subsections.
+Nothing in this invariant turns on the lettering: it turns on the fact that ICANN permits a
+nonpayment denial and we refuse it.
+
+**Registrar-agnostic by construction.** This binds whichever provider `docs/research/registrar-options.md`
+selects, and it binds the DNS provider, the site export and the account area equally. Read every
+occurrence of "auth code" below as the control artifact the selected registrar actually uses, whether
+that is an AuthInfo code, an EPP auth code, a Transfer Authorization Code, or a successor. A registrar
+whose own terms make any clause below unimplementable is disqualified at selection time rather than
+accommodated afterwards.
+
+**What must exist:**
+
+- **The unlock and the control artifact are self-serve in the account area**, reachable by an
+  authenticated customer with no human in the loop, at every subscription status including `past_due`
+  and `canceled`. A path that works only while the subscription is active is the same failure as no
+  path at all.
+- **Preferred, and a selection criterion rather than a nice-to-have: the customer obtains the artifact
+  from the registrar directly.** The strongest form of this invariant is one where our cooperation is
+  not on the critical path, so an outage, an insolvency, a lapsed API key or a bad actor at The North
+  cannot gate a customer.
+- **Nothing sits in front of the unlock.** No retention interstitial, no exit survey, no "tell us why",
+  no delay timer, no "our team will be in touch". A single confirmation naming what is about to happen
+  is a control; anything that collects information or buys time is a gate.
+- **No fee.** Not a transfer fee, not an administrative fee, not an export fee, not a fee described as
+  covering our costs. Not in the tier price and not on the final invoice.
+- **No leverage in any form.** The auth code is never withheld, delayed, throttled, rate limited, or
+  routed through support. Registrar lock is not left on as a passive gate: if the account area cannot
+  clear it, it was not implemented.
+- **Site and content export sits on the same footing.** The domain is the part a buyer checks, but the
+  same rule governs the generated site, its pages, owner-supplied images and confirmed `business_facts`.
+  Export is available at any subscription status, is never conditioned on payment, and is a real export
+  rather than a licence to their own copy, which is the Hibu term the wedge attacks.
+- **Google Business Profile control follows INV-5 and its seven business day rule, and the two never
+  merge.** INV-26's two-sentence rule governs how they are said; this invariant governs the mechanism
+  for both. Neither mechanism may gate the other: a customer may take the profile back without exporting
+  the site, and the reverse.
+- **No time window is attached to the site, the content or the domain export** until the flow ships and
+  someone measures it. INV-26 says this about the claim. It is repeated here because the implementer of
+  the mechanism is the person who will be tempted to put a number in a template.
+
+**What this forbids, named so it cannot be slid back in:** registrant set to The North for any reason;
+an auth code held pending payment; release "after the final invoice clears"; a chargeback flagging the
+account into a state that blocks unlock; a fraud hold whose criteria include non-payment; an export path
+that requires a human to answer; a retention offer rendered between the customer and the unlock control;
+a registrar contract term that would require any of these.
+
+**Interaction with the registrar revenue share, per the ruling under INV-26.** A revenue share is a
+standing financial interest in the customer not leaving, and that interest may not reach this mechanism.
+The four disqualifying contract shapes are listed in that ruling and are checked at selection, not after
+signing. Additionally: **no metric, target, alert, or operator dashboard treats a transfer-out as a loss
+event to be intervened on.** An operator who sees "domain transfer initiated" and reaches for the phone
+is the retention interstitial reimplemented in a human. ADR-0013 clause 7's renewal at our cost inside a
+thirty day expiry window is a protection for the departing customer and is never a reason to retain
+control or to contact them for any purpose beyond the expiry notice itself.
+
+**Export is the customer acting, so it does not touch `action_log`.** ADR-0013 decision 6, and the same
+boundary INV-21 draws for confirmation. A self-serve unlock is recorded in the ordinary audit log. No
+"domain export" consent class is added and INV-1 is not widened to fit one: `action_log` records what we
+do on a customer's behalf, and this is the customer acting on their own.
+
+**Enforcement: none yet, same posture as INV-20, INV-21, INV-24, INV-25 and INV-26.** No registrar is
+selected, no domain is registered, no unlock path exists, and nothing in the codebase today can violate
+this. What must exist before the first domain is registered for a customer:
+
+1. The unlock and auth code path reachable in the account area, proven by test at `past_due` and
+   `canceled` as well as `active`. The named case, because it is the one that will actually happen: a
+   customer with an unpaid invoice and an open chargeback completes an unlock with no human touching it.
+2. No subscription status, feature flag, or account state is an input to the unlock path. Enforced by the
+   path not reading the subscription record at all, rather than by reading it and ignoring it.
+3. The selected registrar's contract checked against the four disqualifying shapes in the INV-26 ruling,
+   recorded with the date read.
+4. A test that no retention, survey, or offer component renders on or before the unlock screen.
+
+**One shipped sentence to revisit when the flow is built, flagged and not blocked.** `EXPORT_SITE` in
+`src/lib/render/html.ts` today reads "Ask and we export them to you." That is honest about the manual
+present and it breaks nothing while no export flow exists, but "ask" describes a human answering a
+request, which is the shape item 1 above forbids. When the export path ships, the sentence changes with
+it, in the same commit, to describe the self-serve mechanism that will then exist. A surface that
+promises a request-and-response while the code offers self-serve is harmless; the reverse is the
+violation, and leaving the word in place is how a copy constant quietly becomes the spec.
+
+**No domain registration code merges until 1 through 4 exist.** Registering an invariant whose
+enforcement is unwritten is how an invariant becomes a comment.
+
 
 ---
 
@@ -856,3 +1286,23 @@ registering an invariant whose enforcement is unwritten is how an invariant beco
   domains separate from the transactional stack. INV-8 and INV-25
 - [ ] Re-verify 16 CFR Part 316 against eCFR before the first send. This session read the govinfo
   CFR annual edition because eCFR was unreachable. INV-25
+- [ ] **Brendan decides what happens to `public.leads` and `public.outreach_drafts`: keep frozen, or
+  delete.** Under the 2026-09-23 ruling at the end of INV-22 their only lawful use is `website_url` as
+  a crawl pointer, and that use is exhausted once the top-25 batch has taken its pointers. The
+  exposure does not shrink with time. INV-22
+- [ ] **Counsel confirms whether using a pre-existing Google Maps-derived lead list as the target list
+  for outbound marketing is "use ... to create or augment an advertising product" under Maps Platform
+  Terms of Service 3.2.3(d)(iii), separately from the listings-or-directory question already on this
+  list.** INV-22
+- [ ] **The outbound provider's acceptable use policy is read against the actual source of the
+  recipient address before the first send.** An address harvested from a crawl is "scraped contact
+  data" in the same words INV-8 quotes from Resend's policy, and a replacement provider carrying that
+  clause fails the same way. INV-8, INV-25 and the recipe at the end of INV-22
+- [ ] **Registrar selection: the merit ranking required by duty 1 of the 2026-09-23 revenue-share
+  ruling is written into `docs/research/registrar-options.md` before any registrar is signed, with
+  revenue share scored last and recorded as a tiebreak only.** INV-26
+- [ ] **Registrar selection: the three-year total-cost comparison required by duty 3 is run, and the
+  candidate's contract is read against the four disqualifying shapes in that ruling, with the date
+  read recorded.** INV-26 and INV-27
+- [ ] Transfer-out and export proven end to end at `past_due` and `canceled`, with an open chargeback,
+  no human in the loop, before the first domain is registered for a customer. INV-27

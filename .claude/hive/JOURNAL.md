@@ -1522,3 +1522,51 @@ preferred; nothing differs in price, feature or prominence between the two paths
 point to the compliance officer's parallel ruling rather than being duplicated here.
 Next agent: `docs/research/registrar-options.md` scores vendors against decision 10 and does not
 add criteria; minutes leak on bring-over, so decision 9's self-verifying DNS check is a build item.
+
+**2026-09-23, compliance-officer, three rulings: Maps-sourced leads, the registrar kickback, INV-27**
+`public.leads` is a pointer, not a source (ruling at the end of INV-22): `website_url` read in process
+to aim an INV-23 own-site crawl, row selection, and `tenants.lead_id` are the whole permitted list.
+Every other column and all 181 `outreach_drafts` are content-use and forbidden, including `vertical`
+(it picks the industry pack, so it is 3.2.3(c) site creation) and the business name in an outbound
+subject line. No backfill: a field the crawl did not produce does not exist for us. The eight-step
+recipe for one compliant top-25 record is in that ruling and growth follows it literally.
+Kickback, ruled under INV-26 from 16 CFR 255.4(b)(3) and 255.5(a): **disclosure does not cure a
+payment-determined default**, so revenue share is a tiebreak among registrars already winning on the
+merits, never a criterion. Binds `docs/research/registrar-options.md`, plus four disqualifying reseller
+contract shapes and a three-year cost test. Registered **INV-27**, transfer-out and export
+unconditional, registrar-agnostic, deliberately stricter than ICANN Transfer Policy I.A.3.7, which
+permits denial for "No payment for previous registration period". INV-26's open-question gate
+converted to its permanent form per the queen's note: the domain claim stands only while ADR-0013
+decisions 1, 2 and 5 hold, and falls in the same commit if any is withdrawn.
+Next agent: `EXPORT_SITE`'s "Ask and we export them to you" must change when the export flow ships,
+because INV-27 item 1 requires self-serve; six new checklist items, two Brendan-only (the fate of the
+546 lead rows, and the 3.2.3(d)(iii) advertising-product question).
+
+**2026-09-23, integrations-engineer, registrar options scored against ADR-0013 decision 10**
+`docs/research/registrar-options.md` is written, evidence graded, no code. **OpenSRS (Tucows) is the
+primary and the only candidate that passes decision 10 on all five criteria:** Tucows' own contract
+names the registrant as the Registered Name Holder and contracts Tucows-to-end-user through the
+reseller [published, opensrs.com/contract], `sw_register` sets the owner contact in the registration
+call itself (decision 2 holds literally), and `get_domain type=domain_auth_info` plus
+`modify data=status lock_state` make the INV-27 export flow fully API-driven. **Correction to
+`docs/02-architecture.md` section 5: Porkbun fails decision 10.** Its OpenAPI spec shows
+`/domain/create` takes no contact parameter (registrant is patched after registration, though Porkbun
+documents no 60-day lock results) and there is no outbound auth-code or registrar-lock endpoint, and
+decision 10 says a partner whose transfer-out needs a support ticket "cannot be used at any margin."
+Cloudflare Registrar is out on its own agreement ("you remain the holder of record"), per-account
+WHOIS contacts, and no renew or transfer API; all affiliate programs are out for the buy path because
+the customer leaves the funnel; Porkbun's affiliate program is discontinued outright. Share sizing
+lands independently on the ADR's number: ~$3/domain-year, ~$99/yr at 100 tenants, 0.17% of one
+Foundation tenant's annual revenue. Bring-over earns nothing anywhere and needs a DNS provider that is
+not the registrar (Cloudflare DNS, free, any registrar), with rung 1 (single record, no delegation)
+the default so we never inherit a customer's MX.
+Next agent: three blockers in section 8, all unpublished, none guessed. (1) OpenSRS Essential-tier
+.com wholesale against the $3/yr Contact Privacy fee, which may be the entire margin. (2) Openprovider
+worth 20 minutes, its membership-plus-at-cost structure is the only one that fits a bundled domain,
+but its registrant model is undocumented. (3) OpenSRS production requires IP allowlisting, so
+registrar calls need fixed egress on Vercel, an architecture item. Section 7 sketches
+`src/lib/providers/domains/` (`DomainRegistrar` plus a separate `DelegatedDns`, `whoisPrivacy: true`
+as a literal type, branded never-logged `AuthCode`, mandatory `idempotencyKey`); the existing
+three-method `DomainProvider` stub in `src/lib/providers/types.ts` is superseded and should be
+replaced, not extended. Affiliate disclosure duties are deferred to the compliance officer's parallel
+ruling and not pre-empted here.
