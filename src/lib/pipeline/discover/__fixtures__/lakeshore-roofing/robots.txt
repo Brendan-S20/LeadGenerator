@@ -1,0 +1,4 @@
+# Fictional composite for DISCOVER tests.
+User-agent: *
+Disallow: /wp-admin/
+Allow: /wp-admin/admin-ajax.php

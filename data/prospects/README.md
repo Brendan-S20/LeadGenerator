@@ -36,3 +36,9 @@ The first token-valid request for a slug with a record but no stored site
 stores the result. This directory is never touched again after that: a
 record here does not change what was already generated. Regenerating a slug
 means deleting its directory under `data/sites/`, not editing this one.
+
+## candidates.json
+
+Written by the DISCOVER crawler (src/lib/pipeline/discover/store.ts): own_site fact
+candidates with per-field source URL and crawl date, schema-validated and Maps-scanned
+at write time. Gitignored like everything else here; it holds a real business's data.

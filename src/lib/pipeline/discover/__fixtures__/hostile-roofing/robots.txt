@@ -1,0 +1,8 @@
+# Fictional composite for DISCOVER tests. Everyone else may crawl everything;
+# Northlight may not crawl the services tree, and must wait five seconds.
+User-agent: *
+Allow: /
+
+User-agent: Northlight
+Disallow: /services/
+Crawl-delay: 5
