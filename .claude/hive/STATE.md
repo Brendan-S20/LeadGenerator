@@ -26,7 +26,20 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-23-j closed and verified; the pilot crawl ran under the compliance
+**2026-09-23-k: see the crawl.** Brendan's brief: improve anchor discovery, re-crawl the dropped
+sites that served HTML, and run it locally so he can view what is going on. The pointer ruling
+bars lead URLs from a model context after the pilot, so: the queen re-crawls only the three
+written records (their domains are own-site data in their own candidate files); every other
+re-crawl runs through the new local operator CLI, where Brendan supplies the URL himself, which
+is the operator path and needs no ruling. Compliance reviews the crawler diff before merge
+(rule 6).
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Anchor discovery breadth (nav and footer parsing, robots-permitted sitemap.xml, common-path probing inside the page cap), the F4 claim-screen patterns with the probe strings as tests, the local operator CLI (npm run discover) with watchable compliant output, docs/11 section | pipeline-engineer | `src/lib/pipeline/discover/`, `src/lib/schemas/discover.ts`, `scripts/discover-run.ts` (new), `package.json` scripts, `docs/11-running-locally.md` |
+| Read-only crawl detail in the back house: /control/ops/prospects/[slug] showing candidates per field with provenance and the crawl log aggregates; no write control (the raw-token cookie stays acceptable only while /ops stays read-only) | platform-engineer | `src/app/control/ops/prospects/[slug]/` (new), `src/app/_lib/ops/candidates.ts` (new) |
+
+Prior close: sprint 2026-09-23-j closed and verified; the pilot crawl ran under the compliance
 conditions. Yield: 3 written prospect records from 24 crawls of the tier-A pool; half the pool
 sits behind robots or bot protection and was dropped compliantly. See the journal.
 
