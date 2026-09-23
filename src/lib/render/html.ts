@@ -120,14 +120,14 @@ export const DISCLOSURE_GBP =
  * like DISCLOSURE_GBP. INV-26 rules: two separate sentences, profile first
  * where both appear, EXPORT_PROFILE never runs alone, and no time window is
  * ever attached to EXPORT_SITE until the export flow ships and is measured.
- * While ADR-0013 (registrant of record) is open, neither sentence claims the
- * domain; the word returns in the commit that records Brendan's answer as
- * "the customer," and only then.
+ * ADR-0013 decided 2026-09-23, Brendan in writing: the customer buys or
+ * brings their own domain, registered to them. The domain word returns in
+ * this commit, per INV-26's own rule.
  */
 export const EXPORT_PROFILE =
   "Exclusive control of your Google Business Profile comes back to you within 7 business days of your notice. That is Google's rule for anyone who manages a profile for a business, not a favor from us.";
 export const EXPORT_SITE =
-  "The site and its content are yours. Ask and we export them to you.";
+  "The site, its content and the domain are yours. Ask and we export them to you.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",

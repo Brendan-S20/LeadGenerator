@@ -1499,3 +1499,13 @@ constants are already correct in code, the layout and remaining spec sections ar
 raw-token ops cookie must become a derived session before any write control lands under /ops.
 Brendan owes: ADR-0013 decision, scraper provenance, postal address and outbound domains for
 INV-25.
+
+**2026-09-23, queen, Brendan's two answers recorded**
+In writing from Brendan: registrant of record is the customer, with a streamlined buy-or-bring
+domain flow and a registrar chosen to include a kickback (revenue share); and the scraper leads
+came from Google Maps. Consequence one: ADR-0013 moves to accepted, the domain word returns to
+EXPORT_SITE, CANCELED_KEEPS and the spec in this commit per INV-26's rule, and the safe-now
+fallbacks are retired for the primary gated lines. Consequence two: INV-21/22 bar the scraped
+lead content from seeding previews; the compliance officer rules this sprint on what the lead
+rows may still be used for (expected shape: pointers to the business's own site, never Maps
+content). Toolchain green after the restorations: 540/540, typecheck, style.

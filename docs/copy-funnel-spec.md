@@ -59,11 +59,13 @@ defect, not a style preference. The number is Google's rule for profile control 
 - `EXPORT_PROFILE`: "Exclusive control of your Google Business Profile comes back to you within 7
   business days of your notice. That is Google's rule for anyone who manages a profile for a
   business, not a favor from us."
-- `EXPORT_SITE`: "The site and its content are yours. Ask and we export them to you."
+- `EXPORT_SITE`: "The site, its content and the domain are yours. Ask and we export them to you."
 
-[changed 2026-09-22, compliance F2: while ADR-0013 (registrant of record) is open, no customer-facing
-sentence claims the domain. The word returns to `EXPORT_SITE` and every fallback below in the same
-commit that records Brendan's answer as "the customer," and only then.]
+[decided 2026-09-23, Brendan in writing: the customer buys or brings their own domain, registered
+to them, through a streamlined flow; the registrar is chosen to include a revenue share (ADR-0013,
+accepted). The domain word is restored here and the safe-now fallbacks below are retired: use the
+primary gated lines everywhere. Compliance F2's rule stands for any future open question: a
+fallback must claim less than the gated line, never the same thing in other words.]
 
 Rules for the pair, enforced in review:
 
@@ -221,8 +223,7 @@ Past due:
 
 Canceled:
 > Canceled as of {date}. We've stopped writing, posting, and watching your profile.
-> You keep the Google Business Profile and everything on the site as it stands today. [domain
-> word gated on ADR-0013, per 0.1]
+> You keep the domain, the Google Business Profile, and everything on the site as it stands today.
 >
 > [EXPORT_PROFILE]
 > [EXPORT_SITE]

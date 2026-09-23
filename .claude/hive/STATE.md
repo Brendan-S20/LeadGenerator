@@ -26,7 +26,19 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-22-h closed and verified (qa VERIFIED; compliance PASS WITH CONDITIONS,
+**2026-09-23-i: the two answers become work.** Brendan, in writing, 2026-09-23: (1) registrant is
+the customer; streamline buy-or-bring, seek a registrar with a revenue share; (2) the scraper
+leads came from Google Maps, so INV-21/22 bar their content from seeding previews and the
+compliance officer rules on exactly what the lead rows may still be used for.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Rulings: Maps-sourced leads (what may seed the top-25), affiliate-kickback disclosure duties, register the transfer-out invariant per ADR-0013 clause 5 | compliance-officer | `docs/03-compliance.md` |
+| ADR-0013 to accepted with Brendan's direction and the revenue-share constraint | architect | `docs/adr/` |
+| Registrar and reseller options research: customer-as-registrant with revenue share, buy and bring-over flows, API shape | integrations-engineer | `docs/research/registrar-options.md` |
+| Implement the re-cut funnel spec on the landing and funnel surfaces, primary gated lines, screenshots | designer | `src/app/control/page.tsx` and control funnel pages' presentation markup and CSS (never actions or logic), `src/app/_lib/accounts/copy.ts` copy strings per spec, `docs/05-design-system.md`, `out/screenshots/` |
+
+Prior sprint: sprint 2026-09-22-h closed and verified (qa VERIFIED; compliance PASS WITH CONDITIONS,
 all four conditions fixed in-close). New since: INV-25 and INV-26 registered, ADR-0013 pending
 Brendan, ADR-0014 ratified, the export pair single-sourced in code with the domain word gated on
 ADR-0013, the operator console live behind OPS_TOKEN. Next build item: designer implements the
@@ -150,5 +162,7 @@ claim paths for themselves.
    width and being fixed. Ironwood and harbor await a verdict. A fifth theme is being designed
    (sprint 2026-09-20-d). Standing direction: each signup must feel different; excel at UI, IA
    and UX.
-2. Registrant of record for domains we buy: the customer (recommended) or The North.
+2. ~~Registrant of record.~~ Answered 2026-09-23, Brendan in writing: streamline the customer
+   buying or bringing over their own domain, registered to them; seek a registrar that offers a
+   kickback (revenue share). ADR-0013 accepted with that constraint.
 3. Does this live under The North's Supabase organization alongside the AM portal, or its own?

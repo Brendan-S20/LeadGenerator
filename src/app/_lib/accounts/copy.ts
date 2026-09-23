@@ -102,11 +102,12 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "past_due" | "can
 };
 
 /**
- * Section 6, "Canceled" state, second line. Domain word gated on ADR-0013
- * and the seven-day number moved to the profile sentence alone (INV-26).
+ * Section 6, "Canceled" state, second line. The seven-day number lives on
+ * the profile sentence alone (INV-26); the domain word restored 2026-09-23
+ * on ADR-0013's decision.
  */
 export const CANCELED_KEEPS =
-  "You keep the Google Business Profile and everything on the site as it stands today. " +
+  "You keep the domain, the Google Business Profile, and everything on the site as it stands today. " +
   EXPORT_PROFILE +
   " " +
   EXPORT_SITE;
