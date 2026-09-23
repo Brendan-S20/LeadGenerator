@@ -26,7 +26,35 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-23-k closed: discovery breadth, F4 and F5 claim-screen refusals, the
+**2026-09-23-l: the store swap.** Brendan's brief: swap the file stores to the live Supabase
+database; he is adding SUPABASE_SERVICE_ROLE_KEY to the cloud environment and his .env.local.
+Build is keyless (fakes and scratch Postgres); live verification is queen-run once the key
+lands. Vercel import waits on this sprint plus the domain.
+
+Contracts fixed by the queen so the tracks run in parallel:
+- The store APIs do not change. Every module that reads or writes prospects, sites, accounts,
+  sessions, subscriptions, interest or suppression keeps its current import surface; only the
+  backing moves.
+- Backend selection: DATA_BACKEND env, 'files' (default, today's behavior, keyless dev and
+  tests) or 'postgres'. Selection happens once, in each store module, never per call site.
+- The database client is a provider (ADR-0005): src/lib/providers/db/, supabase-js with the
+  service-role key, server-only, plus an in-memory fake implementing the same interface for
+  tests. The interface the stores code against is thin and typed per table, declared in
+  providers/db/types; no raw supabase-js type leaks into app code.
+- Suppression backfill order is INV-25's: every event file is copied into outbound_suppressions
+  BEFORE any read is served from the table; the backfill script is idempotent (insert by id, on
+  conflict do nothing) and the swap for suppression flips only after the queen verifies row
+  counts match.
+- The single-flight generation map stays in process and its multi-instance caveat stands until
+  ADR-0006's job lease replaces it; this sprint does not attempt it.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| The db provider: supabase-js client behind a typed per-table interface, in-memory fake, server-only guard, env wiring | integrations-engineer | `src/lib/providers/db/` (new), `src/lib/providers/types.ts` additions, `index.ts`, `.env.example` db lines |
+| The swap: postgres backends for prospects/sites, accounts, sessions, subscriptions, interest, suppression behind unchanged store APIs; DATA_BACKEND switch; suppression backfill script; scratch-Postgres integration tests | platform-engineer | `src/app/_lib/**` store modules and their tests, `scripts/backfill-suppression.ts` (new), `docs/11-running-locally.md` swap section |
+| ADR-0017: the swap shape, backfill order, multi-instance posture | architect | `docs/adr/` new file only |
+
+Prior close: sprint 2026-09-23-k closed: discovery breadth, F4 and F5 claim-screen refusals, the
 local operator CLI (npm run discover, opaque slugs per C1), and the read-only crawl detail page,
 all compliance-reviewed (PASS WITH CONDITIONS, C1 fixed in-close, run conditions in docs/03
 under INV-23). Before the first preview seeds from crawl candidates: compliance re-probes F5.
