@@ -32,9 +32,14 @@ Build is keyless (fakes and scratch Postgres); live verification is queen-run on
 lands. Vercel import waits on this sprint plus the domain.
 
 Contracts fixed by the queen so the tracks run in parallel:
-- The store APIs do not change. Every module that reads or writes prospects, sites, accounts,
-  sessions, subscriptions, interest or suppression keeps its current import surface; only the
-  backing moves.
+- The store APIs keep names, arguments and result shapes; return types become Promise<T> in
+  both backends (supabase-js is async-only, ADR-0017 finding 1). Every call site is checked by
+  a type-aware no-misused-promises guard or an equivalent test, because an unawaited
+  readSession is always truthy and reads as signed in.
+- The files backend refuses at module load when VERCEL is set (finding 2: a read-only empty
+  data tree answers not-suppressed for everyone).
+- One DATA_BACKEND variable, no per-store override; the suppression count check gates the one
+  flip for all stores (finding 3).
 - Backend selection: DATA_BACKEND env, 'files' (default, today's behavior, keyless dev and
   tests) or 'postgres'. Selection happens once, in each store module, never per call site.
 - The database client is a provider (ADR-0005): src/lib/providers/db/, supabase-js with the
@@ -51,7 +56,7 @@ Contracts fixed by the queen so the tracks run in parallel:
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
 | The db provider: supabase-js client behind a typed per-table interface, in-memory fake, server-only guard, env wiring | integrations-engineer | `src/lib/providers/db/` (new), `src/lib/providers/types.ts` additions, `index.ts`, `.env.example` db lines |
-| The swap: postgres backends for prospects/sites, accounts, sessions, subscriptions, interest, suppression behind unchanged store APIs; DATA_BACKEND switch; suppression backfill script; scratch-Postgres integration tests | platform-engineer | `src/app/_lib/**` store modules and their tests, `scripts/backfill-suppression.ts` (new), `docs/11-running-locally.md` swap section |
+| The swap: postgres backends for prospects/sites, accounts, sessions, subscriptions, interest, suppression behind name-and-shape-stable async store APIs; DATA_BACKEND switch; suppression backfill script; scratch-Postgres integration tests; plus ADR-0017 findings 2, 4 and 6 (VERCEL refusal in the files backend, store list functions and a generating status so the ops console reads the database, a prospect writer or import script with The North's org_id) and migration 0007_interest_submissions.sql (no policies, service-role only) with the interest backend real rather than stubbed | platform-engineer | `src/app/_lib/**` store modules and their tests, `scripts/backfill-suppression.ts` (new), `supabase/migrations/0007_interest_submissions.sql` (new), `docs/11-running-locally.md` swap section |
 | ADR-0017: the swap shape, backfill order, multi-instance posture | architect | `docs/adr/` new file only |
 
 Prior close: sprint 2026-09-23-k closed: discovery breadth, F4 and F5 claim-screen refusals, the

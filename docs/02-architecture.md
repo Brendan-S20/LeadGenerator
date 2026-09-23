@@ -120,7 +120,7 @@ reports              Monthly artifacts, rendered and archived.
 **Three invariants enforced in the database, not in application code:**
 
 1. `action_log.consent_grant_id` is `NOT NULL` with a foreign key. It is structurally impossible to record an action without naming the consent it relied on. If a code path cannot supply one, the insert fails and the job errors. That is the correct behavior.
-2. Row level security on every tenant-scoped table, keyed to organization membership. No service-role key in any code path that handles a request from a browser.
+2. Row level security on every tenant-scoped table, keyed to organization membership. Superseded in part by ADR-0017 (2026-09-23): accounts do not use Supabase Auth (migration 0003), so server-side request handling runs the service-role key and tenant isolation on the request path rests on a required tenant key in the db provider's per-table interface, proven by an app-level case in the tenant isolation test (a store call for slug A never returns slug B's rows). The key stays server-only, never NEXT_PUBLIC, never in a client bundle; moving to Supabase Auth later reverses this.
 3. A `CHECK` constraint plus a nightly job enforcing that no row in `reviews` or any Google-derived cache is older than 30 days, because Google's terms cap caching at 30 calendar days.
 
 ## 4. The generation pipeline
@@ -186,7 +186,7 @@ Google's per-profile edit limit is **10 edits per minute and cannot be raised**,
 ## 7. Security posture
 
 - Google OAuth refresh tokens encrypted at rest with a key in Vercel environment, never in the database in plaintext, never logged.
-- Service-role Supabase key used only in job runner and webhook handlers, never in a path reachable from a browser request.
+- Service-role Supabase key is server-only, never in a client bundle or a NEXT_PUBLIC variable; per ADR-0017 it backs server-side stores on the request path too, with tenant isolation carried by the typed store interface and its tests.
 - Stripe webhooks verified by signature, processed idempotently against an `events` table.
 - Tenant isolation tested adversarially: the test suite includes a case that attempts to read another tenant's rows with a valid session and asserts zero rows.
 - Custom domain verification before attach, so a customer cannot claim a domain they do not control.
