@@ -1597,3 +1597,17 @@ the redirect is the real fix and it is platform's line to change. (2) The owner 
 `src/lib/render/html.ts` still runs the pre-re-cut section 1 words ("This is your site if you want
 it.") and not the primary gated lines ("This is yours the day you say yes." / "The domain goes in
 your name, not ours."); that file was not mine this sprint.
+
+**2026-09-23, compliance-officer, leads column list pinned into the INV-22 ruling**
+Amendment 2026-09-23b at `docs/03-compliance.md` classifies all 39 live columns and moves the line
+from the column to the query: predicate (`where`/`order by`) copies nothing and is open; projection
+(`select` list) is limited to class P, `id`, `website_url` and `domain`, with `domain` ruled a pointer
+alongside `website_url`. Class K queue keys (tier, priority_score, depth, status, verification_status
+and the rest, 14 named) may be predicated, ordered on, and shown in an ephemeral queue view, never
+persisted or rendered, since they carry no recoverable fact about the business. Class C is the other
+22, predicate only, with the prose columns (weakness, competitive_pressure, pitch_angle,
+verification_notes, notes) additionally barred from human reading because pitch_angle is the
+outreach_drafts violation one stage earlier, and est_ticket_* barred from ever reaching a price.
+`email`/`contact_name`/`contact_source` are held open, not cleared: a new checklist item requires a
+recorded read of `contact_source` plus the INV-8 AUP answer before any address is used. A `select *`
+on this table is a violation on its own, which is what the enforcement scan now looks for.

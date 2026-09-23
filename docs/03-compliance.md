@@ -626,11 +626,131 @@ about that customer's confirmation. There is no such question here, and a match 
 table is a partial encoding of Maps Content wearing telemetry's clothes, which is exactly what the
 2026-09-21 ruling under INV-21 removed.
 
+**Amendment 2026-09-23b, the column list is pinned, and the line runs through the query rather than
+through the column.**
+
+The queen read `public.leads` through the Supabase MCP and supplied the definitive column list, which
+closes the caveat this ruling carried. Pinning it changes the shape of the rule rather than merely
+filling it in, because obvious queue machinery and obvious derived marketing copy sit in the same row,
+and a flat allow list of columns would have to answer "may I read `tier`" with either a no that makes
+the batch impossible or a yes that lets `pitch_angle` in behind it. **The line that holds is the
+difference between a predicate and a projection.**
+
+- A column in a `where` or an `order by` is a **predicate**. It narrows a set. No value leaves the
+  database, reaches a screen, enters a table, a message, a fixture or a model. That is permitted use 2
+  above, row selection, unchanged.
+- A column in the `select` list is a **projection**. A value leaves. That is the act the one-sentence
+  test above governs.
+
+This is the same line as before, drawn in a shape a reviewer can check by reading a query, which is
+worth more than a list somebody has to keep current.
+
+**The pinned classification. Three classes, 39 columns, nothing unclassified.**
+
+**Class P, pointer. Projectable.** `id`, `website_url`, `domain`.
+
+`id` is a scraper-minted uuid carrying nothing, per permitted use 3. `website_url` is permitted use 1.
+**`domain` takes the same pointer status as `website_url`, and that is a ruling rather than an
+inference:** it is an address in normalised form, it is the field INV-23's one-request-in-flight-per-
+domain rate limit actually keys on, and it is the correct dedup key for the queue. Its limits are
+`website_url`'s without exception, never written into a Northlight table, never rendered, never in a
+message. **In particular, any domain we ever hold for a tenant comes from the customer under ADR-0013
+decision 4, never from this column.**
+
+**Class K, queue keys. Predicate, `order by`, and projection into an ephemeral operator queue view
+only.** `created_at`, `updated_at`, `run_id`, `batch_week`, `tier`, `priority_score`, `depth`,
+`status`, `owner`, `next_action_date`, `verified_at`, `verification_status`,
+`verification_checked_at`, `source_quality`.
+
+This answers the first question put to this office with a yes, and names them: selecting "verified
+A-tier" requires reading them, and a ruling that made an obviously necessary operation impossible
+would be obeyed by being ignored. Two limits are what make the yes safe.
+
+- **A class K value carries no recoverable fact about the business.** `tier = 'A'` and
+  `priority_score = 8` describe our opinion of a row in our own queue. Nothing about the business is
+  reconstructable from them, which is precisely why they may appear on an operator's screen when
+  `city` may not.
+- **They are still derived from Google Maps Content and are still in-process only.** The 2026-09-20
+  ruling under INV-6 holds that a value derived from Content is Content, and this office does not get
+  to suspend that reasoning because the derived value is convenient. So: never copied into a Northlight
+  table, never rendered to a prospect, never in a message, never in a fixture or an emitted prompt,
+  never sent to a model. A queue view that exists while the operator is working and is not persisted is
+  the same act as an `order by`.
+
+**Class C, content and derived content. Predicate only. Never projected, to anything or anyone.**
+`business_name`, `city`, `county`, `state`, `vertical`, `niche`, `phone`, `phone_digits`, `email`,
+`contact_name`, `contact_source`, `est_ticket_label`, `est_ticket_low`, `est_ticket_high`, `weakness`,
+`weakness_tags`, `competitive_pressure`, `pitch_angle`, `best_channel`, `social`,
+`verification_notes`, `notes`.
+
+Predicate use is permitted here for the reason it is permitted anywhere: `where state = 'MI'` copies
+nothing. **Projection is forbidden for every one of them without exception, including onto an
+operator's screen.** The earlier rulings on `business_name`, `city`, `phone` and `vertical` are
+unchanged and the rest join them. `county` and `state` fall with `city`; `niche` falls with `vertical`
+and is load bearing for the same reason, it would pick the pack; `phone_digits` falls with `phone`.
+
+**Two sub-rules inside class C, neither redundant.**
+
+**(a) The prose columns are not read by a human at any point in building or writing a prospect
+record.** `weakness`, `competitive_pressure`, `pitch_angle`, `verification_notes`, `notes`, and any
+free-text member of `social`. This answers the second question put to this office and confirms the
+reading behind it: these are commentary formed by looking at a Maps listing, which makes them content
+created based on Google Maps Content under 3.2.3(c), the same clause that kills `outreach_drafts`.
+They need a bar beyond "do not project" because they are the one part of the row directly usable as
+copy. An operator who reads `pitch_angle` and then writes an email has laundered it through a person,
+which is the `outreach_drafts` violation with one extra step, and **`pitch_angle` is in all
+likelihood what produced those 181 drafts, so it is the same artifact one stage earlier.** The test is
+INV-23's own, applied to a different source: a clause built around a verb doing rhetorical work is not
+a fact, and here it is not even ours.
+
+**(b) `est_ticket_label`, `est_ticket_low`, `est_ticket_high`, `weakness_tags` and `best_channel` are
+derived judgments in enumerable form.** Predicate use is permitted and "no-website leads first" is a
+legitimate queue filter. **No estimated ticket value ever reaches a price, a tier recommendation, a
+proposal, or any sentence shown to a prospect.** That is Google Maps Content derived into an
+advertising product, 3.2.3(c) and 3.2.3(d)(iii) in the same act, and it is the most expensive-looking
+thing this column list makes possible.
+
+**`email`, `contact_name` and `contact_source` are held open rather than resolved, and are forbidden
+until they are.** They are the one place in this table where a non-Maps provenance is genuinely
+plausible, because a Maps listing does not generally carry an email address or a named contact, and
+`contact_source` is itself a provenance column that may record where each one came from. The door is
+therefore not nailed shut. It does not open on a guess either: it opens on a recorded read of the
+actual `contact_source` values, held to this document's citation discipline, **and** on an answer to
+the INV-8 question in recipe step 7 below, because an address that came from a crawl rather than from
+Maps is still "scraped contact data" under the acceptable use language INV-8 quotes and still has to
+clear the outbound provider. Until both are recorded, the outbound address comes from recipe step 4
+and these three columns are class C. This is now a checklist item.
+
+**The canonical query shape.** One query, copyable, and a reviewer can check a proposed query against
+it in seconds:
+
+```sql
+select id, website_url, domain
+from public.leads
+where tier = 'A'
+  and verification_status = 'confirmed'
+  and state = 'MI'
+  and website_url is not null
+order by priority_score desc
+limit 25;
+```
+
+Three columns in the projection, anything in the predicate, nothing else. **A `select *` against this
+table is a violation on its own, whatever is done with the result**, and it is the cheapest thing for
+a reviewer or a scan to look for.
+
+**A predicate is never adopted as a fact.** Selecting on `vertical = 'roofing'` does not make the
+prospect a roofer as far as our records are concerned. The pack still comes from the crawled services
+under the category ruling above, and **if the crawl contradicts the predicate, the crawl wins and the
+row is reclassified or dropped.** Without this sentence, filtering becomes a back door to the adoption
+this whole ruling forbids.
+
 **Operational recipe for one compliant top-25 prospect record.** Follow it in order.
 
-1. **Queue.** Order and filter the lead rows however is useful. Take `id` and `website_url` out of the
-   row and nothing else. **If `website_url` is empty, the lead is not a v1 prospect.** Drop it; there is
-   no compliant path from a row with no pointer, and inventing one is how the other columns get used.
+1. **Queue.** Run the canonical query above. Predicate on whatever is useful, project `id`,
+   `website_url` and `domain`, and nothing else. **If `website_url` is empty, the lead is not a v1
+   prospect.** Drop it; there is no compliant path from a row with no pointer, and inventing one is how
+   the other columns get used.
 2. **Close the lead row.** Everything after this step happens with that row not on screen. This is a
    control rather than a ritual: the failure mode is an operator with two windows open, typing from
    whichever one has the field.
@@ -666,10 +786,12 @@ in the pattern of `scripts/check-style.sh`, is cheap and is the merge gate.
 **Status, 2026-09-23.** No code reads `public.leads` today; the only reference anywhere in the repository
 is the nullable foreign key added by `supabase/migrations/0004_lead_bridge_and_generation_fields.sql`,
 which cannot read a lead column. This ruling holds trivially while that is true and becomes a live merge
-gate the first time a query is written. **Recorded as a column-class rule rather than a column list on
-purpose:** the column names here come from the 2026-09-21 journal entry rather than from a schema read
-this session, so a column not named above is covered by the class it falls into, and an unlisted column is
-forbidden rather than permitted.
+gate the first time a query is written. **The column list is pinned** as of amendment 2026-09-23b
+above, read from the live schema through the Supabase MCP, so every column in the table today has a
+class. The default survives the pinning and still governs: **a column this document does not name, in
+this table or added to it later, is forbidden rather than permitted** until it is classified here.
+The enforcement scan is correspondingly simpler than first described: it checks the projection, which
+is a short allow list of three, rather than trying to enumerate everything barred.
 
 **Open for Brendan, and it is a business question rather than a code one.** The 546 rows are a wasting
 asset under this ruling: their only lawful use is one column, as a pointer, and the copy itself is the act
@@ -1290,6 +1412,10 @@ enforcement is unwritten is how an invariant becomes a comment.
   delete.** Under the 2026-09-23 ruling at the end of INV-22 their only lawful use is `website_url` as
   a crawl pointer, and that use is exhausted once the top-25 batch has taken its pointers. The
   exposure does not shrink with time. INV-22
+- [ ] **Read and record the actual `public.leads.contact_source` values before any address in
+  `public.leads.email` is used.** The column is held open in amendment 2026-09-23b, not cleared. It
+  opens only on that recorded read plus the outbound-provider AUP answer below, and both are needed,
+  not either. INV-22 and INV-8
 - [ ] **Counsel confirms whether using a pre-existing Google Maps-derived lead list as the target list
   for outbound marketing is "use ... to create or augment an advertising product" under Maps Platform
   Terms of Service 3.2.3(d)(iii), separately from the listings-or-directory question already on this
