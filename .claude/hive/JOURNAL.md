@@ -1710,3 +1710,17 @@ Changed: `targets.ts` (new) classifies pages by path segment with case, hyphen/u
 Verified: typecheck clean, 872/872 (227 in discover and its schema, 109 new), build clean, style clean; six mutants killed. Live run against `example.com` through the real transport: 9 requests, 16.5 s, exit 0. Fixture counts updated: kowalski now 9 requests and 17 candidates (probe found About), new great-lakes-electric fixture has 12 requests and 16 candidates, lakeshore unchanged.
 Found and fixed: candidate events went out before the end-of-crawl Maps scan, so the CLI would have printed a place id before throwing. The scan now runs per page before any event, and the crawl stops there.
 Next agent: compliance-officer reviews this crawler diff and ADR-0016 (rule 6). Sitemap documents sit in `log.pages` as `sitemap_file`, so the platform-engineer's page should leave them out of its fetched-page counts. Per-page `ms` includes the 2 s politeness wait.
+
+**2026-09-23, compliance-officer, sprint 2026-09-23-k: crawler diff 6548a3e..9ec8bd9 reviewed, PASS WITH CONDITIONS.**
+Verified: F1 clamp intact and binding sitemap requests; sitemap and probes spend the one
+12-request page cap (worst case unchanged, 12 plus 6 robots); per-page Maps scan precedes every
+event; CLI prints the URL once, never a refused value, a Maps hit as classes only; ops detail
+drops domain and full URLs. 294/294 in discover, schema and ops; nine F4 probe strings and the
+badge terms re-probed, all refuse. F4 flips to done.
+Merge condition C1: cli.ts default slug was the domain, which /ops/prospects/[slug] renders and
+which writes a domain index to data/prospects/; fixed in-close by the queen with an opaque
+op-<hex> default (pipeline-engineer's F5 tests still owed). New residual F5 (authorized dealer,
+partner, master, lic & ins, star ratings, est. year, houzz, nextdoor) gates preview seeding, not
+merge. Run conditions for the queen's three-record re-crawl and Brendan's CLI runs are in
+docs/03 under INV-23; the queen applied text A, B, C verbatim, Edit being unavailable to this
+office again.

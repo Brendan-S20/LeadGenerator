@@ -121,8 +121,11 @@ Every line is one event, printed as it happens:
 | `summary`, `fields`, `missing` | Totals, which fields were found, which were not. |
 | `wrote` | Where `candidates.json` landed. |
 
-The slug defaults to the registered domain with dots as hyphens (`example-business-com`); pass a
-second argument to choose it: `npm run discover -- https://example-business.com acme`.
+The slug defaults to an opaque one (`op-` plus eight hex characters), never the domain: the slug
+becomes a directory name and an /ops URL, and a domain-derived slug would write a domain index to
+disk, which the compliance rules forbid (C1, 2026-09-23). Pass a second argument to choose your
+own: `npm run discover -- https://example-business.com op-acme-01`. Keep chosen slugs opaque for
+lead-sourced crawls.
 
 Exit codes: `0` written, `1` dropped (robots stop, home page unavailable, or no candidate admitted;
 nothing is written), `2` usage or an origin DISCOVER refuses (Google surfaces, social and directory

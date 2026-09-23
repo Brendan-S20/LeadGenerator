@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { CrawlPage, FactCandidate, FactField, Refusal, RobotsDecision } from "@/lib/schemas/discover";
 import { FACT_FIELDS } from "@/lib/schemas/discover";
 import { CrawlRefusedError, discover, MapsContentInCrawlError, type DiscoverEvent, type DiscoverOptions } from "./discover";
@@ -68,6 +69,14 @@ export const USAGE = [
 const SLUG_MAX = 64;
 
 /** `great-lakes-electric.test` to `great-lakes-electric-test`. Always a valid store slug, or null. */
+export function mintOpaqueSlug(): string {
+  return `op-${randomBytes(4).toString("hex")}`;
+}
+
+/**
+ * Retained for tests and explicit operator use only. Compliance C1: never on
+ * the default path, because a domain-derived slug is a domain written to disk.
+ */
 export function slugFromDomain(domain: string): string | null {
   const slug = domain
     .toLowerCase()
@@ -217,11 +226,12 @@ export async function runDiscoverCli(argv: readonly string[], io: CliIo, deps: C
     return EXIT.dropped;
   }
 
-  const slug = explicitSlug ?? slugFromDomain(result.domain);
-  if (!slug) {
-    io.err(`usage     no slug could be derived; pass one: npm run discover -- <url> <slug>`);
-    return EXIT.usage;
-  }
+  // Compliance merge condition C1, 2026-09-23: the default slug is NEVER
+  // derived from the domain. The slug becomes a directory name, an /ops URL
+  // and an h1, and a domain slug rebuilds the domain index that the INV-22
+  // pin forbids writing to disk. Opaque by default; an operator-chosen slug
+  // still wins.
+  const slug = explicitSlug ?? mintOpaqueSlug();
   let written: string;
   try {
     written = writeCandidates(slug, result, root);

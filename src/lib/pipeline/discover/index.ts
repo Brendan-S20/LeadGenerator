@@ -12,7 +12,7 @@ export {
 } from "./discover";
 export { writeCandidates, readCandidates, candidatesPath, InvalidSlugError, NoCandidatesError } from "./store";
 export { classifyPath, linkTargets, sitemapTargets, TARGET_KINDS, type Target, type TargetKind } from "./targets";
-export { runDiscoverCli, EXIT as DISCOVER_CLI_EXIT, slugFromDomain } from "./cli";
+export { runDiscoverCli, EXIT as DISCOVER_CLI_EXIT, mintOpaqueSlug } from "./cli";
 export {
   PoliteFetcher,
   DomainLimiter,

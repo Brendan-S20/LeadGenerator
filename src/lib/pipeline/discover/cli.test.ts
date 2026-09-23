@@ -27,7 +27,7 @@ function deps(transport: ReturnType<typeof mapTransport>["transport"]) {
 describe("npm run discover -- <url> [slug]", () => {
   const TYPED = "https://great-lakes-electric.test/landing/spring?lead=7731&utm_source=maps";
 
-  it("streams the crawl, writes candidates.json under a domain-derived slug, and exits 0", async () => {
+  it("streams the crawl, writes candidates.json under an opaque default slug, and exits 0", async () => {
     const site = siteTransport("great-lakes-electric", "great-lakes-electric.test");
     const { io, out, err } = capture();
     const code = await runDiscoverCli(["--", TYPED], io, deps(site.transport));
@@ -55,9 +55,15 @@ describe("npm run discover -- <url> [slug]", () => {
 
     const summary = out.find((l) => l.startsWith("summary"));
     expect(summary).toMatch(/16 candidate\(s\)/);
-    const path = join(root, "great-lakes-electric-test", "candidates.json");
-    expect(out.find((l) => l.startsWith("wrote"))).toContain(path);
-    expect(out.at(-1)).toContain("/ops/prospects/great-lakes-electric-test");
+    // Compliance C1: the default slug is opaque, never derived from the domain.
+    const wrote = out.find((l) => l.startsWith("wrote")) ?? "";
+    const slugMatch = wrote.match(/(op-[0-9a-f]{8})/);
+    expect(slugMatch, "default slug is op-<hex>").not.toBeNull();
+    const slug = slugMatch![1];
+    expect(wrote).not.toContain("great-lakes-electric-test");
+    const path = join(root, slug, "candidates.json");
+    expect(wrote).toContain(path);
+    expect(out.at(-1)).toContain(`/ops/prospects/${slug}`);
 
     // What landed on disk carries no trace of what was typed beyond the host.
     const text = readFileSync(path, "utf8");
