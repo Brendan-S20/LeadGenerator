@@ -1742,3 +1742,8 @@ budget) with no change. The crawler is no longer the bottleneck on those three; 
 on sites with real inner pages, which the operator CLI can now reach.
 Open: compliance re-probes F5 through the schema before the first preview seeds from candidates;
 the ops listing wants a "crawl only" state label (platform, minor).
+
+**2026-09-23, architect, sprint 2026-09-23-l task #38: ADR-0017, the store swap shape.**
+Wrote `docs/adr/0017-store-swap-shape.md`, which records the queen's contracts as decided. Four findings the contracts did not cover: (1) every store function is sync today, so "unchanged API" has to mean Promise-wrapped, with a misused-promise check (an unawaited `readSession` is truthy, which reads as signed in); (2) `files` must refuse on Vercel, where an empty suppression tree un-suppresses everyone; (3) the ops console walks directories, so it needs store list functions before it is consistent; (4) docs/02 section 3 invariant 2 and the `.env.example` service-role comment are superseded, and isolation on the request path now rests on a required tenant key plus an app-level isolation test.
+Verified: grep finds no em or en dashes, the format matches 0008/0012/0014, no code touched.
+Next agent: interest (0007) blocks the Vercel import. The suppression reverse-export script is owed before the first real send. docs/02 and `.env.example` need their owners' edits.

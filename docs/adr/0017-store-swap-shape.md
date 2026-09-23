@@ -1,0 +1,88 @@
+# ADR-0017: The store swap moves the backing, not the API, and suppression moves first
+
+- Status: accepted. Records the queen's sprint 2026-09-23-l contracts in `.claude/hive/STATE.md` as
+  decided; the conditions and consequences are the architect's.
+- Date: 2026-09-23
+- Related: ADR-0001, ADR-0005, ADR-0006, ADR-0012, ADR-0014, INV-20, INV-25, migrations 0003,
+  0004, 0006
+
+## Context
+Every store (prospects, sites, accounts, sessions, subscriptions, interest, suppression) is a
+directory under `data/`. That is correct for one process and wrong for Vercel, where the filesystem
+is per instance and read only outside `/tmp`. Migrations 0001 to 0006 are live and 0003, 0004 and
+0006 were written as mirrors of the file shapes so the swap would be a rename. The one dangerous
+table is `outbound_suppressions`: reading it before it is backfilled mails every address that opted
+out.
+
+## Decision
+1. **Store APIs keep their names, arguments and result shapes.** One forced amendment: every store
+   function is synchronous today and supabase-js is async only, so return types become `Promise<T>`
+   in both backends. A Promise in a condition is always truthy (an unawaited `readSession` reads as
+   signed in), so the change ships with a type-aware no-misused-promises check, or an equivalent
+   test, over every call site.
+2. **Selection is `DATA_BACKEND`, `files` or `postgres`, read once per store module.** One variable
+   for all modules, no per-store override. `files` is the default only outside a deployment: with
+   `VERCEL` set, an unset or `files` value refuses at module load, because the files backend on
+   Vercel reads an empty tree and an empty suppression tree answers "not suppressed" for everyone.
+3. **The db client is a provider** (ADR-0005): `src/lib/providers/db/`, supabase-js with the service
+   role key, `server-only`, a thin per-table interface in `providers/db/types`, and an in-memory fake
+   of the same interface. The interface exposes only the verbs a table permits: suppression gets
+   insert, exists-by-address and count, never a list (INV-25 forbids releasing the list). Every
+   tenant-scoped method takes the tenant key as a required argument. No store caches a read.
+4. **Suppression backfill runs strictly before any table read.** `scripts/backfill-suppression.ts`
+   inserts by id with ignore-duplicates, never merge-duplicates, which is an UPDATE that 0006's
+   trigger refuses. In postgres mode the suppression store refuses to answer when the table is
+   empty and a local suppression directory holds any event file. The flip waits on the queen's
+   count check.
+5. **Interest stays file backed** until its table exists. Single-flight generation stays in process
+   until ADR-0006's lease. Neither is attempted this sprint.
+6. **Only suppression is backfilled.** The other file records are demo and TEST data; those tables
+   start empty. `tenants` rows need The North's `org_id`, and sessions and subscriptions need the
+   tenant row first (0003 foreign keys).
+
+## Consequences
+- **Multi-instance, fixed:** every swapped store reads the same rows from any instance. **Not
+  fixed:** single-flight is per instance, so a concurrent first click on two instances pays two
+  generations (about $0.45 extra, rare). `writeStoredSite` in postgres mode must be insert-if-absent
+  so the loser never replaces a served site (ADR-0012 decision 2, INV-20). **Ops console:** it is
+  consistent across instances only once it enumerates through the stores. Today it walks directories
+  (`subdirectoryNames`, `jsonFileNames`, `plan.json`, and a site directory's existence standing in
+  for "generating"), and in postgres mode that lists the local disk, not the database. Stores need
+  additive list functions, and "generating" becomes a `sites` status.
+- **Interest blocks the Vercel import.** On Vercel, `/api/interest` writes to a read-only filesystem.
+  The fix is `0007_interest_submissions.sql`: no policies, service role only, like `accounts`,
+  because each row holds a name and an email.
+- **Rollback.** `DATA_BACKEND=files` works as a rollback only on the machine that holds `data/`,
+  never on Vercel (decision 2). It stops working when the first table the files never held exists,
+  0007 or any later one, and whoever writes that migration closes this clause. It is lossless only
+  until the first write after the flip. For suppression, losing a row un-suppresses an address, which
+  breaches INV-25, so a rollback past a real post-flip suppression row first exports those rows to
+  event files (same id, same `occurred_at`, same layout). That reverse script is owed before the
+  first real outbound send. No real unsubscribe can arrive before then.
+- **Cutover order:** run the backfill against live, verify table count and id set against the event
+  files (print neither addresses nor hashes), flip the env, then re-run the backfill once to catch
+  any file written between the check and the flip, and recount. Watch: an unsubscribe round trip on
+  a test address, a preview serve, a sign-in, the ops console. A refusal from decision 4 means stop,
+  not retry.
+- **Test posture:** the fake covers units. It enforces no CHECK, trigger or foreign key, so a green
+  unit test proves nothing about constraints. Integration tests use a scratch Postgres with 0001 to
+  0006 applied (the `auth` schema and the `anon`, `authenticated` and `service_role` roles stubbed),
+  default to `files`, and refuse to run when the URL names the live project ref. A plain Postgres
+  does not serve PostgREST, so the supabase-js wire path is proven by a local Supabase stack or first
+  by the queen's live verification. The journal says which. Only the queen runs anything live.
+- **Security, and an amendment.** `SUPABASE_SERVICE_ROLE_KEY` is never `NEXT_PUBLIC_`, is never
+  imported from middleware or a `"use client"` module, and no route or action returns
+  `accounts`, `account_sessions` or `outbound_suppressions` rows beyond what the caller's own session
+  authorizes. The swap adds no anon client. docs/02 section 3 invariant 2 ("no service-role key in
+  any code path that handles a request from a browser") and the `.env.example` comment are superseded
+  as written. Accounts are not Supabase Auth (0003), so there is no JWT for RLS to evaluate. The key
+  runs server side on browser-originated requests, and isolation on that path rests on decision 3's
+  required tenant key, not on RLS. The tenant isolation test gains an application-level case: a store
+  call for slug A never returns slug B. Moving to Supabase Auth later reverses this. The document
+  owners update docs/02 and `.env.example`.
+- **Minutes and cost.** Zero operator minutes per tenant. The cutover takes about 30 minutes, once.
+  Marginal cost is under $0.01 per tenant per month at 100 and at 1000 tenants, inside the existing
+  project. `rendered_html` is the only thing that grows: about 300 MB at 1000 tenants, inside Pro's
+  included disk. On the Free plan it would force the upgrade.
+- **One-way doors:** none at the flip. The first is 0007, or the first real suppression row written
+  to Postgres before the reverse script exists.
