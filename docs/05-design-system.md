@@ -594,6 +594,22 @@ buttons, 16px on cards, because this is one surface, not five. Buttons carry a f
 TEST MODE section so it never lands accent on accent, non-negotiable 7) and a pressed state
 (`translateY(1px)` on `:active`), the same two states the tenant system requires of a control.
 
+**Two specificity rules that are load bearing, not housekeeping** (found by reading a screenshot,
+sprint 2026-09-23-i, and both fixed in
+`src/app/control/_components/product-surface.ts`):
+
+1. `.np a{color:inherit}` is (0,1,1) and beat a bare `.np-btn-primary` at (0,1,0), so every button
+   drawn as an anchor rather than a `<button>`, the landing hero's CTA and the anonymous ladder's
+   three "Choose {Tier}" links, inherited body `ink` and rendered `#122019` on `#12684C`. That is
+   2.3:1, an AA failure on the page's primary action, and it had shipped. The three button colour
+   rules are now scoped `.np .np-btn-primary` and so on, (0,2,0), which wins on class count.
+   A control that is a link and a control that is a button must render identically; if a future
+   change makes them diverge again, this is the reason.
+2. The palette tokens live on `:root`, not on `.np`, so `html` can read `--np-surface`, and
+   `body{margin:0}` is set here because the root layout is not this file's to edit. Without both,
+   a page shorter than the viewport (the checkout, a canceled account) drew browser white below
+   the fold and an 8px pale frame around every full-bleed ink band.
+
 **Where it is used.** The front-house landing page (`src/app/control/page.tsx`,
 `docs/copy-funnel-spec.md` section 8) and the elevation pass on claim, the fake checkout, account,
 and the CONFIRM wizard's two visible steps (sprint 2026-09-21-f). The Google Places suggestion
@@ -602,6 +618,40 @@ is the visually distinct region INV-21 requires between what a visitor typed and
 suggested, and dressing it in Northlight's own colors would blur exactly the line that section
 exists to draw. The Google Maps attribution mark beside it is untouched regardless, fixed by
 Google's own Places attribution spec, not by either palette.
+
+### 10.1 The front house, laid out to the re-cut funnel spec
+
+Sprint 2026-09-23-i put `docs/copy-funnel-spec.md`'s re-cut (wedge order: ownership, no sales call
+as integrity, no contract, preview as proof) onto the landing page and the funnel. The words are
+growth's. What the design owes them:
+
+- **The hero's second element is a designed panel, never a photograph and no longer a decorative
+  glyph.** It is a three-row ledger, domain, site and content, Google profile, so the first screen
+  shows the claim instead of decorating it. Section 7's rule that an image slot degrades into a
+  designed panel applies to Northlight's own front house too, and here there is no photograph to
+  wait for: a stock photo of a stranger's house would be worse than the ledger, on a page whose
+  whole argument is that we do not do the things that burned this buyer.
+- **The proof strip leads on one cell.** Cell one, ownership, spans the full width at every width
+  and is set at `h1` size; the other three sit in a row of three above 640 and stack below it. A
+  four-across strip gives four equal claims, and the evidence does not rank them equally.
+- **One container, one left edge.** How-it-works, the three questions, and the closing ask now use
+  a 240px head column plus a body column inside the same 1120 container the hero and ladder use,
+  rather than a 720px centred column that put three sections' left edges 120px inboard of
+  everything else. Collapses to one column at 900.
+- **The export pair renders as two paragraphs, never as one.** INV-26 says profile first, never
+  merged. On the account page's canceled state the two sentences had been concatenated into the
+  keeps sentence and drawn as a single paragraph, which reads as one policy and lets the seven-day
+  number appear to govern the site export. They are now separate `<p>`s in their own panel, which
+  is also how the claim page draws them.
+- **The tier ladder's unhighlighted cards carry the badge, hidden,** so the three cards' names,
+  prices and buttons line up across the row. A spacer of a hand-picked height drifts the moment
+  the badge does; the badge itself cannot. Dropped at phone width, where the cards stack.
+- **The `?sent=1` register renders at the top of the page,** not in the form section, because
+  `/api/interest` redirects to `/?sent=1` with no fragment and the visitor lands at the top of a
+  long page. A confirmation the visitor has to go looking for is not a confirmation.
+
+Proof: `out/screenshots/control/`, six surfaces at 390 and 1280 plus the landing page's first
+screen at both, `scrollWidth` exactly 390 and 1280 on every one.
 
 ## 11. What is not in the system yet
 

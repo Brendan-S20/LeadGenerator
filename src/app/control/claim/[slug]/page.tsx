@@ -1,6 +1,7 @@
 import { loadProspect } from "@/app/_lib/sites/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { CLAIM_PITCH, claimHeadline, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
+import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
 
@@ -51,7 +52,24 @@ export default async function ClaimPage({
           Northlight
         </a>
         <h1 className="np-h1">{claimHeadline(facts.displayName)}</h1>
-        <p className="np-lead">{CLAIM_PITCH}</p>
+        {/* Spec section 2's pitch: three paragraphs, wedge order, ownership
+            first. The first paragraph leads, the other two are body weight,
+            so the page argues in the order the evidence ranks rather than in
+            one undifferentiated block. */}
+        <div className="pitch">
+          {CLAIM_PITCH.map((paragraph, i) => (
+            <p key={paragraph.slice(0, 24)} className={i === 0 ? "np-lead" : "np-body"}>
+              {paragraph}
+            </p>
+          ))}
+        </div>
+        {/* The export pair, imported from the renderer where it is
+            single-sourced. Two sentences, profile first, never merged, and
+            no time window anywhere near the site sentence (INV-26). */}
+        <div className="exit np-card">
+          <p className="np-disclosure">{EXPORT_PROFILE}</p>
+          <p className="np-disclosure">{EXPORT_SITE}</p>
+        </div>
       </header>
 
       <section className="fold np-card">
@@ -141,9 +159,20 @@ function errorMessage(error: string | undefined) {
 const CSS = `
 .claim{padding:40px 20px 96px}
 .claim header{margin-bottom:24px}
-.claim header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px}
-.claim h1{margin:6px 0 10px}
-.fold{margin-bottom:20px}
+/* The wordmark eyebrow is the only way back to the front house from here,
+   so it is drawn in accent (6.5:1 on surface) to read as a link. Needs the
+   two-class selector to beat ".np a{color:inherit}". */
+.claim header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
+.claim h1{margin:6px 0 14px}
+/* Descending emphasis, in wedge order: the ownership paragraph is lead size
+   in full-strength ink, the integrity and terms paragraphs are body size and
+   muted. Without the colour override the muted lead read as weaker than the
+   body paragraphs under it, which inverted the ranking. */
+.pitch{display:grid;gap:12px;max-width:62ch}
+.pitch .np-lead{color:var(--np-ink)}
+.pitch .np-body{color:var(--np-ink-muted)}
+.exit{margin-top:18px;display:grid;gap:8px;background:var(--np-surface-alt);padding:16px 18px}
+.fold{margin:24px 0 20px}
 .fold dl{margin:0}
 .fold .row{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--np-line)}
 .fold .row:last-child{border-bottom:0}

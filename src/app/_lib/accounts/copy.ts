@@ -1,5 +1,3 @@
-import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
-
 /**
  * Funnel copy for the accounts flow. Canonical source:
  * `docs/copy-funnel-spec.md` (growth, sprint 2026-09-21-e). Every string
@@ -17,15 +15,21 @@ export function claimHeadline(businessName: string): string {
 }
 
 /**
- * Section 2's pitch. The merged seven-day export sentence was removed
- * 2026-09-22 (INV-26, compliance F1); the export pair from
- * src/lib/render/html.ts closes it, profile sentence first.
+ * Section 2's pitch, re-cut 2026-09-22 to three paragraphs in wedge order:
+ * ownership, then no-sales-call as integrity, then terms. The domain word is
+ * the primary gated line, unlocked 2026-09-23 by ADR-0013 (the customer is
+ * the registrant); the retired safe-now fallback must not come back.
+ *
+ * Three strings, not one joined string, because the spec's shape is three
+ * paragraphs and the claim page renders one `<p>` each. The export pair does
+ * not live in here: it is single-sourced in `src/lib/render/html.ts` and
+ * rendered after the pitch, profile sentence first, never merged (INV-26).
  */
-export const CLAIM_PITCH =
-  "Northlight runs your website, your Google Business Profile, and your reviews, all under one roof, month to month. No contract, no setup fee. Cancel any time from your account. " +
-  EXPORT_PROFILE +
-  " " +
-  EXPORT_SITE;
+export const CLAIM_PITCH: readonly string[] = [
+  "The domain goes in your name. The site, the writing and the photos are yours. Your Google Business Profile stays yours the whole time, and we work on it as your manager, which is how Google requires anyone who works on your profile to do it.",
+  "There is no sales call. What this page says is the deal. There is no rep whose promises land somewhere different from the agreement, because there is no rep.",
+  "No contract. No setup fee. Cancel from your account any time, no notice period.",
+];
 
 /** Verbatim, section 2. */
 export const LADDER_FOOTER = "$0 setup, month to month, cancel anytime, all three tiers.";
@@ -81,6 +85,11 @@ export function receiptBody(disclosureFeeLine: string, disclosureGbpLine: string
     "",
     "Cancel any time from your account page. No fee, no notice period.",
     "",
+    // Section 5's ownership sentence, added in the 2026-09-22 re-cut and
+    // unlocked by ADR-0013. It sits after the cancel line on purpose: the
+    // receipt is the first thing a burned owner re-reads.
+    "The domain is in your name. It stays that way whether you stay or not.",
+    "",
     "[ View Your Site ]   [ Manage Account ]",
     "",
     "Northlight, a product of The North.",
@@ -102,15 +111,18 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "past_due" | "can
 };
 
 /**
- * Section 6, "Canceled" state, second line. The seven-day number lives on
- * the profile sentence alone (INV-26); the domain word restored 2026-09-23
- * on ADR-0013's decision.
+ * Section 6, "Canceled" state, second line. The domain word was restored
+ * 2026-09-23 on ADR-0013's decision.
+ *
+ * The export pair is deliberately not concatenated onto the end of this
+ * string any more. It used to be, and the account page then drew all three
+ * sentences as one paragraph, which is the merged reading INV-26 exists to
+ * prevent: the seven-day number appeared to govern the site export too. The
+ * page now renders EXPORT_PROFILE and EXPORT_SITE as their own paragraphs,
+ * profile first, imported from the renderer where they are single-sourced.
  */
 export const CANCELED_KEEPS =
-  "You keep the domain, the Google Business Profile, and everything on the site as it stands today. " +
-  EXPORT_PROFILE +
-  " " +
-  EXPORT_SITE;
+  "You keep the domain, the Google Business Profile, and everything on the site as it stands today.";
 
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {

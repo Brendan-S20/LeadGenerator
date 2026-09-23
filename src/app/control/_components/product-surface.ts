@@ -34,7 +34,12 @@
  */
 
 export const PRODUCT_SURFACE_CSS = `
-.np{
+/* The tokens sit on :root, not on .np, for one reason: the document's own
+   background has to be able to read --np-surface. A short page (the
+   checkout, a canceled account) is shorter than the viewport, and with the
+   surface colour scoped to .np the strip below it drew the browser's white,
+   which put a visible seam across the bottom of a page about trust. */
+:root{
   --np-ink:#122019;
   --np-surface:#FBFAF5;
   --np-surface-alt:#F1EEE4;
@@ -53,7 +58,17 @@ export const PRODUCT_SURFACE_CSS = `
   --np-h2:clamp(22px,19.37px + 0.674vw,28px);
   --np-h3:clamp(18px,17.12px + 0.225vw,20px);
   --np-lead:clamp(17px,16.12px + 0.225vw,19px);
+}
+html{background:var(--np-surface)}
+/* The root layout is not this file's to edit, and it leaves <body> with the
+   user agent's 8px margin, which drew a pale frame around every full-bleed
+   ink band. This stylesheet is injected by the control layout only, so
+   zeroing it here touches the control plane and nothing else: a tenant site
+   render never loads this string. */
+body{margin:0}
+.np{
   margin:0;
+  min-height:100vh;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   color:var(--np-ink);
   background:var(--np-surface);
@@ -89,12 +104,19 @@ export const PRODUCT_SURFACE_CSS = `
   padding:12px 22px;border-radius:var(--np-radius-m);font-size:16px;font-weight:700;
   border:1.5px solid transparent;text-decoration:none;cursor:pointer;font-family:inherit;
   transition:transform .05s ease}
-.np-btn-primary{background:var(--np-accent);color:var(--np-accent-ink);border-color:var(--np-accent)}
+/* The ".np " prefix on the three colour rules is load bearing, not tidiness.
+   ".np a" above is (0,1,1) and outranks a bare ".np-btn-primary" at (0,1,0),
+   so every button that is an anchor rather than a <button> (the hero CTA,
+   the landing page's "Choose {Tier}" links) inherited body ink and drew
+   #122019 on #12684C: 2.3:1, an AA failure on the page's primary action.
+   Scoping to the surface makes these (0,2,0), which wins on class count.
+   Found by reading a screenshot, 2026-09-23. */
+.np .np-btn-primary{background:var(--np-accent);color:var(--np-accent-ink);border-color:var(--np-accent)}
 .np-btn-primary:active{transform:translateY(1px)}
-.np-btn-ghost{background:transparent;color:var(--np-ink);border-color:var(--np-line)}
+.np .np-btn-ghost{background:transparent;color:var(--np-ink);border-color:var(--np-line)}
 .np-btn-ghost:active{transform:translateY(1px)}
 .np-section.on-ink .np-btn-ghost{color:var(--np-surface);border-color:rgba(251,250,245,.4)}
-.np-btn-on-ink{background:var(--np-surface);color:var(--np-ink);border-color:var(--np-surface)}
+.np .np-btn-on-ink{background:var(--np-surface);color:var(--np-ink);border-color:var(--np-surface)}
 .np-btn-on-ink:active{transform:translateY(1px)}
 .np-btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .np-btn-block{width:100%}

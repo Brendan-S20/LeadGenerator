@@ -50,6 +50,14 @@ export default async function FakeCheckoutPage({
           </p>
         ) : null}
 
+        {/* Spec section 4, the one line added in the 2026-09-22 re-cut, in
+            its mandated position directly above the button: this is the
+            moment a buyer expects the terms to change on him. Primary gated
+            line, per ADR-0013; the safe-now fallback is retired. */}
+        <p className="np-body ownership-line">
+          When this goes live, the domain is registered in your name.
+        </p>
+
         <form action={boundApprove}>
           <button type="submit" className="np-btn np-btn-primary np-btn-block">
             {CHECKOUT_BUTTON_LABEL}
@@ -64,5 +72,6 @@ const CSS = `
 .checkout-body{padding:32px 20px 96px}
 .checkout-body h1{margin:8px 0 16px}
 .summary{margin-bottom:20px;display:grid;gap:8px}
-.checkout-body form{margin-top:24px}
+.ownership-line{margin:20px 0 0;font-weight:700;padding-left:12px;border-left:3px solid var(--np-accent)}
+.checkout-body form{margin-top:16px}
 `;

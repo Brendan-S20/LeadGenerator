@@ -1570,3 +1570,30 @@ as a literal type, branded never-logged `AuthCode`, mandatory `idempotencyKey`);
 three-method `DomainProvider` stub in `src/lib/providers/types.ts` is superseded and should be
 replaced, not extended. Affiliate disclosure duties are deferred to the compliance officer's parallel
 ruling and not pre-empted here.
+
+## 2026-09-23 designer, sprint 2026-09-23-i task #30: re-cut funnel spec on the front house
+Implemented `docs/copy-funnel-spec.md`'s re-cut on `src/app/control/page.tsx`, claim, fake checkout
+and account, primary gated lines everywhere (ADR-0013): hero A plus subhead A, "See Yours First",
+proof strip reordered to wedge rank with "In your name" leading full width, three questions replacing
+two, 8.5's step 2 and 3, 8.7's no-call small print and growth's signed `?sent=1` register, the
+checkout's "When this goes live, the domain is registered in your name," and the receipt's ownership
+sentence. `CLAIM_PITCH` is now the spec's three paragraphs as a `readonly string[]`, rendered as three
+`<p>`; the export pair is imported from `@/lib/render/html`, profile first, and was un-concatenated
+from `CANCELED_KEEPS` so the account's canceled state draws two paragraphs, not one merged blob
+(INV-26). `DISCLOSURE_GBP` stays inside `tier-ladder.tsx`, not deduplicated.
+Two real defects found by looking, not by reading code: `.np a{color:inherit}` outranked
+`.np-btn-primary`, so the hero CTA and the ladder's anchor buttons drew ink on accent at 2.3:1, an
+AA failure on the primary action that had shipped; and the palette scoped to `.np` plus the root
+layout's UA `body` margin left browser white under short pages and a pale frame around every ink
+band. Both fixed in `product-surface.ts` and written up in `docs/05-design-system.md` 10 and new 10.1.
+Verified: typecheck clean, 540 tests in 54 files pass, build clean, style scan clean, and
+`out/screenshots/control/` has seven surfaces at 390 and 1280 plus landing fold shots, `scrollWidth`
+exactly 390 and 1280 on all seven. `scripts/screenshot-control.mjs` now wipes its own stores into
+`out/tmp-control-run`, shoots `?sent=1`, the canceled account and CONFIRM step 1, and writes fold
+captures.
+Next agent: two items outside my lanes. (1) `src/app/api/interest/route.ts` redirects to `/?sent=1`
+with no fragment; I moved the register to the top of the page so it is seen, but `#get-started` in
+the redirect is the real fix and it is platform's line to change. (2) The owner block in
+`src/lib/render/html.ts` still runs the pre-re-cut section 1 words ("This is your site if you want
+it.") and not the primary gated lines ("This is yours the day you say yes." / "The domain goes in
+your name, not ours."); that file was not mine this sprint.

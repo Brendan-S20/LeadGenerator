@@ -14,7 +14,7 @@
  */
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const PORT = 3177;
@@ -22,12 +22,24 @@ const BASE = `http://localhost:${PORT}`;
 const OUT = "out/screenshots/control";
 mkdirSync(OUT, { recursive: true });
 
+// Every writable store this run touches is redirected into out/ and wiped
+// first, so the flow starts from "claimed" every time. Without this the
+// second run finds the subscription already active, the tier ladder is not
+// on the account page at all, and the run dies at the Growth button.
+// `data/prospects` stays where it is: read only seed, never written here.
+const RUN_ROOT = "out/tmp-control-run";
+rmSync(RUN_ROOT, { recursive: true, force: true });
+
 const env = {
   ...process.env,
   PORT: String(PORT),
   ACCOUNT_MAGIC_LINK_SECRET: "screenshot-run-account-magic-link-secret-0000",
   PREVIEW_SHARE_SECRET: "screenshot-run-preview-share-secret-0000000000",
-  NORTHLIGHT_INTEREST_DIR: "out/tmp-interest",
+  NORTHLIGHT_INTEREST_DIR: `${RUN_ROOT}/interest`,
+  NORTHLIGHT_SUBSCRIPTIONS_DIR: `${RUN_ROOT}/subscriptions`,
+  NORTHLIGHT_CHECKOUT_CONTEXT_DIR: `${RUN_ROOT}/subscriptions/checkout`,
+  NORTHLIGHT_ACCOUNTS_DIR: `${RUN_ROOT}/accounts`,
+  NORTHLIGHT_SESSIONS_DIR: `${RUN_ROOT}/accounts/sessions`,
 };
 
 async function waitForServer() {
@@ -69,13 +81,23 @@ async function latestOutboxLink(template) {
   throw new Error(`no ${template} outbox record appeared`);
 }
 
-async function shoot(page, name) {
+/**
+ * Full-page shots at both widths, plus the measurement that matters more
+ * than either: `scrollWidth` must equal the viewport exactly.
+ *
+ * `fold` also writes a viewport-only capture at each width. The landing
+ * page's standing bar is about the *first screen*, which a full-page image
+ * scaled to fit cannot be judged from.
+ */
+async function shoot(page, name, { fold = false } = {}) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${OUT}/${name}-390.png`, fullPage: true });
+  if (fold) await page.screenshot({ path: `${OUT}/${name}-fold-390.png` });
   const w390 = await page.evaluate(() => document.documentElement.scrollWidth);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: `${OUT}/${name}-1280.png`, fullPage: true });
+  if (fold) await page.screenshot({ path: `${OUT}/${name}-fold-1280.png` });
   const w1280 = await page.evaluate(() => document.documentElement.scrollWidth);
 
   console.log(`${name}: scrollWidth 390=${w390} 1280=${w1280}`);
@@ -95,7 +117,14 @@ try {
 
   // 1. Landing page.
   await page.goto(BASE, { waitUntil: "load" });
-  await shoot(page, "01-landing");
+  await shoot(page, "01-landing", { fold: true });
+
+  // 1b. The post-submit register, `?sent=1` (spec 8.7). Reached by URL
+  // rather than by posting the form, because the form's own route is the
+  // platform-engineer's and a screenshot run should not write interest
+  // records into the dev store.
+  await page.goto(`${BASE}/?sent=1`, { waitUntil: "load" });
+  await shoot(page, "01b-landing-sent");
 
   // 2. Claim page.
   await page.goto(`${BASE}/claim/vandenberg-roofing`, { waitUntil: "load" });
@@ -133,6 +162,20 @@ try {
   await page.waitForURL(/\/account$/);
   await page.waitForSelector("text=Billed in test mode");
   await shoot(page, "04-account-active");
+
+  // 5. Canceled account. The screen where a buyer finds out whether leaving
+  // costs him anything, and the one that carries the export pair and the
+  // domain sentence (spec 6, canceled state), so it gets looked at.
+  await page.click("form button.cancel-btn");
+  await page.waitForURL(/canceled=1/);
+  await page.waitForSelector("text=stopped writing");
+  await shoot(page, "05-account-canceled");
+
+  // 6. CONFIRM step 1. Nothing in the funnel re-cut touches this screen; it
+  // is shot because the product surface's palette and body rules are global
+  // to every control route, so a change there has to be seen here too.
+  await page.goto(`${BASE}/confirm`, { waitUntil: "load" });
+  await shoot(page, "06-confirm-start");
 
   await browser.close();
   console.log("done");

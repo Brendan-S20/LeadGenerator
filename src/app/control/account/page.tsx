@@ -4,6 +4,7 @@ import { tierById } from "@/lib/providers/billing";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { ACCOUNT_STATE_COPY, CANCELED_KEEPS, cancelConfirmation } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
+import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { cancelAction, chooseTierAction } from "./actions";
@@ -66,7 +67,18 @@ export default async function AccountPage({
           <span className={`state-dot state-${subscription.state}`} aria-hidden="true" />
           {stateCopy(subscription.state)}
         </p>
-        {subscription.state === "canceled" ? <p className="np-small canceled-keeps">{CANCELED_KEEPS}</p> : null}
+        {subscription.state === "canceled" ? (
+          <div className="canceled-keeps">
+            <p className="np-body">{CANCELED_KEEPS}</p>
+            {/* Two paragraphs, profile first, never merged (INV-26). They
+                are set apart from the sentence above so the seven-day number
+                visibly governs the profile line and nothing else. */}
+            <div className="exit">
+              <p className="np-disclosure">{EXPORT_PROFILE}</p>
+              <p className="np-disclosure">{EXPORT_SITE}</p>
+            </div>
+          </div>
+        ) : null}
         {subscription.state === "active" || subscription.state === "past_due" ? (
           <PublishedPanel subscription={subscription} previewLink={previewLink} />
         ) : (
@@ -186,17 +198,20 @@ function errorMessage(error: string | undefined) {
 const CSS = `
 .account{padding:40px 20px 96px}
 .account header{margin-bottom:20px}
-.account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px}
+/* Same as the claim page: accent, so the one way back reads as a link. */
+.account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
 .account h1{margin:0 0 4px}
 .confirm{padding:12px 14px;border:1.5px solid var(--np-accent);border-radius:var(--np-radius-m);background:var(--np-surface-alt);margin:0 0 16px}
 .status{margin-bottom:24px}
-.state-line{margin:0 0 8px;font-weight:700;display:flex;align-items:center;gap:8px}
-.state-dot{width:9px;height:9px;border-radius:999px;background:var(--np-ink-muted)}
+.state-line{margin:0 0 10px;font-weight:700;display:flex;align-items:flex-start;gap:9px}
+.state-dot{width:9px;height:9px;margin-top:7px;flex:0 0 auto;border-radius:999px;background:var(--np-ink-muted)}
 .state-dot.state-active{background:var(--np-accent)}
 .state-dot.state-past_due{background:var(--np-danger)}
 .state-dot.state-claimed{background:var(--np-ink-muted)}
 .state-dot.state-canceled{background:var(--np-ink-muted)}
-.canceled-keeps{margin:0 0 8px}
+.canceled-keeps{margin:0 0 12px;display:grid;gap:12px}
+.canceled-keeps .exit{display:grid;gap:8px;padding:14px 16px;background:var(--np-surface-alt);
+  border-radius:var(--np-radius-m)}
 .published p{margin:6px 0}
 .preview-link a{word-break:break-all}
 .pick h2, .receipts h2{margin:28px 0 12px}

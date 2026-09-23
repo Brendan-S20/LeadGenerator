@@ -45,7 +45,19 @@ export function TierLadder({
       <ul className="tiers">
         {TIERS.map((tier) => (
           <li key={tier.id} className={tier.highlighted ? "tier tier-highlight" : "tier"} data-tier={tier.id}>
-            {tier.highlighted ? <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p> : null}
+            {/* The unhighlighted cards carry the same badge, hidden. A
+                spacer with a hand-picked height drifts the moment the badge
+                does; the badge itself cannot. Hidden from the accessibility
+                tree and from any screen reader, and dropped entirely at
+                phone width where the cards stack and nothing has to line
+                up. */}
+            {tier.highlighted ? (
+              <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p>
+            ) : (
+              <p className="np-badge badge badge-spacer" aria-hidden="true">
+                {GROWTH_RECOMMENDATION_LABEL}
+              </p>
+            )}
             <h3 className="np-h3">{tier.name}</h3>
             <p className="price">${tier.priceUsd}/mo</p>
             <p className="np-small summary">{TIER_SUMMARIES[tier.id]}</p>
@@ -92,6 +104,7 @@ const CSS = `
 .tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface)}
 .tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
 .tier .badge{align-self:flex-start}
+.tier .badge-spacer{visibility:hidden}
 .tier .price{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
 .tier .summary{flex:1}
 .tier form{margin-top:10px}
@@ -101,5 +114,6 @@ const CSS = `
 @media (max-width:640px){
   .tiers{grid-template-columns:1fr}
   .tier-highlight{order:-1}
+  .tier .badge-spacer{display:none}
 }
 `;
