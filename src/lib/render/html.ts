@@ -685,15 +685,34 @@ function band(
  * never reaches `runQaGate`'s word budget or reading grade, because those are
  * computed from `SitePage.sections` alone, and it has no path onto a publish
  * render.
+ *
+ * Re-cut 2026-09-23 to spec section 1's current words: it opens on ownership
+ * instead of on the preview, carries the registrant line (ADR-0013: the
+ * customer is the registrant, so the retired safe-now fallback must not come
+ * back), and adds the no-call sentence. 86 words, up from 78. The word
+ * budget question is still pipeline-engineer's to settle, and the answer
+ * this block assumes is the one stated above: the gate reads
+ * `SitePage.sections`, and this block is not one, so it is excluded by
+ * construction rather than by an exception anyone has to remember.
+ *
+ * `EXPORT_SITE` runs alone here, which INV-26 allows and INV-26 rule 3
+ * requires to be this one of the pair: `EXPORT_PROFILE` never runs alone,
+ * because the seven-day number without the site sentence beside it reads as
+ * the whole export policy. No time window is attached to the site sentence.
+ * The wording of `EXPORT_SITE` itself is single-sourced above and is not
+ * this function's to edit (INV-27 notes it changes when the export flow
+ * ships).
  */
 function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): string {
   const claimHref = `${controlUrl}/claim/${encodeURIComponent(slug)}`;
   return `<aside class="ownerblock" aria-label="A note from Northlight">
     <div class="wrap">
       <p class="ob-eyebrow">Northlight</p>
-      <h2>This is your site if you want it.</h2>
-      <p>We built this from what&#39;s public about ${esc(facts.displayName)}. No one else has seen this link.</p>
-      <p>Plans start at $149/mo. Month to month. Cancel anytime. ${esc(EXPORT_SITE)}</p>
+      <h2>This is yours the day you say yes.</h2>
+      <p class="ob-own">The domain goes in your name, not ours. So does the site and everything on it.</p>
+      <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you.</p>
+      <p>Plans start at $149/mo. Month to month. Cancel from your account, no notice period.</p>
+      <p>${esc(EXPORT_SITE)}</p>
       <p class="ob-disclosure">${esc(DISCLOSURE_GBP)}</p>
       <div class="actions"><a class="btn solid" href="${esc(claimHref)}"><span>Claim This Site</span></a></div>
       <p class="ob-report"><a href="${esc(claimHref)}#report">Something wrong above? Tell us before you claim it.</a></p>
@@ -1364,6 +1383,11 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .ob-eyebrow{font-size:${TYPE.eyebrow.min}px;letter-spacing:${TYPE.eyebrow.ls};text-transform:uppercase;font-weight:700;color:var(--surface);margin:0 0 14px}
 .ownerblock h2{color:var(--surface)}
 .ownerblock p{color:var(--inverse);margin-top:14px;max-width:56ch}
+/* The registrant paragraph leads the block, so it is drawn in \`surface\`
+   rather than \`inverse\` and set a step up. Both pairs are already held to
+   AA on ink by themes.test.ts; this picks the stronger of the two for the
+   one sentence the buyer can go verify at a registrar himself. */
+.ob-own{color:var(--surface);font-size:17px;line-height:1.5;font-weight:600}
 .ob-disclosure{font-size:14px;margin-top:22px;padding-top:18px;border-top:1px solid color-mix(in srgb, var(--surface) 24%, var(--ink))}
 .ownerblock .actions{margin-top:26px}
 .ownerblock .btn.solid{background:var(--surface);color:var(--ink)}

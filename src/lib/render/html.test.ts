@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
-import { DISCLOSURE_GBP, renderSite } from "./html";
+import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, renderSite } from "./html";
 
 /**
  * Provenance discipline in the template.
@@ -283,10 +283,42 @@ describe("the owner block, the claim path entrance", () => {
   it("renders on the preview home page, with the canonical headline and button", () => {
     const html = renderPage("/");
     expect(html).toContain('class="ownerblock"');
-    expect(html).toContain("This is your site if you want it.");
-    expect(html).toContain("We built this from what&#39;s public about Vandenberg Roofing.");
-    expect(html).toContain("Plans start at $149/mo.");
+    expect(html).toContain("This is yours the day you say yes.");
+    expect(html).toContain(
+      "We built this from what is public about Vandenberg Roofing. No one else has this link, and no one here is going to call you.",
+    );
+    expect(html).toContain("Plans start at $149/mo. Month to month. Cancel from your account, no notice period.");
     expect(html).toContain("Claim This Site");
+  });
+
+  /**
+   * The registrant line, spec section 1's second paragraph, unlocked by
+   * ADR-0013 (the customer is the registrant, Brendan in writing
+   * 2026-09-23). The retired safe-now fallback claimed less on purpose and
+   * must not come back through a "word swap": compliance F2's rule is that a
+   * fallback claims less than the gated line, never the same thing in other
+   * words. If the registrant decision is ever reversed, this block comes
+   * back to growth for a rewrite, and this test is the tripwire.
+   */
+  it("carries the registrant line, not the retired fallback", () => {
+    const html = renderPage("/");
+    expect(html).toContain("The domain goes in your name, not ours. So does the site and everything on it.");
+    expect(html).not.toContain("The site and its content are yours, and we export them when you ask.");
+  });
+
+  /**
+   * INV-26, on the one surface where only one of the pair fits. Rule 3: the
+   * site sentence may run alone, the profile sentence may not, because the
+   * seven-day number without the site sentence beside it reads as the whole
+   * export policy. Rule 2: no time window is ever attached to the site
+   * sentence. Both are compliance assertions, not style.
+   */
+  it("runs EXPORT_SITE alone, never EXPORT_PROFILE, and attaches no time window to it", () => {
+    const html = renderPage("/");
+    expect(html).toContain(EXPORT_SITE);
+    expect(html).not.toContain(EXPORT_PROFILE);
+    expect(html).not.toContain("7 business days");
+    expect(html).not.toContain("business days");
   });
 
   it("is absent on an interior page of the same preview", () => {

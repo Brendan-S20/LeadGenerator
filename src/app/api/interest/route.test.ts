@@ -27,10 +27,14 @@ function postForm(fields: Record<string, string>): NextRequest {
 }
 
 describe("POST /api/interest", () => {
-  it("writes one JSON file and 303s to /?sent=1 on a valid submission", async () => {
+  it("writes one JSON file and 303s to /?sent=1#get-started on a valid submission", async () => {
     const res = await POST(postForm({ businessName: "Vandenberg Roofing", email: "owner@vandenberg.example", city: "Grand Rapids" }));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://app.northlight.io/?sent=1");
+    // The fragment is load bearing, not decoration: the confirmation
+    // register renders in place of the form inside `#get-started`, and
+    // without it the visitor lands at the top of a long page with no sign
+    // that anything happened. Added with the route change 2026-09-23.
+    expect(res.headers.get("location")).toBe("http://app.northlight.io/?sent=1#get-started");
 
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);

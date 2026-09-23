@@ -40,18 +40,6 @@ export default async function ControlHome({
       </header>
 
       <main>
-        {/* The `?sent=1` register sits at the top of the page, not down in
-            the form section, because `/api/interest` redirects to `/?sent=1`
-            with no fragment: the visitor lands at the top of a long page. A
-            confirmation he has to go looking for is not a confirmation. */}
-        {sent === "1" ? (
-          <section className="np-section on-ink tight sent-band">
-            <div className="np-container">
-              <InterestSent />
-            </div>
-          </section>
-        ) : null}
-
         {/* 8.2 Hero. Headline A and subhead A, the primary gated lines:
             ADR-0013 decided the customer is the registrant, so the retired
             safe-now fallbacks do not appear anywhere on this page. */}
@@ -220,8 +208,12 @@ export default async function ControlHome({
         {/* 8.7 The single call to action. One form, no second path: the
             page's only ask, at the bottom of the only argument. */}
         <section className="np-section on-ink" id="get-started">
+          {/* `/api/interest` now redirects to `/?sent=1#get-started`, so the
+              visitor lands on this section rather than at the top of a long
+              page. The register therefore renders here, in place of the
+              form, where the fragment puts him. */}
           <div className="np-container np-split">
-            <InterestForm />
+            {sent === "1" ? <InterestSent /> : <InterestForm />}
           </div>
         </section>
       </main>
@@ -339,6 +331,9 @@ const PAGE_CSS = `
    one-word eyebrow, so it gets the width that keeps "Want to see yours?" on
    one line. */
 #get-started .np-split{grid-template-columns:340px minmax(0,1fr)}
+/* The header is sticky, so the fragment "/?sent=1#get-started" lands with
+   the section's first line under it unless the anchor keeps its own room. */
+#get-started{scroll-margin-top:8px}
 .np-split > *{min-width:0}
 .how-it-works{max-width:64ch}
 .np-qa{max-width:66ch}
@@ -351,8 +346,9 @@ const PAGE_CSS = `
 .interest-form{max-width:440px}
 .fine,.already{margin-top:14px}
 .np-section.on-ink .already a{color:var(--np-surface);font-weight:700;text-decoration:underline}
-.sent-band{border-bottom:1px solid var(--np-line)}
-.interest-sent{max-width:52ch}
+/* The register replaces the form inside the split grid, so it spans both
+   columns rather than sitting in the 340px head column. */
+.interest-sent{grid-column:1/-1;max-width:52ch}
 .interest-sent .np-h2{margin:6px 0 8px}
 @media (max-width:900px){
   .hero{padding-top:28px}

@@ -534,7 +534,21 @@ the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render
   or reading grade, because those are computed from `SitePage.sections` alone (`budgetText` in
   `src/lib/pipeline/qa.ts`), and it has no path onto a publish render. This resolves the "needs a
   QA word-budget exclusion decision" note in the spec: no exclusion was needed, because the block
-  was never inside the counted content to begin with.
+  was never inside the counted content to begin with. Pipeline-engineer still owns confirming that
+  reading, and it matters more now than it did: the re-cut block is longer.
+- **The re-cut, 2026-09-23 (spec section 1, primary gated lines).** It opens on ownership rather
+  than on the preview ("This is yours the day you say yes."), carries the registrant line ("The
+  domain goes in your name, not ours. So does the site and everything on it.") which ADR-0013
+  unlocked, and adds the no-call sentence. Measured on the rendered page: **79 words of block copy,
+  116 with `DISCLOSURE_GBP` and the "something wrong" line.** The registrant paragraph is the one
+  line drawn in `surface` rather than `inverse` and set a step up, because it is the only claim on
+  the page a buyer can go verify himself at a registrar. Both colours are already in the pair
+  `themes.test.ts` holds to 4.5:1, so this picks the stronger of two tested values, not a new one.
+- **`EXPORT_SITE` runs alone here, and `EXPORT_PROFILE` never does.** INV-26 rule 3: the seven-day
+  number without the site sentence beside it reads as the whole export policy, so where only one
+  line fits it is always the site line. No time window is attached to it. Held by
+  `src/lib/render/html.test.ts`, which also asserts the string "business days" appears nowhere in
+  the block.
 
 ## 10. The product surface
 
@@ -646,12 +660,18 @@ growth's. What the design owes them:
 - **The tier ladder's unhighlighted cards carry the badge, hidden,** so the three cards' names,
   prices and buttons line up across the row. A spacer of a hand-picked height drifts the moment
   the badge does; the badge itself cannot. Dropped at phone width, where the cards stack.
-- **The `?sent=1` register renders at the top of the page,** not in the form section, because
-  `/api/interest` redirects to `/?sent=1` with no fragment and the visitor lands at the top of a
-  long page. A confirmation the visitor has to go looking for is not a confirmation.
+- **The `?sent=1` register renders in place of the form, inside `#get-started`.** It briefly sat at
+  the top of the page instead, because `/api/interest` redirected to `/?sent=1` with no fragment
+  and the visitor landed at the top of a long page with no sign that anything had happened. The
+  route now sends `/?sent=1#get-started`, so the register belongs where the fragment lands. A
+  confirmation the visitor has to go looking for is not a confirmation, and the fix for that is the
+  redirect, not a second copy of the words.
 
-Proof: `out/screenshots/control/`, six surfaces at 390 and 1280 plus the landing page's first
-screen at both, `scrollWidth` exactly 390 and 1280 on every one.
+Proof: `out/screenshots/control/`, seven surfaces at 390 and 1280, the landing page's first screen
+at both, and the `?sent=1#get-started` landing view at both, `scrollWidth` exactly 390 and 1280 on
+every one. The re-cut owner block is in `out/screenshots/vandenberg-roofing-foundry/` and
+`out/screenshots/bare-listing-heritage/`, which is also the two-fixture rule: the block has to hold
+on the four-fact listing, not only on the one with material.
 
 ## 11. What is not in the system yet
 

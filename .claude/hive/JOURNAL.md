@@ -1611,3 +1611,26 @@ outreach_drafts violation one stage earlier, and est_ticket_* barred from ever r
 `email`/`contact_name`/`contact_source` are held open, not cleared: a new checklist item requires a
 recorded read of `contact_source` plus the INV-8 AUP answer before any address is used. A `select *`
 on this table is a violation on its own, which is what the enforcement scan now looks for.
+
+## 2026-09-23 designer, addendum to task #30: register placement and the owner block re-cut
+Part 1: `/api/interest` now redirects to `/?sent=1#get-started` (queen's platform fix), so the
+confirmation register moved back into `#get-started`, rendering in place of the form where the
+fragment lands. Verified by loading the fragment URL: the register is on screen at both widths, and
+`#get-started` carries a `scroll-margin-top` so the sticky header never covers its first line. The
+stale assertion in `src/app/api/interest/route.test.ts` (platform's file, one line, not a compliance
+assertion) now expects the fragment, with a comment saying why the fragment is load bearing.
+Part 2: the owner block in `src/lib/render/html.ts` is re-cut to spec section 1's primary gated
+lines: "This is yours the day you say yes.", the registrant line "The domain goes in your name, not
+ours. So does the site and everything on it.", the no-call sentence, the terms line, then
+`EXPORT_SITE` alone (INV-26 rule 3: the profile sentence never runs alone) and `DISCLOSURE_GBP`.
+Button and report line unchanged. The registrant paragraph is drawn in `surface` rather than
+`inverse`, the stronger of the two pairs `themes.test.ts` already holds to 4.5:1. **New size: 79
+words of block copy, 116 with the disclosure and the report line, up from 49.** The word-budget
+question stays open for pipeline-engineer: the block is not a `SitePage.section`, so `runQaGate`
+never counts it, but that reading is theirs to confirm now that the block is half again as long.
+Verified: typecheck clean, 542 tests in 54 files pass (two new owner-block tests, one asserting the
+registrant line and the retired fallback's absence, one asserting EXPORT_SITE alone with no
+"business days" anywhere in the block), build clean, style clean. Reshot: seven control surfaces at
+390 and 1280 plus the `?sent=1#get-started` landing view, and both preview fixtures,
+vandenberg-roofing on foundry and bare-listing on heritage, at 390 and 1280 with owner-block crops.
+`scrollWidth` exact on all of them; `scripts/screenshot.mjs` now prints it on every shot.
