@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { carriesSuperlative, DiscoverResult, type FactCandidate, type FactField } from "@/lib/schemas/discover";
-import { CrawlRefusedError, discover, MapsContentInCrawlError } from "./discover";
+import { CrawlRefusedError, discover, MapsContentInCrawlError, type DiscoverEvent } from "./discover";
+import { extractPage } from "./extract";
 import { DomainLimiter } from "./fetcher";
 import { fakeClock, mapTransport, siteTransport, type Route } from "./testing";
 
@@ -126,8 +127,59 @@ describe("a site whose facts sit only in footer text", () => {
     expect(values(result, "serviceArea")).toEqual(["Roseville", "Eastpointe", "Fraser", "Clinton Township"]);
     // No robots.txt at all: a 404 is "unavailable" and allows the crawl, per RFC 9309.
     expect(result.log.robots).toEqual([{ hostLabel: "apex", state: "unavailable_allow_all", status: 404 }]);
-    // The odd `.htm` contact link is not an obvious page, so only home was visited.
-    expect(served.paths()).toEqual(["/robots.txt", "/"]);
+  });
+
+  it("follows an odd `.htm` link, tries the sitemap, then probes the common paths", async () => {
+    const { served, promise } = run("kowalski-plumbing", "kowalski-plumbing.test");
+    const result = await promise;
+    // Home names only `/contact.htm` (a 404), so about and services are
+    // missing: the sitemap is tried (absent), and with one page fetched the
+    // common paths are probed. `/about` answers; the rest are cheap 404s.
+    expect(served.paths()).toEqual([
+      "/robots.txt",
+      "/",
+      "/sitemap.xml",
+      "/contact.htm",
+      "/about",
+      "/contact",
+      "/contact.html",
+      "/services",
+      "/services.html",
+    ]);
+    expect(result.log.pages.map((p) => [p.path, p.discoveredVia, p.outcome])).toEqual([
+      ["/", "home", "fetched"],
+      ["/sitemap.xml", "sitemap_file", "http_error"],
+      ["/contact.htm", "anchor", "http_error"],
+      ["/about", "probe", "fetched"],
+      ["/contact", "probe", "http_error"],
+      ["/contact.html", "probe", "http_error"],
+      ["/services", "probe", "http_error"],
+      ["/services.html", "probe", "http_error"],
+    ]);
+    // The probed About page carries a labelled services list, and its claim
+    // sentence ("Licensed & Insured. Family Owned Since 1972.") yields nothing.
+    expect(values(result, "services")).toEqual(["Water Heaters", "Drain Cleaning", "Boiler Repair"]);
+    expect(result.candidates.find((c) => c.field === "services")?.sourceUrl).toBe("https://kowalski-plumbing.test/about");
+    expect(JSON.stringify(result.candidates)).not.toMatch(/insured|owned|warranty/i);
+    expect(result.candidates).toHaveLength(17);
+  });
+
+  it("robots governs every probe: a disallowed common path is never requested", async () => {
+    const { served, promise } = run("kowalski-plumbing", "kowalski-plumbing.test", {
+      overrides: {
+        "https://kowalski-plumbing.test/robots.txt": {
+          headers: { "content-type": "text/plain" },
+          body: "User-agent: *\nDisallow: /about\nDisallow: /sitemap.xml\n",
+        },
+      },
+    });
+    const result = await promise;
+    expect(served.paths()).not.toContain("/about");
+    expect(served.paths()).not.toContain("/about.html");
+    expect(served.paths()).not.toContain("/sitemap.xml");
+    const refused = result.log.pages.filter((p) => p.outcome === "robots_disallowed").map((p) => p.path);
+    expect(refused).toEqual(["/sitemap.xml", "/about", "/about.html"]);
+    expect(values(result, "services")).toEqual([]);
   });
 
   it("follows an http origin to https on the same host", async () => {
@@ -196,6 +248,199 @@ describe("a hostile site", () => {
   });
 });
 
+describe("discovery breadth: nav structures, the sitemap, and path variants", () => {
+  const HOST = "great-lakes-electric.test";
+
+  it("finds nav-only, footer and body links written the way small sites write them", async () => {
+    const { promise } = run("great-lakes-electric", HOST);
+    const result = await promise;
+    const via = Object.fromEntries(result.log.pages.map((p) => [p.path, p.discoveredVia]));
+    // `<li><a href="About-Us.html">` with no closing `</a>`, inside a
+    // `div.site-menu`: a relative, mixed-case, `.html` link in a nav structure.
+    expect(via["/About-Us.html"]).toBe("nav");
+    // An absolute URL on the site's own domain, underscored, trailing slash,
+    // in the footer; the query and fragment it carried are never requested.
+    expect(via["/Contact_Us/"]).toBe("nav");
+    // A link in body copy.
+    expect(via["/Hours.html"]).toBe("anchor");
+  });
+
+  it("reads a robots-declared sitemap index and its page sitemap for the pages links missed", async () => {
+    const { served, promise } = run("great-lakes-electric", HOST);
+    const result = await promise;
+    expect(served.paths()).toEqual([
+      "/robots.txt",
+      "/",
+      "/sitemap_index.xml",
+      "/page-sitemap.xml",
+      "/About-Us.html",
+      "/Contact_Us/",
+      "/our-services/",
+      "/service-area/",
+      "/Hours.html",
+      "/our-services/panel-upgrades/",
+      "/our-services/ev-chargers/",
+      "/our-services/generators/",
+    ]);
+    // The services hub and the service area page are named only in the sitemap.
+    const via = Object.fromEntries(result.log.pages.map((p) => [p.path, p.discoveredVia]));
+    expect(via["/our-services/"]).toBe("sitemap");
+    expect(via["/service-area/"]).toBe("sitemap");
+    expect(via["/sitemap_index.xml"]).toBe("sitemap_file");
+    expect(via["/page-sitemap.xml"]).toBe("sitemap_file");
+    // Never requested: the post sitemap (lower rank), the off-domain child, the
+    // gzipped child, the blog post, the PDF, the other business, Facebook.
+    for (const path of ["/post-sitemap.xml", "/archive-sitemap.xml.gz", "/blog/about-our-new-van/", "/financing/", "/financing"]) {
+      expect(served.paths(), path).not.toContain(path);
+    }
+    expect(served.requests.every((r) => r.host === HOST)).toBe(true);
+    expect(served.requests.some((r) => r.url.includes("utm_source"))).toBe(false);
+    // Page cap still binds: page and sitemap requests together stay at or under 12.
+    expect(served.paths().filter((p) => p !== "/robots.txt").length).toBeLessThanOrEqual(12);
+    expect(result.log.stoppedBy).toBe("completed");
+  });
+
+  it("extracts from every page it reached", async () => {
+    const result = await run("great-lakes-electric", HOST).promise;
+    expect(values(result, "displayName")).toEqual(["Great Lakes Electric"]);
+    expect(values(result, "phone")).toEqual(["2315550163"]);
+    expect(values(result, "email")).toEqual(["office@great-lakes-electric.test"]);
+    expect(values(result, "street")).toEqual(["1450 Garfield Ave"]);
+    expect(values(result, "city")).toEqual(["Traverse City"]);
+    expect(values(result, "postalCode")).toEqual(["49686"]);
+    expect(values(result, "foundedYear")).toEqual([2004]);
+    expect(values(result, "licenseNumbers")).toEqual(["6109876"]);
+    expect(values(result, "serviceArea")).toEqual(["Traverse City", "Elk Rapids", "Kalkaska"]);
+    // "Licensed Generator Installs" is refused by the F4 claim screen.
+    expect(values(result, "services")).toEqual(["Panel Upgrades", "EV Charger Installation"]);
+    expect(values(result, "hours")).toEqual([
+      { days: ["mon", "tue", "wed", "thu", "fri"], opens: "07:30", closes: "16:30" },
+      { days: ["sat"], opens: "08:00", closes: "12:00" },
+    ]);
+    expect(result.candidates).toHaveLength(16);
+    expect(result.log.refusals.some((r) => r.field === "services" && r.reason === "superlative")).toBe(true);
+  });
+
+  it("a sitemap robots disallows is never requested, and the crawl goes on", async () => {
+    const { served, promise } = run("great-lakes-electric", HOST, {
+      overrides: {
+        [`https://${HOST}/robots.txt`]: {
+          headers: { "content-type": "text/plain" },
+          body: `User-agent: *\nDisallow: /sitemap\nDisallow: /page-sitemap.xml\nSitemap: https://${HOST}/sitemap_index.xml\n`,
+        },
+      },
+    });
+    const result = await promise;
+    expect(served.paths().some((p) => p.endsWith(".xml"))).toBe(false);
+    expect(result.log.pages.filter((p) => p.discoveredVia === "sitemap_file").map((p) => p.outcome)).toEqual([
+      "robots_disallowed",
+      "robots_disallowed",
+    ]);
+    expect(served.paths()).not.toContain("/our-services/");
+    expect(served.paths()).toContain("/About-Us.html");
+  });
+
+  it("a malformed, non-XML or oversized sitemap is silently nothing", async () => {
+    const bads: Route[] = [
+      { headers: { "content-type": "application/xml" }, body: "<html><body>Oops, this is not a sitemap</body></html>" },
+      { headers: { "content-type": "text/html" }, body: "<urlset><url><loc>https://great-lakes-electric.test/our-services/</loc></url></urlset>" },
+      { headers: { "content-type": "application/xml", "content-length": String(10 * 1024 * 1024) }, body: "<urlset></urlset>" },
+    ];
+    for (const bad of bads) {
+      const { served, promise } = run("great-lakes-electric", HOST, { overrides: { [`https://${HOST}/sitemap_index.xml`]: bad } });
+      const result = await promise;
+      expect(served.paths()).not.toContain("/our-services/");
+      expect(result.log.stoppedBy).toBe("completed");
+      expect(values(result, "phone")).toEqual(["2315550163"]);
+    }
+  });
+
+  it("the page cap binds sitemap requests too", async () => {
+    const { served, promise } = run("great-lakes-electric", HOST, { config: { pageCap: 4 } });
+    const result = await promise;
+    expect(served.paths().filter((p) => p !== "/robots.txt")).toEqual(["/", "/sitemap_index.xml", "/page-sitemap.xml", "/About-Us.html"]);
+    expect(result.log.stoppedBy).toBe("page_cap");
+  });
+
+  it("a well-linked site spends nothing on the sitemap or on probes", async () => {
+    const { served, promise } = run("lakeshore-roofing", "lakeshore-roofing.test");
+    const result = await promise;
+    expect(served.paths().some((p) => p.endsWith(".xml"))).toBe(false);
+    expect(result.log.pages.some((p) => p.discoveredVia === "probe" || p.discoveredVia === "sitemap_file")).toBe(false);
+  });
+});
+
+describe("the event stream, for the operator CLI", () => {
+  it("reports robots, each page with how it was found, each new candidate, and refusals without values", async () => {
+    const served = siteTransport("great-lakes-electric", "great-lakes-electric.test");
+    const events: DiscoverEvent[] = [];
+    const result = await discover("https://great-lakes-electric.test/", {
+      transport: served.transport,
+      clock: fakeClock(),
+      limiter: new DomainLimiter(),
+      onEvent: (e) => events.push(e),
+    });
+    expect(events[0]).toEqual({ type: "robots", decision: { hostLabel: "apex", state: "parsed", status: 200 } });
+    const pages = events.flatMap((e) => (e.type === "page" ? [e.page] : []));
+    expect(pages).toEqual(result.log.pages);
+    const announced = events.flatMap((e) => (e.type === "candidate" ? [e.candidate] : []));
+    expect(announced).toHaveLength(result.candidates.length);
+    expect(events.find((e) => e.type === "candidate" && e.candidate.field === "foundedYear")).toMatchObject({ path: "/About-Us.html" });
+    const refusals = events.flatMap((e) => (e.type === "refusal" ? [e.refusal] : []));
+    expect(refusals).toEqual(result.log.refusals);
+    for (const r of refusals) expect(Object.keys(r).sort()).toEqual(["field", "method", "path", "reason"]);
+    expect(JSON.stringify(refusals)).not.toContain("Licensed Generator");
+    expect(events.filter((e) => e.type === "discovery").map((e) => (e.type === "discovery" ? e.source : ""))).toContain("sitemap");
+  });
+
+  it("a watcher that throws cannot change the crawl", async () => {
+    const quiet = await run("lakeshore-roofing", "lakeshore-roofing.test").promise;
+    const served = siteTransport("lakeshore-roofing", "lakeshore-roofing.test");
+    const loud = await discover("https://lakeshore-roofing.test/", {
+      transport: served.transport,
+      clock: fakeClock(),
+      limiter: new DomainLimiter(),
+      onEvent: () => {
+        throw new Error("watcher broke");
+      },
+    });
+    expect(loud.candidates).toEqual(quiet.candidates);
+    expect(loud.log.pages).toEqual(quiet.log.pages);
+  });
+});
+
+describe("F4 at the extractor: the compliance probe strings never become candidates", () => {
+  const PROBES = [
+    "Licensed & Insured",
+    "Fully Bonded",
+    "BBB A+ Rating",
+    "Voted Macomb County Favorite",
+    "Owens Corning Preferred Contractor",
+    "Angi Super Service",
+    "Lifetime Warranty",
+    "Veteran Owned",
+    "Family Owned Since 1972",
+  ];
+  const stamp = { crawledAt: "2026-09-23T14:00:00.000Z", expiresAt: "2026-12-22T14:00:00.000Z" };
+
+  it("as JSON-LD names and services, each is refused as a claim and logged without its value", () => {
+    for (const probe of PROBES) {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "LocalBusiness",
+        name: probe,
+        telephone: "586-555-0100",
+        hasOfferCatalog: { itemListElement: [{ itemOffered: { name: probe } }, { itemOffered: { name: "Roof Repair" } }] },
+      })}</script><title>${probe}</title><p>Services: ${probe}, Drain Cleaning</p>`;
+      const out = extractPage({ url: "https://f4-probe.test/", html, isHome: true }, stamp);
+      const kept = out.candidates.filter((c) => c.field === "displayName" || c.field === "services").map((c) => c.value);
+      expect(kept.sort(), probe).toEqual(["Drain Cleaning", "Roof Repair"]);
+      const claimRefusals = out.refusals.filter((r) => r.reason === "superlative");
+      expect(claimRefusals.map((r) => r.field).sort(), probe).toEqual(["displayName", "displayName", "services", "services"]);
+      expect(JSON.stringify(out.refusals), probe).not.toContain(probe);
+    }
+  });
+});
+
 describe("robots.txt stops the crawl", () => {
   it("Disallow: / for everyone means the only request is robots.txt", async () => {
     const t = mapTransport({
@@ -246,6 +491,23 @@ describe("the Maps-content scanner runs on the output", () => {
     await expect(discover("https://maps-hazard.test/", opts(t))).rejects.toThrow(/places_resource_name/);
   });
 
+  it("a hit is caught per page, before any candidate reaches a watcher and before the next request", async () => {
+    const placeId = "ChIJN1t0tDeuEmsRUsoyG83frY4";
+    const t = mapTransport({
+      "https://maps-hazard.test/robots.txt": { status: 404 },
+      "https://maps-hazard.test/": {
+        headers: { "content-type": "text/html" },
+        body: `<script type="application/ld+json">${JSON.stringify({ "@type": "LocalBusiness", name: placeId })}</script><nav><a href="/about">About</a><a href="/contact">Contact</a></nav>`,
+      },
+    });
+    const seen: string[] = [];
+    await expect(
+      discover("https://maps-hazard.test/", { ...opts(t), onEvent: (e) => seen.push(JSON.stringify(e)) }),
+    ).rejects.toBeInstanceOf(MapsContentInCrawlError);
+    expect(seen.join("\n")).not.toContain(placeId);
+    expect(t.paths()).toEqual(["/robots.txt", "/"]);
+  });
+
   it("a Maps embed on the page is not output, so it does not fail the crawl", async () => {
     const embed =
       '<iframe src="https://www.google.com/maps/embed?pb=hazard"></iframe><a href="https://maps.google.com/?q=hazard">Get directions</a>';
@@ -263,7 +525,8 @@ describe("the origin is a pointer, consumed in process", () => {
       origin: "https://kowalski-plumbing.test/landing/spring-promo?utm_source=gmaps&lead=8812",
     });
     const result = await promise;
-    expect(served.paths()).toEqual(["/robots.txt", "/"]);
+    expect(served.paths().slice(0, 2)).toEqual(["/robots.txt", "/"]);
+    expect(served.paths().some((p) => p.includes("landing") || p.includes("utm_source"))).toBe(false);
     const log = JSON.stringify(result.log);
     expect(log).not.toContain("utm_source");
     expect(log).not.toContain("spring-promo");

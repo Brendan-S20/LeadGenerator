@@ -1,0 +1,6 @@
+# Fictional composite for DISCOVER tests. The sitemap index is declared here,
+# as WordPress and most SEO plugins do.
+User-agent: *
+Disallow: /wp-admin/
+
+Sitemap: https://great-lakes-electric.test/sitemap_index.xml

@@ -12,6 +12,7 @@ import {
 } from "@/lib/schemas/discover";
 import { anchors, elementsWithToken, jsonLdBlocks, metaContent, squash, textLines, titleText } from "./html";
 import { loggedPath } from "./fetcher";
+import { classifyPath } from "./targets";
 
 /**
  * Atomic fact extraction. INV-23.
@@ -306,10 +307,6 @@ function fromLinks(html: string): RawCandidate[] {
 const GENERIC_LINK_TEXT =
   /^(?:learn more|read more|more|see more|view more|view all|see all|details|more info|click here|get started|services|all services|our services|home|back|next|previous)$/i;
 
-/** A services hub or one of its direct children, the "obvious children" of INV-23's page cap. */
-export const SERVICES_HUB = /^\/(?:services?|our-services|what-we-do)\/?$/i;
-export const SERVICE_CHILD = /^\/(?:services?|our-services|what-we-do)\/[^/]+\/?$/i;
-
 function fromServiceLinks(html: string, pageUrl: string): RawCandidate[] {
   const out: RawCandidate[] = [];
   const base = new URL(pageUrl);
@@ -321,7 +318,10 @@ function fromServiceLinks(html: string, pageUrl: string): RawCandidate[] {
       continue;
     }
     if (target.host !== base.host) continue;
-    if (!SERVICE_CHILD.test(target.pathname)) continue;
+    // A link to a services hub's direct child names a service in its text.
+    // The same classifier that decides which pages the crawl visits decides
+    // which links count, so the two can never disagree.
+    if (classifyPath(target.pathname) !== "service_child") continue;
     if (!a.text || GENERIC_LINK_TEXT.test(a.text)) continue;
     out.push({ field: "services", value: a.text, method: "nav_link" });
   }
@@ -531,7 +531,8 @@ const METHOD_RANK: Record<ExtractionMethod, number> = {
   title: 6,
 };
 
-function valueKey(c: FactCandidate): string {
+/** The identity of a candidate's value, for collation and for announcing each value once. */
+export function valueKey(c: FactCandidate): string {
   if (c.field === "hours") return `${c.field}|${[...c.value.days].sort().join(",")}|${c.value.opens}|${c.value.closes}`;
   return `${c.field}|${String(c.value).toLowerCase()}`;
 }

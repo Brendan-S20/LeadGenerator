@@ -142,6 +142,31 @@ const RANKING_AND_CLAIM_PATTERNS: readonly RegExp[] = [
   /\bprofessional(?:s|ly)?\b/i,
   /\baffordable\b/i,
   /\bcheapest\b/i,
+  // Compliance merge condition F4, 2026-09-23 (docs/03 INV-23, review-only
+  // residuals): credential, endorsement and tenure claims. Each is an
+  // unverifiable claim the crawl cannot corroborate, so none may arrive in a
+  // facts field wearing a `sourceField`. False refusals are accepted by
+  // design, INV-9's asymmetry: "Preferred Plumbing" is refused as a name and
+  // the customer types it at CONFIRM.
+  /\blicen[cs]ed\b/i,
+  /\binsured\b/i,
+  /\bbonded\b/i,
+  /\bpreferred\b/i,
+  /\bvoted\b/i,
+  /\bfavou?rites?\b/i,
+  /\bwinn(?:er|ers|ing)\b/i,
+  /\bbbb\b/i,
+  /(?:^|[^a-z0-9])a\+/i,
+  /\bwarrant(?:y|ies|ied)\b/i,
+  /\bowned\b/i,
+  /\bsince\s*'?\d{2,4}\b/i,
+  // Directory badges. "Angi Super Service" carries none of the terms above
+  // and is an award in all but name, so the badge vocabulary is named too.
+  /\bangi(?:e'?s(?:\s+list)?)?\b/i,
+  /\bhome\s?advisor\b/i,
+  /\bsuper\s+service\b/i,
+  /\btop\s+pro\b/i,
+  /\bscreened\b/i,
 ];
 
 function phraseRe(phrase: string): RegExp {
@@ -404,6 +429,23 @@ export type PageOutcome = z.infer<typeof PageOutcome>;
 /** A path as logged: no scheme, no host, no query, no fragment, capped. */
 const LoggedPath = z.string().max(200).regex(/^\/[^?#\s]*$/, "format");
 
+/**
+ * How the crawler came to request a path, so the operator console can show
+ * why a page was visited. Sprint 2026-09-23-k.
+ * - `home`: the origin's `/`, always first.
+ * - `nav`: a link inside `<nav>`, `<header>`, `<footer>`, or an element whose
+ *   class, id or role names a menu, nav, header or footer.
+ * - `anchor`: a link anywhere else in the page body.
+ * - `sitemap`: a URL listed in the site's own sitemap.
+ * - `probe`: a common path (`/about`, `/contact`, `/services`, and their
+ *   `.html` forms) tried directly because discovery found too little.
+ * - `sitemap_file`: the sitemap XML document itself, not an HTML page.
+ * Optional because files written before sprint k do not carry it.
+ */
+export const DISCOVERED_VIA = ["home", "nav", "anchor", "sitemap", "probe", "sitemap_file"] as const;
+export const DiscoveredVia = z.enum(DISCOVERED_VIA);
+export type DiscoveredVia = z.infer<typeof DiscoveredVia>;
+
 export const CrawlPage = z
   .object({
     path: LoggedPath,
@@ -411,6 +453,7 @@ export const CrawlPage = z
     status: z.number().int().optional(),
     bytes: z.number().int().min(0),
     ms: z.number().min(0),
+    discoveredVia: DiscoveredVia.optional(),
   })
   .strict();
 export type CrawlPage = z.infer<typeof CrawlPage>;

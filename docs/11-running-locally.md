@@ -96,6 +96,66 @@ The git history is intact in the archive, and the commits carry the reasoning. P
 under your account before the first real sprint, so the hive's journal and the code history live
 together and you can branch per sprint as `CLAUDE.md` describes.
 
+## Watching a crawl locally
+
+DISCOVER crawls a business's own website for atomic facts (INV-23, ADR-0015). To watch one run on
+your own machine:
+
+```bash
+git clone https://github.com/Brendan-S20/LeadGenerator.git && cd LeadGenerator
+npm install
+npm run discover -- https://example-business.com
+```
+
+Every line is one event, printed as it happens:
+
+| Line | What it says |
+|---|---|
+| `crawl` | The URL you typed, once. It is not written anywhere else. |
+| `robots` | Which host's `robots.txt` was read and what it decided, with any crawl delay. |
+| `page` | Path, how it was found (`home`, `nav`, `anchor`, `sitemap`, `probe`), outcome, status, bytes, ms. The ms include the politeness wait before the request, so about 2000 is normal. |
+| `sitemap` | A sitemap document request, same columns. |
+| `discover` | A discovery step: links queued from a page, pages taken from the sitemap, or the probe fallback. |
+| `accept` | An admitted candidate: field, value, extraction method, the page path it came from. |
+| `refuse` | A refused attempt: field, reason code, method, path. Never the refused text. |
+| `summary`, `fields`, `missing` | Totals, which fields were found, which were not. |
+| `wrote` | Where `candidates.json` landed. |
+
+The slug defaults to the registered domain with dots as hyphens (`example-business-com`); pass a
+second argument to choose it: `npm run discover -- https://example-business.com acme`.
+
+Exit codes: `0` written, `1` dropped (robots stop, home page unavailable, or no candidate admitted;
+nothing is written), `2` usage or an origin DISCOVER refuses (Google surfaces, social and directory
+platforms, registries, private hosts), `3` Maps content found in the output (marker classes only are
+printed; nothing is written; tell the compliance officer), `4` anything unexpected.
+
+It is slow on purpose. The fetcher waits at least 2 s between requests to one site (longer if the
+site's `crawl-delay` asks), stops at 12 page and sitemap requests, and gives up at 120 s. None of
+that is configurable looser.
+
+To see the record in the back house, set a token and start the app:
+
+```bash
+cp .env.example .env.local           # if you have not already
+# in .env.local: OPS_TOKEN=<openssl rand -base64 36>
+npm run dev
+```
+
+Open `http://localhost:3000/ops/enter?t=<OPS_TOKEN>` once, then
+`http://localhost:3000/ops/prospects/<slug>`. Locally the middleware maps `/ops` onto the
+`/control/ops` route tree, so the page is `src/app/control/ops/prospects/[slug]/` in the source.
+It is read-only: candidates per field with their provenance, and the crawl log's aggregates.
+
+Three things to keep straight:
+
+- **Type the URL yourself.** This CLI is the operator path precisely because the URL goes from
+  your keyboard into the process without passing through a model context (ruling 2026-09-23d under
+  INV-23). Do not paste lead-row URLs into a Claude session to have it run crawls for you.
+- **The output stays on your terminal.** Do not redirect it into a file under the repository. The
+  record itself lands in `data/prospects/`, which is gitignored.
+- **A candidate is not a fact.** Nothing here seeds a preview on its own; candidates become
+  `business_facts` only through CONFIRM.
+
 ## Known rough edges at handoff
 
 - No live model call has happened. Cost and latency are unmeasured.

@@ -49,6 +49,12 @@ export interface RobotsPolicy {
   isAllowed(pathAndQuery: string): boolean;
   /** A crawl-delay named by the governing group, if any. */
   crawlDelaySeconds?: number;
+  /**
+   * `Sitemap:` lines, in file order, as written. These sit outside any group,
+   * so they apply whoever is asking. A listed sitemap is still a request like
+   * any other: the fetcher scopes it and checks it against these same rules.
+   */
+  sitemaps?: readonly string[];
 }
 
 export const ALLOW_ALL: RobotsPolicy = { isAllowed: () => true };
@@ -61,7 +67,10 @@ function stripQuery(p: string): string {
   return i === -1 ? p : p.slice(0, i);
 }
 
-function parseGroups(text: string): Group[] {
+/** At most this many `Sitemap:` lines are kept; the crawler uses one or two. */
+const MAX_SITEMAP_LINES = 10;
+
+function parseGroups(text: string, sitemaps: string[] = []): Group[] {
   const groups: Group[] = [];
   let current: Group | null = null;
   let lastWasAgent = false;
@@ -72,6 +81,11 @@ function parseGroups(text: string): Group[] {
     if (colon === -1) continue;
     const key = line.slice(0, colon).trim().toLowerCase();
     const value = line.slice(colon + 1).trim();
+    if (key === "sitemap") {
+      // Not a group member (RFC 9309 2.2.4), so it neither opens nor closes a group.
+      if (value && sitemaps.length < MAX_SITEMAP_LINES) sitemaps.push(value);
+      continue;
+    }
     if (key === "user-agent") {
       if (!current || !lastWasAgent) {
         current = { agents: [], rules: [] };
@@ -113,10 +127,11 @@ function patternMatches(pattern: string, path: string): boolean {
 }
 
 export function parseRobots(text: string): RobotsPolicy {
-  const groups = parseGroups(text);
+  const sitemaps: string[] = [];
+  const groups = parseGroups(text, sitemaps);
   const ours = groups.filter((g) => g.agents.some((a) => (ROBOTS_TOKENS as readonly string[]).includes(a)));
   const applicable = ours.length > 0 ? ours : groups.filter((g) => g.agents.includes("*"));
-  if (applicable.length === 0) return ALLOW_ALL;
+  if (applicable.length === 0) return { ...ALLOW_ALL, sitemaps };
 
   const rules = applicable.flatMap((g) => g.rules).filter((r) => r.pattern.length > 0);
   const delays = applicable
@@ -126,6 +141,7 @@ export function parseRobots(text: string): RobotsPolicy {
 
   return {
     crawlDelaySeconds,
+    sitemaps,
     isAllowed(pathAndQuery: string): boolean {
       if (stripQuery(pathAndQuery) === "/robots.txt") return true;
       const path = normalizePath(pathAndQuery);

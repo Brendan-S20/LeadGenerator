@@ -12,6 +12,7 @@
     "preview": "tsx scripts/preview-demo.ts",
     "handoff:emit": "tsx scripts/handoff-emit.ts",
     "handoff:ingest": "tsx scripts/handoff-ingest.ts",
+    "discover": "tsx scripts/discover-run.ts",
     "shots": "node scripts/screenshot.mjs",
     "start:local": "next start -p 3000"
   },

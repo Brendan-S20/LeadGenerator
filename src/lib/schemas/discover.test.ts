@@ -117,6 +117,65 @@ describe("superlatives, imported from the QA gate's own list", () => {
   });
 });
 
+/**
+ * Compliance merge condition F4 (docs/03 INV-23, review-only residuals,
+ * 2026-09-23): the probe strings the compliance officer found passing as
+ * services and names, verbatim. Each must be refused as both, and refused by
+ * the claim screen itself ("superlative"), not by some incidental layer that a
+ * later change could loosen without noticing.
+ */
+describe("F4: the compliance probe strings are refused as services and as names", () => {
+  const PROBES = [
+    "Licensed & Insured",
+    "Fully Bonded",
+    "BBB A+ Rating",
+    "Voted Macomb County Favorite",
+    "Owens Corning Preferred Contractor",
+    "Angi Super Service",
+    "Lifetime Warranty",
+    "Veteran Owned",
+    "Family Owned Since 1972",
+  ];
+  for (const probe of PROBES) {
+    for (const field of ["services", "displayName"]) {
+      it(`${field}: "${probe}"`, () => {
+        expect(admits(field, probe)).toBe(false);
+        expect(reason(field, probe)).toBe("superlative");
+      });
+    }
+  }
+
+  it("each named term is refused on its own, in any case", () => {
+    for (const value of [
+      "Licensed Electrician",
+      "INSURED Roofing",
+      "Bonded Locksmith",
+      "Preferred Installer",
+      "Voted Roofing",
+      "Favourite Plumbing",
+      "Contest Winner Roofing",
+      "BBB Roofing",
+      "A+ Plumbing",
+      "Warranty Repair",
+      "Locally-Owned Heating",
+      "Acme Since 1998",
+      "Acme since '98",
+    ]) {
+      expect(reason("services", value), value).toBe("superlative");
+      expect(reason("displayName", value), value).toBe("superlative");
+    }
+  });
+
+  it("ordinary services and names still pass", () => {
+    for (const value of ["Roof Repair", "Gutters & Downspouts", "Water Heater Installation", "Drain Cleaning", "Emergency Tarping", "Panel Upgrades", "Insurance Claim Inspections"]) {
+      expect(admits("services", value), value).toBe(true);
+    }
+    for (const value of ["Kowalski Plumbing & Heating", "Lakeshore Roofing Co.", "Great Lakes Electric", "Aplus Cleaners"]) {
+      expect(admits("displayName", value), value).toBe(true);
+    }
+  });
+});
+
 describe("per-field validators", () => {
   it("displayName: a name, not a slogan", () => {
     expect(admits("displayName", "Vandenberg Roofing & Exteriors, LLC")).toBe(true);

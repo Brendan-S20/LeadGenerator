@@ -123,7 +123,11 @@ export function siteTransport(site: string, host: string, overrides: Record<stri
       }
       const file = fileFor(dir, u.pathname);
       if (!file) return undefined;
-      const type = file.endsWith(".txt") ? "text/plain" : "text/html; charset=utf-8";
+      const type = file.endsWith(".txt")
+        ? "text/plain"
+        : file.endsWith(".xml")
+          ? "application/xml; charset=utf-8"
+          : "text/html; charset=utf-8";
       return { status: 200, headers: { "content-type": type }, body: readFileSync(file) } satisfies Served;
     },
   });

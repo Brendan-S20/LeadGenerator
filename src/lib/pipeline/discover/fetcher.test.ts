@@ -317,3 +317,99 @@ describe("HTML only, and only the business's own site", () => {
     expect(JSON.stringify(fetcher.pages)).not.toContain("utm_source");
   });
 });
+
+describe("sitemaps go through the same fetcher, under the same rules", () => {
+  const XML = { "content-type": "application/xml" };
+  const urlset = "<urlset><url><loc>https://acme-roofing.test/about</loc></url></urlset>";
+
+  it("fetches XML only, and logs the request as a sitemap file", async () => {
+    const { fetcher } = make({
+      [`${HOST}/robots.txt`]: ROBOTS_OPEN,
+      [`${HOST}/sitemap.xml`]: { headers: XML, body: urlset },
+      [`${HOST}/sitemap-html.xml`]: page(urlset),
+      [`${HOST}/sitemap.xml.gz`]: { headers: { "content-type": "application/gzip" }, body: "x" },
+    });
+    const ok = await fetcher.getSitemap(`${HOST}/sitemap.xml`);
+    expect(ok.outcome).toBe("fetched");
+    expect(ok.outcome === "fetched" ? ok.html : "").toContain("<urlset>");
+    expect((await fetcher.getSitemap(`${HOST}/sitemap-html.xml`)).outcome).toBe("skipped_content_type");
+    expect((await fetcher.getSitemap(`${HOST}/sitemap.xml.gz`)).outcome).toBe("skipped_content_type");
+    expect(fetcher.pages.map((p) => p.discoveredVia)).toEqual(["sitemap_file", "sitemap_file", "sitemap_file"]);
+  });
+
+  it("robots governs a sitemap path like any path", async () => {
+    const { t, fetcher } = make({
+      [`${HOST}/robots.txt`]: { headers: { "content-type": "text/plain" }, body: "User-agent: *\nDisallow: /sitemap\n" },
+      [`${HOST}/sitemap.xml`]: { headers: XML, body: urlset },
+    });
+    expect((await fetcher.getSitemap(`${HOST}/sitemap.xml`)).outcome).toBe("robots_disallowed");
+    expect(t.paths()).toEqual(["/robots.txt"]);
+  });
+
+  it("a sitemap request spends the page cap", async () => {
+    const { t, fetcher } = make(
+      { [`${HOST}/robots.txt`]: ROBOTS_OPEN, [`${HOST}/sitemap.xml`]: { headers: XML, body: urlset }, [`${HOST}/`]: page(), [`${HOST}/a`]: page() },
+      { pageCap: 2 },
+    );
+    await fetcher.getSitemap(`${HOST}/sitemap.xml`);
+    await fetcher.get(`${HOST}/`);
+    const third = await fetcher.get(`${HOST}/a`);
+    expect(third).toMatchObject({ outcome: "budget_exhausted", budget: "page_cap" });
+    expect(t.paths()).toEqual(["/robots.txt", "/sitemap.xml", "/"]);
+  });
+
+  it("a sitemap is refused once pages have spent the cap", async () => {
+    const { t, fetcher } = make(
+      { [`${HOST}/robots.txt`]: ROBOTS_OPEN, [`${HOST}/sitemap.xml`]: { headers: XML, body: urlset }, [`${HOST}/`]: page() },
+      { pageCap: 1 },
+    );
+    await fetcher.get(`${HOST}/`);
+    expect(await fetcher.getSitemap(`${HOST}/sitemap.xml`)).toMatchObject({ outcome: "budget_exhausted", budget: "page_cap" });
+    expect(t.paths()).toEqual(["/robots.txt", "/"]);
+  });
+
+  it("refuses a sitemap larger than its own cap without parsing it", async () => {
+    const { fetcher } = make({
+      [`${HOST}/robots.txt`]: ROBOTS_OPEN,
+      [`${HOST}/sitemap.xml`]: { headers: { ...XML, "content-length": String(600 * 1024) }, body: urlset },
+    });
+    expect((await fetcher.getSitemap(`${HOST}/sitemap.xml`)).outcome).toBe("over_byte_cap");
+  });
+
+  it("offers robots-declared sitemaps on the crawl's own domain only", async () => {
+    const { t, fetcher } = make({
+      [`${HOST}/robots.txt`]: {
+        headers: { "content-type": "text/plain" },
+        body: "Sitemap: https://cdn.elsewhere.test/sitemap.xml\nUser-agent: *\nDisallow:\nSitemap: /relative-sitemap.xml\nSitemap: https://www.acme-roofing.test/sitemap_index.xml#x\n",
+      },
+    });
+    expect(await fetcher.declaredSitemaps(`${HOST}/`)).toEqual([
+      "https://acme-roofing.test/relative-sitemap.xml",
+      "https://www.acme-roofing.test/sitemap_index.xml",
+    ]);
+    expect(t.paths()).toEqual(["/robots.txt"]);
+  });
+});
+
+describe("the observer sees what the log records, and cannot change it", () => {
+  it("reports robots decisions and pages as they happen, and a throwing observer is ignored", async () => {
+    const t = mapTransport({ [`${HOST}/robots.txt`]: ROBOTS_OPEN, [`${HOST}/`]: page() });
+    const seen: string[] = [];
+    const fetcher = new PoliteFetcher({
+      scope: "acme-roofing.test",
+      transport: t.transport,
+      clock: fakeClock(),
+      limiter: new DomainLimiter(),
+      observer: {
+        robots: (d) => {
+          seen.push(`robots ${d.state}`);
+          throw new Error("observer broke");
+        },
+        page: (p) => seen.push(`page ${p.path} ${p.discoveredVia} ${p.outcome}`),
+      },
+    });
+    const out = await fetcher.get(`${HOST}/`, "home");
+    expect(out.outcome).toBe("fetched");
+    expect(seen).toEqual(["robots parsed", "page / home fetched"]);
+  });
+});

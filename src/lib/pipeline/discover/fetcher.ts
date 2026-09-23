@@ -1,4 +1,4 @@
-import type { CrawlPage, PageOutcome, RobotsDecision } from "@/lib/schemas/discover";
+import type { CrawlPage, DiscoveredVia, PageOutcome, RobotsDecision } from "@/lib/schemas/discover";
 import { hostLabel, refuseOrigin, registeredDomain } from "./domain";
 import { ALLOW_ALL, DISALLOW_ALL, parseRobots, ROBOTS_MAX_BYTES, type RobotsPolicy } from "./robots";
 
@@ -19,8 +19,11 @@ import { ALLOW_ALL, DISALLOW_ALL, parseRobots, ROBOTS_MAX_BYTES, type RobotsPoli
  * - A hard page cap, a per-page byte cap, a total byte cap, a per-request
  *   timeout that covers the body as well as the headers, and a whole-crawl
  *   deadline, so a hostile or broken site cannot wedge a run.
- * - HTML only. Anything else is refused on its content type before its body is
- *   read.
+ * - HTML only for pages. Anything else is refused on its content type before
+ *   its body is read. The one exception is a sitemap, fetched through
+ *   `getSitemap`, which accepts XML only, is capped smaller than a page, and
+ *   counts against the same page cap: a sitemap request is a request to the
+ *   business's server like any other, so it spends the same budget.
  * - Redirects are followed by hand, each hop rate limited, robots checked and
  *   scoped. A redirect off the registered domain ends that fetch: the page on
  *   the far side is not the business's own site.
@@ -49,7 +52,7 @@ export interface FetcherConfig {
   userAgent: string;
   /** Minimum gap between the end of one response and the start of the next request to the same domain. */
   minIntervalMs: number;
-  /** Page requests per crawl, redirect hops included. robots.txt is counted separately. */
+  /** Page and sitemap requests per crawl, redirect hops included. robots.txt is counted separately. */
   pageCap: number;
   /** robots.txt requests per crawl, redirect hops included. */
   robotsRequestCap: number;
@@ -217,6 +220,7 @@ export const SHARED_LIMITER = new DomainLimiter();
 export type BudgetReason = "page_cap" | "byte_cap" | "deadline";
 
 export type PageFetch =
+  /** `html` holds the decoded body: HTML from `get`, XML from `getSitemap`. */
   | { outcome: "fetched"; url: string; status: number; html: string; bytes: number }
   | {
       outcome: Exclude<PageOutcome, "fetched">;
@@ -260,6 +264,23 @@ function isHtml(contentType: string | null): boolean {
   return type === "text/html" || type === "application/xhtml+xml";
 }
 
+/** A sitemap is XML. A gzipped sitemap is not read: decompression is a byte cap bypass. */
+function isXml(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const type = contentType.split(";")[0]?.trim().toLowerCase();
+  return type === "application/xml" || type === "text/xml";
+}
+
+/**
+ * A sitemap may be far larger than any page we would read (the protocol
+ * allows 50 MB), and a small business's sitemap is a few kilobytes. One that
+ * exceeds this is not read at all: a malformed or oversized sitemap is
+ * silently nothing.
+ */
+export const SITEMAP_BYTE_CAP = 512 * 1024;
+
+type RequestKind = "page" | "robots" | "sitemap";
+
 function decode(body: Uint8Array, contentType: string | null): string {
   const label = /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1] ?? "utf-8";
   try {
@@ -279,6 +300,17 @@ export function loggedPath(url: URL): string {
 /* The fetcher                                                                 */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Live notification of what the fetcher is doing, for the operator CLI. The
+ * observer receives exactly what the crawl log records, at the moment it is
+ * recorded: paths, outcomes and reason codes, never a host or a query. An
+ * observer that throws is ignored; watching a crawl cannot change it.
+ */
+export interface FetcherObserver {
+  robots?(decision: RobotsDecision): void;
+  page?(page: CrawlPage): void;
+}
+
 export interface FetcherOptions {
   /** The registered domain this crawl is scoped to. Nothing off it is ever requested. */
   scope: string;
@@ -286,6 +318,16 @@ export interface FetcherOptions {
   limiter?: DomainLimiter;
   clock?: Clock;
   config?: Partial<FetcherConfig>;
+  observer?: FetcherObserver;
+}
+
+function notify<T>(fn: ((value: T) => void) | undefined, value: T): void {
+  if (!fn) return;
+  try {
+    fn(value);
+  } catch {
+    // An observer is a window, not a participant.
+  }
 }
 
 /** One instance per crawl. Budgets are per instance; the lane is shared. */
@@ -295,6 +337,7 @@ export class PoliteFetcher {
   private readonly transport: Transport;
   private readonly limiter: DomainLimiter;
   private readonly clock: Clock;
+  private readonly observer: FetcherObserver;
   private readonly startedAt: number;
   private readonly robots = new Map<string, Promise<RobotsPolicy | { budget: BudgetReason }>>();
   private readonly robotsLog: RobotsDecision[] = [];
@@ -311,6 +354,7 @@ export class PoliteFetcher {
     this.transport = options.transport ?? fetchTransport;
     this.limiter = options.limiter ?? SHARED_LIMITER;
     this.clock = options.clock ?? realClock;
+    this.observer = options.observer ?? {};
     this.startedAt = this.clock.now();
   }
 
@@ -334,8 +378,17 @@ export class PoliteFetcher {
     return refuseOrigin(url) === null && registeredDomain(url.hostname) === this.scope;
   }
 
-  private record(url: URL, outcome: PageOutcome, bytes: number, ms: number, status?: number): void {
-    this.pageLog.push({ path: loggedPath(url), outcome, bytes, ms, ...(status !== undefined ? { status } : {}) });
+  private record(url: URL, outcome: PageOutcome, bytes: number, ms: number, status?: number, via?: DiscoveredVia): void {
+    const entry: CrawlPage = {
+      path: loggedPath(url),
+      outcome,
+      bytes,
+      ms,
+      ...(status !== undefined ? { status } : {}),
+      ...(via !== undefined ? { discoveredVia: via } : {}),
+    };
+    this.pageLog.push(entry);
+    notify(this.observer.page, entry);
   }
 
   /**
@@ -344,7 +397,7 @@ export class PoliteFetcher {
    * fully read or abandoned, because a response still streaming is a request
    * still in flight.
    */
-  private async exchange(url: URL, kind: "page" | "robots", byteCap: number): Promise<RawResult> {
+  private async exchange(url: URL, kind: RequestKind, byteCap: number): Promise<RawResult> {
     const lease = await this.limiter.acquire(registeredDomain(url.hostname));
     let requested = false;
     try {
@@ -354,7 +407,7 @@ export class PoliteFetcher {
       const wait = Math.max(0, earliest - now);
       const remaining = this.config.crawlDeadlineMs - (now - this.startedAt) - wait;
       if (remaining <= 0) return { kind: "budget", reason: "deadline" };
-      if (kind === "page" && this.pageRequests >= this.config.pageCap) return { kind: "budget", reason: "page_cap" };
+      if (kind !== "robots" && this.pageRequests >= this.config.pageCap) return { kind: "budget", reason: "page_cap" };
       if (kind === "robots" && this.robotsRequests >= this.config.robotsRequestCap) {
         return { kind: "budget", reason: "page_cap" };
       }
@@ -363,7 +416,7 @@ export class PoliteFetcher {
 
       requested = true;
       this.requestCount += 1;
-      if (kind === "page") this.pageRequests += 1;
+      if (kind !== "robots") this.pageRequests += 1;
       else this.robotsRequests += 1;
 
       const controller = new AbortController();
@@ -374,7 +427,12 @@ export class PoliteFetcher {
             url: url.toString(),
             headers: {
               "User-Agent": this.config.userAgent,
-              Accept: kind === "robots" ? "text/plain" : "text/html,application/xhtml+xml",
+              Accept:
+                kind === "robots"
+                  ? "text/plain"
+                  : kind === "sitemap"
+                    ? "application/xml,text/xml"
+                    : "text/html,application/xhtml+xml",
             },
             signal: controller.signal,
           }),
@@ -393,13 +451,13 @@ export class PoliteFetcher {
           discard();
           return empty;
         }
-        if (kind === "page" && !isHtml(contentType)) {
+        if ((kind === "page" && !isHtml(contentType)) || (kind === "sitemap" && !isXml(contentType))) {
           discard();
           return { kind: "refused_type", status: res.status, contentType };
         }
         const cap = Math.min(byteCap, this.config.totalByteCap - this.totalBytes);
         const declared = Number(res.header("content-length") ?? "NaN");
-        if (kind === "page" && Number.isFinite(declared) && declared > cap) {
+        if (kind !== "robots" && Number.isFinite(declared) && declared > cap) {
           discard();
           if (declared <= byteCap) return { kind: "budget", reason: "byte_cap" };
           return { kind: "over_cap", status: res.status, bytes: 0 };
@@ -428,7 +486,7 @@ export class PoliteFetcher {
           if (truncated) await withAbort(Promise.resolve(iterator.return?.()), controller.signal).catch(() => undefined);
         }
         this.totalBytes += size;
-        if (truncated && kind === "page") {
+        if (truncated && kind !== "robots") {
           const reason: BudgetReason | null = cap < byteCap ? "byte_cap" : null;
           if (reason) return { kind: "budget", reason };
           return { kind: "over_cap", status: res.status, bytes: size };
@@ -502,19 +560,63 @@ export class PoliteFetcher {
       break;
     }
     this.robotsLog.push(decision);
+    notify(this.observer.robots, decision);
     return policy;
   }
 
   /**
-   * Fetch one HTML page. Every request this makes is scoped, robots checked,
-   * laned, spaced, capped and timed. Every attempt is logged by path.
+   * The `Sitemap:` lines of the robots.txt governing `target`'s origin, as
+   * absolute URLs on this crawl's registered domain. Loads robots.txt if it
+   * has not been read yet, which is a robots request and nothing else. An
+   * off-domain or unparseable line is dropped, never followed.
    */
-  async get(target: string): Promise<PageFetch> {
+  async declaredSitemaps(target: string): Promise<string[]> {
+    const origin = new URL(target);
+    if (!this.inScope(origin)) return [];
+    const policy = await this.robotsFor(origin);
+    if ("budget" in policy) return [];
+    const out: string[] = [];
+    for (const line of policy.sitemaps ?? []) {
+      let u: URL;
+      try {
+        u = new URL(line, origin);
+      } catch {
+        continue;
+      }
+      if ((u.protocol === "http:" || u.protocol === "https:") && this.inScope(u)) {
+        u.hash = "";
+        out.push(u.toString());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Fetch one HTML page. Every request this makes is scoped, robots checked,
+   * laned, spaced, capped and timed. Every attempt is logged by path, tagged
+   * with how the caller found it.
+   */
+  get(target: string, via?: DiscoveredVia): Promise<PageFetch> {
+    return this.fetchDocument(target, "page", via);
+  }
+
+  /**
+   * Fetch one sitemap document under exactly the rules a page gets: scoped,
+   * robots checked (a sitemap path is a path like any other), laned, spaced,
+   * counted against the page cap, timed, and capped at `SITEMAP_BYTE_CAP`.
+   * XML content types only. Logged as `sitemap_file`.
+   */
+  getSitemap(target: string): Promise<PageFetch> {
+    return this.fetchDocument(target, "sitemap", "sitemap_file");
+  }
+
+  private async fetchDocument(target: string, kind: "page" | "sitemap", via: DiscoveredVia | undefined): Promise<PageFetch> {
     let url = new URL(target);
     url.hash = "";
     const began = this.clock.now();
+    const byteCap = kind === "sitemap" ? Math.min(SITEMAP_BYTE_CAP, this.config.pageByteCap) : this.config.pageByteCap;
     const done = (outcome: Exclude<PageOutcome, "fetched">, extra: { status?: number; bytes?: number; budget?: BudgetReason } = {}): PageFetch => {
-      this.record(url, outcome, extra.bytes ?? 0, this.clock.now() - began, extra.status);
+      this.record(url, outcome, extra.bytes ?? 0, this.clock.now() - began, extra.status, via);
       return { outcome, url: url.toString(), bytes: extra.bytes ?? 0, status: extra.status, budget: extra.budget };
     };
 
@@ -525,7 +627,7 @@ export class PoliteFetcher {
       if ("budget" in policy) return done("budget_exhausted", { budget: policy.budget });
       if (!policy.isAllowed(url.pathname + url.search)) return done("robots_disallowed");
 
-      const raw = await this.exchange(url, "page", this.config.pageByteCap);
+      const raw = await this.exchange(url, kind, byteCap);
       switch (raw.kind) {
         case "budget":
           return done("budget_exhausted", { budget: raw.reason });
@@ -543,13 +645,13 @@ export class PoliteFetcher {
             const next = new URL(raw.location, url);
             next.hash = "";
             if (!this.inScope(next)) return done("redirect_offsite", { status: raw.status });
-            this.record(url, "redirected", 0, this.clock.now() - began, raw.status);
+            this.record(url, "redirected", 0, this.clock.now() - began, raw.status, via);
             url = next;
             continue;
           }
           if (raw.status >= 400 || raw.status < 200) return done("http_error", { status: raw.status });
           const html = decode(raw.body, raw.contentType);
-          this.record(url, "fetched", raw.body.byteLength, this.clock.now() - began, raw.status);
+          this.record(url, "fetched", raw.body.byteLength, this.clock.now() - began, raw.status, via);
           return { outcome: "fetched", url: url.toString(), status: raw.status, html, bytes: raw.body.byteLength };
         }
       }

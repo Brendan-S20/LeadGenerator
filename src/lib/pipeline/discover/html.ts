@@ -129,6 +129,143 @@ export function anchors(html: string): Anchor[] {
   return out;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Links for discovery, with the region they sit in                           */
+/* -------------------------------------------------------------------------- */
+
+export interface PageLink {
+  href: string;
+  text: string;
+  /** Inside a nav, header or footer structure, rather than the page body. */
+  inNav: boolean;
+}
+
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+]);
+
+/** Elements that are navigation by name. */
+const NAV_TAGS = new Set(["nav", "header", "footer"]);
+
+/** A class or id naming a navigation structure, as a substring: `site-menu`, `navbar`, `main-header`. */
+const NAVISH_ATTR = /menu|nav|header|footer/i;
+
+function isNavish(tagName: string, attrs: string): boolean {
+  if (NAV_TAGS.has(tagName)) return true;
+  const role = attr(attrs, "role");
+  if (role && /\b(?:navigation|menu|menubar|banner|contentinfo)\b/i.test(role)) return true;
+  const cls = attr(attrs, "class");
+  const id = attr(attrs, "id");
+  return (cls !== null && NAVISH_ATTR.test(cls)) || (id !== null && NAVISH_ATTR.test(id));
+}
+
+/**
+ * Character ranges covered by nav-ish elements. One pass over the tags,
+ * pairing each close with the nearest open of the same name (a stack per
+ * name), so a page of thousands of `menu-item` elements costs one scan, not
+ * one scan each. Malformed nesting pairs imperfectly and that is fine: a link
+ * misfiled as body rather than nav is still followed, only tagged differently.
+ */
+function navRanges(html: string): Array<[number, number]> {
+  const tagRe = /<(\/?)([a-z][a-z0-9-]*)\b([^>]*)>/gi;
+  const stacks = new Map<string, Array<{ at: number; navish: boolean }>>();
+  const ranges: Array<[number, number]> = [];
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(html)) !== null) {
+    const closing = m[1] === "/";
+    const name = (m[2] ?? "").toLowerCase();
+    const attrs = m[3] ?? "";
+    if (VOID_TAGS.has(name)) continue;
+    let stack = stacks.get(name);
+    if (!stack) {
+      stack = [];
+      stacks.set(name, stack);
+    }
+    if (!closing) {
+      if (attrs.trimEnd().endsWith("/")) continue;
+      stack.push({ at: m.index, navish: isNavish(name, attrs) });
+      continue;
+    }
+    const open = stack.pop();
+    if (open?.navish) ranges.push([open.at, tagRe.lastIndex]);
+  }
+  // A nav element left unclosed runs to the end of the document. That is the
+  // browser's reading too, and a stray `<footer>` should not hide its links.
+  for (const [name, stack] of stacks) {
+    if (!NAV_TAGS.has(name)) continue;
+    for (const open of stack) ranges.push([open.at, html.length]);
+  }
+  return ranges.sort((a, b) => a[0] - b[0]);
+}
+
+function covered(ranges: Array<[number, number]>, index: number): boolean {
+  for (const [start, end] of ranges) {
+    if (start > index) return false;
+    if (index < end) return true;
+  }
+  return false;
+}
+
+/**
+ * Every `<a href>` on the page, in document order, each tagged with whether it
+ * sits inside a navigation structure. Unlike `anchors`, this does not require
+ * a closing `</a>`: a menu written as `<li><a href=/about>About</li>` is common
+ * on hand-built small-business sites and its link is still a link. The text is
+ * read up to the next `</a>` or `<a`, whichever comes first, and capped.
+ */
+export function pageLinks(html: string): PageLink[] {
+  const clean = withoutComments(html)
+    .replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, (block) => " ".repeat(block.length));
+  const ranges = navRanges(clean);
+  const out: PageLink[] = [];
+  const re = /<a\b([^>]*)>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(clean)) !== null) {
+    const href = attr(m[1] ?? "", "href");
+    if (href === null) continue;
+    const rest = clean.slice(re.lastIndex, re.lastIndex + 600);
+    const stop = rest.search(/<\/a\s*>|<a\b/i);
+    const text = innerText(stop === -1 ? rest.slice(0, 200) : rest.slice(0, stop)).slice(0, 200);
+    out.push({ href: href.trim(), text, inNav: covered(ranges, m.index) });
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sitemaps                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface SitemapDoc {
+  kind: "urlset" | "index" | "unknown";
+  locs: string[];
+}
+
+/** No sitemap a small business publishes needs more entries than this to find its About page. */
+export const SITEMAP_MAX_LOCS = 2_000;
+
+/**
+ * The `<loc>` values of a sitemap or sitemap index, decoded. Anything that is
+ * not recognisably a sitemap is `unknown` with no locations, which the caller
+ * treats as nothing: a malformed sitemap is silently not a source.
+ */
+export function parseSitemap(xml: string): SitemapDoc {
+  const head = xml.slice(0, 4096);
+  const kind: SitemapDoc["kind"] = /<(?:[a-z0-9]+:)?sitemapindex\b/i.test(head)
+    ? "index"
+    : /<(?:[a-z0-9]+:)?urlset\b/i.test(head)
+      ? "urlset"
+      : "unknown";
+  if (kind === "unknown") return { kind, locs: [] };
+  const locs: string[] = [];
+  const re = /<(?:[a-z0-9]+:)?loc>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/(?:[a-z0-9]+:)?loc>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null && locs.length < SITEMAP_MAX_LOCS) {
+    const loc = decodeEntities((m[1] ?? "").trim());
+    if (loc.length > 0 && loc.length <= 2048) locs.push(loc);
+  }
+  return { kind, locs };
+}
+
 /**
  * The text of every element whose `attrName` attribute contains `token` as a
  * whitespace separated word, or its `content` attribute when it has one (the

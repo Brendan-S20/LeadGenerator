@@ -66,4 +66,12 @@ describe("robots.txt parsing, RFC 9309", () => {
     const p = parseRobots("# nothing to see\nSitemap: https://x.test/sitemap.xml\nnonsense line\n");
     expect(p.isAllowed("/")).toBe(true);
   });
+
+  it("collects Sitemap lines wherever they sit, without opening or closing a group", () => {
+    const p = parseRobots("Sitemap: https://a.test/one.xml\nUser-agent: *\nSitemap: https://a.test/two.xml\nDisallow: /private\n");
+    expect(p.sitemaps).toEqual(["https://a.test/one.xml", "https://a.test/two.xml"]);
+    // The Sitemap line between the agent and its rule did not detach the rule.
+    expect(p.isAllowed("/private/x")).toBe(false);
+    expect(parseRobots("Sitemap: https://a.test/s.xml\n").sitemaps).toEqual(["https://a.test/s.xml"]);
+  });
 });
