@@ -1724,3 +1724,5 @@ partner, master, lic & ins, star ratings, est. year, houzz, nextdoor) gates prev
 merge. Run conditions for the queen's three-record re-crawl and Brendan's CLI runs are in
 docs/03 under INV-23; the queen applied text A, B, C verbatim, Edit being unavailable to this
 office again.
+
+**2026-09-23, pipeline-engineer, sprint k F5 residual:** the claim screen now refuses license shorthand and classes, manufacturer programs, platform badges, star ratings and labelled tenure; the twelve F5 strings are tests as services and displayName (all 24 failed before the patterns) and "Master Bath Remodel" survives; typecheck, 898/898, build, style clean; compliance re-probe wanted before preview seeding.

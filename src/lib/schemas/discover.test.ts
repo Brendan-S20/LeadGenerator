@@ -166,6 +166,15 @@ describe("F4: the compliance probe strings are refused as services and as names"
     }
   });
 
+  it("F5 patterns leave ordinary trades vocabulary alone", () => {
+    for (const value of ["Master Bath Remodel", "Master Suite Additions", "Master Bedroom Closets", "North Star Heating", "Gold Coast Plumbing", "Dealer Prep Detailing"]) {
+      expect(admits("services", value), value).toBe(true);
+    }
+    for (const value of ["North Star Heating", "Gold Coast Plumbing", "Instant Hot Water Co."]) {
+      expect(admits("displayName", value), value).toBe(true);
+    }
+  });
+
   it("ordinary services and names still pass", () => {
     for (const value of ["Roof Repair", "Gutters & Downspouts", "Water Heater Installation", "Drain Cleaning", "Emergency Tarping", "Panel Upgrades", "Insurance Claim Inspections"]) {
       expect(admits("services", value), value).toBe(true);
@@ -241,5 +250,59 @@ describe("per-field validators", () => {
 
   it("sourceUrl must be http or https", () => {
     expect(FactCandidate.safeParse({ field: "phone", value: "5865550142", ...provenance, sourceUrl: "file:///etc/passwd" }).success).toBe(false);
+  });
+});
+
+/**
+ * Compliance residual F5 (docs/03 INV-23, "F5, open", 2026-09-23): the claim
+ * screen still admitted manufacturer programs, license classes, platform
+ * badges, star ratings and tenure. The twelve strings verbatim, each refused as
+ * a service and as a name by the claim screen itself, plus near variants.
+ */
+describe("F5: programs, license classes, platform badges, star ratings and tenure are refused", () => {
+  const F5_PROBES = [
+      "Lic & Ins",
+      "Authorized Dealer",
+      "Carrier Factory Authorized Dealer",
+      "Energy Star Partner",
+      "Presidents Club Dealer",
+      "Platinum Contractor",
+      "Master Plumber",
+      "Houzz Pro",
+      "5 Star Service",
+      "Nextdoor Fave",
+      "Est. 1972",
+      "Established 1972",
+    ];
+  for (const probe of F5_PROBES) {
+    for (const field of ["services", "displayName"]) {
+      it(`${field}: "${probe}"`, () => {
+        expect(admits(field, probe)).toBe(false);
+        expect(reason(field, probe)).toBe("superlative");
+      });
+    }
+  }
+
+  it("near variants are refused too", () => {
+    for (const value of [
+      "Lic and Ins",
+      "Factory Authorised Installer",
+      "ENERGY STAR Heating",
+      "President's Club Dealer",
+      "Gold Contractor",
+      "Diamond Certified Dealer",
+      "Master Electrician",
+      "Journeyman Plumber",
+      "Houzz Roofing",
+      "Five Star Plumbing",
+      "4.9 Star Roofing",
+      "Nextdoor Neighborhood Roofing",
+      "Neighborhood Fave",
+      "Est 1972 Roofing",
+      "Founded 1998",
+    ]) {
+      expect(reason("services", value), value).toBe("superlative");
+      expect(reason("displayName", value), value).toBe("superlative");
+    }
   });
 });

@@ -167,6 +167,31 @@ const RANKING_AND_CLAIM_PATTERNS: readonly RegExp[] = [
   /\bsuper\s+service\b/i,
   /\btop\s+pro\b/i,
   /\bscreened\b/i,
+  // Compliance residual F5, 2026-09-23 (docs/03 INV-23): the second probe.
+  // License shorthand and license classes. "Master" alone is not refused, so
+  // "Master Bath Remodel" survives; only master followed by a trade title is.
+  /\blic\b/i,
+  /\bjourneym[ae]n\b/i,
+  /\bmaster\s+(?:plumbers?|electricians?|hvac|mechanics?|builders?|carpenters?|craftsm[ae]n|technicians?|installers?|roofers?|gas\s?fitters?|pipe\s?fitters?|licen)/i,
+  // Manufacturer and program status. "Dealer" alone is not refused; the claim
+  // is the authorization or the program tier in front of it.
+  /\bauthori[sz]ed\b/i,
+  /\bfactory\b/i,
+  /\benergy\s?star\b/i,
+  /\bpartner\b/i,
+  /\bpresident'?s'?\s+club\b/i,
+  /\bplatinum\b/i,
+  /\b(?:diamond|gold|silver|bronze)\s+(?:contractors?|dealers?|installers?|partners?|members?|pros?|providers?|certified)\b/i,
+  // Platform badges.
+  /\bhouzz\b/i,
+  /\bnextdoor\b/i,
+  /\byelp\b/i,
+  /\bthumbtack\b/i,
+  /\bfaves?\b/i,
+  // Star ratings, numeric or spelled.
+  /\b(?:\d(?:\.\d)?|one|two|three|four|five)[\s-]*stars?\b/i,
+  // Tenure written as a label rather than through a structured founding date.
+  /\b(?:est\.?|established|founded)\s*(?:in\s+)?'?\d{2,4}\b/i,
 ];
 
 function phraseRe(phrase: string): RegExp {
