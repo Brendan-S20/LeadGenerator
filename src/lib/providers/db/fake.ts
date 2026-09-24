@@ -1,0 +1,732 @@
+/**
+ * The in-memory database, for every unit test. Implements `Db` with Maps.
+ *
+ * Parity with `postgresDb` where it matters to a caller:
+ *   - the same idempotency (`inserted: false`, `appended: false` on a repeat,
+ *     never an error), the same `not_found` cases, the same tenant scoping
+ *     (a site id from another tenant matches nothing);
+ *   - the same first-ready-wins rule for sites, from the shared `rules.ts`;
+ *   - the same `DbError` kinds, codes and constraint names for the schema
+ *     rules it mirrors: slug shape, unique slug, the no-gbp_live proof CHECK,
+ *     the suppression address/reason/source CHECKs, the subscription CHECKs,
+ *     unique account email, and the session and subscription foreign keys;
+ *   - timestamps normalized to `toISOString()` form, as postgres returns them;
+ *   - every returned object is a copy, so a caller mutating a result cannot
+ *     reach into the store, just as it cannot reach into a database.
+ *
+ * Not parity, and not proof (ADR-0017 test posture): no triggers, no RLS, no
+ * concurrency, and only the CHECKs listed above. The scratch-Postgres
+ * integration tests are where constraints are proven.
+ */
+
+import { randomUUID } from "node:crypto";
+import { normalizeEmail } from "../outbound/normalize";
+import { DbError } from "./errors";
+import {
+  SLUG_PATTERN,
+  SUBSCRIPTION_STATE_SET,
+  SUPPRESSION_REASON_SET,
+  SUPPRESSION_SOURCE_PATTERN,
+  TENANT_STATUS_SET,
+  TIER_SET,
+  deriveGeneration,
+  isUuid,
+  pickLatestFailure,
+  pickReady,
+  previewProofPasses,
+  suppressionEmailPasses,
+} from "./rules";
+import type {
+  AccountInsert,
+  AccountRow,
+  Db,
+  GenerationFailure,
+  GenerationOutput,
+  GenerationStart,
+  InterestInsert,
+  InterestRow,
+  Jsonb,
+  ReceiptRow,
+  SessionRow,
+  SiteRow,
+  SiteStatus,
+  SiteSummary,
+  StoredSiteRow,
+  SubscriptionFields,
+  SubscriptionRow,
+  SuppressionInsert,
+  TenantInsert,
+  TenantLifecyclePatch,
+  TenantOpsRow,
+  TenantPreviewPatch,
+  TenantRow,
+} from "./types";
+
+/** The id the fake gives "The North" unless a seed says otherwise. */
+export const FAKE_NORTH_ORG_ID = "00000000-0000-4000-8000-000000000001";
+export const NORTH_ORG_NAME = "The North";
+
+const PURGE_DAYS = 90;
+
+type SiteSeed =
+  | { readonly slug: string; readonly output: GenerationOutput }
+  | { readonly slug: string; readonly failure: GenerationFailure }
+  | { readonly slug: string; readonly generating: GenerationStart };
+
+type SubscriptionSeed = { readonly slug: string } & Partial<SubscriptionFields> & {
+    readonly processedEventKeys?: readonly string[];
+    readonly receipts?: readonly ReceiptRow[];
+  };
+
+export interface FakeDbSeed {
+  /** Replaces the default single "The North" organization when given. */
+  readonly organizations?: ReadonlyArray<{ readonly id?: string; readonly name: string }>;
+  /** `orgId` defaults to The North's. Lifecycle fields may be seeded directly. */
+  readonly tenants?: ReadonlyArray<Omit<TenantInsert, "orgId"> & { readonly orgId?: string } & TenantLifecyclePatch>;
+  readonly sites?: readonly SiteSeed[];
+  readonly subscriptions?: readonly SubscriptionSeed[];
+  readonly accounts?: readonly AccountInsert[];
+  readonly sessions?: readonly SessionRow[];
+  readonly interest?: readonly InterestInsert[];
+  readonly suppressions?: readonly SuppressionInsert[];
+}
+
+export interface FakeDbOptions {
+  readonly seed?: FakeDbSeed;
+  readonly now?: () => Date;
+}
+
+export interface FakeDb extends Db {
+  readonly kind: "fake";
+  /** Row counts per table, for assertions that nothing else was written. */
+  counts(): Record<"organizations" | "tenants" | "sites" | "sitePages" | "subscriptions" | "accounts" | "sessions" | "interest" | "suppressions", number>;
+}
+
+interface SiteRecord {
+  id: string;
+  tenantId: string;
+  version: number;
+  status: SiteStatus;
+  planJson: Jsonb;
+  theme: Jsonb;
+  channel: string | null;
+  costUsd: number | null;
+  ms: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  qaReport: Jsonb | null;
+  lastError: string | null;
+  createdAt: string;
+}
+
+interface PageRecord {
+  path: string;
+  title: string;
+  meta: Jsonb;
+  sections: Jsonb;
+  renderedHtml: string | null;
+}
+
+interface SubscriptionRecord extends SubscriptionFields {
+  tenantId: string;
+  processedEventKeys: string[];
+  receipts: ReceiptRow[];
+  updatedAt: string;
+}
+
+interface SuppressionRecord {
+  id: string;
+  normalizedEmail: string;
+  reason: string;
+  source: string;
+  occurredAt: string;
+}
+
+const clone = <T>(value: T): T => structuredClone(value);
+
+function stamp(op: string, value: string): string {
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) throw new DbError("constraint", op, { code: "22007" }, "Not a timestamp.");
+  return new Date(time).toISOString();
+}
+
+const stampOrNull = (op: string, value: string | null | undefined): string | null =>
+  value === null || value === undefined ? null : stamp(op, value);
+
+/** Raises what Postgres would. 22P02 (a bad enum or uuid literal) names no constraint there, so none here. */
+function check(ok: boolean, op: string, constraint: string, code = "23514"): void {
+  if (ok) return;
+  const named = code === "22P02" ? null : constraint;
+  throw new DbError(code === "23505" ? "conflict" : "constraint", op, { code, constraint: named });
+}
+
+export function fakeDb(options: FakeDbOptions = {}): FakeDb {
+  const now = options.now ?? (() => new Date());
+
+  const organizations = new Map<string, { id: string; name: string; createdAt: string }>();
+  const tenants = new Map<string, TenantRow>(); // by slug
+  const sites = new Map<string, SiteRecord>(); // by id
+  const pages = new Map<string, Map<string, PageRecord>>(); // by site id, then path
+  const subscriptions = new Map<string, SubscriptionRecord>(); // by tenant id
+  const accounts = new Map<string, AccountRow>();
+  const sessions = new Map<string, SessionRow>();
+  const interest = new Map<string, InterestRow>();
+  const suppressions = new Map<string, SuppressionRecord>();
+
+  // ------------------------------------------------------------- helpers
+
+  function tenantOrThrow(op: string, slug: string): TenantRow {
+    const tenant = tenants.get(slug);
+    if (!tenant) throw new DbError("not_found", op, {}, "No tenant for that slug.");
+    return tenant;
+  }
+
+  function slugOf(tenantId: string): string {
+    for (const tenant of tenants.values()) if (tenant.id === tenantId) return tenant.slug;
+    return "";
+  }
+
+  function siteRow(record: SiteRecord): SiteRow {
+    return clone({
+      id: record.id,
+      tenantId: record.tenantId,
+      slug: slugOf(record.tenantId),
+      version: record.version,
+      status: record.status,
+      channel: record.channel,
+      costUsd: record.costUsd,
+      ms: record.ms,
+      startedAt: record.startedAt,
+      finishedAt: record.finishedAt,
+      qaReport: record.qaReport,
+      lastError: record.lastError,
+      createdAt: record.createdAt,
+    });
+  }
+
+  function sitesOf(tenantId: string): SiteRecord[] {
+    return [...sites.values()].filter((s) => s.tenantId === tenantId);
+  }
+
+  function subscriptionRow(record: SubscriptionRecord): SubscriptionRow {
+    return clone({ ...record, slug: slugOf(record.tenantId) });
+  }
+
+  // -------------------------------------------------------- core writes
+
+  function insertOrganization(name: string, id: string = randomUUID()): void {
+    organizations.set(id, { id, name, createdAt: now().toISOString() });
+  }
+
+  function insertTenant(op: string, input: TenantInsert & TenantLifecyclePatch): { inserted: boolean; tenant: TenantRow } {
+    const existing = tenants.get(input.slug);
+    if (existing) return { inserted: false, tenant: clone(existing) };
+    check(SLUG_PATTERN.test(input.slug), op, "tenants_slug_check");
+    check(organizations.has(input.orgId), op, "tenants_org_id_fkey", "23503");
+    check(previewProofPasses(input.previewProof), op, "tenants_preview_proof_no_gbp_live");
+    const status = input.status ?? "preview";
+    check(TENANT_STATUS_SET.has(status), op, "tenant_status", "22P02");
+    const at = now();
+    const tenant: TenantRow = {
+      id: randomUUID(),
+      orgId: input.orgId,
+      slug: input.slug,
+      status,
+      businessName: input.businessName ?? null,
+      city: input.city ?? null,
+      vertical: input.vertical ?? null,
+      previewFacts: clone(input.previewFacts ?? null),
+      previewProof: clone(input.previewProof ?? null),
+      presentationSeed: input.presentationSeed ?? null,
+      previewSentAt: null,
+      repliedAt: null,
+      purgeAfter: input.purgeAfter
+        ? stamp(op, input.purgeAfter)
+        : new Date(at.getTime() + PURGE_DAYS * 86_400_000).toISOString(),
+      leadId: input.leadId ?? null,
+      ownerEmail: input.ownerEmail ?? null,
+      ownerName: input.ownerName ?? null,
+      customDomain: null,
+      createdAt: at.toISOString(),
+      publishedAt: stampOrNull(op, input.publishedAt),
+      closedAt: stampOrNull(op, input.closedAt),
+    };
+    tenants.set(tenant.slug, tenant);
+    return { inserted: true, tenant: clone(tenant) };
+  }
+
+  function patchTenant(op: string, slug: string, patch: TenantPreviewPatch | TenantLifecyclePatch): TenantRow {
+    const current = tenantOrThrow(op, slug);
+    const next: Record<string, unknown> = { ...current };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) continue;
+      next[key] = clone(value);
+    }
+    const updated = next as unknown as TenantRow;
+    check(previewProofPasses(updated.previewProof), op, "tenants_preview_proof_no_gbp_live");
+    check(TENANT_STATUS_SET.has(updated.status), op, "tenant_status", "22P02");
+    const normalized: TenantRow = {
+      ...updated,
+      previewSentAt: stampOrNull(op, updated.previewSentAt),
+      repliedAt: stampOrNull(op, updated.repliedAt),
+      purgeAfter: stamp(op, updated.purgeAfter),
+      publishedAt: stampOrNull(op, updated.publishedAt),
+      closedAt: stampOrNull(op, updated.closedAt),
+    };
+    tenants.set(slug, normalized);
+    return clone(normalized);
+  }
+
+  function begin(op: string, tenantId: string, start: GenerationStart): SiteRecord {
+    const version = sitesOf(tenantId).reduce((max, s) => Math.max(max, s.version), 0) + 1;
+    const record: SiteRecord = {
+      id: randomUUID(),
+      tenantId,
+      version,
+      status: "generating",
+      planJson: {},
+      theme: {},
+      channel: start.channel ?? null,
+      costUsd: null,
+      ms: null,
+      startedAt: stamp(op, start.startedAt),
+      finishedAt: null,
+      qaReport: null,
+      lastError: null,
+      createdAt: now().toISOString(),
+    };
+    sites.set(record.id, record);
+    return record;
+  }
+
+  function applyOutput(op: string, record: SiteRecord, output: GenerationOutput): void {
+    record.planJson = clone(output.planJson);
+    if (output.theme !== undefined) record.theme = clone(output.theme);
+    record.channel = output.channel;
+    record.costUsd = output.costUsd;
+    record.ms = Math.round(output.ms);
+    record.startedAt = stamp(op, output.startedAt);
+    record.finishedAt = stamp(op, output.finishedAt);
+    record.qaReport = clone(output.qaReport);
+  }
+
+  function complete(op: string, tenant: TenantRow, siteId: string, output: GenerationOutput): { inserted: boolean; site: SiteRow } {
+    const mine = sites.get(siteId);
+    if (!mine || mine.tenantId !== tenant.id) {
+      throw new DbError("not_found", op, {}, "No generating site with that id for that tenant.");
+    }
+    if (mine.status === "ready") return { inserted: true, site: siteRow(mine) };
+    const served = pickReady(sitesOf(tenant.id));
+    if (mine.status === "superseded" && served) return { inserted: false, site: siteRow(served) };
+    if (mine.status !== "generating") throw new DbError("not_found", op, {}, "That site is not generating.");
+
+    if (served && served.id !== siteId) {
+      applyOutput(op, mine, output);
+      mine.status = "superseded";
+      return { inserted: false, site: siteRow(served) };
+    }
+
+    const paths = new Map<string, PageRecord>();
+    for (const page of output.pages) {
+      check(!paths.has(page.path), op, "site_pages_site_id_path_key", "23505");
+      paths.set(page.path, {
+        path: page.path,
+        title: page.title,
+        meta: clone(page.meta ?? {}),
+        sections: clone(page.sections),
+        renderedHtml: page.renderedHtml,
+      });
+    }
+    pages.set(siteId, paths);
+    applyOutput(op, mine, output);
+    mine.status = "ready";
+    return { inserted: true, site: siteRow(mine) };
+  }
+
+  function fail(op: string, tenant: TenantRow, siteId: string, failure: GenerationFailure): SiteRow {
+    const record = sites.get(siteId);
+    if (!record || record.tenantId !== tenant.id) {
+      throw new DbError("not_found", op, {}, "No generating site with that id for that tenant.");
+    }
+    if (record.status === "qa_failed") return siteRow(record);
+    if (record.status !== "generating") throw new DbError("not_found", op, {}, "That site is not generating.");
+    record.status = "qa_failed";
+    record.lastError = failure.error;
+    record.finishedAt = stamp(op, failure.at);
+    record.qaReport = clone(failure.qaReport ?? null);
+    if (failure.planJson !== undefined) record.planJson = clone(failure.planJson);
+    if (failure.channel !== undefined) record.channel = failure.channel;
+    if (failure.startedAt !== undefined) record.startedAt = stamp(op, failure.startedAt);
+    return siteRow(record);
+  }
+
+  function checkSubscriptionFields(op: string, fields: SubscriptionFields): void {
+    check(SUBSCRIPTION_STATE_SET.has(fields.state), op, "subscriptions_state_check");
+    check(fields.tier === null || TIER_SET.has(fields.tier), op, "subscriptions_tier_check");
+    check(
+      fields.billingAnchorDay === null || (Number.isInteger(fields.billingAnchorDay) && fields.billingAnchorDay >= 1 && fields.billingAnchorDay <= 28),
+      op,
+      "subscriptions_billing_anchor_day_check",
+    );
+    check(fields.accountId === null || accounts.has(fields.accountId), op, "subscriptions_account_id_fkey", "23503");
+  }
+
+  function normalizeFields(op: string, fields: SubscriptionFields): SubscriptionFields {
+    return {
+      ...fields,
+      claimedAt: stampOrNull(op, fields.claimedAt),
+      startedAt: stampOrNull(op, fields.startedAt),
+      currentPeriodEnd: stampOrNull(op, fields.currentPeriodEnd),
+      canceledAt: stampOrNull(op, fields.canceledAt),
+      publishedAt: stampOrNull(op, fields.publishedAt),
+    };
+  }
+
+  function nextUpdatedAt(previous: string | null): string {
+    const floor = previous ? new Date(previous).getTime() + 1 : 0;
+    return new Date(Math.max(now().getTime(), floor)).toISOString();
+  }
+
+  function upsertSubscription(op: string, slug: string, fields: SubscriptionFields): SubscriptionRow {
+    const tenant = tenantOrThrow(op, slug);
+    checkSubscriptionFields(op, fields);
+    const existing = subscriptions.get(tenant.id);
+    const record: SubscriptionRecord = {
+      ...normalizeFields(op, fields),
+      tenantId: tenant.id,
+      processedEventKeys: existing?.processedEventKeys ?? [],
+      receipts: existing?.receipts ?? [],
+      updatedAt: nextUpdatedAt(existing?.updatedAt ?? null),
+    };
+    subscriptions.set(tenant.id, record);
+    return subscriptionRow(record);
+  }
+
+  function ledgerFor(op: string, slug: string): SubscriptionRecord {
+    const tenant = tenants.get(slug);
+    const record = tenant ? subscriptions.get(tenant.id) : undefined;
+    if (!record) throw new DbError("not_found", op, {}, "No subscription for that slug.");
+    return record;
+  }
+
+  function insertAccount(op: string, input: AccountInsert): { inserted: boolean; account: AccountRow } {
+    const existing = accounts.get(input.id);
+    if (existing) return { inserted: false, account: clone(existing) };
+    for (const account of accounts.values()) {
+      check(account.email.toLowerCase() !== input.email.toLowerCase(), op, "accounts_email_idx", "23505");
+    }
+    const account: AccountRow = {
+      id: input.id,
+      email: input.email,
+      createdAt: input.createdAt ? stamp(op, input.createdAt) : now().toISOString(),
+    };
+    accounts.set(account.id, account);
+    return { inserted: true, account: clone(account) };
+  }
+
+  function insertSession(op: string, session: SessionRow): { inserted: boolean } {
+    if (sessions.has(session.id)) return { inserted: false };
+    check(isUuid(session.id), op, "account_sessions_pkey", "22P02");
+    check(accounts.has(session.accountId), op, "account_sessions_account_id_fkey", "23503");
+    check(tenants.has(session.slug), op, "account_sessions_tenant_slug_fkey", "23503");
+    sessions.set(session.id, {
+      ...session,
+      createdAt: stamp(op, session.createdAt),
+      expiresAt: stamp(op, session.expiresAt),
+    });
+    return { inserted: true };
+  }
+
+  function insertInterest(op: string, input: InterestInsert): InterestRow {
+    const id = input.id ?? randomUUID();
+    const existing = interest.get(id);
+    if (existing) return clone(existing);
+    check(isUuid(id), op, "interest_submissions_pkey", "22P02");
+    check(input.businessName.trim().length > 0, op, "interest_submissions_business_name_check");
+    check(input.email.trim().length > 0, op, "interest_submissions_email_check");
+    const row: InterestRow = {
+      id,
+      businessName: input.businessName,
+      email: input.email,
+      city: input.city ?? null,
+      submittedAt: stamp(op, input.submittedAt),
+    };
+    interest.set(id, row);
+    return clone(row);
+  }
+
+  function insertSuppression(op: string, event: SuppressionInsert): { inserted: boolean } {
+    if (suppressions.has(event.id)) return { inserted: false };
+    const email = normalizeEmail(event.normalizedEmail);
+    check(isUuid(event.id), op, "outbound_suppressions_pkey", "22P02");
+    check(suppressionEmailPasses(email), op, "outbound_suppressions_normalized_email_check");
+    check(SUPPRESSION_REASON_SET.has(event.reason), op, "outbound_suppressions_reason_check");
+    check(SUPPRESSION_SOURCE_PATTERN.test(event.source), op, "outbound_suppressions_source_check");
+    suppressions.set(event.id, {
+      id: event.id,
+      normalizedEmail: email,
+      reason: event.reason,
+      source: event.source,
+      occurredAt: stamp(op, event.occurredAt),
+    });
+    return { inserted: true };
+  }
+
+  // ------------------------------------------------------------- seeding
+
+  const seed = options.seed ?? {};
+  if (seed.organizations) for (const org of seed.organizations) insertOrganization(org.name, org.id);
+  else insertOrganization(NORTH_ORG_NAME, FAKE_NORTH_ORG_ID);
+
+  const northId = () => [...organizations.values()].find((o) => o.name === NORTH_ORG_NAME)?.id ?? FAKE_NORTH_ORG_ID;
+
+  for (const account of seed.accounts ?? []) insertAccount("seed.accounts", account);
+  for (const tenant of seed.tenants ?? []) insertTenant("seed.tenants", { ...tenant, orgId: tenant.orgId ?? northId() });
+  for (const site of seed.sites ?? []) {
+    const tenant = tenantOrThrow("seed.sites", site.slug);
+    if ("output" in site) {
+      const started = begin("seed.sites", tenant.id, { startedAt: site.output.startedAt, channel: site.output.channel });
+      complete("seed.sites", tenant, started.id, site.output);
+    } else if ("failure" in site) {
+      const started = begin("seed.sites", tenant.id, { startedAt: site.failure.startedAt ?? site.failure.at });
+      fail("seed.sites", tenant, started.id, site.failure);
+    } else {
+      begin("seed.sites", tenant.id, site.generating);
+    }
+  }
+  for (const sub of seed.subscriptions ?? []) {
+    const fields: SubscriptionFields = {
+      state: sub.state ?? "none",
+      ownerEmail: sub.ownerEmail ?? null,
+      accountId: sub.accountId ?? null,
+      claimedAt: sub.claimedAt ?? null,
+      tier: sub.tier ?? null,
+      startedAt: sub.startedAt ?? null,
+      billingAnchorDay: sub.billingAnchorDay ?? null,
+      currentPeriodEnd: sub.currentPeriodEnd ?? null,
+      canceledAt: sub.canceledAt ?? null,
+      publishedAt: sub.publishedAt ?? null,
+      activeSessionId: sub.activeSessionId ?? null,
+    };
+    upsertSubscription("seed.subscriptions", sub.slug, fields);
+    const record = ledgerFor("seed.subscriptions", sub.slug);
+    record.processedEventKeys = [...(sub.processedEventKeys ?? [])];
+    record.receipts = clone([...(sub.receipts ?? [])]);
+  }
+  for (const session of seed.sessions ?? []) insertSession("seed.sessions", session);
+  for (const row of seed.interest ?? []) insertInterest("seed.interest", row);
+  for (const event of seed.suppressions ?? []) insertSuppression("seed.suppressions", event);
+
+  // ------------------------------------------------------------ interface
+
+  return {
+    kind: "fake",
+
+    counts: () => ({
+      organizations: organizations.size,
+      tenants: tenants.size,
+      sites: sites.size,
+      sitePages: [...pages.values()].reduce((n, m) => n + m.size, 0),
+      subscriptions: subscriptions.size,
+      accounts: accounts.size,
+      sessions: sessions.size,
+      interest: interest.size,
+      suppressions: suppressions.size,
+    }),
+
+    organizations: {
+      getIdByName: async (name) => {
+        const matches = [...organizations.values()].filter((o) => o.name === name);
+        matches.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        return matches[0]?.id ?? null;
+      },
+    },
+
+    tenants: {
+      getBySlug: async (slug) => {
+        const tenant = tenants.get(slug);
+        return tenant ? clone(tenant) : null;
+      },
+      insert: async (input) => insertTenant("tenants.insert", { ...input, status: "preview" }),
+      updatePreview: async (slug, patch) => {
+        const allowed: TenantPreviewPatch = {
+          businessName: patch.businessName,
+          city: patch.city,
+          vertical: patch.vertical,
+          previewFacts: patch.previewFacts,
+          previewProof: patch.previewProof,
+          presentationSeed: patch.presentationSeed,
+          previewSentAt: patch.previewSentAt,
+          repliedAt: patch.repliedAt,
+        };
+        return patchTenant("tenants.updatePreview", slug, allowed);
+      },
+      updateLifecycle: async (slug, patch) => {
+        const allowed: TenantLifecyclePatch = {
+          status: patch.status,
+          ownerEmail: patch.ownerEmail,
+          ownerName: patch.ownerName,
+          publishedAt: patch.publishedAt,
+          closedAt: patch.closedAt,
+          purgeAfter: patch.purgeAfter,
+        };
+        return patchTenant("tenants.updateLifecycle", slug, allowed);
+      },
+      listForOps: async () =>
+        [...tenants.values()]
+          .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+          .map((tenant): TenantOpsRow => {
+            const summaries: SiteSummary[] = sitesOf(tenant.id).map((record) => ({
+              ...siteRow(record),
+              pageCount: pages.get(record.id)?.size ?? 0,
+            }));
+            return { ...clone(tenant), ...deriveGeneration(summaries) };
+          }),
+    },
+
+    sites: {
+      beginGeneration: async (slug, start) => {
+        const tenant = tenantOrThrow("sites.beginGeneration", slug);
+        return siteRow(begin("sites.beginGeneration", tenant.id, start));
+      },
+      completeGeneration: async (slug, siteId, output) =>
+        complete("sites.completeGeneration", tenantOrThrow("sites.completeGeneration", slug), siteId, output),
+      failGeneration: async (slug, siteId, failure) =>
+        fail("sites.failGeneration", tenantOrThrow("sites.failGeneration", slug), siteId, failure),
+      insertGeneration: async (slug, output) => {
+        const op = "sites.insertGeneration";
+        const tenant = tenantOrThrow(op, slug);
+        const served = pickReady(sitesOf(tenant.id));
+        if (served) return { inserted: false, site: siteRow(served) };
+        const started = begin(op, tenant.id, { startedAt: output.startedAt, channel: output.channel });
+        return complete(op, tenant, started.id, output);
+      },
+      recordFailure: async (slug, failure) => {
+        const op = "sites.recordFailure";
+        const tenant = tenantOrThrow(op, slug);
+        const started = begin(op, tenant.id, {
+          startedAt: failure.startedAt ?? failure.at,
+          ...(failure.channel !== undefined ? { channel: failure.channel } : {}),
+        });
+        return fail(op, tenant, started.id, failure);
+      },
+      getReady: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return null;
+        const served = pickReady(sitesOf(tenant.id));
+        if (!served) return null;
+        const sitePages = [...(pages.get(served.id)?.values() ?? [])]
+          .map((page) => clone(page))
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        const row: StoredSiteRow = { ...siteRow(served), pages: sitePages };
+        return row;
+      },
+      getLatest: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return null;
+        let newest: SiteRecord | null = null;
+        for (const site of sitesOf(tenant.id)) if (newest === null || site.version > newest.version) newest = site;
+        return newest ? siteRow(newest) : null;
+      },
+      getLatestFailure: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return null;
+        const latest = pickLatestFailure(sitesOf(tenant.id));
+        return latest ? siteRow(latest) : null;
+      },
+    },
+
+    subscriptions: {
+      getBySlug: async (slug) => {
+        const tenant = tenants.get(slug);
+        const record = tenant ? subscriptions.get(tenant.id) : undefined;
+        return record ? subscriptionRow(record) : null;
+      },
+      upsert: async (slug, fields) => upsertSubscription("subscriptions.upsert", slug, fields),
+      appendProcessedEventKey: async (slug, key) => {
+        const record = ledgerFor("subscriptions.appendProcessedEventKey", slug);
+        if (record.processedEventKeys.includes(key)) return { appended: false };
+        record.processedEventKeys = [...record.processedEventKeys, key];
+        record.updatedAt = nextUpdatedAt(record.updatedAt);
+        return { appended: true };
+      },
+      appendReceipt: async (slug, receipt) => {
+        const record = ledgerFor("subscriptions.appendReceipt", slug);
+        if (record.receipts.some((r) => r.key === receipt.key)) return { appended: false };
+        record.receipts = [...record.receipts, clone(receipt)];
+        record.updatedAt = nextUpdatedAt(record.updatedAt);
+        return { appended: true };
+      },
+      listForOps: async () =>
+        [...subscriptions.values()]
+          .map(subscriptionRow)
+          .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
+    },
+
+    accounts: {
+      getById: async (id) => {
+        const account = accounts.get(id);
+        return account ? clone(account) : null;
+      },
+      getByEmail: async (email) => {
+        for (const account of accounts.values()) if (account.email === email) return clone(account);
+        return null;
+      },
+      insert: async (input) => insertAccount("accounts.insert", input),
+    },
+
+    sessions: {
+      insert: async (session) => insertSession("sessions.insert", session),
+      getLive: async (id, at) => {
+        if (!isUuid(id)) return null;
+        const session = sessions.get(id);
+        if (!session) return null;
+        return new Date(session.expiresAt).getTime() > (at ?? now()).getTime() ? clone(session) : null;
+      },
+      expire: async (id, at) => {
+        if (!isUuid(id)) return;
+        const session = sessions.get(id);
+        const when = at ?? now();
+        if (session && new Date(session.expiresAt).getTime() > when.getTime()) {
+          sessions.set(id, { ...session, expiresAt: when.toISOString() });
+        }
+      },
+      deleteExpired: async (at) => {
+        const cutoff = (at ?? now()).getTime();
+        let deleted = 0;
+        for (const [id, session] of sessions) {
+          if (new Date(session.expiresAt).getTime() <= cutoff) {
+            sessions.delete(id);
+            deleted += 1;
+          }
+        }
+        return { deleted };
+      },
+    },
+
+    interest: {
+      insert: async (input) => insertInterest("interest.insert", input),
+      listForOps: async () =>
+        [...interest.values()]
+          .sort((a, b) => {
+            const byTime = b.submittedAt.localeCompare(a.submittedAt);
+            return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
+          })
+          .map((row) => clone(row)),
+    },
+
+    suppressions: {
+      insert: async (event) => insertSuppression("suppressions.insert", event),
+      existsByNormalizedEmail: async (email) => {
+        const wanted = normalizeEmail(email);
+        for (const record of suppressions.values()) if (record.normalizedEmail === wanted) return true;
+        return false;
+      },
+      count: async () => suppressions.size,
+      missingIds: async (ids) => {
+        const present = new Set([...suppressions.keys()].map((id) => id.toLowerCase()));
+        return [...new Set(ids)].filter((id) => !present.has(id.toLowerCase())).sort();
+      },
+    },
+  };
+}

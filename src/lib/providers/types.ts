@@ -152,3 +152,11 @@ export type {
   RecipientSource,
   SuppressionGate,
 } from "./outbound/types";
+
+/**
+ * The database, ADR-0005 and ADR-0017. Declared in `./db/types` with one
+ * namespace per table; re-exported here so `Providers` can name it. Types
+ * only: this line pulls in no runtime code, so the server-only guard in
+ * `./db/client` is not evaluated by anything that imports this file.
+ */
+export type { Db } from "./db/types";

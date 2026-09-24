@@ -1,0 +1,421 @@
+import { describe, expect, it } from "vitest";
+import { DbError } from "./errors";
+import { FAKE_NORTH_ORG_ID, NORTH_ORG_NAME, fakeDb, type FakeDb } from "./fake";
+import type { GenerationOutput, ReceiptRow, SubscriptionFields } from "./types";
+
+const T0 = new Date("2026-09-23T12:00:00.000Z");
+const clock = (start: Date = T0) => {
+  let t = start.getTime();
+  return { now: () => new Date(t), advance: (ms: number) => void (t += ms) };
+};
+
+const SUPPRESSION_ID = "11111111-1111-4111-8111-111111111111";
+const SESSION_ID = "22222222-2222-4222-8222-222222222222";
+
+function output(overrides: Partial<GenerationOutput> = {}): GenerationOutput {
+  return {
+    planJson: { pack: "plumbing" },
+    channel: "handoff",
+    costUsd: 0.2345,
+    ms: 1234,
+    startedAt: "2026-09-23T11:59:00.000Z",
+    finishedAt: "2026-09-23T12:00:00.000Z",
+    qaReport: { passed: true, metrics: { words: 900, readingGrade: 7, sections: 6 }, findings: [] },
+    pages: [
+      { path: "/", title: "Home", sections: [], renderedHtml: "<html>home</html>" },
+      { path: "/about", title: "About", sections: [], renderedHtml: "<html>about</html>" },
+    ],
+    ...overrides,
+  };
+}
+
+const FIELDS: SubscriptionFields = {
+  state: "claimed",
+  ownerEmail: "owner@example.com",
+  accountId: null,
+  claimedAt: "2026-09-23T12:00:00.000Z",
+  tier: null,
+  startedAt: null,
+  billingAnchorDay: null,
+  currentPeriodEnd: null,
+  canceledAt: null,
+  publishedAt: null,
+  activeSessionId: null,
+};
+
+async function expectDbError(promise: Promise<unknown>, kind: DbError["kind"], constraint?: string | null): Promise<DbError> {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(DbError);
+  const dbError = error as DbError;
+  expect(dbError.kind).toBe(kind);
+  if (constraint !== undefined) expect(dbError.constraint).toBe(constraint);
+  return dbError;
+}
+
+function withTenants(...slugs: string[]): FakeDb {
+  return fakeDb({ now: clock().now, seed: { tenants: slugs.map((slug) => ({ slug })) } });
+}
+
+describe("fakeDb: organizations", () => {
+  it("seeds The North by default and resolves it by exact name", async () => {
+    const db = fakeDb();
+    expect(await db.organizations.getIdByName(NORTH_ORG_NAME)).toBe(FAKE_NORTH_ORG_ID);
+    expect(await db.organizations.getIdByName("the north")).toBeNull();
+  });
+});
+
+describe("fakeDb: tenants", () => {
+  it("inserts a prospect in preview with the schema's 90-day purge default", async () => {
+    const db = fakeDb({ now: clock().now });
+    const { inserted, tenant } = await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "kowalski-plumbing", city: "Toledo" });
+    expect(inserted).toBe(true);
+    expect(tenant.status).toBe("preview");
+    expect(tenant.orgId).toBe(FAKE_NORTH_ORG_ID);
+    expect(tenant.purgeAfter).toBe("2026-12-22T12:00:00.000Z");
+    expect(await db.tenants.getBySlug("kowalski-plumbing")).toEqual(tenant);
+  });
+
+  it("is idempotent by slug: a second insert changes nothing and says so", async () => {
+    const db = fakeDb();
+    await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "acme-roofing", city: "Akron" });
+    const again = await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "acme-roofing", city: "Elsewhere" });
+    expect(again.inserted).toBe(false);
+    expect(again.tenant.city).toBe("Akron");
+    expect(db.counts().tenants).toBe(1);
+  });
+
+  it("refuses what the schema refuses: slug shape, unknown org, gbp_live proof", async () => {
+    const db = fakeDb();
+    await expectDbError(db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "Bad Slug" }), "constraint", "tenants_slug_check");
+    await expectDbError(
+      db.tenants.insert({ orgId: "00000000-0000-4000-8000-00000000dead", slug: "no-org" }),
+      "constraint",
+      "tenants_org_id_fkey",
+    );
+    await expectDbError(
+      db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "live-proof", previewProof: { reviews: [{ provenance: "gbp_live" }] } }),
+      "constraint",
+      "tenants_preview_proof_no_gbp_live",
+    );
+    expect(db.counts().tenants).toBe(0);
+  });
+
+  it("updates preview and lifecycle fields separately; undefined leaves, null clears", async () => {
+    const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing", city: "Akron", presentationSeed: "s1" }] } });
+    const preview = await db.tenants.updatePreview("acme-roofing", { presentationSeed: null, previewSentAt: "2026-09-24T00:00:00Z" });
+    expect(preview.city).toBe("Akron");
+    expect(preview.presentationSeed).toBeNull();
+    expect(preview.previewSentAt).toBe("2026-09-24T00:00:00.000Z");
+    const lifecycle = await db.tenants.updateLifecycle("acme-roofing", { status: "live", ownerEmail: "o@example.com" });
+    expect(lifecycle.status).toBe("live");
+    expect(lifecycle.presentationSeed).toBeNull();
+  });
+
+  it("a preview patch cannot smuggle lifecycle fields through an untyped object", async () => {
+    const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }] } });
+    const sneaky = { city: "Akron", status: "live" } as unknown as Parameters<typeof db.tenants.updatePreview>[1];
+    const row = await db.tenants.updatePreview("acme-roofing", sneaky);
+    expect(row.status).toBe("preview");
+  });
+
+  it("updates on a missing slug are not_found, and an invalid status is refused", async () => {
+    const db = withTenants("acme-roofing");
+    await expectDbError(db.tenants.updatePreview("nobody-here", { city: "x" }), "not_found");
+    await expectDbError(
+      db.tenants.updateLifecycle("acme-roofing", { status: "customer" as never }),
+      "constraint",
+      null,
+    );
+  });
+});
+
+describe("fakeDb: sites", () => {
+  it("insertGeneration writes a ready site with its pages, readable by getReady", async () => {
+    const db = withTenants("acme-roofing");
+    const { inserted, site } = await db.sites.insertGeneration("acme-roofing", output());
+    expect(inserted).toBe(true);
+    expect(site.status).toBe("ready");
+    expect(site.version).toBe(1);
+    const ready = await db.sites.getReady("acme-roofing");
+    expect(ready?.id).toBe(site.id);
+    expect(ready?.pages.map((p) => p.path)).toEqual(["/", "/about"]);
+    expect(ready?.pages[0]?.renderedHtml).toBe("<html>home</html>");
+  });
+
+  it("first ready wins: a second generation never replaces the served site (ADR-0012, INV-20)", async () => {
+    const db = withTenants("acme-roofing");
+    const first = await db.sites.insertGeneration("acme-roofing", output());
+    const second = await db.sites.insertGeneration("acme-roofing", output({ pages: [{ path: "/", title: "Other", sections: [], renderedHtml: "other" }] }));
+    expect(second.inserted).toBe(false);
+    expect(second.site.id).toBe(first.site.id);
+    expect((await db.sites.getReady("acme-roofing"))?.pages[0]?.renderedHtml).toBe("<html>home</html>");
+  });
+
+  it("a staged loser is superseded and gets the winner back", async () => {
+    const db = withTenants("acme-roofing");
+    const a = await db.sites.beginGeneration("acme-roofing", { startedAt: T0.toISOString() });
+    const b = await db.sites.beginGeneration("acme-roofing", { startedAt: T0.toISOString() });
+    expect(b.version).toBe(a.version + 1);
+    const winner = await db.sites.completeGeneration("acme-roofing", b.id, output());
+    const loser = await db.sites.completeGeneration("acme-roofing", a.id, output());
+    expect(winner.inserted).toBe(true);
+    expect(loser).toEqual({ inserted: false, site: winner.site });
+    expect((await db.sites.getLatest("acme-roofing"))?.status).toBe("ready");
+  });
+
+  it("completing twice is idempotent", async () => {
+    const db = withTenants("acme-roofing");
+    const started = await db.sites.beginGeneration("acme-roofing", { startedAt: T0.toISOString() });
+    const once = await db.sites.completeGeneration("acme-roofing", started.id, output());
+    const twice = await db.sites.completeGeneration("acme-roofing", started.id, output());
+    expect(twice).toEqual(once);
+  });
+
+  it("tenant scoping: a site id from another tenant matches nothing", async () => {
+    const db = withTenants("tenant-aa", "tenant-bb");
+    const theirs = await db.sites.beginGeneration("tenant-bb", { startedAt: T0.toISOString() });
+    await expectDbError(db.sites.completeGeneration("tenant-aa", theirs.id, output()), "not_found");
+    await expectDbError(db.sites.failGeneration("tenant-aa", theirs.id, { error: "x", at: T0.toISOString() }), "not_found");
+    await db.sites.insertGeneration("tenant-bb", output());
+    expect(await db.sites.getReady("tenant-aa")).toBeNull();
+    expect(await db.sites.getLatest("tenant-aa")).toBeNull();
+  });
+
+  it("records failures as qa_failed with the next version; a ready site does not hide the latest failure", async () => {
+    const db = withTenants("acme-roofing");
+    const failed = await db.sites.recordFailure("acme-roofing", { error: "QA gate", at: "2026-09-23T12:01:00Z", qaReport: { findings: [] } });
+    expect(failed.status).toBe("qa_failed");
+    expect(failed.lastError).toBe("QA gate");
+    expect(failed.finishedAt).toBe("2026-09-23T12:01:00.000Z");
+    await db.sites.insertGeneration("acme-roofing", output());
+    expect((await db.sites.getLatestFailure("acme-roofing"))?.id).toBe(failed.id);
+    expect((await db.sites.getReady("acme-roofing"))?.version).toBe(2);
+  });
+
+  it("duplicate page paths are refused the way the unique constraint refuses them", async () => {
+    const db = withTenants("acme-roofing");
+    const page = { path: "/", title: "Home", sections: [], renderedHtml: "x" };
+    await expectDbError(db.sites.insertGeneration("acme-roofing", output({ pages: [page, page] })), "conflict", "site_pages_site_id_path_key");
+  });
+
+  it("unknown slugs are not_found for writes and null for reads", async () => {
+    const db = fakeDb();
+    await expectDbError(db.sites.insertGeneration("nobody-here", output()), "not_found");
+    expect(await db.sites.getReady("nobody-here")).toBeNull();
+    expect(await db.sites.getLatestFailure("nobody-here")).toBeNull();
+  });
+});
+
+describe("fakeDb: tenants.listForOps derives generation status", () => {
+  it("none, generating, failed and ready, prospects included, ordered by slug", async () => {
+    const db = fakeDb({
+      seed: {
+        tenants: [{ slug: "dd-ready" }, { slug: "aa-none" }, { slug: "bb-generating" }, { slug: "cc-failed" }, { slug: "ee-live", status: "live" }],
+        sites: [
+          { slug: "bb-generating", generating: { startedAt: T0.toISOString() } },
+          { slug: "cc-failed", failure: { error: "crash", at: T0.toISOString() } },
+          { slug: "dd-ready", failure: { error: "first try", at: T0.toISOString() } },
+          { slug: "dd-ready", output: output() },
+        ],
+      },
+    });
+    const rows = await db.tenants.listForOps();
+    expect(rows.map((r) => [r.slug, r.status, r.generation])).toEqual([
+      ["aa-none", "preview", "none"],
+      ["bb-generating", "preview", "generating"],
+      ["cc-failed", "preview", "failed"],
+      ["dd-ready", "preview", "ready"],
+      ["ee-live", "live", "none"],
+    ]);
+    const ready = rows.find((r) => r.slug === "dd-ready");
+    expect(ready?.readySite?.pageCount).toBe(2);
+    expect(ready?.latestFailure?.lastError).toBe("first try");
+  });
+});
+
+describe("fakeDb: subscriptions", () => {
+  it("upsert writes scalars and never touches the ledgers", async () => {
+    const db = withTenants("acme-roofing");
+    await db.subscriptions.upsert("acme-roofing", FIELDS);
+    expect(await db.subscriptions.appendProcessedEventKey("acme-roofing", "k1")).toEqual({ appended: true });
+    const row = await db.subscriptions.upsert("acme-roofing", { ...FIELDS, state: "active", tier: "growth", billingAnchorDay: 23 });
+    expect(row.state).toBe("active");
+    expect(row.processedEventKeys).toEqual(["k1"]);
+    expect((await db.subscriptions.getBySlug("acme-roofing"))?.slug).toBe("acme-roofing");
+  });
+
+  it("appends are idempotent by key and updatedAt moves strictly forward", async () => {
+    const c = clock();
+    const db = fakeDb({ now: c.now, seed: { tenants: [{ slug: "acme-roofing" }] } });
+    const first = await db.subscriptions.upsert("acme-roofing", FIELDS);
+    expect(await db.subscriptions.appendProcessedEventKey("acme-roofing", "k1")).toEqual({ appended: true });
+    expect(await db.subscriptions.appendProcessedEventKey("acme-roofing", "k1")).toEqual({ appended: false });
+    const receipt: ReceiptRow = { key: "r1", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: 299, test: true };
+    expect(await db.subscriptions.appendReceipt("acme-roofing", receipt)).toEqual({ appended: true });
+    expect(await db.subscriptions.appendReceipt("acme-roofing", { ...receipt, priceUsd: 1 })).toEqual({ appended: false });
+    const row = await db.subscriptions.getBySlug("acme-roofing");
+    expect(row?.receipts).toEqual([receipt]);
+    // Same clock millisecond for all three writes, still strictly increasing.
+    expect(new Date(row?.updatedAt ?? 0).getTime()).toBe(new Date(first.updatedAt).getTime() + 2);
+  });
+
+  it("append before upsert is not_found; upsert on an unknown slug is not_found", async () => {
+    const db = withTenants("acme-roofing");
+    await expectDbError(db.subscriptions.appendProcessedEventKey("acme-roofing", "k"), "not_found");
+    await expectDbError(db.subscriptions.upsert("nobody-here", FIELDS), "not_found");
+  });
+
+  it("refuses what the CHECKs and the account foreign key refuse", async () => {
+    const db = withTenants("acme-roofing");
+    await expectDbError(db.subscriptions.upsert("acme-roofing", { ...FIELDS, billingAnchorDay: 31 }), "constraint", "subscriptions_billing_anchor_day_check");
+    await expectDbError(db.subscriptions.upsert("acme-roofing", { ...FIELDS, accountId: "acct_missing" }), "constraint", "subscriptions_account_id_fkey");
+  });
+
+  it("listForOps returns every subscription with its slug, sorted", async () => {
+    const db = withTenants("zz-last", "aa-first");
+    await db.subscriptions.upsert("zz-last", FIELDS);
+    await db.subscriptions.upsert("aa-first", FIELDS);
+    expect((await db.subscriptions.listForOps()).map((r) => r.slug)).toEqual(["aa-first", "zz-last"]);
+  });
+
+  it("results are copies: mutating one does not reach the store", async () => {
+    const db = withTenants("acme-roofing");
+    await db.subscriptions.upsert("acme-roofing", FIELDS);
+    const row = await db.subscriptions.getBySlug("acme-roofing");
+    (row?.processedEventKeys as string[]).push("forged");
+    expect((await db.subscriptions.getBySlug("acme-roofing"))?.processedEventKeys).toEqual([]);
+  });
+});
+
+describe("fakeDb: accounts and sessions", () => {
+  const account = { id: "acct_abc", email: "owner@example.com" };
+  const session = (overrides: Partial<{ id: string; expiresAt: string; slug: string }> = {}) => ({
+    id: SESSION_ID,
+    accountId: account.id,
+    email: account.email,
+    slug: "acme-roofing",
+    createdAt: T0.toISOString(),
+    expiresAt: "2026-10-23T12:00:00.000Z",
+    ...overrides,
+  });
+
+  it("account insert is idempotent by id; another id with the same email conflicts", async () => {
+    const db = fakeDb();
+    expect((await db.accounts.insert(account)).inserted).toBe(true);
+    expect((await db.accounts.insert(account)).inserted).toBe(false);
+    await expectDbError(db.accounts.insert({ id: "acct_other", email: "OWNER@example.com" }), "conflict", "accounts_email_idx");
+    expect((await db.accounts.getByEmail(account.email))?.id).toBe(account.id);
+  });
+
+  it("sessions need their account and tenant, and insert is idempotent by id", async () => {
+    const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }] } });
+    await expectDbError(db.sessions.insert(session()), "constraint", "account_sessions_account_id_fkey");
+    await db.accounts.insert(account);
+    await expectDbError(db.sessions.insert(session({ slug: "nobody-here" })), "constraint", "account_sessions_tenant_slug_fkey");
+    expect(await db.sessions.insert(session())).toEqual({ inserted: true });
+    expect(await db.sessions.insert(session())).toEqual({ inserted: false });
+  });
+
+  it("getLive honors expiry; a malformed id is null, not an error", async () => {
+    const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }], accounts: [account], sessions: [session()] } });
+    expect((await db.sessions.getLive(SESSION_ID, T0))?.slug).toBe("acme-roofing");
+    expect(await db.sessions.getLive(SESSION_ID, new Date("2026-10-23T12:00:00.000Z"))).toBeNull();
+    expect(await db.sessions.getLive("not-a-uuid'; drop table", T0)).toBeNull();
+  });
+
+  it("expire only ever shortens, and deleteExpired is the one delete", async () => {
+    const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }], accounts: [account], sessions: [session()] } });
+    await db.sessions.expire(SESSION_ID, new Date("2027-01-01T00:00:00Z"));
+    expect((await db.sessions.getLive(SESSION_ID, new Date("2026-12-01T00:00:00Z")))).toBeNull();
+    await db.sessions.expire(SESSION_ID, T0);
+    expect(await db.sessions.getLive(SESSION_ID, T0)).toBeNull();
+    expect(db.counts().sessions).toBe(1);
+    expect(await db.sessions.deleteExpired(T0)).toEqual({ deleted: 1 });
+    expect(db.counts().sessions).toBe(0);
+  });
+});
+
+describe("fakeDb: interest", () => {
+  it("inserts and lists newest first with id as the tiebreak", async () => {
+    const db = fakeDb();
+    const a = await db.interest.insert({ id: "aaaaaaaa-0000-4000-8000-000000000000", businessName: "A", email: "a@example.com", submittedAt: "2026-09-20T00:00:00Z" });
+    const b = await db.interest.insert({ id: "bbbbbbbb-0000-4000-8000-000000000000", businessName: "B", email: "b@example.com", city: "Toledo", submittedAt: "2026-09-22T00:00:00Z" });
+    const c = await db.interest.insert({ id: "cccccccc-0000-4000-8000-000000000000", businessName: "C", email: "c@example.com", submittedAt: "2026-09-22T00:00:00Z" });
+    expect((await db.interest.listForOps()).map((r) => r.id)).toEqual([c.id, b.id, a.id]);
+    expect(b.city).toBe("Toledo");
+    expect(a.city).toBeNull();
+  });
+
+  it("is idempotent by id and refuses a blank name", async () => {
+    const db = fakeDb();
+    const row = { id: "aaaaaaaa-0000-4000-8000-000000000000", businessName: "A", email: "a@example.com", submittedAt: T0.toISOString() };
+    await db.interest.insert(row);
+    await db.interest.insert({ ...row, businessName: "changed" });
+    expect((await db.interest.listForOps())[0]?.businessName).toBe("A");
+    await expectDbError(db.interest.insert({ businessName: "  ", email: "x@example.com", submittedAt: T0.toISOString() }), "constraint", "interest_submissions_business_name_check");
+  });
+});
+
+describe("fakeDb: suppressions (INV-25)", () => {
+  const event = { id: SUPPRESSION_ID, normalizedEmail: "  Opted.Out@Example.com ", reason: "unsubscribe" as const, source: "unsubscribe_page", occurredAt: T0.toISOString() };
+
+  it("insert is idempotent by id (the backfill's on-conflict-do-nothing)", async () => {
+    const db = fakeDb();
+    expect(await db.suppressions.insert(event)).toEqual({ inserted: true });
+    expect(await db.suppressions.insert(event)).toEqual({ inserted: false });
+    expect(await db.suppressions.count()).toBe(1);
+  });
+
+  it("exists normalizes on both sides, so casing and whitespace cannot dodge it", async () => {
+    const db = fakeDb({ seed: { suppressions: [event] } });
+    expect(await db.suppressions.existsByNormalizedEmail("opted.out@example.com")).toBe(true);
+    expect(await db.suppressions.existsByNormalizedEmail(" OPTED.OUT@EXAMPLE.COM")).toBe(true);
+    expect(await db.suppressions.existsByNormalizedEmail("someone.else@example.com")).toBe(false);
+  });
+
+  it("refuses rows 0006's CHECKs refuse", async () => {
+    const db = fakeDb();
+    await expectDbError(db.suppressions.insert({ ...event, normalizedEmail: "@nope" }), "constraint", "outbound_suppressions_normalized_email_check");
+    await expectDbError(db.suppressions.insert({ ...event, source: "Free text about a person" }), "constraint", "outbound_suppressions_source_check");
+    await expectDbError(db.suppressions.insert({ ...event, reason: "because" as never }), "constraint", "outbound_suppressions_reason_check");
+    expect(await db.suppressions.count()).toBe(0);
+  });
+
+  it("missingIds answers about ids the caller holds, and never lists the table", async () => {
+    const other = "33333333-3333-4333-8333-333333333333";
+    const db = fakeDb({ seed: { suppressions: [event, { ...event, id: other }] } });
+    expect(await db.suppressions.missingIds([SUPPRESSION_ID.toUpperCase(), "44444444-4444-4444-8444-444444444444", "torn-file"])).toEqual([
+      "44444444-4444-4444-8444-444444444444",
+      "torn-file",
+    ]);
+    expect(await db.suppressions.missingIds([])).toEqual([]);
+    expect(Object.keys(db.suppressions).sort()).toEqual(["count", "existsByNormalizedEmail", "insert", "missingIds"]);
+  });
+});
+
+describe("the interface exposes exactly one delete", () => {
+  it("no namespace other than sessions has a delete-shaped method", () => {
+    const db = fakeDb();
+    const deleteShaped: string[] = [];
+    for (const [namespace, table] of Object.entries(db)) {
+      if (!table || typeof table !== "object") continue;
+      for (const method of Object.keys(table)) {
+        if (/delete|remove|purge|destroy|drop|truncate|clear/i.test(method)) deleteShaped.push(`${namespace}.${method}`);
+      }
+    }
+    expect(deleteShaped).toEqual(["sessions.deleteExpired"]);
+  });
+
+  it("the only cross-tenant reads are named listForOps", () => {
+    const db = fakeDb();
+    const lists: string[] = [];
+    for (const [namespace, table] of Object.entries(db)) {
+      if (!table || typeof table !== "object") continue;
+      for (const method of Object.keys(table)) if (/^list/.test(method)) lists.push(`${namespace}.${method}`);
+    }
+    expect(lists.sort()).toEqual(["interest.listForOps", "subscriptions.listForOps", "tenants.listForOps"]);
+  });
+});

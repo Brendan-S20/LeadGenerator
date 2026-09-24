@@ -1,5 +1,6 @@
 import type {
   BillingProvider,
+  Db,
   DomainProvider,
   GbpProvider,
   ModelProvider,
@@ -34,6 +35,17 @@ export interface Providers {
    * must check.
    */
   billing?: BillingProvider;
+  /**
+   * The database (ADR-0017), optional for the same reason `billing` is:
+   * every existing `setProviders` call site predates it. Store modules do
+   * not read it from here; they select their backend once at module load
+   * (STATE.md, sprint 2026-09-23-l) and get a `Db` from their own
+   * bootstrap. This slot exists so a composition root that wants one `Db`
+   * for everything can hold it. Server only: a `Db` wraps the service-role
+   * key, and this file is types-plus-registry, so registering one is only
+   * ever done from server code.
+   */
+  db?: Db;
 }
 
 let registry: Providers | null = null;
