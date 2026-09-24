@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizeEmail as canonicalNormalizeEmail } from "@/lib/providers/outbound/normalize";
 import { accountIdForEmail, findAccountByEmail, getOrCreateAccount, normalizeEmail, type StoreRoot } from "./store";
 
 // The files backend's own suite: the Phase 1 layout on disk. Pinned before any
@@ -32,6 +33,10 @@ afterEach(() => {
 describe("normalizeEmail", () => {
   it("trims and lowercases", () => {
     expect(normalizeEmail("  Owner@Example.COM ")).toBe("owner@example.com");
+  });
+
+  it("is the one outbound normalization, not a second copy of it", () => {
+    expect(normalizeEmail).toBe(canonicalNormalizeEmail);
   });
 });
 

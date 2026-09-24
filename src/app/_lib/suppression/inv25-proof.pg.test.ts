@@ -2,8 +2,9 @@ import { afterAll, describe, vi } from "vitest";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { requireScratchOrAnnounceSkip, startScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { defineInv25ProofSuite } from "./inv25-proof.suite";
+import { seedSuppressionFloor } from "./testing";
 
-// INV-25's proof rerun against a real scratch Postgres (0001 to 0007 applied),
+// INV-25's proof rerun against a real scratch Postgres (0001 to 0010 applied),
 // through the real adapter: the unsubscribe endpoint writes
 // outbound_suppressions, the send path reads it, and deleting the prospect is
 // a real `delete from tenants`. Skips loudly without a cluster.
@@ -28,6 +29,8 @@ describe.skipIf(!config)("scratch Postgres", () => {
     install: async () => {
       stack ??= await startScratchStack(config!);
       await stack.reset();
+      // At the count floor, as the live table is (ruling 2026-09-24).
+      await seedSuppressionFloor(stack.db);
       setStoreDbForTests(stack.db);
     },
     uninstall: () => setStoreDbForTests(null),

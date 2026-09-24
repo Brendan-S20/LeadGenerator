@@ -34,6 +34,16 @@ import type { AppendSuppressionInput, SuppressionEvent, SuppressionStoreRoot } f
  * append only under 0006's triggers and nothing writes event files in
  * postgres mode. An absent or empty suppression directory is re-checked on
  * every call (one stat), so a directory that appears later is still caught.
+ *
+ * THE COUNT FLOOR, ruling 2026-09-24 in docs/03 (INV-25). The backfill guard
+ * can only see event files on this host, and a host holding none cannot tell
+ * an unbackfilled table, or the wrong database, from a healthy one: both
+ * answer "not suppressed" for everyone. So `isSuppressed` also refuses while
+ * the table's `count()` is below `SUPPRESSION_COUNT_FLOOR`, the count
+ * verified at the cutover. It runs after the backfill guard, so a host with
+ * unbackfilled files still gets the error that names the script. The count
+ * is read on every call and never remembered: a remembered pass would outlive
+ * a switch to a different database.
  */
 
 export class SuppressionBackfillRequiredError extends Error {
@@ -46,6 +56,38 @@ export class SuppressionBackfillRequiredError extends Error {
         "Until then an unbackfilled table would answer not-suppressed for addresses that opted out (INV-25, ADR-0017).",
     );
     this.name = "SuppressionBackfillRequiredError";
+  }
+}
+
+/**
+ * The suppression table's row count verified at the store-swap cutover
+ * against the live project (journal, "2026-09-24, queen, the store-swap
+ * cutover: complete", fact 4: "Table count after cutover: 2"), per ruling
+ * 2026-09-24 under INV-25 in docs/03. It never goes stale: 0006 makes the
+ * table append only, so the live count can rise but never fall below this.
+ * Raise it only to a newly verified live count, and journal the change;
+ * lowering it re-opens the hole it closes.
+ */
+export const SUPPRESSION_COUNT_FLOOR = 2;
+
+export class SuppressionCountBelowFloorError extends Error {
+  readonly code = "suppression_count_below_floor";
+  constructor(detail: { tableCount: number; floor: number }) {
+    super(
+      `Refusing to answer isSuppressed from outbound_suppressions: the table holds ${detail.tableCount} ` +
+        `row${detail.tableCount === 1 ? "" : "s"}, below the verified floor of ${detail.floor}. ` +
+        "This is not the table the cutover verified (wrong database, or a list that was never backfilled), " +
+        "and it would answer not-suppressed for addresses that opted out (INV-25, ruling 2026-09-24). " +
+        "Stop and check SUPABASE_URL and the table count with the queen; do not lower the floor.",
+    );
+    this.name = "SuppressionCountBelowFloorError";
+  }
+}
+
+async function assertAtOrAboveFloor(db: Db): Promise<void> {
+  const tableCount = await db.suppressions.count();
+  if (tableCount < SUPPRESSION_COUNT_FLOOR) {
+    throw new SuppressionCountBelowFloorError({ tableCount, floor: SUPPRESSION_COUNT_FLOOR });
   }
 }
 
@@ -73,6 +115,7 @@ export async function appendSuppression(db: Db, input: AppendSuppressionInput): 
 
 export async function isSuppressed(db: Db, email: string, root: SuppressionStoreRoot): Promise<boolean> {
   await assertBackfilled(db, root);
+  await assertAtOrAboveFloor(db);
   return db.suppressions.existsByNormalizedEmail(normalizeEmail(email));
 }
 

@@ -35,6 +35,15 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
  */
 export type GenerationState = "none" | "generating" | "ready" | "failed";
 
+/**
+ * What the prospect store holds for a listed slug. `crawl_only` is a DISCOVER
+ * `candidates.json` with no confirmed record beside it: a prospect the crawler
+ * has seen and nobody has confirmed yet, which is a normal state, not a fault.
+ * `missing` is a slug with neither (in files mode, a directory an operator made
+ * and left empty). `unreadable` is a record that failed its parse.
+ */
+export type RecordState = "record" | "crawl_only" | "missing" | "unreadable";
+
 export type PreviewLink =
   | { status: "ready"; url: string }
   | { status: "no_secret" }
@@ -58,7 +67,9 @@ export interface ProspectRow {
   failure: { error: string; at: string } | null;
   previewLink: PreviewLink;
   subscriptionState: SubscriptionState;
-  /** Set when `facts.json` is unparseable. The row still renders, because one
+  record: RecordState;
+  /** Set when `facts.json` is unparseable, or when a slug has no record and no
+   * candidates either. The row still renders, because one
    * bad record must not blank the whole listing. */
   error: string | null;
 }
@@ -121,19 +132,24 @@ async function row(slug: string, roots: OpsRoots, hasSecret: boolean): Promise<P
     return {
       ...base,
       ...emptyGeneration(),
+      record: "unreadable",
       error: err instanceof Error ? err.message : String(err),
     };
   }
 
   if (!record) {
+    // Candidates with no confirmed record: the crawler has been here and
+    // CONFIRM has not. Labelled as that state rather than as a fault.
+    if (hasCandidatesFile(slug, roots)) return { ...base, ...emptyGeneration(), record: "crawl_only" };
     // A directory with no `facts.json` is not a record (store.ts's rule). It
     // is still worth a line, because an operator who made the directory and
     // forgot the file needs to see that, not silence.
-    return { ...base, ...emptyGeneration(), error: "no facts.json, not a record" };
+    return { ...base, ...emptyGeneration(), record: "missing", error: "no facts.json, not a record" };
   }
 
   return {
     ...base,
+    record: "record",
     businessName: record.facts.displayName,
     city: record.facts.city ?? null,
     ...(await generationFor(slug, storeRoots)),

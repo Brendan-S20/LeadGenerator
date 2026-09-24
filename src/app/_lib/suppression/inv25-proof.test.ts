@@ -4,6 +4,7 @@ import { fakeDb } from "@/lib/providers/db";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { TEST_BACKEND } from "@/app/_lib/testing/store-backend";
 import { defineInv25ProofSuite } from "./inv25-proof.suite";
+import { seedSuppressionFloor } from "./testing";
 
 /**
  * INV-25's proof, against whatever DATA_BACKEND the run carries: the files
@@ -17,7 +18,13 @@ defineInv25ProofSuite(
   TEST_BACKEND,
   TEST_BACKEND === "postgres"
     ? {
-        install: () => setStoreDbForTests(fakeDb()),
+        // At the count floor (ruling 2026-09-24), as the live table is, so the
+        // proof exercises the address check rather than the floor refusal.
+        install: async () => {
+          const db = fakeDb();
+          await seedSuppressionFloor(db);
+          setStoreDbForTests(db);
+        },
         uninstall: () => setStoreDbForTests(null),
         // The db interface has no tenant delete (ADR-0017: the one delete is
         // the session sweep), so the fake cannot remove a prospect. The

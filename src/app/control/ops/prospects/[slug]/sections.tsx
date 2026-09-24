@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { CandidatesView, CrawlSummary, FieldGroup } from "@/app/_lib/ops/candidates";
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
+import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
+import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../../_components/table-region";
 
 /**
@@ -30,7 +32,7 @@ export function ProspectSummary({ row }: { row: ProspectRow | null }) {
       <h2 className="np-h3 ops-sec">Prospect record</h2>
       {row === null ? (
         <p className="ops-empty">
-          No <span className="ops-mono">facts.json</span> for this slug. Candidates are not a prospect record;
+          <SourceText line={currentOpsSourceLabels().prospectNoRecord} /> Candidates are not a prospect record;
           they become facts only through CONFIRM.
         </p>
       ) : (

@@ -1,5 +1,7 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { listSubscriptions, type SubscriptionRow } from "@/app/_lib/ops/subscriptions";
+import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
+import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../_components/table-region";
 
 /**
@@ -15,6 +17,7 @@ import { TableRegion } from "../_components/table-region";
 export default async function OpsSubscriptionsPage() {
   await requireOperator();
   const rows = await listSubscriptions();
+  const source = currentOpsSourceLabels();
 
   return (
     <main>
@@ -27,18 +30,16 @@ export default async function OpsSubscriptionsPage() {
       {rows.length === 0 ? (
         <>
           <p className="ops-note">
-            Source: <span className="ops-mono">data/subscriptions/*.json</span>.
+            <SourceText line={source.subscriptionsEmptySource} />
           </p>
-          <p className="ops-empty">No subscription records on disk.</p>
+          <p className="ops-empty">{source.subscriptionsEmpty}</p>
         </>
       ) : (
         <TableRegion
           id="subscriptions"
           note={
             <>
-              Source: <span className="ops-mono">data/subscriptions/*.json</span>. The{" "}
-              <span className="ops-mono">checkout/</span> directory beside them holds provider
-              sessions, not subscriptions, and is not listed here. States and their legal
+              <SourceText line={source.subscriptionsSource} /> States and their legal
               transitions live in src/app/_lib/billing/state.ts. TEST is read from the record
               itself, never assumed from the environment.
             </>

@@ -1,4 +1,7 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { candidatesPath } from "@/lib/pipeline/discover/store";
 import { listProspects } from "./prospects";
 import {
   facts,
@@ -127,6 +130,28 @@ describe("listProspects", () => {
     const [row] = await listProspects(fixture.roots);
     expect(row?.slug).toBe("half-made");
     expect(row?.error).toContain("facts.json");
+  });
+
+  it("labels a candidates-only slug crawl only, not unreadable and not an error", async () => {
+    const file = candidatesPath("op-crawl001", fixture.roots.prospectsRoot);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "{}", "utf8");
+    const [row] = await listProspects(fixture.roots);
+    expect(row?.slug).toBe("op-crawl001");
+    expect(row?.record).toBe("crawl_only");
+    expect(row?.error).toBeNull();
+    expect(row?.businessName).toBeNull();
+    expect(row?.generation).toBe("none");
+  });
+
+  it("names the record state of every row: record, unreadable, missing", async () => {
+    await writeProspect(fixture.roots, "a-good");
+    await writeProspect(fixture.roots, "b-broken", { raw: "{ not json" });
+    await writeEmptyProspectDir(fixture.roots, "c-empty");
+    const bySlug = new Map((await listProspects(fixture.roots)).map((r) => [r.slug, r]));
+    expect(bySlug.get("a-good")?.record).toBe("record");
+    expect(bySlug.get("b-broken")?.record).toBe("unreadable");
+    expect(bySlug.get("c-empty")?.record).toBe("missing");
   });
 
   it("reports the vertical only when a plan records one, never a guess", async () => {

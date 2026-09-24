@@ -29,7 +29,7 @@ import { isSuppressed, suppressionGate, type SuppressionStoreRoot } from "./stor
  *
  * Not a test file: a suite definition, run by `inv25-proof.test.ts` (files,
  * or the in-memory fake under DATA_BACKEND=postgres) and by
- * `inv25-proof.pg.test.ts` (a scratch Postgres with 0001 to 0007 applied), so
+ * `inv25-proof.pg.test.ts` (a scratch Postgres with 0001 to 0010 applied), so
  * the same proof holds against every backing the store can have (ADR-0017).
  */
 

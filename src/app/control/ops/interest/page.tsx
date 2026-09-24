@@ -1,5 +1,7 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { listInterest } from "@/app/_lib/ops/interest";
+import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
+import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../_components/table-region";
 
 /**
@@ -16,6 +18,7 @@ import { TableRegion } from "../_components/table-region";
 export default async function OpsInterestPage() {
   await requireOperator();
   const rows = await listInterest();
+  const source = currentOpsSourceLabels();
 
   return (
     <main>
@@ -28,18 +31,18 @@ export default async function OpsInterestPage() {
       {rows.length === 0 ? (
         <>
           <p className="ops-note">
-            Source: <span className="ops-mono">data/interest/</span>.
+            <SourceText line={source.interestEmptySource} />
           </p>
-          <p className="ops-empty">No submissions on disk.</p>
+          <p className="ops-empty">{source.interestEmpty}</p>
         </>
       ) : (
         <TableRegion
           id="interest"
           note={
             <>
-              Source: <span className="ops-mono">data/interest/</span>, newest first. A submission
-              is a request for a preview, not consent to be mailed anything else. Turning one into
-              a prospect record is a manual operator step today.
+              <SourceText line={source.interestSource} /> A submission is a request for a preview,
+              not consent to be mailed anything else. Turning one into a prospect record is a manual
+              operator step today.
             </>
           }
         >
@@ -50,7 +53,7 @@ export default async function OpsInterestPage() {
                 <th scope="col">Business</th>
                 <th scope="col">Email</th>
                 <th scope="col">City</th>
-                <th scope="col">File</th>
+                <th scope="col">{source.interestIdHeader}</th>
               </tr>
             </thead>
             <tbody>

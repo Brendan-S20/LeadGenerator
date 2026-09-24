@@ -5,8 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import * as files from "./files";
 import { runBackfillCli } from "./backfill-cli";
-import { SuppressionBackfillRequiredError } from "./postgres";
+import { SuppressionBackfillRequiredError, SuppressionCountBelowFloorError } from "./postgres";
 import { appendSuppression, isSuppressed, type SuppressionStoreRoot } from "./store";
+import { seedSuppressionFloor } from "./testing";
 
 // Scratch Postgres: outbound_suppressions (0006) through the real adapter,
 // the backfill script's logic against the real table, and the append-only
@@ -44,12 +45,22 @@ describe.skipIf(!config)("scratch Postgres: outbound_suppressions, the backfill,
     runBackfillCli(argv, { out: (l) => out.push(l), err: (l) => out.push(l) }, { db: () => stack().db, root, displayRoot: "data/suppression" });
 
   it("appends and answers through the table, normalized", async () => {
+    await seedSuppressionFloor(stack().db);
     await appendSuppression({ email: " Owner@Example.COM ", reason: "unsubscribe", source: "one_click" }, root);
     expect(await isSuppressed("owner@example.com", root)).toBe(true);
     expect(await isSuppressed("other@example.com", root)).toBe(false);
-    expect(await stack().sql(`select normalized_email, reason, source from outbound_suppressions`)).toEqual([
-      { normalized_email: "owner@example.com", reason: "unsubscribe", source: "one_click" },
-    ]);
+    expect(
+      await stack().sql(`select normalized_email, reason, source from outbound_suppressions where source <> 'test_floor_seed'`),
+    ).toEqual([{ normalized_email: "owner@example.com", reason: "unsubscribe", source: "one_click" }]);
+  });
+
+  it("the count floor through the real adapter's count(): 0 and 1 refuse, 2 answers (ruling 2026-09-24)", async () => {
+    await expect(isSuppressed("one@example.com", root)).rejects.toThrow(SuppressionCountBelowFloorError);
+    await appendSuppression({ email: "one@example.com", reason: "unsubscribe", source: "one_click" }, root);
+    await expect(isSuppressed("one@example.com", root)).rejects.toThrow(SuppressionCountBelowFloorError);
+    await appendSuppression({ email: "two@example.com", reason: "unsubscribe", source: "one_click" }, root);
+    expect(await isSuppressed("one@example.com", root)).toBe(true);
+    expect(await isSuppressed("three@example.com", root)).toBe(false);
   });
 
   it("refuses reads before the backfill, then copies every file by id, idempotently, and answers", async () => {
@@ -78,6 +89,7 @@ describe.skipIf(!config)("scratch Postgres: outbound_suppressions, the backfill,
   });
 
   it("the table stays append only for the service role: update, delete and truncate are refused", async () => {
+    await seedSuppressionFloor(stack().db);
     await appendSuppression({ email: "owner@example.com", reason: "unsubscribe", source: "one_click" }, root);
     await expect(stack().sqlAs("service_role", `update outbound_suppressions set reason = 'operator';`)).rejects.toThrow();
     await expect(stack().sqlAs("service_role", `delete from outbound_suppressions;`)).rejects.toThrow();

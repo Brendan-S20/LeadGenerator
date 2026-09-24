@@ -192,12 +192,51 @@ Operator acts that change in postgres mode:
 
 - **New prospect.** Prepare `data/prospects/<slug>/` as before, then
   `npx tsx --env-file=.env.local scripts/import-prospect.ts <slug>`. It validates exactly as the
-  store does and writes a `preview` tenant owned by The North (looked up by name).
+  store does and writes a `preview` tenant owned by The North (looked up by name). A directory
+  with no `proof.json` is refused with a warning: any reviews section on that site fails the QA
+  gate under INV-22 and the preview serves 503. Add the proof feed, or pass `--no-proof` if the
+  prospect really has none and you accept that consequence.
 - **Regenerate a site.** Delete the slug's `sites` rows (their pages cascade). The next request
   generates again.
 - **The ops console** reads the database through the stores' list functions. "Generating" is a
   `sites` row in status `generating`. A process that died mid-run leaves that row behind until
-  the slug is regenerated.
+  the slug is regenerated. Its labels follow `DATA_BACKEND`: in postgres mode they name the live
+  database, and crawl-only prospects (candidates, no record) read "crawl only".
+
+### Clearing a qa_failed generation (operator runbook)
+
+A failed generation is bounded, not retried: the request path serves the failure (the preview's
+503 page) until an operator clears it. The ops console is read only, so clearing is a manual act.
+
+- **Files mode:** delete `data/sites/<slug>/failure.json`. The next request generates again.
+- **Postgres mode:** supersede the tenant's `qa_failed` rows with operator SQL, the step used at
+  the cutover. Fix the cause first (for the INV-22 `reviews-no-proof-feed` failure, add
+  `proof.json` to the prospect directory and re-run `scripts/import-prospect.ts <slug>`), or the
+  next request fails the same way.
+
+  ```sql
+  -- 1. Look first: the slug's generations, newest first.
+  select s.version, s.status, s.last_error, s.finished_at
+  from sites s join tenants t on t.id = s.tenant_id
+  where t.slug = '<slug>'
+  order by s.version desc;
+
+  -- 2. Supersede that tenant's qa_failed rows, and nothing else.
+  update sites set status = 'superseded'
+  where status = 'qa_failed'
+    and tenant_id = (select id from tenants where slug = '<slug>');
+  ```
+
+  Then request the preview again; with no `qa_failed` row and no `ready` row, it generates. A
+  `ready` row, if one exists, is untouched by this step and is what serves once the failure is
+  cleared; nothing regenerates over it.
+
+`sites` rows are mutable by design: a generation's status moves (`generating`, then `ready`,
+`qa_failed` or `superseded`), and superseding keeps the failed row and its QA report for the
+record where a delete would lose them. Ledgers are not: `outbound_suppressions` is append only in
+the schema, and the subscription receipts are append only in the store. Nothing in this runbook
+touches either. When this step is run against the live database, it is recorded in
+`.claude/hive/JOURNAL.md`: the slug, the number of rows superseded, and why.
 
 ### Cutover, in this order (INV-25, ADR-0017)
 
@@ -225,7 +264,11 @@ opted out, so suppression goes first and the flip waits on the queen's count che
 In postgres mode, `isSuppressed` refuses to answer until every event file on this host is a row.
 That covers the backfill never having run, a partial run, and a torn file. The refusal is a
 thrown `SuppressionBackfillRequiredError` that names the script, and the outbound provider turns
-it into a refused send. A refusal means stop, not retry. `readSuppressionEvents` is files only,
+it into a refused send. It also refuses, with `SuppressionCountBelowFloorError`, while the table
+holds fewer rows than `SUPPRESSION_COUNT_FLOOR` (2, the count verified at the cutover; ruling
+2026-09-24 under INV-25), because a host with no event files cannot otherwise tell the wrong
+database from the right one. The table is append only, so the floor never goes stale. A
+refusal means stop, not retry. `readSuppressionEvents` is files only,
 because the database interface lists no events (INV-25).
 
 Rollback is `DATA_BACKEND=files`, and only on the machine that holds `data/`. It is lossless only

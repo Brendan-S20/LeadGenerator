@@ -1,9 +1,13 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { collectOverview } from "@/app/_lib/ops/overview";
+import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
+import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "./_components/table-region";
 
 /**
- * /ops. Counts and nothing else, each one a count of files on disk.
+ * /ops. Counts and nothing else, each one a count of store records: files
+ * on disk, or rows in the live database in postgres mode (the wording follows
+ * DATA_BACKEND, see src/app/_lib/ops/source.ts).
  *
  * Read the caveat on the page, not just the numbers: a prospect record is an
  * operator's input rather than a lead, and a subscription marked TEST is not
@@ -13,20 +17,19 @@ import { TableRegion } from "./_components/table-region";
 export default async function OpsOverviewPage() {
   await requireOperator();
   const overview = await collectOverview();
+  const source = currentOpsSourceLabels();
 
   return (
     <main>
       <div className="ops-head">
         <h1>Back house</h1>
         <span className="ops-note" style={{ margin: 0 }}>
-          Read only. Phase 1 file stores.
+          {source.overviewBadge}
         </span>
       </div>
       <p className="ops-note">
-        Every number here counts files in <span className="ops-mono">data/</span>, nothing more. A
-        prospect record is operator input, not a lead. A subscription marked TEST is not revenue.
-        These stores are single instance by construction (ADR-0012), so what this console shows is
-        what this one process can see.
+        <SourceText line={source.overviewCounts} /> A prospect record is operator input, not a
+        lead. A subscription marked TEST is not revenue. {source.overviewScope}
       </p>
 
       <dl className="ops-cards">
@@ -79,12 +82,7 @@ export default async function OpsOverviewPage() {
       </h2>
       <TableRegion
         id="by-generation"
-        note={
-          <>
-            &quot;In progress&quot; is inferred from a half written site directory, not recorded:
-            the single flight map lives in process. See src/app/_lib/ops/prospects.ts.
-          </>
-        }
+        note={<>{source.generatingNote} See src/app/_lib/ops/prospects.ts.</>}
       >
         <table className="ops-table">
           <thead>

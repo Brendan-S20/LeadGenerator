@@ -148,7 +148,7 @@ async function hasProspectRecord(slug: string, roots: OpsRoots): Promise<boolean
 /**
  * The listing's row for this slug, assembled by the listing's own code so the
  * summary on the detail page can never disagree with the table it links from.
- * The listing is small (one operator, Phase 1 file stores), so reading it and
+ * The listing is small (one operator, a handful of prospects), so reading it and
  * picking one row is cheaper than a second copy of `row()`.
  */
 async function prospectRow(slug: string, roots: OpsRoots): Promise<ProspectRow | null> {

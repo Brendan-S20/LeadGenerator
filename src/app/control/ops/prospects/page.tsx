@@ -1,5 +1,7 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { listProspects, type PreviewLink, type ProspectRow } from "@/app/_lib/ops/prospects";
+import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
+import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../_components/table-region";
 
 /**
@@ -15,6 +17,7 @@ import { TableRegion } from "../_components/table-region";
 export default async function OpsProspectsPage() {
   await requireOperator();
   const rows = await listProspects();
+  const source = currentOpsSourceLabels();
 
   return (
     <main>
@@ -27,19 +30,17 @@ export default async function OpsProspectsPage() {
       {rows.length === 0 ? (
         <>
           <p className="ops-note">
-            Source: <span className="ops-mono">data/prospects/</span>.
+            <SourceText line={source.prospectsEmptySource} />
           </p>
-          <p className="ops-empty">No prospect records on disk.</p>
+          <p className="ops-empty">{source.prospectsEmpty}</p>
         </>
       ) : (
         <TableRegion
           id="prospects"
           note={
             <>
-              Source: <span className="ops-mono">data/prospects/</span>, joined to{" "}
-              <span className="ops-mono">data/sites/</span> for generation state and{" "}
-              <span className="ops-mono">data/subscriptions/</span> for the claim. Preview links are
-              minted live and expire. Vertical reads &quot;not recorded&quot; for every prospect
+              <SourceText line={source.prospectsSource} /> Preview links are minted live and
+              expire. Vertical reads &quot;not recorded&quot; for every prospect
               until the industry pack is persisted: it is chosen at PLAN time and the generation
               record does not carry it.
             </>
@@ -86,7 +87,7 @@ function Row({ row }: { row: ProspectRow }) {
       <td className="ops-mono">
         <a href={`/ops/prospects/${encodeURIComponent(row.slug)}`}>{row.slug}</a>
       </td>
-      <td>{row.businessName ?? <span className="ops-err">unreadable</span>}</td>
+      <td>{row.businessName ?? <NoName row={row} />}</td>
       <td>{orNone(row.city)}</td>
       <td>{row.vertical ?? <span className="ops-none">not recorded</span>}</td>
       <td>
@@ -108,6 +109,13 @@ function Row({ row }: { row: ProspectRow }) {
       </td>
     </tr>
   );
+}
+
+/** A crawl-only prospect has no name yet, which is not the same as a record that failed to read. */
+function NoName({ row }: { row: ProspectRow }) {
+  if (row.record === "crawl_only") return <span className="ops-none">crawl only</span>;
+  if (row.record === "missing") return <span className="ops-err">no record</span>;
+  return <span className="ops-err">unreadable</span>;
 }
 
 function Preview({ link }: { link: PreviewLink }) {

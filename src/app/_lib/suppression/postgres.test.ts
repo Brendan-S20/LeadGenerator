@@ -8,6 +8,7 @@ import * as files from "./files";
 import * as postgres from "./postgres";
 import { backfillSuppression, scanEventFiles, verifyBackfill } from "./backfill";
 import { appendSuppression, isSuppressed, readSuppressionEvents, suppressionGate, type SuppressionStoreRoot } from "./store";
+import { seedSuppressionFloor } from "./testing";
 
 // The postgres backend's suite for the suppression list, against the in-memory
 // fake (ADR-0017). Pinned before any store module loads; the files suite is
@@ -44,11 +45,13 @@ function eventFilesOnDisk(emails: string[]): void {
 }
 
 describe("suppression store, postgres: outbound_suppressions", () => {
-  it("answers false for an address never recorded, on an empty table with no event files", async () => {
+  it("answers false for an address never recorded, once the table is at the floor, with no event files", async () => {
+    await seedSuppressionFloor(db);
     expect(await isSuppressed("owner@example.com", root)).toBe(false);
   });
 
   it("records an event and answers true for the same address, normalized both ways", async () => {
+    await seedSuppressionFloor(db);
     const event = await appendSuppression({ email: "  Owner@Example.COM ", reason: "unsubscribe", source: "unsubscribe_page" }, root);
     expect(event.email).toBe("owner@example.com");
     expect(await isSuppressed("OWNER@example.com", root)).toBe(true);
@@ -116,6 +119,60 @@ describe("INV-25 order: no suppression read is served from the table before the 
   });
 });
 
+describe("the count floor, ruling 2026-09-24 (INV-25): no answer from a table below the verified count", () => {
+  const insertOne = (email: string) =>
+    appendSuppression({ email, reason: "unsubscribe", source: "unsubscribe_page" }, root);
+
+  it("the floor is the count verified at cutover: 2", () => {
+    expect(postgres.SUPPRESSION_COUNT_FLOOR).toBe(2);
+  });
+
+  it("refuses at count 0, with no event files on the host, and the gate refuses too", async () => {
+    expect(await db.suppressions.count()).toBe(0);
+    await expect(isSuppressed("anyone@example.com", root)).rejects.toThrow(postgres.SuppressionCountBelowFloorError);
+    await expect(suppressionGate(root).isSuppressed("anyone@example.com")).rejects.toThrow(/below the verified floor of 2/);
+  });
+
+  it("refuses at count 1, even for the one address the table holds", async () => {
+    await insertOne("opted.out@example.com");
+    expect(await db.suppressions.count()).toBe(1);
+    const refusal = isSuppressed("opted.out@example.com", root);
+    await expect(refusal).rejects.toThrow(postgres.SuppressionCountBelowFloorError);
+    await expect(refusal).rejects.toMatchObject({ code: "suppression_count_below_floor", name: "SuppressionCountBelowFloorError" });
+  });
+
+  it("passes through to the address check at count 2: true for a recorded address, false for another", async () => {
+    await insertOne("one@example.com");
+    await insertOne("two@example.com");
+    expect(await db.suppressions.count()).toBe(2);
+    expect(await isSuppressed("ONE@example.com", root)).toBe(true);
+    expect(await isSuppressed("three@example.com", root)).toBe(false);
+  });
+
+  it("is a distinct error from the backfill guard's, and the backfill guard speaks first", async () => {
+    expect(postgres.SuppressionCountBelowFloorError).not.toBe(postgres.SuppressionBackfillRequiredError);
+    const floorError = await isSuppressed("anyone@example.com", root).catch((e: unknown) => e);
+    expect(floorError).toBeInstanceOf(postgres.SuppressionCountBelowFloorError);
+    expect(floorError).not.toBeInstanceOf(postgres.SuppressionBackfillRequiredError);
+
+    // Unbackfilled event files and an empty table: the error that names the script.
+    eventFilesOnDisk(["opted.out@example.com"]);
+    await expect(isSuppressed("anyone@example.com", root)).rejects.toThrow(postgres.SuppressionBackfillRequiredError);
+  });
+
+  it("reads the count on every call: a table below the floor refuses even after an earlier pass on another", async () => {
+    await seedSuppressionFloor(db);
+    expect(await isSuppressed("anyone@example.com", root)).toBe(false);
+    setStoreDbForTests(fakeDb());
+    await expect(isSuppressed("anyone@example.com", root)).rejects.toThrow(postgres.SuppressionCountBelowFloorError);
+  });
+
+  it("writes are never floored: an opt-out appends at count 0", async () => {
+    await insertOne("first@example.com");
+    expect(await db.suppressions.count()).toBe(1);
+  });
+});
+
 describe("the backfill", () => {
   it("is idempotent: a re-run inserts nothing and reports the events as already present", async () => {
     eventFilesOnDisk(["one@example.com", "two@example.com", "One@Example.com"]);
@@ -158,7 +215,14 @@ describe("no mutator but append, in either backend module (INV-25)", () => {
   it("the postgres backend exports one writer and no delete", () => {
     const names = Object.keys(postgres).sort();
     expect(names).toEqual(
-      ["SuppressionBackfillRequiredError", "appendSuppression", "isSuppressed", "readSuppressionEventsUnavailable"].sort(),
+      [
+        "SUPPRESSION_COUNT_FLOOR",
+        "SuppressionBackfillRequiredError",
+        "SuppressionCountBelowFloorError",
+        "appendSuppression",
+        "isSuppressed",
+        "readSuppressionEventsUnavailable",
+      ].sort(),
     );
     for (const name of names) expect(name).not.toMatch(forbidden);
   });

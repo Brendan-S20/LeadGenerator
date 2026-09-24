@@ -55,7 +55,7 @@ describe("scripts/import-prospect.ts", () => {
   });
 
   it("re-importing updates the same row", async () => {
-    seed("op-3fa2c1d0");
+    seed("op-3fa2c1d0", { proof: true });
     await run(["op-3fa2c1d0"]);
     out = [];
     expect(await run(["op-3fa2c1d0"])).toBe(0);
@@ -64,7 +64,7 @@ describe("scripts/import-prospect.ts", () => {
   });
 
   it("exits 1 for a slug with no record or an unreadable one, and prints no fact value", async () => {
-    seed("op-good0001");
+    seed("op-good0001", { proof: true });
     const bad = join(roots.prospectsRoot, "op-broken01");
     mkdirSync(bad, { recursive: true });
     writeFileSync(join(bad, "facts.json"), JSON.stringify({ displayName: "Secret Business Name" }));
@@ -75,8 +75,54 @@ describe("scripts/import-prospect.ts", () => {
     expect(out.join("\n")).not.toContain("Secret Business Name");
   });
 
-  it("exits 2 with no slug or a flag", async () => {
+  it("exits 2 with no slug or an unknown flag", async () => {
     expect(await run([])).toBe(2);
     expect(await run(["--all"])).toBe(2);
+    expect(await run(["--no-proof"])).toBe(2);
+    expect(await run(["--no-proof", "--all", "op-3fa2c1d0"])).toBe(2);
+    expect(err.every((l) => l.startsWith("usage:"))).toBe(true);
+  });
+});
+
+describe("scripts/import-prospect.ts: a record with no proof.json (INV-22)", () => {
+  it("refuses without --no-proof, loudly, naming the QA gate and the 503, and writes nothing", async () => {
+    seed("op-noproof1");
+    expect(await run(["op-noproof1"])).toBe(1);
+    expect(out).toEqual(["refused         op-noproof1  (no proof.json; pass --no-proof to import anyway)"]);
+    const warning = err.join("\n");
+    expect(warning).toMatch(/^WARNING: op-noproof1 has no proof\.json\./);
+    expect(warning).toMatch(/QA gate under INV-22/);
+    expect(warning).toMatch(/reviews-no-proof-feed/);
+    expect(warning).toMatch(/serve 503/);
+    expect(db.counts().tenants).toBe(0);
+  });
+
+  it("imports with --no-proof, still warning, flag in any position", async () => {
+    seed("op-noproof1");
+    seed("op-noproof2");
+    expect(await run(["op-noproof1", "--no-proof", "op-noproof2"])).toBe(0);
+    expect(out).toEqual(["imported        op-noproof1", "imported        op-noproof2"]);
+    expect(err.filter((l) => l.startsWith("WARNING:"))).toEqual([
+      "WARNING: op-noproof1 has no proof.json.",
+      "WARNING: op-noproof2 has no proof.json.",
+    ]);
+    expect((await postgres.loadProspect(db, "op-noproof1"))?.proof).toBeUndefined();
+  });
+
+  it("with proof present, behaves exactly as before: no warning, and the flag changes nothing", async () => {
+    seed("op-proofed1", { proof: true });
+    expect(await run(["op-proofed1"])).toBe(0);
+    expect(await run(["--no-proof", "op-proofed1"])).toBe(0);
+    expect(out).toEqual(["imported        op-proofed1", "updated         op-proofed1"]);
+    expect(err).toEqual([]);
+  });
+
+  it("refuses only the proofless slug in a mixed run and imports the rest", async () => {
+    seed("op-proofed1", { proof: true });
+    seed("op-noproof1");
+    expect(await run(["op-proofed1", "op-noproof1"])).toBe(1);
+    expect(out[0]).toBe("imported        op-proofed1");
+    expect(out[1]).toMatch(/^refused\s+op-noproof1/);
+    expect(db.counts().tenants).toBe(1);
   });
 });

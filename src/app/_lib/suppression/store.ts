@@ -43,7 +43,9 @@ export type { AppendSuppressionInput, SuppressionStoreRoot } from "./schema";
  *     `data/suppression/<sha256 of address>/`.
  *   - postgres (`./postgres.ts`): `outbound_suppressions` (0006), append only
  *     in the schema. `isSuppressed` refuses to answer until every local event
- *     file is a row (the backfill, `scripts/backfill-suppression.ts`).
+ *     file is a row (the backfill, `scripts/backfill-suppression.ts`), and
+ *     while the table's count is below the floor verified at cutover
+ *     (`SUPPRESSION_COUNT_FLOOR`, ruling 2026-09-24).
  *     `readSuppressionEvents` is files only: the database interface returns no
  *     list of events.
  * Every function returns a Promise in both backends.

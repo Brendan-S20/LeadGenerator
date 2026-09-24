@@ -4,7 +4,11 @@
  * nothing reads data/prospects/, so a record prepared there becomes a preview
  * tenant only through this.
  *
- *   npx tsx --env-file=.env.local scripts/import-prospect.ts <slug> [<slug> ...]
+ *   npx tsx --env-file=.env.local scripts/import-prospect.ts <slug> [<slug> ...] [--no-proof]
+ *
+ * A record without proof.json is refused with a warning (any reviews section
+ * would fail the QA gate under INV-22 and the preview would serve 503);
+ * --no-proof proceeds anyway, eyes open.
  *
  * Validates exactly as the store does (facts schema, no gbp_live proof), owns
  * the new row by The North's organization looked up by name, never writes

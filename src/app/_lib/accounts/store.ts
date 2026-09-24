@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+// The leaf module, not the outbound index: this is a transactional path, and
+// INV-8 keeps the outbound client out of it. Only the pure function comes in.
+import { normalizeEmail } from "@/lib/providers/outbound/normalize";
 
 /**
  * Accounts, email-keyed. No passwords, no external auth service, per the
@@ -40,9 +43,12 @@ export interface Account {
   createdAt: string;
 }
 
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
+/**
+ * The one email normalization (trim, then lowercase), re-exported so an
+ * account id and a suppression key are computed by the same function. There
+ * is no second implementation here on purpose.
+ */
+export { normalizeEmail };
 
 export function accountIdForEmail(email: string): string {
   const hash = createHash("sha256").update(normalizeEmail(email)).digest("hex").slice(0, 24);

@@ -15,9 +15,9 @@ import { setStoreDbForTests } from "@/app/_lib/data-backend";
  *
  * What it builds, per suite: a fresh database on a local Postgres 16 cluster
  * the operator started, with Supabase's roles and `auth` schema stubbed and
- * migrations 0001 to 0007 applied in order with ON_ERROR_STOP; PostgREST in
- * front of it, reached through a tiny proxy that serves it under `/rest/v1`
- * the way Supabase does; and a service-role JWT minted for that PostgREST
+ * every migration in `supabase/migrations/` (0001 to 0010 today) applied in
+ * order with ON_ERROR_STOP; PostgREST in front of it, reached through a tiny
+ * proxy that serves it under `/rest/v1` the way Supabase does; and a service-role JWT minted for that PostgREST
  * alone. The `Db` it hands back is the integrations-engineer's real
  * `postgresDb`, supabase-js over HTTP, so these suites exercise the stores,
  * the adapter, the wire path and the schema's CHECKs, triggers and foreign
@@ -79,7 +79,7 @@ export function requireScratchOrAnnounceSkip(suite: string): ScratchConfig | nul
   return null;
 }
 
-/** The Supabase pieces a plain Postgres lacks, as 0001 to 0007 assume them. */
+/** The Supabase pieces a plain Postgres lacks, as 0001 to 0010 assume them. */
 const SUPABASE_STUB = `
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
@@ -108,7 +108,7 @@ export interface ScratchStack {
   sql: <T = Record<string, unknown>>(query: string) => Promise<T[]>;
   /** Runs SQL as a given role (e.g. service_role), to prove a grant or a trigger. */
   sqlAs: (role: string, query: string) => Promise<void>;
-  /** Empties every table the stores write, keeping 0001's organization row. */
+  /** Empties every public table, keeping 0001's organization row and the stubbed leads. */
   reset: () => Promise<void>;
   stop: () => Promise<void>;
   database: string;
@@ -250,12 +250,30 @@ export async function startScratchStack(config: ScratchConfig): Promise<ScratchS
     },
     reset: async () => {
       // Test-only, superuser, triggers bypassed on purpose: 0006 refuses
-      // TRUNCATE on the suppression list for every role, as it should.
+      // DELETE and TRUNCATE on the suppression list for every role, as it
+      // should, and replica mode also disables the foreign-key triggers, so
+      // the order tables are emptied in does not matter.
+      //
+      // Every public table is emptied except organizations (0001's seed row)
+      // and the stubbed leads, read from the catalog rather than listed here:
+      // a hand list went stale once already (it missed 0009's sign-in gate
+      // counter, ops_signin_failures, so a suite could start with another
+      // suite's failures on the clock). A table a later migration adds is
+      // covered on arrival. Rows are deleted, never truncated: 0009 revokes
+      // TRUNCATE on the gate counter, and a delete reads the same everywhere.
       await psql(
         dbUrl,
         `set session_replication_role = replica;
-         truncate account_sessions, subscriptions, site_pages, sites, accounts, tenants,
-                  interest_submissions, outbound_suppressions cascade;
+         do $reset$
+         declare t text;
+         begin
+           for t in select tablename from pg_tables
+                    where schemaname = 'public' and tablename not in ('organizations', 'leads')
+           loop
+             execute format('delete from public.%I', t);
+           end loop;
+         end
+         $reset$;
          set session_replication_role = origin;`,
       );
     },

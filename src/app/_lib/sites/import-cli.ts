@@ -10,7 +10,15 @@ import type { StoreRoots } from "./store";
  * `npm run discover` then CONFIRM-grade research) names its slug here and it
  * becomes a `tenants` row in `preview`.
  *
- *   npx tsx --env-file=.env.local scripts/import-prospect.ts <slug> [<slug> ...]
+ *   npx tsx --env-file=.env.local scripts/import-prospect.ts [--no-proof] <slug> [<slug> ...]
+ *
+ * A record with no `proof.json` is refused unless `--no-proof` is passed,
+ * with a warning on stderr either way. The consequence is not cosmetic: a
+ * plan with a reviews section fails the QA gate under INV-22
+ * (`reviews-no-proof-feed`), the failure is recorded, and the preview serves
+ * 503 until an operator clears it (the cutover hit exactly this, journal
+ * 2026-09-24). With the flag the operator has said they know; without it the
+ * slug is not imported.
  *
  * Each record is read by the files backend's own `loadProspect` (so the same
  * zod parse and the same gbp_live refusal) and written by the postgres
@@ -20,7 +28,8 @@ import type { StoreRoots } from "./store";
  * data and the tables start empty, so this is not a bulk backfill.
  *
  * Prints the slug and an outcome per line, never a fact value. Exit codes: 0
- * all imported; 1 any slug had no record or failed; 2 usage; 3 could not run.
+ * all imported; 1 any slug had no record, was refused for missing proof, or
+ * failed; 2 usage; 3 could not run.
  */
 
 export interface ImportIo {
@@ -33,11 +42,14 @@ export interface ImportDeps {
   roots: StoreRoots;
 }
 
-const USAGE = "usage: import-prospect <slug> [<slug> ...]";
+const USAGE = "usage: import-prospect [--no-proof] <slug> [<slug> ...]";
+const NO_PROOF_FLAG = "--no-proof";
 
 export async function runImportCli(argv: readonly string[], io: ImportIo, deps: ImportDeps): Promise<number> {
-  const slugs = argv.filter((arg) => !arg.startsWith("-"));
-  if (slugs.length === 0 || slugs.length !== argv.length) {
+  const allowNoProof = argv.includes(NO_PROOF_FLAG);
+  const rest = argv.filter((arg) => arg !== NO_PROOF_FLAG);
+  const slugs = rest.filter((arg) => !arg.startsWith("-"));
+  if (slugs.length === 0 || slugs.length !== rest.length) {
     io.err(USAGE);
     return 2;
   }
@@ -65,6 +77,14 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       failures += 1;
       continue;
     }
+    if (record.proof === undefined) {
+      warnNoProof(io, slug);
+      if (!allowNoProof) {
+        io.out(`refused         ${slug}  (no proof.json; pass ${NO_PROOF_FLAG} to import anyway)`);
+        failures += 1;
+        continue;
+      }
+    }
     try {
       const existed = (await db.tenants.getBySlug(slug)) !== null;
       await postgres.saveProspect(db, record);
@@ -75,6 +95,13 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
     }
   }
   return failures > 0 ? 1 : 0;
+}
+
+/** Loud on purpose: the cutover's preview detour was this, silently. */
+function warnNoProof(io: ImportIo, slug: string): void {
+  io.err(`WARNING: ${slug} has no proof.json.`);
+  io.err("  Any reviews section on this prospect's site will fail the QA gate under INV-22");
+  io.err("  (reviews-no-proof-feed), and the preview will serve 503 until an operator clears the failure.");
 }
 
 /** Name and kind only: a message could quote a fact value. */

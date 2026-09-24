@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mintOperatorSession, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
 import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "@/app/_lib/ops/testing";
+import { TEST_BACKEND } from "@/app/_lib/testing/store-backend";
 import { discover } from "@/lib/pipeline/discover/discover";
 import { DomainLimiter } from "@/lib/pipeline/discover/fetcher";
 import { writeCandidates } from "@/lib/pipeline/discover/store";
@@ -185,7 +186,12 @@ describe("/ops/prospects/[slug] content", () => {
     });
     writeCandidates("crawl-only", result, fixture.roots.prospectsRoot);
     const html = await render("crawl-only");
-    expect(html).toContain("No <span class=\"ops-mono\">facts.json</span> for this slug");
+    // The note names the backend's own notion of a record (src/app/_lib/ops/source.ts).
+    expect(html).toContain(
+      TEST_BACKEND === "postgres"
+        ? "No prospect record in the live database for this slug."
+        : "No <span class=\"ops-mono\">facts.json</span> for this slug",
+    );
     expect(html).toContain("5865550142");
   });
 

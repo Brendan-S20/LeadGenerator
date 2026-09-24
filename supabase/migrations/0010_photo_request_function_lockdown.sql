@@ -1,0 +1,54 @@
+-- Lock the photo-request lookup function away from the API roles. Sprint
+-- 2026-09-24-o, ADR-0019 (owner photo capture), interim lock.
+-- NOT APPLIED by the author. The queen applies migrations.
+--
+-- WHY THIS EXISTS. Migration 0002 created photo_request_by_token(t text) as
+-- a SECURITY DEFINER function: it runs as its owner, so it reads
+-- photo_requests past RLS, and that table's token column is the credential
+-- in plaintext. Postgres grants EXECUTE on every new function to PUBLIC by
+-- default, and Supabase's default privileges add anon and authenticated, so
+-- any anonymous PostgREST caller can invoke it as an RPC. ADR-0019 found the
+-- gap; the queen verified on the live database on 2026-09-24 that anon and
+-- authenticated hold EXECUTE. The table is empty today, so nothing has been
+-- exposed, and nothing in the application calls the function (the upload
+-- page does not read it yet). This closes the door before any row exists.
+--
+-- WHAT IT DOES. Revokes EXECUTE from public, anon and authenticated, and
+-- nothing else. service_role keeps whatever grant it holds (Supabase's
+-- default privileges give it one directly, not through PUBLIC), and the
+-- owner keeps its implicit right. The function body, the table, its RLS
+-- policy and 0002 itself are untouched: never edit an applied migration.
+--
+-- INTERIM. ADR-0019 slice A retires this function and the plaintext token
+-- column entirely (a stored SHA-256 of the token, looked up by server code
+-- as the service role). This migration is the lock until that lands, not
+-- the design.
+--
+-- PRECONDITION. The function exists with 0002's exact signature. Run this
+-- first; it must return the function, not null:
+--
+--   select to_regprocedure('public.photo_request_by_token(text)');
+--
+-- VERIFY AFTER. The first three must be false. The fourth reports whether
+-- service_role still holds EXECUTE (expected true on Supabase; nothing calls
+-- the function today, so false is not an outage, but record which it was):
+--
+--   select has_function_privilege('public',        'public.photo_request_by_token(text)', 'execute');
+--   select has_function_privilege('anon',          'public.photo_request_by_token(text)', 'execute');
+--   select has_function_privilege('authenticated', 'public.photo_request_by_token(text)', 'execute');
+--   select has_function_privilege('service_role',  'public.photo_request_by_token(text)', 'execute');
+--
+-- Or read the ACL whole; after this migration it lists only the owner and
+-- service_role, with no "=X" (PUBLIC), "anon=X" or "authenticated=X" entry:
+--
+--   select proacl from pg_proc where oid = 'public.photo_request_by_token(text)'::regprocedure;
+
+revoke execute on function public.photo_request_by_token(text) from public, anon, authenticated;
+
+-- ------------------------------------------------------------------ reverse
+--
+-- Additive in effect (privileges only; no object is created, altered or
+-- dropped). Reversal, by hand, restores the defaults this removed, which
+-- reopens the gap described above:
+--
+--   grant execute on function public.photo_request_by_token(text) to public, anon, authenticated;

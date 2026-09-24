@@ -9,9 +9,10 @@ import { POST } from "./route";
 // reserve-then-recount) against migration 0009's `ops_signin_failures`,
 // through the real route, the real adapter and PostgREST, concurrency
 // included. See src/app/_lib/testing/scratch-postgres.ts. Skips loudly
-// without a cluster. The stack's reset does not know this table, so each
-// test empties it itself. Comparisons are counted with a spy that still runs
-// the real compare.
+// without a cluster. The stack's reset now empties every table from the
+// catalog; each test still empties this one itself, which is harmless and
+// keeps the tests order-free. Comparisons are counted with a spy that still
+// runs the real compare.
 vi.mock("@/app/_lib/ops/gate", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/app/_lib/ops/gate")>();
   return { ...real, verifyOperatorPassphrase: vi.fn(real.verifyOperatorPassphrase) };
