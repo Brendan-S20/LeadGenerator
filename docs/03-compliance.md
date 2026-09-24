@@ -1661,10 +1661,15 @@ zero comparisons, the correct passphrase included; any counter error refuses; ex
 counting; the insert carries no request value), by `enter/gate-state.pg.test.ts` against scratch
 Postgres with 0009, and by the queen's live walkthrough recorded with d826d30 (0009 applied; RLS on,
 no policies, `service_role` limited to select, insert and delete; two failures wrote two rows).
-**Not yet pinned: clause 4 under concurrency.** This office's probe, run 2026-09-24 against the
-e5d3bed sign-in route over a fresh counter, sent 300 sign-ins at once, first with bodies held open
-and then without: all 300 passphrases were compared, against a cap of 100, because every request
-counted before any had written. Amendment 2026-09-24c closes it, and C3 stays open until it does.
+**Clause 4 under concurrency, pinned since 3534605.** This office's probe, run 2026-09-24 against the
+e5d3bed sign-in route, compared all 300 of 300 simultaneous sign-ins against a cap of 100; amendment
+2026-09-24c required reserve-then-recount before the body is read. Re-run against 3534605 it compared
+0 of 300, with bodies held open and without. `enter/cap.test.ts` (fake) and
+`enter/gate-state.pg.test.ts` (scratch Postgres with 0009) pin at most 100 minus k comparisons for N
+sign-ins started together over k rows, an insert error refusing with no comparison, and a success
+keeping its row; four planted mutations of the order bite. The queen's live walkthrough (bd37d1c)
+refused the correct passphrase at the cap and left one row for a success; that no row is written at
+the cap rests on the unit and scratch-Postgres tests, not a live count.
 
 **Status 2026-09-24, audit of 5c9ee4f: PASS WITH CONDITIONS.** The 2026-09-22 merge condition is met:
 the raw-token cookie became a derived, expiring session in the same commit that added the first POST,
@@ -1732,15 +1737,13 @@ from `service_role` and only `select`, `insert` and `delete` granted back, so no
 can update or truncate the table (verified live, d826d30). Accepted, and made the floor: clause 5 now
 states it, and re-granting any other privilege is a clause 5 amendment.
 
-- **C3, status 2026-09-24c: reopened for one change (platform-engineer).** The reserve-then-recount
-  order of clauses 4 and 5, before the body is read, with tests on the fake and on scratch Postgres
-  that: N sign-ins started together over a counter holding k rows, bodies held open until all have
-  started, produce at most 100 minus k comparisons (the probe shape: k 0, N 300, at most 100); an
-  insert error refuses without comparing; a success leaves its row, which supersedes the C3 bullet's
-  "a success writes no row". Everything else in C3 is met.
+- **C3, status 2026-09-24d: met** (3534605; this office's re-run probe compared 0 of 300).
 - **C4, status 2026-09-24c: met** (e5d3bed, `src/app/_lib/ops/inv28.test.ts`).
-- **C1** stays waiting on C3. `OPS_TOKEN` is not set on any internet-reachable deployment until the
-  C3 change lands.
+- **C1, status 2026-09-24d: unblocked.** C2, C3 and C4 are met. Brendan may set a fresh `OPS_TOKEN`
+  on the internet-reachable deployment, on the terms of the rotation paragraph: a value never used
+  before, typed by him into the deployment's environment settings, and never placed in a URL,
+  journal, transcript, screenshot, commit or agent session. Checked off in the pre-launch checklist
+  when done.
 
 ---
 

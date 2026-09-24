@@ -1922,3 +1922,7 @@ was not captured before cleanup, so "no write at the cap" rests on cap.test.ts a
 Postgres suite rather than a live reading; everything else was read live. C3's code is in at
 3534605; compliance confirmation of C3 closing is the remaining step before C1 (Brendan's
 fresh passphrase on the deployment).
+
+**2026-09-24, compliance-officer, INV-28 C3 confirmed (3534605): C3 met, C1 unblocked.**
+Read the reorder. admitSignIn sweeps, counts, refuses at the cap without writing, reserves, recounts with `>`, and only then reads the body; recordSignInFailure is gone and every counter error refuses. Re-ran my scratchpad probe against 3534605: 0 of 300 compared, with bodies held open and without (was 300 of 300). Ops, enter and db provider tests: 21 files passed, 1 skipped, 274 tests passed. Accepted the one live gap (no live row count at the cap), which rests on the scratch-Postgres tests.
+Brendan may now set a fresh OPS_TOKEN on the internet-reachable deployment, under the rotation terms: never used before, never in a URL, journal, transcript or agent session. S1 to S3 status text handed back for the queen.
