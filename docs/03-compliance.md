@@ -1589,44 +1589,52 @@ account. That is the customer harm, and it is why the gate is held to an invaria
    it answers identically whether or not a credential is configured, and fails identically for every
    failure reason.
 4. **Guessing is bounded.** Every secret comparison is constant time over equal-length digests. A
-   failed sign-in waits a fixed delay. Failed sign-ins are capped at 100 in any rolling 24 hours,
-   counted once for the whole deployment, not per client, region or instance, by the gate-state
-   counter that clause 5 permits and no other mechanism. At the cap every sign-in is refused with the
-   same response and delay as any failure, without the presented value being verified, so no guess
-   is tested while the cap holds; a success writes nothing and resets nothing. If the counter cannot
-   be read or written, the sign-in is refused. A per-client edge rule, such as a Vercel firewall
-   rate-limit rule, is welcome as depth and never counts toward this clause. **Label:** this is this
-   office's reading of the NIST bound, adopted as a rate and not as NIST's letter, which is 100
-   consecutive failures and then disabling the authenticator. Over a year the cap admits at most
-   36,500 guesses, and against a 24 character floor behind the scrypt key of clause 2 this office
-   accepts that. It also lets a stranger hold the back house shut by spending 100 failures a day.
-   That is accepted too: it fails closed, it denies only the operator console, and no customer is
-   touched. The way back in is Brendan deleting the counter's rows by hand, recorded in the journal.
+   failed sign-in waits a fixed delay. At most 100 passphrase comparisons happen in any rolling 24
+   hours, counted once for the whole deployment, not per client, region or instance, by the
+   gate-state counter that clause 5 permits and no other mechanism. The bound holds under
+   concurrency: before the request body is read, each sign-in reserves one row in the counter and is
+   compared only if a count taken after its own reservation is within the cap, so requests that
+   arrive together, or hold their bodies open, cannot all pass a count none of them has yet added
+   to. A compared attempt keeps its row whatever the outcome, a success included, and nothing resets
+   the count. At the cap every sign-in is refused with the same response and delay as any failure,
+   without the presented value being read or compared. If the counter cannot be read or written, the
+   sign-in is refused. A per-client edge rule, such as a Vercel firewall rate-limit rule, is welcome
+   as depth and never counts toward this clause. **Label:** this is this office's reading of the NIST
+   bound, adopted as a rate and not as NIST's letter, which is 100 consecutive failures and then
+   disabling the authenticator. Over a year the cap admits at most 36,500 comparisons, the
+   operator's own sign-ins among them, and against a 24 character floor behind the scrypt key of
+   clause 2 this office accepts that. It also lets a stranger hold the back house shut by spending
+   100 attempts a day. That is accepted too: it fails closed, it denies only the operator console,
+   and no customer is touched. The way back in is Brendan deleting the counter's rows by hand,
+   recorded in the journal.
 5. **Sign-in and sign-out are the only writes under `/ops`.** Sign-out writes one cookie and nothing
-   else. Sign-in writes one cookie on success, and on failure one row of gate state, described below,
-   and nothing else: no other store, table or file, and no outbound message. No other POST, PUT,
-   PATCH or DELETE handler, no server action, and no form submitting anywhere but those two paths
-   exists under `/control/ops` or is imported into it, until a change adding one has been reviewed by
-   this office and this clause amended. A write that acts on a tenant also needs a named actor, which
-   a shared passphrase cannot supply (ADR-0018, revisit trigger), so that change is Phase 2 operator
-   accounts, not a new POST behind this gate.
+   else. Sign-in writes, below the cap, one row of gate state before the comparison, described
+   below, and one cookie on success, and nothing else: no other store, table or file, and no
+   outbound message. No other POST, PUT, PATCH or DELETE handler, no server action, and no form
+   submitting anywhere but those two paths exists under `/control/ops` or is imported into it, until
+   a change adding one has been reviewed by this office and this clause amended. A write that acts on
+   a tenant also needs a named actor, which a shared passphrase cannot supply (ADR-0018, revisit
+   trigger), so that change is Phase 2 operator accounts, not a new POST behind this gate.
 
-   **Gate state, the one carve-out, closed.** The table `ops_signin_failures`, created by an additive
-   migration at the next free number, has exactly two columns: `id` (identity primary key) and
-   `failed_at timestamptz not null default now()`. It has no IP address, user agent, presented value
-   or digest of one, no `org_id`, tenant, account, prospect or email column, and no foreign key. Row
-   level security is on with no policies, and all privileges are revoked from `public`, `anon` and
-   `authenticated`, the 0007 pattern. It is reached only through the db provider (ADR-0005), as a
-   table interface with exactly three methods: count rows since an instant, insert one row carrying no
-   values, and delete rows older than 24 hours. The only caller is the sign-in path, which on each
-   POST deletes expired rows, counts, and inserts only when a passphrase comparison fails below the
-   cap, so the table never holds more than the cap plus requests in flight. Nothing reads it for
-   display, nothing updates it, and nothing else writes it. This is the gate's own state, and it
-   qualifies because it holds nothing about any customer, tenant or prospect and its only possible
-   effect is a refusal. That is the test for any future carve-out, and it is not met by a write that
-   changes what the operator sees or what happens to a customer. The carve-out is closed: a second
-   gate-state table, a third method, or a column beyond the two is a clause 5 amendment reviewed by
-   this office.
+   **Gate state, the one carve-out, closed.** The table `ops_signin_failures`, created by migration
+   0009, has exactly two columns: `id` (identity primary key) and `failed_at timestamptz not null
+   default now()`. It has no IP address, user agent, presented value or digest of one, no `org_id`,
+   tenant, account, prospect or email column, and no foreign key. Row level security is on with no
+   policies, and all privileges are revoked from `public`, `anon` and `authenticated`, the 0007
+   pattern; `service_role` holds `select`, `insert` and `delete` and nothing else (accepted stricter
+   than first registered, see amendment 2026-09-24c). It is reached only through the db provider
+   (ADR-0005), as a table interface with exactly three methods: count rows since an instant, insert
+   one row carrying no values, and delete rows older than 24 hours. The only caller is the sign-in
+   path, which on each POST, before reading the body, deletes expired rows and counts; refuses at the
+   cap without writing; and otherwise inserts one row and counts again, comparing only if that second
+   count is within the cap. The table therefore never holds more than the cap plus the requests that
+   passed the first count together. Nothing reads it for display, nothing updates it, and nothing
+   else writes it. This is the gate's own state, and it qualifies because it holds nothing about any
+   customer, tenant or prospect and its only possible effect is a refusal. That is the test for any
+   future carve-out, and it is not met by a write that changes what the operator sees or what
+   happens to a customer. The carve-out is closed: a second gate-state table, a third method, a
+   column beyond the two, or any privilege for `service_role` beyond those three is a clause 5
+   amendment reviewed by this office.
 
 **Rotation, once.** The `OPS_TOKEN` value in use before 2026-09-24 was built to ride in `?t=` URLs, so
 by RFC 9110's reasoning it is disclosed: browser history, the dev server's request log, and any agent
@@ -1635,14 +1643,28 @@ that has not visited sign-in or sign-out since the change. Both stop mattering o
 gone. It is replaced in every environment where it is set, and the new value has never appeared in a
 URL, a journal, a transcript, a screenshot or a commit.
 
-**Enforcement as of 2026-09-24.** Pinned by tests: clause 1 by `enter/route.test.ts` (the `?t=` URL
-grants nothing and is never echoed; a POST ignores its query string); clause 2 by `gate.test.ts`
-(tampered, malformed, expired and overlong sessions refused; rotation fails every old session) and
-`enter/route.test.ts` (the cookie is not the passphrase; attributes asserted); clause 3 by the layout,
-`requireOperator` in every page, and the site viewer and sign-out route tests, with a mutation removing
-the viewer's check failing 5 tests. Not pinned: clause 5, and the half of clause 3 that says each route
-handler checks for itself. Both exist only as code review, and the stored-site viewer is the precedent
-that a route handler under `/control/ops` sits outside the layout's gate.
+**Enforcement as of 2026-09-24, refreshed after e5d3bed.** Clause 1 is pinned by
+`enter/route.test.ts` (the `?t=` URL grants nothing and is never echoed; a POST ignores its query
+string) and by scan (e) of `src/app/_lib/ops/inv28.test.ts` (no `searchParams`, `nextUrl`,
+`.search` or `.hash` read in the gate, the session modules or the sign-in path). Clause 2 by
+`gate.test.ts` (tampered, malformed, expired and overlong sessions refused; rotation fails every old
+session; since 26499c0 the scrypt-derived key, with a v1 cookie refused) and `enter/route.test.ts`
+(the cookie is not the passphrase; attributes asserted). Clause 3 by the layout, `requireOperator` in
+every page, the route tests, and scans (c) and (d): every route handler but sign-in, sign-out's GET
+included, checks the session before anything else, and every page and the layout begin with
+`await requireOperator()`. Clause 5 by scans (a), (b) and (f): no write handler but sign-in and
+sign-out; no server action, function-valued form action or stray form, including through imported
+modules; gate state used only by the sign-in path, the db provider and tests; the sign-in path
+reaching no other table or provider and sign-out reaching none. Thirteen planted mutations, each
+clause at least once, fail the scan. Clause 4 by `enter/cap.test.ts` (the 101st attempt refused with
+zero comparisons, the correct passphrase included; any counter error refuses; expired rows stop
+counting; the insert carries no request value), by `enter/gate-state.pg.test.ts` against scratch
+Postgres with 0009, and by the queen's live walkthrough recorded with d826d30 (0009 applied; RLS on,
+no policies, `service_role` limited to select, insert and delete; two failures wrote two rows).
+**Not yet pinned: clause 4 under concurrency.** This office's probe, run 2026-09-24 against the
+e5d3bed sign-in route over a fresh counter, sent 300 sign-ins at once, first with bodies held open
+and then without: all 300 passphrases were compared, against a cap of 100, because every request
+counted before any had written. Amendment 2026-09-24c closes it, and C3 stays open until it does.
 
 **Status 2026-09-24, audit of 5c9ee4f: PASS WITH CONDITIONS.** The 2026-09-22 merge condition is met:
 the raw-token cookie became a derived, expiring session in the same commit that added the first POST,
@@ -1695,6 +1717,30 @@ edge rule is demoted to depth, clause 4 states the cap as the rate it actually i
 NIST's consecutive-failure letter, and the deadlines move from the Vercel import, which has in
 effect already happened for the vercel.app host, to the moment `OPS_TOKEN` is set on an
 internet-reachable deployment. Clauses 1 to 3 and C2 are unchanged.
+
+**Amendment 2026-09-24c, the cap under concurrency, and 0009's grants.** As registered in
+2026-09-24b, the sign-in path counted, then compared, then inserted on failure, and clause 5 called
+the slack "the cap plus requests in flight." That slack is the attacker's to choose: requests that
+arrive together, or that hold their bodies open after the count, all pass a count none of them has
+yet added to. This office's probe compared 300 passphrases against a cap of 100. The error was this
+office's drafting, and e5d3bed built what the text said. Clauses 4 and 5 now require the
+reservation before the body is read and the second count after it, with the same three methods;
+the cost is that the operator's own successful sign-ins count toward the 100, about two a day. The
+correct-passphrase-at-the-cap case, fail-closed on every counter error, and the empty insert stand
+as built. Separately, 0009 is stricter than clause 5 as first registered: every privilege is revoked
+from `service_role` and only `select`, `insert` and `delete` granted back, so no role, ours included,
+can update or truncate the table (verified live, d826d30). Accepted, and made the floor: clause 5 now
+states it, and re-granting any other privilege is a clause 5 amendment.
+
+- **C3, status 2026-09-24c: reopened for one change (platform-engineer).** The reserve-then-recount
+  order of clauses 4 and 5, before the body is read, with tests on the fake and on scratch Postgres
+  that: N sign-ins started together over a counter holding k rows, bodies held open until all have
+  started, produce at most 100 minus k comparisons (the probe shape: k 0, N 300, at most 100); an
+  insert error refuses without comparing; a success leaves its row, which supersedes the C3 bullet's
+  "a success writes no row". Everything else in C3 is met.
+- **C4, status 2026-09-24c: met** (e5d3bed, `src/app/_lib/ops/inv28.test.ts`).
+- **C1** stays waiting on C3. `OPS_TOKEN` is not set on any internet-reachable deployment until the
+  C3 change lands.
 
 ---
 
