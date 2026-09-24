@@ -34,8 +34,9 @@ out.
    trigger refuses. In postgres mode the suppression store refuses to answer when the table is
    empty and a local suppression directory holds any event file. The flip waits on the queen's
    count check.
-5. **Interest stays file backed** until its table exists. Single-flight generation stays in process
-   until ADR-0006's lease. Neither is attempted this sprint.
+5. **Interest stays file backed** until its table is applied (0007, written this sprint, applied by
+   the queen). Single-flight generation stays in process until ADR-0006's lease, which this sprint
+   does not attempt.
 6. **Only suppression is backfilled.** The other file records are demo and TEST data; those tables
    start empty. `tenants` rows need The North's `org_id`, and sessions and subscriptions need the
    tenant row first (0003 foreign keys).
@@ -49,12 +50,13 @@ out.
   (`subdirectoryNames`, `jsonFileNames`, `plan.json`, and a site directory's existence standing in
   for "generating"), and in postgres mode that lists the local disk, not the database. Stores need
   additive list functions, and "generating" becomes a `sites` status.
-- **Interest blocks the Vercel import.** On Vercel, `/api/interest` writes to a read-only filesystem.
-  The fix is `0007_interest_submissions.sql`: no policies, service role only, like `accounts`,
-  because each row holds a name and an email.
+- **Interest blocks the Vercel import until 0007 is applied.** On Vercel, `/api/interest` writes to
+  a read-only filesystem. `0007_interest_submissions.sql` has no policies and is service role only,
+  like `accounts`, because each row holds a name and an email.
 - **Rollback.** `DATA_BACKEND=files` works as a rollback only on the machine that holds `data/`,
-  never on Vercel (decision 2). It stops working when the first table the files never held exists,
-  0007 or any later one, and whoever writes that migration closes this clause. It is lossless only
+  never on Vercel (decision 2). It stops working when the first store with no files backend ships.
+  0007 is not that store, because interest keeps its files store. Whoever builds the first
+  postgres-only store closes this clause. It is lossless only
   until the first write after the flip. For suppression, losing a row un-suppresses an address, which
   breaches INV-25, so a rollback past a real post-flip suppression row first exports those rows to
   event files (same id, same `occurred_at`, same layout). That reverse script is owed before the
@@ -84,5 +86,27 @@ out.
   Marginal cost is under $0.01 per tenant per month at 100 and at 1000 tenants, inside the existing
   project. `rendered_html` is the only thing that grows: about 300 MB at 1000 tenants, inside Pro's
   included disk. On the Free plan it would force the upgrade.
-- **One-way doors:** none at the flip. The first is 0007, or the first real suppression row written
-  to Postgres before the reverse script exists.
+- **One-way doors:** none at the flip. The first is a postgres-only store, or the first real
+  suppression row written to Postgres before the reverse script exists.
+
+## Adapter decisions, 2026-09-24
+These come from the integrations-engineer's hand-back and define `src/lib/providers/db/types.ts`.
+1. **The first ready site wins, and a served site is never replaced.** When two sites are ready,
+   the lowest version breaks the tie, and every reader applies the same rule so they all agree. A
+   later completion is marked `superseded` and keeps its cost columns, and the call gets the
+   existing site back with `inserted: false`.
+2. **One ready row per tenant becomes a future migration,** `0008_one_ready_site_per_tenant.sql`
+   (or the next free number): a partial unique index, `sites (tenant_id) where status = 'ready'`,
+   closes the two-instance race in the database. The
+   adapter already treats the 23505 it raises as a lost race. Before applying it, confirm no tenant
+   holds two `ready` rows, or index creation fails.
+3. **Sign-out expires a session.** It pulls `expires_at` forward, never later. `deleteExpired` stays
+   the only delete in the interface. Tenant purges belong to the INV-10 cron, not to application
+   code.
+4. **Subscription ledgers only grow.** `processed_event_keys` and `receipts` change only through
+   idempotent appends by key, under a compare-and-set on `updated_at`. `upsert` writes scalar
+   columns only, so one instance's whole-record write cannot erase a key that another instance just
+   recorded.
+5. **Suppression has no list.** `count()` plus `missingIds(ids)` verify the backfill: an empty result
+   plus equal counts proves the id sets match. No code path can enumerate suppressed addresses
+   (INV-25). A future "list" method on this table is a compliance violation, not a convenience.
