@@ -26,7 +26,11 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-24-o open: the back house tells the truth, and imagery gets a design. Two
+Sprint 2026-09-24-o closed: the back house tells the truth (backend-aware labels, crawl-only
+state, the qa_failed runbook, --no-proof refusal, catalog-driven scratch reset, one
+normalizeEmail, the suppression floor of 2) and imagery has its design, ADR-0019, **proposed and
+awaiting Brendan's accept or reject** before slice A builds. Migration 0010 applied to live
+(photo_request_by_token EXECUTE revoked from anon and authenticated, verified). Was: the back house tells the truth, and imagery gets a design. Two
 parallel tracks, disjoint paths. The measured live run stays armed and waits only on
 ANTHROPIC_API_KEY (sprint n's open item).
 

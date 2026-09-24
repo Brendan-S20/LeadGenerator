@@ -1938,3 +1938,16 @@ Changed: ops labels follow DATA_BACKEND via new `_lib/ops/source.ts` (+ `source-
 Pinned string moved: `control/ops/prospects/[slug]/page.test.ts` now expects the backend's no-record note (postgres mode failed on the old facts.json pin). inv28 and fence tests untouched and green.
 Verified: tsc exit 0; files suite 94 passed, 8 skipped files, 1220 passed, 38 skipped tests; with scratch Postgres 102/102 files, 1258/1258; DATA_BACKEND=postgres plus scratch 102/102, 1255 passed, 3 skipped; `next build` exit 0; style-scan clean. 0010 applied in scratch: anon, authenticated, PUBLIC lose EXECUTE, service_role keeps it, the reversal restores it (scratch roles are stubs, not live grants). Live, read only: suppression count 2, isSuppressed passes the floor (false for a throwaway .invalid address); `next start` in postgres mode showed the live-database labels on all four pages and three "crawl only" rows, no overflow at 390 or 1280. No live writes (operator session minted locally, no sign-in).
 Next: the queen applies 0010 and runs its header's verify queries. Stale lines outside my paths: `scripts/import-prospect.ts` header usage lacks `--no-proof`; `enter/gate-state.pg.test.ts` says the stack's reset does not know its table (it now does; the per-test delete there is harmless).
+
+**2026-09-24, queen, sprint 2026-09-24-o closed; 0010 applied to live.**
+Track 1 shipped (e3f0160): backend-aware ops labels (live-checked, three crawl-only rows
+render), the qa_failed runbook in docs/11, import-prospect's --no-proof refusal, the
+catalog-driven scratch reset, one normalizeEmail, and the suppression count floor of 2
+(live count read as 2, floor passes; counts 0 and 1 refuse in tests). Track 2 shipped
+ADR-0019 (proposed, 54253e1): owner photo capture, three slices, minting outside /ops per
+INV-28, single-use hashed links for claimed tenants only, a site_photos consent class, and
+operator review before render. Migration 0010 applied to live after track 1 authored it:
+photo_request_by_token EXECUTE revoked from public, anon and authenticated (verified false,
+false; service_role true). Awaiting Brendan: accept or reject ADR-0019; the ops passphrase
+(C1); ANTHROPIC_API_KEY for the armed measured run. Compliance owes, when slice A builds:
+consent wording review, site_photos in INV-1's class list, the INV-7 texting question.
