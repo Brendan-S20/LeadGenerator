@@ -1539,6 +1539,112 @@ violation, and leaving the word in place is how a copy constant quietly becomes 
 **No domain registration code merges until 1 through 4 exist.** Registering an invariant whose
 enforcement is unwritten is how an invariant becomes a comment.
 
+## INV-28: The operator credential never rides in a URL, and the back house writes nothing but its own session
+
+**Sources:** This office's ruling of 2026-09-22 (journal, sprint-h review), which accepted the
+raw-token cookie only while `/ops` stayed read only and committed to register this invariant the day a
+POST, form action or control landed there. Brendan in writing, 2026-09-24: the back house sits behind a
+login (STATE.md, sprint 2026-09-24-n). ADR-0018, accepted 2026-09-24, and ADR-0008 for the 404 refusal
+posture. RFC 9110, HTTP Semantics, section 17.9, Disclosure of Sensitive Information in URIs,
+rfc-editor.org/rfc/rfc9110, read 2026-09-24: "URIs are intended to be shared, not secured, even when
+they identify secure resources... Many servers, proxies, and user agents log or display the target URI
+in places where it might be visible to third parties. It is therefore unwise to include information
+within a URI that is sensitive, personally identifiable, or a risk to disclose." NIST SP 800-63B-4,
+pages.nist.gov/800-63-4/sp800-63b.html, read 2026-09-24, under "Password Verifiers": "Verifiers SHALL
+store passwords in a form that is resistant to offline attacks. Passwords SHALL be salted and hashed
+using a suitable password hashing scheme," and under "Rate Limiting (Throttling)": "the verifier SHALL
+limit consecutive failed authentication attempts using a specific authenticator on a single subscriber
+account to no more than 100 by disabling that authenticator." **Label:** NIST binds federal agencies,
+not us. This office adopts those two sentences as the bar because they are what a reviewer holds an
+operator console to after an incident, and no lower bar has a source. We adopt the bound of 100, not
+the mechanism: disabling the one operator credential would hand any stranger a lockout of the back
+house, so a throttle that holds failures under the bound satisfies this invariant.
+
+**Why this office owns a login screen.** The back house is not customer facing, but it displays
+credentials that act on customers: `/ops/outbox` lists `magic_link` bodies, and a magic link signs a
+customer in and can cancel their plan. Whoever holds the operator credential holds every customer's
+account. That is the customer harm, and it is why the gate is held to an invariant and not to taste.
+
+**The rule, five clauses.**
+
+1. **The operator credential is never read from a URL, on any surface.** Not a query parameter, not a
+   path segment, not a fragment handed to script, not a redirect target. It enters only as the
+   urlencoded body of a POST to `/ops/enter`. A request that carries it in a URL is answered exactly
+   as if it did not, and the retired `?t=` entry grants nothing. This binds documents and tooling as
+   well as routes: no instruction in the repository, CLI output included, tells an operator to put the
+   credential in a URL.
+2. **Sessions are signed, expiring, and revocable by rotating the credential.** The session cookie
+   never contains the credential in any form; it carries an expiry and a signature and nothing else;
+   it is httpOnly, Secure on https, SameSite lax, scoped to `/ops`, and lives at most 12 hours, and a
+   validly signed value claiming a longer life is refused. The signing key is derived from the
+   credential through a password hashing scheme with a cost factor (scrypt or stronger), never the raw
+   credential, so one stolen cookie is not a fast offline guessing oracle. Changing the credential
+   invalidates every outstanding session at once. Any replacement design keeps all of this, and adds
+   per-session revocation rather than trading any of it away.
+3. **Every ops surface other than the sign-in form fails closed to 404.** No session; a malformed,
+   tampered or expired one; an unset credential or one under the 24 character floor: each gets the
+   same 404 with `noindex` and `no-store`, never a 401 or 405 that confirms a console exists. The check
+   runs before any store read. Route handlers under `/control/ops` do not pass through the layout, so
+   each one makes the session check itself, first. The sign-in form is the only 200 without a session;
+   it answers identically whether or not a credential is configured, and fails identically for every
+   failure reason.
+4. **Guessing is bounded.** Every secret comparison is constant time over equal-length digests. A
+   failed sign-in waits a fixed delay. Before the control host is reachable from the internet, failed
+   sign-ins are also held under the bound of 100 consecutive failures by a throttle that holds across
+   instances (a Vercel firewall rate-limit rule on POST `/ops/enter`, or a store-backed counter; a
+   per-process counter alone does not qualify on serverless).
+5. **Sign-in and sign-out are the only writes under `/ops`.** They write one cookie and nothing else:
+   no store, no table, no file, no outbound message. No other POST, PUT, PATCH or DELETE handler, no
+   server action, and no form submitting anywhere but those two paths exists under `/control/ops` or is
+   imported into it, until a change adding one has been reviewed by this office and this clause
+   amended. A write that acts on a tenant also needs a named actor, which a shared passphrase cannot
+   supply (ADR-0018, revisit trigger), so that change is Phase 2 operator accounts, not a new POST
+   behind this gate.
+
+**Rotation, once.** The `OPS_TOKEN` value in use before 2026-09-24 was built to ride in `?t=` URLs, so
+by RFC 9110's reasoning it is disclosed: browser history, the dev server's request log, and any agent
+session that ran a walkthrough. The raw-token `nl_ops` cookie at path `/` also lingers in any browser
+that has not visited sign-in or sign-out since the change. Both stop mattering only when that value is
+gone. It is replaced in every environment where it is set, and the new value has never appeared in a
+URL, a journal, a transcript, a screenshot or a commit.
+
+**Enforcement as of 2026-09-24.** Pinned by tests: clause 1 by `enter/route.test.ts` (the `?t=` URL
+grants nothing and is never echoed; a POST ignores its query string); clause 2 by `gate.test.ts`
+(tampered, malformed, expired and overlong sessions refused; rotation fails every old session) and
+`enter/route.test.ts` (the cookie is not the passphrase; attributes asserted); clause 3 by the layout,
+`requireOperator` in every page, and the site viewer and sign-out route tests, with a mutation removing
+the viewer's check failing 5 tests. Not pinned: clause 5, and the half of clause 3 that says each route
+handler checks for itself. Both exist only as code review, and the stored-site viewer is the precedent
+that a route handler under `/control/ops` sits outside the layout's gate.
+
+**Status 2026-09-24, audit of 5c9ee4f: PASS WITH CONDITIONS.** The 2026-09-22 merge condition is met:
+the raw-token cookie became a derived, expiring session in the same commit that added the first POST,
+and the only POSTs are sign-in and sign-out. Nothing in the change acts on a customer's behalf, touches
+reviews, renders third-party content or sends mail. Conditions:
+
+- **C1, rotation (Brendan).** As above, before the Vercel import.
+- **C2, derived session key (platform-engineer).** Clause 2's scrypt key committed with tests before
+  the Vercel import. It exists in the working tree today, uncommitted: scrypt N 16384, r 8, p 1, fixed
+  purpose salt, message tag `v2` so every v1 cookie fails, derived once per process. That shape
+  satisfies clause 2 when it lands with a test that a v1 cookie is refused.
+- **C3, throttle (platform-engineer).** Clause 4's cross-instance bound before the Vercel import. In
+  the same commit, `src/app/control/ops/enter/sign-in-form.ts`, the comment on
+  `SIGN_IN_FAILURE_DELAY_MS`, stops saying `OPS_TOKEN` is "at least 24 generated characters": since
+  this change it is a remembered passphrase, and that sentence was the stated reason no rate limit was
+  needed.
+- **C4, the scan (platform-engineer).** Before the next change under `/ops` merges, and in any case
+  before the Vercel import, a scan test in the manner of `src/app/_lib/ops/fence.test.ts` that fails
+  on: (a) an exported `POST`, `PUT`, `PATCH` or `DELETE` in any `route.ts` under `src/app/control/ops`
+  other than `enter/route.ts` and `sign-out/route.ts`; (b) a `"use server"` directive under
+  `src/app/control/ops` or `src/app/_lib/ops`, or a function passed to a form `action` or `formAction`
+  prop there; (c) a `route.ts` under `src/app/control/ops` other than `enter/route.ts` whose handlers
+  do not call `checkOperatorSession`; (d) a `page.tsx` there that does not call `requireOperator`; (e)
+  any `searchParams` or `nextUrl` read in `gate.ts`, `require-operator.ts`, `session-cookie.ts` or
+  `enter/`. Prove it bites by mutation. The layout comment that today says the invariant is owed names
+  INV-28 instead.
+
+**Queen's note, same day.** C2 landed as commit 26499c0, after this audit read the tree: the scrypt
+derivation exactly as described, with the v1-refused test and both half-migrated forgeries pinned.
 
 ---
 
@@ -1604,3 +1710,6 @@ enforcement is unwritten is how an invariant becomes a comment.
   read recorded.** INV-26 and INV-27
 - [ ] Transfer-out and export proven end to end at `past_due` and `canceled`, with an open chargeback,
   no human in the loop, before the first domain is registered for a customer. INV-27
+- [ ] **`OPS_TOKEN` replaced in every environment where it is set, with a value that has never appeared
+  in a URL, journal, transcript, screenshot or commit, before the Vercel import.** The value in use
+  before 2026-09-24 rode in `?t=` URLs by design. INV-28
