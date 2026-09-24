@@ -22,10 +22,13 @@ export const PASSPHRASE_FIELD = "passphrase";
 export const SIGN_IN_FAILED_LINE = "That passphrase did not work.";
 
 /**
- * Fixed wait before any failed sign-in answers. It slows a guesser working
- * one request at a time; it is not a rate limit and does not need to be one,
- * because `OPS_TOKEN` is at least 24 generated characters. It is the same for
- * every failure reason, including "no token configured".
+ * Fixed wait before any failed sign-in answers, the same for every failure
+ * reason, including "no token configured" and the failure cap. `OPS_TOKEN` is
+ * a passphrase Brendan remembers, not a generated secret, so its length alone
+ * is not the guessing bound. The bound is this delay, which slows a guesser
+ * working one request at a time, together with INV-28 clause 4's cap of 100
+ * failed sign-ins in any rolling 24 hours for the whole deployment
+ * (`gate-state.ts`), which holds however many requests run at once.
  */
 export const SIGN_IN_FAILURE_DELAY_MS = 400;
 

@@ -1,0 +1,671 @@
+/**
+ * INV-28, as a scan. docs/03-compliance.md, condition C4 (amendment
+ * 2026-09-24b). These are gate tests and do not get skipped.
+ *
+ * Clause 5 says sign-in and sign-out are the only writes under `/ops`, and
+ * clause 3 says every other ops surface fails closed before it reads
+ * anything. Both were code review only. This file makes them fail a test:
+ *
+ *   (a) no exported POST, PUT, PATCH or DELETE in any route under
+ *       `src/app/control/ops` except `enter/route.ts` and `sign-out/route.ts`;
+ *   (b) no "use server" directive under `src/app/control/ops` or
+ *       `src/app/_lib/ops`, and none in any module an ops file imports; no
+ *       function passed to a form `action` or `formAction` prop there; and no
+ *       form, JSX or HTML, that submits anywhere but `/ops/enter` or
+ *       `/ops/sign-out`;
+ *   (c) every exported handler of every route there other than
+ *       `enter/route.ts` calls `checkOperatorSession`, imported from
+ *       `gate.ts`, in its first statement;
+ *   (d) every `page.tsx` there (and the layout) starts with
+ *       `await requireOperator()`, imported from `require-operator.ts`;
+ *   (e) no `searchParams` or `nextUrl` read (nor `useSearchParams`, nor a
+ *       `.search` or `.hash` property) in `gate.ts`, `require-operator.ts`,
+ *       `session-cookie.ts` or anything under `enter/`;
+ *   (f) the gate-state table's interface (`opsSigninFailures`, or the table
+ *       name `ops_signin_failures` in a string) is used nowhere outside the
+ *       sign-in path (`enter/`), the db provider and its fake
+ *       (`src/lib/providers/db/`) and tests; the sign-in path's import
+ *       closure reaches no other db table and no provider but the db
+ *       provider and the composition root that hands it out; and the
+ *       sign-out path's closure reaches no db table and no provider at all.
+ *
+ * Test files are exempt from (a) to (e): Next serves none of them. The scan
+ * parses with the TypeScript compiler, so comments never count, and it
+ * imports nothing it scans. Each clause has a planted-source case below that
+ * shows the scanner catching the shape it forbids, and each was also proven
+ * against the real tree by mutation and revert (journal, sprint 2026-09-24-n).
+ */
+
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OPS_LIB = HERE;
+const SRC = resolve(HERE, "../../..");
+const REPO = resolve(SRC, "..");
+const OPS_ROUTES = join(SRC, "app/control/ops");
+const ENTER = join(OPS_ROUTES, "enter");
+const PROVIDERS = join(SRC, "lib/providers");
+const DB_DIR = join(PROVIDERS, "db");
+const SCRIPTS = join(REPO, "scripts");
+
+const SIGN_IN_ROUTE = join(ENTER, "route.ts");
+const SIGN_OUT_ROUTE = join(OPS_ROUTES, "sign-out/route.ts");
+const GATE = join(OPS_LIB, "gate.ts");
+const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
+const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
+const DB_TYPES = join(DB_DIR, "types.ts");
+
+/** The only provider entry points the sign-in path may import (clause f). */
+const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts")];
+
+const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE]);
+const WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const HTTP_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
+const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out"]);
+const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
+const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
+const GATE_STATE = "opsSigninFailures";
+const GATE_STATE_TABLE = "ops_signin_failures";
+
+const SOURCE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const TEST_CODE = /\.(test|suite)\.(ts|tsx)$/;
+const ROUTE_FILE = /^route\.(ts|tsx|js|mjs)$/;
+const PAGE_FILE = /^(page|layout)\.(ts|tsx|js|jsx)$/;
+
+// ------------------------------------------------------------------ files
+
+function listSources(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name === ".next" || name.startsWith(".")) continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...listSources(path));
+    else if (SOURCE_EXT.test(name)) out.push(path);
+  }
+  return out;
+}
+
+const inside = (target: string, dir: string) => target === dir || target.startsWith(dir + sep);
+const isTest = (file: string) => TEST_CODE.test(file);
+const served = (dir: string) => listSources(dir).filter((f) => !isTest(f));
+const rel = (file: string) => relative(REPO, file);
+
+function allSources(): string[] {
+  const rootFiles = readdirSync(REPO)
+    .map((name) => join(REPO, name))
+    .filter((path) => statSync(path).isFile() && SOURCE_EXT.test(path));
+  return [...listSources(SRC), ...listSources(SCRIPTS), ...rootFiles];
+}
+
+const read = (file: string) => readFileSync(file, "utf8");
+
+function parse(fileName: string, source: string): ts.SourceFile {
+  const kind = /\.tsx$/.test(fileName)
+    ? ts.ScriptKind.TSX
+    : /\.jsx$/.test(fileName)
+      ? ts.ScriptKind.JSX
+      : /\.(js|mjs|cjs)$/.test(fileName)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+  return ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
+}
+
+function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
+  visit(node);
+  ts.forEachChild(node, (child) => walk(child, visit));
+}
+
+const lineOf = (sf: ts.SourceFile, node: ts.Node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+function resolveLocal(fromFile: string, spec: string): string | null {
+  let base: string;
+  if (spec.startsWith("./") || spec.startsWith("../")) base = resolve(dirname(fromFile), spec);
+  else if (spec.startsWith("@/")) base = resolve(SRC, spec.slice(2));
+  else if (spec.startsWith("src/")) base = resolve(REPO, spec);
+  else return null;
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------- exports
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
+  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
+
+/** A top-level function or `const f = () => ...` by local name. */
+function localFunction(sf: ts.SourceFile, name: string): ts.Node | null {
+  for (const statement of sf.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
+    if (ts.isVariableStatement(statement)) {
+      for (const decl of statement.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.name.text === name) return decl.initializer ?? null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Every export by name, mapped to the function that implements it when the
+ * scan can see it, or null when it cannot (a re-export from another module,
+ * a wrapped handler). `*` stands for `export * from`, which can re-export
+ * anything.
+ */
+function exportsOf(sf: ts.SourceFile): Map<string, { node: ts.Node | null; line: number }> {
+  const out = new Map<string, { node: ts.Node | null; line: number }>();
+  for (const statement of sf.statements) {
+    const line = lineOf(sf, statement);
+    if (ts.isFunctionDeclaration(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+      const name = hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ? "default" : statement.name?.text;
+      if (name) out.set(name, { node: statement, line });
+    } else if (ts.isVariableStatement(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+      for (const decl of statement.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name)) out.set(decl.name.text, { node: decl.initializer ?? null, line });
+      }
+    } else if (ts.isExportDeclaration(statement)) {
+      if (statement.isTypeOnly) continue;
+      const clause = statement.exportClause;
+      if (!clause || ts.isNamespaceExport(clause)) {
+        out.set(clause ? clause.name.text : "*", { node: null, line });
+        continue;
+      }
+      for (const spec of clause.elements) {
+        if (spec.isTypeOnly) continue;
+        const local = (spec.propertyName ?? spec.name).text;
+        const node = statement.moduleSpecifier ? null : localFunction(sf, local);
+        out.set(spec.name.text, { node, line });
+      }
+    } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const expr = statement.expression;
+      out.set("default", { node: ts.isIdentifier(expr) ? localFunction(sf, expr.text) : expr, line });
+    }
+  }
+  return out;
+}
+
+function statementsOf(fn: ts.Node | null): readonly ts.Node[] | null {
+  if (fn === null) return null;
+  if (ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)) {
+    if (!fn.body) return null;
+    return ts.isBlock(fn.body) ? fn.body.statements : [fn.body];
+  }
+  return null;
+}
+
+function containsCallTo(node: ts.Node, name: string): boolean {
+  let found = false;
+  walk(node, (n) => {
+    if (!ts.isCallExpression(n)) return;
+    const callee = n.expression;
+    if ((ts.isIdentifier(callee) && callee.text === name) || (ts.isPropertyAccessExpression(callee) && callee.name.text === name)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+/** True when `name` is imported as a value, unrenamed, from a module that resolves to `target`. */
+function importsFrom(file: string, sf: ts.SourceFile, name: string, target: string): boolean {
+  return sf.statements.some((s) => {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) return false;
+    if (resolveLocal(file, s.moduleSpecifier.text) !== target) return false;
+    const clause = s.importClause;
+    if (!clause || clause.isTypeOnly || !clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) return false;
+    return clause.namedBindings.elements.some((e) => !e.isTypeOnly && !e.propertyName && e.name.text === name);
+  });
+}
+
+// --------------------------------------------------------------- clause a
+
+function writeHandlerViolations(file: string, source: string): string[] {
+  if (WRITE_ROUTES.has(file)) return [];
+  const out: string[] = [];
+  for (const [name, { line }] of exportsOf(parse(file, source))) {
+    if (WRITE_METHODS.has(name)) out.push(`${rel(file)}:${line} exports ${name}`);
+    if (name === "*") out.push(`${rel(file)}:${line} re-exports everything from another module, which can carry a write handler`);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- clause b
+
+function hasUseServer(sf: ts.SourceFile): ts.Node | null {
+  let hit: ts.Node | null = null;
+  walk(sf, (n) => {
+    if (hit === null && ts.isExpressionStatement(n) && ts.isStringLiteral(n.expression) && n.expression.text === "use server") hit = n;
+  });
+  return hit;
+}
+
+const HTML_FORM = /<form\b([^>]*)>/gi;
+const HTML_ACTION = /\baction\s*=\s*["']?([^"'\s>]*)/i;
+const HTML_FORMACTION = /\bformaction\s*=\s*["']?([^"'\s>]*)/gi;
+
+function serverActionViolations(file: string, source: string): string[] {
+  const sf = parse(file, source);
+  const out: string[] = [];
+  const directive = hasUseServer(sf);
+  if (directive) out.push(`${rel(file)}:${lineOf(sf, directive)} has a "use server" directive`);
+
+  walk(sf, (n) => {
+    if (ts.isJsxAttribute(n) && ts.isIdentifier(n.name) && (n.name.text === "action" || n.name.text === "formAction")) {
+      const init = n.initializer;
+      if (init && ts.isStringLiteral(init)) {
+        if (!FORM_TARGETS.has(init.text)) out.push(`${rel(file)}:${lineOf(sf, n)} submits to ${init.text}`);
+      } else {
+        out.push(`${rel(file)}:${lineOf(sf, n)} passes an expression to ${n.name.text}, which is how a server action is wired`);
+      }
+    }
+    if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && ts.isIdentifier(n.tagName) && n.tagName.text === "form") {
+      const hasAction = n.attributes.properties.some((p) => ts.isJsxAttribute(p) && ts.isIdentifier(p.name) && p.name.text === "action");
+      if (!hasAction) out.push(`${rel(file)}:${lineOf(sf, n)} has a form with no action, which submits to the page itself`);
+    }
+    const text =
+      ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)
+        ? n.text
+        : null;
+    if (text === null) return;
+    for (const form of text.matchAll(HTML_FORM)) {
+      const target = HTML_ACTION.exec(form[1] ?? "")?.[1];
+      if (target === undefined || !FORM_TARGETS.has(target)) {
+        out.push(`${rel(file)}:${lineOf(sf, n)} has an HTML form submitting to ${target ?? "the page itself"}`);
+      }
+    }
+    for (const attr of text.matchAll(HTML_FORMACTION)) {
+      if (!FORM_TARGETS.has(attr[1] ?? "")) out.push(`${rel(file)}:${lineOf(sf, n)} has an HTML formaction to ${attr[1]}`);
+    }
+  });
+  return out;
+}
+
+// --------------------------------------------------------------- clause c
+
+function ungatedHandlerViolations(file: string, source: string): string[] {
+  if (file === SIGN_IN_ROUTE) return [];
+  const sf = parse(file, source);
+  const out: string[] = [];
+  const exported = exportsOf(sf);
+  let handlers = 0;
+  for (const [name, { node, line }] of exported) {
+    if (name === "*") {
+      out.push(`${rel(file)}:${line} re-exports everything, so its handlers cannot be checked`);
+      continue;
+    }
+    if (!HTTP_METHODS.has(name)) continue;
+    handlers += 1;
+    const body = statementsOf(node);
+    if (body === null) {
+      out.push(`${rel(file)}:${line} ${name} is not a function this scan can read`);
+      continue;
+    }
+    const first = body[0];
+    if (!first || !containsCallTo(first, "checkOperatorSession")) {
+      out.push(`${rel(file)}:${line} ${name} does not call checkOperatorSession in its first statement`);
+    }
+  }
+  if (handlers > 0 && !importsFrom(file, sf, "checkOperatorSession", GATE)) {
+    out.push(`${rel(file)} does not import checkOperatorSession from ${rel(GATE)}`);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- clause d
+
+function isAwaitRequireOperator(statement: ts.Node | undefined): boolean {
+  if (!statement || !ts.isExpressionStatement(statement)) return false;
+  const expr = statement.expression;
+  if (!ts.isAwaitExpression(expr) || !ts.isCallExpression(expr.expression)) return false;
+  const callee = expr.expression.expression;
+  return ts.isIdentifier(callee) && callee.text === "requireOperator";
+}
+
+function ungatedPageViolations(file: string, source: string): string[] {
+  const sf = parse(file, source);
+  const page = exportsOf(sf).get("default");
+  if (!page) return [`${rel(file)} has no default export this scan can read`];
+  const body = statementsOf(page.node);
+  const out: string[] = [];
+  if (body === null || !isAwaitRequireOperator(body[0])) {
+    out.push(`${rel(file)}:${page.line} does not start with await requireOperator()`);
+  }
+  if (!importsFrom(file, sf, "requireOperator", REQUIRE_OPERATOR)) {
+    out.push(`${rel(file)} does not import requireOperator from ${rel(REQUIRE_OPERATOR)}`);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- clause e
+
+function urlReadViolations(file: string, source: string): string[] {
+  const sf = parse(file, source);
+  const out: string[] = [];
+  walk(sf, (n) => {
+    if (ts.isIdentifier(n) && URL_IDENTIFIERS.has(n.text)) out.push(`${rel(file)}:${lineOf(sf, n)} reads ${n.text}`);
+    if (ts.isPropertyAccessExpression(n) && URL_PROPERTIES.has(n.name.text)) {
+      out.push(`${rel(file)}:${lineOf(sf, n)} reads .${n.name.text}`);
+    }
+    if (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression)) {
+      const key = n.argumentExpression.text;
+      if (URL_IDENTIFIERS.has(key) || URL_PROPERTIES.has(key)) out.push(`${rel(file)}:${lineOf(sf, n)} reads [${key}]`);
+    }
+  });
+  return out;
+}
+
+// --------------------------------------------------------------- clause f
+
+function gateStateUseViolations(file: string, source: string): string[] {
+  if (isTest(file) || inside(file, ENTER) || inside(file, DB_DIR)) return [];
+  const sf = parse(file, source);
+  const out: string[] = [];
+  walk(sf, (n) => {
+    if (ts.isIdentifier(n) && n.text === GATE_STATE) out.push(`${rel(file)}:${lineOf(sf, n)} uses ${GATE_STATE}`);
+    if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
+      if (n.text.includes(GATE_STATE) || n.text.includes(GATE_STATE_TABLE)) out.push(`${rel(file)}:${lineOf(sf, n)} names the gate-state table`);
+    }
+  });
+  return out;
+}
+
+/** The `Db` members that are tables, read from providers/db/types.ts so a new table is covered on arrival. */
+function dbTables(): string[] {
+  const sf = parse(DB_TYPES, read(DB_TYPES));
+  const db = sf.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === "Db");
+  if (!db) return [];
+  return db.members
+    .filter((m): m is ts.PropertySignature => ts.isPropertySignature(m))
+    .filter((m) => m.type !== undefined && ts.isTypeReferenceNode(m.type) && /Table$/.test(m.type.typeName.getText(sf)))
+    .map((m) => m.name.getText(sf));
+}
+
+/** Value (non type-only) import and re-export specifiers, static and dynamic. */
+function valueImports(file: string, source: string): string[] {
+  const sf = parse(file, source);
+  const specs: string[] = [];
+  walk(sf, (n) => {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) {
+      const clause = n.importClause;
+      if (clause?.isTypeOnly) return;
+      const named = clause?.namedBindings;
+      const onlyTypes =
+        clause !== undefined && !clause.name && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly);
+      if (!onlyTypes) specs.push(n.moduleSpecifier.text);
+    } else if (ts.isExportDeclaration(n) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) && !n.isTypeOnly) {
+      specs.push(n.moduleSpecifier.text);
+    } else if (ts.isCallExpression(n) && n.arguments.length > 0) {
+      const [first] = n.arguments;
+      const dynamic = n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === "require");
+      if (dynamic && first && ts.isStringLiteralLike(first)) specs.push(first.text);
+    }
+  });
+  return specs;
+}
+
+interface Closure {
+  /** Application modules reached, providers excluded. */
+  files: string[];
+  /** Provider modules imported directly from an application module in the closure, with the importer. */
+  providerEdges: Array<{ from: string; to: string }>;
+}
+
+/**
+ * The value-import closure of `roots`, stopping at `src/lib/providers/`: the
+ * db provider is clause 5's one road to a table, so the scan checks which
+ * provider entries are imported and does not descend into them.
+ */
+function closureOf(roots: readonly string[], readFile: (file: string) => string = read): Closure {
+  const seen = new Set<string>();
+  const providerEdges: Closure["providerEdges"] = [];
+  const queue = [...roots];
+  while (queue.length > 0) {
+    const file = queue.shift() as string;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const spec of valueImports(file, readFile(file))) {
+      const target = resolveLocal(file, spec);
+      if (target === null) continue;
+      if (inside(target, PROVIDERS)) providerEdges.push({ from: file, to: target });
+      else if (!seen.has(target)) queue.push(target);
+    }
+  }
+  return { files: [...seen], providerEdges };
+}
+
+function tableReachViolations(file: string, source: string, forbidden: ReadonlySet<string>): string[] {
+  const sf = parse(file, source);
+  const out: string[] = [];
+  const hit = (name: string, node: ts.Node) => {
+    if (forbidden.has(name)) out.push(`${rel(file)}:${lineOf(sf, node)} reaches db table ${name}`);
+  };
+  walk(sf, (n) => {
+    if (ts.isPropertyAccessExpression(n)) hit(n.name.text, n.name);
+    else if (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression)) hit(n.argumentExpression.text, n);
+    else if (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent)) {
+      const key = n.propertyName ?? n.name;
+      if (ts.isIdentifier(key) || ts.isStringLiteral(key)) hit(key.text, n);
+    }
+  });
+  return out;
+}
+
+function signInRoots(): string[] {
+  return served(ENTER);
+}
+
+function signInPathViolations(readFile: (file: string) => string = read): string[] {
+  const tables = dbTables();
+  const forbidden = new Set(tables.filter((t) => t !== GATE_STATE));
+  const { files, providerEdges } = closureOf(signInRoots(), readFile);
+  const out = files.flatMap((f) => tableReachViolations(f, readFile(f), forbidden));
+  for (const edge of providerEdges) {
+    if (!SIGN_IN_PROVIDER_ENTRIES.includes(edge.to)) out.push(`${rel(edge.from)} imports provider ${rel(edge.to)}`);
+  }
+  return out;
+}
+
+function signOutPathViolations(readFile: (file: string) => string = read): string[] {
+  const forbidden = new Set(dbTables());
+  const { files, providerEdges } = closureOf([SIGN_OUT_ROUTE], readFile);
+  const out = files.flatMap((f) => tableReachViolations(f, readFile(f), forbidden));
+  for (const edge of providerEdges) out.push(`${rel(edge.from)} imports provider ${rel(edge.to)}`);
+  return out;
+}
+
+// ------------------------------------------------------------- the sets
+
+const routeFiles = () => served(OPS_ROUTES).filter((f) => ROUTE_FILE.test(basename(f)));
+const pageFiles = () => served(OPS_ROUTES).filter((f) => PAGE_FILE.test(basename(f)));
+const urlFiles = () => [GATE, REQUIRE_OPERATOR, SESSION_COOKIE, ...served(ENTER)];
+
+function scan(files: string[], check: (file: string, source: string) => string[]): string[] {
+  return files.flatMap((f) => check(f, read(f)));
+}
+
+/** A planted source in the real tree: every other file read from disk. */
+function planted(target: string, source: string): (file: string) => string {
+  return (file) => (file === target ? source : read(file));
+}
+
+const MESSAGE = "INV-28 (docs/03-compliance.md, clauses 3 and 5, condition C4). Offending uses";
+
+// ------------------------------------------------------------------ tests
+
+describe("the scan covers what it claims, so a pass is not vacuous", () => {
+  it("finds both write routes, the stored-site viewer, and every page", () => {
+    const routes = routeFiles().map(rel);
+    expect(routes).toContain("src/app/control/ops/enter/route.ts");
+    expect(routes).toContain("src/app/control/ops/sign-out/route.ts");
+    expect(routes).toContain("src/app/control/ops/prospects/[slug]/site/[[...path]]/route.ts");
+    const pages = pageFiles().map(rel);
+    expect(pages).toContain("src/app/control/ops/layout.tsx");
+    expect(pages).toContain("src/app/control/ops/prospects/[slug]/page.tsx");
+    expect(pages.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("reads the exports of the real routes", () => {
+    const names = (file: string) => [...exportsOf(parse(file, read(file))).keys()].sort();
+    expect(names(SIGN_IN_ROUTE)).toEqual(expect.arrayContaining(["GET", "POST"]));
+    expect(names(SIGN_OUT_ROUTE)).toEqual(expect.arrayContaining(["GET", "POST"]));
+  });
+
+  it("reads every db table from the Db interface, the gate state included", () => {
+    const tables = dbTables();
+    expect(tables).toEqual(expect.arrayContaining(["tenants", "sessions", "suppressions", "interest", GATE_STATE]));
+  });
+
+  it("the sign-in closure contains the gate state module and reaches the db provider", () => {
+    const { files, providerEdges } = closureOf(signInRoots());
+    expect(files.map(rel)).toEqual(expect.arrayContaining(["src/app/control/ops/enter/gate-state.ts", "src/app/_lib/ops/gate.ts", "src/app/_lib/data-backend.ts"]));
+    expect(providerEdges.map((e) => rel(e.to))).toContain("src/lib/providers/db/index.ts");
+  });
+
+  it("the real gate-state use is where it should be", () => {
+    const source = read(join(ENTER, "gate-state.ts"));
+    expect(source).toContain(`.${GATE_STATE}`);
+  });
+});
+
+describe("INV-28 over the real tree", () => {
+  it("(a) no write handler under /control/ops but sign-in and sign-out", () => {
+    const v = scan(routeFiles(), writeHandlerViolations);
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(b) no server action, no function-valued form action, no form to anywhere else", () => {
+    const own = scan([...served(OPS_ROUTES), ...served(OPS_LIB)], serverActionViolations);
+    const imported = closureOf(served(OPS_ROUTES))
+      .files.filter((f) => hasUseServer(parse(f, read(f))) !== null)
+      .map((f) => `${rel(f)} is a "use server" module imported into /control/ops`);
+    const v = [...own, ...imported];
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(c) every route handler but sign-in checks the session first", () => {
+    const v = scan(routeFiles(), ungatedHandlerViolations);
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(d) every page and the layout start with await requireOperator()", () => {
+    const v = scan(pageFiles(), ungatedPageViolations);
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(e) no URL read in the gate, the session modules or the sign-in path", () => {
+    const v = scan(urlFiles(), urlReadViolations);
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(f) gate state is used only by the sign-in path, the db provider and tests", () => {
+    const v = scan(allSources(), gateStateUseViolations);
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(f) the sign-in path reaches no other db table and no other provider; sign-out reaches none", () => {
+    const v = [...signInPathViolations(), ...signOutPathViolations()];
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+});
+
+describe("each clause bites: planted sources fail", () => {
+  const viewer = join(OPS_ROUTES, "prospects/[slug]/site/[[...path]]/route.ts");
+  const outbox = join(OPS_ROUTES, "outbox/page.tsx");
+
+  it("(a) a DELETE beside the viewer's GET, a PATCH via export list, a star re-export", () => {
+    expect(writeHandlerViolations(viewer, "export async function DELETE() {}\n")).toHaveLength(1);
+    expect(writeHandlerViolations(viewer, "const h = async () => {};\nexport { h as PATCH };\n")).toHaveLength(1);
+    expect(writeHandlerViolations(viewer, 'export const PUT = async () => {};\n')).toHaveLength(1);
+    expect(writeHandlerViolations(viewer, 'export * from "./other";\n')).toHaveLength(1);
+    expect(writeHandlerViolations(SIGN_OUT_ROUTE, "export function POST() {}\n")).toEqual([]);
+  });
+
+  it("(b) a use server directive, a function action, a stray form target, a formless action", () => {
+    expect(serverActionViolations(join(OPS_LIB, "x.ts"), '"use server";\nexport async function act() {}\n')).toHaveLength(1);
+    expect(serverActionViolations(join(OPS_LIB, "x.ts"), 'export async function act() {\n  "use server";\n}\n')).toHaveLength(1);
+    expect(serverActionViolations(outbox, "export default function P() { return <form action={act}><button /></form>; }")).toHaveLength(1);
+    expect(serverActionViolations(outbox, "export default function P() { return <button formAction={act} />; }")).toHaveLength(1);
+    expect(serverActionViolations(outbox, 'export default function P() { return <form action="/ops/prospects/delete" />; }')).toHaveLength(1);
+    expect(serverActionViolations(outbox, 'export default function P() { return <form method="post"><button /></form>; }')).toHaveLength(1);
+    expect(serverActionViolations(join(ENTER, "x.ts"), 'const html = `<form method="post" action="/ops/wipe">`;')).toHaveLength(1);
+    expect(serverActionViolations(join(ENTER, "x.ts"), 'const html = "<button formaction=\\"/ops/wipe\\">";')).toHaveLength(1);
+    expect(serverActionViolations(outbox, 'export default function P() { return <form method="post" action="/ops/sign-out" />; }')).toEqual([]);
+  });
+
+  it("(b) a use server module imported into an ops page is caught through the closure", () => {
+    const target = join(SRC, "app/control/account/actions.ts");
+    const source = read(outbox).replace(/^/, 'import { signOut as _x } from "@/app/control/account/actions";\n');
+    const files = closureOf([outbox], planted(outbox, source)).files;
+    expect(files).toContain(target);
+    expect(hasUseServer(parse(target, read(target)))).not.toBeNull();
+  });
+
+  it("(c) a handler that reads before it checks, a handler with no check, a check from elsewhere", () => {
+    const real = read(viewer);
+    expect(ungatedHandlerViolations(viewer, real)).toEqual([]);
+    const readsFirst = real.replace(/(export async function GET\([\s\S]*?\{\n)/, "$1  await Promise.resolve(0);\n");
+    expect(readsFirst).not.toBe(real);
+    expect(ungatedHandlerViolations(viewer, readsFirst)).toHaveLength(1);
+    expect(ungatedHandlerViolations(viewer, "export function HEAD() { return new Response(null); }\n")).toHaveLength(2);
+    expect(
+      ungatedHandlerViolations(viewer, "const checkOperatorSession = () => ({ ok: true });\nexport function GET() { if (!checkOperatorSession().ok) return null; }\n"),
+    ).toEqual([`${rel(viewer)} does not import checkOperatorSession from ${rel(GATE)}`]);
+    expect(ungatedHandlerViolations(SIGN_IN_ROUTE, "export function GET() {}\n")).toEqual([]);
+  });
+
+  it("(d) a page that loads before it gates, or never gates", () => {
+    const real = read(outbox);
+    expect(ungatedPageViolations(outbox, real)).toEqual([]);
+    const reordered = real.replace("await requireOperator();", "await Promise.resolve(0);\n  await requireOperator();");
+    expect(reordered).not.toBe(real);
+    expect(ungatedPageViolations(outbox, reordered)).toHaveLength(1);
+    expect(ungatedPageViolations(outbox, "export default async function P() { return null; }\n")).toHaveLength(2);
+  });
+
+  it("(e) searchParams, nextUrl, useSearchParams, .search and .hash, in every spelling", () => {
+    const f = join(ENTER, "route.ts");
+    for (const source of [
+      'const t = req.nextUrl.searchParams.get("t");',
+      "const { searchParams } = new URL(req.url);",
+      'const u = req["nextUrl"];',
+      "const q = new URL(req.url).search;",
+      "const h = new URL(req.url).hash;",
+      "const p = useSearchParams();",
+    ]) {
+      expect(urlReadViolations(f, source).length, source).toBeGreaterThan(0);
+    }
+    expect(urlReadViolations(f, "const body = new URLSearchParams(text);\n// req.nextUrl.searchParams\n")).toEqual([]);
+  });
+
+  it("(f) gate state from an ops page, a store, or a raw table name; allowed in enter, the provider and tests", () => {
+    const page = join(OPS_ROUTES, "page.tsx");
+    expect(gateStateUseViolations(page, "await storeDb().opsSigninFailures.countSince(new Date());")).toHaveLength(1);
+    expect(gateStateUseViolations(join(SRC, "app/_lib/sites/store.ts"), 'const { opsSigninFailures } = db;')).toHaveLength(1);
+    expect(gateStateUseViolations(join(SCRIPTS, "reset.ts"), 'await sql("delete from ops_signin_failures");')).toHaveLength(1);
+    expect(gateStateUseViolations(join(ENTER, "gate-state.ts"), "db.opsSigninFailures.insert();")).toEqual([]);
+    expect(gateStateUseViolations(join(DB_DIR, "fake.ts"), "db.opsSigninFailures.insert();")).toEqual([]);
+    expect(gateStateUseViolations(join(SRC, "app/x.test.ts"), "db.opsSigninFailures.insert();")).toEqual([]);
+  });
+
+  it("(f) the sign-in path touching another table or an outbound provider fails", () => {
+    const gateState = join(ENTER, "gate-state.ts");
+    const touchesSessions = `${read(gateState)}\nexport async function sweep() { await storeDb().sessions.deleteExpired(); }\n`;
+    expect(signInPathViolations(planted(gateState, touchesSessions))).toHaveLength(1);
+    const mails = `import { sendEmail } from "@/lib/providers/email";\n${read(gateState)}`;
+    expect(signInPathViolations(planted(gateState, mails))).toHaveLength(1);
+    const viaStore = `import { isSuppressed } from "@/app/_lib/suppression/store";\n${read(SIGN_IN_ROUTE)}`;
+    expect(signInPathViolations(planted(SIGN_IN_ROUTE, viaStore)).length).toBeGreaterThan(0);
+  });
+
+  it("(f) the sign-out path touching gate state or any provider fails", () => {
+    const touches = `import { storeDb } from "@/app/_lib/data-backend";\n${read(SIGN_OUT_ROUTE)}\nexport async function x() { await storeDb().opsSigninFailures.insert(); }\n`;
+    const v = signOutPathViolations(planted(SIGN_OUT_ROUTE, touches));
+    expect(v.some((line) => line.includes(`reaches db table ${GATE_STATE}`))).toBe(true);
+    expect(v.some((line) => line.includes("imports provider"))).toBe(true);
+  });
+});

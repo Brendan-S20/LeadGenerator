@@ -61,7 +61,12 @@ describe("POST /ops/sign-out", () => {
 });
 
 describe("GET /ops/sign-out", () => {
-  it("is the standard 404, not a 405 that would confirm the path", () => {
-    expectRefusal(GET());
+  it("is the standard 404, not a 405 that would confirm the path, with or without a session", () => {
+    const getReq = (cookie?: string) =>
+      new NextRequest("http://localhost/control/ops/sign-out", {
+        headers: { host: "localhost:3000", ...(cookie === undefined ? {} : { cookie }) },
+      });
+    expectRefusal(GET(getReq()));
+    expectRefusal(GET(getReq(`${OPS_SESSION_COOKIE}=${session()}`)));
   });
 });

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { checkOperatorSession, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { fakeDb } from "@/lib/providers/db";
+import { setGateStateForTests } from "./gate-state";
 import { GET, POST } from "./route";
 import { SIGN_IN_FAILED_LINE, SIGN_IN_MAX_BODY_BYTES } from "./sign-in-form";
 
@@ -17,9 +19,13 @@ const saved = process.env.OPS_TOKEN;
 beforeEach(() => {
   process.env.OPS_TOKEN = PASSPHRASE;
   expect(PASSPHRASE.length).toBeGreaterThanOrEqual(OPS_TOKEN_MIN_LENGTH);
+  // Fresh, empty gate state per test (INV-28 clause 4), under either
+  // DATA_BACKEND. The cap itself is `cap.test.ts`.
+  setGateStateForTests(fakeDb().opsSigninFailures);
 });
 
 afterEach(() => {
+  setGateStateForTests(null);
   if (saved === undefined) delete process.env.OPS_TOKEN;
   else process.env.OPS_TOKEN = saved;
 });

@@ -23,8 +23,10 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
  *     account_id`, `email -> email`, `slug -> tenant_slug`, `createdAt ->
  *     created_at`, `expiresAt -> expires_at`. The account and the tenant must
  *     exist first (foreign keys). Sign-out moves `expires_at` to now rather
- *     than deleting; the one delete is the expired-session sweep, run when a
- *     new session is created.
+ *     than deleting. The db provider's only deletes are deleteExpired-style
+ *     sweeps of expired rows, two of them (ADR-0017 decision 3 as amended
+ *     2026-09-24): this store's expired-session sweep, run when a new session
+ *     is created, and the ops sign-in gate state's (INV-28 clause 5).
  * The cookie contract (name, httpOnly, sameSite=lax) is the same in both.
  */
 

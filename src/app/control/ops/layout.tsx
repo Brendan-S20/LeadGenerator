@@ -4,17 +4,21 @@ import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { OPS_CSS } from "./_components/ops-surface";
 
 /**
- * The back house. Read only, operator gated, file stores as the source of
- * truth.
+ * The back house. Read only and operator gated, reading the stores behind
+ * `DATA_BACKEND` (ADR-0017).
  *
  * Nothing under here writes business data. But do NOT reason about the
  * gate's required strength from "read only": the outbox page lists
  * magic-link records, and a magic link is write access to a customer's
  * account (sign in, cancel the plan). A leaked session therefore discloses
- * credentials, not just data. Compliance ruling 2026-09-22 asked for the
- * raw-token cookie to become a derived, expiring session before any POST
- * landed under /ops; sprint 2026-09-24-n did that (`gate.ts`), and the only
- * POSTs here are sign-in and sign-out.
+ * credentials, not just data. INV-28 (docs/03-compliance.md) governs this
+ * gate: the credential never rides in a URL, sessions are signed and
+ * expiring (`gate.ts`), every surface fails closed to 404, failed sign-ins
+ * are capped (`enter/gate-state.ts`), and sign-in and sign-out are the only
+ * writes here, sign-in's one failure row of gate state included. The scan in
+ * `src/app/_lib/ops/inv28.test.ts` (condition C4) fails on a new write
+ * handler, a server action, an ungated route or page, or a URL read in the
+ * gate.
  *
  * The gate runs in this layout and again in every page. See
  * `require-operator.ts` for why both.

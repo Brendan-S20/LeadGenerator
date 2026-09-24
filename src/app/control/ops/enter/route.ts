@@ -6,6 +6,7 @@ import {
   purgeLegacyCookie,
   setOperatorSessionCookie,
 } from "@/app/_lib/ops/session-cookie";
+import { admitSignIn, recordSignInFailure } from "./gate-state";
 import {
   PASSPHRASE_FIELD,
   SIGN_IN_FAILURE_DELAY_MS,
@@ -31,6 +32,13 @@ import {
  * including `OPS_TOKEN` unset, so the form never reveals whether a back house
  * is configured (gate.ts properties 1 and 2).
  *
+ * Guessing is bounded (INV-28 clause 4, `gate-state.ts`). Before the body is
+ * read, every POST sweeps and counts the failures of the last 24 hours. At
+ * the cap, or when the counter cannot be read, the POST gets that same
+ * failure response without the presented value being compared, even a
+ * correct one. Below the cap a failed comparison writes one row carrying no
+ * values; a success writes nothing.
+ *
  * This is the one surface under `/control/ops` that answers 200 without a
  * session. It carries noindex like every other ops response.
  */
@@ -53,10 +61,14 @@ export function GET(req: NextRequest): NextResponse {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // At the cap or with the counter unreadable: refuse before the body is
+  // read, so no guess is tested and no row is written.
+  if ((await admitSignIn()) !== "open") return refuse(req);
+
   const passphrase = await readPassphrase(req);
   if (passphrase === null || !verifyOperatorPassphrase(passphrase)) {
-    await new Promise((resolve) => setTimeout(resolve, SIGN_IN_FAILURE_DELAY_MS));
-    return form(req, true);
+    await recordSignInFailure();
+    return refuse(req);
   }
 
   const session = mintOperatorSession();
@@ -76,6 +88,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   res.headers.set("cache-control", "no-store, private");
   res.headers.set("x-robots-tag", "noindex, nofollow");
   return res;
+}
+
+/** Every refused POST, whatever the reason: the fixed delay, then the form
+ * with the one failure line. */
+async function refuse(req: NextRequest): Promise<NextResponse> {
+  await new Promise((resolve) => setTimeout(resolve, SIGN_IN_FAILURE_DELAY_MS));
+  return form(req, true);
 }
 
 function form(req: NextRequest, failed: boolean): NextResponse {

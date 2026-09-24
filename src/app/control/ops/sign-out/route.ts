@@ -40,7 +40,13 @@ function refuse(): NextResponse {
   });
 }
 
-export function GET(): NextResponse {
+export function GET(req: NextRequest): NextResponse {
+  // Signing out is a POST, so GET is the same 404 with or without a session.
+  // The session check still comes first, as in every handler under
+  // /control/ops (INV-28 clause 3, pinned by the C4 scan in
+  // `src/app/_lib/ops/inv28.test.ts`), so an edit that ever gives GET a body
+  // starts from a gated handler.
+  if (!checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null).ok) return refuse();
   return refuse();
 }
 
