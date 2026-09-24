@@ -26,7 +26,15 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-23-l closed and verified (qa exact-count reproduction plus five
+**2026-09-24-m: the pre-import items.** Small sprint while the key injection is awaited: the
+isolation fence scan test (compliance condition before the Vercel import) and migration 0008
+(the one-ready-site partial unique index, ADR-0017 addendum decision 2). Queen applies 0008.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Fence scan test: listProspectSlugs, listSubscriptionSlugs, listInterestRecords and any listForOps import only under src/app/_lib/ops/, src/lib/providers/db/, and scripts/; plus 0008_one_ready_site_per_tenant.sql authored (partial unique index, 23505 already handled by the adapter) | platform-engineer | `src/app/_lib/ops/fence.test.ts` (new), `supabase/migrations/0008_one_ready_site_per_tenant.sql` (new) |
+
+Prior close: sprint 2026-09-23-l closed and verified (qa exact-count reproduction plus five
 adversarial probes; compliance PASS WITH CONDITIONS, all conditions applied including the
 write-first unsubscribe ruling 2026-09-24). Cutover: 0006 confirmed live, 0007 applied and
 verified, backfill 1/1 via the authorized MCP path, C2 closed by Brendan. The flip and the four
