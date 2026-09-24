@@ -26,7 +26,16 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-24-n open: make it watchable. Brendan's brief: the name decision is parked; he
+Sprint 2026-09-24-o open: the back house tells the truth, and imagery gets a design. Two
+parallel tracks, disjoint paths. The measured live run stays armed and waits only on
+ANTHROPIC_API_KEY (sprint n's open item).
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Ops truth and small debts: postgres-mode labels stop claiming file stores (overview "Phase 1 file stores" and "counts files in data/", prospect "Source: data/prospects/"); a "crawl only" state label for candidates-only slugs; docs/11 gains the operator runbook for clearing a qa_failed generation in postgres mode (the supersede step from the cutover); import-prospect warns loudly when proof.json is absent; scratch-postgres.ts header names 0001 to 0009 and reset() clears gate state; the duplicate normalizeEmail in accounts/store.ts routes to the canonical outbound normalize; the suppression count floor per ruling 2026-09-24 (postgres isSuppressed refuses while count() is below 2, the cutover-verified floor, with tests) | platform-engineer | `src/app/_lib/ops/**`, `src/app/_lib/sites/import-cli.ts` and test, `src/app/_lib/suppression/**`, `src/app/_lib/accounts/store.ts`, `src/app/_lib/testing/scratch-postgres.ts`, `docs/11-running-locally.md` |
+| Owner photo capture design (backlog 8, docs/09-imagery.md): the one-link phone upload an owner completes in under two minutes. An ADR covering: link minting and expiry (the preview-token pattern), the upload surface (phone-first, no account), storage (Supabase Storage under the tenant, service-role only), the consent moment and how the grant is recorded (INV-1, INV-14: owner-authorized only), media records and license provenance, what the renderer needs, and the moderation or review step before a photo renders on a preview. Design only, no code | architect | `docs/adr/` new file only |
+
+Prior sprint 2026-09-24-n: make it watchable. Brendan's brief: the name decision is parked; he
 wants the product semi functional to look at. Two gaps stand between today and that: every
 generation is still a fixture replay (the ADR-0009 measured live run is the open milestone),
 and the deployed Vercel app cannot show a generated site because preview hosts need the parked
