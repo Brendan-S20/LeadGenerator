@@ -16,12 +16,21 @@ export const OPS_CSS = `
 .ops{padding:20px 20px 80px;max-width:1360px;margin:0 auto}
 .ops-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-bottom:6px}
 .ops-head h1{font-size:22px;margin:0;font-weight:800}
-.ops-nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 20px;padding:0;list-style:none}
+.ops-bar{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px;margin:12px 0 20px}
+.ops-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.ops-signout{margin:0}
+.ops-signout button{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--np-line);
+  border-radius:var(--np-radius-s);background:transparent;color:var(--np-ink-muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ops-signout button:active{transform:translateY(1px)}
 .ops-nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--np-line);
   border-radius:var(--np-radius-s);background:var(--np-surface);font-size:13px;font-weight:700;text-decoration:none}
 .ops-note{margin:0 0 20px;font-size:13px;line-height:1.5;color:var(--np-ink-muted);max-width:74ch}
 .ops-empty{margin:0;padding:16px;border:1px dashed var(--np-line);border-radius:var(--np-radius-s);
   font-size:14px;color:var(--np-ink-muted)}
+
+/* Sign in, the one ops page outside the layout (enter/sign-in-form.ts) */
+.ops-enter{max-width:440px;padding-top:56px}
+.ops-enter-error{margin:0 0 16px}
 
 /* Counts */
 .ops-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 24px;padding:0;list-style:none}

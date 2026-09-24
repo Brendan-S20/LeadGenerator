@@ -1,21 +1,34 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  checkOperatorToken,
-  constantTimeEquals,
+  checkOperatorSession,
+  digestEquals,
+  mintOperatorSession,
   operatorToken,
+  OPS_SESSION_MAX_AGE_SECONDS,
   OPS_TOKEN_MIN_LENGTH,
+  verifyOperatorPassphrase,
+  WEAK_OPS_TOKEN_WARNING,
   type OpsEnv,
 } from "./gate";
 
 const TOKEN = "z".repeat(OPS_TOKEN_MIN_LENGTH);
 const env: OpsEnv = { OPS_TOKEN: TOKEN };
+const NOW = new Date("2026-09-24T12:00:00.000Z");
+const HOUR = 60 * 60 * 1000;
+
+function mint(at: Date = NOW, e: OpsEnv = env): string {
+  const s = mintOperatorSession({ now: at, env: e });
+  if (s === null) throw new Error("expected a session");
+  return s.value;
+}
 
 describe("operatorToken", () => {
-  it("reads and trims a configured token", () => {
+  it("reads and trims the configured token", () => {
     expect(operatorToken({ OPS_TOKEN: `  ${TOKEN}  ` })).toBe(TOKEN);
   });
 
-  it("treats an unset, empty or short token as not configured", () => {
+  it("treats unset, empty and short tokens as not configured", () => {
     expect(operatorToken({})).toBeNull();
     expect(operatorToken({ OPS_TOKEN: "" })).toBeNull();
     expect(operatorToken({ OPS_TOKEN: "changeme" })).toBeNull();
@@ -23,44 +36,131 @@ describe("operatorToken", () => {
   });
 });
 
-describe("checkOperatorToken", () => {
-  it("admits the exact configured token", () => {
-    expect(checkOperatorToken(TOKEN, env)).toEqual({ ok: true });
+describe("verifyOperatorPassphrase", () => {
+  it("accepts the configured token, tolerating surrounding whitespace from a paste", () => {
+    expect(verifyOperatorPassphrase(TOKEN, env)).toBe(true);
+    expect(verifyOperatorPassphrase(`${TOKEN}\n`, env)).toBe(true);
   });
 
-  it("refuses a missing token", () => {
-    expect(checkOperatorToken(null, env)).toEqual({ ok: false, reason: "missing" });
-    expect(checkOperatorToken(undefined, env)).toEqual({ ok: false, reason: "missing" });
-    expect(checkOperatorToken("", env)).toEqual({ ok: false, reason: "missing" });
+  it("rejects anything else", () => {
+    expect(verifyOperatorPassphrase(`${TOKEN.slice(0, -1)}y`, env)).toBe(false);
+    expect(verifyOperatorPassphrase(TOKEN.slice(0, -1), env)).toBe(false);
+    expect(verifyOperatorPassphrase(`${TOKEN}z`, env)).toBe(false);
+    expect(verifyOperatorPassphrase("", env)).toBe(false);
+    expect(verifyOperatorPassphrase(null, env)).toBe(false);
+    expect(verifyOperatorPassphrase(undefined, env)).toBe(false);
+    expect(verifyOperatorPassphrase(["x"], env)).toBe(false);
   });
 
-  it("refuses a wrong token, including a prefix and a token with trailing space", () => {
-    expect(checkOperatorToken("z".repeat(OPS_TOKEN_MIN_LENGTH - 1) + "y", env)).toEqual({
-      ok: false,
-      reason: "mismatch",
-    });
-    expect(checkOperatorToken(TOKEN.slice(0, -1), env)).toEqual({ ok: false, reason: "mismatch" });
-    expect(checkOperatorToken(`${TOKEN} `, env)).toEqual({ ok: false, reason: "mismatch" });
+  it("fails closed when OPS_TOKEN is unset or weak: nothing is ever accepted", () => {
+    const lines: string[] = [];
+    const warn = (line: string) => lines.push(line);
+    expect(verifyOperatorPassphrase(TOKEN, {}, warn)).toBe(false);
+    expect(verifyOperatorPassphrase("", {}, warn)).toBe(false);
+    // Unset is not misconfigured, so it logs nothing.
+    expect(lines).toEqual([]);
+
+    const weak = "correct horse battery"; // 21 characters
+    expect(verifyOperatorPassphrase(weak, { OPS_TOKEN: weak }, warn)).toBe(false);
+    expect(lines).toEqual([WEAK_OPS_TOKEN_WARNING]);
+    expect(WEAK_OPS_TOKEN_WARNING).toContain("24 characters");
+    expect(WEAK_OPS_TOKEN_WARNING).not.toContain(weak);
+    expect(WEAK_OPS_TOKEN_WARNING).not.toContain("21");
   });
 
-  it("fails closed when OPS_TOKEN is unset: the right-looking token still does not admit", () => {
-    // The gate's most important property. A deployment that forgot the
-    // variable must expose nothing, not everything.
-    expect(checkOperatorToken(TOKEN, {})).toEqual({ ok: false, reason: "not_configured" });
-    expect(checkOperatorToken(null, {})).toEqual({ ok: false, reason: "not_configured" });
+  it("takes a remembered passphrase: inner spaces, punctuation and any script", () => {
+    const phrase = "maple ladder, quiet river 42";
+    const e: OpsEnv = { OPS_TOKEN: phrase };
+    expect(verifyOperatorPassphrase(phrase, e)).toBe(true);
+    expect(verifyOperatorPassphrase("maple ladder, quiet river  42", e)).toBe(false);
+    expect(verifyOperatorPassphrase("maple ladder quiet river 42", e)).toBe(false);
+    expect(verifyOperatorPassphrase("Maple ladder, quiet river 42", e)).toBe(false);
   });
 
-  it("fails closed when OPS_TOKEN is too short to be a secret, even presented exactly", () => {
-    const weak = "abc";
-    expect(checkOperatorToken(weak, { OPS_TOKEN: weak })).toEqual({ ok: false, reason: "not_configured" });
+  it("matches a composed and a decomposed accent as the same letter", () => {
+    const composed = "café on the corner at nine sharp";
+    const decomposed = "café on the corner at nine sharp";
+    expect(verifyOperatorPassphrase(decomposed, { OPS_TOKEN: composed })).toBe(true);
+    expect(verifyOperatorPassphrase(composed, { OPS_TOKEN: decomposed })).toBe(true);
   });
 });
 
-describe("constantTimeEquals", () => {
-  it("is true only for identical strings", () => {
-    expect(constantTimeEquals("abc", "abc")).toBe(true);
-    expect(constantTimeEquals("abc", "abd")).toBe(false);
-    expect(constantTimeEquals("abc", "ab")).toBe(false);
-    expect(constantTimeEquals("", "")).toBe(true);
+describe("mintOperatorSession", () => {
+  it("mints nothing when OPS_TOKEN is unset", () => {
+    expect(mintOperatorSession({ now: NOW, env: {} })).toBeNull();
+  });
+
+  it("mints a 12 hour session whose value never contains the token", () => {
+    const s = mintOperatorSession({ now: NOW, env });
+    expect(s).not.toBeNull();
+    expect(s?.expiresAt.getTime()).toBe(NOW.getTime() + OPS_SESSION_MAX_AGE_SECONDS * 1000);
+    expect(OPS_SESSION_MAX_AGE_SECONDS).toBe(12 * 60 * 60);
+    expect(s?.value).not.toContain(TOKEN);
+    expect(s?.value).not.toContain(TOKEN.slice(0, 8));
+    expect(s?.value).toMatch(/^\d{13}\.[A-Za-z0-9_-]{43}$/);
+  });
+});
+
+describe("checkOperatorSession", () => {
+  it("admits a freshly minted session, and one near the end of its life", () => {
+    const v = mint();
+    expect(checkOperatorSession(v, { now: NOW, env }).ok).toBe(true);
+    expect(checkOperatorSession(v, { now: new Date(NOW.getTime() + 12 * HOUR - 1), env }).ok).toBe(true);
+  });
+
+  it("refuses an expired session", () => {
+    const v = mint();
+    expect(checkOperatorSession(v, { now: new Date(NOW.getTime() + 12 * HOUR), env })).toEqual({
+      ok: false,
+      reason: "expired",
+    });
+  });
+
+  it("refuses a tampered signature and a tampered expiry", () => {
+    const v = mint();
+    const [exp, sig] = v.split(".") as [string, string];
+    const flipped = `${exp}.${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    expect(checkOperatorSession(flipped, { now: NOW, env })).toEqual({ ok: false, reason: "bad_signature" });
+    // Stretching the expiry without the key breaks the signature.
+    const stretched = `${Number(exp) + HOUR}.${sig}`;
+    expect(checkOperatorSession(stretched, { now: NOW, env })).toEqual({ ok: false, reason: "bad_signature" });
+  });
+
+  it("refuses the retired raw-token cookie shape and other junk", () => {
+    expect(checkOperatorSession(TOKEN, { now: NOW, env })).toEqual({ ok: false, reason: "malformed" });
+    expect(checkOperatorSession(`${mint()}.extra`, { now: NOW, env })).toEqual({ ok: false, reason: "malformed" });
+    expect(checkOperatorSession(null, { now: NOW, env })).toEqual({ ok: false, reason: "missing" });
+    expect(checkOperatorSession("", { now: NOW, env })).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("refuses every session once OPS_TOKEN rotates: rotation is the revocation", () => {
+    const v = mint();
+    const rotated: OpsEnv = { OPS_TOKEN: "r".repeat(OPS_TOKEN_MIN_LENGTH) };
+    expect(checkOperatorSession(v, { now: NOW, env: rotated })).toEqual({ ok: false, reason: "bad_signature" });
+  });
+
+  it("fails closed when OPS_TOKEN is unset, even for a session minted under the old one", () => {
+    expect(checkOperatorSession(mint(), { now: NOW, env: {} })).toEqual({ ok: false, reason: "not_configured" });
+  });
+
+  it("refuses a validly signed session claiming more than 12 hours of life", () => {
+    // Forged with the key, which only a leaked key or a changed constant
+    // could produce; either way this code never issued it.
+    const exp = NOW.getTime() + 13 * HOUR;
+    const sig = createHmac("sha256", TOKEN).update(`nl-ops-session/v1/${exp}`).digest("base64url");
+    expect(checkOperatorSession(`${exp}.${sig}`, { now: NOW, env })).toEqual({ ok: false, reason: "expired" });
+    // The same construction inside the window admits, which proves the
+    // forgery above failed on its lifetime and not on its format.
+    const ok = NOW.getTime() + HOUR;
+    const okSig = createHmac("sha256", TOKEN).update(`nl-ops-session/v1/${ok}`).digest("base64url");
+    expect(checkOperatorSession(`${ok}.${okSig}`, { now: NOW, env }).ok).toBe(true);
+  });
+});
+
+describe("digestEquals", () => {
+  it("compares strings of any length without throwing", () => {
+    expect(digestEquals("abc", "abc")).toBe(true);
+    expect(digestEquals("abc", "abcd")).toBe(false);
+    expect(digestEquals("", "x".repeat(1000))).toBe(false);
   });
 });

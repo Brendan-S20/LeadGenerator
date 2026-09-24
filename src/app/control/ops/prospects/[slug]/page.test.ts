@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { mintOperatorSession, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
 import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "@/app/_lib/ops/testing";
 import { discover } from "@/lib/pipeline/discover/discover";
 import { DomainLimiter } from "@/lib/pipeline/discover/fetcher";
@@ -25,7 +25,7 @@ vi.mock("next/headers", () => ({
   cookies: () =>
     Promise.resolve({
       get: (name: string) =>
-        name === "nl_ops" && shared.cookie !== undefined ? { name, value: shared.cookie } : undefined,
+        name === "nl_ops_session" && shared.cookie !== undefined ? { name, value: shared.cookie } : undefined,
     }),
 }));
 
@@ -38,6 +38,12 @@ vi.mock("next/navigation", () => ({
 import OpsProspectDetailPage from "./page";
 
 const TOKEN = "d".repeat(OPS_TOKEN_MIN_LENGTH);
+
+function session(now: Date = new Date()): string {
+  const s = mintOperatorSession({ now, env: { OPS_TOKEN: TOKEN } });
+  if (s === null) throw new Error("expected a session");
+  return s.value;
+}
 const HOST = "lakeshore-roofing.test";
 const ENV_KEYS = [
   "OPS_TOKEN",
@@ -86,23 +92,31 @@ async function render(slug: string): Promise<string> {
 }
 
 describe("/ops/prospects/[slug] gate", () => {
-  it("404s without the operator cookie, for a slug that exists", async () => {
+  it("404s without the operator session, for a slug that exists", async () => {
     await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("404s with a wrong token", async () => {
-    shared.cookie = `${TOKEN.slice(0, -1)}X`;
+  it("404s the retired raw-token cookie shape, even carrying the right token", async () => {
+    shared.cookie = TOKEN;
     await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("404s when OPS_TOKEN is unset, even presenting the old token", async () => {
+  it("404s a tampered signature and an expired session", async () => {
+    const v = session();
+    shared.cookie = `${v.slice(0, -1)}${v.endsWith("A") ? "B" : "A"}`;
+    await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
+    shared.cookie = session(new Date(Date.now() - 13 * 60 * 60 * 1000));
+    await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s when OPS_TOKEN is unset, even presenting a session minted before", async () => {
+    shared.cookie = session();
     delete process.env.OPS_TOKEN;
-    shared.cookie = TOKEN;
     await expect(render("lakeshore")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("404s a slug with neither file, the same refusal as a wrong token", async () => {
-    shared.cookie = TOKEN;
+  it("404s a slug with neither file, the same refusal as no session", async () => {
+    shared.cookie = session();
     await expect(render("nobody-here")).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(render("..")).rejects.toThrow("NEXT_NOT_FOUND");
   });
@@ -110,7 +124,7 @@ describe("/ops/prospects/[slug] gate", () => {
 
 describe("/ops/prospects/[slug] content", () => {
   beforeEach(async () => {
-    shared.cookie = TOKEN;
+    shared.cookie = session();
   });
 
   it("renders the prospect summary above the candidates and the crawl log", async () => {

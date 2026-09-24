@@ -144,8 +144,9 @@ cp .env.example .env.local           # if you have not already
 npm run dev
 ```
 
-Open `http://localhost:3000/ops/enter?t=<OPS_TOKEN>` once, then
-`http://localhost:3000/ops/prospects/<slug>`. Locally the middleware maps `/ops` onto the
+Open `http://localhost:3000/ops/enter` and type the operator passphrase (the OPS_TOKEN value;
+the token never rides in a URL), then `http://localhost:3000/ops/prospects/<slug>`. The session
+lasts 12 hours; Sign out is on every ops page. Locally the middleware maps `/ops` onto the
 `/control/ops` route tree, so the page is `src/app/control/ops/prospects/[slug]/` in the source.
 It is read-only: candidates per field with their provenance, and the crawl log's aggregates.
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { OPS_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { mintOperatorSession, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
 import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "@/app/_lib/ops/testing";
 import { isGenerating, readFailure, readStoredSite } from "@/app/_lib/sites/store";
 
@@ -25,6 +25,12 @@ vi.mock("@/app/_lib/sites/generate", () => ({
 import { GET } from "./route";
 
 const TOKEN = "e".repeat(OPS_TOKEN_MIN_LENGTH);
+
+function session(now: Date = new Date()): string {
+  const s = mintOperatorSession({ now, env: { OPS_TOKEN: TOKEN } });
+  if (s === null) throw new Error("expected a session");
+  return s.value;
+}
 const ENV_KEYS = ["OPS_TOKEN", "NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR"] as const;
 const saved: Record<string, string | undefined> = {};
 
@@ -56,10 +62,10 @@ afterEach(() => {
   }
 });
 
-async function get(slug: string, path: string[] | undefined, cookie?: string) {
+async function get(slug: string, path: string[] | undefined, cookie?: string, cookieName: string = OPS_SESSION_COOKIE) {
   const suffix = path && path.length > 0 ? `/${path.join("/")}` : "";
   const req = new NextRequest(`http://localhost/control/ops/prospects/${slug}/site${suffix}`, {
-    headers: cookie === undefined ? {} : { cookie: `${OPS_COOKIE}=${cookie}` },
+    headers: cookie === undefined ? {} : { cookie: `${cookieName}=${cookie}` },
   });
   return GET(req, { params: Promise.resolve(path === undefined ? { slug } : { slug, path }) });
 }
@@ -70,29 +76,48 @@ function expectUnpublishedHeaders(res: Response): void {
 }
 
 describe("ops site view gate", () => {
-  it("404s without the operator cookie, for a slug with a ready site", async () => {
+  it("404s without the operator session, for a slug with a ready site", async () => {
     const res = await get("acme-roofing", undefined);
     expect(res.status).toBe(404);
     expectUnpublishedHeaders(res);
     expect(await res.text()).not.toContain("Acme Roofing");
   });
 
-  it("404s with a wrong token", async () => {
-    const res = await get("acme-roofing", undefined, `${TOKEN.slice(0, -1)}X`);
+  it("404s an expired session", async () => {
+    const res = await get("acme-roofing", undefined, session(new Date(Date.now() - 13 * 60 * 60 * 1000)));
     expect(res.status).toBe(404);
     expectUnpublishedHeaders(res);
+    expect(await res.text()).not.toContain("Acme Roofing");
   });
 
-  it("404s when OPS_TOKEN is unset, even presenting the old token", async () => {
+  it("404s a tampered signature", async () => {
+    const v = session();
+    const res = await get("acme-roofing", undefined, `${v.slice(0, -1)}${v.endsWith("A") ? "B" : "A"}`);
+    expect(res.status).toBe(404);
+    expectUnpublishedHeaders(res);
+    expect(await res.text()).not.toContain("Acme Roofing");
+  });
+
+  it("404s the retired raw-token cookie, under its old name and under the new one", async () => {
+    for (const name of ["nl_ops", OPS_SESSION_COOKIE]) {
+      const res = await get("acme-roofing", undefined, TOKEN, name);
+      expect(res.status).toBe(404);
+      expectUnpublishedHeaders(res);
+      expect(await res.text()).not.toContain("Acme Roofing");
+    }
+  });
+
+  it("404s when OPS_TOKEN is unset, even presenting a session minted before", async () => {
+    const v = session();
     delete process.env.OPS_TOKEN;
-    const res = await get("acme-roofing", ["about"], TOKEN);
+    const res = await get("acme-roofing", ["about"], v);
     expect(res.status).toBe(404);
     expectUnpublishedHeaders(res);
     expect(await res.text()).not.toContain("Acme Roofing");
   });
 
   it("404s a slug that is not a slug, the same refusal", async () => {
-    const res = await get("..", undefined, TOKEN);
+    const res = await get("..", undefined, session());
     expect(res.status).toBe(404);
     expectUnpublishedHeaders(res);
   });
@@ -100,7 +125,7 @@ describe("ops site view gate", () => {
 
 describe("ops site view content", () => {
   it("serves the stored home page with links re-rooted, noindex, no-store and sandboxed", async () => {
-    const res = await get("acme-roofing", undefined, TOKEN);
+    const res = await get("acme-roofing", undefined, session());
     expect(res.status).toBe(200);
     expectUnpublishedHeaders(res);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
@@ -111,18 +136,18 @@ describe("ops site view content", () => {
   });
 
   it("serves every other stored path", async () => {
-    const res = await get("acme-roofing", ["about"], TOKEN);
+    const res = await get("acme-roofing", ["about"], session());
     expect(res.status).toBe(200);
     expectUnpublishedHeaders(res);
     expect(await res.text()).toContain("About Acme Roofing");
 
-    const missing = await get("acme-roofing", ["nope"], TOKEN);
+    const missing = await get("acme-roofing", ["nope"], session());
     expect(missing.status).toBe(404);
     expectUnpublishedHeaders(missing);
   });
 
   it("says so in plain text when no ready site exists, and generates nothing", async () => {
-    const res = await get("waiting-roofing", undefined, TOKEN);
+    const res = await get("waiting-roofing", undefined, session());
     expect(res.status).toBe(404);
     expectUnpublishedHeaders(res);
     expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");

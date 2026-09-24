@@ -1,70 +1,120 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { mintOperatorSession, verifyOperatorPassphrase } from "@/app/_lib/ops/gate";
 import {
-  checkOperatorToken,
-  OPS_COOKIE,
-  OPS_COOKIE_MAX_AGE_SECONDS,
-  OPS_QUERY_PARAM,
-} from "@/app/_lib/ops/gate";
+  isSecureOrigin,
+  originOf,
+  purgeLegacyCookie,
+  setOperatorSessionCookie,
+} from "@/app/_lib/ops/session-cookie";
+import {
+  PASSPHRASE_FIELD,
+  SIGN_IN_FAILURE_DELAY_MS,
+  SIGN_IN_MAX_BODY_BYTES,
+  renderSignInForm,
+} from "./sign-in-form";
 
 /**
- * The first visit. `GET /ops/enter?t=<OPS_TOKEN>` checks the token, puts it in
- * an HttpOnly cookie and redirects to `/ops`. Every later request carries the
- * cookie, so the token is typed into a URL bar once rather than being pasted
- * into every link.
+ * `/ops/enter`, the way into the back house.
  *
- * A wrong or missing token gets the same 404 the pages give, with no hint that
- * this path is the way in. ADR-0008's refusal posture, and the reason
- * `checkOperatorToken`'s reason code never reaches the response.
+ * GET renders the sign-in form. POST reads the passphrase from the form body,
+ * compares it to `OPS_TOKEN` in constant time (`gate.ts`), and on a match
+ * mints a signed 12 hour session cookie and 303s to `/ops`. The cookie holds
+ * the signed session, never the token.
  *
- * This is the whole of the cookie machinery. There is no operator session
- * record, no rotation endpoint and no sign out: rotating `OPS_TOKEN` in the
- * environment invalidates every cookie at once, which is the only revocation
- * Phase 1 has and is honest about (see `gate.ts`).
+ * The URL is never read. The retired entry, `GET /ops/enter?t=<token>`, now
+ * gets the plain form and grants nothing, and a POST ignores its query string
+ * the same way: a token must never ride in a URL again, because URLs land in
+ * history, logs and Referer headers.
+ *
+ * A failed POST waits `SIGN_IN_FAILURE_DELAY_MS`, then re-renders the form
+ * with one fixed failure line. It is the same response whatever the reason,
+ * including `OPS_TOKEN` unset, so the form never reveals whether a back house
+ * is configured (gate.ts properties 1 and 2).
+ *
+ * This is the one surface under `/control/ops` that answers 200 without a
+ * session. It carries noindex like every other ops response.
  */
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const FORM_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "no-store, private",
+  "x-robots-tag": "noindex, nofollow",
+  "referrer-policy": "no-referrer",
+  // Inline styles only, no script, posts only to this origin, never framed.
+  "content-security-policy":
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+} as const;
+
 export function GET(req: NextRequest): NextResponse {
-  const presented = new URL(req.url).searchParams.get(OPS_QUERY_PARAM);
-  if (!checkOperatorToken(presented).ok) return refuse();
+  return form(req, false);
+}
+
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const passphrase = await readPassphrase(req);
+  if (passphrase === null || !verifyOperatorPassphrase(passphrase)) {
+    await new Promise((resolve) => setTimeout(resolve, SIGN_IN_FAILURE_DELAY_MS));
+    return form(req, true);
+  }
+
+  const session = mintOperatorSession();
+  // Unreachable while verification passed, since both read the same
+  // configured token; kept so a future edit cannot turn it into a 303 with no
+  // cookie.
+  if (session === null) return form(req, true);
 
   // The browser-facing path is `/ops`: the middleware rewrites the control
   // host's `/ops/*` onto `/control/ops/*`, so redirecting to the rewritten
-  // path would send the operator to `/control/control/ops`. The absolute URL
-  // is built from the Host header this request actually arrived on, the same
-  // rule `middleware.ts` follows for preview redirects, because a redirect
-  // that lands on a different host than the visitor typed is its own bug.
-  const target = new URL("/ops", originOf(req));
-  const res = NextResponse.redirect(target, 303);
-  res.cookies.set({
-    name: OPS_COOKIE,
-    value: presented as string,
-    httpOnly: true,
-    sameSite: "lax",
-    secure: target.protocol === "https:",
-    path: "/",
-    maxAge: OPS_COOKIE_MAX_AGE_SECONDS,
-  });
-  res.headers.set("Cache-Control", "no-store, private");
+  // path would send the operator to `/control/control/ops`.
+  const origin = originOf(req);
+  const secure = isSecureOrigin(origin);
+  const res = NextResponse.redirect(new URL("/ops", origin), 303);
+  setOperatorSessionCookie(res, session.value, secure);
+  purgeLegacyCookie(req, res, secure);
+  res.headers.set("cache-control", "no-store, private");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
   return res;
 }
 
-function originOf(req: NextRequest): string {
-  const url = new URL(req.url);
-  const host = req.headers.get("host") ?? url.host;
-  const forwardedProto = req.headers.get("x-forwarded-proto");
-  const proto =
-    forwardedProto === "https" || forwardedProto === "http" ? forwardedProto : url.protocol.replace(":", "");
-  return `${proto}://${host}`;
+function form(req: NextRequest, failed: boolean): NextResponse {
+  const res = new NextResponse(renderSignInForm({ failed }), { status: 200, headers: FORM_HEADERS });
+  purgeLegacyCookie(req, res, isSecureOrigin(originOf(req)));
+  return res;
 }
 
-function refuse(): NextResponse {
-  return new NextResponse("Not found", {
-    status: 404,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store, private",
-      "x-robots-tag": "noindex, nofollow",
-    },
-  });
+/**
+ * The passphrase field from an urlencoded form body, or null for anything
+ * else. The body is read with a byte cap rather than through `formData()`,
+ * which would buffer whatever size a client chose to send.
+ */
+async function readPassphrase(req: NextRequest): Promise<string | null> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) return null;
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > SIGN_IN_MAX_BODY_BYTES) return null;
+  if (req.body === null) return null;
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > SIGN_IN_MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+
+  const body = new TextDecoder().decode(Buffer.concat(chunks));
+  const value = new URLSearchParams(body).get(PASSPHRASE_FIELD);
+  return typeof value === "string" ? value : null;
 }

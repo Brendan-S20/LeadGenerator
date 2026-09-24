@@ -1,0 +1,58 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { checkOperatorSession, OPS_SESSION_COOKIE } from "@/app/_lib/ops/gate";
+import {
+  clearOperatorSessionCookie,
+  isSecureOrigin,
+  originOf,
+  purgeLegacyCookie,
+} from "@/app/_lib/ops/session-cookie";
+import { refusalBody } from "@/app/_lib/preview-gate";
+
+/**
+ * `POST /ops/sign-out`, from the button in the ops layout.
+ *
+ * The session is stateless (`gate.ts`): nothing server side records it, so
+ * there is nothing server side to end. Clearing the cookie is the whole of
+ * sign-out. A copy of the cookie value taken before sign-out would still
+ * verify until it expires; rotating `OPS_TOKEN` is what ends every session
+ * at once.
+ *
+ * Gated like every other ops surface. Without a valid session this is the
+ * same 404 the site viewer gives, which also makes it useless as a cross-site
+ * target: a POST from another site carries no SameSite=Lax cookie, so it is
+ * refused and signs nobody out.
+ *
+ * GET is refused rather than left to Next's 405, which would confirm that
+ * something answers at this path.
+ */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function refuse(): NextResponse {
+  return new NextResponse(refusalBody(), {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store, private",
+      "x-robots-tag": "noindex, nofollow",
+    },
+  });
+}
+
+export function GET(): NextResponse {
+  return refuse();
+}
+
+export function POST(req: NextRequest): NextResponse {
+  if (!checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null).ok) return refuse();
+
+  const origin = originOf(req);
+  const secure = isSecureOrigin(origin);
+  const res = NextResponse.redirect(new URL("/ops/enter", origin), 303);
+  clearOperatorSessionCookie(res, secure);
+  purgeLegacyCookie(req, res, secure);
+  res.headers.set("cache-control", "no-store, private");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}

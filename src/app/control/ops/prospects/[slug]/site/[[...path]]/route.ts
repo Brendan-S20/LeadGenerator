@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { checkOperatorToken, OPS_COOKIE } from "@/app/_lib/ops/gate";
+import { checkOperatorSession, OPS_SESSION_COOKIE } from "@/app/_lib/ops/gate";
 import { loadOpsSitePage } from "@/app/_lib/ops/site-view";
 import { refusalBody } from "@/app/_lib/preview-gate";
 
@@ -10,8 +10,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * A route handler, not a page, for the reason `/site`'s route gives: a stored
  * site is a complete HTML document and cannot render inside the ops layout's
  * own `<html><body>`. That also means the ops layout's gate never runs here,
- * so this handler checks the operator cookie itself, first, before any store
- * read, with the same `checkOperatorToken` decision `requireOperator` makes.
+ * so this handler checks the operator session itself, first, before any store
+ * read, with the same `checkOperatorSession` decision `requireOperator` makes.
  * Every refusal is the same 404 (ADR-0008's posture, `gate.ts` property 2).
  *
  * Read only. `loadOpsSitePage` reads the finished site and nothing else; no
@@ -56,7 +56,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string; path?: string[] }> },
 ): Promise<NextResponse> {
-  const verdict = checkOperatorToken(req.cookies.get(OPS_COOKIE)?.value ?? null);
+  const verdict = checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null);
   if (!verdict.ok) return refuse();
 
   const { slug, path } = await params;

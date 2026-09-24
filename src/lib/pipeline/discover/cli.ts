@@ -248,6 +248,6 @@ export async function runDiscoverCli(argv: readonly string[], io: CliIo, deps: C
     return EXIT.failed;
   }
   io.out(`${col("wrote", 10)}${display(written)}`);
-  io.out(`${col("view", 10)}with OPS_TOKEN set: npm run dev, open /ops/enter?t=<OPS_TOKEN>, then /ops/prospects/${slug}`);
+  io.out(`${col("view", 10)}with OPS_TOKEN set: npm run dev, sign in at /ops/enter, then /ops/prospects/${slug}`);
   return EXIT.written;
 }
