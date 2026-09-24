@@ -1797,3 +1797,12 @@ fixed in-close.
 Changed: `src/app/_lib/ops/fence.test.ts` (new) parses every source under src/, scripts/ and the repo root with the TypeScript compiler and fails, naming file, line and symbol, on any identifier or computed member use of listProspectSlugs, listSubscriptionSlugs, listInterestRecords or listForOps outside src/app/_lib/ops/, src/lib/providers/db/, scripts/, tests (`*.test.ts(x)`, `*.suite.ts`, proven imported only by tests) and the five defining store modules, each allowed only its own symbols. `supabase/migrations/0008_one_ready_site_per_tenant.sql` (new, NOT applied): `sites_one_ready_per_tenant`, unique on `sites (tenant_id) where status = 'ready'`, with the precondition query, the lowest-version remedy and `drop index` reversal in the header.
 Verified: bite proven twice and reverted (a listProspectSlugs import in `src/app/api/interest/route.ts`, a `db.tenants.listForOps()` in `src/app/control/ops/page.tsx`; comments not flagged). 0008 on scratch Postgres 16: fails while two ready rows exist, the remedy clears it, it applies and re-applies, a second ready flip raises 23505, reversal drops it. A scratchpad-only probe raced 40 parallel completions through the real adapter and PostgREST: 39 hit the 23505 path, zero errors, one ready row each. Typecheck clean; 1116/1116 with scratch Postgres (1087 plus 29 skipped without it); build clean; style clean.
 Next agent: the queen runs the header's check query on live before applying 0008. The index does not cover `published`, per decision 2 as written; revisit it when the publish flow first writes that status.
+
+**2026-09-24, queen, sprint 2026-09-24-m closed; 0008 applied**
+The fence test lands the compliance pre-import condition (proven to bite both an import and a
+member access, comments not flagged, the suite allowance loophole closed). 0008 applied to live
+after the precondition query returned zero rows; the platform-engineer's scratch race probe
+(40 parallel completion pairs through the real adapter) showed exactly one ready row surviving
+every time. Toolchain at close: 1116/1116 with scratch Postgres, build and style clean.
+Still awaited: the key injection for the flip and live checks. Publish-flow note recorded: 0008
+covers ready only.
