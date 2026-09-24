@@ -34,11 +34,13 @@ fi
 
 # Files that quote the banned phrases in order to ban them get the em dash
 # check above but not the tell scan: CLAUDE.md (house rules), the prompt file
-# whose HOUSE_STYLE block carries the ban list the model reads, and the QA
-# gate whose AI_TELLS array is that same ban list compiled to regex.
+# whose HOUSE_STYLE block carries the ban list the model reads, the QA
+# gate whose AI_TELLS array is that same ban list compiled to regex, and the
+# north-voice skill whose rule 2 is the ban list written for humans.
 tell_exempt=0
 case "$file" in
   */CLAUDE.md|*/src/lib/prompts/site.ts|*/src/lib/pipeline/qa.ts) tell_exempt=1 ;;
+  */.claude/skills/north-voice/SKILL.md) tell_exempt=1 ;;
 esac
 
 tells='delve|in today.s fast-paced|unlock the power|game-chang|leverage synergies|it.s not just .*, it.s|revolutioniz|seamlessly integrat|cutting-edge solution'

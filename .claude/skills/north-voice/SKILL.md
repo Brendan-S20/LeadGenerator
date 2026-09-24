@@ -34,8 +34,11 @@ and measures marketing in phone calls. Write for that person.
 - Say the fee out loud and say that a Google Business Profile is free to create and manage.
   Google requires the disclosure and it is the most disarming sentence available to us.
 - Lead with ownership and exit. "You own the domain, the profile, and the content, and we export
-  it on request." Hibu locks people in for a year. Birdeye needs ninety days notice. Yext listings
-  degrade when you stop paying. We do not have to say their names to beat them on this.
+  it on request." Hibu registers the domain to itself and licenses the content back when you
+  leave. Birdeye needs ninety days notice. Yext listings degrade when you stop paying. We do not
+  have to say their names to beat them on this. (The old "locks people in for a year" line is
+  banned: Hibu's own terms refute it. The ownership attack above is the sourced replacement.
+  See the standing rulings in .claude/hive/STATE.md.)
 - The preview is the pitch. An outbound email exists to get one link clicked. It does not explain
   the product, it does not list features, and it is under eighty words.
 
