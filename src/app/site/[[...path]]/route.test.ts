@@ -135,11 +135,16 @@ describe("/site, generate on request", () => {
 });
 
 describe("/site, no slug", () => {
-  it("serves the custom-domain stub unchanged", async () => {
+  it("fails closed with the refusal 404, noindex and no-store", async () => {
     const res = await GET(request("vandenbergroofing.com", "/", null), params([]));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("cache-control")).toContain("no-store");
     const body = await res.text();
-    expect(body).toContain("Tenant renderer");
-    expect(body).toContain("custom domain");
+    expect(body).toContain("This preview is not available");
+    // The host must not be echoed back: a 404 says nothing about whether this
+    // deployment knows the host.
+    expect(body).not.toContain("vandenbergroofing.com");
+    expect(body).not.toContain("Tenant renderer");
   });
 });

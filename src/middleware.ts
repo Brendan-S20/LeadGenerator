@@ -29,9 +29,15 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
 
-  if (host === CONTROL_DOMAIN || host === "localhost") {
+  if (isControlHost(host)) {
     url.pathname = `/control${url.pathname}`;
-    return NextResponse.rewrite(url);
+    const res = NextResponse.rewrite(url);
+    // The deployment address is a viewing convenience, never the canonical
+    // home. Once a product domain exists this address would duplicate it in
+    // search, and nothing served on a vercel.app host is ever meant to be
+    // indexed. CONTROL_DOMAIN and localhost carry no such header.
+    if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
   }
 
   const slug = tenantSlugFromHost(host);
@@ -40,15 +46,39 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return gatedPreview(req, url, slug);
   }
 
-  // Custom domain. Resolution happens in the route segment against the tenants
-  // table; the middleware never wildcard-trusts an unknown host.
+  // Custom domain. Resolution will happen against the tenants table; the
+  // middleware never wildcard-trusts an unknown host.
   //
-  // Until that table exists there is no such thing as a resolved, published
-  // tenant here, so the unresolved case is noindex as well. Anything else means
-  // any host pointed at this deployment is indexable content we did not
-  // publish. The agent that adds the lookup moves the indexable decision into
-  // the route, which is the only place that can know the tenant is live.
-  return renderTenant(req, url, null, { indexable: false });
+  // That table does not exist yet (ADR-0001's stated Phase 1 gap), so there is
+  // no such thing as a resolved, published tenant here, and an unknown host is
+  // refused with the same 404, noindex and no-store the preview gate uses.
+  // Failing closed is the point: any host pointed at this deployment would
+  // otherwise get a 200 we did not publish. When the lookup ships, this is
+  // where a resolved, published tenant becomes servable and indexable, and the
+  // indexable decision moves to the one place that can know the tenant is
+  // live. An unresolved host stays 404.
+  return refuse(false);
+}
+
+/**
+ * Hosts that serve the control plane: the configured control domain,
+ * localhost, and any `*.vercel.app` host.
+ *
+ * A `vercel.app` host is a Vercel deployment URL for this project and nothing
+ * else. No customer custom domain can ever be one, because nobody but Vercel
+ * issues names under that suffix, so treating it as ours cannot hand one
+ * customer's traffic to another. The product domains do not exist yet, and
+ * until they do the deployment URL is how Brendan views the front house. This
+ * stands after custom domains ship, for the same reason localhost does. The
+ * suffix match is on `.` plus `vercel.app`, so a lookalike registrable domain
+ * such as `evilvercel.app` misses, same discipline as the tenant root.
+ */
+export function isControlHost(host: string): boolean {
+  return host === CONTROL_DOMAIN || host === "localhost" || isVercelDeploymentHost(host);
+}
+
+function isVercelDeploymentHost(host: string): boolean {
+  return host.endsWith(".vercel.app");
 }
 
 /**
@@ -56,8 +86,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
  *
  * Returns null when the host is not on the tenant root at all, and an empty
  * string when it is on the root but is not a single valid label. The two cases
- * are different: the first falls through to custom domain lookup, the second is
- * refused outright. `evil-northlight.site` and `a.b.northlight.site` both have
+ * are different: the first falls through to custom domain handling (today a
+ * 404, since no lookup exists yet), the second is refused outright. `evil-northlight.site` and `a.b.northlight.site` both have
  * to miss, and the suffix match is on `.` plus the root for exactly that reason.
  */
 export function tenantSlugFromHost(host: string, root: string = TENANT_ROOT): string | null {
@@ -140,7 +170,7 @@ function unpublishedHeaders(res: NextResponse): NextResponse {
 function renderTenant(
   req: NextRequest,
   url: URL,
-  slug: string | null,
+  slug: string,
   opts: { indexable: boolean },
 ): NextResponse {
   const target = new URL(url.toString());
@@ -151,15 +181,15 @@ function renderTenant(
   // injected into the rewritten request and not only onto the response. Setting
   // them on the response alone makes them visible to curl and invisible to
   // `headers()` inside the Server Component, which is a quiet way to ship a
-  // renderer that never learns which tenant it is.
+  // renderer that never learns which tenant it is. `set` replaces any tenant
+  // header the visitor sent, so a client cannot name its own tenant.
   const forwarded = new Headers(req.headers);
   forwarded.set("x-northlight-host", host);
-  if (slug) forwarded.set("x-northlight-slug", slug);
-  else forwarded.delete("x-northlight-slug");
+  forwarded.set("x-northlight-slug", slug);
 
   const res = NextResponse.rewrite(target, { request: { headers: forwarded } });
   res.headers.set("x-northlight-host", host);
-  if (slug) res.headers.set("x-northlight-slug", slug);
+  res.headers.set("x-northlight-slug", slug);
   if (!opts.indexable) unpublishedHeaders(res);
   return res;
 }

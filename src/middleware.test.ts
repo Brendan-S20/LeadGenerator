@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { NextRequest } from "next/server";
-import { middleware, tenantSlugFromHost } from "./middleware";
+import { isControlHost, middleware, tenantSlugFromHost } from "./middleware";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
@@ -111,10 +111,30 @@ describe("preview host gate", () => {
   it("refuses a nested preview host outright", async () => {
     const res = await middleware(request("a.b.northlight.site", "/"));
     expect(res.status).toBe(404);
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("replaces a client supplied tenant header so a visitor cannot name their own tenant", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(
+      request(host, "/", {
+        cookie: `${PREVIEW_COOKIE}=${token}`,
+        headers: { "x-northlight-slug": "someone-else" },
+      }),
+    );
+    const overridden = res.headers.get("x-middleware-override-headers") ?? "";
+    // The override list is how Next replaces the request headers seen by the
+    // route. Assert the mechanism is live before asserting what it carries.
+    expect(overridden).toContain("x-northlight-host");
+    expect(overridden).toContain("x-northlight-slug");
+    expect(res.headers.get("x-middleware-request-x-northlight-slug")).toBe("vandenberg-roofing");
+    expect(res.headers.get("x-northlight-slug")).toBe("vandenberg-roofing");
   });
 });
 
-describe("other host cases are unchanged", () => {
+describe("control hosts", () => {
   it("rewrites the control host into the control segment with no preview headers", async () => {
     const res = await middleware(request("app.northlight.io", "/"));
     expect(res.headers.get("x-middleware-rewrite")).toContain("/control");
@@ -124,28 +144,65 @@ describe("other host cases are unchanged", () => {
   it("rewrites localhost into the control segment", async () => {
     const res = await middleware(request("localhost", "/u/abc"));
     expect(res.headers.get("x-middleware-rewrite")).toContain("/control/u/abc");
+    expect(res.headers.get("X-Robots-Tag")).toBeNull();
   });
 
-  it("sends an unknown custom domain to the site segment for lookup, with no slug", async () => {
-    const res = await middleware(request("vandenbergroofing.com", "/"));
-    expect(res.headers.get("x-middleware-rewrite")).toContain("/site");
+  it("rewrites a vercel.app deployment host into the control segment", async () => {
+    const res = await middleware(
+      request("lead-generator-abc123-brendan-s20s-projects.vercel.app", "/claim"),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/control/claim");
     expect(res.headers.get("x-northlight-slug")).toBeNull();
-    expect(res.headers.get("x-northlight-host")).toBe("vandenbergroofing.com");
-    // Nothing is published yet, so an unresolved custom domain is noindex too.
-    // This assertion flips only when the route can prove a published tenant.
+    // The deployment address is never the canonical home, so it is never
+    // indexed, unlike the control domain itself.
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
-  it("strips a client supplied tenant header so a visitor cannot name their own tenant", async () => {
-    const res = await middleware(
-      request("vandenbergroofing.com", "/", { headers: { "x-northlight-slug": "someone-else" } }),
-    );
-    const overridden = res.headers.get("x-middleware-override-headers") ?? "";
-    // The override list is how Next replaces the request headers seen by the
-    // route. Assert the mechanism is live before asserting what it omits.
-    expect(overridden).toContain("x-northlight-host");
-    expect(overridden).not.toContain("x-northlight-slug");
-    expect(res.headers.get("x-middleware-request-x-northlight-slug")).toBeNull();
+  it("recognizes only the control domain, localhost and the vercel.app suffix", () => {
+    expect(isControlHost("app.northlight.io")).toBe(true);
+    expect(isControlHost("localhost")).toBe(true);
+    expect(isControlHost("lead-generator-git-main-brendan-s20s-projects.vercel.app")).toBe(true);
+    // Suffix match is on the dot, so a lookalike registrable domain misses.
+    expect(isControlHost("evilvercel.app")).toBe(false);
+    expect(isControlHost("vercel.app.attacker.com")).toBe(false);
+    expect(isControlHost("vandenbergroofing.com")).toBe(false);
+    expect(isControlHost("vandenberg-roofing.northlight.site")).toBe(false);
+  });
+});
+
+/**
+ * Unknown hosts fail closed. There is no tenants table yet, so no host outside
+ * the control hosts and the preview wildcard can resolve to anything. When the
+ * custom-domain lookup ships, a resolved, published tenant becomes servable
+ * here and these cases keep covering the unresolved host, which stays 404.
+ */
+describe("unknown hosts", () => {
+  it.each([
+    "some-random-domain.com",
+    "vandenbergroofing.com",
+    "northlight.site",
+    "evil-northlight.site",
+    "evilvercel.app",
+  ])("refuses %s with 404, noindex and no-store, and never rewrites", async (unknown) => {
+    const res = await middleware(request(unknown, "/"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     expect(res.headers.get("x-northlight-slug")).toBeNull();
+    expect(res.headers.get("x-northlight-host")).toBeNull();
+    const body = await res.text();
+    expect(body).toContain("This preview is not available");
+    expect(body).not.toContain(unknown);
+  });
+
+  it("refuses an unknown host even when the visitor names a tenant", async () => {
+    const res = await middleware(
+      request("some-random-domain.com", "/", { headers: { "x-northlight-slug": "vandenberg-roofing" } }),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(res.headers.get("x-middleware-override-headers")).toBeNull();
   });
 });

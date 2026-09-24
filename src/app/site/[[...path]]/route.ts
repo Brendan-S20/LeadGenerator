@@ -50,24 +50,6 @@ function htmlResponse(body: string, status: number): NextResponse {
   });
 }
 
-function customDomainStub(host: string | null): string {
-  // There is no tenants table yet, so there is no such thing as a resolved
-  // custom-domain tenant to serve (ADR-0001's stated Phase 1 gap). This is
-  // the same minimal, explicitly-unpublished placeholder this route has
-  // always shown here; wiring the lookup is separate, later work, not part
-  // of generate-on-request.
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>Northlight</title></head>
-<body><main>
-<h1>Tenant renderer</h1>
-<p>host: ${host ?? "unknown"}</p>
-<p>slug: custom domain</p>
-</main></body></html>`;
-}
-
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ path?: string[] }> },
@@ -75,7 +57,16 @@ export async function GET(
   const slug = req.headers.get("x-northlight-slug");
 
   if (!slug) {
-    return htmlResponse(customDomainStub(req.headers.get("x-northlight-host")), 200);
+    // No slug means no resolved tenant. There is no tenants table yet, so
+    // there is no such thing as a resolved custom-domain tenant to serve
+    // (ADR-0001's stated Phase 1 gap), and the middleware already refuses an
+    // unknown host before it gets here. This is the second lock: fail closed
+    // with the same 404 the preview gate serves, never a 200 placeholder that
+    // tells a visitor this deployment answers for their host. When the
+    // tenants table and custom-domain lookup ship, that is where a resolved,
+    // published tenant becomes servable and indexable; an unresolved host
+    // stays 404.
+    return htmlResponse(refusalBody(), 404);
   }
 
   const outcome = await requestSite(slug);

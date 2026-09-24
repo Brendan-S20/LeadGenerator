@@ -1833,3 +1833,9 @@ no documented operator path for clearing a qa_failed generation (files mode dele
 failure.json; the ops console is read-only).
 Next agent: the Vercel import is unblocked on our side; it waits on Brendan's domain decision.
 Before the first real send: the count floor (2), the reverse-export script, the F5 re-probe.
+
+**2026-09-24, platform-engineer: vercel.app control host, unknown hosts fail closed.**
+Changed `src/middleware.ts`: new exported `isControlHost` (CONTROL_DOMAIN, localhost, any `*.vercel.app`, dot-anchored so `evilvercel.app` misses) rewrites to /control, and on a `*.vercel.app` host only that rewrite carries `X-Robots-Tag: noindex, nofollow` (queen's decision: the deployment address is never the canonical home; CONTROL_DOMAIN and localhost stay unmarked, pinned by tests); the custom-domain fallthrough now returns `refuse(false)` (404, noindex, no-store, no rewrite, no tenant headers) instead of rewriting to /site. `renderTenant` now takes a non-null slug. `src/app/site/[[...path]]/route.ts`: no-slug branch returns 404 `refusalBody()`; `customDomainStub` deleted.
+Verified with DATA_BACKEND unset: `npx tsc --noEmit` exit 0; `npx vitest run` 87 files passed, 7 skipped (the `*.pg.test.ts` scratch-Postgres files), 1094 tests passed, 29 skipped; middleware 22/22, site route 5/5; `scripts/check-style.sh` exit 0; `npx next build` exit 0 with the Middleware bundle present (48.8 kB).
+Tests: the header-stripping case moved onto an admitted preview host, since that is the only path that still rewrites to /site.
+Next agent: the custom-domain lookup goes where `refuse(false)` now sits at the end of `middleware()`; an unresolved host stays 404. The refusal wording on unknown hosts (currently the preview text) is backlogged by the queen for a generic version.
