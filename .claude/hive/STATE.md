@@ -26,7 +26,21 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. **The store-swap cutover is complete (2026-09-24): the app runs against the live
+Sprint 2026-09-24-n open: make it watchable. Brendan's brief: the name decision is parked; he
+wants the product semi functional to look at. Two gaps stand between today and that: every
+generation is still a fixture replay (the ADR-0009 measured live run is the open milestone),
+and the deployed Vercel app cannot show a generated site because preview hosts need the parked
+domain. The naming decision stays open; nothing registers a domain this sprint.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Live-channel bootstrap: when ANTHROPIC_API_KEY and the stage model vars are set, the app-wide bootstrap registers anthropicModelProvider instead of fixture replay, channel recorded as "api"; keyless behavior unchanged. Ops preview view: an operator-gated, read-only route under /control/ops/prospects/[slug] serving a generated site's stored pages with internal navigation working, noindex and no-store, 404 fail-closed behind the existing ops gate, no write control | platform-engineer | `src/app/_lib/sites/provider-bootstrap.ts` and test, `src/app/control/ops/prospects/[slug]/**`, `src/app/_lib/ops/**` additions |
+
+Queen-run after the key lands: the one measured live generation (budget $1.00 and 180 s,
+ADR-0009), model choice confirmed against current pricing at run time. Waits on Brendan adding
+ANTHROPIC_API_KEY to the cloud environment (and Vercel when he wants live generation there).
+
+Prior close: **the store-swap cutover is complete (2026-09-24): the app runs against the live
 north-leads database and INV-25 item 5 records as applied** (journal entry of the same date
 carries the four required facts, counts only). All four live checks passed: unsubscribe round
 trip landing exactly one row, magic-link sign-in, ops console, preview serve with noindex and
