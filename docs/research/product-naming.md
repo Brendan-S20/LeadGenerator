@@ -43,6 +43,10 @@ trademark first pass read the first page of Trademarkia results only.
 5. **Before lock-in, either way:** a real knockout search, buy the .com and the preview domain the
    same day, find out who owns `northlight.site`, and schedule the rename sprint for two
    compliance guards that hard-code "Northlight". Section 5.
+6. **Round 2 (section 6) changes the pick.** Brendan's new rule is a bare .com registered by hand
+   at standard price. All four round 1 survivors fail it. Under the rule, the pick is
+   **Namebrass**, then **Doorbrass**. On merit alone, Truckdoor is still the strongest name found in
+   either round, and the exception would cost $1,795 once.
 
 ---
 
@@ -185,7 +189,7 @@ page of other shops.
 |---|---|---|
 | northlight.com | registered 2003-05-30, Porkbun, nameservers at eftydns.com (Efty is a sales platform for domain investors); site returned HTTP 503 | [verified registry RDAP]; investor-held is [inferred] from the nameservers; price unknown |
 | northlight.io | registered 2019-04-12, Namecheap, nameservers ns1/ns2.atom.com; root redirects to atom.com/name/northlight.io, a sale listing | [verified]; the listing page itself returned 403, price unknown |
-| northlight.site | registered **2025-09-04**, Namecheap, default Namecheap nameservers, status autoRenewPeriod; whois.com: "already registered by someone else"; site returned HTTP 503 | [verified via who.is and whois.com]; the registrant is private |
+| northlight.site | registered **2025-09-04**, Namecheap, status autoRenewPeriod (who.is record); live in the .site zone with nameservers ns1/ns2.lander.d.parity.domains (Google DNS, NS query, Status 0); site returned HTTP 503 | [verified: who.is returned a specific record and DNS confirms delegation]; the registrant is private. Correction during round 2: whois.com's "already registered" sentence is not evidence, because it prints the same sentence for a nonsense name (section 6.1) |
 | getnorthlight.com | registered 2025-04-08, Name.com, Vercel nameservers; root returned 404 | [verified]; someone else building on it is [inferred] |
 
 `northlight.site` matters more than the .com. The PRD (section 5.1) and the business case
@@ -346,9 +350,159 @@ section 1.7.
 
 ---
 
+## 6. Round 2: coined names
+
+Brendan reacted to the round 1 slate with a hard rule: **the bare .com must be registered by hand at
+standard price, under $20.** That means no aftermarket purchase and no `get` prefix. The rule
+changes the screen more than any other criterion. All four round 1 survivors fail it:
+truckdoor.com is listed at $1,795, doorplate.com and yardlight.com are parked for sale at GoDaddy
+NameFind, and northlocal.com sits on a Spaceship sale lander (section 3.1).
+
+### 6.1 Method
+
+- **Coining.** Compounds of two concrete nouns from the trades and from ownership (door, gate,
+  yard, porch, truck, deed, title, name, sign, post, lamp, brass, plate, key), paired so the
+  combination is unusual. No respellings, no truncations, no -ify, -ly or -io. Each part is a word
+  the buyer already spells.
+- **The .com gate.** Verisign registry RDAP, as in round 1: HTTP 404 means not in the registry. All
+  five survivors were re-checked at the end of the session. The .com zone's SOA serial on that
+  last check read 1790263859, a Unix timestamp, which is **2026-09-24 about 15:31 UTC**. Availability
+  moves. Treat anything older than a day as unchecked. [verified]
+- **Standard price.** Verisign does not sell registry-premium .com names, so an unregistered .com
+  sells at each registrar's standard price. Today that is roughly $10 to $12 a year at retail.
+  [inferred from general knowledge of .com pricing, not checked at a registrar today]
+- **The preview host.** I checked the matching .site through Google Public DNS
+  (`dns.google/resolve?name=<name>.site&type=NS`). Status 3 (NXDOMAIN) means the name is not
+  delegated in the .site zone. The .site registry RDAP returned 403, and both web whois front ends
+  proved useless: whois.com and who.is printed "registered" for a nonsense name,
+  `qzxvkwplmr7732brass.site`, that DNS shows does not exist. NXDOMAIN is strong evidence the name is
+  unregistered, not proof. A name can be registered with no nameservers. [verified NXDOMAIN;
+  availability inferred]
+- **Collision screen.** An exact-quote search for the name, then "<name> marketing websites
+  software", then the Trademarkia first page, as in round 1.
+
+### 6.2 The .com gate: 46 generated, 15 free
+
+Registered, dead on arrival [verified, creation dates from Verisign RDAP]: truckplate (2024),
+deedyard (2026-08-09), porchplate (2025), trucklamp (2025), shoplamp (2006), doorlamp (2020),
+titleplate (2007), lotsign (2018), deedstone (2026-07-11), tailgatesign (2005), brasstack (2001),
+nailplate (2013), deedkey (2026-03-30), porchkey (2018), ironsign (2006), deedmark (2017),
+keysign (2000), stakelight (2026-06-13), frontkey (2005), keystead (2018), yardkey (2014, in
+redemption), tinsign (2002), doorname (2006), doorkeep (2003), shopbrass (2010), lampgate (2002),
+deedline (2025), brasskey (1996), deedsign (2023), namepost (2004), brassdoor (1998).
+
+Seven of those were registered in the last two years. Somebody is registering this vocabulary now,
+and that is one more reason to buy the day of the decision. [inferred]
+
+Free at the .com [verified 404]: doorbrass, yardplate, truckdeed, deedlamp, gatelamp, truckbrass,
+yardbrass, porchbrass, deedpost, gatebrass, namebrass, deedbrass, housebrass, titlebrass,
+signbrass.
+
+Cut on merit before screening, because a free .com does not make a name good:
+
+| Name | Why cut |
+|---|---|
+| Yardplate | no picture forms; nobody has a yard plate |
+| Truckdeed | trucks have titles, not deeds, and a trades owner will notice |
+| Deedlamp | two nouns with no relation |
+| Truckbrass, Yardbrass, Porchbrass, Gatebrass, Housebrass | brass on a truck or a gate is not an image anyone holds |
+| Titlebrass | clunky, and "title" pulls toward car titles and title insurance |
+
+### 6.3 Screened
+
+| Name | Exact-quote search | Marketing, websites, software | Trademarkia | .site (DNS) | Verdict |
+|---|---|---|---|---|---|
+| **Namebrass** | **zero results**; the engine returned brass bands and brass name plates on Etsy [reported] | nothing [reported] | **0 results** [reported] | NXDOMAIN [verified] | survives |
+| **Doorbrass** | no entity; results are brass door hardware [reported] | nothing [reported] | **0 results** [reported] | NXDOMAIN [verified] | survives |
+| **Deedbrass** | **zero results** [reported] | nothing [reported] | **0 results** [reported] | NXDOMAIN [verified] | survives |
+| **Deedpost** | no business; a handful of spam pages use "Broward County Deedpost" as filler text [reported] | nothing [reported] | **0 results** [reported] | NXDOMAIN [verified] | survives |
+| **Gatelamp** | an Amazon India storefront page, "GateLamp", for the lighting brand Avior; otherwise gate light products [reported] | nothing [reported] | **0 results** [reported] | NXDOMAIN [verified] | survives, weakly |
+| Signbrass | no entity [reported] | nearest neighbors are Signa Marketing, a Phoenix web and SEO agency, and Signpost, whose software Hibu bought [reported] | not checked | not checked | **cut**: the "Sign" root puts it next to Signpost, which fails criterion 1.3 the same way Northpost did |
+
+"Zero results" here means the search engine found no page using the word as a name. That is the
+ideal outcome for a coined name, and Namebrass and Deedbrass reached it.
+
+One shared risk for the three brass names. Brass alone is a crowded word in marketing: BRASS
+Advertising (Nashville), Brass Ring Web Design (western New York), Brass Tacks Marketing & Design,
+Brass Agency (Leeds) and Brass Bee Marketing all turned up in one search [reported]. The compounds
+are distinct, but an examiner may treat BRASS as the part that sticks, so the knockout search must
+look at it. [inferred] "Top brass" also means the bosses, a small off note for a company that
+promises no one will push. [guess]
+
+### 6.4 The ranked slate
+
+| Rank | Name | What it says | Radio | .com | .site |
+|---|---|---|---|---|---|
+| 1 | **Namebrass** | Your name, in brass. Permanent, solid, and on your property. The most literal "yours" in either round. | pass | free, 404 at about 15:31 UTC | NXDOMAIN |
+| 2 | **Doorbrass** | The brass on your own front door. Ownership through place, and it fits a showroom as well as a roofer. | pass | free, 404 | NXDOMAIN |
+| 3 | **Deedbrass** | The loudest ownership word, deed, made solid. | pass, with a small risk the "d-b" join is heard as "Dee Brass" | free, 404 | NXDOMAIN |
+| 4 | **Deedpost** | Deed plus the fence post, and a post is what we publish to the profile every week. | pass | free, 404 | NXDOMAIN |
+| 5 | **Gatelamp** | The light at the end of your drive. Solid and local, but it does not say "yours." | pass | free, 404 | NXDOMAIN |
+
+How the top two read where the name works hardest:
+
+- On the phone: "This is Brendan from Namebrass." "From Doorbrass."
+- On the receipt: "Namebrass fee: $299/mo, Growth plan. Month to month. Cancel anytime."
+
+**First: Namebrass.** It says "yours" without explanation. It is a plain picture the buyer has
+seen on doors, trucks and job signs, and it made the invoice line read like a company, not a
+campaign. It fits every vertical in the PRD. It came back with zero search results and zero
+Trademarkia results, which is as clean as a first pass gets. Honest weaknesses:
+
+- It is new. Nobody has heard "namebrass" as a word, so the first hearing may need "name, like
+  your name, and brass." That is the "explain once" allowance, not "spell twice."
+- It sounds like a nameplate engraver, the way Truckdoor sounded like a parts supplier.
+- It carries the shared BRASS risk above.
+
+**Second: Doorbrass.** It gives up a little of the literal "yours" in exchange for a stronger
+physical image: everyone knows the brass on a front door. Honest weaknesses:
+
+- It sounds even more like a hardware store. A search for "door brass" returns Home Depot.
+- Our own name would compete with door hardware in search results for a long time.
+- It carries the shared BRASS risk.
+
+### 6.5 Against round 1, plainly
+
+**On merit alone, Truckdoor is still the strongest name found in either round.** It is the most
+memorable on one hearing, and the object sits in the buyer's own driveway. Namebrass beats it on
+two points: it says "yours" more literally, and it fits non-trades buyers. Truckdoor wins on
+stickiness, and stickiness is what the radio test measures.
+
+Truckdoor fails the new rule, and I am not arguing the rule away. The rule protects against
+exactly what happened in round 1, where every good name was already held by a domain investor.
+If Brendan wants the exception, the price is known: **$1,795, once**, at HugeDomains [verified in
+round 1], plus the risk that the listing changes before he buys. Under the rule as written, the pick is
+**Namebrass**. The architecture recommendation (section 1.7) and the lock-in steps (section 5) do
+not change: a trademark knockout that covers the BRASS element, the .com and the .site bought the
+same day, and the rename sprint for the two compliance guards.
+
+One cost I cannot verify: .site names are often cheap in the first year and several times that
+at renewal. The under-$20 rule covers the .com. The preview host's renewal price should be read at
+the registrar before checkout. [guess]
+
+---
+
 ## Sources
 
-Registry and domain records, read 2026-09-24:
+Round 2 records, read 2026-09-24 (last .com recheck about 15:31 UTC, from the zone SOA serial):
+
+- https://rdap.verisign.com/com/v1/domain/namebrass.com (and the same path for all 46 names in 6.2)
+- https://dns.google/resolve?name=namebrass.site&type=NS (and the same query for doorbrass,
+  deedbrass, deedpost, gatelamp, northlight, and the control name qzxvkwplmr7732brass)
+- https://dns.google/resolve?name=namebrass.com&type=NS (source of the .com SOA serial)
+- https://www.trademarkia.com/search/trademarks?q=namebrass (and q=doorbrass, q=deedbrass,
+  q=deedpost, q=gatelamp)
+- https://www.whois.com/whois/qzxvkwplmr7732brass.site and
+  https://who.is/whois/qzxvkwplmr7732brass.site (the calibration that disqualified both)
+- https://www.amazon.in/stores/Avior/GateLamp/page/C091F553-5BFC-41A4-9E1B-CD6002E6D61A
+- https://www.signamarketing.com/what-we-do/web-development/
+- https://www.brassadvertising.com/
+- https://brassringwebdesign.com/small-business-marketing-strategy/
+- https://brass-tacksmarketing.com/
+- https://www.crunchbase.com/organization/brass-agency
+- https://www.brassbeemarketing.com/services
+
+Round 1 registry and domain records, read 2026-09-24:
 
 - https://rdap.verisign.com/com/v1/domain/northlight.com (and the same path for every .com above)
 - https://rdap.identitydigital.services/rdap/domain/northlight.io
