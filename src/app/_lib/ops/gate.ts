@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
 /**
  * The operator gate for the back house at `/ops`. Phase 1, and honest about it.
@@ -16,8 +16,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * file.
  *
  * The session (sprint 2026-09-24-n, Brendan in writing: the back house sits
- * behind a login). The cookie value is `<expiresAtMs>.<sig>`, where `sig` is
- * HMAC-SHA256 keyed by `OPS_TOKEN` over the expiry. So:
+ * behind a login; ADR-0018). The cookie value is `<expiresAtMs>.<sig>`, where
+ * `sig` is HMAC-SHA256 over `nl-ops-session/v2/<expiresAtMs>`, keyed by
+ * scrypt of `OPS_TOKEN` (see `sessionKey` below for why derived). So:
  *
  *   - The browser never holds `OPS_TOKEN` in any form. The cookie proves that
  *     whoever minted it knew the token, and says until when; nothing else.
@@ -145,7 +146,7 @@ export function mintOperatorSession(
   if (key === null) return null;
   const now = opts.now ?? new Date();
   const expiresAtMs = now.getTime() + OPS_SESSION_MAX_AGE_SECONDS * 1000;
-  return { value: `${expiresAtMs}.${sign(key, expiresAtMs)}`, expiresAt: new Date(expiresAtMs) };
+  return { value: `${expiresAtMs}.${sign(sessionKey(key), expiresAtMs)}`, expiresAt: new Date(expiresAtMs) };
 }
 
 export type OpsVerdict =
@@ -175,7 +176,7 @@ export function checkOperatorSession(
   const expiresAtMs = Number(match[1]);
   const presentedSig = match[2] as string;
 
-  if (!digestEquals(sign(key, expiresAtMs), presentedSig)) return { ok: false, reason: "bad_signature" };
+  if (!digestEquals(sign(sessionKey(key), expiresAtMs), presentedSig)) return { ok: false, reason: "bad_signature" };
 
   const nowMs = (opts.now ?? new Date()).getTime();
   if (expiresAtMs <= nowMs) return { ok: false, reason: "expired" };
@@ -187,10 +188,45 @@ export function checkOperatorSession(
   return { ok: true, expiresAt: new Date(expiresAtMs) };
 }
 
+/**
+ * The session signing key: scrypt of the passphrase, never the passphrase
+ * itself. ADR-0018: the signed message (the expiry and the version tag) is
+ * public in the cookie and HMAC-SHA256 is fast, so a raw-passphrase key would
+ * make one stolen cookie an offline guessing oracle against the passphrase.
+ * scrypt makes each guess cost about 16 MB and tens of milliseconds.
+ *
+ * Deterministic on purpose (fixed salt, fixed cost), because the design has
+ * one secret and no table: the same passphrase must derive the same key on
+ * every instance, and a changed passphrase must derive a different one, which
+ * keeps rotation as total revocation. The salt is a purpose label, not a
+ * secret, so this key can never equal a key derived from the same passphrase
+ * for anything else.
+ */
+export const OPS_SESSION_KEY_SALT = "northlight-ops-session-v2";
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+const SESSION_KEY_BYTES = 32;
+
+/** Derived once per process per configured passphrase and kept here. One
+ * slot: a rotated `OPS_TOKEN` simply replaces it. */
+let cachedKey: { source: string; key: Buffer } | null = null;
+
+function sessionKey(passphrase: string): Buffer {
+  if (cachedKey !== null && cachedKey.source === passphrase) return cachedKey.key;
+  const key = scryptSync(passphrase, OPS_SESSION_KEY_SALT, SESSION_KEY_BYTES, SCRYPT_PARAMS);
+  cachedKey = { source: passphrase, key };
+  return key;
+}
+
+/** The version tag in the signed message. v1 (raw-passphrase key) cookies
+ * fail verification under v2 and the operator simply signs in again. */
+const SESSION_MESSAGE_VERSION = "v2";
+
 /** Domain separated so this HMAC can never be confused with another use of
  * the same key. The version lets a future format fail every old cookie. */
-function sign(key: string, expiresAtMs: number): string {
-  return createHmac("sha256", key).update(`nl-ops-session/v1/${expiresAtMs}`).digest("base64url");
+function sign(key: Buffer, expiresAtMs: number): string {
+  return createHmac("sha256", key)
+    .update(`nl-ops-session/${SESSION_MESSAGE_VERSION}/${expiresAtMs}`)
+    .digest("base64url");
 }
 
 /**

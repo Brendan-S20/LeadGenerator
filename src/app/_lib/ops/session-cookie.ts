@@ -10,6 +10,12 @@ import {
  * The cookie writes for the operator session, shared by `/ops/enter` and
  * `/ops/sign-out` so both describe the cookie identically. A clear that
  * differs from the set in path or name clears nothing, silently.
+ *
+ * The value written here is minted in `gate.ts` and is signed with a key
+ * derived from `OPS_TOKEN` by scrypt, never keyed by the passphrase itself.
+ * ADR-0018 records why: the signed message is public in this cookie and
+ * HMAC-SHA256 is fast, so a raw-passphrase key would turn one stolen cookie
+ * into offline guessing material against the passphrase.
  */
 
 /** The origin the visitor actually typed, from the Host header this request

@@ -1,10 +1,11 @@
-import { createHmac } from "node:crypto";
+import { createHmac, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   checkOperatorSession,
   digestEquals,
   mintOperatorSession,
   operatorToken,
+  OPS_SESSION_KEY_SALT,
   OPS_SESSION_MAX_AGE_SECONDS,
   OPS_TOKEN_MIN_LENGTH,
   verifyOperatorPassphrase,
@@ -16,6 +17,15 @@ const TOKEN = "z".repeat(OPS_TOKEN_MIN_LENGTH);
 const env: OpsEnv = { OPS_TOKEN: TOKEN };
 const NOW = new Date("2026-09-24T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
+
+/** The derivation ADR-0018 records, written out independently of gate.ts. */
+function derivedKey(passphrase: string): Buffer {
+  return scryptSync(passphrase, "northlight-ops-session-v2", 32, { N: 16384, r: 8, p: 1 });
+}
+
+function forge(key: Buffer | string, tag: string, exp: number): string {
+  return `${exp}.${createHmac("sha256", key).update(`nl-ops-session/${tag}/${exp}`).digest("base64url")}`;
+}
 
 function mint(at: Date = NOW, e: OpsEnv = env): string {
   const s = mintOperatorSession({ now: at, env: e });
@@ -144,16 +154,37 @@ describe("checkOperatorSession", () => {
   });
 
   it("refuses a validly signed session claiming more than 12 hours of life", () => {
-    // Forged with the key, which only a leaked key or a changed constant
-    // could produce; either way this code never issued it.
-    const exp = NOW.getTime() + 13 * HOUR;
-    const sig = createHmac("sha256", TOKEN).update(`nl-ops-session/v1/${exp}`).digest("base64url");
-    expect(checkOperatorSession(`${exp}.${sig}`, { now: NOW, env })).toEqual({ ok: false, reason: "expired" });
+    // Forged with the derived key, which only a leaked key or a changed
+    // constant could produce; either way this code never issued it.
+    const key = derivedKey(TOKEN);
+    const long = forge(key, "v2", NOW.getTime() + 13 * HOUR);
+    expect(checkOperatorSession(long, { now: NOW, env })).toEqual({ ok: false, reason: "expired" });
     // The same construction inside the window admits, which proves the
-    // forgery above failed on its lifetime and not on its format.
-    const ok = NOW.getTime() + HOUR;
-    const okSig = createHmac("sha256", TOKEN).update(`nl-ops-session/v1/${ok}`).digest("base64url");
-    expect(checkOperatorSession(`${ok}.${okSig}`, { now: NOW, env }).ok).toBe(true);
+    // forgery above failed on its lifetime and not on its format, and pins
+    // the derivation (scrypt, fixed salt, N=16384 r=8 p=1, 32 bytes, v2 tag).
+    expect(checkOperatorSession(forge(key, "v2", NOW.getTime() + HOUR), { now: NOW, env }).ok).toBe(true);
+    expect(OPS_SESSION_KEY_SALT).toBe("northlight-ops-session-v2");
+  });
+
+  it("refuses a v1 cookie signed with the raw passphrase, the scheme before ADR-0018's hardening", () => {
+    const exp = NOW.getTime() + HOUR;
+    expect(checkOperatorSession(forge(TOKEN, "v1", exp), { now: NOW, env })).toEqual({
+      ok: false,
+      reason: "bad_signature",
+    });
+    // Neither half of the old scheme survives on its own: the raw passphrase
+    // as key under the new tag fails, and the derived key under the old tag
+    // fails.
+    expect(checkOperatorSession(forge(TOKEN, "v2", exp), { now: NOW, env }).ok).toBe(false);
+    expect(checkOperatorSession(forge(derivedKey(TOKEN), "v1", exp), { now: NOW, env }).ok).toBe(false);
+  });
+
+  it("keys sessions by the derived key, so a rotated passphrase derives a different one", () => {
+    const rotated = "r".repeat(OPS_TOKEN_MIN_LENGTH);
+    const v = mint(NOW, { OPS_TOKEN: rotated });
+    expect(checkOperatorSession(v, { now: NOW, env: { OPS_TOKEN: rotated } }).ok).toBe(true);
+    expect(checkOperatorSession(v, { now: NOW, env }).ok).toBe(false);
+    expect(checkOperatorSession(mint(), { now: NOW, env }).ok).toBe(true);
   });
 });
 

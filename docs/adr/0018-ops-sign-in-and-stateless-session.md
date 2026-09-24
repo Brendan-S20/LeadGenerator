@@ -40,9 +40,11 @@ ruling's trigger has fired. There is one operator, Brendan. Operator accounts ar
 - **A stolen cookie is an offline guessing oracle** for the passphrase, since the HMAC key is the
   passphrase and the message is public. HMAC-SHA256 is fast, so the 24 character floor is the whole
   defense, and a 24 character sentence can be weaker than it looks. The theft requires the
-  operator's device or script on `/ops`. Owed hardening, same design: key the HMAC with scrypt of
-  `OPS_TOKEN` computed once per process. That keeps both one-secret and rotate-to-revoke. The
-  `v1` tag fails old cookies on the change.
+  operator's device or script on `/ops`. Hardening applied 2026-09-24, same day, same design:
+  the HMAC key is scrypt of `OPS_TOKEN` (fixed salt `northlight-ops-session-v2`, N=16384 r=8 p=1,
+  32 bytes), computed once per process. One-secret and rotate-to-revoke both hold. The tag moved
+  to `v2`; a cookie signed under the raw-key `v1` scheme is refused, pinned by tests including
+  both half-migrated forgeries.
 - **The stored-site view's `Content-Security-Policy: sandbox` is part of this gate.** Tenant HTML is
   served under `/ops`, the same origin and cookie path. Without sandbox its script could POST to
   `/ops` with the operator's cookie attached. `Path=/ops` is scoping, not isolation.
