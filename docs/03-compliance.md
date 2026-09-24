@@ -1589,17 +1589,44 @@ account. That is the customer harm, and it is why the gate is held to an invaria
    it answers identically whether or not a credential is configured, and fails identically for every
    failure reason.
 4. **Guessing is bounded.** Every secret comparison is constant time over equal-length digests. A
-   failed sign-in waits a fixed delay. Before the control host is reachable from the internet, failed
-   sign-ins are also held under the bound of 100 consecutive failures by a throttle that holds across
-   instances (a Vercel firewall rate-limit rule on POST `/ops/enter`, or a store-backed counter; a
-   per-process counter alone does not qualify on serverless).
-5. **Sign-in and sign-out are the only writes under `/ops`.** They write one cookie and nothing else:
-   no store, no table, no file, no outbound message. No other POST, PUT, PATCH or DELETE handler, no
-   server action, and no form submitting anywhere but those two paths exists under `/control/ops` or is
-   imported into it, until a change adding one has been reviewed by this office and this clause
-   amended. A write that acts on a tenant also needs a named actor, which a shared passphrase cannot
-   supply (ADR-0018, revisit trigger), so that change is Phase 2 operator accounts, not a new POST
-   behind this gate.
+   failed sign-in waits a fixed delay. Failed sign-ins are capped at 100 in any rolling 24 hours,
+   counted once for the whole deployment, not per client, region or instance, by the gate-state
+   counter that clause 5 permits and no other mechanism. At the cap every sign-in is refused with the
+   same response and delay as any failure, without the presented value being verified, so no guess
+   is tested while the cap holds; a success writes nothing and resets nothing. If the counter cannot
+   be read or written, the sign-in is refused. A per-client edge rule, such as a Vercel firewall
+   rate-limit rule, is welcome as depth and never counts toward this clause. **Label:** this is this
+   office's reading of the NIST bound, adopted as a rate and not as NIST's letter, which is 100
+   consecutive failures and then disabling the authenticator. Over a year the cap admits at most
+   36,500 guesses, and against a 24 character floor behind the scrypt key of clause 2 this office
+   accepts that. It also lets a stranger hold the back house shut by spending 100 failures a day.
+   That is accepted too: it fails closed, it denies only the operator console, and no customer is
+   touched. The way back in is Brendan deleting the counter's rows by hand, recorded in the journal.
+5. **Sign-in and sign-out are the only writes under `/ops`.** Sign-out writes one cookie and nothing
+   else. Sign-in writes one cookie on success, and on failure one row of gate state, described below,
+   and nothing else: no other store, table or file, and no outbound message. No other POST, PUT,
+   PATCH or DELETE handler, no server action, and no form submitting anywhere but those two paths
+   exists under `/control/ops` or is imported into it, until a change adding one has been reviewed by
+   this office and this clause amended. A write that acts on a tenant also needs a named actor, which
+   a shared passphrase cannot supply (ADR-0018, revisit trigger), so that change is Phase 2 operator
+   accounts, not a new POST behind this gate.
+
+   **Gate state, the one carve-out, closed.** The table `ops_signin_failures`, created by an additive
+   migration at the next free number, has exactly two columns: `id` (identity primary key) and
+   `failed_at timestamptz not null default now()`. It has no IP address, user agent, presented value
+   or digest of one, no `org_id`, tenant, account, prospect or email column, and no foreign key. Row
+   level security is on with no policies, and all privileges are revoked from `public`, `anon` and
+   `authenticated`, the 0007 pattern. It is reached only through the db provider (ADR-0005), as a
+   table interface with exactly three methods: count rows since an instant, insert one row carrying no
+   values, and delete rows older than 24 hours. The only caller is the sign-in path, which on each
+   POST deletes expired rows, counts, and inserts only when a passphrase comparison fails below the
+   cap, so the table never holds more than the cap plus requests in flight. Nothing reads it for
+   display, nothing updates it, and nothing else writes it. This is the gate's own state, and it
+   qualifies because it holds nothing about any customer, tenant or prospect and its only possible
+   effect is a refusal. That is the test for any future carve-out, and it is not met by a write that
+   changes what the operator sees or what happens to a customer. The carve-out is closed: a second
+   gate-state table, a third method, or a column beyond the two is a clause 5 amendment reviewed by
+   this office.
 
 **Rotation, once.** The `OPS_TOKEN` value in use before 2026-09-24 was built to ride in `?t=` URLs, so
 by RFC 9110's reasoning it is disclosed: browser history, the dev server's request log, and any agent
@@ -1622,29 +1649,52 @@ the raw-token cookie became a derived, expiring session in the same commit that 
 and the only POSTs are sign-in and sign-out. Nothing in the change acts on a customer's behalf, touches
 reviews, renders third-party content or sends mail. Conditions:
 
-- **C1, rotation (Brendan).** As above, before the Vercel import.
+- **C1, rotation (Brendan).** As above. The control host is already reachable on its vercel.app
+  address, so the deadline is not the Vercel import but the moment `OPS_TOKEN` is set in any
+  deployment reachable from the internet, and it is not set there until C3 and C4 have landed.
+  Unset, every sign-in fails closed, which is the safe state to wait in.
 - **C2, derived session key (platform-engineer).** Clause 2's scrypt key committed with tests before
   the Vercel import. It exists in the working tree today, uncommitted: scrypt N 16384, r 8, p 1, fixed
   purpose salt, message tag `v2` so every v1 cookie fails, derived once per process. That shape
   satisfies clause 2 when it lands with a test that a v1 cookie is refused.
-- **C3, throttle (platform-engineer).** Clause 4's cross-instance bound before the Vercel import. In
-  the same commit, `src/app/control/ops/enter/sign-in-form.ts`, the comment on
-  `SIGN_IN_FAILURE_DELAY_MS`, stops saying `OPS_TOKEN` is "at least 24 generated characters": since
-  this change it is a remembered passphrase, and that sentence was the stated reason no rate limit was
-  needed.
+- **C3, the counter (platform-engineer).** Clause 4's cap and clause 5's gate-state table, migration
+  and provider methods, with tests that: the 101st failure in 24 hours is refused without the
+  passphrase being verified, including when the passphrase is correct; a success writes no row; a
+  store error on count or insert refuses; rows older than 24 hours stop counting; and the insert
+  carries no value from the request. The fake implements the same three methods. In the same commit,
+  `src/app/control/ops/enter/sign-in-form.ts`, the comment on `SIGN_IN_FAILURE_DELAY_MS`, stops
+  saying `OPS_TOKEN` is "at least 24 generated characters": it is a remembered passphrase, and that
+  sentence was the stated reason no rate limit was needed. Due before `OPS_TOKEN` is set in any
+  internet-reachable deployment.
 - **C4, the scan (platform-engineer).** Before the next change under `/ops` merges, and in any case
-  before the Vercel import, a scan test in the manner of `src/app/_lib/ops/fence.test.ts` that fails
-  on: (a) an exported `POST`, `PUT`, `PATCH` or `DELETE` in any `route.ts` under `src/app/control/ops`
-  other than `enter/route.ts` and `sign-out/route.ts`; (b) a `"use server"` directive under
-  `src/app/control/ops` or `src/app/_lib/ops`, or a function passed to a form `action` or `formAction`
-  prop there; (c) a `route.ts` under `src/app/control/ops` other than `enter/route.ts` whose handlers
-  do not call `checkOperatorSession`; (d) a `page.tsx` there that does not call `requireOperator`; (e)
-  any `searchParams` or `nextUrl` read in `gate.ts`, `require-operator.ts`, `session-cookie.ts` or
-  `enter/`. Prove it bites by mutation. The layout comment that today says the invariant is owed names
-  INV-28 instead.
+  before `OPS_TOKEN` is set in any internet-reachable deployment, a scan test in the manner of
+  `src/app/_lib/ops/fence.test.ts` that fails on: (a) an exported `POST`, `PUT`, `PATCH` or `DELETE`
+  in any `route.ts` under `src/app/control/ops` other than `enter/route.ts` and `sign-out/route.ts`;
+  (b) a `"use server"` directive under `src/app/control/ops` or `src/app/_lib/ops`, or a function
+  passed to a form `action` or `formAction` prop there; (c) a `route.ts` under `src/app/control/ops`
+  other than `enter/route.ts` whose handlers do not call `checkOperatorSession`; (d) a `page.tsx`
+  there that does not call `requireOperator`; (e) any `searchParams` or `nextUrl` read in `gate.ts`,
+  `require-operator.ts`, `session-cookie.ts` or `enter/`; (f) any use of the gate-state table's
+  interface outside the sign-in path, the db provider, its fake and tests, or any other db table
+  reached from the sign-in or sign-out path. Prove it bites by mutation. The layout comment that
+  today says the invariant is owed names INV-28 instead.
 
 **Queen's note, same day.** C2 landed as commit 26499c0, after this audit read the tree: the scrypt
 derivation exactly as described, with the v1-refused test and both half-migrated forgeries pinned.
+
+**Amendment 2026-09-24b, the throttle and clause 5.** As registered, clause 4 offered a store-backed
+counter that clause 5, read literally, forbade, and it offered a Vercel firewall rule that cannot do
+the job. Vercel's WAF rate-limiting page (vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting,
+last updated 2026-08-28, read 2026-09-24) gives the counting keys on Hobby and Pro as "IP, JA4
+Digest", a counting window of "Maximum: **10mins**", and states "Rate limit counters are tracked on a
+per-region basis." A rule keyed to the client counts nothing across a spread of clients, forgets
+within ten minutes, counts requests rather than failures, and lives in a dashboard no test or agent
+can read. So the ruling is neither of the two offered shapes as written: clause 5 gains one closed,
+named carve-out for the gate's own state, the counter becomes the only qualifying mechanism, the
+edge rule is demoted to depth, clause 4 states the cap as the rate it actually is rather than as
+NIST's consecutive-failure letter, and the deadlines move from the Vercel import, which has in
+effect already happened for the vercel.app host, to the moment `OPS_TOKEN` is set on an
+internet-reachable deployment. Clauses 1 to 3 and C2 are unchanged.
 
 ---
 
@@ -1711,5 +1761,6 @@ derivation exactly as described, with the v1-refused test and both half-migrated
 - [ ] Transfer-out and export proven end to end at `past_due` and `canceled`, with an open chargeback,
   no human in the loop, before the first domain is registered for a customer. INV-27
 - [ ] **`OPS_TOKEN` replaced in every environment where it is set, with a value that has never appeared
-  in a URL, journal, transcript, screenshot or commit, before the Vercel import.** The value in use
-  before 2026-09-24 rode in `?t=` URLs by design. INV-28
+  in a URL, journal, transcript, screenshot or commit, and not set on any internet-reachable deployment
+  until INV-28 conditions C3 and C4 have landed.** The value in use before 2026-09-24 rode in `?t=`
+  URLs by design. INV-28
