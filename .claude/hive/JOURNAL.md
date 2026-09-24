@@ -1886,3 +1886,17 @@ Next agent (platform-engineer, track 2): import `OPS_SIGNIN_FAILURE_WINDOW_MS` f
 Changed: `supabase/migrations/0009_ops_signin_failures.sql` (id identity pk, failed_at, index on failed_at, RLS no policies, all revoked from public/anon/authenticated and the sequence too; service_role revoked then granted only select, insert, delete, so "nothing updates it" is schema). `enter/gate-state.ts` owns the cap (`OPS_SIGNIN_FAILURE_CAP = 100`, INV-28 clause 4) beside the window: deleteExpired, then countSince(now - window), at 100 refuse before the body is read; any throw refuses, logged by DbError kind only. Postgres mode uses `storeDb().opsSigninFailures`; files mode a process-local `fakeDb()`. `enter/route.ts` POST: admit, then compare, a failure inserts one row, a success writes nothing. Comments fixed in sign-in-form.ts (remembered passphrase, delay plus cap is the bound), accounts/session.ts (two deleteExpired-style sweeps), layout.tsx (names INV-28). sign-out GET now checks the session first (still always 404) so clause (c) holds per handler with no exemption.
 Verified: `npx tsc --noEmit` exit 0; `npx vitest run` files mode 93 files passed, 8 skipped, 1195 tests passed, 34 skipped; `DATA_BACKEND=postgres npx vitest run src/app/control/ops src/app/_lib/ops` 154 passed, 7 skipped; `npx next build` exit 0; check-style and style-scan clean. `enter/cap.test.ts` (12 tests) proves the C3 list with the compare wrapped in a spy; 7 mutations of route/gate-state each fail it. `_lib/ops/inv28.test.ts` (21 tests) scans (a) to (f); 13 real-file mutations, each clause at least once, all fail it and were reverted byte-for-byte. `enter/gate-state.pg.test.ts` (5 tests) passed on the local scratch Postgres + PostgREST with 0009 applied (two columns, RLS, grants, `{}` insert is one row of defaults, cap and sweep through the real route); files-mode `next start` smoke: 100 parallel failures then the correct passphrase got the 200 failure form.
 Next: the queen applies 0009 live and walks the cap there (not done by me). Outside my paths: `src/app/_lib/testing/scratch-postgres.ts` reset() does not truncate ops_signin_failures (my pg suite deletes its own rows) and its header still says 0001 to 0007; docs/03 "Enforcement as of 2026-09-24" still says clause 5 is not pinned (compliance-officer's text).
+
+**2026-09-24, queen, INV-28 C3 and C4 closed; 0009 applied to live.**
+Migration 0009 applied to the live project after the precondition returned null. Privileges
+verified live: RLS on, zero policies, service_role select insert delete only (update and
+truncate false), anon and authenticated nothing. Live cap walkthrough through `next start` in
+postgres mode: two wrong passphrases wrote exactly two rows (proving the empty-object insert
+lands as column defaults on live PostgREST, track 1's one unproven item), the correct
+passphrase minted a session and wrote nothing. The two walkthrough rows were deleted by the
+queen via MCP afterwards (gate state only, no customer data; table back to zero). C1 is now
+unblocked: OPS_TOKEN may be set on internet-reachable deployments once Brendan picks a fresh
+passphrase per the pre-launch checklist line.
+Next agent: compliance to confirm C3 and C4 against e5d3bed and refresh INV-28's
+"Enforcement as of" paragraph, which still says clause 5 is unpinned. Small stales for later:
+scratch-postgres.ts header says 0001 to 0007 and its reset skips gate state.
