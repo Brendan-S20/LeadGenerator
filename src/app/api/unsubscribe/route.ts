@@ -29,6 +29,14 @@ import { verifyUnsubscribeToken } from "./token";
  * URL with the link parameters in the query string, and that POST is honored
  * below with no page in between.
  *
+ * WRITE-FIRST ORDER (ruling 2026-09-24, docs/03 INV-25): the append never
+ * waits on a successful read. The isSuppressed call is only a duplicate
+ * check; if it throws (a database error, or the backfill guard's refusal at
+ * cutover), the route appends anyway, because a token-verified POST is a
+ * received opt-out whether or not our read path is healthy, and on one-click
+ * there is no page: a 500 would leave the recipient believing they are
+ * unsubscribed when nothing was recorded.
+ *
  * The link is `?a=<base64url address>&t=<token>`, built by the outbound
  * provider (`src/lib/providers/outbound/unsubscribe.ts` owns the shape and
  * the parser); the token is verified here against the address, with the
@@ -92,8 +100,21 @@ export async function POST(req: NextRequest): Promise<Response> {
   const verdict = link ? await verifyUnsubscribeToken(link.email, link.token) : { ok: false as const };
   if (!verdict.ok) return html(invalidPage(), 400);
 
+  // Ruling 2026-09-24 (docs/03, INV-25): the write never waits on a read.
+  // The read only skips a duplicate append; a read that throws, including
+  // the backfill guard's deliberate refusal at cutover, falls through to
+  // the append. The success page depends on the append alone.
+  let already = false;
   try {
-    if (!(await isSuppressed(verdict.email))) {
+    already = await isSuppressed(verdict.email);
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    console.error(
+      `[unsubscribe] ${new Date().toISOString()} read failed ${typeof code === "string" ? code : "unknown"}, appending anyway`,
+    );
+  }
+  try {
+    if (!already) {
       await appendSuppression({
         email: verdict.email,
         reason: "unsubscribe",

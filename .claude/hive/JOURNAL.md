@@ -1759,3 +1759,16 @@ Next agent: interest is real against 0007's `interest_submissions` (amendment 4)
 Changed: every store (prospects and sites, accounts, sessions, subscriptions, suppression, interest) keeps names, arguments and shapes, returns a Promise, and picks its backend once at load from `DATA_BACKEND` (`src/app/_lib/data-backend.ts`; files refuses on Vercel). The postgres backends code against `providers/db`. The ops loaders enumerate through new store list functions. "Generating" is a recorded status (a `sites` row, or `generating.json`). `writeStoredSite` is insert-if-absent in both backends. New: `0007_interest_submissions.sql` (NOT applied), `scripts/backfill-suppression.ts`, `scripts/import-prospect.ts` (the prospect writer after the flip). Postgres `isSuppressed` refuses until every local event file's id is a row.
 Verified: typecheck clean. Files mode 1105/1105. `DATA_BACKEND=postgres` 1102/1105, the 3 skips named as files-only cases. 29 scratch-Postgres tests pass through the real `postgresDb`, PostgREST 12 and migrations 0001 to 0007: the INV-25 proof rerun, tenant isolation, the state machine, and the 0006 triggers as service_role. Two mutants killed (guard removed, reads forced false). The no-misused-promises guard (`store-await.test.ts`) type-checks src and scripts. Build clean, including `VERCEL=1 DATA_BACKEND=postgres` with no key. Style clean.
 Next agent: the queen applies 0007, then backfill, `--verify`, flip, re-run (docs/11, "The store swap"). The unsubscribe route checks `isSuppressed` before it appends, so a guard refusal blocks recording an opt-out (misconfiguration only; appending first would fix it, compliance should rule). On one-shot `insertGeneration` the fake writes a `superseded` row and the real adapter writes nothing (both keep the served site). The ops page "Source: data/..." labels are stale in postgres mode.
+
+**2026-09-24, compliance-officer, sprint 2026-09-23-l review (6b4ce80..d6f4028, 9ee9f57): PASS WITH CONDITIONS, no block.**
+Suppression swap keeps INV-25 items 1-4; the guard, the backfill (ignore-duplicates only, counts
+only) and the interface with no list all check out. 0006 is already live, and item 5 flips only
+after the in-process --verify exits 0, the flip, and a live round trip.
+Decision 1 ruled: the append never waits on the read. The route fix and one test land before the
+flip (docs/03 ruling 2026-09-24); the queen applied both. 0007 PASS, stricter than 0003.
+Isolation PASS WITH CONDITIONS: a scan test fencing the store list functions and listForOps to
+ops code before the Vercel import. Runbook: C1-C6 added (confirm 0006 live, backfill on every
+host holding a suppression tree, restart files-mode processes, fix before the flip, a throwaway
+round-trip address, counts only). MCP SQL may insert only the one sprint-j test event; real
+addresses go through the script only. Count floor before the first real send. Edit unavailable
+to this office; the queen applied the docs/03 text verbatim.

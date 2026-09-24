@@ -4,6 +4,19 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { isSuppressed, readSuppressionEvents } from "@/app/_lib/suppression/store";
+
+// A hoisted override slot so one test can make the route's isSuppressed read
+// throw (the cutover guard case, ruling 2026-09-24) while everything else in
+// this suite uses the real files store.
+const readOverride = vi.hoisted(() => ({ impl: null as null | (() => Promise<boolean>) }));
+vi.mock("@/app/_lib/suppression/store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/_lib/suppression/store")>();
+  return {
+    ...actual,
+    isSuppressed: (...args: Parameters<typeof actual.isSuppressed>) =>
+      readOverride.impl ? readOverride.impl() : actual.isSuppressed(...args),
+  };
+});
 import { buildUnsubscribeUrl } from "@/lib/providers/outbound";
 import { GET, POST } from "./route";
 import { mintUnsubscribeToken } from "./token";
@@ -123,6 +136,25 @@ describe("POST /api/unsubscribe", () => {
     expect(res.headers.get("set-cookie")).toBeNull();
     const [event] = await readSuppressionEvents("owner@example.com", root);
     expect(event).toMatchObject({ email: "owner@example.com", reason: "unsubscribe", source: "unsubscribe_page" });
+  });
+
+  it("appends and returns success even when the read throws (ruling 2026-09-24: the write never waits on a read)", async () => {
+    const { a, t } = await linkFor("guarded@example.com");
+    readOverride.impl = async () => {
+      const err = new Error("backfill required") as Error & { code: string };
+      err.code = "suppression_backfill_required";
+      throw err;
+    };
+    try {
+      const res = await POST(postForm({ a, t }));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("You are unsubscribed.");
+    } finally {
+      readOverride.impl = null;
+    }
+    // The append happened despite the read refusing, and exactly once.
+    expect(await readSuppressionEvents("guarded@example.com", root)).toHaveLength(1);
+    expect(await isSuppressed("guarded@example.com", root)).toBe(true);
   });
 
   it("is idempotent: a second POST returns the same success and records no second event", async () => {
