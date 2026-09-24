@@ -1910,3 +1910,15 @@ Fix (amendment 2026-09-24c): before reading the body, count, insert, then recoun
 Changed only `enter/gate-state.ts`, `enter/route.ts` and their tests. `admitSignIn` now runs, before the body is read: deleteExpired, countSince (at 100 or more: refuse, write nothing), insert one reservation row, countSince again (over 100: refuse, the row stays). Only then does the route read and compare. Nothing writes gate state after the comparison: failures and successes both keep their reservation, and `recordSignInFailure` is gone. Any throw, insert included, refuses with zero comparisons. The provider's single, never-retried insert is unchanged.
 Verified: `enter/cap.test.ts` has 18 tests. Held-open bodies over the fake: k=0, N=300 all at once gave 0 comparisons (every request reserved before any recounted, so all were refused); the same with jittered arrivals gave 72 (at most 100); k=40, N=100 jittered gave 54 (at most 60); staggered k=90, N=15 compared exactly 10. `gate-state.pg.test.ts` (8 tests, local scratch Postgres with PostgREST and 0009): k=0, N=300 gave 68 comparisons; k=60, N=120 gave 16 (at most 40); a revoked insert refused with 0 comparisons. Mutations each failed the suites and were reverted: no recount (fake and pg), no reservation (fake and pg), recount `>=`, insert error swallowed. tsc exit 0; full files-mode suite 93 files passed, 8 skipped, 1201 tests passed, 37 skipped; `next build` exit 0; both style checks clean.
 Next: queen commits. Stale comment wording left alone because it was outside this change's file list: `enter/sign-in-form.ts` (the SIGN_IN_FAILURE_DELAY_MS comment still says "100 failed sign-ins") and `layout.tsx` ("failed sign-ins are capped", "one failure row"). Each wants one line changed to say comparisons and reservations.
+
+**2026-09-24, queen, INV-28 24c live walkthrough on the applied 0009; walkthrough rows cleaned.**
+Against `next start` in postgres mode on the live table: 25 parallel wrong sign-ins wrote
+exactly 25 reservation rows; the queen topped the counter to 100 via MCP (gate state only, no
+values); the CORRECT passphrase at the cap was refused (200 failure form, no cookie, fixed
+delay); after the queen cleared the counter, the correct passphrase signed in (303, session
+cookie) and left exactly its 1 reservation row. All walkthrough rows deleted by the queen
+afterwards, counter at 0. One honest gap: the row count immediately after the at-cap refusal
+was not captured before cleanup, so "no write at the cap" rests on cap.test.ts and the scratch
+Postgres suite rather than a live reading; everything else was read live. C3's code is in at
+3534605; compliance confirmation of C3 closing is the remaining step before C1 (Brendan's
+fresh passphrase on the deployment).
