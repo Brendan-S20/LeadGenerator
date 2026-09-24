@@ -1,24 +1,33 @@
 import { join } from "node:path";
 import { providers, setProviders } from "@/lib/providers";
+import { anthropicModelProvider } from "@/lib/providers/models/anthropic";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
 
 /**
- * Local-development and demo convenience only, the same role
- * `ensureDevPlacesPortForConfirm` plays for CONFIRM: no app-wide provider
- * bootstrap exists yet anywhere in this repository, so without this the
- * `/site` route would throw the moment it tried to generate anything.
+ * The app-wide model bootstrap, the same role `ensureDevPlacesPortForConfirm`
+ * plays for CONFIRM. Without it the `/site` route would throw the moment it
+ * tried to generate anything.
  *
  * It acts only when nothing has configured the registry yet (`providers()`
  * throwing is exactly that signal) and never overrides a real registration,
- * so it is a no-op from the moment a real app-wide bootstrap, or a test, calls
- * `setProviders` before this runs. What it registers when it does act is the
- * channel ADR-0009 names as the one working today: fixture replay. No live key
- * has been used anywhere in this codebase, so there is no live channel to
- * default to yet. Wiring the `anthropic` provider in as the real production
- * channel is a separate, app-wide bootstrap outside this sprint's ownership
- * (`src/lib/providers/` is not this territory), and swapping it in is exactly
- * as small as the check above promises: this module stops acting the moment
- * that bootstrap runs first.
+ * so it is a no-op from the moment a test, or any other composition root,
+ * calls `setProviders` before this runs.
+ *
+ * What it registers when it does act depends on the environment (sprint
+ * 2026-09-24-n, ADR-0009's two channels):
+ *
+ *   - ANTHROPIC_API_KEY, MODEL_PLAN and MODEL_WRITE all set: the live API
+ *     channel, `anthropicModelProvider()`, recorded as channel "api".
+ *     MODEL_REFRESH is not required: no refresh runs in Phase 1, and the
+ *     adapter refuses a refresh call on its own if the variable is absent.
+ *   - Any of the three missing or blank: fixture replay, recorded as
+ *     "fixture-replay", with the warning below. This is the keyless default
+ *     for local development and the test suite.
+ *
+ * This module is where the channel label originates: `runGeneration` in
+ * `generate.ts` takes `channel` from the return value here and passes it to
+ * both `beginGeneration` and the stored `GenerationRecord`, so what the sites
+ * store records is exactly what this function decided.
  *
  * `places`, `gbp`, `domains`, `email` and `outbound` are stubbed to `never`
  * because `generateSite` never touches them and nothing else in the `/site`
@@ -29,19 +38,46 @@ import { fakeModelProvider } from "@/lib/providers/models/fake";
 export const DEMO_FIXTURE_ENV = "NORTHLIGHT_DEMO_FIXTURE";
 export const DEFAULT_DEMO_FIXTURE = "vandenberg-roofing";
 export const FIXTURE_REPLAY_CHANNEL = "fixture-replay";
+export const LIVE_API_CHANNEL = "api";
+
+/** The variables the live channel cannot run without. MODEL_REFRESH is left
+ * out on purpose (see the module comment). */
+export const LIVE_CHANNEL_ENV = ["ANTHROPIC_API_KEY", "MODEL_PLAN", "MODEL_WRITE"] as const;
 
 let demoChannel: string | null = null;
+
+function liveChannelConfigured(): boolean {
+  return LIVE_CHANNEL_ENV.every((name) => Boolean(process.env[name]?.trim()));
+}
 
 export function ensureModelsProvider(): { channel: string } {
   try {
     providers();
-    // Something else already configured the registry: a real bootstrap, or
-    // (in tests) the test itself. Its channel label is whatever we recorded
-    // the one time this module did the configuring, or "configured" when we
-    // never did.
+    // Something else already configured the registry: a test, or another
+    // composition root. Its channel label is whatever we recorded the one
+    // time this module did the configuring, or "configured" when we never
+    // did.
     return { channel: demoChannel ?? "configured" };
   } catch {
-    // Not configured. Fall through and configure the Phase 1 stand-in.
+    // Not configured. Fall through and pick a channel from the environment.
+  }
+
+  if (liveChannelConfigured()) {
+    // eslint-disable-next-line no-console
+    console.info(
+      `[site] live model channel active: generations call the API provider ` +
+        `(plan model ${process.env.MODEL_PLAN!.trim()}, write model ${process.env.MODEL_WRITE!.trim()}).`,
+    );
+    setProviders({
+      models: anthropicModelProvider(),
+      places: null as never,
+      gbp: null as never,
+      domains: null as never,
+      email: null as never,
+      outbound: null as never,
+    });
+    demoChannel = LIVE_API_CHANNEL;
+    return { channel: LIVE_API_CHANNEL };
   }
 
   const name = process.env[DEMO_FIXTURE_ENV]?.trim() || DEFAULT_DEMO_FIXTURE;
@@ -51,7 +87,7 @@ export function ensureModelsProvider(): { channel: string } {
   console.warn(
     `[site] no model provider configured; replaying fixture "${name}" for every generation ` +
       "(ADR-0009: fixture replay is the working channel, not a live call). This must not happen " +
-      "in a real deployment; wire the live API provider and call setProviders() at startup.",
+      "in a real deployment; set ANTHROPIC_API_KEY, MODEL_PLAN and MODEL_WRITE to use the live channel.",
   );
 
   setProviders({

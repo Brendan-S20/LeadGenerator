@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
-import { makeOpsFixture, writeProspect, type OpsFixture } from "@/app/_lib/ops/testing";
+import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "@/app/_lib/ops/testing";
 import { discover } from "@/lib/pipeline/discover/discover";
 import { DomainLimiter } from "@/lib/pipeline/discover/fetcher";
 import { writeCandidates } from "@/lib/pipeline/discover/store";
@@ -152,6 +152,14 @@ describe("/ops/prospects/[slug] content", () => {
     expect(html).not.toContain("<input");
     expect(html).not.toContain("formaction");
     expect(html).not.toContain('method="post"');
+  });
+
+  it("links the stored site view only when a ready site exists, as a plain link", async () => {
+    expect(await render("lakeshore")).toContain("No ready site is stored for this prospect.");
+    await writeSite(fixture.roots, "lakeshore");
+    const html = await render("lakeshore");
+    expect(html).toContain('<a href="/ops/prospects/lakeshore/site">View the stored site</a>');
+    expect(html).not.toContain("No ready site is stored");
   });
 
   it("renders a candidates-only slug with a no-record note instead of a summary", async () => {

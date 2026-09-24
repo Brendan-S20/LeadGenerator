@@ -36,9 +36,15 @@ domain. The naming decision stays open; nothing registers a domain this sprint.
 |---|---|---|
 | Live-channel bootstrap: when ANTHROPIC_API_KEY and the stage model vars are set, the app-wide bootstrap registers anthropicModelProvider instead of fixture replay, channel recorded as "api"; keyless behavior unchanged. Ops preview view: an operator-gated, read-only route under /control/ops/prospects/[slug] serving a generated site's stored pages with internal navigation working, noindex and no-store, 404 fail-closed behind the existing ops gate, no write control | platform-engineer | `src/app/_lib/sites/provider-bootstrap.ts` and test, `src/app/control/ops/prospects/[slug]/**`, `src/app/_lib/ops/**` additions |
 
-Queen-run after the key lands: the one measured live generation (budget $1.00 and 180 s,
-ADR-0009), model choice confirmed against current pricing at run time. Waits on Brendan adding
-ANTHROPIC_API_KEY to the cloud environment (and Vercel when he wants live generation there).
+Build tasks landed 2026-09-24 with live proof (postgres-mode walkthrough against the real
+database, browser click-through, screenshots at 1280 and 390): the bootstrap registers the
+live Anthropic provider when ANTHROPIC_API_KEY, MODEL_PLAN and MODEL_WRITE are all set
+(channel recorded as "api"; keyless behavior unchanged), and the ops console serves stored
+sites read-only at /ops/prospects/[slug]/site behind the ops gate with noindex, no-store and
+CSP sandbox (test-pinned). Still open in this sprint, queen-run after the key lands: the one
+measured live generation (budget $1.00 and 180 s, ADR-0009), model choice confirmed against
+current pricing at run time. Waits on Brendan adding ANTHROPIC_API_KEY to the cloud
+environment (and Vercel when he wants live generation there).
 
 Prior close: **the store-swap cutover is complete (2026-09-24): the app runs against the live
 north-leads database and INV-25 item 5 records as applied** (journal entry of the same date

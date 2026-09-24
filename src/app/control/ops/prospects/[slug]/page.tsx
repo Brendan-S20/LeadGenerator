@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { loadProspectDetail } from "@/app/_lib/ops/candidates";
+import { opsSiteHref } from "@/app/_lib/ops/site-view";
 import { CandidatesSection, ProspectSummary, SECTION_CSS } from "./sections";
 
 /**
@@ -17,6 +18,10 @@ import { CandidatesSection, ProspectSummary, SECTION_CSS } from "./sections";
  * is acceptable only while `/ops` stays read only (STATE.md, and the ruling
  * recorded in `../../layout.tsx`); a write control here would require the
  * derived, expiring operator session first.
+ *
+ * The stored site view (`./site/[[...path]]/route.ts`) is linked from here
+ * when the site store holds a ready site for the slug. It is a plain GET
+ * link to a read-only view, not a control.
  *
  * Refusal posture: a missing token, an invalid slug and a slug with neither
  * file all end in the same `notFound()`, so nothing distinguishes "no such
@@ -43,6 +48,13 @@ export default async function OpsProspectDetailPage({ params }: { params: Promis
           Read only.
         </span>
       </div>
+      <p className="ops-note">
+        {detail.prospect?.generation === "ready" ? (
+          <a href={opsSiteHref(detail.slug, "/")}>View the stored site</a>
+        ) : (
+          "No ready site is stored for this prospect."
+        )}
+      </p>
       <ProspectSummary row={detail.prospect} />
       <CandidatesSection view={detail.candidates} />
     </main>

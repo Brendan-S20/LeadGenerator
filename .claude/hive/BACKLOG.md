@@ -119,6 +119,8 @@ below the line and does not get picked up early.
   first preview seeds from crawl candidates.
 - Ops prospects listing: a "crawl only" state label for candidates-only slugs (today reads
   "unreadable / no facts.json"). src/app/_lib/ops/prospects.ts row().
+- Ops prospect pages still print "Source: data/prospects/" in postgres mode; the label should
+  name the live store (noted sprint l, still true after sprint n).
 
 - Dedupe normalizeEmail: `src/app/_lib/accounts/store.ts` carries a pre-existing second
   trim+lowercase implementation; the canonical one is `src/lib/providers/outbound/normalize.ts`.
