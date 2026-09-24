@@ -27,13 +27,19 @@
  *   - Accounts, organizations, interest and suppressions are not tenant
  *     data. Accounts are email keyed; suppressions are address keyed with no
  *     tenant column by INV-25's design.
+ *   - `opsSigninFailures` is not tenant data either, and has no slug for the
+ *     same reason `sessions.deleteExpired` has none: it is the operator
+ *     sign-in gate's own state (INV-28 clause 5) and holds nothing about any
+ *     customer, tenant or prospect.
  *
- * Deletes. There is exactly one delete in this interface:
- * `sessions.deleteExpired`. Nothing else here can remove a row. Tenants purge
- * under INV-10 through the database's own cron with ADR-0014 condition 2's
- * predicate, never through application code; suppressions and receipts are
- * append only by law and by schema; a sign-out expires its session rather
- * than deleting it, so the one delete stays the one delete.
+ * Deletes. There are exactly two deletes in this interface, both sweeps of
+ * expired rows that take no key from a caller: `sessions.deleteExpired` and
+ * `opsSigninFailures.deleteExpired`. Nothing else here can remove a row.
+ * Tenants purge under INV-10 through the database's own cron with ADR-0014
+ * condition 2's predicate, never through application code; suppressions and
+ * receipts are append only by law and by schema; a sign-out expires its
+ * session rather than deleting it, so the two sweeps stay the only deletes.
+ * `fake.test.ts` pins the list by name.
  *
  * Idempotency. Where a method is marked idempotent, a second call with the
  * same id (or slug, or key) is on-conflict-do-nothing: it succeeds, changes
@@ -422,12 +428,61 @@ export interface SessionsTable {
   /**
    * Sign-out. Moves `expiresAt` to `at` if that is earlier, never later, so
    * the session stops reading as live at once and the expired-session sweep
-   * removes it. An update, not a delete, so `deleteExpired` stays the only
-   * delete in this interface. Unknown or malformed ids are a no-op.
+   * removes it. An update, not a delete, so the two expired-row sweeps stay
+   * the only deletes in this interface. Unknown or malformed ids are a no-op.
    */
   expire(id: string, at?: Date): Promise<void>;
-  /** The one legitimate delete: sessions whose `expiresAt` is at or before `now`. */
+  /** One of the two sweeps: sessions whose `expiresAt` is at or before `now`. */
   deleteExpired(now?: Date): Promise<{ deleted: number }>;
+}
+
+// ------------------------------------------------------- ops_signin_failures
+
+/**
+ * `ops_signin_failures` (migration 0009), the operator sign-in gate's
+ * failure counter. INV-28 clauses 4 and 5, ADR-0018.
+ *
+ * NOT TENANT SCOPED, deliberately, and not an exception to the slug rule
+ * above so much as outside it: INV-28 clause 5 admits this table as "the
+ * gate's own state" because it holds nothing about any customer, tenant or
+ * prospect and its only possible effect is refusing a sign-in. The table has
+ * two columns, `id` (identity) and `failed_at` (default `now()`), and no
+ * other. Keep it that way here: no method takes or returns a value that
+ * could carry an address, a user agent, a presented passphrase or a digest
+ * of one, and none returns a row.
+ *
+ * Exactly three methods (clause 5's carve-out is closed: a fourth is a
+ * compliance amendment, not a code change). The only caller is the ops
+ * sign-in path, which on each POST calls `deleteExpired`, then `countSince`,
+ * and `insert` only when a passphrase comparison fails below the cap.
+ *
+ * Every method throws `DbError` on any failure and never answers with a
+ * default. A count that cannot be read is not zero and an insert that did
+ * not land is not success: clause 4 says the sign-in is then refused, and
+ * the caller can only do that if the failure reaches it.
+ */
+export interface OpsSigninFailuresTable {
+  /**
+   * Rows whose `failed_at` is at or after `since`; a row exactly at `since`
+   * counts. The caller passes `now - OPS_SIGNIN_FAILURE_WINDOW_MS`. An
+   * invalid `since` throws `invalid_request` before any query.
+   */
+  countSince(since: Date): Promise<number>;
+  /**
+   * One row, carrying no values: the table's defaults supply `id` and
+   * `failed_at`, so nothing from the request can reach the row. Sent once and
+   * never retried, because this insert has no client-chosen key to make a
+   * repeat a no-op.
+   */
+  insert(): Promise<void>;
+  /**
+   * The other sweep: deletes rows whose `failed_at` is strictly older than
+   * `OPS_SIGNIN_FAILURE_WINDOW_MS` (24 hours) before the provider's clock.
+   * The horizon is the provider's constant, not a parameter, so no caller
+   * can widen it into a general delete. A row exactly on the horizon is kept,
+   * the mirror of `countSince` counting it.
+   */
+  deleteExpired(): Promise<void>;
 }
 
 // ------------------------------------------------------------------ interest
@@ -518,4 +573,6 @@ export interface Db {
   readonly interest: InterestTable;
   /** The `outbound_suppressions` table. */
   readonly suppressions: SuppressionsTable;
+  /** The `ops_signin_failures` table (0009). Gate state, not tenant data; INV-28 clause 5. */
+  readonly opsSigninFailures: OpsSigninFailuresTable;
 }

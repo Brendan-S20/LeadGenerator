@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DbError } from "./errors";
 import { FAKE_NORTH_ORG_ID, NORTH_ORG_NAME, fakeDb, type FakeDb } from "./fake";
 import type { GenerationOutput, ReceiptRow, SubscriptionFields } from "./types";
+import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
 
 const T0 = new Date("2026-09-23T12:00:00.000Z");
 const clock = (start: Date = T0) => {
@@ -326,7 +327,7 @@ describe("fakeDb: accounts and sessions", () => {
     expect(await db.sessions.getLive("not-a-uuid'; drop table", T0)).toBeNull();
   });
 
-  it("expire only ever shortens, and deleteExpired is the one delete", async () => {
+  it("expire only ever shortens, and deleteExpired is the sessions sweep", async () => {
     const db = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }], accounts: [account], sessions: [session()] } });
     await db.sessions.expire(SESSION_ID, new Date("2027-01-01T00:00:00Z"));
     expect((await db.sessions.getLive(SESSION_ID, new Date("2026-12-01T00:00:00Z")))).toBeNull();
@@ -396,8 +397,71 @@ describe("fakeDb: suppressions (INV-25)", () => {
   });
 });
 
-describe("the interface exposes exactly one delete", () => {
-  it("no namespace other than sessions has a delete-shaped method", () => {
+describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
+  const HOUR = 60 * 60 * 1000;
+  const at = (msFromT0: number) => new Date(T0.getTime() + msFromT0);
+
+  it("has exactly the three methods, and insert takes no argument", () => {
+    const db = fakeDb();
+    expect(Object.keys(db.opsSigninFailures).sort()).toEqual(["countSince", "deleteExpired", "insert"]);
+    expect(db.opsSigninFailures.insert.length).toBe(0);
+    expect(db.opsSigninFailures.deleteExpired.length).toBe(0);
+  });
+
+  it("insert writes one row stamped by the clock and nothing else anywhere", async () => {
+    const c = clock();
+    const db = fakeDb({ now: c.now, seed: { tenants: [{ slug: "acme-roofing" }] } });
+    const before = db.counts();
+    await db.opsSigninFailures.insert();
+    c.advance(1);
+    await db.opsSigninFailures.insert();
+    expect(db.counts()).toEqual({ ...before, opsSigninFailures: 2 });
+    expect(await db.opsSigninFailures.countSince(T0)).toBe(2);
+    expect(await db.opsSigninFailures.countSince(at(1))).toBe(1);
+  });
+
+  it("countSince counts a row exactly at the instant and not one a millisecond before", async () => {
+    const db = fakeDb({ seed: { opsSigninFailures: [{ failedAt: at(-1).toISOString() }, { failedAt: T0.toISOString() }, { failedAt: at(1).toISOString() }] } });
+    expect(await db.opsSigninFailures.countSince(T0)).toBe(2);
+    expect(await db.opsSigninFailures.countSince(at(1))).toBe(1);
+    expect(await db.opsSigninFailures.countSince(at(2))).toBe(0);
+  });
+
+  it("deleteExpired removes only rows older than 24 hours before the clock", async () => {
+    const db = fakeDb({
+      now: () => T0,
+      seed: {
+        opsSigninFailures: [
+          { failedAt: at(-25 * HOUR).toISOString() },
+          { failedAt: at(-24 * HOUR - 1).toISOString() },
+          { failedAt: at(-24 * HOUR).toISOString() },
+          { failedAt: at(-1 * HOUR).toISOString() },
+        ],
+      },
+    });
+    const since = new Date(T0.getTime() - OPS_SIGNIN_FAILURE_WINDOW_MS);
+    expect(db.counts().opsSigninFailures).toBe(4);
+    expect(await db.opsSigninFailures.countSince(since)).toBe(2);
+    await db.opsSigninFailures.deleteExpired();
+    expect(db.counts().opsSigninFailures).toBe(2);
+    expect(await db.opsSigninFailures.countSince(new Date(0))).toBe(2);
+    await db.opsSigninFailures.deleteExpired();
+    expect(db.counts().opsSigninFailures).toBe(2);
+  });
+
+  it("the window is 24 hours", () => {
+    expect(OPS_SIGNIN_FAILURE_WINDOW_MS).toBe(86_400_000);
+  });
+
+  it("an invalid since throws invalid_request, never a count", async () => {
+    const db = fakeDb({ seed: { opsSigninFailures: [{ failedAt: T0.toISOString() }] } });
+    const error = await expectDbError(db.opsSigninFailures.countSince(new Date(Number.NaN)), "invalid_request");
+    expect(error.op).toBe("opsSigninFailures.countSince");
+  });
+});
+
+describe("the interface exposes exactly two deletes, both expired-row sweeps", () => {
+  it("no namespace has a delete-shaped method other than the two named sweeps", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -406,7 +470,7 @@ describe("the interface exposes exactly one delete", () => {
         if (/delete|remove|purge|destroy|drop|truncate|clear/i.test(method)) deleteShaped.push(`${namespace}.${method}`);
       }
     }
-    expect(deleteShaped).toEqual(["sessions.deleteExpired"]);
+    expect(deleteShaped.sort()).toEqual(["opsSigninFailures.deleteExpired", "sessions.deleteExpired"]);
   });
 
   it("the only cross-tenant reads are named listForOps", () => {

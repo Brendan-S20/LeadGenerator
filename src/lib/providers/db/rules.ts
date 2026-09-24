@@ -1,7 +1,7 @@
 /**
  * Rules both implementations share, so the fake and postgres cannot drift on
  * them: the generation-status derivation the ops console reads, the ready-site
- * tiebreak, and uuid shape. Plus mirrors of the schema's CHECK constraints
+ * tiebreak, uuid shape, and the ops sign-in failure window. Plus mirrors of the schema's CHECK constraints
  * that the fake enforces, so a unit test fails the same way the database
  * would for the common mistakes.
  *
@@ -58,6 +58,24 @@ export function deriveGeneration(sites: readonly SiteSummary[]): {
   const generation: GenerationStatus =
     newest === null ? "none" : newest.status === "generating" ? "generating" : newest.status === "qa_failed" ? "failed" : "none";
   return { generation, readySite: null, latestFailure };
+}
+
+// ------------------------------------------------ ops sign-in gate state
+
+/**
+ * INV-28 clause 4's rolling window and clause 5's retention horizon, one
+ * value: failures count for 24 hours and `opsSigninFailures.deleteExpired`
+ * removes them after. The sign-in path counts from `now` minus this.
+ */
+export const OPS_SIGNIN_FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The instant before which a failure row is expired. Shared so both implementations cut identically. */
+export function opsSigninFailureHorizon(now: Date): Date {
+  return new Date(now.getTime() - OPS_SIGNIN_FAILURE_WINDOW_MS);
+}
+
+export function isValidInstant(value: Date): boolean {
+  return value instanceof Date && !Number.isNaN(value.getTime());
 }
 
 // ------------------------------------------------ CHECK mirrors (fake only)

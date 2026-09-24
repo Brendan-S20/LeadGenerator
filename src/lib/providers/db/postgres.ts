@@ -17,6 +17,7 @@
  * tenant resolved from the caller's slug, including the writes that are
  * addressed by a row id (`completeGeneration`, `failGeneration`), which also
  * filter on `tenant_id` so a site id from another tenant matches nothing.
+ * `opsSigninFailures` is not tenant scoped (INV-28 clause 5, see types.ts).
  */
 
 import { randomUUID } from "node:crypto";
@@ -25,7 +26,7 @@ import { normalizeEmail } from "../outbound/normalize";
 import { createDbClient, type DbClient, type DbClientOptions } from "./client";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
-import { deriveGeneration, isUuid, pickLatestFailure, pickReady } from "./rules";
+import { deriveGeneration, isUuid, isValidInstant, opsSigninFailureHorizon, pickLatestFailure, pickReady } from "./rules";
 import type {
   AccountRow,
   Db,
@@ -47,6 +48,9 @@ import type {
 
 /** The Phase 1 table 0007 creates for landing-page interest (platform-engineer). */
 export const INTEREST_TABLE = "interest_submissions";
+
+/** INV-28 clause 5's gate-state table, created by 0009 (platform-engineer). */
+export const OPS_SIGNIN_FAILURES_TABLE = "ops_signin_failures";
 
 /** PostgREST's default `max-rows` on Supabase. Lists page at this size. */
 const PAGE = 1000;
@@ -1071,6 +1075,40 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             for (const row of found) present.add(row.id.toLowerCase());
           }
           return wanted.filter((id) => !present.has(id.toLowerCase())).sort();
+        }),
+    },
+
+    // INV-28 clause 5. No slug, no row values in or out: see the interface.
+    opsSigninFailures: {
+      countSince: (since) =>
+        run("opsSigninFailures.countSince", async () => {
+          const op = "opsSigninFailures.countSince";
+          if (!isValidInstant(since)) throw new DbError("invalid_request", op, {}, "since is not a valid instant.");
+          const result = await exec(
+            op,
+            client
+              .from(OPS_SIGNIN_FAILURES_TABLE)
+              .select("id", { count: "exact", head: true })
+              .gte("failed_at", since.toISOString()),
+          );
+          // A missing count is a failure, never zero: zero would admit a guess.
+          if (typeof result.count !== "number") throw new DbError("malformed_response", op, {}, "No count in the response.");
+          return result.count;
+        }),
+
+      insert: () =>
+        run("opsSigninFailures.insert", async () => {
+          // An empty object: PostgREST inserts one row of column defaults.
+          // No Prefer resolution, so `resilientFetch` sends it exactly once.
+          await exec("opsSigninFailures.insert", client.from(OPS_SIGNIN_FAILURES_TABLE).insert({}));
+        }),
+
+      deleteExpired: () =>
+        run("opsSigninFailures.deleteExpired", async () => {
+          await exec(
+            "opsSigninFailures.deleteExpired",
+            client.from(OPS_SIGNIN_FAILURES_TABLE).delete().lt("failed_at", opsSigninFailureHorizon(now()).toISOString()),
+          );
         }),
     },
   };

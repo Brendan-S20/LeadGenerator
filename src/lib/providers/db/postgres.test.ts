@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
 import { createDbClient } from "./client";
 import { DbError } from "./errors";
 import type { DbLogRecord } from "./log";
-import { INTEREST_TABLE, postgresDb } from "./postgres";
+import { fakeDb } from "./fake";
+import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb } from "./postgres";
+import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
 
 const BASE = "https://abcdefghijklmnopqrst.supabase.co";
 const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
@@ -305,6 +307,125 @@ describe("postgresDb: suppressions (INV-25)", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.params.get("id")).toBe(`in.(${EVENT_ID},${other})`);
     expect(requests[0]?.params.get("select")).toBe("id");
+  });
+});
+
+describe("postgresDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
+  const NOW = new Date("2026-09-23T12:00:00.000Z");
+
+  it("exposes the same three methods as the fake, each insert and sweep taking no argument", () => {
+    const { db } = harness(() => json(null));
+    for (const impl of [db, fakeDb()]) {
+      expect(Object.keys(impl.opsSigninFailures).sort(), impl.kind).toEqual(["countSince", "deleteExpired", "insert"]);
+      expect(impl.opsSigninFailures.insert.length, impl.kind).toBe(0);
+      expect(impl.opsSigninFailures.deleteExpired.length, impl.kind).toBe(0);
+    }
+    expect(OPS_SIGNIN_FAILURES_TABLE).toBe("ops_signin_failures");
+  });
+
+  it("countSince is an exact-count HEAD with an at-or-after filter, so a row exactly at the instant counts", async () => {
+    const { db, requests } = harness(() => json(null, 200, { "content-range": "*/7" }));
+    expect(await db.opsSigninFailures.countSince(NOW)).toBe(7);
+    expect(requests).toHaveLength(1);
+    const req = requests[0];
+    expect(req?.table).toBe("ops_signin_failures");
+    expect(req?.method).toBe("HEAD");
+    expect(req?.prefer).toContain("count=exact");
+    expect(req?.params.get("failed_at")).toBe("gte.2026-09-23T12:00:00.000Z");
+    expect(req?.params.get("select")).toBe("id");
+    expect([...req!.params.keys()].sort()).toEqual(["failed_at", "select"]);
+  });
+
+  it("the fake agrees on the boundary: a row exactly at since counts, a millisecond before does not", async () => {
+    const fake = fakeDb({ seed: { opsSigninFailures: [{ failedAt: "2026-09-23T11:59:59.999Z" }, { failedAt: NOW.toISOString() }] } });
+    expect(await fake.opsSigninFailures.countSince(NOW)).toBe(1);
+  });
+
+  it("insert posts an empty object: no column, no query parameter, no value from any caller", async () => {
+    const { db, requests } = harness(() => new Response(null, { status: 201 }));
+    await db.opsSigninFailures.insert();
+    expect(requests).toHaveLength(1);
+    const req = requests[0];
+    expect(req?.table).toBe("ops_signin_failures");
+    expect(req?.method).toBe("POST");
+    expect(req?.body).toEqual({});
+    expect([...req!.params.keys()]).toEqual([]);
+    expect(req?.prefer).not.toContain("resolution=");
+    // The contract admits no argument at all; this line must not compile.
+    // @ts-expect-error insert takes nothing
+    void (() => db.opsSigninFailures.insert("an attempted passphrase"));
+  });
+
+  it("deleteExpired deletes only rows strictly older than the provider's 24 hour horizon", async () => {
+    const { db, requests } = harness(() => new Response(null, { status: 204 }));
+    await db.opsSigninFailures.deleteExpired();
+    expect(requests).toHaveLength(1);
+    const req = requests[0];
+    expect(req?.table).toBe("ops_signin_failures");
+    expect(req?.method).toBe("DELETE");
+    const horizon = new Date(NOW.getTime() - OPS_SIGNIN_FAILURE_WINDOW_MS).toISOString();
+    expect(horizon).toBe("2026-09-22T12:00:00.000Z");
+    expect(req?.params.get("failed_at")).toBe(`lt.${horizon}`);
+    expect([...req!.params.keys()]).toEqual(["failed_at"]);
+    // @ts-expect-error the horizon is the provider's constant, not a parameter
+    void (() => db.opsSigninFailures.deleteExpired(new Date()));
+  });
+
+  it("the fake cuts at the same horizon: a row exactly on it is kept, a millisecond older is deleted", async () => {
+    const fake = fakeDb({
+      now: () => NOW,
+      seed: { opsSigninFailures: [{ failedAt: "2026-09-22T11:59:59.999Z" }, { failedAt: "2026-09-22T12:00:00.000Z" }] },
+    });
+    await fake.opsSigninFailures.deleteExpired();
+    expect(fake.counts().opsSigninFailures).toBe(1);
+    expect(await fake.opsSigninFailures.countSince(new Date("2026-09-22T12:00:00.000Z"))).toBe(1);
+  });
+
+  it("a count failure throws after retries and never answers zero (clause 4: refuse closed)", async () => {
+    const { db, requests, opLogs } = harness(() => json({ code: "PGRST000", message: "down" }, 503));
+    const error = await caught(db.opsSigninFailures.countSince(NOW));
+    expect(error).toMatchObject({ kind: "upstream", op: "opsSigninFailures.countSince", status: 503 });
+    expect(requests).toHaveLength(2);
+    expect(opLogs.at(-1)).toMatchObject({ event: "db.error", op: "opsSigninFailures.countSince", errorKind: "upstream" });
+  });
+
+  it("a response without a count is malformed, never zero", async () => {
+    const { db } = harness(() => json(null, 200));
+    const error = await caught(db.opsSigninFailures.countSince(NOW));
+    expect(error).toMatchObject({ kind: "malformed_response", op: "opsSigninFailures.countSince" });
+  });
+
+  it("an invalid since is invalid_request before any request, in both implementations", async () => {
+    const { db, requests } = harness(() => json(null, 200, { "content-range": "*/0" }));
+    for (const impl of [db, fakeDb()]) {
+      const error = await caught(impl.opsSigninFailures.countSince(new Date(Number.NaN)));
+      expect(error, impl.kind).toMatchObject({ kind: "invalid_request", op: "opsSigninFailures.countSince" });
+    }
+    expect(requests).toHaveLength(0);
+  });
+
+  it("an insert failure throws and is sent once, never retried into a double count", async () => {
+    const { db, requests } = harness(() => json({ code: "PGRST000", message: "down" }, 503));
+    const error = await caught(db.opsSigninFailures.insert());
+    expect(error).toMatchObject({ kind: "upstream", op: "opsSigninFailures.insert" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("a refused privilege or missing table surfaces with its code and no upstream text", async () => {
+    const refused = harness(() => json({ code: "42501", message: "permission denied for table ops_signin_failures" }, 403));
+    const error = await caught(refused.db.opsSigninFailures.insert());
+    expect(error).toMatchObject({ kind: "refused", code: "42501" });
+    expect(error.message).not.toContain("permission denied");
+
+    const missing = harness(() => json({ code: "PGRST205", message: "Could not find the table 'public.ops_signin_failures'" }, 404));
+    const gone = await caught(missing.db.opsSigninFailures.countSince(NOW));
+    expect(gone).toMatchObject({ kind: "invalid_request", code: "PGRST205" });
+    expect(gone.message).not.toContain("Could not find");
+  });
+
+  it("a delete failure throws rather than passing silently", async () => {
+    const { db } = harness(() => json({ message: "Invalid API key" }, 401));
+    expect((await caught(db.opsSigninFailures.deleteExpired())).kind).toBe("unauthorized");
   });
 });
 

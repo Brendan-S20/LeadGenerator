@@ -6,6 +6,9 @@
  *     never an error), the same `not_found` cases, the same tenant scoping
  *     (a site id from another tenant matches nothing);
  *   - the same first-ready-wins rule for sites, from the shared `rules.ts`;
+ *   - the same ops sign-in failure window and boundaries (`countSince`
+ *     counts a row exactly at `since`, `deleteExpired` keeps a row exactly
+ *     on the 24 hour horizon), from the shared `rules.ts`;
  *   - the same `DbError` kinds, codes and constraint names for the schema
  *     rules it mirrors: slug shape, unique slug, the no-gbp_live proof CHECK,
  *     the suppression address/reason/source CHECKs, the subscription CHECKs,
@@ -31,6 +34,8 @@ import {
   TIER_SET,
   deriveGeneration,
   isUuid,
+  isValidInstant,
+  opsSigninFailureHorizon,
   pickLatestFailure,
   pickReady,
   previewProofPasses,
@@ -89,6 +94,12 @@ export interface FakeDbSeed {
   readonly sessions?: readonly SessionRow[];
   readonly interest?: readonly InterestInsert[];
   readonly suppressions?: readonly SuppressionInsert[];
+  /**
+   * Gate-state rows by `failed_at`, for tests of INV-28 clause 4's cap and
+   * window. Seeding is a test affordance on the fake only; the interface
+   * still has exactly three methods and no way to write a chosen time.
+   */
+  readonly opsSigninFailures?: ReadonlyArray<{ readonly failedAt: string }>;
 }
 
 export interface FakeDbOptions {
@@ -99,7 +110,10 @@ export interface FakeDbOptions {
 export interface FakeDb extends Db {
   readonly kind: "fake";
   /** Row counts per table, for assertions that nothing else was written. */
-  counts(): Record<"organizations" | "tenants" | "sites" | "sitePages" | "subscriptions" | "accounts" | "sessions" | "interest" | "suppressions", number>;
+  counts(): Record<
+    "organizations" | "tenants" | "sites" | "sitePages" | "subscriptions" | "accounts" | "sessions" | "interest" | "suppressions" | "opsSigninFailures",
+    number
+  >;
 }
 
 interface SiteRecord {
@@ -172,6 +186,9 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const sessions = new Map<string, SessionRow>();
   const interest = new Map<string, InterestRow>();
   const suppressions = new Map<string, SuppressionRecord>();
+  // ops_signin_failures: identity id and failed_at, the two columns 0009 has.
+  const opsSigninFailures: Array<{ readonly id: number; readonly failedAt: number }> = [];
+  let opsSigninFailureId = 0;
 
   // ------------------------------------------------------------- helpers
 
@@ -455,6 +472,11 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     return clone(row);
   }
 
+  function insertOpsSigninFailure(op: string, failedAt: string): void {
+    opsSigninFailureId += 1;
+    opsSigninFailures.push({ id: opsSigninFailureId, failedAt: new Date(stamp(op, failedAt)).getTime() });
+  }
+
   function insertSuppression(op: string, event: SuppressionInsert): { inserted: boolean } {
     if (suppressions.has(event.id)) return { inserted: false };
     const email = normalizeEmail(event.normalizedEmail);
@@ -516,6 +538,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   for (const session of seed.sessions ?? []) insertSession("seed.sessions", session);
   for (const row of seed.interest ?? []) insertInterest("seed.interest", row);
   for (const event of seed.suppressions ?? []) insertSuppression("seed.suppressions", event);
+  for (const row of seed.opsSigninFailures ?? []) insertOpsSigninFailure("seed.opsSigninFailures", row.failedAt);
 
   // ------------------------------------------------------------ interface
 
@@ -532,6 +555,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       sessions: sessions.size,
       interest: interest.size,
       suppressions: suppressions.size,
+      opsSigninFailures: opsSigninFailures.length,
     }),
 
     organizations: {
@@ -726,6 +750,24 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       missingIds: async (ids) => {
         const present = new Set([...suppressions.keys()].map((id) => id.toLowerCase()));
         return [...new Set(ids)].filter((id) => !present.has(id.toLowerCase())).sort();
+      },
+    },
+
+    opsSigninFailures: {
+      countSince: async (since) => {
+        if (!isValidInstant(since)) {
+          throw new DbError("invalid_request", "opsSigninFailures.countSince", {}, "since is not a valid instant.");
+        }
+        const from = since.getTime();
+        return opsSigninFailures.filter((row) => row.failedAt >= from).length;
+      },
+      insert: async () => {
+        insertOpsSigninFailure("opsSigninFailures.insert", now().toISOString());
+      },
+      deleteExpired: async () => {
+        const horizon = opsSigninFailureHorizon(now()).getTime();
+        const kept = opsSigninFailures.filter((row) => row.failedAt >= horizon);
+        opsSigninFailures.splice(0, opsSigninFailures.length, ...kept);
       },
     },
   };

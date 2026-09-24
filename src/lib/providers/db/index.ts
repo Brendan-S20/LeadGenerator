@@ -15,7 +15,8 @@ export { TENANT_STATUSES } from "./types";
 export { DbError, isDbError, type DbErrorKind, type DbErrorOptions } from "./errors";
 export { defaultDbLogger, silentDbLogger, type DbLogger, type DbLogEvent, type DbLogRecord } from "./log";
 export { SERVER_ONLY_MESSAGE, URL_ENV, KEY_ENV } from "./guard";
-export { postgresDb, INTEREST_TABLE, type PostgresDbOptions } from "./postgres";
+export { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
+export { postgresDb, INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, type PostgresDbOptions } from "./postgres";
 export { fakeDb, FAKE_NORTH_ORG_ID, NORTH_ORG_NAME, type FakeDb, type FakeDbOptions, type FakeDbSeed } from "./fake";
 
 import type { Db } from "./types";

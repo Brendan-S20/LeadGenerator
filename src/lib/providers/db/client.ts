@@ -17,7 +17,10 @@
  *      and DELETE, and a POST only when it carries `Prefer: resolution=`
  *      (an on-conflict insert). Every insert this adapter issues is one of
  *      those, with a client-chosen id, so a retried insert whose first
- *      attempt landed is a no-op rather than a duplicate.
+ *      attempt landed is a no-op rather than a duplicate. The one exception
+ *      is `opsSigninFailures.insert` (INV-28 clause 5), which carries no
+ *      values at all and so has no key to conflict on: it is a plain POST,
+ *      sent once, and a failure reaches the caller, which refuses the sign-in.
  *      postgrest-js's own retry (GET only, no jitter) is switched off with
  *      `db.retry: false` so there is one policy, not two stacked.
  *   3. Retry logging that never includes the URL, whose query string carries

@@ -101,7 +101,9 @@ These come from the integrations-engineer's hand-back and define `src/lib/provid
    adapter already treats the 23505 it raises as a lost race. Before applying it, confirm no tenant
    holds two `ready` rows, or index creation fails.
 3. **Sign-out expires a session.** It pulls `expires_at` forward, never later. `deleteExpired` stays
-   the only delete in the interface. Tenant purges belong to the INV-10 cron, not to application
+   the only kind of delete in the interface: an expiry sweep. (Amended 2026-09-24: INV-28's gate
+   state adds `opsSigninFailures.deleteExpired`, a second sweep of the same kind; the pin in the
+   provider tests names both.) Tenant purges belong to the INV-10 cron, not to application
    code.
 4. **Subscription ledgers only grow.** `processed_event_keys` and `receipts` change only through
    idempotent appends by key, under a compare-and-set on `updated_at`. `upsert` writes scalar
