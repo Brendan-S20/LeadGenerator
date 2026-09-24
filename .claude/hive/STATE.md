@@ -26,7 +26,15 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**2026-09-23-l: the store swap.** Brendan's brief: swap the file stores to the live Supabase
+None open. Sprint 2026-09-23-l closed and verified (qa exact-count reproduction plus five
+adversarial probes; compliance PASS WITH CONDITIONS, all conditions applied including the
+write-first unsubscribe ruling 2026-09-24). Cutover: 0006 confirmed live, 0007 applied and
+verified, backfill 1/1 via the authorized MCP path, C2 closed by Brendan. The flip and the four
+live checks wait only on SUPABASE_SERVICE_ROLE_KEY injecting into the container. Before the
+Vercel import: the isolation fence scan test (listForOps confined to ops code); before the
+first real send: the suppression count floor and the reverse-export script.
+
+Closed sprint 2026-09-23-l: the store swap. Brendan's brief: swap the file stores to the live Supabase
 database; he is adding SUPABASE_SERVICE_ROLE_KEY to the cloud environment and his .env.local.
 Build is keyless (fakes and scratch Postgres); live verification is queen-run once the key
 lands. Vercel import waits on this sprint plus the domain.

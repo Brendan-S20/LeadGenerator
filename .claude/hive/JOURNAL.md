@@ -1772,3 +1772,23 @@ host holding a suppression tree, restart files-mode processes, fix before the fl
 round-trip address, counts only). MCP SQL may insert only the one sprint-j test event; real
 addresses go through the script only. Count floor before the first real send. Edit unavailable
 to this office; the queen applied the docs/03 text verbatim.
+
+**2026-09-24, queen, sprint 2026-09-23-l closed: the store swap**
+Shipped: the db provider (typed per-table interface, tenant key required in the contract,
+suppression unenumerable by construction), the swap itself (name-stable async store APIs over
+files or postgres, the INV-25 cutover guard, the misused-promises compiler check, the VERCEL
+refusal), migrations 0007 (interest) and the backfill tooling, ADR-0017 with the adapter
+addendum. Verified: qa VERIFIED WITH ISSUES, exact counts reproduced three ways plus 29 pg
+suites against real scratch Postgres and PostgREST, five adversarial probes all behaving
+(cutover guard, promise trap, VERCEL refusal, key-free build, isolation red/green); compliance
+PASS WITH CONDITIONS, all applied. Cutover progress via MCP under the compliance conditions:
+0006 confirmed live (triggers, revokes), 0007 applied and lockdown-verified, suppression
+backfilled 1 file to 1 row with ids matching; Brendan confirms no other host holds a
+suppression tree (C2 closed). Remaining: in-process verify, the flip and the four live checks,
+waiting only on SUPABASE_SERVICE_ROLE_KEY injecting into the container.
+Queen sign-off on 4739522 (the write-first unsubscribe fix, flagged by qa as outside its
+range): the diff is the compliance office's own prescribed smallest change applied verbatim
+with its prescribed test, and qa's tip re-run was 1106/1106 green; recorded as sufficient.
+Process lesson from the 4739522/899fc71 noise pair: while a verifier runs, the queen stages
+explicit paths, never git add -A. qa's one finding (DATA_BACKEND undocumented in .env.example)
+fixed in-close.
