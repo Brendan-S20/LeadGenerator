@@ -63,7 +63,7 @@ function handBuiltResult(): DiscoverResult {
 
 let fixture: OpsFixture;
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture = makeOpsFixture();
 });
 
@@ -82,14 +82,14 @@ describe("loadProspectDetail", () => {
   });
 
   it("is not_found, not a throw, for a slug outside the store's slug rule", async () => {
-    writeProspect(fixture.roots, "real-one");
+    await writeProspect(fixture.roots, "real-one");
     for (const slug of ["..", "../real-one", "Real-One", "a/b", "", "-lead"]) {
       expect(await loadProspectDetail(slug, fixture.roots), slug).toEqual({ status: "not_found" });
     }
   });
 
   it("returns the listing's own summary row and an absent crawl for a facts-only prospect", async () => {
-    writeProspect(fixture.roots, "facts-only");
+    await writeProspect(fixture.roots, "facts-only");
     const detail = await loadProspectDetail("facts-only", fixture.roots);
     expect(detail.status).toBe("found");
     if (detail.status !== "found") return;
@@ -108,7 +108,7 @@ describe("loadProspectDetail", () => {
   });
 
   it("returns both when the slug has facts.json and candidates.json", async () => {
-    writeProspect(fixture.roots, "both-files");
+    await writeProspect(fixture.roots, "both-files");
     writeCandidates("both-files", handBuiltResult(), fixture.roots.prospectsRoot);
     const detail = await loadProspectDetail("both-files", fixture.roots);
     if (detail.status !== "found") throw new Error("expected found");
@@ -118,7 +118,7 @@ describe("loadProspectDetail", () => {
 });
 
 describe("loadCandidatesView", () => {
-  it("groups candidates by field in FACT_FIELDS order and lists the fields the crawl missed", () => {
+  it("groups candidates by field in FACT_FIELDS order and lists the fields the crawl missed", async () => {
     writeCandidates("grouped", handBuiltResult(), fixture.roots.prospectsRoot);
     const view = loadCandidatesView("grouped", fixture.roots);
     if (view.status !== "ok") throw new Error(`expected ok, got ${view.status}`);
@@ -130,7 +130,7 @@ describe("loadCandidatesView", () => {
     expect(view.missing).toEqual(FACT_FIELDS.filter((f) => !["displayName", "phone", "hours"].includes(f)));
   });
 
-  it("carries per-field provenance as path and dates, never the full source URL or the domain", () => {
+  it("carries per-field provenance as path and dates, never the full source URL or the domain", async () => {
     writeCandidates("provenance", handBuiltResult(), fixture.roots.prospectsRoot);
     const view = loadCandidatesView("provenance", fixture.roots);
     if (view.status !== "ok") throw new Error("expected ok");
@@ -153,7 +153,7 @@ describe("loadCandidatesView", () => {
     expect(everything).not.toContain("utm_source");
   });
 
-  it("aggregates the crawl log: pages, robots, refusals counted per reason code", () => {
+  it("aggregates the crawl log: pages, robots, refusals counted per reason code", async () => {
     writeCandidates("log-agg", handBuiltResult(), fixture.roots.prospectsRoot);
     const view = loadCandidatesView("log-agg", fixture.roots);
     if (view.status !== "ok") throw new Error("expected ok");
@@ -200,12 +200,12 @@ describe("loadCandidatesView", () => {
     expect(text.replaceAll(`office@${host}`, "")).not.toContain(host);
   });
 
-  it("is absent, not an error, when the slug has no candidates.json", () => {
-    writeProspect(fixture.roots, "no-crawl");
+  it("is absent, not an error, when the slug has no candidates.json", async () => {
+    await writeProspect(fixture.roots, "no-crawl");
     expect(loadCandidatesView("no-crawl", fixture.roots)).toEqual({ status: "absent" });
   });
 
-  it("turns a file that fails the schema into an error with the error name only, never the contents", () => {
+  it("turns a file that fails the schema into an error with the error name only, never the contents", async () => {
     const dir = join(fixture.roots.prospectsRoot, "bad-shape");
     mkdirSync(dir, { recursive: true });
     const bad = { ...handBuiltResult(), schemaVersion: 1, slug: "bad-shape", smuggled: "We are the best roofer in town" };
@@ -217,7 +217,7 @@ describe("loadCandidatesView", () => {
     expect(JSON.stringify(view)).not.toContain(DOMAIN);
   });
 
-  it("turns unparseable JSON into an error with the error name only", () => {
+  it("turns unparseable JSON into an error with the error name only", async () => {
     const dir = join(fixture.roots.prospectsRoot, "not-json");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "candidates.json"), `{ "domain": "${DOMAIN}", oops`, "utf8");
@@ -241,13 +241,13 @@ describe("loadCandidatesView", () => {
 });
 
 describe("helpers", () => {
-  it("pathOnly drops scheme, host, query and fragment", () => {
+  it("pathOnly drops scheme, host, query and fragment", async () => {
     expect(pathOnly("https://www.example.test/services/roof-repair?x=1#top")).toBe("/services/roof-repair");
     expect(pathOnly("https://example.test")).toBe("/");
     expect(pathOnly("not a url")).toBe("(unreadable)");
   });
 
-  it("readDiscoveredVia renders the field when present and tolerates its absence", () => {
+  it("readDiscoveredVia renders the field when present and tolerates its absence", async () => {
     expect(readDiscoveredVia({ path: "/" })).toBeNull();
     expect(readDiscoveredVia({ path: "/", discoveredVia: undefined })).toBeNull();
     expect(readDiscoveredVia({ path: "/about", discoveredVia: "nav" })).toBe("nav");

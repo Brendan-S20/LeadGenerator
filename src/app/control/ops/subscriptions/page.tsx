@@ -14,7 +14,7 @@ import { TableRegion } from "../_components/table-region";
  */
 export default async function OpsSubscriptionsPage() {
   await requireOperator();
-  const rows = listSubscriptions();
+  const rows = await listSubscriptions();
 
   return (
     <main>

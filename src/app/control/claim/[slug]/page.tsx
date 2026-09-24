@@ -27,7 +27,7 @@ export default async function ClaimPage({
 }) {
   const { slug } = await params;
   const q = await searchParams;
-  const prospect = loadProspect(slug);
+  const prospect = await loadProspect(slug);
 
   if (!prospect) {
     return (
@@ -40,7 +40,7 @@ export default async function ClaimPage({
     );
   }
 
-  const subscription = loadSubscription(slug);
+  const subscription = await loadSubscription(slug);
   const facts = prospect.facts;
   const boundAction = requestMagicLinkAction.bind(null, slug);
 

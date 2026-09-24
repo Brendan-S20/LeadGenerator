@@ -1,10 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { loadProspect, readFailure, readStoredSite } from "@/app/_lib/sites/store";
+import { existsSync } from "node:fs";
+import {
+  isGenerating,
+  listProspectSlugs,
+  loadProspect,
+  loadProspectVertical,
+  readFailure,
+  readStoredSite,
+  type StoreRoots,
+} from "@/app/_lib/sites/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { mintPreviewToken, previewSecret } from "@/app/_lib/preview-token";
-import { SitePlan } from "@/lib/schemas/site";
+import { candidatesPath, InvalidSlugError } from "@/lib/pipeline/discover/store";
 import { subdirectoryNames } from "./dirs";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
 
@@ -19,15 +26,12 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
 
 /**
- * What the stores can actually tell us about generation.
- *
- * `generating` is inferred, not recorded: `generate.ts` keeps its single
- * flight map in process and exports nothing, so the only externally visible
- * sign of a run is a site directory that exists with neither a finished
- * `generation.json` nor a `failure.json` in it. A run that has not written
- * anything yet therefore reads as `none` for a moment. Phase 2's database
- * lease (ADR-0006) is what makes this observable properly; until then this is
- * the honest answer and the console says so on the page.
+ * What the stores can tell us about generation. `generating` is a recorded
+ * status (ADR-0017): `generate.ts` records it through the site store's
+ * `beginGeneration` before the first model call, and the store answers
+ * `isGenerating` from `generating.json` (files) or the newest `sites` row's
+ * status (postgres). A run that crashed mid-flight leaves that status behind
+ * until the next request regenerates or an operator clears it.
  */
 export type GenerationState = "none" | "generating" | "ready" | "failed";
 
@@ -41,8 +45,9 @@ export interface ProspectRow {
   /** Null when the record could not be read; `error` says why. */
   businessName: string | null;
   city: string | null;
-  /** Industry pack id, from a recorded `plan.json`. Null when nothing on disk
-   * records one, which today is every prospect: see `verticalFor`. */
+  /** Industry pack id, from the site store's `loadProspectVertical` (a
+   * recorded `plan.json`, or `tenants.vertical`). Null when nothing records
+   * one, which today is nearly every prospect; never inferred (INV-9). */
   vertical: string | null;
   generation: GenerationState;
   channel: string | null;
@@ -61,29 +66,57 @@ export interface ProspectRow {
 export async function listProspects(roots: OpsRoots = defaultOpsRoots()): Promise<ProspectRow[]> {
   const hasSecret = previewSecret() !== null;
   const rows: ProspectRow[] = [];
-  for (const slug of subdirectoryNames(roots.prospectsRoot)) {
+  for (const slug of await prospectSlugs(roots)) {
     rows.push(await row(slug, roots, hasSecret));
   }
   return rows;
 }
 
+/**
+ * The store's slugs plus any crawl-only slug: a directory under the prospect
+ * root that holds a DISCOVER `candidates.json` and no record. Candidates stay
+ * file backed (the crawler's store, not this swap), so in postgres mode the
+ * store's list does not include them and they are added here; in files mode
+ * the store's directory listing already does, and the union changes nothing.
+ */
+async function prospectSlugs(roots: OpsRoots): Promise<string[]> {
+  const slugs = new Set(await listProspectSlugs(storeRootsOf(roots)));
+  for (const name of subdirectoryNames(roots.prospectsRoot)) {
+    if (hasCandidatesFile(name, roots)) slugs.add(name);
+  }
+  return [...slugs].sort();
+}
+
+function hasCandidatesFile(slug: string, roots: OpsRoots): boolean {
+  try {
+    return existsSync(candidatesPath(slug, roots.prospectsRoot));
+  } catch (err) {
+    if (err instanceof InvalidSlugError) return false;
+    throw err;
+  }
+}
+
+function storeRootsOf(roots: OpsRoots): StoreRoots {
+  return { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot };
+}
+
 async function row(slug: string, roots: OpsRoots, hasSecret: boolean): Promise<ProspectRow> {
-  const storeRoots = { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot };
-  const subscription = loadSubscription(slug, { subscriptionsRoot: roots.subscriptionsRoot });
+  const storeRoots = storeRootsOf(roots);
+  const subscription = await loadSubscription(slug, { subscriptionsRoot: roots.subscriptionsRoot });
 
   const base = {
     slug,
     businessName: null as string | null,
     city: null as string | null,
-    vertical: verticalFor(slug, roots),
+    vertical: await loadProspectVertical(slug, storeRoots),
     previewLink: await previewLink(slug, hasSecret),
     subscriptionState: subscription.state,
     error: null as string | null,
   };
 
-  let record: ReturnType<typeof loadProspect> = null;
+  let record: Awaited<ReturnType<typeof loadProspect>> = null;
   try {
-    record = loadProspect(slug, storeRoots);
+    record = await loadProspect(slug, storeRoots);
   } catch (err) {
     return {
       ...base,
@@ -103,7 +136,7 @@ async function row(slug: string, roots: OpsRoots, hasSecret: boolean): Promise<P
     ...base,
     businessName: record.facts.displayName,
     city: record.facts.city ?? null,
-    ...generationFor(slug, storeRoots),
+    ...(await generationFor(slug, storeRoots)),
   };
 }
 
@@ -119,13 +152,13 @@ function emptyGeneration() {
   };
 }
 
-function generationFor(slug: string, storeRoots: { prospectsRoot: string; sitesRoot: string }) {
-  const failure = readFailure(slug, storeRoots);
+async function generationFor(slug: string, storeRoots: StoreRoots) {
+  const failure = await readFailure(slug, storeRoots);
   if (failure) {
     return { ...emptyGeneration(), generation: "failed" as GenerationState, failure: { error: failure.error, at: failure.at } };
   }
 
-  const stored = readStoredSite(slug, storeRoots);
+  const stored = await readStoredSite(slug, storeRoots);
   if (stored) {
     return {
       generation: "ready" as GenerationState,
@@ -138,34 +171,10 @@ function generationFor(slug: string, storeRoots: { prospectsRoot: string; sitesR
     };
   }
 
-  if (existsSync(join(storeRoots.sitesRoot, slug))) {
+  if (await isGenerating(slug, storeRoots)) {
     return { ...emptyGeneration(), generation: "generating" as GenerationState };
   }
   return emptyGeneration();
-}
-
-/**
- * The prospect store records no vertical. The industry pack is chosen at PLAN
- * time and lives in the `SitePlan`, which generation does not persist:
- * `GenerationRecord` carries channel, cost, duration and the QA report and
- * nothing about the pack. So this reads an optional `plan.json` beside
- * `facts.json`, which is what a handoff-channel fixture directory carries, and
- * otherwise returns null and the page prints "not recorded".
- *
- * The fix is one field on `GenerationRecord`, owned by the site store, not by
- * this console. Inventing a vertical from the services list would be a guess
- * printed as a fact, which is the failure mode INV-9 exists to prevent even
- * when the reader is an operator.
- */
-function verticalFor(slug: string, roots: OpsRoots): string | null {
-  const file = join(roots.prospectsRoot, slug, "plan.json");
-  if (!existsSync(file)) return null;
-  try {
-    const parsed = SitePlan.safeParse(JSON.parse(readFileSync(file, "utf8")) as unknown);
-    return parsed.success ? parsed.data.pack : null;
-  } catch {
-    return null;
-  }
 }
 
 /**

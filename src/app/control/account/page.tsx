@@ -39,8 +39,8 @@ export default async function AccountPage({
     );
   }
 
-  const prospect = loadProspect(session.slug);
-  const subscription = loadSubscription(session.slug);
+  const prospect = await loadProspect(session.slug);
+  const subscription = await loadSubscription(session.slug);
   const businessName = prospect?.facts.displayName ?? session.slug;
   const previewLink = await safePreviewLink(session.slug);
 
@@ -133,7 +133,7 @@ function PublishedPanel({
   subscription,
   previewLink,
 }: {
-  subscription: ReturnType<typeof loadSubscription>;
+  subscription: Awaited<ReturnType<typeof loadSubscription>>;
   previewLink: string | null;
 }) {
   const tier = subscription.tier ? tierById(subscription.tier) : null;

@@ -2,33 +2,46 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BusinessFacts } from "@/lib/schemas/site";
-import { writeFailure, writeStoredSite, type GenerationRecord } from "@/app/_lib/sites/store";
+import { fakeDb, type FakeDb } from "@/lib/providers/db";
+import {
+  beginGeneration,
+  saveProspect,
+  writeFailure,
+  writeStoredSite,
+  type GenerationRecord,
+} from "@/app/_lib/sites/store";
 import { emptySubscription, saveSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { writeInterestRecord, type InterestRecord } from "@/app/api/interest/store";
 import { writeOutbox, type EmailMessage } from "@/lib/providers/email";
+import { setStoreDbForTests, storeDb } from "@/app/_lib/data-backend";
+import { ensureTenant, TEST_BACKEND } from "@/app/_lib/testing/store-backend";
 import type { OpsRoots } from "./roots";
 
 /**
  * Fixture builders for the back house's tests. Not a test file itself, so it
  * never runs on its own; same pattern as `confirm/testing.ts`.
  *
- * Every store that has a writer is written through that writer:
- * `writeStoredSite`, `writeFailure`, `saveSubscription`, `writeInterestRecord`
- * and `writeOutbox`. That is the point of this module rather than a folder of
- * hand written JSON. A console test that builds its own file layout proves
- * only that the console can read the console's idea of the layout; going
- * through the real writers means a change to either side breaks the test,
- * which is what a reader-over-someone-else's-store needs.
+ * Every store is written through its own writer: `saveProspect`,
+ * `writeStoredSite`, `writeFailure`, `beginGeneration`, `saveSubscription`,
+ * `writeInterestRecord` and `writeOutbox`. That is the point of this module
+ * rather than a folder of hand written JSON. A console test that builds its
+ * own layout proves only that the console can read the console's idea of the
+ * layout; going through the real writers means a change to either side
+ * breaks the test, which is what a reader-over-someone-else's-store needs.
  *
- * The prospect store is the exception and has no writer at all: it is operator
- * input, read only from every code path in the app (see
- * `data/prospects/README.md`), so `writeProspect` composes its `facts.json`
- * here.
+ * Both backends (ADR-0017). The fixture follows `DATA_BACKEND` for the run:
+ * in files mode it is a temp directory, in postgres mode it is also a fresh
+ * in-memory `fakeDb()` installed for the stores, removed by `cleanup`. The
+ * helpers are async because the stores are. Two helpers write what a writer
+ * would refuse, on purpose, to test the console's error rows: `writeProspect`
+ * with `raw`, and `writeEmptyProspectDir`.
  */
 
 export interface OpsFixture {
   roots: OpsRoots;
   dir: string;
+  /** The fake the stores are reading in postgres mode; null in files mode. */
+  db: FakeDb | null;
   cleanup: () => void;
 }
 
@@ -41,7 +54,17 @@ export function makeOpsFixture(): OpsFixture {
     interestRoot: join(dir, "interest"),
     outboxRoot: join(dir, "outbox"),
   };
-  return { roots, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  const db = TEST_BACKEND === "postgres" ? fakeDb() : null;
+  if (db) setStoreDbForTests(db);
+  return {
+    roots,
+    dir,
+    db,
+    cleanup: () => {
+      if (db) setStoreDbForTests(null);
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 export function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
@@ -59,29 +82,56 @@ export function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
   } as BusinessFacts;
 }
 
-/** Writes `data/prospects/<slug>/facts.json`. Pass `raw` to write something
- * unparseable on purpose, which is how the unreadable-record path is tested. */
-export function writeProspect(
+/**
+ * Writes a prospect record through `saveProspect`. Pass `raw` to store
+ * something unparseable on purpose, which is how the unreadable-record path is
+ * tested: raw text in `facts.json` (files), or preview facts that fail the
+ * schema (postgres, where a jsonb column cannot hold text that is not JSON).
+ * `plan` records the industry pack: `plan.json` (files) or `tenants.vertical`.
+ */
+export async function writeProspect(
   roots: OpsRoots,
   slug: string,
   options: { facts?: BusinessFacts; raw?: string; plan?: unknown } = {},
-): void {
+): Promise<void> {
+  if (TEST_BACKEND === "postgres") {
+    if (options.raw !== undefined) {
+      await ensureTenant(slug);
+      await storeDb().tenants.updatePreview(slug, { previewFacts: { unparseable: options.raw } });
+    } else {
+      await saveProspect({ slug, facts: options.facts ?? facts() }, storeRootsOf(roots));
+    }
+    if (options.plan !== undefined) {
+      const pack = (options.plan as { pack?: unknown }).pack;
+      await storeDb().tenants.updatePreview(slug, { vertical: typeof pack === "string" ? pack : null });
+    }
+    return;
+  }
+
   const dir = join(roots.prospectsRoot, slug);
   mkdirSync(dir, { recursive: true });
   if (options.raw !== undefined) {
     writeFileSync(join(dir, "facts.json"), options.raw, "utf8");
   } else {
-    writeFileSync(join(dir, "facts.json"), JSON.stringify(options.facts ?? facts(), null, 2), "utf8");
+    await saveProspect({ slug, facts: options.facts ?? facts() }, storeRootsOf(roots));
   }
   if (options.plan !== undefined) {
     writeFileSync(join(dir, "plan.json"), JSON.stringify(options.plan, null, 2), "utf8");
   }
 }
 
-/** A prospect directory with no `facts.json` in it, which the store treats as
- * not a record at all. */
-export function writeEmptyProspectDir(roots: OpsRoots, slug: string): void {
+/** A slug with no record behind it: a prospect directory with no `facts.json`
+ * (files), or a tenants row with no preview facts (postgres). */
+export async function writeEmptyProspectDir(roots: OpsRoots, slug: string): Promise<void> {
+  if (TEST_BACKEND === "postgres") {
+    await ensureTenant(slug);
+    return;
+  }
   mkdirSync(join(roots.prospectsRoot, slug), { recursive: true });
+}
+
+function storeRootsOf(roots: OpsRoots) {
+  return { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot };
 }
 
 export function generationRecord(overrides: Partial<GenerationRecord> = {}): GenerationRecord {
@@ -96,41 +146,49 @@ export function generationRecord(overrides: Partial<GenerationRecord> = {}): Gen
   };
 }
 
-export function writeSite(
+export async function writeSite(
   roots: OpsRoots,
   slug: string,
   options: { pages?: Record<string, string>; generation?: GenerationRecord } = {},
-): void {
-  writeStoredSite(
+): Promise<void> {
+  await ensureTenant(slug);
+  await writeStoredSite(
     slug,
     {
       pages: options.pages ?? { "/": "<!doctype html><html lang=\"en\"></html>", "/services": "<!doctype html>" },
       generation: options.generation ?? generationRecord(),
     },
-    { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot },
+    storeRootsOf(roots),
   );
 }
 
-export function writeSiteFailure(roots: OpsRoots, slug: string, error = "QA gate failed"): void {
-  writeFailure(
-    slug,
-    { error, at: "2026-09-22T10:00:08.123Z" },
-    { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot },
-  );
+export async function writeSiteFailure(roots: OpsRoots, slug: string, error = "QA gate failed"): Promise<void> {
+  await ensureTenant(slug);
+  await writeFailure(slug, { error, at: "2026-09-22T10:00:08.123Z" }, storeRootsOf(roots));
 }
 
-/** A site directory that exists with neither output file in it: what a
- * generation in progress looks like from outside the process. */
-export function writePartialSite(roots: OpsRoots, slug: string): void {
-  mkdirSync(join(roots.sitesRoot, slug), { recursive: true });
+/** A generation that started and has written neither outcome: the recorded
+ * `generating` status (ADR-0017), not an inference from a half-written
+ * directory. */
+export async function writePartialSite(roots: OpsRoots, slug: string): Promise<void> {
+  await ensureTenant(slug);
+  await beginGeneration(slug, { channel: "handoff", startedAt: "2026-09-22T10:00:00.000Z" }, storeRootsOf(roots));
 }
 
-export function writeSubscription(roots: OpsRoots, record: Partial<SubscriptionRecord> & { slug: string }): void {
-  saveSubscription({ ...emptySubscription(record.slug), ...record }, { subscriptionsRoot: roots.subscriptionsRoot });
+export async function writeSubscription(
+  roots: OpsRoots,
+  record: Partial<SubscriptionRecord> & { slug: string },
+): Promise<void> {
+  await ensureTenant(record.slug);
+  if (TEST_BACKEND === "postgres" && record.accountId) {
+    // subscriptions.account_id references accounts(id) in postgres mode.
+    await storeDb().accounts.insert({ id: record.accountId, email: `${record.accountId}@accounts.test.invalid` });
+  }
+  await saveSubscription({ ...emptySubscription(record.slug), ...record }, { subscriptionsRoot: roots.subscriptionsRoot });
 }
 
-export function writeInterest(roots: OpsRoots, record: InterestRecord): void {
-  writeInterestRecord(record, { interestRoot: roots.interestRoot });
+export async function writeInterest(roots: OpsRoots, record: InterestRecord): Promise<void> {
+  await writeInterestRecord(record, { interestRoot: roots.interestRoot });
 }
 
 export function writeOutboxMessage(roots: OpsRoots, message: EmailMessage, sentAt: string, id: string): void {

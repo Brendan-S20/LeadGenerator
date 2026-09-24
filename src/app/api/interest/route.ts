@@ -59,7 +59,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const at = new Date();
-  writeInterestRecord({ ...parsed.data, submittedAt: at.toISOString() });
+  await writeInterestRecord({ ...parsed.data, submittedAt: at.toISOString() });
 
   // Timestamp and email domain only, per the module comment above.
   console.log(`[interest] ${at.toISOString()} ${emailDomain(parsed.data.email)}`);

@@ -1,8 +1,21 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accountIdForEmail, findAccountByEmail, getOrCreateAccount, normalizeEmail, type StoreRoot } from "./store";
+
+// The files backend's own suite: the Phase 1 layout on disk. Pinned before any
+// store module loads, whatever DATA_BACKEND the run carries; the postgres
+// backend's twin is ./postgres.test.ts. Restored after, for the next file.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 let dir: string;
 let root: StoreRoot;
@@ -33,19 +46,19 @@ describe("accountIdForEmail", () => {
 });
 
 describe("getOrCreateAccount", () => {
-  it("creates one account for a new email", () => {
-    const account = getOrCreateAccount("owner@example.com", root);
+  it("creates one account for a new email", async () => {
+    const account = await getOrCreateAccount("owner@example.com", root);
     expect(account.email).toBe("owner@example.com");
-    expect(findAccountByEmail("owner@example.com", root)).toEqual(account);
+    expect(await findAccountByEmail("owner@example.com", root)).toEqual(account);
   });
 
-  it("is idempotent: a second call for the same email returns the same account", () => {
-    const first = getOrCreateAccount("owner@example.com", root);
-    const second = getOrCreateAccount("Owner@Example.com", root);
+  it("is idempotent: a second call for the same email returns the same account", async () => {
+    const first = await getOrCreateAccount("owner@example.com", root);
+    const second = await getOrCreateAccount("Owner@Example.com", root);
     expect(second).toEqual(first);
   });
 
-  it("findAccountByEmail returns null for an unknown email", () => {
-    expect(findAccountByEmail("nobody@example.com", root)).toBeNull();
+  it("findAccountByEmail returns null for an unknown email", async () => {
+    expect(await findAccountByEmail("nobody@example.com", root)).toBeNull();
   });
 });

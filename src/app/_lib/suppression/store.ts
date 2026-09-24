@@ -1,100 +1,55 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  writeSync,
-} from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
-import { normalizeEmail, type SuppressionGate } from "@/lib/providers/outbound";
+import type { SuppressionGate } from "@/lib/providers/outbound";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import * as files from "./files";
+import * as postgres from "./postgres";
+import type { AppendSuppressionInput, SuppressionEvent, SuppressionStoreRoot } from "./schema";
+
+export {
+  SUPPRESSION_RECORD_VERSION,
+  SuppressedAddress,
+  SuppressionEvent,
+  SuppressionReason,
+  SuppressionSource,
+} from "./schema";
+export type { AppendSuppressionInput, SuppressionStoreRoot } from "./schema";
 
 /**
- * The outbound suppression list, INV-25 items 3 to 5. Phase 1 file store; the
- * table in `supabase/migrations/0006_suppression.sql` mirrors it column for
- * column and takes over at the store swap.
+ * The outbound suppression list, INV-25 items 3 to 5.
  *
  * Append only, and not by convention. This module exports exactly one writer,
  * `appendSuppression`, and no delete, update, rewrite or clear path of any
  * kind. `store.test.ts` asserts the export list so a later edit that adds one
  * fails a test rather than a review. A deleted suppression record is an
  * address that gets mailed again, which is the failure INV-25 exists to stop.
- * Removing an address from this list is an out-of-band act on the disk, never
- * an application code path.
- *
- * Layout, one file per event, never rewritten:
- *
- *   data/suppression/<sha256 hex of the normalized address>/<stamp>-<id>.json
- *
- * The directory name is the index. `isSuppressed` hashes the normalized
- * address and asks whether that directory holds at least one event file: one
- * stat and one readdir, no scan of the whole list, and it is the same answer
- * however many events an address has. Hashing the directory name keeps
- * addresses out of file listings and path logs; the address itself is inside
- * the record, because INV-25 requires the list to record it.
+ * Removing an address from this list is an out-of-band act, never an
+ * application code path.
  *
  * Keyed by address and nothing else. There is no prospect id, tenant id or
  * campaign id anywhere in the key or the record, so deleting or re-creating
  * a prospect record cannot touch it, and an address that matches no record of
  * ours (a forwarded message) is accepted the same as any other.
  *
- * Presence, not content, answers the gate. A torn write that leaves a file
- * behind still suppresses: every failure here errs toward not mailing. A read
- * error on an existing directory throws rather than returning false, for the
- * same reason; the outbound provider turns that into a refused send, never a
- * send.
- *
- * INV-25 also forbids selling, sharing or releasing a suppressed address. This
- * store has no export or list-everything read for that reason: the reads
+ * Every failure errs toward not mailing: a read error throws rather than
+ * answering false, and the outbound provider turns a throw into a refused
+ * send. INV-25 also forbids selling, sharing or releasing a suppressed
+ * address, so there is no export or list-everything read here: the reads
  * answer questions about one address the caller already holds.
+ *
+ * Backends (ADR-0017; `DATA_BACKEND` is read once, at module load; `root` is
+ * the files backend's configuration, and in postgres mode it is where the
+ * backfill guard looks for event files that must already be in the table):
+ *   - files (`./files.ts`): one fsynced file per event under
+ *     `data/suppression/<sha256 of address>/`.
+ *   - postgres (`./postgres.ts`): `outbound_suppressions` (0006), append only
+ *     in the schema. `isSuppressed` refuses to answer until every local event
+ *     file is a row (the backfill, `scripts/backfill-suppression.ts`).
+ *     `readSuppressionEvents` is files only: the database interface returns no
+ *     list of events.
+ * Every function returns a Promise in both backends.
  */
 
-export const SUPPRESSION_RECORD_VERSION = 1 as const;
-
-/** Why an address stopped being mailed. Closed; the table's CHECK mirrors it. */
-export const SuppressionReason = z.enum(["unsubscribe", "hard_bounce", "complaint", "operator"]);
-export type SuppressionReason = z.infer<typeof SuppressionReason>;
-
-/**
- * Where the request arrived from, as a short machine label ("unsubscribe_page",
- * "one_click", "reply", "operator_console"). Bounded to a label charset on
- * purpose: this field must never become a second place a free-text address or
- * a note about a person lands. The table's CHECK carries the same pattern.
- */
-export const SuppressionSource = z.string().regex(/^[a-z0-9][a-z0-9_.:-]{0,63}$/, "source must be a short label");
-export type SuppressionSource = z.infer<typeof SuppressionSource>;
-
-/**
- * An address after normalization. Deliberately loose: an opt-out from an
- * address we would have trouble parsing is still an opt-out. The only refusals
- * are the ones that mean the string is not an address at all.
- */
-export const SuppressedAddress = z
-  .string()
-  .min(3)
-  .max(320)
-  .refine((s) => s.indexOf("@") > 0 && s.lastIndexOf("@") < s.length - 1, "address must contain a local part and a domain")
-  .refine((s) => !/[\s\u0000-\u001f\u007f]/.test(s), "address must not contain whitespace or control characters");
-
-export const SuppressionEvent = z
-  .object({
-    v: z.literal(SUPPRESSION_RECORD_VERSION),
-    id: z.string().uuid(),
-    email: SuppressedAddress,
-    reason: SuppressionReason,
-    source: SuppressionSource,
-    occurredAt: z.string().datetime(),
-  })
-  .strict();
-export type SuppressionEvent = z.infer<typeof SuppressionEvent>;
-
-export interface SuppressionStoreRoot {
-  suppressionRoot: string;
-}
+const BACKEND = selectDataBackend();
 
 export function defaultSuppressionRoot(): SuppressionStoreRoot {
   return {
@@ -102,98 +57,30 @@ export function defaultSuppressionRoot(): SuppressionStoreRoot {
   };
 }
 
-export interface AppendSuppressionInput {
-  /** Raw or normalized; normalized here either way. */
-  email: string;
-  reason: SuppressionReason;
-  source: SuppressionSource;
-  /** Defaults to now. */
-  occurredAt?: Date;
-}
-
-function addressKey(normalized: string): string {
-  return createHash("sha256").update(normalized, "utf8").digest("hex");
-}
-
-function eventFileName(event: SuppressionEvent): string {
-  return `${event.occurredAt.replace(/[:.]/g, "-")}-${event.id}.json`;
-}
-
 /**
- * Records one suppression event, synchronously and durably, before returning.
- *
- * The file is created with the exclusive flag, so this cannot overwrite an
- * existing record even by an id collision, and it is fsynced (file, then its
- * directory) before the call returns. A caller that gets a return value from
- * here can tell the recipient the request is recorded; a caller that gets a
- * throw must not.
+ * Records one suppression event, durably, before resolving. A caller that
+ * gets a resolved value can tell the recipient the request is recorded; a
+ * caller that gets a rejection must not.
  */
-export function appendSuppression(
+export async function appendSuppression(
   input: AppendSuppressionInput,
   root: SuppressionStoreRoot = defaultSuppressionRoot(),
-): SuppressionEvent {
-  const event = SuppressionEvent.parse({
-    v: SUPPRESSION_RECORD_VERSION,
-    id: randomUUID(),
-    email: normalizeEmail(input.email),
-    reason: input.reason,
-    source: input.source,
-    occurredAt: (input.occurredAt ?? new Date()).toISOString(),
-  });
-
-  const dir = join(root.suppressionRoot, addressKey(event.email));
-  mkdirSync(dir, { recursive: true });
-
-  const fd = openSync(join(dir, eventFileName(event)), "wx");
-  try {
-    writeSync(fd, JSON.stringify(event, null, 2) + "\n");
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  syncDirectory(dir);
-  return event;
-}
-
-/** Makes the new directory entry durable. Linux supports fsync on a directory
- * descriptor; a platform that does not is a development machine, and the file
- * itself is already synced. */
-function syncDirectory(dir: string): void {
-  let fd: number | null = null;
-  try {
-    fd = openSync(dir, "r");
-    fsyncSync(fd);
-  } catch {
-    // See above: the record is written and synced; only the entry's
-    // durability across power loss is platform dependent.
-  } finally {
-    if (fd !== null) closeSync(fd);
-  }
-}
-
-function eventFilesFor(email: string, root: SuppressionStoreRoot): { dir: string; files: string[] } {
-  const dir = join(root.suppressionRoot, addressKey(normalizeEmail(email)));
-  if (!existsSync(dir)) return { dir, files: [] };
-  const files = readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .map((entry) => entry.name)
-    .sort();
-  return { dir, files };
+): Promise<SuppressionEvent> {
+  return BACKEND === "files" ? files.appendSuppression(input, root) : postgres.appendSuppression(storeDb(), input);
 }
 
 /** The index read. True when any event exists for the normalized address. */
-export function isSuppressed(email: string, root: SuppressionStoreRoot = defaultSuppressionRoot()): boolean {
-  return eventFilesFor(email, root).files.length > 0;
+export async function isSuppressed(email: string, root: SuppressionStoreRoot = defaultSuppressionRoot()): Promise<boolean> {
+  return BACKEND === "files" ? files.isSuppressed(email, root) : postgres.isSuppressed(storeDb(), email, root);
 }
 
 /** Every recorded event for one address, oldest first. For audit and tests;
- * the gate never needs it. */
-export function readSuppressionEvents(
+ * the gate never needs it. Files only; see the module comment. */
+export async function readSuppressionEvents(
   email: string,
   root: SuppressionStoreRoot = defaultSuppressionRoot(),
-): SuppressionEvent[] {
-  const { dir, files } = eventFilesFor(email, root);
-  return files.map((name) => SuppressionEvent.parse(JSON.parse(readFileSync(join(dir, name), "utf8")) as unknown));
+): Promise<SuppressionEvent[]> {
+  return BACKEND === "files" ? files.readSuppressionEvents(email, root) : postgres.readSuppressionEventsUnavailable();
 }
 
 /**
@@ -203,6 +90,6 @@ export function readSuppressionEvents(
  */
 export function suppressionGate(root: SuppressionStoreRoot = defaultSuppressionRoot()): SuppressionGate {
   return {
-    isSuppressed: async (email: string) => isSuppressed(email, root),
+    isSuppressed: (email: string) => isSuppressed(email, root),
   };
 }

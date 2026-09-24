@@ -1,0 +1,256 @@
+import { z } from "zod";
+import { BusinessFacts, FixtureProofFeed, type ProofFeed } from "@/lib/schemas/site";
+import type { Finding } from "@/lib/pipeline/qa";
+import { isDbError } from "@/lib/providers/db";
+import type { Db, GenerationOutput, SitePageInput, SiteRow, StoredSiteRow } from "@/lib/providers/db/types";
+import type { FailureRecord, GenerationRecord, GenerationStart, ProspectRecord, StoredSite } from "./store";
+
+/**
+ * The postgres backend of the prospect and site stores. ADR-0014 and
+ * ADR-0017: the prospect IS a `tenants` row in status `preview`, keyed by
+ * slug; a stored site is a `sites` row plus its `site_pages`, and
+ * `site_pages.rendered_html` is the byte-identical serving cache (0004's
+ * flagged exception).
+ *
+ * Field mapping, from the migration comments in 0001 and 0004:
+ *   ProspectRecord.facts        -> tenants.preview_facts (+ business_name, city)
+ *   ProspectRecord.proof        -> tenants.preview_proof (the table's CHECK refuses gbp_live)
+ *   ProspectRecord.seed         -> tenants.presentation_seed
+ *   StoredSite.pages[path]      -> site_pages(path, rendered_html), title from the document
+ *   GenerationRecord.channel    -> sites.channel
+ *   GenerationRecord.costUsd    -> sites.gen_cost_usd (numeric(10,4): rounds past 4 places)
+ *   GenerationRecord.ms         -> sites.gen_ms
+ *   GenerationRecord.startedAt  -> sites.started_at
+ *   GenerationRecord.finishedAt -> sites.finished_at
+ *   GenerationRecord.qa         -> sites.qa_report
+ *   FailureRecord.error         -> sites.last_error on a qa_failed row
+ *   FailureRecord.at            -> sites.finished_at on that row
+ *   FailureRecord.qa            -> sites.qa_report on that row
+ *
+ * Two columns the store has nothing for and writes as empty, stated rather
+ * than hidden: `sites.plan_json` (the file store never recorded the plan
+ * either; `{}`) and `site_pages.sections` (the store holds rendered documents,
+ * not structured sections; `[]`). A crash is recorded as `qa_failed` with no
+ * `qa_report`, because the status CHECK has no separate crash state; 0004's
+ * comment names this.
+ *
+ * Every JSON column is parsed with the owning zod schema on read: a database
+ * row is an external input like any other.
+ */
+
+export async function loadProspect(db: Db, slug: string): Promise<ProspectRecord | null> {
+  const tenant = await db.tenants.getBySlug(slug);
+  // A tenants row with no preview facts is the database's "directory with no
+  // facts.json": a slug, not a record, and the record gate's answer is 404.
+  if (!tenant || tenant.previewFacts === null || tenant.previewFacts === undefined) return null;
+
+  const facts = BusinessFacts.parse(tenant.previewFacts);
+  const proof = tenant.previewProof === null || tenant.previewProof === undefined ? undefined : parseProof(slug, tenant.previewProof);
+  const seed = tenant.presentationSeed && tenant.presentationSeed.length > 0 ? tenant.presentationSeed : undefined;
+  return seed ? { slug, facts, proof, seed } : { slug, facts, proof };
+}
+
+function parseProof(slug: string, raw: unknown): ProofFeed {
+  const result = FixtureProofFeed.safeParse(raw);
+  if (result.success) return result.data;
+  const detail = result.error.issues.map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`).join("\n");
+  throw new Error(`Proof feed on tenant ${slug} is not loadable.\n${detail}`);
+}
+
+/** 0001's bootstrap organization, which owns every tenant until a reseller exists. */
+export const OPERATING_ORG_NAME = "The North";
+
+/**
+ * The prospect writer. A new slug becomes a `tenants` row in `preview`, owned
+ * by The North's organization, whose id is looked up by name on every insert
+ * and never hardcoded (the uuid differs between the live project and every
+ * scratch database). An existing slug has its prospect-stage columns
+ * overwritten and nothing else, so a claimed tenant's lifecycle is never
+ * touched by an operator re-seeding facts. `lead_id` is never written here:
+ * nothing in the store reads or writes the scraper bridge.
+ */
+export async function saveProspect(db: Db, record: ProspectRecord): Promise<void> {
+  const facts = BusinessFacts.parse(record.facts);
+  const proof = record.proof === undefined ? null : FixtureProofFeed.parse(record.proof);
+  const fields = {
+    businessName: facts.displayName,
+    city: facts.city ?? null,
+    previewFacts: facts,
+    previewProof: proof,
+    presentationSeed: record.seed ?? null,
+  };
+  const existing = await db.tenants.getBySlug(record.slug);
+  if (existing) {
+    await db.tenants.updatePreview(record.slug, fields);
+    return;
+  }
+  const orgId = await db.organizations.getIdByName(OPERATING_ORG_NAME);
+  if (!orgId) {
+    throw new Error(`No organization named "${OPERATING_ORG_NAME}": 0001's bootstrap row is missing, so no tenant can be created.`);
+  }
+  const { inserted } = await db.tenants.insert({ orgId, slug: record.slug, ...fields });
+  // Lost a race with another writer for the same slug: its row exists now,
+  // and this record's fields are written over the prospect-stage columns.
+  if (!inserted) await db.tenants.updatePreview(record.slug, fields);
+}
+
+/** Every tenants row, prospects included: the operator console's listing. */
+export async function listProspectSlugs(db: Db): Promise<string[]> {
+  const rows = await db.tenants.listForOps();
+  return rows.map((row) => row.slug);
+}
+
+export async function loadProspectVertical(db: Db, slug: string): Promise<string | null> {
+  const tenant = await db.tenants.getBySlug(slug);
+  return tenant?.vertical ?? null;
+}
+
+export async function readStoredSite(db: Db, slug: string): Promise<StoredSite | null> {
+  const row = await db.sites.getReady(slug);
+  if (!row) return null;
+  return { pages: pagesOf(slug, row), generation: generationOf(row) };
+}
+
+function pagesOf(slug: string, row: StoredSiteRow): Record<string, string> {
+  const pages: Record<string, string> = {};
+  for (const page of row.pages) {
+    if (page.renderedHtml === null) {
+      // A ready site with a page it cannot serve is a broken write, not a
+      // page to render from sections on the fly: the request path serves
+      // bytes that were written, never a re-render (ADR-0012 decision 2).
+      throw new Error(`Site ${slug} v${row.version} has no rendered document for ${page.path}.`);
+    }
+    pages[page.path] = page.renderedHtml;
+  }
+  return pages;
+}
+
+const QaReport = z.object({
+  passed: z.boolean(),
+  metrics: z.object({ words: z.number(), readingGrade: z.number(), sections: z.number() }),
+  findings: z.array(z.unknown()),
+});
+
+const FailureQa = z.object({ findings: z.array(z.unknown()) });
+
+function generationOf(row: SiteRow): GenerationRecord {
+  const qa = QaReport.parse(row.qaReport);
+  return {
+    channel: row.channel ?? "",
+    costUsd: row.costUsd ?? 0,
+    ms: row.ms ?? 0,
+    startedAt: row.startedAt ?? row.createdAt,
+    finishedAt: row.finishedAt ?? row.createdAt,
+    qa: { passed: qa.passed, metrics: qa.metrics, findings: qa.findings as Finding[] },
+  };
+}
+
+/**
+ * The site id `beginGeneration` created, per database and slug, so the write
+ * that settles the generation settles that same row rather than leaving it
+ * `generating` beside a second one. A write handle held by the process that
+ * began the generation, not a cache of anything read: it is consumed by the
+ * settling write, and a process that never began one (an ops fixture, a
+ * script) writes one shot. Keyed by the `Db` so a handle can never be spent
+ * against a different database than the one that issued it.
+ */
+const begun = new WeakMap<Db, Map<string, string>>();
+
+function takeBegun(db: Db, slug: string): string | undefined {
+  const handles = begun.get(db);
+  const id = handles?.get(slug);
+  handles?.delete(slug);
+  return id;
+}
+
+function isNotFound(err: unknown): boolean {
+  return isDbError(err) && err.kind === "not_found";
+}
+
+/**
+ * Insert if absent (ADR-0017), enforced by the provider: a tenant has at most
+ * one `ready` site and the first completion keeps it; a later completion is
+ * recorded `superseded` and the served site does not change. Two instances
+ * finishing the same first generation therefore serve the same bytes.
+ */
+export async function writeStoredSite(db: Db, slug: string, site: StoredSite): Promise<void> {
+  const output = outputOf(site);
+  const siteId = takeBegun(db, slug);
+  if (siteId) {
+    try {
+      await db.sites.completeGeneration(slug, siteId, output);
+      return;
+    } catch (err) {
+      // The begun row is no longer ours to settle (an operator cleared it, or
+      // it was settled elsewhere). Write one shot; the provider still keeps
+      // any site already served.
+      if (!isNotFound(err)) throw err;
+    }
+  }
+  await db.sites.insertGeneration(slug, output);
+}
+
+function outputOf(site: StoredSite): GenerationOutput {
+  const pages: SitePageInput[] = Object.entries(site.pages).map(([path, html]) => ({
+    path,
+    title: titleOf(html, path),
+    sections: [],
+    renderedHtml: html,
+  }));
+  return {
+    planJson: {},
+    channel: site.generation.channel,
+    costUsd: site.generation.costUsd,
+    ms: site.generation.ms,
+    startedAt: site.generation.startedAt,
+    finishedAt: site.generation.finishedAt,
+    qaReport: site.generation.qa,
+    pages,
+  };
+}
+
+/** `site_pages.title` is NOT NULL. The document's own `<title>`, else the path. */
+export function titleOf(html: string, path: string): string {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  const title = match?.[1]?.replace(/\s+/g, " ").trim();
+  return title && title.length > 0 ? title : path;
+}
+
+export async function readFailure(db: Db, slug: string): Promise<FailureRecord | null> {
+  const row = await db.sites.getLatestFailure(slug);
+  if (!row) return null;
+  const failure: FailureRecord = { error: row.lastError ?? "", at: row.finishedAt ?? row.createdAt };
+  if (row.qaReport !== null && row.qaReport !== undefined) {
+    const qa = FailureQa.parse(row.qaReport);
+    failure.qa = { findings: qa.findings as Finding[] };
+  }
+  return failure;
+}
+
+export async function writeFailure(db: Db, slug: string, failure: FailureRecord): Promise<void> {
+  const input = { error: failure.error, at: failure.at, ...(failure.qa ? { qaReport: failure.qa } : {}) };
+  const siteId = takeBegun(db, slug);
+  if (siteId) {
+    try {
+      await db.sites.failGeneration(slug, siteId, input);
+      return;
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+  }
+  await db.sites.recordFailure(slug, input);
+}
+
+/** Writes a `generating` row the console can see while the model runs. */
+export async function beginGeneration(db: Db, slug: string, start: GenerationStart): Promise<void> {
+  const row = await db.sites.beginGeneration(slug, { channel: start.channel, startedAt: start.startedAt });
+  const handles = begun.get(db) ?? new Map<string, string>();
+  handles.set(slug, row.id);
+  begun.set(db, handles);
+}
+
+/** True when the newest `sites` row for the slug is still `generating`. */
+export async function isGenerating(db: Db, slug: string): Promise<boolean> {
+  const latest = await db.sites.getLatest(slug);
+  return latest?.status === "generating";
+}

@@ -6,7 +6,7 @@ import { makeOpsFixture, writeOutboxMessage, type OpsFixture } from "./testing";
 
 let fixture: OpsFixture;
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture = makeOpsFixture();
 });
 
@@ -15,11 +15,11 @@ afterEach(() => {
 });
 
 describe("listOutbox", () => {
-  it("is empty, not an error, before anything is sent", () => {
+  it("is empty, not an error, before anything is sent", async () => {
     expect(listOutbox(fixture.roots)).toEqual([]);
   });
 
-  it("lists template, recipient, timestamp and the TEST marker, newest first", () => {
+  it("lists template, recipient, timestamp and the TEST marker, newest first", async () => {
     writeOutboxMessage(
       fixture.roots,
       {
@@ -55,7 +55,7 @@ describe("listOutbox", () => {
     expect(rows.every((r) => r.marker === "TEST")).toBe(true);
   });
 
-  it("makes the body viewable, with the message data intact", () => {
+  it("makes the body viewable, with the message data intact", async () => {
     writeOutboxMessage(
       fixture.roots,
       {
@@ -76,7 +76,7 @@ describe("listOutbox", () => {
     expect(row?.body).toContain("expiresAt");
   });
 
-  it("lists an unreadable file rather than dropping it silently", () => {
+  it("lists an unreadable file rather than dropping it silently", async () => {
     mkdirSync(fixture.roots.outboxRoot, { recursive: true });
     writeFileSync(join(fixture.roots.outboxRoot, "2026-09-22-broken.json"), "{ not json", "utf8");
     const [row] = listOutbox(fixture.roots);

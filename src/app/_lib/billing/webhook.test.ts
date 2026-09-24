@@ -5,10 +5,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
+import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { handleBillingEvent } from "./webhook";
 
 let dir: string;
 let root: StoreRoot;
+
+// Either backend, per DATA_BACKEND for the run (ADR-0017). In postgres mode a
+// subscription hangs off a tenants row, so the one slug these tests use gets
+// one first; in files mode that is a no-op.
+useStoreBackend();
+beforeEach(async () => {
+  await ensureTenant("acme-hvac");
+});
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-webhook-"));
@@ -33,7 +42,7 @@ function checkoutCompleted(overrides: Partial<BillingEvent> = {}): BillingEvent 
 
 describe("handleBillingEvent, checkout.completed", () => {
   it("moves a claimed subscription to active, sets tier, published, and the first receipt", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
 
     const result = await handleBillingEvent(checkoutCompleted(), root);
 
@@ -53,7 +62,7 @@ describe("handleBillingEvent, checkout.completed", () => {
   });
 
   it("never resets publishedAt on a resubscribe after cancel", async () => {
-    saveSubscription(
+    await saveSubscription(
       { ...emptySubscription("acme-hvac"), state: "canceled", publishedAt: "2026-01-01T00:00:00.000Z" },
       root,
     );
@@ -62,7 +71,7 @@ describe("handleBillingEvent, checkout.completed", () => {
   });
 
   it("is idempotent on a replayed event: applied is false and the receipt is not duplicated", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     const event = checkoutCompleted();
 
     const first = await handleBillingEvent(event, root);
@@ -73,14 +82,14 @@ describe("handleBillingEvent, checkout.completed", () => {
     expect(second.record.receipts).toHaveLength(1);
     expect(second.record.processedEventKeys).toHaveLength(1);
 
-    const onDisk = loadSubscription("acme-hvac", root);
+    const onDisk = await loadSubscription("acme-hvac", root);
     expect(onDisk.receipts).toHaveLength(1);
   });
 });
 
 describe("handleBillingEvent, subscription.canceled", () => {
   it("moves active to canceled and stamps canceledAt", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -96,7 +105,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
   });
 
   it("refuses from claimed: nothing to cancel before it was ever active", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -109,7 +118,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
   });
 
   it("is idempotent on a replayed cancellation", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -129,7 +138,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
 
 describe("handleBillingEvent, payment.failed", () => {
   it("moves active to past_due", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
     const event: BillingEvent = {
       type: "payment.failed",
       sessionId: "cs_test_1",
@@ -144,7 +153,7 @@ describe("handleBillingEvent, payment.failed", () => {
   });
 
   it("past_due can still recover to active on a later checkout.completed", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth" }, root);
     const result = await handleBillingEvent(checkoutCompleted({ occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root);
     expect(result.record.state).toBe("active");
   });

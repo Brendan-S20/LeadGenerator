@@ -1,0 +1,38 @@
+import { afterAll, describe, vi } from "vitest";
+import { setStoreDbForTests } from "@/app/_lib/data-backend";
+import { requireScratchOrAnnounceSkip, startScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
+import { defineInv25ProofSuite } from "./inv25-proof.suite";
+
+// INV-25's proof rerun against a real scratch Postgres (0001 to 0007 applied),
+// through the real adapter: the unsubscribe endpoint writes
+// outbound_suppressions, the send path reads it, and deleting the prospect is
+// a real `delete from tenants`. Skips loudly without a cluster.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "postgres";
+  return previous;
+});
+
+const config = requireScratchOrAnnounceSkip("suppression/inv25-proof.pg.test.ts");
+let stack: ScratchStack | null = null;
+
+afterAll(async () => {
+  setStoreDbForTests(null);
+  await stack?.stop();
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
+
+describe.skipIf(!config)("scratch Postgres", () => {
+  defineInv25ProofSuite("scratch postgres", {
+    install: async () => {
+      stack ??= await startScratchStack(config!);
+      await stack.reset();
+      setStoreDbForTests(stack.db);
+    },
+    uninstall: () => setStoreDbForTests(null),
+    deleteProspect: async (slug) => {
+      await stack!.sqlAs("postgres", `delete from tenants where slug = '${slug.replace(/'/g, "''")}';`);
+    },
+  });
+});

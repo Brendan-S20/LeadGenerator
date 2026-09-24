@@ -93,8 +93,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!verdict.ok) return html(invalidPage(), 400);
 
   try {
-    if (!isSuppressed(verdict.email)) {
-      appendSuppression({
+    if (!(await isSuppressed(verdict.email))) {
+      await appendSuppression({
         email: verdict.email,
         reason: "unsubscribe",
         source: oneClick ? "one_click" : "unsubscribe_page",

@@ -1,16 +1,24 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { BusinessFacts } from "@/lib/schemas/site";
+import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { saveProspect } from "@/app/_lib/sites/store";
+import { useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { GET } from "./route";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const VANDENBERG = join(FIXTURES, "vandenberg-roofing");
 
 let dir: string;
+
+// Either backend, per DATA_BACKEND for the run: a fresh fake Db per test in
+// postgres mode (ADR-0017). The prospect is seeded through the store.
+useStoreBackend();
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-route-"));
@@ -32,11 +40,11 @@ afterEach(() => {
   delete process.env.NORTHLIGHT_SITES_DIR;
 });
 
-function seedProspect(slug: string): void {
-  const pdir = join(process.env.NORTHLIGHT_PROSPECTS_DIR!, slug);
-  mkdirSync(pdir, { recursive: true });
-  writeFileSync(join(pdir, "facts.json"), readFileSync(join(VANDENBERG, "facts.json")));
-  writeFileSync(join(pdir, "proof.json"), readFileSync(join(VANDENBERG, "proof.json")));
+async function seedProspect(slug: string): Promise<void> {
+  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+  const proofFile = join(VANDENBERG, "proof.json");
+  const proof = parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile);
+  await saveProspect({ slug, facts, proof });
 }
 
 function request(host: string, path: string, slug: string | null): NextRequest {
@@ -61,7 +69,7 @@ describe("/site, no prospect record", () => {
 
 describe("/site, generate on request", () => {
   it("generates on the first request and serves identical bytes on the second", async () => {
-    seedProspect("vandenberg-roofing");
+    await seedProspect("vandenberg-roofing");
     const host = "vandenberg-roofing.northlight.site";
 
     const first = await GET(request(host, "/", "vandenberg-roofing"), params([]));
@@ -96,7 +104,7 @@ describe("/site, generate on request", () => {
   });
 
   it("serves a nested page from the same generated site", async () => {
-    seedProspect("vandenberg-roofing");
+    await seedProspect("vandenberg-roofing");
     const host = "vandenberg-roofing.northlight.site";
     // Prime generation via the home page first.
     await GET(request(host, "/", "vandenberg-roofing"), params([]));
@@ -110,7 +118,7 @@ describe("/site, generate on request", () => {
   });
 
   it("404s a path that is not one of the site's pages", async () => {
-    seedProspect("vandenberg-roofing");
+    await seedProspect("vandenberg-roofing");
     const host = "vandenberg-roofing.northlight.site";
     let res = await GET(request(host, "/", "vandenberg-roofing"), params([]));
     for (let i = 0; i < 20 && (await res.clone().text()).includes("being built"); i += 1) {

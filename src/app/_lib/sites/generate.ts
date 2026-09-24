@@ -3,6 +3,7 @@ import { renderSite } from "@/lib/render/html";
 import { derivePresentation } from "@/lib/design/derive";
 import { ensureModelsProvider } from "./provider-bootstrap";
 import {
+  beginGeneration,
   defaultRoots,
   loadProspect,
   readFailure,
@@ -64,7 +65,7 @@ export interface RequestSiteOptions {
 export async function requestSite(slug: string, opts: RequestSiteOptions = {}): Promise<SiteOutcome> {
   const roots = opts.roots ?? defaultRoots();
 
-  const record = loadProspect(slug, roots);
+  const record = await loadProspect(slug, roots);
   if (!record) return { status: "not_found" };
 
   // Checked before the in-flight map and before starting anything: a
@@ -73,11 +74,11 @@ export async function requestSite(slug: string, opts: RequestSiteOptions = {}): 
   // "clears the in-flight entry" on failure safe rather than a silent retry
   // loop: the in-flight entry being gone does not mean generation is eligible
   // again, this check does.
-  const failure = readFailure(slug, roots);
+  const failure = await readFailure(slug, roots);
   if (failure) return { status: "failed", failure };
 
   // Immutability: once a site is stored, it is served, never regenerated.
-  const stored = readStoredSite(slug, roots);
+  const stored = await readStoredSite(slug, roots);
   if (stored) return { status: "ready", pages: stored.pages, generation: stored.generation };
 
   let entry = inflight.get(slug);
@@ -86,9 +87,10 @@ export async function requestSite(slug: string, opts: RequestSiteOptions = {}): 
     inflight.set(slug, entry);
     // No `await` between the `get` above and this `set`: single-flight holds
     // because nothing yields the event loop in between, not because of any
-    // lock. Also true across the whole request: two requests racing into this
-    // function still only ever see the map after synchronous code has already
-    // populated it.
+    // lock. The store reads above do await (the store is async since
+    // ADR-0017), so a request can pass them just before another request's
+    // generation settles and clears its entry; `runGeneration` re-reads the
+    // store before it spends anything, which closes that window in process.
     void entry.finally(() => {
       if (inflight.get(slug) === entry) inflight.delete(slug);
     });
@@ -107,10 +109,19 @@ export async function requestSite(slug: string, opts: RequestSiteOptions = {}): 
 }
 
 async function runGeneration(slug: string, record: ProspectRecord, roots: StoreRoots): Promise<Settled> {
+  // The re-read described at the in-flight map: a generation that settled
+  // between this request's store reads and its map lookup is served, not
+  // repeated.
+  const settledFailure = await readFailure(slug, roots);
+  if (settledFailure) return { status: "failed", failure: settledFailure };
+  const settled = await readStoredSite(slug, roots);
+  if (settled) return { status: "ready", pages: settled.pages, generation: settled.generation };
+
   const startedAt = new Date();
   const { channel } = ensureModelsProvider();
 
   try {
+    await beginGeneration(slug, { channel, startedAt: startedAt.toISOString() }, roots);
     const result = await generateSite(record.facts, { proof: record.proof, surface: "preview" });
     const finishedAt = new Date();
 
@@ -124,7 +135,7 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
         at: finishedAt.toISOString(),
         qa: { findings: result.qa.findings },
       };
-      writeFailure(slug, failure, roots);
+      await writeFailure(slug, failure, roots);
       return { status: "failed", failure };
     }
 
@@ -155,14 +166,18 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
       qa: { passed: result.qa.passed, metrics: result.qa.metrics, findings: result.qa.findings },
     };
 
-    writeStoredSite(slug, { pages, generation }, roots);
+    await writeStoredSite(slug, { pages, generation }, roots);
+    // Insert if absent: if another writer got there first, its site is the
+    // one that serves, and this response serves it too.
+    const served = await readStoredSite(slug, roots);
+    if (served) return { status: "ready", pages: served.pages, generation: served.generation };
     return { status: "ready", pages, generation };
   } catch (err) {
     const failure: FailureRecord = {
       error: err instanceof Error ? err.message : String(err),
       at: new Date().toISOString(),
     };
-    writeFailure(slug, failure, roots);
+    await writeFailure(slug, failure, roots);
     return { status: "failed", failure };
   }
 }

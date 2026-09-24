@@ -41,7 +41,7 @@ export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
 ): Promise<HandleBillingEventResult> {
-  const record = loadSubscription(event.tenantSlug, root);
+  const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
 
   if (record.processedEventKeys.includes(key)) {
@@ -68,7 +68,7 @@ export async function handleBillingEvent(
   }
 
   record.processedEventKeys.push(key);
-  saveSubscription(record, root);
+  await saveSubscription(record, root);
   return { applied: true, record };
 }
 

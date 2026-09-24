@@ -1,9 +1,23 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
+
+// Pinned to the files backend, before any store module loads, whatever
+// DATA_BACKEND the run carries: this suite asserts on the files the route writes. The postgres
+// path (interest_submissions, 0007) is covered by the interest store's
+// postgres suite and its scratch-Postgres test. Restored after, for the next file.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 let dir: string;
 

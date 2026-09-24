@@ -15,7 +15,7 @@ import { TableRegion } from "../_components/table-region";
  */
 export default async function OpsInterestPage() {
   await requireOperator();
-  const rows = listInterest();
+  const rows = await listInterest();
 
   return (
     <main>

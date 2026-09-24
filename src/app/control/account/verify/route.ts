@@ -21,7 +21,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const verdict = await verifyMagicLinkToken(token);
   if (!verdict.ok) return redirectWithError(req, verdict.reason);
 
-  const subscription = loadSubscription(verdict.slug);
+  const subscription = await loadSubscription(verdict.slug);
   // A subscription whose owner email no longer matches the token's is either
   // a stale link from before an email correction, or an attempt to replay a
   // link against an account that no longer owns this claim. Either way, the
@@ -30,8 +30,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return redirectWithError(req, "email_mismatch");
   }
 
-  const account = getOrCreateAccount(verdict.email);
-  const session = createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
+  const account = await getOrCreateAccount(verdict.email);
+  const session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
 
   const res = NextResponse.redirect(new URL("/account", req.url), 303);
   res.cookies.set({

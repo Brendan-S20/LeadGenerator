@@ -1,12 +1,27 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { isSuppressed, readSuppressionEvents } from "@/app/_lib/suppression/store";
 import { buildUnsubscribeUrl } from "@/lib/providers/outbound";
 import { GET, POST } from "./route";
 import { mintUnsubscribeToken } from "./token";
+
+// Pinned to the files backend, before any store module loads, whatever
+// DATA_BACKEND the run carries: this suite reads event files, readSuppressionEvents (files only) and an
+// unwritable directory. The postgres path through this route is the INV-25
+// proof's job (inv25-proof.test.ts under DATA_BACKEND=postgres, and
+// inv25-proof.pg.test.ts against a scratch Postgres). Restored after, for the next file.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 const SECRET = "route-test-unsubscribe-secret-0123456789";
 let dir: string;
@@ -63,12 +78,12 @@ describe("GET /api/unsubscribe", () => {
     expect(body).toContain(`name="a" value="${a}"`);
     expect(body).toContain(`name="t" value="${t}"`);
     expect(body).not.toContain("owner@example.com");
-    expect(isSuppressed("owner@example.com", root)).toBe(false);
+    expect(await isSuppressed("owner@example.com", root)).toBe(false);
 
     // A scanner that fetches the link three times still suppresses nothing.
     await GET(get({ a, t }));
     await GET(get({ a, t }));
-    expect(isSuppressed("owner@example.com", root)).toBe(false);
+    expect(await isSuppressed("owner@example.com", root)).toBe(false);
   });
 
   it("renders the same page for a valid and an invalid link, so GET is no validity oracle", async () => {
@@ -102,11 +117,11 @@ describe("POST /api/unsubscribe", () => {
     expect(req.headers.get("cookie")).toBeNull();
     const res = await POST(req);
     // Checked immediately on return: the record is on disk before success.
-    expect(isSuppressed("owner@example.com", root)).toBe(true);
+    expect(await isSuppressed("owner@example.com", root)).toBe(true);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("You are unsubscribed.");
     expect(res.headers.get("set-cookie")).toBeNull();
-    const [event] = readSuppressionEvents("owner@example.com", root);
+    const [event] = await readSuppressionEvents("owner@example.com", root);
     expect(event).toMatchObject({ email: "owner@example.com", reason: "unsubscribe", source: "unsubscribe_page" });
   });
 
@@ -116,14 +131,14 @@ describe("POST /api/unsubscribe", () => {
     const second = await POST(postForm({ a, t }));
     expect(second.status).toBe(first.status);
     expect(await second.text()).toBe(await first.text());
-    expect(readSuppressionEvents("owner@example.com", root)).toHaveLength(1);
+    expect(await readSuppressionEvents("owner@example.com", root)).toHaveLength(1);
   });
 
   it("honors RFC 8058 one-click: link parameters in the query, List-Unsubscribe=One-Click in the body", async () => {
     const { a, t } = await linkFor("owner@example.com");
     const res = await POST(postForm({ "List-Unsubscribe": "One-Click" }, { a, t }));
     expect(res.status).toBe(200);
-    const [event] = readSuppressionEvents("owner@example.com", root);
+    const [event] = await readSuppressionEvents("owner@example.com", root);
     expect(event?.source).toBe("one_click");
   });
 
@@ -153,8 +168,8 @@ describe("POST /api/unsubscribe", () => {
       bodies.add(body);
     }
     expect(bodies.size).toBe(1);
-    expect(isSuppressed("owner@example.com", root)).toBe(false);
-    expect(isSuppressed("victim@example.com", root)).toBe(false);
+    expect(await isSuppressed("owner@example.com", root)).toBe(false);
+    expect(await isSuppressed("victim@example.com", root)).toBe(false);
   });
 
   it("refuses when the deployment has no secret, rather than accepting anything", async () => {
@@ -162,7 +177,7 @@ describe("POST /api/unsubscribe", () => {
     delete process.env.OUTBOUND_UNSUBSCRIBE_SECRET;
     const res = await POST(postForm({ a, t }));
     expect(res.status).toBe(400);
-    expect(isSuppressed("owner@example.com", root)).toBe(false);
+    expect(await isSuppressed("owner@example.com", root)).toBe(false);
   });
 
   it("never reports success when the store cannot record", async () => {

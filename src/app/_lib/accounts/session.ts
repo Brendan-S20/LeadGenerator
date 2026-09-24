@@ -1,17 +1,34 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 
 /**
- * Account sign-in sessions. `data/accounts/sessions/<id>.json`. The cookie
- * carries only a random session id; the session's actual content (which
- * account, which tenant it was attached to at sign-in) lives server side, so
- * a stolen cookie value is useless without a matching file on this instance.
+ * Account sign-in sessions. The cookie carries only a random session id; the
+ * session's content (which account, which tenant it was attached to at
+ * sign-in) lives server side, so a cookie value is useless without a matching
+ * record.
  *
- * MULTI-INSTANCE WARNING, same posture as every Phase 1 file store in this
- * sprint: a session created on one instance is invisible to another. Phase 2
- * replaces this with a `sessions` table, and the cookie contract (name,
- * httpOnly, sameSite=lax) does not change when that happens.
+ * Every function returns a Promise in both backends. `readSession` in
+ * particular: an unawaited `readSession(id)` is a Promise, and a Promise is
+ * truthy, so a caller that forgets the `await` reads every visitor as signed
+ * in. The no-misused-promises guard (`../store-await.test.ts`) exists for that
+ * line.
+ *
+ * Backends (ADR-0017; `DATA_BACKEND` is read once, at module load; `root` is
+ * the files backend's configuration and is ignored in postgres mode):
+ *   - files: `data/accounts/sessions/<id>.json`. MULTI-INSTANCE WARNING: a
+ *     session created on one instance is invisible to another; the files
+ *     backend refuses to load on Vercel for that reason.
+ *   - postgres: `account_sessions` (0003). `id -> id`, `accountId ->
+ *     account_id`, `email -> email`, `slug -> tenant_slug`, `createdAt ->
+ *     created_at`, `expiresAt -> expires_at`. The account and the tenant must
+ *     exist first (foreign keys). Sign-out moves `expires_at` to now rather
+ *     than deleting; the one delete is the expired-session sweep, run when a
+ *     new session is created.
+ * The cookie contract (name, httpOnly, sameSite=lax) is the same in both.
  */
+
+const BACKEND = selectDataBackend();
 
 export const ACCOUNT_SESSION_COOKIE = "nl_account_session";
 export const ACCOUNT_SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -42,11 +59,10 @@ function file(id: string, root: StoreRoot): string {
   return join(root.sessionsRoot, `${id}.json`);
 }
 
-export function createSession(
+export async function createSession(
   args: { accountId: string; email: string; slug: string },
   opts: { ttlSeconds?: number; now?: Date; root?: StoreRoot } = {},
-): AccountSession {
-  const root = opts.root ?? defaultSessionsRoot();
+): Promise<AccountSession> {
   const now = opts.now ?? new Date();
   const ttl = opts.ttlSeconds ?? ACCOUNT_SESSION_MAX_AGE_SECONDS;
   const session: AccountSession = {
@@ -57,14 +73,32 @@ export function createSession(
     createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + ttl * 1000).toISOString(),
   };
+
+  if (BACKEND === "postgres") {
+    const db = storeDb();
+    // The sweep rides on sign-in, which is rare, rather than on every read.
+    await db.sessions.deleteExpired(new Date());
+    await db.sessions.insert(session);
+    return session;
+  }
+
+  const root = opts.root ?? defaultSessionsRoot();
   mkdirSync(root.sessionsRoot, { recursive: true });
   writeFileSync(file(session.id, root), JSON.stringify(session, null, 2), "utf8");
   return session;
 }
 
-/** Returns null for a missing or expired session. An expired session's file
- * is removed on read, so it cannot be found twice. */
-export function readSession(id: string, root: StoreRoot = defaultSessionsRoot()): AccountSession | null {
+/** Resolves to null for a missing or expired session. In files mode an
+ * expired session's file is removed on read, so it cannot be found twice; in
+ * postgres mode an expired row simply stops reading as live. */
+export async function readSession(id: string, root: StoreRoot = defaultSessionsRoot()): Promise<AccountSession | null> {
+  if (BACKEND === "postgres") {
+    const row = await storeDb().sessions.getLive(id, new Date());
+    return row
+      ? { id: row.id, accountId: row.accountId, email: row.email, slug: row.slug, createdAt: row.createdAt, expiresAt: row.expiresAt }
+      : null;
+  }
+
   const f = file(id, root);
   if (!existsSync(f)) return null;
   const session = JSON.parse(readFileSync(f, "utf8")) as AccountSession;
@@ -75,6 +109,11 @@ export function readSession(id: string, root: StoreRoot = defaultSessionsRoot())
   return session;
 }
 
-export function destroySession(id: string, root: StoreRoot = defaultSessionsRoot()): void {
+/** Sign out. */
+export async function destroySession(id: string, root: StoreRoot = defaultSessionsRoot()): Promise<void> {
+  if (BACKEND === "postgres") {
+    await storeDb().sessions.expire(id, new Date());
+    return;
+  }
   rmSync(file(id, root), { force: true });
 }

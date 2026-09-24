@@ -18,7 +18,7 @@ import {
 
 let fixture: OpsFixture;
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture = makeOpsFixture();
 });
 
@@ -26,28 +26,28 @@ afterEach(() => {
   fixture.cleanup();
 });
 
-function seed(f: OpsFixture): void {
-  writeProspect(f.roots, "a-ready");
-  writeSite(f.roots, "a-ready");
-  writeProspect(f.roots, "b-ready");
-  writeSite(f.roots, "b-ready");
-  writeProspect(f.roots, "c-failed");
-  writeSiteFailure(f.roots, "c-failed");
-  writeProspect(f.roots, "d-generating");
-  writePartialSite(f.roots, "d-generating");
-  writeProspect(f.roots, "e-none");
+async function seed(f: OpsFixture): Promise<void> {
+  await writeProspect(f.roots, "a-ready");
+  await writeSite(f.roots, "a-ready");
+  await writeProspect(f.roots, "b-ready");
+  await writeSite(f.roots, "b-ready");
+  await writeProspect(f.roots, "c-failed");
+  await writeSiteFailure(f.roots, "c-failed");
+  await writeProspect(f.roots, "d-generating");
+  await writePartialSite(f.roots, "d-generating");
+  await writeProspect(f.roots, "e-none");
 
-  writeSubscription(f.roots, {
+  await writeSubscription(f.roots, {
     slug: "a-ready",
     state: "active",
     tier: "growth",
     activeSessionId: "cs_test_fake_1",
   });
-  writeSubscription(f.roots, { slug: "b-ready", state: "claimed" });
-  writeSubscription(f.roots, { slug: "c-failed", state: "canceled" });
+  await writeSubscription(f.roots, { slug: "b-ready", state: "claimed" });
+  await writeSubscription(f.roots, { slug: "c-failed", state: "canceled" });
 
-  writeInterest(f.roots, { businessName: "One", email: "a@example.com", submittedAt: "2026-09-22T10:00:00.000Z" });
-  writeInterest(f.roots, { businessName: "Two", email: "b@example.com", submittedAt: "2026-09-22T10:00:01.000Z" });
+  await writeInterest(f.roots, { businessName: "One", email: "a@example.com", submittedAt: "2026-09-22T10:00:00.000Z" });
+  await writeInterest(f.roots, { businessName: "Two", email: "b@example.com", submittedAt: "2026-09-22T10:00:01.000Z" });
 
   writeOutboxMessage(
     f.roots,
@@ -76,7 +76,7 @@ describe("collectOverview", () => {
   });
 
   it("counts prospects, generated sites, subscriptions by state, interest and outbox", async () => {
-    seed(fixture);
+    await seed(fixture);
     expect(await collectOverview(fixture.roots)).toEqual({
       prospects: 5,
       generatedSites: 2,
@@ -90,11 +90,11 @@ describe("collectOverview", () => {
   });
 
   it("agrees with the lists the detail pages render, which is the only reason to trust it", async () => {
-    seed(fixture);
+    await seed(fixture);
     const overview = await collectOverview(fixture.roots);
     expect(overview.prospects).toBe((await listProspects(fixture.roots)).length);
-    expect(overview.subscriptions).toBe(listSubscriptions(fixture.roots).length);
-    expect(overview.interestSubmissions).toBe(listInterest(fixture.roots).length);
+    expect(overview.subscriptions).toBe((await listSubscriptions(fixture.roots)).length);
+    expect(overview.interestSubmissions).toBe((await listInterest(fixture.roots)).length);
     expect(overview.outboxMessages).toBe(listOutbox(fixture.roots).length);
   });
 });

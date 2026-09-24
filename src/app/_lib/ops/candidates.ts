@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { candidatesPath, InvalidSlugError, readCandidates } from "@/lib/pipeline/discover/store";
+import { loadProspect } from "@/app/_lib/sites/store";
 import {
   FACT_FIELDS,
   type CandidatesFile,
@@ -123,12 +123,26 @@ export async function loadProspectDetail(
     throw err;
   }
 
-  const hasFacts = existsSync(join(roots.prospectsRoot, slug, "facts.json"));
+  const hasFacts = await hasProspectRecord(slug, roots);
   const hasCandidates = existsSync(candidatesFile);
   if (!hasFacts && !hasCandidates) return { status: "not_found" };
 
   const prospect = hasFacts ? await prospectRow(slug, roots) : null;
   return { status: "found", slug, prospect, candidates: loadCandidatesView(slug, roots) };
+}
+
+/**
+ * Whether the prospect store holds a record for the slug, readable or not: an
+ * unreadable one throws from `loadProspect`, and that still counts, because
+ * the listing shows it as an error row. Through the store, so postgres mode
+ * asks the database rather than this instance's disk (ADR-0017).
+ */
+async function hasProspectRecord(slug: string, roots: OpsRoots): Promise<boolean> {
+  try {
+    return (await loadProspect(slug, { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot })) !== null;
+  } catch {
+    return true;
+  }
 }
 
 /**

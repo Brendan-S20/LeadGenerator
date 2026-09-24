@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addOneMonthClamped,
   anchorDayFrom,
@@ -10,6 +10,19 @@ import {
   saveSubscription,
   type StoreRoot,
 } from "./store";
+
+// The files backend's own suite: the Phase 1 layout on disk. Pinned before any
+// store module loads, whatever DATA_BACKEND the run carries; the postgres
+// backend's twin is ./postgres.test.ts. Restored after, for the next file.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 let dir: string;
 let root: StoreRoot;
@@ -24,28 +37,28 @@ afterEach(() => {
 });
 
 describe("subscription store", () => {
-  it("returns an empty, state none record for a slug with no file", () => {
-    const record = loadSubscription("nobody", root);
+  it("returns an empty, state none record for a slug with no file", async () => {
+    const record = await loadSubscription("nobody", root);
     expect(record.state).toBe("none");
     expect(record.ownerEmail).toBeNull();
     expect(record.receipts).toEqual([]);
     expect(record.processedEventKeys).toEqual([]);
   });
 
-  it("round trips a saved record exactly", () => {
+  it("round trips a saved record exactly", async () => {
     const record = emptySubscription("acme-hvac");
     record.state = "claimed";
     record.ownerEmail = "owner@acme.example";
     record.claimedAt = "2026-09-21T00:00:00.000Z";
-    saveSubscription(record, root);
+    await saveSubscription(record, root);
 
-    const reloaded = loadSubscription("acme-hvac", root);
+    const reloaded = await loadSubscription("acme-hvac", root);
     expect(reloaded).toEqual(record);
   });
 
-  it("does not leak one slug's record into another's", () => {
-    saveSubscription({ ...emptySubscription("a"), state: "claimed" }, root);
-    const b = loadSubscription("b", root);
+  it("does not leak one slug's record into another's", async () => {
+    await saveSubscription({ ...emptySubscription("a"), state: "claimed" }, root);
+    const b = await loadSubscription("b", root);
     expect(b.state).toBe("none");
   });
 });

@@ -7,11 +7,20 @@ import { setProviders } from "@/lib/providers";
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "@/app/_lib/billing/store";
+import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { resetBillingBootstrapForTests } from "@/app/_lib/billing/bootstrap";
 import { POST } from "./route";
 
 let dir: string;
 let root: StoreRoot;
+
+// Either backend, per DATA_BACKEND for the run (ADR-0017). In postgres mode a
+// subscription hangs off a tenants row, so the one slug these tests use gets
+// one first; in files mode that is a no-op.
+useStoreBackend();
+beforeEach(async () => {
+  await ensureTenant("acme-hvac");
+});
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-webhook-route-"));
@@ -53,18 +62,18 @@ const EVENT = {
 
 describe("POST /api/billing/webhook", () => {
   it("applies a valid TEST event and moves the subscription to active", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
 
     const res = await POST(post(EVENT));
     const body = await res.json();
 
     expect(res.status).toBe(200);
     expect(body).toMatchObject({ ok: true, applied: true, state: "active" });
-    expect(loadSubscription("acme-hvac", root).state).toBe("active");
+    expect((await loadSubscription("acme-hvac", root)).state).toBe("active");
   });
 
   it("is idempotent on the exact same body replayed", async () => {
-    saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
 
     const first = await POST(post(EVENT));
     expect((await first.json()).applied).toBe(true);
@@ -74,7 +83,7 @@ describe("POST /api/billing/webhook", () => {
     expect(secondBody.applied).toBe(false);
     expect(secondBody.state).toBe("active");
 
-    expect(loadSubscription("acme-hvac", root).receipts).toHaveLength(1);
+    expect((await loadSubscription("acme-hvac", root)).receipts).toHaveLength(1);
   });
 
   it("refuses a non-test event outright", async () => {

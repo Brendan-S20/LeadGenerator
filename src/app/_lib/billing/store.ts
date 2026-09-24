@@ -1,24 +1,35 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
+import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionState } from "./state";
 
 /**
- * The subscription record, one per slug: `data/subscriptions/<slug>.json`.
+ * The subscription record, one per slug: the one place that carries claim,
+ * subscription and publish state together, mirroring how
+ * `src/app/_lib/sites/store.ts` is the site record.
  *
- * This IS the tenant record CLAUDE.md's sprint brief refers to: the one place
- * that carries claim, subscription and publish state together, mirroring how
- * `src/app/_lib/sites/store.ts` is the site record. Phase 1 has no database
- * (ADR-0001's stated gap, same as every other Phase 1 store in this repo), so
- * this is a gitignored JSON file, read and written only from Node, never the
- * Edge middleware.
+ * Every function that touches storage returns a Promise in both backends
+ * (ADR-0017 decision 1). `DATA_BACKEND` is read once, at module load; `root`
+ * is the files backend's configuration and is ignored in postgres mode.
  *
- * MULTI-INSTANCE WARNING, same posture as `sites/store.ts` and ADR-0012
- * decision 5: on a multi-instance deployment this file is not shared across
- * processes, and a webhook landing on instance B will not see a claim written
- * on instance A. Phase 2 replaces this with a `subscriptions` table (or a
- * `tenants` row) in Postgres before anything multi-instance ships. Pointing
- * this root at a shared volume is not that fix.
+ * ## files: `data/subscriptions/<slug>.json`
+ * Gitignored JSON, Node only. MULTI-INSTANCE WARNING, same posture as
+ * `sites/store.ts` and ADR-0012 decision 5: a webhook landing on instance B
+ * will not see a claim written on instance A. The files backend refuses to
+ * load on Vercel for that reason (ADR-0017 decision 2).
+ *
+ * ## postgres: the `subscriptions` table (0003), one row per tenant
+ * Column names are the snake_case of the fields below; `slug` resolves to
+ * `tenant_id` through `tenants`, so a subscription can only be saved for a
+ * slug that has a tenants row (claim always does: the record gate runs
+ * first). `processedEventKeys -> processed_event_keys text[]` and `receipts
+ * -> receipts jsonb` are grow-only ledgers: `saveSubscription` writes the
+ * scalar columns whole and appends whichever ledger entries the row does not
+ * already hold, so one instance's save can never erase an event key another
+ * instance just recorded. A slug with no row reads as `emptySubscription`,
+ * exactly as a slug with no file does.
  *
  * ## Billing anchor day
  * A data-modeling decision this sprint had to make with no source in the
@@ -98,19 +109,88 @@ export function emptySubscription(slug: string): SubscriptionRecord {
   };
 }
 
+const BACKEND = selectDataBackend();
+
 function file(slug: string, root: StoreRoot): string {
   return join(root.subscriptionsRoot, `${slug}.json`);
 }
 
-export function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): SubscriptionRecord {
+export async function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): Promise<SubscriptionRecord> {
+  if (BACKEND === "postgres") {
+    const row = await storeDb().subscriptions.getBySlug(slug);
+    return row ? recordFromRow(slug, row) : emptySubscription(slug);
+  }
   const f = file(slug, root);
   if (!existsSync(f)) return emptySubscription(slug);
   return JSON.parse(readFileSync(f, "utf8")) as SubscriptionRecord;
 }
 
-export function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): void {
+export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
+  if (BACKEND === "postgres") {
+    const db = storeDb();
+    await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
+    // Ledgers after the scalars: each append is idempotent by key, so a
+    // retried save re-appends nothing.
+    for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
+    for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
+    return;
+  }
   mkdirSync(root.subscriptionsRoot, { recursive: true });
   writeFileSync(file(record.slug, root), JSON.stringify(record, null, 2), "utf8");
+}
+
+/**
+ * Every slug with a subscription record, sorted. The operator console's list;
+ * the request paths never enumerate, they already know their slug. Files: the
+ * `.json` files directly inside the root (the `checkout/` subdirectory beside
+ * them holds checkout contexts, not subscriptions). Postgres: the provider's
+ * ops-only listing of `subscriptions`, ordered by slug.
+ */
+export async function listSubscriptionSlugs(root: StoreRoot = defaultStoreRoot()): Promise<string[]> {
+  if (BACKEND === "postgres") {
+    const rows = await storeDb().subscriptions.listForOps();
+    return rows.map((row) => row.slug);
+  }
+  if (!existsSync(root.subscriptionsRoot)) return [];
+  return readdirSync(root.subscriptionsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => entry.name.slice(0, -".json".length))
+    .sort();
+}
+
+function fieldsFromRecord(record: SubscriptionRecord): SubscriptionFields {
+  return {
+    state: record.state,
+    ownerEmail: record.ownerEmail,
+    accountId: record.accountId,
+    claimedAt: record.claimedAt,
+    tier: record.tier,
+    startedAt: record.startedAt,
+    billingAnchorDay: record.billingAnchorDay,
+    currentPeriodEnd: record.currentPeriodEnd,
+    canceledAt: record.canceledAt,
+    publishedAt: record.publishedAt,
+    activeSessionId: record.activeSessionId,
+  };
+}
+
+function recordFromRow(slug: string, row: SubscriptionRow): SubscriptionRecord {
+  return {
+    slug,
+    state: row.state,
+    ownerEmail: row.ownerEmail,
+    accountId: row.accountId,
+    claimedAt: row.claimedAt,
+    tier: row.tier,
+    startedAt: row.startedAt,
+    billingAnchorDay: row.billingAnchorDay,
+    currentPeriodEnd: row.currentPeriodEnd,
+    canceledAt: row.canceledAt,
+    publishedAt: row.publishedAt,
+    activeSessionId: row.activeSessionId,
+    processedEventKeys: [...row.processedEventKeys],
+    receipts: row.receipts.map((r) => ({ ...r })),
+  };
 }
 
 /** Day-of-month of `date`, clamped so the anchor never lands on the 29th,

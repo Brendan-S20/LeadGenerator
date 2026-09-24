@@ -12,5 +12,5 @@ export async function currentSession(): Promise<AccountSession | null> {
   const store = await cookies();
   const id = store.get(ACCOUNT_SESSION_COOKIE)?.value;
   if (!id) return null;
-  return readSession(id);
+  return await readSession(id);
 }

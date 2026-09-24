@@ -39,15 +39,15 @@ export async function requestMagicLink(
   const email = normalizeEmail(rawEmail);
   if (!EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };
 
-  const prospect = loadProspect(slug);
+  const prospect = await loadProspect(slug);
   if (!prospect) return { ok: false, reason: "unknown_slug" };
 
-  const subscription = loadSubscription(slug);
+  const subscription = await loadSubscription(slug);
   if (subscription.ownerEmail && subscription.ownerEmail !== email) {
     return { ok: false, reason: "email_mismatch" };
   }
 
-  const account = getOrCreateAccount(email);
+  const account = await getOrCreateAccount(email);
 
   if (subscription.state === "none") {
     assertTransition("none", "claimed");
@@ -55,14 +55,14 @@ export async function requestMagicLink(
     next.ownerEmail = email;
     next.accountId = account.id;
     next.claimedAt = (opts.now ?? new Date()).toISOString();
-    saveSubscription(next);
+    await saveSubscription(next);
   } else if (!subscription.ownerEmail) {
     // Guarded elsewhere from ever happening (state != "none" implies claimed
     // already stamped ownerEmail), kept as a defensive backfill rather than
     // an assertion, since a hand-edited record should not crash a sign-in.
     subscription.ownerEmail = email;
     subscription.accountId = account.id;
-    saveSubscription(subscription);
+    await saveSubscription(subscription);
   }
 
   const now = opts.now ?? new Date();

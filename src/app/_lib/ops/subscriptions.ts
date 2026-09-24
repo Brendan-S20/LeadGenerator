@@ -1,18 +1,13 @@
-import { loadSubscription, type ReceiptLine } from "@/app/_lib/billing/store";
+import { listSubscriptionSlugs, loadSubscription, type ReceiptLine } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { isTierId, tierById, type Tier, type TierId } from "@/lib/providers/billing";
-import { jsonFileNames } from "./dirs";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
 
 /**
- * Every subscription record, read through `loadSubscription` so the console
- * and the account page can never disagree about what a record means.
- *
- * Enumeration is the one thing the store does not offer (it is keyed by slug,
- * because every request path already knows its slug), so the directory listing
- * happens here: the `.json` files directly inside the subscriptions root. The
- * `checkout/` subdirectory beside them holds provider checkout sessions, not
- * subscriptions, and `jsonFileNames` skips directories for that reason.
+ * Every subscription record, enumerated by the store's `listSubscriptionSlugs`
+ * and read through `loadSubscription`, so the console and the account page
+ * can never disagree about what a record means, and the console reads the
+ * database in postgres mode rather than this instance's disk (ADR-0017).
  */
 
 export interface SubscriptionRow {
@@ -35,30 +30,30 @@ export interface SubscriptionRow {
   test: boolean;
 }
 
-export function listSubscriptions(roots: OpsRoots = defaultOpsRoots()): SubscriptionRow[] {
+export async function listSubscriptions(roots: OpsRoots = defaultOpsRoots()): Promise<SubscriptionRow[]> {
   const root = { subscriptionsRoot: roots.subscriptionsRoot };
-  return jsonFileNames(roots.subscriptionsRoot)
-    .map((name) => name.slice(0, -".json".length))
-    .map((slug) => {
-      const record = loadSubscription(slug, root);
-      const tier = safeTier(record.tier);
-      return {
-        slug: record.slug,
-        state: record.state,
-        tier: record.tier,
-        tierName: tier?.name ?? null,
-        priceUsd: tier?.priceUsd ?? null,
-        ownerEmail: record.ownerEmail,
-        accountId: record.accountId,
-        claimedAt: record.claimedAt,
-        startedAt: record.startedAt,
-        currentPeriodEnd: record.currentPeriodEnd,
-        canceledAt: record.canceledAt,
-        publishedAt: record.publishedAt,
-        receipts: record.receipts,
-        test: isTestRecord(record.receipts, record.activeSessionId),
-      };
+  const rows: SubscriptionRow[] = [];
+  for (const slug of await listSubscriptionSlugs(root)) {
+    const record = await loadSubscription(slug, root);
+    const tier = safeTier(record.tier);
+    rows.push({
+      slug: record.slug,
+      state: record.state,
+      tier: record.tier,
+      tierName: tier?.name ?? null,
+      priceUsd: tier?.priceUsd ?? null,
+      ownerEmail: record.ownerEmail,
+      accountId: record.accountId,
+      claimedAt: record.claimedAt,
+      startedAt: record.startedAt,
+      currentPeriodEnd: record.currentPeriodEnd,
+      canceledAt: record.canceledAt,
+      publishedAt: record.publishedAt,
+      receipts: record.receipts,
+      test: isTestRecord(record.receipts, record.activeSessionId),
     });
+  }
+  return rows;
 }
 
 /**

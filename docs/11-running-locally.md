@@ -159,6 +159,115 @@ Three things to keep straight:
 - **A candidate is not a fact.** Nothing here seeds a preview on its own; candidates become
   `business_facts` only through CONFIRM.
 
+## The store swap: files or Postgres
+
+Sprint 2026-09-23-l, ADR-0017. Every store keeps its API and moves its backing behind one
+variable:
+
+| `DATA_BACKEND` | Backing | Use |
+|---|---|---|
+| unset or `files` | the directories under `data/` | keyless local dev and `npm test`; refuses to load when `VERCEL` is set |
+| `postgres` | the Supabase tables, through `src/lib/providers/db` | Vercel, and any multi-instance deployment |
+
+There is no per-store override. `postgres` needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+(server only, never `NEXT_PUBLIC_`), read on the first store call, not at build.
+
+What moves, and where:
+
+| Store (`src/app/...`) | Table |
+|---|---|
+| prospects and sites (`_lib/sites/store.ts`) | `tenants` in status `preview` (ADR-0014), `sites`, `site_pages` (`rendered_html` serves) |
+| accounts, sessions (`_lib/accounts/`) | `accounts`, `account_sessions` |
+| subscriptions (`_lib/billing/store.ts`) | `subscriptions` (ledgers are append-only arrays) |
+| suppression (`_lib/suppression/store.ts`) | `outbound_suppressions`, append only in the schema |
+| interest (`api/interest/store.ts`) | `interest_submissions`, migration 0007 (not applied until the queen applies it) |
+
+What stays on disk in both modes: DISCOVER candidates (`data/prospects/<slug>/candidates.json`),
+the fake checkout's display cache (`data/subscriptions/checkout/`), the dev outboxes, and the
+in-process single-flight map (ADR-0012 decision 5 still stands). Interest was going to stay on
+files this sprint; the amended brief moved it because the route cannot write on Vercel.
+
+Operator acts that change in postgres mode:
+
+- **New prospect.** Prepare `data/prospects/<slug>/` as before, then
+  `npx tsx --env-file=.env.local scripts/import-prospect.ts <slug>`. It validates exactly as the
+  store does and writes a `preview` tenant owned by The North (looked up by name).
+- **Regenerate a site.** Delete the slug's `sites` rows (their pages cascade). The next request
+  generates again.
+- **The ops console** reads the database through the stores' list functions. "Generating" is a
+  `sites` row in status `generating`. A process that died mid-run leaves that row behind until
+  the slug is regenerated.
+
+### Cutover, in this order (INV-25, ADR-0017)
+
+A read from an un-backfilled suppression table answers "not suppressed" for every address that
+opted out, so suppression goes first and the flip waits on the queen's count check.
+
+1. Apply `0007_interest_submissions.sql` (queen).
+2. Copy the suppression list, with `DATA_BACKEND` still `files`:
+
+   ```bash
+   npx tsx --env-file=.env.local scripts/backfill-suppression.ts
+   ```
+
+   This inserts every event file by id, ignoring duplicates and never merging. It prints counts
+   only, never an address. Exit `0` means every file is a row. `1` means a file failed or is
+   missing: do not flip. `2` is usage, `3` means it could not run. Safe to re-run.
+3. Verify: `scripts/backfill-suppression.ts --verify` writes nothing and compares event file ids
+   to table ids. The queen checks the counts.
+4. Set `DATA_BACKEND=postgres` (locally in `.env.local`, on Vercel in the project env).
+5. Run the backfill once more to catch any file written between the check and the flip, then
+   run `--verify` again.
+6. Watch four things: an unsubscribe round trip on a test address, a preview serve, a sign-in,
+   and the ops console.
+
+In postgres mode, `isSuppressed` refuses to answer until every event file on this host is a row.
+That covers the backfill never having run, a partial run, and a torn file. The refusal is a
+thrown `SuppressionBackfillRequiredError` that names the script, and the outbound provider turns
+it into a refused send. A refusal means stop, not retry. `readSuppressionEvents` is files only,
+because the database interface lists no events (INV-25).
+
+Rollback is `DATA_BACKEND=files`, and only on the machine that holds `data/`. It is lossless only
+until the first write after the flip. It stops being a full rollback once 0007 holds a row. Any
+real suppression row written after the flip must be exported to event files first; that export
+script is owed before the first real outbound send.
+
+### Tests, both backends and a real database
+
+```bash
+npm test                                   # files mode, plus the postgres backends against the fake
+DATA_BACKEND=postgres npx vitest run       # every backend-aware suite against a fresh fake per test
+```
+
+Both runs must be green. A suite about one backend only pins itself, whatever the run says: the
+`store.test.ts` files test the files layout, and the `postgres.test.ts` files test the fake. The
+fake enforces the foreign keys, slug and proof CHECKs it mirrors, but it is not Postgres.
+`src/app/_lib/store-await.test.ts` is the no-misused-promises guard. It type-checks every call
+site in `src/` and `scripts/` for an unawaited store call or a Promise used as a boolean.
+
+The `*.pg.test.ts` suites prove the schema and the wire path. Each one builds a fresh database on a
+local Postgres 16 with Supabase's roles and `auth` stubbed. It applies every migration in
+`supabase/migrations/` with ON_ERROR_STOP, starts PostgREST in front of it under `/rest/v1`, and
+drives the real `postgresDb` adapter (supabase-js) with a locally minted service-role JWT. Without
+the two variables below these suites skip, with a banner on stderr. Set
+`NORTHLIGHT_REQUIRE_SCRATCH_PG=1` to make a missing database a failure. A URL naming any Supabase
+host, or the live project ref, is refused outright.
+
+```bash
+# once: a throwaway cluster outside the repo (as the postgres user) and a PostgREST 12 binary
+initdb -D ~/nl-scratch/data -A trust -U postgres
+pg_ctl -D ~/nl-scratch/data -o "-p 54329 -k $HOME/nl-scratch -c listen_addresses=" -l ~/nl-scratch/log start
+# PostgREST: https://github.com/PostgREST/postgrest/releases (linux-static-x64), unpack anywhere
+
+export NORTHLIGHT_SCRATCH_PG_URL="postgresql://postgres@localhost/postgres?host=$HOME/nl-scratch&port=54329"
+export NORTHLIGHT_POSTGREST_BIN=/path/to/postgrest
+npx vitest run pg.test                     # the scratch suites alone
+DATA_BACKEND=postgres npx vitest run       # everything, fake and scratch
+```
+
+This does not prove the live project's own PostgREST, grants or network. That is the queen's live
+verification, once the key is in place.
+
 ## Known rough edges at handoff
 
 - No live model call has happened. Cost and latency are unmeasured.

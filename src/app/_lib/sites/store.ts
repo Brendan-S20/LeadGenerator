@@ -1,60 +1,62 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BusinessFacts, type ProofFeed } from "@/lib/schemas/site";
-import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
+import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import * as files from "./files";
+import * as postgres from "./postgres";
 
 /**
- * The two on-disk stores behind generate-on-request serving. Sprint 2026-09-21-d.
+ * The prospect store and the site store behind generate-on-request. Sprint
+ * 2026-09-21-d; backing made switchable in sprint 2026-09-23-l (ADR-0017).
  *
- * MULTI-INSTANCE WARNING, ADR-0012 decision 5, the other half of the boundary
- * generate.ts's in-flight map states: this filesystem store must never reach a
- * multi-instance deployment. On serverless or multi-instance hosting the
- * instances do not share a filesystem, so writeStoredSite's effect may never
- * become visible to another instance's readStoredSite, which is silent,
- * permanent non-coalescence, worse than a race. Phase 2 replaces both stores
- * with the database (ADR-0006's lease for single-flight, durable storage for
- * sites) before anything multi-instance ships. Pointing these roots at a
- * shared volume is not that fix.
+ * Every function here keeps the name, arguments and result shape it had as a
+ * file store, and returns a Promise in both backends, because the postgres
+ * backend is async and a caller must not care which one it is talking to.
+ * `DATA_BACKEND` (see `../data-backend.ts`) is read once, when this module
+ * loads. The `roots` argument is the files backend's configuration and is
+ * ignored in postgres mode.
  *
- * Phase 1 has no database (ADR-0001's stated gap), so both stores are plain
- * directories, gitignored, read and written only from Node (never the Edge
- * middleware, which cannot touch the filesystem this way). Roots are
- * overridable through `NORTHLIGHT_PROSPECTS_DIR` and `NORTHLIGHT_SITES_DIR` so
- * tests never write into the tracked `data/` directory, mirroring how
- * `CONTROL_DOMAIN` and `TENANT_ROOT_DOMAIN` are overridden in `middleware.ts`.
+ * ## files (`DATA_BACKEND` unset or `files`), `./files.ts`
+ * Two plain directories, gitignored, read and written only from Node (never
+ * the Edge middleware). Roots are overridable through
+ * `NORTHLIGHT_PROSPECTS_DIR` and `NORTHLIGHT_SITES_DIR` so tests never write
+ * into the tracked `data/` directory.
  *
- * ## The prospect store, `data/prospects/<slug>/`
- * The operator's input. The request path only ever reads it.
- *   - `facts.json`, required: `BusinessFacts`, the exact shape a pipeline
- *     fixture's `facts.json` already uses.
+ * MULTI-INSTANCE WARNING, ADR-0012 decision 5: this backend must never reach
+ * a multi-instance deployment. Instances do not share a filesystem, so one
+ * instance's write may never become visible to another's read. The files
+ * backend refuses to load on Vercel for that reason (ADR-0017 decision 2).
+ *
+ * `data/prospects/<slug>/`, the operator's input:
+ *   - `facts.json`, required: `BusinessFacts`.
  *   - `proof.json`, optional: a `ProofFeed`, loaded through the pipeline's own
- *     `loadFixtureProof` so a feed carrying live Business Profile content
- *     refuses to sit on disk here the same way it refuses to sit in a
- *     committed fixture. INV-21, INV-22.
- *   - `meta.json`, optional: `{ "seed": "..." }`. Overrides the presentation
- *     seed (ADR-0010) that otherwise defaults to the slug itself.
- * A slug with no `facts.json` is not a record. `loadProspect` returns `null`,
- * and the caller's job is to render the same 404 an unshared slug already gets.
+ *     `loadFixtureProof`, so live Business Profile content refuses to sit on
+ *     disk here. INV-21, INV-22.
+ *   - `meta.json`, optional: `{ "seed": "..." }`, the ADR-0010 seed override.
+ *   - `plan.json`, optional: a recorded `SitePlan`, read only for its pack id.
+ * A slug with no `facts.json` is not a record: `loadProspect` returns `null`
+ * and the caller renders the same 404 an unshared slug gets.
  *
- * ## The site store, `data/sites/<slug>/`
- * The generation output, immutable once written.
- *   - `pages.json`: `{ "<path>": "<full rendered document>" }`, one entry per
- *     page `generateSite` produced. A map rather than one file per page: it
- *     removes any need to sanitize a path into a filename and it lets the
- *     route serve the exact bytes that were written, with no re-render.
+ * `data/sites/<slug>/`, the generation output, immutable once written:
+ *   - `pages.json`: `{ "<path>": "<full rendered document>" }`.
  *   - `generation.json`: channel, cost, duration and the QA report. Written
- *     last, after `pages.json` is safely on disk, because its presence is the
- *     "this slug is done" signal `readStoredSite` checks.
- *   - `failure.json`: written instead of the two files above when generation
- *     does not produce a site, QA-failed or crashed alike. `{ error, at }`,
- *     plus `qa` when the cause was the gate rather than an exception.
- * Immutability is enforced by convention, not a lock: `readStoredSite` is the
- * only reader on the request path, `writeStoredSite` is only ever called after
- * `readStoredSite` returned `null` (`generate.ts`'s job), and regenerating a
- * slug is the operator deleting its directory. There is no code path that
- * overwrites a finished site.
+ *     last, because its presence is the "this slug is done" signal.
+ *   - `failure.json`: written instead when generation does not produce a site.
+ *   - `generating.json`: the recorded "a generation started" status, removed
+ *     when either outcome is written.
+ *
+ * ## postgres (`DATA_BACKEND=postgres`), `./postgres.ts`
+ * The prospect is a `tenants` row in status `preview` (ADR-0014); a site is a
+ * `sites` row with its `site_pages`. The column mapping is in that module.
+ *
+ * ## Both
+ * Immutability holds in the store, not only in the caller: `writeStoredSite`
+ * is insert-if-absent, so a finished site is never replaced (ADR-0012
+ * decision 2, INV-20). Regenerating is an operator act: delete the slug's
+ * site directory (files) or its `sites` rows (postgres).
  */
+
+const BACKEND = selectDataBackend();
 
 export interface StoreRoots {
   prospectsRoot: string;
@@ -73,28 +75,6 @@ export interface ProspectRecord {
   facts: BusinessFacts;
   proof?: ProofFeed;
   seed?: string;
-}
-
-/** Reads one prospect record. `null` means no record, not a bad one: a bad
- * one (unparseable `facts.json`) throws, because that is an operator error
- * worth surfacing, not a 404 indistinguishable from "nobody built this yet". */
-export function loadProspect(slug: string, roots: StoreRoots = defaultRoots()): ProspectRecord | null {
-  const dir = join(roots.prospectsRoot, slug);
-  const factsFile = join(dir, "facts.json");
-  if (!existsSync(factsFile)) return null;
-
-  const facts = BusinessFacts.parse(JSON.parse(readFileSync(factsFile, "utf8")) as unknown);
-  const proof = loadFixtureProof(dir);
-  const seed = readSeed(dir);
-
-  return seed ? { slug, facts, proof, seed } : { slug, facts, proof };
-}
-
-function readSeed(dir: string): string | undefined {
-  const file = join(dir, "meta.json");
-  if (!existsSync(file)) return undefined;
-  const raw = JSON.parse(readFileSync(file, "utf8")) as { seed?: unknown };
-  return typeof raw.seed === "string" && raw.seed.length > 0 ? raw.seed : undefined;
 }
 
 export interface GenerationRecord {
@@ -122,40 +102,62 @@ export interface StoredSite {
   generation: GenerationRecord;
 }
 
-function siteDir(slug: string, roots: StoreRoots): string {
-  return join(roots.sitesRoot, slug);
+/** What `beginGeneration` records when a generation starts. */
+export interface GenerationStart {
+  channel: string;
+  startedAt: string;
 }
 
-export function readStoredSite(slug: string, roots: StoreRoots = defaultRoots()): StoredSite | null {
-  const dir = siteDir(slug, roots);
-  const pagesFile = join(dir, "pages.json");
-  const generationFile = join(dir, "generation.json");
-  // Both files, not one: a directory holding pages.json but not yet
-  // generation.json is a write in progress, not a finished site.
-  if (!existsSync(pagesFile) || !existsSync(generationFile)) return null;
-  return {
-    pages: JSON.parse(readFileSync(pagesFile, "utf8")) as Record<string, string>,
-    generation: JSON.parse(readFileSync(generationFile, "utf8")) as GenerationRecord,
-  };
+/** Reads one prospect record. `null` means no record, not a bad one: a bad
+ * one (facts that fail the schema) throws, because that is an operator error
+ * worth surfacing, not a 404 indistinguishable from "nobody built this yet". */
+export async function loadProspect(slug: string, roots: StoreRoots = defaultRoots()): Promise<ProspectRecord | null> {
+  return BACKEND === "files" ? files.loadProspect(slug, roots) : postgres.loadProspect(storeDb(), slug);
 }
 
-export function writeStoredSite(slug: string, site: StoredSite, roots: StoreRoots = defaultRoots()): void {
-  const dir = siteDir(slug, roots);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "pages.json"), JSON.stringify(site.pages), "utf8");
-  // generation.json last, deliberately: see the module comment on why its
-  // presence is what "finished" means.
-  writeFileSync(join(dir, "generation.json"), JSON.stringify(site.generation, null, 2), "utf8");
+/** Writes one prospect record, creating it or overwriting its prospect-stage
+ * fields. Validates facts and proof exactly as `loadProspect` does. */
+export async function saveProspect(record: ProspectRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.saveProspect(record, roots);
+  else await postgres.saveProspect(storeDb(), record);
 }
 
-export function readFailure(slug: string, roots: StoreRoots = defaultRoots()): FailureRecord | null {
-  const file = join(siteDir(slug, roots), "failure.json");
-  if (!existsSync(file)) return null;
-  return JSON.parse(readFileSync(file, "utf8")) as FailureRecord;
+/** Every prospect slug the store holds, sorted. The operator console's list. */
+export async function listProspectSlugs(roots: StoreRoots = defaultRoots()): Promise<string[]> {
+  return BACKEND === "files" ? files.listProspectSlugs(roots) : postgres.listProspectSlugs(storeDb());
 }
 
-export function writeFailure(slug: string, failure: FailureRecord, roots: StoreRoots = defaultRoots()): void {
-  const dir = siteDir(slug, roots);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "failure.json"), JSON.stringify(failure, null, 2), "utf8");
+/** The recorded industry pack id for a prospect, or null when none is recorded. */
+export async function loadProspectVertical(slug: string, roots: StoreRoots = defaultRoots()): Promise<string | null> {
+  return BACKEND === "files" ? files.loadProspectVertical(slug, roots) : postgres.loadProspectVertical(storeDb(), slug);
+}
+
+export async function readStoredSite(slug: string, roots: StoreRoots = defaultRoots()): Promise<StoredSite | null> {
+  return BACKEND === "files" ? files.readStoredSite(slug, roots) : postgres.readStoredSite(storeDb(), slug);
+}
+
+/** Insert if absent: when a finished site already exists this writes nothing. */
+export async function writeStoredSite(slug: string, site: StoredSite, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.writeStoredSite(slug, site, roots);
+  else await postgres.writeStoredSite(storeDb(), slug, site);
+}
+
+export async function readFailure(slug: string, roots: StoreRoots = defaultRoots()): Promise<FailureRecord | null> {
+  return BACKEND === "files" ? files.readFailure(slug, roots) : postgres.readFailure(storeDb(), slug);
+}
+
+export async function writeFailure(slug: string, failure: FailureRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.writeFailure(slug, failure, roots);
+  else await postgres.writeFailure(storeDb(), slug, failure);
+}
+
+/** Records that a generation for this slug started. */
+export async function beginGeneration(slug: string, start: GenerationStart, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.beginGeneration(slug, start, roots);
+  else await postgres.beginGeneration(storeDb(), slug, start);
+}
+
+/** True while a started generation has written neither a site nor a failure. */
+export async function isGenerating(slug: string, roots: StoreRoots = defaultRoots()): Promise<boolean> {
+  return BACKEND === "files" ? files.isGenerating(slug, roots) : postgres.isGenerating(storeDb(), slug);
 }

@@ -27,7 +27,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
 
-  const subscription = loadSubscription(session.slug);
+  const subscription = await loadSubscription(session.slug);
   try {
     assertTransition(subscription.state, "active");
   } catch (err) {
@@ -48,7 +48,7 @@ export async function cancelAction(): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
 
-  const subscription = loadSubscription(session.slug);
+  const subscription = await loadSubscription(session.slug);
   if (!subscription.activeSessionId) redirect(publicPath("/account?error=nothing_to_cancel"));
 
   try {
@@ -61,7 +61,7 @@ export async function cancelAction(): Promise<void> {
   const billing = currentFakeBilling();
   await billing.cancelSubscription(subscription.activeSessionId);
 
-  const updated = loadSubscription(session.slug);
+  const updated = await loadSubscription(session.slug);
   await providers().email!.send({
     to: session.email,
     template: "subscription_canceled",

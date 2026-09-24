@@ -69,7 +69,7 @@ beforeEach(async () => {
     limiter: new DomainLimiter(),
   });
   writeCandidates("lakeshore", result, fixture.roots.prospectsRoot);
-  writeProspect(fixture.roots, "lakeshore");
+  await writeProspect(fixture.roots, "lakeshore");
 });
 
 afterEach(() => {
@@ -109,7 +109,7 @@ describe("/ops/prospects/[slug] gate", () => {
 });
 
 describe("/ops/prospects/[slug] content", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     shared.cookie = TOKEN;
   });
 

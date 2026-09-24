@@ -18,7 +18,7 @@ const originalSecret = process.env.PREVIEW_SHARE_SECRET;
 
 let fixture: OpsFixture;
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture = makeOpsFixture();
   process.env.PREVIEW_SHARE_SECRET = SECRET;
 });
@@ -35,7 +35,7 @@ describe("listProspects", () => {
   });
 
   it("reads the business name and city from the prospect record", async () => {
-    writeProspect(fixture.roots, "testbed-roofing", {
+    await writeProspect(fixture.roots, "testbed-roofing", {
       facts: facts({ displayName: "Testbed Roofing", city: "Ferndale" }),
     });
     const [row] = await listProspects(fixture.roots);
@@ -45,13 +45,13 @@ describe("listProspects", () => {
   });
 
   it("reports the four generation states from what the site store holds", async () => {
-    writeProspect(fixture.roots, "a-none");
-    writeProspect(fixture.roots, "b-ready");
-    writeSite(fixture.roots, "b-ready");
-    writeProspect(fixture.roots, "c-failed");
-    writeSiteFailure(fixture.roots, "c-failed", "QA gate failed: unsourced claim");
-    writeProspect(fixture.roots, "d-generating");
-    writePartialSite(fixture.roots, "d-generating");
+    await writeProspect(fixture.roots, "a-none");
+    await writeProspect(fixture.roots, "b-ready");
+    await writeSite(fixture.roots, "b-ready");
+    await writeProspect(fixture.roots, "c-failed");
+    await writeSiteFailure(fixture.roots, "c-failed", "QA gate failed: unsourced claim");
+    await writeProspect(fixture.roots, "d-generating");
+    await writePartialSite(fixture.roots, "d-generating");
 
     const bySlug = new Map((await listProspects(fixture.roots)).map((r) => [r.slug, r]));
     expect(bySlug.get("a-none")?.generation).toBe("none");
@@ -62,8 +62,8 @@ describe("listProspects", () => {
   });
 
   it("carries cost, duration, page count and the QA verdict where a generation record holds them", async () => {
-    writeProspect(fixture.roots, "measured");
-    writeSite(fixture.roots, "measured", {
+    await writeProspect(fixture.roots, "measured");
+    await writeSite(fixture.roots, "measured", {
       pages: { "/": "<html></html>", "/services": "<html></html>", "/contact": "<html></html>" },
       generation: generationRecord({ channel: "api", costUsd: 0.1234, ms: 9042 }),
     });
@@ -78,7 +78,7 @@ describe("listProspects", () => {
   it("leaves cost and duration null rather than zero when nothing recorded them", async () => {
     // A zero would read as a measurement. The live run is still unmeasured
     // (STATE.md), and this page must not be the place that invents a number.
-    writeProspect(fixture.roots, "unmeasured");
+    await writeProspect(fixture.roots, "unmeasured");
     const [row] = await listProspects(fixture.roots);
     expect(row?.costUsd).toBeNull();
     expect(row?.ms).toBeNull();
@@ -87,9 +87,9 @@ describe("listProspects", () => {
   });
 
   it("joins the subscription state for the same slug", async () => {
-    writeProspect(fixture.roots, "claimed-one");
-    writeSubscription(fixture.roots, { slug: "claimed-one", state: "active" });
-    writeProspect(fixture.roots, "unclaimed-one");
+    await writeProspect(fixture.roots, "claimed-one");
+    await writeSubscription(fixture.roots, { slug: "claimed-one", state: "active" });
+    await writeProspect(fixture.roots, "unclaimed-one");
 
     const bySlug = new Map((await listProspects(fixture.roots)).map((r) => [r.slug, r]));
     expect(bySlug.get("claimed-one")?.subscriptionState).toBe("active");
@@ -97,7 +97,7 @@ describe("listProspects", () => {
   });
 
   it("mints a preview link per slug, and says so plainly when the secret is unset", async () => {
-    writeProspect(fixture.roots, "linkable");
+    await writeProspect(fixture.roots, "linkable");
     const [withSecret] = await listProspects(fixture.roots);
     expect(withSecret?.previewLink.status).toBe("ready");
     if (withSecret?.previewLink.status === "ready") {
@@ -111,8 +111,8 @@ describe("listProspects", () => {
   });
 
   it("lists a broken record as a row with an error instead of failing the whole page", async () => {
-    writeProspect(fixture.roots, "aaa-good");
-    writeProspect(fixture.roots, "zzz-broken", { raw: "{ not json" });
+    await writeProspect(fixture.roots, "aaa-good");
+    await writeProspect(fixture.roots, "zzz-broken", { raw: "{ not json" });
 
     const rows = await listProspects(fixture.roots);
     expect(rows).toHaveLength(2);
@@ -123,15 +123,15 @@ describe("listProspects", () => {
   });
 
   it("lists a directory with no facts.json and names it as not a record", async () => {
-    writeEmptyProspectDir(fixture.roots, "half-made");
+    await writeEmptyProspectDir(fixture.roots, "half-made");
     const [row] = await listProspects(fixture.roots);
     expect(row?.slug).toBe("half-made");
     expect(row?.error).toContain("facts.json");
   });
 
   it("reports the vertical only when a plan records one, never a guess", async () => {
-    writeProspect(fixture.roots, "no-plan");
-    writeProspect(fixture.roots, "with-plan", {
+    await writeProspect(fixture.roots, "no-plan");
+    await writeProspect(fixture.roots, "with-plan", {
       plan: {
         tone: "plainspoken",
         theme: "foundry",

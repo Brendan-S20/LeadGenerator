@@ -28,7 +28,7 @@ export async function approveCheckoutAction(sessionId: string): Promise<void> {
     redirect(publicPath(`/checkout/fake/${encodeURIComponent(sessionId)}?error=checkout_failed`));
   }
 
-  const subscription = loadSubscription(subscriptionSlugFromReceipt(sessionId));
+  const subscription = await loadSubscription(subscriptionSlugFromReceipt(sessionId));
   if (subscription.ownerEmail && subscription.tier) {
     const tier = tierById(subscription.tier);
     const receipt = subscription.receipts.at(-1);

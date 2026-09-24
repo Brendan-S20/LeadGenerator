@@ -10,10 +10,11 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  * list functions the detail pages use, so a number here and the length of the
  * list it links to cannot drift apart.
  *
- * Every count is a count of files on disk. Phase 1 has no database, so there
- * is nothing else to count, and none of these numbers should be read as a
- * business metric: a prospect record is an operator's input, not a lead, and
- * a TEST subscription is not revenue. The page says that in as many words.
+ * Every count is a count of store records: files on disk, or rows in the
+ * database in postgres mode (ADR-0017), through the same store list functions
+ * either way. None of these numbers should be read as a business metric: a
+ * prospect record is an operator's input, not a lead, and a TEST subscription
+ * is not revenue. The page says that in as many words.
  */
 
 export interface OpsOverview {
@@ -31,7 +32,7 @@ export interface OpsOverview {
 
 export async function collectOverview(roots: OpsRoots = defaultOpsRoots()): Promise<OpsOverview> {
   const prospects = await listProspects(roots);
-  const subscriptions = listSubscriptions(roots);
+  const subscriptions = await listSubscriptions(roots);
 
   const generationByState: Record<GenerationState, number> = {
     none: 0,
@@ -48,7 +49,7 @@ export async function collectOverview(roots: OpsRoots = defaultOpsRoots()): Prom
     subscriptions: subscriptions.length,
     subscriptionsByState: countByState(subscriptions),
     subscriptionsMarkedTest: subscriptions.filter((s) => s.test).length,
-    interestSubmissions: listInterest(roots).length,
+    interestSubmissions: (await listInterest(roots)).length,
     outboxMessages: listOutbox(roots).length,
   };
 }

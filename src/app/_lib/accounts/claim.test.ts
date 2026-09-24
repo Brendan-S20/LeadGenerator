@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +6,9 @@ import { setProviders } from "@/lib/providers";
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { saveProspect } from "@/app/_lib/sites/store";
+import { useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { BusinessFacts } from "@/lib/schemas/site";
 import { findAccountByEmail } from "./store";
 import { requestMagicLink } from "./claim";
 
@@ -14,7 +17,12 @@ const ENV: Record<string, string> = { ACCOUNT_MAGIC_LINK_SECRET: "a".repeat(32) 
 
 let dir: string;
 
-beforeEach(() => {
+// Either backend, per DATA_BACKEND for the run: a fresh fake Db per test in
+// postgres mode (ADR-0017). Registered before this file's own hooks so the
+// fake is in place when the prospect is seeded below.
+useStoreBackend();
+
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "northlight-claim-"));
   process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
@@ -32,11 +40,8 @@ beforeEach(() => {
     billing: fakeBillingProvider(),
   });
 
-  mkdirSync(join(dir, "prospects", "vandenberg-roofing"), { recursive: true });
-  copyFileSync(
-    join(FIXTURE, "facts.json"),
-    join(dir, "prospects", "vandenberg-roofing", "facts.json"),
-  );
+  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(FIXTURE, "facts.json"), "utf8")) as unknown);
+  await saveProspect({ slug: "vandenberg-roofing", facts });
 });
 
 afterEach(() => {
@@ -60,7 +65,7 @@ describe("requestMagicLink", () => {
   it("refuses an unknown slug without creating an account or a subscription record", async () => {
     const result = await requestMagicLink("ghost-slug", "owner@example.com", { origin: "http://localhost:3000" });
     expect(result).toEqual({ ok: false, reason: "unknown_slug" });
-    expect(findAccountByEmail("owner@example.com")).toBeNull();
+    expect(await findAccountByEmail("owner@example.com")).toBeNull();
     expect(outboxFiles()).toHaveLength(0);
   });
 
@@ -75,13 +80,13 @@ describe("requestMagicLink", () => {
     });
     expect(result).toEqual({ ok: true, email: "owner@example.com" });
 
-    const subscription = loadSubscription("vandenberg-roofing");
+    const subscription = await loadSubscription("vandenberg-roofing");
     expect(subscription.state).toBe("claimed");
     expect(subscription.ownerEmail).toBe("owner@example.com");
     expect(subscription.accountId).not.toBeNull();
     expect(subscription.claimedAt).not.toBeNull();
 
-    const account = findAccountByEmail("owner@example.com");
+    const account = await findAccountByEmail("owner@example.com");
     expect(account).not.toBeNull();
 
     const files = outboxFiles();
@@ -98,7 +103,7 @@ describe("requestMagicLink", () => {
     const second = await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: "http://localhost:3000" });
     expect(second.ok).toBe(true);
 
-    const subscription = loadSubscription("vandenberg-roofing");
+    const subscription = await loadSubscription("vandenberg-roofing");
     expect(subscription.state).toBe("claimed");
     expect(outboxFiles()).toHaveLength(2);
   });
@@ -110,7 +115,7 @@ describe("requestMagicLink", () => {
     });
     expect(attempt).toEqual({ ok: false, reason: "email_mismatch" });
 
-    const subscription = loadSubscription("vandenberg-roofing");
+    const subscription = await loadSubscription("vandenberg-roofing");
     expect(subscription.ownerEmail).toBe("owner@example.com");
   });
 });
