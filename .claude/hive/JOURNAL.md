@@ -1900,3 +1900,8 @@ passphrase per the pre-launch checklist line.
 Next agent: compliance to confirm C3 and C4 against e5d3bed and refresh INV-28's
 "Enforcement as of" paragraph, which still says clause 5 is unpinned. Small stales for later:
 scratch-postgres.ts header says 0001 to 0007 and its reset skips gate state.
+
+**2026-09-24, compliance-officer, INV-28 C3 and C4 review (f629eaa, e5d3bed, d826d30): C4 met, C3 reopened for one change, C1 still held.**
+C4 met: inv28.test.ts pins clauses a to f, sign-out's GET is now gated, and the layout names INV-28. 0009's service_role narrowing (select, insert and delete only) is accepted and becomes the floor in clause 5.
+C3 is not met under concurrency. A scratchpad probe (vitest over the real e5d3bed route and fakeDb, nothing written in src) sent 300 sign-ins at once, with bodies held open and without: 300 comparisons against a cap of 100. The route counts before it inserts, and my 2026-09-24b text allowed that ("cap plus requests in flight"). The drafting error was mine, not the build's.
+Fix (amendment 2026-09-24c): before reading the body, count, insert, then recount, and compare only if the recount is within the cap. Same three methods. A success keeps its row. A1 to A4 handed back verbatim for the queen. OPS_TOKEN stays unset on internet-reachable deployments until this lands.
