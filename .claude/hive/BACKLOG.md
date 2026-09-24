@@ -99,13 +99,21 @@ below the line and does not get picked up early.
 
 ## Named and not yet built
 
-- Isolation fence scan test before the Vercel import (compliance, sprint-l surface 4): assert
-  listProspectSlugs, listSubscriptionSlugs, listInterestRecords and any listForOps import only
-  under src/app/_lib/ops/, the providers db tree, and scripts/.
+- ~~Isolation fence scan test before the Vercel import~~ done 2026-09-24 (sprint m).
 - Suppression count floor before the first real send (ruling 2026-09-24): postgres isSuppressed
-  refuses while count() is below the cutover-verified floor.
-- Migration 0008_one_ready_site_per_tenant.sql (partial unique index; ADR-0017 addendum
-  decision 2): confirm no tenant has two ready rows first.
+  refuses while count() is below the cutover-verified floor. **The floor is 2**, the live table
+  count recorded at the 2026-09-24 cutover.
+- ~~Migration 0008_one_ready_site_per_tenant.sql~~ applied 2026-09-24 after the precondition
+  query returned zero rows (sprint m).
+- Operator path for clearing a qa_failed generation in postgres mode (platform-engineer).
+  Files mode deletes failure.json; postgres today is undocumented operator SQL marking the row
+  superseded, found at the cutover. Document the runbook step in docs/11 at minimum; decide
+  whether the read-only ops console earns a first write control or stays read-only with a
+  script in scripts/.
+- import-prospect warns (or refuses) when the prospect dir lacks proof.json (platform-engineer).
+  Silent absence imported a tenant whose preview then 503'd at the QA gate under INV-22
+  reviews-no-proof-feed, found at the cutover. The gate was right; the importer should say so
+  at import time.
 
 - Compliance re-probe of the F5 strings directly through the schema (as done for F4) before the
   first preview seeds from crawl candidates.

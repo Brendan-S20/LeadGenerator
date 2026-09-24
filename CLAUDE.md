@@ -131,9 +131,13 @@ fixtures through Brendan's own Claude session behind the same schemas and QA gat
 channel serves production and the still-open measured live run. Not yet done: that live model
 call, so cost and latency are unmeasured; imagery; the database; billing.
 
-The database is live: the north-leads Supabase project carries the full Northlight schema
-(migrations 0001 to 0005 applied 2026-09-21), the tenant isolation check passed against the real
-database, and the three scraper tables are untouched; the runtime store swap waits on client keys.
+The database is live and the app runs on it: the north-leads Supabase project carries the full
+Northlight schema (migrations 0001 to 0008, the last applied 2026-09-24), the tenant isolation
+check passed against the real database, and the three scraper tables are untouched. The store
+swap cutover completed 2026-09-24 (ADR-0017, DATA_BACKEND=postgres): suppression backfilled and
+verified before any table read, INV-25 item 5 applied, and four live checks passed against the
+real database (unsubscribe, sign-in, ops console, preview serve). The Vercel import waits only
+on the product domain decision.
 The front house shipped: landing page, product palette, and the elevated claim/checkout/account
 funnel, screenshot-proven at 390 and 1280. The competitive landscape is researched and evidence
 graded (docs/research/competitive-landscape.md, buyer-side-competition.md, competitive-pricing.md);

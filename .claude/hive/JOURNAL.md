@@ -1806,3 +1806,30 @@ after the precondition query returned zero rows; the platform-engineer's scratch
 every time. Toolchain at close: 1116/1116 with scratch Postgres, build and style clean.
 Still awaited: the key injection for the flip and live checks. Publish-flow note recorded: 0008
 covers ready only.
+
+**2026-09-24, queen, the store-swap cutover: complete. INV-25 item 5 records as applied.**
+The four facts docs/03 requires this entry to carry, counts only, never an address:
+(1) 0006 confirmed live before any read: both append-only guard triggers present including
+forbid_truncate, service_role UPDATE and DELETE revoked, anon and authenticated SELECT revoked.
+(2) `scripts/backfill-suppression.ts --verify` exited 0 in-process against live: 1 event file,
+1 table row, 0 missing. C2 closed in writing by Brendan (no other host holds a suppression
+tree), so this container is every host the condition names.
+(3) The flip: three stale files-mode next-server processes stopped first (C3), then
+DATA_BACKEND=postgres in the gitignored .env.local; post-flip re-run and recount clean.
+(4) A live unsubscribe round trip with a throwaway .invalid address: GET 200 with no write,
+POST 200, second POST 200 duplicate-safe; the table gained exactly one row (C5). Table count
+after cutover: 2. Ruling 2026-09-24's count floor is therefore 2; backlog carries the value.
+The other three live checks, all against the live database through `next start` in postgres
+mode: sign-in (requestMagicLink, outbox link, verify 303, /account renders signed in), ops
+console (enter 200, prospect listed), preview serve (token exchange 307, serve 200, business
+name rendered, noindex present, owner block present). Live rows after: 1 ready site with 6/6
+rendered pages, 1 superseded, 1 subscription, 1 account, 1 session, 2 suppressions.
+The preview detour was the system working: the imported prospect lacked proof.json, the QA
+gate refused the reviews section under INV-22 (reviews-no-proof-feed) and served 503 rather
+than render unproven reviews. Fix: fixture proof.json into the prospect dir, re-import, then
+operator SQL superseding the qa_failed row (sites rows are mutable by design; ledgers are not).
+Two gaps to backlog: import-prospect is silent when proof.json is absent, and postgres mode has
+no documented operator path for clearing a qa_failed generation (files mode deletes
+failure.json; the ops console is read-only).
+Next agent: the Vercel import is unblocked on our side; it waits on Brendan's domain decision.
+Before the first real send: the count floor (2), the reverse-export script, the F5 re-probe.

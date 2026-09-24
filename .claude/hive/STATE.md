@@ -26,7 +26,16 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Sprint 2026-09-24-m closed: the fence test (compiler-based scan, proven to bite in
+None open. **The store-swap cutover is complete (2026-09-24): the app runs against the live
+north-leads database and INV-25 item 5 records as applied** (journal entry of the same date
+carries the four required facts, counts only). All four live checks passed: unsubscribe round
+trip landing exactly one row, magic-link sign-in, ops console, preview serve with noindex and
+the owner block. The suppression count floor value is 2, the count verified at cutover.
+**The Vercel import is unblocked on our side**; it waits on Brendan's domain decision (and the
+env rows: real SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DATA_BACKEND=postgres, the four
+generated secrets; never placeholder values, never any VERCEL_-prefixed name).
+
+Sprint 2026-09-24-m closed: the fence test (compiler-based scan, proven to bite in
 both import and member-access form) and migration 0008 (authored, precondition zero rows on
 live, applied; the race probe through the real adapter showed 39/40 pairs hitting the 23505
 path with exactly one ready row surviving every time). The compliance pre-import condition is
@@ -35,10 +44,8 @@ met. Note for the publish flow: 0008 covers ready only; revisit when publish wri
 Prior close: sprint 2026-09-23-l closed and verified (qa exact-count reproduction plus five
 adversarial probes; compliance PASS WITH CONDITIONS, all conditions applied including the
 write-first unsubscribe ruling 2026-09-24). Cutover: 0006 confirmed live, 0007 applied and
-verified, backfill 1/1 via the authorized MCP path, C2 closed by Brendan. The flip and the four
-live checks wait only on SUPABASE_SERVICE_ROLE_KEY injecting into the container. Before the
-Vercel import: the isolation fence scan test (listForOps confined to ops code); before the
-first real send: the suppression count floor and the reverse-export script.
+verified, backfill 1/1 via the authorized MCP path, C2 closed by Brendan. Before the
+first real send: the suppression count floor (2), the reverse-export script, the F5 re-probe.
 
 Closed sprint 2026-09-23-l: the store swap. Brendan's brief: swap the file stores to the live Supabase
 database; he is adding SUPABASE_SERVICE_ROLE_KEY to the cloud environment and his .env.local.
