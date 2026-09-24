@@ -13,9 +13,10 @@ import { OPS_CSS } from "./_components/ops-surface";
  * account (sign in, cancel the plan). A leaked session therefore discloses
  * credentials, not just data. INV-28 (docs/03-compliance.md) governs this
  * gate: the credential never rides in a URL, sessions are signed and
- * expiring (`gate.ts`), every surface fails closed to 404, failed sign-ins
- * are capped (`enter/gate-state.ts`), and sign-in and sign-out are the only
- * writes here, sign-in's one failure row of gate state included. The scan in
+ * expiring (`gate.ts`), every surface fails closed to 404, passphrase
+ * comparisons are capped (`enter/gate-state.ts`), and sign-in and sign-out
+ * are the only writes here, sign-in's one reservation row of gate state
+ * included, kept whatever the outcome. The scan in
  * `src/app/_lib/ops/inv28.test.ts` (condition C4) fails on a new write
  * handler, a server action, an ungated route or page, or a URL read in the
  * gate.

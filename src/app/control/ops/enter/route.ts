@@ -6,7 +6,7 @@ import {
   purgeLegacyCookie,
   setOperatorSessionCookie,
 } from "@/app/_lib/ops/session-cookie";
-import { admitSignIn, recordSignInFailure } from "./gate-state";
+import { admitSignIn } from "./gate-state";
 import {
   PASSPHRASE_FIELD,
   SIGN_IN_FAILURE_DELAY_MS,
@@ -32,12 +32,13 @@ import {
  * including `OPS_TOKEN` unset, so the form never reveals whether a back house
  * is configured (gate.ts properties 1 and 2).
  *
- * Guessing is bounded (INV-28 clause 4, `gate-state.ts`). Before the body is
- * read, every POST sweeps and counts the failures of the last 24 hours. At
- * the cap, or when the counter cannot be read, the POST gets that same
- * failure response without the presented value being compared, even a
- * correct one. Below the cap a failed comparison writes one row carrying no
- * values; a success writes nothing.
+ * Guessing is bounded (INV-28 clause 4 as amended 2026-09-24c,
+ * `gate-state.ts`). Before the body is read, every POST sweeps and counts the
+ * attempts of the last 24 hours, and below the cap reserves one row and
+ * counts again. At the cap, over it on the second count, or when the counter
+ * cannot be read or written, the POST gets that same failure response
+ * without the presented value being read or compared, even a correct one.
+ * An admitted attempt keeps its row whatever the outcome, a success included.
  *
  * This is the one surface under `/control/ops` that answers 200 without a
  * session. It carries noindex like every other ops response.
@@ -61,15 +62,14 @@ export function GET(req: NextRequest): NextResponse {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  // At the cap or with the counter unreadable: refuse before the body is
-  // read, so no guess is tested and no row is written.
+  // Reserve-then-recount, before the body is read: at or over the cap, or
+  // with the counter unreadable or unwritable, refuse with no guess tested.
+  // An admitted request has already written its row; nothing below writes
+  // gate state again, on failure or on success.
   if ((await admitSignIn()) !== "open") return refuse(req);
 
   const passphrase = await readPassphrase(req);
-  if (passphrase === null || !verifyOperatorPassphrase(passphrase)) {
-    await recordSignInFailure();
-    return refuse(req);
-  }
+  if (passphrase === null || !verifyOperatorPassphrase(passphrase)) return refuse(req);
 
   const session = mintOperatorSession();
   // Unreachable while verification passed, since both read the same

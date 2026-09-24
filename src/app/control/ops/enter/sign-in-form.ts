@@ -27,8 +27,10 @@ export const SIGN_IN_FAILED_LINE = "That passphrase did not work.";
  * a passphrase Brendan remembers, not a generated secret, so its length alone
  * is not the guessing bound. The bound is this delay, which slows a guesser
  * working one request at a time, together with INV-28 clause 4's cap of 100
- * failed sign-ins in any rolling 24 hours for the whole deployment
- * (`gate-state.ts`), which holds however many requests run at once.
+ * passphrase comparisons in any rolling 24 hours for the whole deployment
+ * (`gate-state.ts`): each attempt reserves a counter row before its body is
+ * read and is compared only if a recount stays within the cap, which holds
+ * however many requests run at once.
  */
 export const SIGN_IN_FAILURE_DELAY_MS = 400;
 
