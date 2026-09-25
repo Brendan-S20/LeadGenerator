@@ -372,6 +372,21 @@ Brendan's provider key and sending domain, and Brendan confirms in writing in th
   covers a promote that both adds and removes photos, which today says only that photos are up.
   The link email is already approved (9.7) and is not reopened.
 
+  **Status 2026-09-25: wording approved as drafted, no word changes** (growth's three drafts:
+  photos-up, removal, and one combined email for a mixed promote). Every sentence is present tense
+  and describes the site as it is when the email is sent. The removal email drops "you asked us to
+  take down", which is right: nothing in the data records that the owner asked, and removal also
+  follows a revoked grant. Neither email claims our copy is deleted. The removal email carries no
+  takedown invitation; the reply-to still reaches the watched inbox. The site link is a preview share
+  link (`?k=`) sent to the account's own address. It is the same link the account page shows the
+  signed-in owner, it only lets someone read his own site, and it is inside the consent's "its
+  private preview", so it is accepted. Three conditions: (1) the counts are net per media id against
+  the served map at send time, never summed across rows, and a test covers a failed send followed by
+  a withdraw; (2) the link is only ever the site link, never a `/u/` upload link or a sign-in link,
+  and once the site is published on its domain it is the public URL with no token; (3) the approved
+  strings are pinned by test and the retired platform strings are asserted gone, as 9.7 is. B5 is
+  met when those land.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
