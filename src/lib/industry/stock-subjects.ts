@@ -54,20 +54,48 @@
  * subject carries `rejectIf`: what the reviewer still has to refuse in a
  * result, because a search for a clean subject still returns faces in the
  * background, lettering on a surface and houses on a horizon.
+ *
+ * Frame nouns (INV-29 bound 7, ruling 2026-09-25, the T1 tenant filter). Pack
+ * approval attests "no finished result of the trade the site sells" only for
+ * the pack's example trades, and the planner places tenants whose trade is not
+ * among them. So each subject declares `frameNouns`, and DRESS skips a library
+ * photo for a tenant when any confirmed service name contains one of them as a
+ * whole word, case-insensitive; the position then renders without stock. The
+ * pipeline owns that match; this file owns the words. How they were chosen:
+ *
+ * - Every noun for a physical thing named in the query or the alt, in the
+ *   forms a service name uses: singular, plural where a service name would say
+ *   it ("Replacement Windows", "Pools"), and the trade form where both occur
+ *   ("roof" and "roofing"). Whole-word matching does not reach "hardwood" from
+ *   "wood" or "skylight" from "sky", so compounds a service name uses are
+ *   listed on their own. The test fails a query or alt noun missing here.
+ * - Nouns for what could honestly be in an approved frame even if the query
+ *   does not say it (frost forms on window glass; a walnut close-up can be a
+ *   floor board or a desk), and the results this file's own rejected list
+ *   already reasoned about (brushed metal reads as ductwork or an appliance;
+ *   open water reads as a marina; a storm sky reads as a roofer's before).
+ * - Not times or framing words: "night", "hour", "texture", "surface", "edge".
+ *   They name no thing a trade sells, installs, makes or fixes.
+ *
+ * Inclusive on purpose: a noun too many costs one skipped band, a noun too few
+ * is INV-9's harm. Some cost is known and accepted: "water" skips rain on glass
+ * for a plumber listing water heaters, "cloud" skips a sky for an IT firm
+ * selling cloud backup, "light" skips a sky for a lighting showroom.
  */
 
 import type { PackId } from "./packs";
 import type { StockOrientation } from "@/lib/providers/types";
+import type { DeferredStockSlotKind, StockSlotKind } from "@/lib/photos/stock";
 
 /**
- * The stock kinds a subject may fill. Mirrors ADR-0020's `StockSlotKind`,
- * which lands in `src/lib/photos/stock.ts` in wave 2; when it does, this alias
- * should become that import so the two cannot drift.
+ * The stock kinds a subject may fill: ADR-0020's `StockSlotKind`, imported
+ * from `src/lib/photos/stock.ts` so the allowlist and the renderer cannot
+ * drift. The name stays exported for existing callers.
  */
-export type AllowlistStockKind = "atmosphere";
+export type AllowlistStockKind = StockSlotKind;
 
 /** Named in ADR-0020 and deferred. A subject reserved for it is kept, not dropped. */
-export type DeferredStockKind = "backdrop";
+export type DeferredStockKind = DeferredStockSlotKind;
 
 /** What is in the frame. A review aid and a filter, never a position. */
 export type StockSubjectClass = "texture" | "sky" | "water" | "light" | "foliage";
@@ -89,6 +117,13 @@ export interface StockSubject {
   readonly passes: string;
   /** What the operator must still refuse in a result for this subject (bound 7). */
   readonly rejectIf: string;
+  /**
+   * Nouns naming what is, or honestly could be, in this subject's frame: single
+   * lowercase words, matched whole-word and case-insensitive against a tenant's
+   * confirmed service names by DRESS's T1 filter (INV-29 bound 7 ruling). A
+   * match skips the photo for that tenant. Never used as a search term.
+   */
+  readonly frameNouns: readonly string[];
 }
 
 export interface RejectedStockSubject {
@@ -114,6 +149,21 @@ const NONE: readonly AllowlistStockKind[] = [];
 
 const FLAT_SURFACE =
   "A flat, featureless surface: as a text-free band it is a fill, and fills are the theme's own signature. Reserved for backdrop, where a quiet surface under text is the point.";
+
+/** Every sky subject: the sky and its cloud. Harmless where no service says them. */
+const SKY_NOUNS = ["sky", "cloud", "clouds"] as const;
+
+/**
+ * A close-up of wood grain can be a floor board, a deck plank, a desk top or a
+ * cabinet door, so it carries the nouns for each (showroom's rejected
+ * "hardwood floor texture": any wood surface is a product someone sells).
+ */
+const WOOD_SURFACE_NOUNS = [
+  "wood", "grain", "hardwood", "lumber", "timber", "veneer", "plank", "planks", "board",
+  "boards", "floor", "floors", "flooring", "deck", "decks", "decking", "desk", "desks",
+  "table", "tables", "furniture", "cabinet", "cabinets", "cabinetry", "millwork",
+  "woodwork", "woodworking", "carpentry",
+] as const;
 
 /**
  * Whole words no approved query or alt may contain on any pack. Each names
@@ -160,6 +210,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Dark storm clouds across the sky.",
         passes: "Sky only: the storm is the cause the caller already knows, with no water, fixture, home or person in frame.",
         rejectIf: "A horizon with houses, buildings or streetlights, flood water on the ground, a person or vehicle anywhere, lightning over a recognizable skyline.",
+        // Roof, siding and tarp: replacement's rejected "storm clouds" reasons a
+        // storm sky is the roofer's damage before, the storm-chaser register.
+        frameNouns: [
+          ...SKY_NOUNS, "storm", "storms", "weather", "rain", "lightning", "hail", "wind", "tornado",
+          "roof", "roofs", "roofing", "siding", "tarp", "tarping",
+        ],
       },
       {
         id: "night-sky-clouds",
@@ -170,6 +226,9 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Clouds in a night sky.",
         passes: "The after-hours promise as a sky; nothing in it can be read as this business's truck, crew or premises.",
         rejectIf: "Any building, skyline, lit sign or window, a person's silhouette, a landmark under the moon.",
+        // Not "night": a time, not a thing in frame, and it is this pack's own
+        // availability word, so it would strip the band from the tenants it suits.
+        frameNouns: [...SKY_NOUNS, "moon", "star", "stars"],
       },
       {
         id: "rain-on-glass",
@@ -180,6 +239,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Raindrops on a pane of glass.",
         passes: "Weather on a pane. No trade in this pack sells windows, and rain on the outside of glass is not a leak. Uniform, so it survives a 4:1 crop.",
         rejectIf: "Water inside a room or on a sill, floor or ceiling (reads as a leak, a before), a visible window frame or room, a face or figure behind the glass, lettering seen through it.",
+        // Window: replacement's rejected "rain drops on glass" (windows are that
+        // pack's product). Windshield: auto's (the glass reads as a windshield).
+        frameNouns: [
+          "rain", "raindrop", "raindrops", "drop", "drops", "water", "moisture", "condensation",
+          "glass", "pane", "panes", "window", "windows", "glazing", "windshield", "windshields",
+        ],
       },
       {
         id: "frost-pattern",
@@ -190,6 +255,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Frost crystals in close-up.",
         passes: "Ice crystals as texture for the furnace-out night, with no pipe, vent or unit in frame to make it a frozen-pipe before. Has depth and light, so it reads as a photograph at band scale.",
         rejectIf: "Frost on a pipe, faucet, vent, meter or any equipment (a frozen pipe is a before), frost on a windshield (a vehicle), any lettering, a single centered crystal the band crop would cut.",
+        // Frost macros are mostly shot on window glass; ice dams and freeze
+        // protection are services this pack's tenants sell.
+        frameNouns: [
+          "frost", "crystal", "crystals", "ice", "freeze", "snow", "snowflake", "snowflakes",
+          "glass", "pane", "panes", "window", "windows", "windshield", "windshields",
+        ],
       },
       {
         id: "warm-bokeh",
@@ -200,6 +271,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Out-of-focus warm lights at night.",
         passes: "Out-of-focus light at night; nothing resolves into a vehicle, a building or a person.",
         rejectIf: "Any shape that resolves: headlights or a van body, a lit sign, a window, a figure, holiday decorations on a house.",
+        // Out-of-focus light sources can be lamps or light fixtures, an
+        // electrician's or a lighting installer's work.
+        frameNouns: [
+          "bokeh", "light", "lights", "lighting", "lamp", "lamps", "bulb", "bulbs", "fixture",
+          "fixtures", "candle", "candles",
+        ],
       },
       {
         id: "brushed-steel",
@@ -211,6 +288,13 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Brushed steel surface in close-up.",
         passes: "A flat material with no object in it; it says sturdy without showing a fixture the trade installed.",
         rejectIf: "An edge, drain, rim or bowl shape (a stainless sink is an installed fixture), scratches, corrosion or water marks, any stamped mark, a reflection containing a person.",
+        // Replacement's rejected "corrugated metal texture" (brushed metal reads
+        // as ductwork, flashing, an HVAC cabinet) and showroom's "brushed steel
+        // texture" (the finish of an appliance).
+        frameNouns: [
+          "steel", "stainless", "metal", "metals", "sink", "sinks", "countertop", "countertops",
+          "appliance", "appliances", "hood", "hoods", "duct", "ducts", "ductwork", "flashing", "hvac",
+        ],
       },
     ],
     barredTerms: [
@@ -246,6 +330,9 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "White clouds in a blue sky.",
         passes: "A fair-weather working day as a sky, with no roofline, wall or window to make it a finished job.",
         rejectIf: "Any roof edge, gutter, chimney, house, crane or ladder, a treeline with rooftops, a person or vehicle.",
+        // Skylight: whole-word "sky" does not reach it, and sky is what a
+        // skylight installer's finished work frames.
+        frameNouns: [...SKY_NOUNS, "skylight", "skylights", "weather"],
       },
       {
         id: "sunrise-clouds",
@@ -256,6 +343,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Clouds lit by a sunrise.",
         passes: "An early start as a sky; nothing built is in frame.",
         rejectIf: "Rooftops or a house against the sunrise (a roof line at dawn reads as a finished roof), a horizon with buildings, a person's silhouette.",
+        frameNouns: [...SKY_NOUNS, "sunrise", "sun", "sunlight", "dawn", "skylight", "skylights"],
       },
       {
         id: "tree-canopy",
@@ -266,6 +354,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Tree branches against the sky, seen from below.",
         passes: "Looking straight up, so no roof, wall or yard is in frame; outdoor daylight with nothing built.",
         rejectIf: "A roof edge, gutter, house or wall at the frame's edge, leaves in a gutter (a cleaning before), a person, a sign.",
+        // A healthy canopy reads as a tree service's or a landscaper's result.
+        // "leaf" reaches leaf guard installs (the rejected "autumn leaves").
+        frameNouns: [
+          ...SKY_NOUNS, "tree", "trees", "branch", "branches", "limb", "limbs", "leaf", "leaves",
+          "foliage", "canopy", "landscape", "landscaping",
+        ],
       },
       {
         id: "wood-shavings",
@@ -276,6 +370,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Curled wood shavings in close-up.",
         passes: "A by-product, not a surface: no finished floor, trim or cabinet the pack's remodelers sell. The curls give it depth at band scale.",
         rejectIf: "A floor, room, board, plane or saw in frame, shavings lying on a finished surface, any mess that reads as a job in progress.",
+        // Shavings are a wood shop's work in progress: carpentry, millwork,
+        // cabinetry and furniture making all make them.
+        frameNouns: [
+          "wood", "shaving", "shavings", "sawdust", "hardwood", "lumber", "timber", "woodwork",
+          "woodworking", "carpentry", "carpenter", "millwork", "cabinetry", "furniture",
+        ],
       },
       {
         id: "graph-paper",
@@ -287,6 +387,8 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Plain graph paper grid.",
         passes: "A plain grid, the measuring that comes before a written price; no drawing and no lettering.",
         rejectIf: "Any drawing, sketch, plan or handwriting (reads as this job's plan, and handwriting is lettering), printed margin text or brand, a pencil or hand.",
+        // A plain grid can pass for a wallcovering pattern.
+        frameNouns: ["paper", "graph", "grid", "wallpaper", "wallcovering", "paperhanging"],
       },
       {
         id: "kraft-paper",
@@ -298,6 +400,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Plain brown paper surface.",
         passes: "Plain brown paper, the register of a written estimate; material only.",
         rejectIf: "Printing, stamps, labels, handwriting, a package or shipping label.",
+        // Kraft is packing material and a wallcovering; a mover's or a
+        // shipper's site would read it as their own packing.
+        frameNouns: [
+          "paper", "kraft", "wallpaper", "wallcovering", "paperhanging", "packing", "packaging",
+          "wrapping", "shipping",
+        ],
       },
     ],
     barredTerms: [
@@ -338,6 +446,9 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Sky in late afternoon light.",
         passes: "An afternoon sky; nothing this pack sells is in frame, and no room is shown.",
         rejectIf: "Silhouettes, a skyline, storefronts, a parking lot, boats on the water (marine dealers sell them), a person or car.",
+        // Golden hour is often shot over water, which the reviewer admits if no
+        // boat is on it; the rejected "calm lake water" reads it as a marina.
+        frameNouns: [...SKY_NOUNS, "sun", "sunset", "sunlight", "light", "water", "lake", "lakes"],
       },
       {
         id: "white-clouds",
@@ -348,6 +459,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "White clouds in a blue sky.",
         passes: "A good-weather sky with cloud structure and no product, premises or location in it.",
         rejectIf: "Rooftops, a building, a store sign, a horizon with a recognizable place, any vehicle, a cloudless flat blue (a fill, not a photograph).",
+        frameNouns: [...SKY_NOUNS, "skylight", "skylights", "weather"],
       },
       {
         id: "cardboard-edge",
@@ -358,6 +470,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Edge of corrugated cardboard in close-up.",
         passes: "The flute edge of plain board, the take-it-home register; not merchandise and not a stockroom. The flutes run across the frame and survive a wide crop.",
         rejectIf: "A printed box, shipping label, tape with lettering, a stack of boxes (reads as the store's stockroom), a product inside, a flat face with no flute edge.",
+        // Board is the product of a box or packaging supplier and the working
+        // material of a mover, a shipper and a recycler.
+        frameNouns: [
+          "cardboard", "box", "boxes", "carton", "cartons", "paper", "packing", "packaging",
+          "shipping", "moving", "recycling",
+        ],
       },
       {
         id: "leaves-sunlight",
@@ -368,6 +486,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Green leaves in sunlight.",
         passes: "Leaves outdoors in sun; no interior, no furniture, no product.",
         rejectIf: "A potted plant in a room (premises or a customer's home), outdoor furniture, a patio, a house or fence, a person.",
+        // Leaves are a garden center's or a nursery's merchandise and a
+        // landscaper's result.
+        frameNouns: [
+          "leaf", "leaves", "sunlight", "plant", "plants", "foliage", "greenery", "tree", "trees",
+          "shrub", "shrubs", "garden", "gardens", "nursery", "greenhouse", "landscape", "landscaping",
+        ],
       },
     ],
     barredTerms: [
@@ -403,6 +527,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "An overcast sky.",
         passes: "Even, undramatic light with cloud structure; nothing mechanical in frame.",
         rejectIf: "Any vehicle including aircraft and boats, a horizon with buildings, a road with signs.",
+        frameNouns: [...SKY_NOUNS, "weather"],
       },
       {
         id: "wet-asphalt",
@@ -413,6 +538,13 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Wet asphalt in close-up.",
         passes: "A road surface macro: what the customer drives on, not the car and not the shop. Wet grain carries light, so it reads as a photograph at band scale.",
         rejectIf: "Lane or bay markings with numbers, a tire, a car, an oil sheen (reads as a leak, a before), parking stall layout (premises), a manhole cover (cast lettering).",
+        // New wet blacktop is a paving or sealcoating contractor's finished
+        // result, and a crack or pothole in it is their before.
+        frameNouns: [
+          "asphalt", "blacktop", "tarmac", "pavement", "paving", "flatwork", "road", "roads",
+          "street", "streets", "driveway", "driveways", "parking", "sealcoat", "sealcoating",
+          "crack", "cracks", "pothole", "potholes", "puddle", "puddles", "water", "rain",
+        ],
       },
       {
         id: "calm-lake",
@@ -423,6 +555,11 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Calm open water.",
         passes: "Open water for the marine side, with no hull, dock or shore to make it a vessel or a location.",
         rejectIf: "A boat, a wake, a dock, a buoy with numbers, a shoreline with homes, a fuel sheen.",
+        // Clear still water is a pool or pond service's finished result, and
+        // showroom's rejected "calm lake water" reads open water as a marina.
+        frameNouns: [
+          "water", "lake", "lakes", "pond", "ponds", "river", "pool", "pools", "marina", "marinas",
+        ],
       },
       {
         id: "hex-nuts",
@@ -433,6 +570,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Steel hex nuts in close-up.",
         passes: "Loose hardware filling the frame as texture: consumables, not an assembly, a vehicle or the shop's tools.",
         rejectIf: "Rust or grime (a before), a bolt head with grade or maker marks, a wrench or socket, a hand, a part they are threaded onto, a single nut centered in empty space.",
+        // Loose hardware is a fastener supplier's product and a machine shop's
+        // output; nut piles usually hold washers and bolts too.
+        frameNouns: [
+          "nut", "nuts", "bolt", "bolts", "screw", "screws", "washer", "washers", "fastener",
+          "fasteners", "hardware", "steel", "metal", "machining",
+        ],
       },
       {
         id: "brushed-aluminum",
@@ -444,6 +587,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Brushed aluminum surface in close-up.",
         passes: "A machined surface as precision; flat, with no shape that reads as a part.",
         rejectIf: "Curvature or an edge that reads as a wheel, body panel, trim or engine part, any stamp, part number or logo, dents or scratches (a collision before).",
+        // A polished flat can still be a panel, a rim face or a pontoon skin: a
+        // wheel shop's or a pontoon polisher's finished result.
+        frameNouns: [
+          "aluminum", "aluminium", "metal", "metals", "panel", "panels", "trim", "wheel", "wheels",
+          "rim", "rims", "hull", "hulls", "pontoon", "pontoons",
+        ],
       },
     ],
     barredTerms: [
@@ -481,6 +630,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Soft grey clouds.",
         passes: "A quiet sky with no place in it.",
         rejectIf: "A skyline (reads as the firm's city), a building, a person.",
+        frameNouns: [...SKY_NOUNS, "weather"],
       },
       {
         id: "walnut-wood",
@@ -491,6 +641,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Dark walnut wood grain in close-up.",
         passes: "A surface too close to be a particular desk or office; no trade in this pack sells wood. The grain carries the band.",
         rejectIf: "A desk edge with objects on it, a room, books, a nameplate.",
+        frameNouns: ["walnut", ...WOOD_SURFACE_NOUNS],
       },
       {
         id: "white-marble",
@@ -501,6 +652,14 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "White marble with grey veining.",
         passes: "Stone as a flat surface, not a courthouse, column or lobby at this crop. The veining carries the band.",
         rejectIf: "Columns, steps, carved lettering, a statue (a work of art), a facade or lobby, a countertop with a room behind it, veinless white (a fill).",
+        // Showroom's rejected "marble texture": a countertop, kitchen and bath
+        // merchandise. Veined quartz answers the same search; polished stone is
+        // a monument maker's product.
+        frameNouns: [
+          "marble", "stone", "vein", "veining", "quartz", "countertop", "countertops", "tile",
+          "tiles", "floor", "floors", "flooring", "kitchen", "kitchens", "bath", "bathroom",
+          "bathrooms", "vanity", "vanities", "monument", "monuments",
+        ],
       },
       {
         id: "brown-leather",
@@ -511,6 +670,13 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Brown leather surface in close-up.",
         passes: "A material close-up, not a chair or a bag, so it cannot read as the firm's office.",
         rejectIf: "A chair, briefcase or binder, an embossed maker's mark, a recognizable brand pattern, stitching that outlines an object.",
+        // Showroom's rejected "linen fabric texture": upholstery is furniture
+        // merchandise, and leather fails the same way. A close-up can be a
+        // seat, a sofa arm, a bag or a shoe.
+        frameNouns: [
+          "leather", "hide", "upholstery", "furniture", "sofa", "sofas", "couch", "chair", "chairs",
+          "seat", "seats", "bag", "bags", "shoe", "shoes",
+        ],
       },
       {
         id: "linen-paper",
@@ -522,6 +688,11 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Plain linen paper surface.",
         passes: "Stationery surface: considered correspondence with no text, so nothing to read as a client's document or a result.",
         rejectIf: "Letterhead, writing, a signature, an envelope with an address, a pen with engraving.",
+        // Linen stock is a print shop's and a stationer's product.
+        frameNouns: [
+          "linen", "paper", "stationery", "letterhead", "envelope", "envelopes", "cardstock",
+          "invitation", "invitations", "printing",
+        ],
       },
     ],
     barredTerms: [
@@ -558,6 +729,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Pale clouds in a pastel sky.",
         passes: "A calm sky; nothing clinical, no person, no building.",
         rejectIf: "A person or silhouette, a building, dramatic or stormy light (the pack bars urgency).",
+        frameNouns: [...SKY_NOUNS],
       },
       {
         id: "water-ripples",
@@ -568,6 +740,11 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Gentle ripples on calm water.",
         passes: "Calm as a texture; no trade in this pack treats water damage, so standing water is not a before here.",
         rejectIf: "A pool with a building or person, a spa setting, a reflection with a figure, stacked stones.",
+        // Still water is a therapy pool or a med spa's own on a site that sells
+        // aquatic therapy or spa services.
+        frameNouns: [
+          "water", "ripple", "ripples", "pool", "pools", "pond", "lake", "spa", "hydrotherapy",
+        ],
       },
       {
         id: "oak-wood",
@@ -578,6 +755,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Light oak wood grain in close-up.",
         passes: "A warm natural surface too close to be a reception desk or floor. The grain carries the band.",
         rejectIf: "A desk edge, a floor with a room, furniture, anything on the surface.",
+        frameNouns: ["oak", ...WOOD_SURFACE_NOUNS],
       },
       {
         id: "sunlight-trees",
@@ -588,6 +766,11 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "Sunlight through tree leaves.",
         passes: "Soft outdoor light, no interior and nothing clinical.",
         rejectIf: "A path with a person on it, a building, a bench or sign, a view that reads as a named park.",
+        // "light" costs the band on a site selling light therapy; accepted.
+        frameNouns: [
+          "sunlight", "sun", "light", "tree", "trees", "leaf", "leaves", "branch", "branches",
+          "foliage", "canopy", "forest", "landscape", "landscaping",
+        ],
       },
       {
         id: "white-linen",
@@ -599,6 +782,13 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "White linen fabric in close-up.",
         passes: "A soft textile close-up, not a gown, sheet or treatment chair, so it cannot read as the practice's rooms.",
         rejectIf: "A bed, gown, treatment chair or pillow, folded towels on a counter (premises), a brand tag.",
+        // A white linen close-up can be a sheet, a towel, a drape or upholstery:
+        // a laundry's clean result or a furniture maker's.
+        frameNouns: [
+          "linen", "linens", "fabric", "fabrics", "textile", "textiles", "cloth", "sheet", "sheets",
+          "towel", "towels", "bedding", "gown", "gowns", "drapery", "curtain", "curtains",
+          "upholstery", "furniture", "laundry",
+        ],
       },
       {
         id: "green-leaf",
@@ -613,6 +803,12 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         alt: "A green leaf in close-up.",
         passes: "Living texture close up, not a waiting room plant.",
         rejectIf: "A potted plant in a room (premises), a leaf on skin, a hand, a product or bottle.",
+        // A leaf macro can be an herb or a cannabis or hemp leaf, a product on
+        // an herbal or medical cannabis practice's site.
+        frameNouns: [
+          "leaf", "leaves", "plant", "plants", "foliage", "greenery", "herb", "herbs", "cannabis",
+          "marijuana", "hemp",
+        ],
       },
     ],
     barredTerms: [

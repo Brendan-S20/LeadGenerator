@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PACK_IDS } from "./packs";
+import { PACK_IDS, type PackId } from "./packs";
 import {
   STOCK_SUBJECTS,
   UNIVERSAL_BARRED_TERMS,
@@ -15,6 +15,22 @@ function barredWordsIn(text: string, barred: readonly string[]): string[] {
   const set = new Set(barred);
   return words(text).filter((w) => set.has(w));
 }
+
+/**
+ * Words in a query or alt that name no thing in the frame: articles and
+ * prepositions, colours and other adjectives, times of day, and photo framing
+ * words. Everything else in a query or alt must be a frame noun. Listing a
+ * word here only stops the test requiring it; a subject may still carry it
+ * (golden hour carries "light").
+ */
+const NOT_FRAME_WORDS = new Set([
+  "a", "an", "the", "of", "in", "on", "at", "by", "from", "through", "across", "against",
+  "below", "with", "seen", "lit", "close", "up", "closeup", "macro", "texture", "pattern",
+  "surface", "edge", "focus", "out", "plain", "soft", "calm", "gentle", "open", "dark", "pale",
+  "pastel", "golden", "warm", "white", "blue", "grey", "green", "brown", "light", "late",
+  "afternoon", "hour", "night", "overcast", "wet", "curled", "corrugated", "brushed",
+  "cumulus", "hex",
+]);
 
 describe("stock subject allowlists (INV-29 bounds 2 to 4, ADR-0020 decision 2)", () => {
   it.each(PACK_IDS)("%s carries between four and eight subjects, ids and queries unique", (id) => {
@@ -116,5 +132,60 @@ describe("stock subject allowlists (INV-29 bounds 2 to 4, ADR-0020 decision 2)",
     const eligible = eligibleStockSubjects("trades_replacement", "atmosphere").map((s) => s.id);
     expect(eligible).not.toContain("graph-paper");
     expect(stockSubject("trades_replacement", "graph-paper")?.deferred?.kind).toBe("backdrop");
+  });
+});
+
+// The T1 match itself (whole word, case-insensitive, against confirmed service
+// names) is the pipeline's and is tested there. This pins the words it reads.
+describe("stock subject frame nouns (INV-29 bound 7 ruling, T1)", () => {
+  it.each(PACK_IDS)("%s gives every subject at least one frame noun, each a unique lowercase single word", (id) => {
+    for (const s of stockSubjectsFor(id)) {
+      expect(s.frameNouns.length, `${id} ${s.id}`).toBeGreaterThan(0);
+      expect(new Set(s.frameNouns).size, `${id} ${s.id} repeats a noun`).toBe(s.frameNouns.length);
+      for (const noun of s.frameNouns) expect(noun, `${id} ${s.id}`).toMatch(/^[a-z]+$/);
+    }
+  });
+
+  it.each(PACK_IDS)("%s carries every thing its query and alt name as a frame noun", (id) => {
+    for (const s of stockSubjectsFor(id)) {
+      const nouns = new Set(s.frameNouns);
+      const missing = [...words(s.query), ...words(s.alt)].filter((w) => !NOT_FRAME_WORDS.has(w) && !nouns.has(w));
+      expect(missing, `${id} ${s.id}`).toEqual([]);
+    }
+  });
+
+  const nounsOf = (pack: PackId, subjectId: string): readonly string[] =>
+    stockSubject(pack, subjectId)?.frameNouns ?? [];
+
+  it("carries the nouns the ruling and the rejected lists reason about", () => {
+    // Glass that reads as a window install or a windshield.
+    expect(nounsOf("trades_emergency", "rain-on-glass")).toEqual(
+      expect.arrayContaining(["glass", "window", "windows", "windshield", "water"]),
+    );
+    // A storm sky is a roofer's before; both trade forms are listed.
+    expect(nounsOf("trades_emergency", "storm-clouds")).toEqual(
+      expect.arrayContaining(["storm", "roof", "roofing", "hail"]),
+    );
+    // Brushed metal reads as ductwork or an appliance face.
+    expect(nounsOf("trades_emergency", "brushed-steel")).toEqual(
+      expect.arrayContaining(["steel", "ductwork", "appliance", "sink"]),
+    );
+    // Wood grain can be a floor, a deck or a desk; compounds are listed apart.
+    for (const [pack, subjectId] of [["professional_b2b", "walnut-wood"], ["medical_dental", "oak-wood"]] as const) {
+      expect(nounsOf(pack, subjectId)).toEqual(
+        expect.arrayContaining(["wood", "hardwood", "floor", "flooring", "deck", "decking", "cabinet"]),
+      );
+    }
+    // Wet blacktop is a paver's finished driveway.
+    expect(nounsOf("auto_marine", "wet-asphalt")).toEqual(expect.arrayContaining(["asphalt", "driveway", "paving"]));
+    // Clear still water is a pool service's result and reads as a marina.
+    expect(nounsOf("auto_marine", "calm-lake")).toEqual(expect.arrayContaining(["water", "pool", "marina"]));
+    // Whole-word "sky" does not reach "skylight".
+    expect(nounsOf("trades_replacement", "cumulus-sky")).toEqual(expect.arrayContaining(["sky", "skylight"]));
+  });
+
+  it("leaves out times of day, which name no thing in frame", () => {
+    expect(nounsOf("trades_emergency", "night-sky-clouds")).not.toContain("night");
+    expect(nounsOf("showroom_retail", "golden-hour-sky")).not.toContain("hour");
   });
 });
