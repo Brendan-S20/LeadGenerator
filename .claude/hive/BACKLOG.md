@@ -121,6 +121,14 @@ below the line and does not get picked up early.
   "unreadable / no facts.json"). src/app/_lib/ops/prospects.ts row().
 - Ops prospect pages still print "Source: data/prospects/" in postgres mode; the label should
   name the live store (noted sprint l, still true after sprint n).
+- ADR-0020 addendum (architect): the /_media served path and its no-store choice, the route's
+  own second gate, unreadable-library-means-no-stock, and the T1 filter-before-pick order.
+- Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
+  images only, but it is a third-party request (INV-12 angle on medical pages especially).
+- INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- Storage hygiene: delete a rejected photo's stored bytes; sweep orphan variants from a partly
+  failed put.
+- docs/07 does not yet describe frame nouns (industry-analyst noted it; additive doc line).
 
 - Dedupe normalizeEmail: `src/app/_lib/accounts/store.ts` carries a pre-existing second
   trim+lowercase implementation; the canonical one is `src/lib/providers/outbound/normalize.ts`.

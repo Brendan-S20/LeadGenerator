@@ -58,7 +58,13 @@ parallel tracks:
 | The placement stage and the gates: DRESS maps approved library photos into StockImage render input (root-relative variant paths, credit and alt from the record) and calls the store's place; compliance's T1 filter before every pick (subject frame nouns vs the tenant's confirmed service names, whole word, case-insensitive; skip renders no stock); S2 in the QA gate (any img, srcset, picture source or CSS url() whose host is not our origin fails, proven with a planted Pexels URL); the S5 test set (no stock in an owner SlotKind, JSON-LD image/logo, og:image, canPublishCityPage, readiness, or a review component; the alt template never yields the business name, we, our, or a place) | pipeline-engineer | `src/lib/pipeline/**`, `src/lib/schemas/**` additions |
 | Subject frame nouns for T1: each allowlist subject gains the nouns naming what is in its frame (the ruling under INV-29 bound 7), and AllowlistStockKind becomes an import of StockSlotKind from src/lib/photos/stock.ts so the two cannot drift | industry-analyst | `src/lib/industry/stock-subjects.ts` and test |
 
-Wave 2b closed 2026-09-25, all three tracks merged (875098e, 7f17702, 2e7e0ec): frame nouns,
+**Sprint q is code-complete (2026-09-25).** Wave 2b (875098e, 7f17702, 2e7e0ec) and wave 2c
+(fce9964, the /_media route behind the preview gate, generation wiring, the 2b follow-ups)
+are merged; 1704 tests green with scratch Postgres. The queen's live steps wait only on
+PEXELS_API_KEY injecting at the next container provision: the one-call smoke confirming the
+two Pexels hosts, the private stock-photos bucket (public false; avif, webp, jpeg, png;
+25 MB), migration 0011, then the real fetch, review, place, serve walkthrough and the sprint
+close. Was wave 2b close note: Wave 2b closed 2026-09-25, all three tracks merged (875098e, 7f17702, 2e7e0ec): frame nouns,
 placement with T1 (order clarified by compliance: filter before the pick), the S2 rendered
 gate, the S5 set, the stock db tables and the storage writer with S8 in XMP (ADR-0021
 proposed). Tree green: 1671 tests with scratch Postgres. Wave 2c open, one track:
