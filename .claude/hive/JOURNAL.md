@@ -2156,3 +2156,14 @@ no_inputs). Old ready row cd96c34a superseded by the queen, then requestSite run
 2026-09-25 19:18 UTC, 6 of 6 pages, plan_json and per-page sections verified non-empty in the
 live database. The stock library read 404'd as expected (0011 unapplied) and generation
 proceeded stockless per ADR-0020. Remaining live steps still stack behind PEXELS_API_KEY.
+
+## 2026-09-25, designer, sprint t: docs/05 section 7.1, the filled photo slot
+Changed: docs/05-design-system.md only. New 7.1 "The filled photo slot" (after 7, the empty slot it completes) documents slice B as built: the four positions and once-per-page, plates and byte identity for empty or refused slots, picture/srcset/sizes per position, hero eager with fetchpriority high and the rest lazy, the aspect table per position, no text or credit on a photo, the filled pair's caption drop (INV-9 adjacent), and alt from the media row's template, never a model. Section 11's photography bullet now names the real remaining gaps.
+Brief premise corrected: the audit fix f3dc5db is about the `.alt` tone class (the cta band is never tinted) plus `closesHero` (first tinted band skips a duplicate stripe), not alt text; the closing band has no image and no alt attribute. 7.1 says so explicitly, since the name collision is exactly how it was misread.
+Verified: every claim read against owner.ts, owner-positions.ts, html.ts (ownerPicture, ownerPhotoCss, galleryBlock), alt.ts, promote.ts and the html.test.ts pins; looked at the ironwood photos-full renders at 390. Style hook clean, no em dashes.
+Next: at 390 in ironwood the eager hero photo sits below the first screen (index-fold.png), so a Lighthouse run with real photos decides whether mobile keeps fetchpriority high. No owner alt edit path exists yet although the contract allows operator text.
+
+## 2026-09-25, growth, sprint t: B5 drafts, the photos-up, removal and mixed emails (hand-back only)
+Changed: nothing in the tree except this entry. Drafts for the three promote emails went to the queen as text, marked ready for compliance review; copy.ts is untouched (platform owns it). Recommendation: one combined email for add-and-remove, count-bearing subjects, the takedown line only when a photo went up.
+Verified: every claim read against promote.ts (added, removed, notify, the B1 guard), email.ts, wiring.ts siteLinkFor, copy.ts 9.7 and the INV-14 ruling; reading grade hand-computed at about 4 to 6; no banned phrase, no em dash.
+For platform and compliance: notify() sums counts across every unnotified row, so a photo added in a promote whose send failed and withdrawn in a later one reads as "up" when it is not. Counts must come from ids checked against the served map at send time. The drafts also drop "you asked us to take down", because the withdraw verb records no reason and so the promote cannot prove it.

@@ -408,6 +408,123 @@ all. What ships instead:
 
 When the real photograph arrives it drops in behind all of this without a layout change.
 
+### 7.1 The filled photo slot
+
+ADR-0019 slice B (4a549f8). An approved owner photograph reaches the renderer as
+`RenderInput.ownerPhotos`, a map from owner `SlotKind` to `OwnerPhotoRender`
+(`src/lib/photos/owner.ts`), which the promote builds from approved `media` rows. The renderer
+looks nothing up and chooses nothing. Where each kind draws is fixed per pack in
+`src/lib/design/owner-positions.ts`, and anything it cannot draw honestly draws the plate.
+
+**Rule: a filled slot is the plate's own box with the photograph in it, and nothing else on the
+page moves. [I]** Held by `src/lib/render/html.test.ts`.
+
+- **Four positions, each an object that already existed.** The hero panel, taking the pack's
+  own hero kinds in order, first present wins (`hero`, then `crew` for the trades packs; `hero`,
+  `interior`, `exterior` for showroom and professional; `hero`, `crew`, `interior` for medical).
+  The first before and after frame, both halves or neither. One wide crew photo over the people
+  grid in a `team` or `bios` band. One place photo beside the address in a `contact`, `showroom`
+  or `office` band. `person` and `product` have no position: the owner is asked for "a photo of
+  you" without saying which name in the people list that is, and drawing it beside a name would
+  be the renderer asserting an identity (INV-9). Recorded as a follow-up, not guessed.
+- **Once per page.** `OwnerPhotoPage` is built per page and read in document order: the hero
+  takes first, and a kind it used is skipped further down. On a page with no hero panel the same
+  photo is free for its own band, so the crew photo is the hero on the home page and the team
+  photo on about, never both on one scroll.
+- **Plates stay for empty slots.** No map, an empty map, a kind with no position, or a refused
+  photo leaves the page byte for byte what it was before owner photos existed, pinned over home,
+  about and contact. `ownerPhotoProblem` refuses a variant path that is not
+  `/_media/<mediaId>/<width>.<format>`, AVIF and WebP sets carrying different widths, a missing
+  640, an unknown width, an empty alt, a missing intrinsic size, and a photo keyed under a kind it
+  was not asked for, so a crew photo can never draw as a before shot. The refusal is quiet on
+  purpose: the plate is always a safe answer and a half-drawn photo never is. The loud check for
+  an off-origin image is the QA gate's (S2). The owner photo rules are emitted only on a page
+  that draws one.
+- **Variants and `srcset`.** `<picture>`, an AVIF source then a WebP source, carrying every width
+  the approval made: 640, 1280 and 1920, never wider than the master, so a 1600px master has no
+  1920; the 640 is always there because the upload floor is a 720px short edge. The fallback
+  `<img>` is the 1280 WebP, or the widest present. `width` and `height` come from the master so
+  the box is reserved before a byte arrives, and `decoding="async"`. `sizes` is per position,
+  read off the stylesheet's own measures: the hero per hero layout (1100px stacked, 780px panel,
+  510px or 45vw split, 900px card, full width less the gutters below each), each gallery half 275px,
+  25vw or 50vw, the crew photo 1100px, the place photo 540px or 46vw.
+- **Only the hero loads eagerly.** The hero is `loading="eager" fetchpriority="high"`; every other
+  owner photo is `loading="lazy"` and never carries `fetchpriority`. With every slot filled the
+  home page draws four images, one high priority and three lazy (test-pinned). The stated reason
+  is desktop, where the hero panel sits in the first viewport and is the largest paint. At 390 in
+  `ironwood` the stacked hero puts the panel under the buttons and the proof strip, below the
+  first screen (`out/screenshots/vandenberg-roofing-ironwood-photos-full/index-fold.png`), so on a
+  phone the eager fetch is paid for desktop's largest paint. Lighthouse has not been run with
+  photos in place; that measurement decides whether this stays.
+- **Aspect is fixed per position, and the photo covers it from the centre.** A focal point is a
+  Phase 2 operator field. The boxes, phone then from 760px:
+
+  | Position | Phone | From 760 |
+  |---|---|---|
+  | hero, `stacked` | 3:2 | 2:1 |
+  | hero, `panel` | 3:2 | 16:9 |
+  | hero, `split` | 3:2 | 5:4 |
+  | hero, `card` | 2:1 | 5:2 |
+  | gallery, each half | 4:3, the plate's own `.shot` box | 4:3 |
+  | crew, team band | 3:2 | 2:1 |
+  | place, beside the address | 3:2, at most 540px wide | 3:2 |
+
+  The split column stays landscape because ADR-0019's hero floor is 1.2 to 2.0 wide; a portrait
+  box would throw away half of every hero photo, and 5:4 keeps at least 83 percent of the width
+  of a 3:2 source.
+- **The frame is the theme's, and nothing is set on a photo.** Radius, the notched corner, the
+  motif's ring and the inverted hero's border land on the photo unchanged, because they are rules
+  on the box rather than on the plate inside it. The box paints `surface-alt` until the bytes
+  arrive; in an inverted band the photo's hairline goes transparent. A filled hero drops the
+  name, the monogram, the ask and the plate's `role="img"` label: they were standing in for the
+  photograph, and text over an image nobody has seen would need a contrast proof per theme, which
+  is why the stock band carries none either. A filled pair drops the register marks and draws its
+  fold as a solid `line` rule. The one text left on a filled slot is the Before and After tag,
+  which paints its own `surface` plate with a `line` border, the pair the empty frame already
+  used. No colour pair is added, so `checkPresentation` needs no new row.
+- **No credit, and not proof.** An owner photo is the owner's own, so it names no photographer
+  and links nowhere; the credit under the stock band is stock-only (INV-29 bound 6). Nothing
+  from an owner photo reaches the head, `og:image` or the JSON-LD (test-pinned, and the promote's
+  owner image rule checks it again on the rebuilt site).
+
+**Rule: a filled before and after pair drops its frame's caption, town and date. [I], INV-9
+adjacent.** The pair takes the first frame in pack order and renders as `<figure class="job
+filled">` with no `<figcaption>`. The caption, town and date on that frame describe a confirmed
+job from `business_facts`. The two photos were asked for as a before and an after, not as that
+job, and nobody confirmed they show it. Printed under the caption, they would state that these
+photographs are that job in that town on that date, a fact nothing on record supports. Two
+unlabelled photos of a real job are honest; the same photos with a borrowed caption are a claim.
+The frames still waiting keep their plates and their captions, and in preview the owner's note
+under the grid stays while any frame waits. Half a pair never renders, because half a pair is
+not proof (`readiness`). Only one pair can render today: the map is keyed by `SlotKind`, so a
+second and third pair wait on slot-id keys (the ADR-0021 owner-layout addendum).
+
+**Rule: alt text is the media record's, verbatim, and never a model's. [I], INV-9 and ADR-0019
+decision 5.** The upload writes it from `ownerAltText` in `src/app/_lib/photos/alt.ts`: the
+display name and a fixed phrase per slot kind ("Vandenberg Roofing crew on a job", "Vandenberg
+Roofing job before the work began"; the owner slot says "owner"). It names what the slot asked
+for, not what the frame contains, and the review that approves the photo is what confirms it
+true. The promote copies the row's `altText` into `OwnerPhotoRender.alt` and the renderer escapes
+and prints it; an empty alt refuses the photo and the plate renders. No model sees the photo and
+no model writes about it. The slice B contract allows operator-written text on the row, but no
+operator edit path exists yet, so today every owner alt is the template.
+
+**Two things on this page are called `alt`. [I]** The attribute above is text for a screen
+reader. `.band.alt` is the tinted band tone from 4.1. The audit fix to the closing band (f3dc5db)
+is about the second: the `cta` band never takes the `alt` tone whatever its parity, because the
+close is accent, and in `foundry` the lifted plate's rounded corners landed on it on some pages
+and not others ("never tints the closing band" in `html.test.ts`). `closesHero` is motif data
+beside it: `banner` and `ribbon` draw the edge along the bottom of the hero, so the first tinted
+band skips its own copy of the stripe 1px lower. Neither rule touches alt text. No owner position
+sits in the closing band, so it carries no image and no alt attribute at all.
+
+Proof, from the slice B build: the 35 fixture renders in five themes byte identical to before
+(sha256); 18 renders with synthetic photos through `gateRenderedSite` and `checkPresentation`,
+0 findings; 78 pages at 390 and 1280 with `scrollWidth` exactly 390 and 1280 on all, 234 PNGs in
+`out/screenshots/*-photos-full`, `*-photos-none` and `*-photos-crewonly`, both fixtures. The
+synthetic photos are gradient JPEGs with no people in them, so the crops above have not yet been
+judged on a real photograph. The first real owner photo is that test.
+
 ## 8. Derived per business variation
 
 Five themes is a ceiling. A pack allows about three of them, so two roofers in the same town have
@@ -679,7 +796,10 @@ on the four-fact listing, not only on the one with material.
 
 ## 11. What is not in the system yet
 
-- Real photography, which is the single largest remaining gap in how these sites look
+- Real photography at volume, still the single largest remaining gap in how these sites look.
+  Owner photos render (7.1), but `person` and `product` have no position, one job pair is the
+  ceiling, there is no focal point, and generation does not yet read approved photos, only the
+  promote does
 - A logo slot, for businesses that have one
 - Review and testimonial components, which need the Google integration first
 - Logo and photo derived accent selection. Extraction will pick the nearest member of the
