@@ -26,7 +26,34 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-r closed 2026-09-25: slice A built (44fd151; U1, U3, U4, U5 met by test,
+Sprint 2026-09-25-s open: ADR-0019 slice B, review to promote. Brendan, in writing,
+2026-09-25: "Continue with slice B". Two parallel build tracks under a queen-fixed contract,
+then a compliance review before the queen commits (rule 6 and ADR-0019's own condition).
+
+Queen-fixed contract so the tracks run in parallel:
+- `OwnerPhotoRender` lives in `src/lib/photos/owner.ts` (designer-owned): per owner SlotKind,
+  { mediaId, variants: root-relative /_media-style paths by width and format, width, height,
+  alt }. The renderer's photo slots take an optional map of slot to OwnerPhotoRender and render
+  the plate when absent. Alt is operator-or-template text off the media row, never a model.
+- The promote (platform) rebuilds the site from the STORED pages with no model call: renderSite
+  with the same inputs plus the approved photo map, full QA gate, then insert-new-ready and
+  supersede-old (0008's index arbitrates the race; this is the one sanctioned replacement of a
+  served site, ADR-0017 decision 1 as amended by ADR-0020's re-dress language).
+- Both transactional emails go through providers().email (INV-8: claimed customers are
+  transactional): the link email (reply-to asserted watched, U2) and the photos-are-up email
+  in the SAME change as the promote, stamping notified_at on the action_log row the promote
+  writes on the site_photos grant (INV-1 amendment, INV-2). U7: the recommended email variant.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Owner photos in the visual layer: OwnerPhotoRender, the photo slots render approved photos (variants, aspect per slot, lazy below the fold, alt from the record), plates stay for empty slots, per-theme screenshots at 390 and 1280 with and without photos, AA held | designer | `src/lib/photos/owner.ts` (new), `src/lib/render/html.ts` visual layer and test, `src/lib/design/**`, `out/screenshots/` |
+| Review to promote: approve triggers writeVariants then the promote (rebuild, full QA gate, swap; a QA fail leaves the served site untouched and the approval recorded with the failure); reject deletes the stored object per decision 3; the two emails per the contract with tests asserting reply-to and notified_at; /ops/uploads gains thumbnails via an ops-gated owner-variant serving route (requireOperator in the handler, INV-28 scan stays green, no write control); the /_media route learns owner variants for preview hosts; REAL_OWNER_LINK_CONDITIONS flips U2 and U7 to met when their tests exist; action_log row per promote on the grant in force | platform-engineer | `src/app/_lib/photos/**`, `src/app/_lib/media/serve.ts` owner additions, `src/app/_lib/sites/**` promote path, `src/app/control/ops/uploads/**`, `scripts/photo-link.ts` verbs, `src/app/site/%5Fmedia/**` owner case |
+
+After both land: compliance-officer reviews slice B against U1 to U7, the INV-1 amendment's
+action_log duty, INV-2, INV-8 and INV-28 before the queen commits. Then the architect owes the
+ADR-0017 decision 1 amendment note and the ADR-0021 owner-layout addendum (recorded follow-ups).
+
+Prior: Sprint 2026-09-25-r closed 2026-09-25: slice A built (44fd151; U1, U3, U4, U5 met by test,
 U2 partial, real-owner links refused until U2 and U7), the consent approved as wording
 version 1, the owner storage writer landed, nine audit fixes shipped and the demo site
 regenerated (new ready row, 6/6 pages). Eight styling judgment calls await Brendan. Queen
