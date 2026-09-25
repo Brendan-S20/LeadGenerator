@@ -1940,6 +1940,10 @@ use and on implying a depicted person "is affiliated with you".
    nouns as a whole word, case-insensitive; the position then renders without stock. Tested with a
    tenant whose service matches (skipped) and one whose does not (placed). It lands with the
    placement stage, before the first stock render.
+
+   **Clarification 2026-09-25, T1 order.** The filter runs on the candidate set before the rendezvous
+   pick: a library photo that matches is never picked, the pick runs over the approved photos that
+   clear T1, and the position renders without stock only when none clears.
 8. **Stock enters a site at generation, before publish.** Adding or swapping stock on a published site
    is a change to a live customer site made by us. That path is not built in v1; when it is designed it
    records the customer's agreement the way ADR-0019 records a photo grant, as a consent class on the
