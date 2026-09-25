@@ -61,7 +61,7 @@ export default async function ControlHome({
                 photo and not a decorative glyph: the ownership wedge, stated
                 as the three things that change hands, so the first screen
                 shows the claim rather than dressing it. */}
-            <aside className="own-card" aria-label="What you own">
+            <aside className="own-card" aria-label="What is yours">
               <p className="own-title">Yours from day one</p>
               <dl className="own-list">
                 <div className="own-row">
@@ -69,8 +69,8 @@ export default async function ControlHome({
                   <dd>Registered in your name, not ours.</dd>
                 </div>
                 <div className="own-row">
-                  <dt>Site and content</dt>
-                  <dd>The pages, the writing, the photos.</dd>
+                  <dt>Site</dt>
+                  <dd>The pages and the writing. Every photo you send us stays yours.</dd>
                 </div>
                 <div className="own-row">
                   <dt>Google profile</dt>
@@ -169,8 +169,8 @@ export default async function ControlHome({
                 <dt>Who owns the domain?</dt>
                 <dd>
                   You do. It is registered in your name from the day your site goes live, and you
-                  can check that at the registrar yourself. The site, the writing and the photos are
-                  yours too.
+                  can check that at the registrar yourself. The site and the writing are yours too,
+                  and every photo you send us stays yours.
                 </dd>
               </div>
               <div>

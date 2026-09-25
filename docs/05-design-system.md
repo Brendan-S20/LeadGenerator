@@ -264,7 +264,8 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
 5. **WCAG AA or it does not ship.** Enforced by test, not by review.
 6. **Image slots degrade honestly.** Until real photography exists, a slot renders as a designed
    panel, never a stock photo of a stranger's house. The visitor is deciding whether these are real
-   people who will show up.
+   people who will show up. The stock atmosphere band (section 12) is not an image slot and never
+   stands in for one.
 7. **A control has a focus state and a pressed state.** `:focus-visible` is a 3px accent outline at
    3px offset, recoloured on inverted, accent and rail ground so it never lands accent on accent.
    Pressed is the theme's own depth language. This is the layer where "basic" lives.
@@ -538,9 +539,12 @@ the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render
   reading, and it matters more now than it did: the re-cut block is longer.
 - **The re-cut, 2026-09-23 (spec section 1, primary gated lines).** It opens on ownership rather
   than on the preview ("This is yours the day you say yes."), carries the registrant line ("The
-  domain goes in your name, not ours. So does the site and everything on it.") which ADR-0013
-  unlocked, and adds the no-call sentence. Measured on the rendered page: **79 words of block copy,
-  116 with `DISCLOSURE_GBP` and the "something wrong" line.** The registrant paragraph is the one
+  domain goes in your name, not ours. The site and the writing are yours too, and every photo you
+  send us stays yours.") which ADR-0013 unlocked and INV-29 S7 re-worded (compliance ruling
+  2026-09-25: the retired "So does the site and everything on it." swept any stock photo on the
+  page into the claim), and adds the no-call sentence. Measured on the rendered page before S7:
+  79 words of block copy, 116 with `DISCLOSURE_GBP` and the "something wrong" line; S7 adds eight,
+  **87 and 124**. The registrant paragraph is the one
   line drawn in `surface` rather than `inverse` and set a step up, because it is the only claim on
   the page a buyer can go verify himself at a registrar. Both colours are already in the pair
   `themes.test.ts` holds to 4.5:1, so this picks the stronger of two tested values, not a new one.
@@ -685,3 +689,50 @@ on the four-fact listing, not only on the one with material.
   roughly 280px of empty above the business name at 390. Centring is deliberate and load bearing
   for the call bar clearance in 6.1, but the emptiness is a real note and the answer is probably
   content, not layout
+
+## 12. The stock atmosphere band
+
+INV-29 lets one kind of stock photo onto a generated site, and only in positions this document
+owns (ADR-0020 decisions 1, 2 and 5). Rule 6 in section 6 stands unchanged: an owner slot is never
+a stock photo and never falls back to one. The band is a different object in a different place.
+
+**Rule: a stock photo renders only as a full-bleed band between two sections, with no text on it,
+from a fixed per-pack map, and only when both neighbours are safe. [I] for the design, bound 4 for
+the neighbours.** Held by `src/lib/design/stock-positions.test.ts` and `src/lib/render/html.test.ts`.
+
+- **Types.** `src/lib/photos/stock.ts`: `StockSlotKind = "atmosphere"` (`backdrop` named and
+  deferred), `STOCK_SAFE_NEIGHBORS` (services, process, faq, cta), and the `source: "stock" |
+  "owner"` discriminant, so a stock image does not type as an owner placement.
+- **The map.** `src/lib/design/stock-positions.ts`, `STOCK_POSITIONS`. Every pack that has one gets
+  exactly one position, on the home page, after `faq` and before `cta`: the one seam every pack's
+  order ends on, late in the scroll, never in the first viewport. `showroom_retail` is empty by
+  decision: its close is an invitation to a place ("Book a Showroom Visit"), and a photograph
+  directly above an invitation to a place reads as that place. Each entry is justified in a comment
+  against the neighbour rule.
+- **The skip rule.** At render a position draws nothing when either neighbour is missing (sections
+  are cut from the tail), is not a safe kind, or carries a claim. "Carries a claim" is deliberately
+  wider than `Section.claims`: any typed proof payload, any item meta, any digit in the prose, or any
+  town, person, licence or certification from the confirmed record. A false positive costs one
+  photograph; a false negative puts a stranger's photo beside a claim about a real business. A
+  skipped position leaves the page **byte for byte** what it was without stock (test-pinned), and a
+  drawn band changes nothing else either: it is not a band for the alternation or the inverted-band
+  count, and its CSS is emitted only on a page that draws one.
+- **The crop.** Centre cover, `aspect-ratio` 12/5 (2.4:1) on a phone, 3:1 from 760, 4:1 from 1040,
+  capped at 480px tall. Measured: 390x163 at 390 (2.40), 1280x320 at 1280 (4.00), in all five
+  themes. `<picture>` with AVIF then WebP, 640/1280/1920 `srcset`, `sizes="100vw"`, width and height
+  set, `loading="lazy"`, `decoding="async"`, never `fetchpriority`. Measured picks: the 1280 variant
+  at 390@2x, the 1920 at 1280@2x.
+- **The credit (INV-29 bound 6, S6).** Under the photo, never on it: "Photo by {photographerName}
+  on Pexels", one link to the photo's Pexels page, 12px on a phone and 13px from 760, at least 24px
+  tall as a target. `ink-muted` on `surface`, and the figure paints its own `surface`, so the pair
+  holds whatever tone the neighbouring bands carry; `checkPresentation` names it as its own row and
+  holds it to 4.5:1 in every presentation. Measured on the rendered page: 9.28 ironwood, 6.34 harbor,
+  6.18 foundry, 7.45 heritage, 7.14 dispatch. The frame is the theme's signature, not a colour: an
+  accent tab (stencil), right aligned (keyline), a chip (lift), centred between double rules
+  (crest), a dashed tear line (ticket).
+- **The renderer picks nothing.** Placed images arrive as `RenderInput.stock` from the pipeline.
+  The renderer refuses to draw any variant that is not a root-relative path on our origin, a credit
+  that does not link `www.pexels.com`, or an empty alt (`stockImageProblem`). The loud check for a
+  third-party host is the QA gate's (S2).
+- **Not proof.** Nothing from the band reaches the JSON-LD, the head or `og:image`; the credit sits
+  outside `SitePage.sections`, so it is outside the word budget and the reading grade by construction.

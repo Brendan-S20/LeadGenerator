@@ -26,7 +26,7 @@ export function claimHeadline(businessName: string): string {
  * rendered after the pitch, profile sentence first, never merged (INV-26).
  */
 export const CLAIM_PITCH: readonly string[] = [
-  "The domain goes in your name. The site, the writing and the photos are yours. Your Google Business Profile stays yours the whole time, and we work on it as your manager, which is how Google requires anyone who works on your profile to do it.",
+  "The domain goes in your name. The site and the writing are yours, and every photo you send us stays yours. Your Google Business Profile stays yours the whole time, and we work on it as your manager, which is how Google requires anyone who works on your profile to do it.",
   "There is no sales call. What this page says is the deal. There is no rep whose promises land somewhere different from the agreement, because there is no rep.",
   "No contract. No setup fee. Cancel from your account any time, no notice period.",
 ];

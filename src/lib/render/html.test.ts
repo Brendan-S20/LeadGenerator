@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
+import type { StockImage } from "@/lib/photos/stock";
 import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, renderSite } from "./html";
 
 /**
@@ -302,8 +303,25 @@ describe("the owner block, the claim path entrance", () => {
    */
   it("carries the registrant line, not the retired fallback", () => {
     const html = renderPage("/");
-    expect(html).toContain("The domain goes in your name, not ours. So does the site and everything on it.");
+    expect(html).toContain(
+      "The domain goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.",
+    );
     expect(html).not.toContain("The site and its content are yours, and we export them when you ask.");
+  });
+
+  /**
+   * INV-29 S7, compliance ruling 2026-09-25. A stock photo is neither the
+   * customer's nor ours, so the two retired ownership phrases that swept every
+   * image on the page into the claim must never come back: the owner block's
+   * "everything on it" and EXPORT_SITE's "its content and the domain". The
+   * only photo claim is "every photo you send us stays yours", word for word.
+   */
+  it("carries no retired S7 ownership phrase anywhere on the preview", () => {
+    const html = renderPage("/");
+    expect(html).not.toContain("everything on it");
+    expect(html).not.toContain("its content and the domain");
+    expect(html).not.toContain("So does the site");
+    expect(EXPORT_SITE).toBe("The site, the writing and the domain are yours. Ask and we export them to you.");
   });
 
   /**
@@ -366,5 +384,148 @@ describe("the owner block, the claim path entrance", () => {
     const html = renderPage("/");
     expect(html).toContain('href="https://app.northlight.io/claim/vandenberg-roofing#report"');
     expect(html).toContain("Something wrong above? Tell us before you claim it.");
+  });
+});
+
+/**
+ * The stock atmosphere band. ADR-0020 decisions 1, 2 and 5; INV-29 bounds 4,
+ * 5 and 6. The renderer draws what the pipeline placed, only where a position
+ * resolves, and a skipped position leaves the page byte for byte unchanged.
+ */
+describe("the stock atmosphere band", () => {
+  const bandPlan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "ironwood",
+    pack: "trades_replacement",
+    pages: [
+      {
+        path: "/",
+        title: "Roofing in Grosse Pointe Woods",
+        navLabel: "Home",
+        purpose: "Home",
+        sections: ["hero", "trust_bar", "services", "faq", "cta"],
+      },
+    ],
+  });
+  const homeWith = (sections: Array<Record<string, unknown>>) =>
+    SitePage.parse({
+      path: "/",
+      title: "Roofing in Grosse Pointe Woods",
+      metaDescription:
+        "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew working since 1998.",
+      sections,
+    });
+  const fullHome = homeWith([
+    { kind: "hero", heading: "Roofing on the east side" },
+    { kind: "trust_bar", heading: "Proof", signals: [{ value: "1,412", label: "Roofs", sourceField: "jobsCompleted" }] },
+    { kind: "services", heading: "What we do", items: [{ title: "Roof replacement" }] },
+    { kind: "faq", heading: "Questions people ask", items: [{ title: "Do you work in winter?", text: "Yes, weather permitting." }] },
+    { kind: "cta", heading: "Roof leaking, or just old?" },
+  ]);
+  const variants = (base: string) => ({ 640: `${base}-640`, 1280: `${base}-1280`, 1920: `${base}-1920` }) as const;
+  const stock: StockImage = {
+    source: "stock",
+    kind: "atmosphere",
+    mediaId: "media-1",
+    positionId: "tr-home-faq",
+    width: 1920,
+    height: 1097,
+    alt: "White clouds in a blue sky.",
+    variants: { avif: variants("/_media/media-1.avif"), webp: variants("/_media/media-1.webp") },
+    credit: { photographerName: "Fixture Photographer", pageUrl: "https://www.pexels.com/photo/fixture-0000000/" },
+  };
+  const renderHome = (page: SitePage, withStock: boolean, previewBanner = true) =>
+    renderSite({
+      facts,
+      plan: bandPlan,
+      pages: [page],
+      activePath: "/",
+      siteUrl: "https://vandenberg-roofing.northlight.site",
+      previewBanner,
+      ...(withStock ? { stock: [stock] } : {}),
+    });
+  const figure = (html: string) => html.match(/<figure class="atmos"[\s\S]*?<\/figure>/)?.[0];
+
+  it("draws the band between faq and cta, lazy, with the three variants in both formats", () => {
+    const html = renderHome(fullHome, true);
+    const fig = figure(html);
+    expect(fig).toBeDefined();
+    expect(html.indexOf('id="faq"')).toBeLessThan(html.indexOf('class="atmos"'));
+    expect(html.indexOf('class="atmos"')).toBeLessThan(html.indexOf('id="cta"'));
+    expect(fig).toContain('loading="lazy"');
+    expect(fig).toContain('decoding="async"');
+    expect(fig).not.toContain("fetchpriority");
+    expect(fig).toContain('width="1920" height="1097"');
+    for (const format of ["avif", "webp"]) {
+      expect(fig).toContain(
+        `/_media/media-1.${format}-640 640w, /_media/media-1.${format}-1280 1280w, /_media/media-1.${format}-1920 1920w`,
+      );
+    }
+    expect(fig).toContain('alt="White clouds in a blue sky."');
+  });
+
+  it("carries the S6 credit as one link to the photo's Pexels page, and no other words", () => {
+    const fig = figure(renderHome(fullHome, true))!;
+    expect(fig).toContain(
+      '<a href="https://www.pexels.com/photo/fixture-0000000/">Photo by Fixture Photographer on Pexels</a>',
+    );
+    const text = fig.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    expect(text).toBe("Photo by Fixture Photographer on Pexels");
+  });
+
+  it("keeps stock out of the structured data and the head", () => {
+    const html = renderHome(fullHome, true);
+    const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(ld).not.toContain("_media");
+    expect(html).not.toContain("og:image");
+    const head = html.slice(0, html.indexOf("<body"));
+    expect(head).not.toContain("_media/");
+  });
+
+  it("changes nothing else on the page: remove the band and its rules and the page is the page without it", () => {
+    const withBand = renderHome(fullHome, true);
+    const without = renderHome(fullHome, false);
+    const stripped = withBand
+      .replace(`\n${figure(withBand)!}`, "")
+      .replace(/\n\/\* The stock atmosphere band\.[\s\S]*?<\/style>/, "</style>");
+    expect(stripped).toBe(without);
+  });
+
+  it("renders nothing, byte for byte, when a neighbour is missing", () => {
+    const cut = homeWith([
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "trust_bar", heading: "Proof", signals: [{ value: "1,412", label: "Roofs", sourceField: "jobsCompleted" }] },
+      { kind: "services", heading: "What we do", items: [{ title: "Roof replacement" }] },
+      { kind: "faq", heading: "Questions people ask" },
+    ]);
+    expect(renderHome(cut, true)).toBe(renderHome(cut, false));
+  });
+
+  it("renders nothing, byte for byte, when a neighbour carries a claim", () => {
+    const claimed = homeWith([
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "trust_bar", heading: "Proof", signals: [{ value: "1,412", label: "Roofs", sourceField: "jobsCompleted" }] },
+      { kind: "services", heading: "What we do", items: [{ title: "Roof replacement" }] },
+      { kind: "faq", heading: "Questions people ask" },
+      { kind: "cta", heading: "Call for a roof in Grosse Pointe Woods" },
+    ]);
+    expect(renderHome(claimed, true)).toBe(renderHome(claimed, false));
+  });
+
+  it("refuses to draw a third-party image URL", () => {
+    const planted = {
+      ...stock,
+      variants: { ...stock.variants, webp: { ...stock.variants.webp, 640: "https://images.pexels.com/photos/1/a.jpeg" } },
+    };
+    const html = renderSite({
+      facts,
+      plan: bandPlan,
+      pages: [fullHome],
+      activePath: "/",
+      siteUrl: "https://vandenberg-roofing.northlight.site",
+      stock: [planted],
+    });
+    expect(html).not.toContain("images.pexels.com");
+    expect(html).not.toContain('class="atmos"');
   });
 });

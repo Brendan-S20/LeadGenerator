@@ -18,6 +18,8 @@ import {
 } from "@/lib/design/variation";
 import { pack } from "@/lib/industry/packs";
 import { slotsFor } from "@/lib/photos/slots";
+import { stockCreditText, type StockImage } from "@/lib/photos/stock";
+import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -71,6 +73,14 @@ export interface RenderInput {
    * gets a correct link with no change to its own call site.
    */
   controlUrl?: string;
+  /**
+   * Stock photos already placed in this site's stock positions by the
+   * pipeline (ADR-0020 decisions 3 and 5), one per position id. The renderer
+   * fetches nothing and picks nothing: it draws the one whose position
+   * resolves on this page under `resolveStockBand`'s skip rule, or nothing.
+   * Omitted, the site renders byte for byte as it did before stock existed.
+   */
+  stock?: readonly StockImage[];
 }
 
 function esc(s: string): string {
@@ -123,11 +133,16 @@ export const DISCLOSURE_GBP =
  * ADR-0013 decided 2026-09-23, Brendan in writing: the customer buys or
  * brings their own domain, registered to them. The domain word returns in
  * this commit, per INV-26's own rule.
+ *
+ * INV-29 S7, compliance ruling 2026-09-25: "its content" became "the
+ * writing", because read the way a buyer reads it, "content" includes every
+ * image on the site, stock included. Only those two words moved. Never put
+ * "content" or "the photos" back inside this ownership claim.
  */
 export const EXPORT_PROFILE =
   "Exclusive control of your Google Business Profile comes back to you within 7 business days of your notice. That is Google's rule for anyone who manages a profile for a business, not a favor from us.";
 export const EXPORT_SITE =
-  "The site, its content and the domain are yours. Ask and we export them to you.";
+  "The site, the writing and the domain are yours. Ask and we export them to you.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",
@@ -695,6 +710,13 @@ function band(
  * `SitePage.sections`, and this block is not one, so it is excluded by
  * construction rather than by an exception anyone has to remember.
  *
+ * INV-29 S7, compliance ruling 2026-09-25: the second line was "So does the
+ * site and everything on it.", and "everything on it" includes any stock
+ * photo on the page. The approved line claims the domain, the site, the
+ * writing and "every photo you send us", word for word, and nothing wider.
+ * About 94 words now. The only photo claim any surface makes is that one
+ * phrase (copy-funnel-spec, the photo rule).
+ *
  * `EXPORT_SITE` runs alone here, which INV-26 allows and INV-26 rule 3
  * requires to be this one of the pair: `EXPORT_PROFILE` never runs alone,
  * because the seven-day number without the site sentence beside it reads as
@@ -709,7 +731,7 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
     <div class="wrap">
       <p class="ob-eyebrow">Northlight</p>
       <h2>This is yours the day you say yes.</h2>
-      <p class="ob-own">The domain goes in your name, not ours. So does the site and everything on it.</p>
+      <p class="ob-own">The domain goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.</p>
       <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you.</p>
       <p>Plans start at $149/mo. Month to month. Cancel from your account, no notice period.</p>
       <p>${esc(EXPORT_SITE)}</p>
@@ -718,6 +740,71 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
       <p class="ob-report"><a href="${esc(claimHref)}#report">Something wrong above? Tell us before you claim it.</a></p>
     </div>
   </aside>`;
+}
+
+/**
+ * The stock atmosphere band. ADR-0020 decisions 1, 2 and 5; INV-29 bounds 4
+ * and 6; docs/05-design-system.md section 12.
+ *
+ * A full-bleed photograph between two sections, with no text on it. Its only
+ * words are the credit line under it, on the page surface, as one link to the
+ * photo's Pexels page. Lazy, async decode, width and height set, never eager
+ * and never `fetchpriority`: `resolveStockBand` keeps it out of the first three
+ * sections, so it is never the LCP element and never in the first viewport.
+ *
+ * Centre cover crop, about 2.4:1 on a phone and 4:1 at desktop widths, from a
+ * landscape source of at least 2400 px, so the 1920 variant is never upscaled.
+ * The URLs are root-relative paths on our own origin, already checked by
+ * `stockImageProblem`, and escaped here anyway.
+ */
+function atmosphereBand(band: ResolvedStockBand): string {
+  const { image, position } = band;
+  const srcset = (set: StockImage["variants"]["webp"]) =>
+    `${esc(set[640])} 640w, ${esc(set[1280])} 1280w, ${esc(set[1920])} 1920w`;
+  return `<figure class="atmos" data-stock-position="${esc(position.id)}">
+  <picture>
+    <source type="image/avif" srcset="${srcset(image.variants.avif)}" sizes="100vw">
+    <source type="image/webp" srcset="${srcset(image.variants.webp)}" sizes="100vw">
+    <img src="${esc(image.variants.webp[1280])}" width="${Math.round(image.width)}" height="${Math.round(image.height)}" alt="${esc(image.alt)}" loading="lazy" decoding="async">
+  </picture>
+  <figcaption class="atmos-credit"><div class="wrap"><a href="${esc(image.credit.pageUrl)}">${esc(stockCreditText(image.credit))}</a></div></figcaption>
+</figure>`;
+}
+
+/**
+ * The band's rules, emitted only on a page that draws one, so a page without
+ * a band is byte for byte what it was before stock existed.
+ *
+ * The credit is `ink-muted` on `surface`, a pair `checkPresentation` holds to
+ * 4.5:1 in every presentation, named there as the credit line. The figure
+ * paints its own `surface` so the pair holds whichever band tone sits above
+ * or below it. What varies per theme is the frame, not the colour: the same
+ * signature that sets the proof plate sets the credit.
+ */
+function atmosphereCss(t: Theme): string {
+  const sig = {
+    stencil: `.atmos-credit a{padding-left:11px;border-left:var(--bw) solid var(--accent)}`,
+    keyline: `.atmos-credit .wrap{text-align:right}`,
+    lift: `.atmos-credit a{padding:4px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;box-shadow:var(--sh-plate)}`,
+    crest: `.atmos{border-bottom:3px double var(--line)}
+.atmos picture{border-top:3px double var(--line)}
+.atmos-credit .wrap{text-align:center}
+.atmos-credit a{letter-spacing:.04em}`,
+    ticket: `.atmos-credit{border-top:1px dashed var(--line)}
+.atmos-credit a{font-variant-numeric:tabular-nums;letter-spacing:.02em}`,
+  }[t.shape.signature];
+  return `
+/* The stock atmosphere band. No text on the photograph; the credit sits under
+   it on the page surface. */
+.atmos{margin:0;background:var(--surface);border-bottom:1px solid var(--line)}
+.atmos picture{display:block}
+.atmos img{display:block;width:100%;height:auto;aspect-ratio:12/5;object-fit:cover;object-position:50% 50%;background:var(--surface-alt)}
+.atmos-credit{font-size:12px;line-height:1.4;padding:6px 0}
+.atmos-credit a{display:inline-block;padding:5px 0;color:var(--ink-muted);text-decoration:underline;text-decoration-color:color-mix(in srgb, var(--ink-muted) 55%, transparent);text-underline-offset:2px}
+${sig}
+@media (min-width:760px){.atmos img{aspect-ratio:3/1}.atmos-credit{font-size:13px}}
+@media (min-width:1040px){.atmos img{aspect-ratio:4/1;max-height:480px}}
+`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1387,7 +1474,7 @@ footer p{font-size:14px;color:var(--ink-muted)}
    rather than \`inverse\` and set a step up. Both pairs are already held to
    AA on ink by themes.test.ts; this picks the stronger of the two for the
    one sentence the buyer can go verify at a registrar himself. */
-.ob-own{color:var(--surface);font-size:17px;line-height:1.5;font-weight:600}
+.ownerblock .ob-own{color:var(--surface);font-size:17px;line-height:1.5;font-weight:600}
 .ob-disclosure{font-size:14px;margin-top:22px;padding-top:18px;border-top:1px solid color-mix(in srgb, var(--surface) 24%, var(--ink))}
 .ownerblock .actions{margin-top:26px}
 .ownerblock .btn.solid{background:var(--surface);color:var(--ink)}
@@ -1541,13 +1628,20 @@ export function renderSite(input: RenderInput): string {
     proof,
   };
 
+  /* The stock band, if a position resolves on this page. It is appended to the
+     markup of the section it follows and is not a band for `bandIndex`, so the
+     alternation, the inverted band and every section's own markup are the same
+     with it, without it, and when it is skipped. ADR-0020 decision 2. */
+  const stockBand = resolveStockBand(industry.id, page, facts, input.stock);
+
   const isInvert = toneFor(page.sections, present.rhythm);
   let bandIndex = 0;
-  const rendered = page.sections.map((section) => {
+  const rendered = page.sections.map((section, i) => {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
     if (section.kind === "trust_bar") return { hero: false, html: trustBar(section) };
-    const html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
+    let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
     bandIndex += 1;
+    if (stockBand && i === stockBand.afterIndex) html += `\n${atmosphereBand(stockBand)}`;
     return { hero: false, html };
   });
 
@@ -1587,7 +1681,7 @@ ${stickyBar(facts, industry)}
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${stylesheet(present)}</style>
+<style>${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}</style>
 <script type="application/ld+json">${JSON.stringify(localBusinessJsonLd(facts, siteUrl))}</script>
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
