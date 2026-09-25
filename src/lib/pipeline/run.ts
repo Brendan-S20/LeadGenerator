@@ -2,6 +2,11 @@ import { SitePage, SitePlan, type BusinessFacts, type ProofFeed } from "@/lib/sc
 import { providers } from "@/lib/providers";
 import { checkPlanFit, runQaGate, type QaReport, type QaSurface } from "./qa";
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
+import { renderSite } from "@/lib/render/html";
+import type { StockImage } from "@/lib/photos/stock";
+import { placeStock, type StockLibraryPort, type StockPlacement, type StockSkip } from "./stock";
+import { checkPlacedStock } from "./qa-stock";
+import { gateRenderedSite } from "./qa-rendered";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -18,6 +23,14 @@ export interface GenerationResult {
   plan: SitePlan;
   pages: SitePage[];
   qa: QaReport;
+  /**
+   * The stock DRESS placed, gated with the pages. Pass it to `renderSite` as
+   * `stock` so the stored pages draw exactly what the gate saw; omit it and
+   * the pages render with no stock, which is always safe.
+   */
+  stock: StockImage[];
+  /** Positions left without stock, and why. Informational: a skipped position is a correct outcome. */
+  stockSkipped: StockSkip[];
   costUsd: number;
   ms: number;
 }
@@ -31,6 +44,24 @@ export interface GenerateSiteOptions {
   proof?: ProofFeed;
   /** Which surface this run is being built for. Defaults to the safer, narrower preview rules. */
   surface?: QaSurface;
+  /**
+   * The site's own canonical URL, `https://<slug>.<TENANT_ROOT>`. The rendered
+   * gate treats an absolute image URL on this origin as ours (S2). Omitted,
+   * every absolute image URL fails, which is the stricter reading.
+   */
+  siteUrl?: string;
+  /**
+   * The stock library, for DRESS's placement step (INV-29, ADR-0020). Omitted,
+   * no stock is placed and no store is called: the site renders exactly as it
+   * did before stock existed. An empty library behaves the same way.
+   */
+  stock?: {
+    readonly port: StockLibraryPort;
+    /** The store key the tenant's media rows are written under. */
+    readonly slug: string;
+    /** ADR-0010's tenant identity. Defaults to the slug. */
+    readonly seed?: string;
+  };
 }
 
 export async function generateSite(
@@ -64,9 +95,51 @@ export async function generateSite(
     pages.push(written.value);
   }
 
-  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, options.surface ?? "preview");
+  // DRESS: stock placement. Design data and the tenant's identity pick; no
+  // model is asked anything. INV-29, ADR-0020 decision 3.
+  const placement: StockPlacement = options.stock
+    ? await placeStock(
+        {
+          pack: planned.value.pack,
+          pages,
+          facts,
+          slug: options.stock.slug,
+          seed: options.stock.seed ?? options.stock.slug,
+        },
+        options.stock.port,
+      )
+    : { images: [], media: [], skipped: [] };
+
+  const surface = options.surface ?? "preview";
+  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface);
   qa.findings.push(...checkPlanFit(planned.value));
+  qa.findings.push(...checkPlacedStock(placement.images, pages, facts, planned.value.pack));
+
+  // QA over what will be served: every page rendered with its stock and
+  // gated for image hosts (S2), stock placement in the markup (S5) and the
+  // credit line (S6). The caller renders again to store; the inputs that
+  // decide an image URL or a credit are the same ones passed here.
+  const rendered = pages.map((page) => ({
+    path: page.path,
+    html: renderSite({
+      facts,
+      plan: planned.value,
+      pages,
+      activePath: page.path,
+      siteUrl: options.siteUrl ?? "https://preview.invalid",
+      ...(options.proof ? { proof: options.proof } : {}),
+      previewBanner: surface === "preview",
+      stock: placement.images,
+    }),
+  }));
+  qa.findings.push(
+    ...gateRenderedSite(rendered, {
+      ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
+      stock: placement.images,
+      media: placement.media,
+    }),
+  );
   qa.passed = qa.findings.every((f) => f.severity !== "blocker");
 
-  return { plan: planned.value, pages, qa, costUsd, ms: Date.now() - started };
+  return { plan: planned.value, pages, qa, stock: placement.images, stockSkipped: placement.skipped, costUsd, ms: Date.now() - started };
 }
