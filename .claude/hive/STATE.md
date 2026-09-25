@@ -26,7 +26,12 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-r open: ADR-0019 slice A (Brendan accepted the ADR in writing 2026-09-25)
+Sprint 2026-09-25-r closed 2026-09-25: slice A built (44fd151; U1, U3, U4, U5 met by test,
+U2 partial, real-owner links refused until U2 and U7), the consent approved as wording
+version 1, the owner storage writer landed, nine audit fixes shipped and the demo site
+regenerated (new ready row, 6/6 pages). Eight styling judgment calls await Brendan. Queen
+live steps stack behind PEXELS_API_KEY injection: smoke, both buckets, 0011 and 0012, the
+walkthroughs, the sprint q close. Was: Sprint 2026-09-25-r open: ADR-0019 slice A (Brendan accepted the ADR in writing 2026-09-25)
 plus the Vandenberg styling audit. Four parallel tracks, disjoint paths. Sprint q's live
 steps still wait on PEXELS_API_KEY injection and run interleaved when it lands.
 
