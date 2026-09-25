@@ -38,6 +38,7 @@ const NAV: ReadonlyArray<{ href: string; label: string }> = [
   { href: "/ops/subscriptions", label: "Subscriptions" },
   { href: "/ops/interest", label: "Interest" },
   { href: "/ops/outbox", label: "Outbox" },
+  { href: "/ops/stock", label: "Stock" },
 ];
 
 export default async function OpsLayout({ children }: { children: ReactNode }) {

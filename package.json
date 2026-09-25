@@ -13,6 +13,7 @@
     "handoff:emit": "tsx scripts/handoff-emit.ts",
     "handoff:ingest": "tsx scripts/handoff-ingest.ts",
     "discover": "tsx scripts/discover-run.ts",
+    "stock": "tsx scripts/stock.ts",
     "shots": "node scripts/screenshot.mjs",
     "start:local": "next start -p 3000"
   },
