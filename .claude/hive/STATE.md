@@ -26,7 +26,24 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-t open: the key-independent remainder. Brendan, 2026-09-25: "Let's
+None open. Next when PEXELS_API_KEY lands in this workspace's environment (Brendan adds it
+in the cloud environment settings; a new session picks it up): the Pexels smoke, migrations
+0011 to 0013 in order, and the stock fetch, review, place, serve walkthrough. Before the
+first real owner's photo: U2 and U7 (a live transactional adapter plus Brendan's written
+journal line that NORTHLIGHT_REPLY_TO is read), B3 (the 36-hour unnotified alert), and the
+half-pair withdraw ruling (backlog).
+
+Prior: Sprint 2026-09-25-t closed 2026-09-25: the key-independent remainder, four tracks,
+all landed. B4 shipped: withdraw finishes the takedown in the same CLI run (5129cd3), with
+the no-sender order accepted as record-then-refuse, since the media route stops serving a
+withdrawn photo at once and the takedown never waits on the notice. B5 shipped end to end
+in one sprint: growth drafted, compliance approved verbatim with three conditions (docs/03
+INV-14 B5 status, 11b9414), and all three landed pinned by test, including the per-id net
+count fix for a bug growth found (a failed send then a withdraw could email a false add)
+and a composer guard refusing any /u/ or tokened link. The ADR-0017 amendment and the
+ADR-0020 and ADR-0021 addenda are in (0318645), docs/05 gained the filled-slot section
+7.1 (7318b75), and both storage buckets are live with 0011, 0012 and 0013 preconditions
+verified holding. Was: Sprint 2026-09-25-t open: the key-independent remainder. Brendan, 2026-09-25: "Let's
 continue with what else is remaining". Four parallel tracks, disjoint paths. The queen
 created both storage buckets on the live database (stock-photos 25MB avif/webp/jpeg/png,
 owner-photos 10MB jpeg/webp/avif, both private) and verified the 0011, 0012 and 0013

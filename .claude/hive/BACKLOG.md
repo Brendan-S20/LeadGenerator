@@ -126,6 +126,11 @@ below the line and does not get picked up early.
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- Compliance ruling owed before a real owner withdraws half a before/after pair: the
+  renderer never shows half a pair, so finishing the takedown would also remove the partner
+  photo the owner did not ask about, which B1's unrequested_removal guard rightly refuses.
+  Rule whether the partner comes down as a consequence of the request and what the email
+  says. Until ruled, a half-pair withdraw records but cannot promote (test-pinned).
 - **Before the first real owner's photo is promoted (slice B review, 2026-09-25), in addition to
   U2 and U7:** B3, the INV-2 36-hour unnotified `action_log` alert, sent through the transactional
   provider to The North's own address, tested. B4, withdrawing an approved photo runs the promote
