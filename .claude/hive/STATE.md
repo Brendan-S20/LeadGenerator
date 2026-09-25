@@ -46,11 +46,21 @@ run by the queen since the analyst had no shell). Wave 2a open, three parallel t
 | Migration 0011 per ADR-0020 (media columns, four CHECKs, stock_photos library table, service-role only, authored NOT applied), the media/stock store behind the db provider (refuses provider=fake outside tests and scratch), the stock CLI (npm run stock: fetch, approve, reject, withdraw; approval is a named operator act carrying the bound 3 attestation; queries refused unless isAllowlistedStockQuery passes), and the read-only /ops/stock view (requireOperator first, INV-28 scan must stay green, no write control: approval is CLI-only) | platform-engineer | `supabase/migrations/0011_*.sql`, `src/lib/providers/db/**` stock additions per ADR-0020, `src/app/_lib/media/**` or equivalent (new), `scripts/stock.ts` (new), `src/app/control/ops/stock/**` (new) |
 | The S7 code commit exactly per the ruling (html.ts owner block and EXPORT_SITE, copy.ts:29, page.tsx panel and FAQ A, html.test.ts pin asserting the retired strings absent, docs/05:541 quote), screenshot-proven at 390 and 1280; then src/lib/photos/stock.ts (StockSlotKind, STOCK_SAFE_NEIGHBORS per ADR-0020), src/lib/design/stock-positions.ts (the fixed per-pack map; an empty list is valid), the atmosphere band component with the S6 credit line markup, sized per ADR-0020's floors, no text on the band | designer | `src/lib/render/html.ts` and test, `src/app/_lib/accounts/copy.ts` strings, `src/app/control/page.tsx` strings, `docs/05-design-system.md`, `src/lib/photos/stock.ts` (new), `src/lib/design/**`, `out/screenshots/` |
 
-Wave 2b after 2a: pipeline-engineer lands S2 (the QA gate fails any third-party image host,
-planted Pexels URL proof), the placement stage (subjects to library picks to media rows to
-stored pages with the credit copied in) and the S5 test set; the queen applies 0011 live and
-routes the S1 compliance review (which also confirms ADR-0020's once-per-pack library approval
-against bound 7 explicitly); then screenshots, verify, close.
+Wave 2a closed 2026-09-25, all three tracks merged: the S1-passed Pexels adapter with the
+mechanical 92-day terms refusal (2c320c3), the S7 strings and the atmosphere band (06b35d1),
+and the library, migration 0011 (authored, NOT applied), CLI and /ops/stock (cb67c3c). S1,
+S7 met; bound 7 ruled with the T1 tenant filter owed at placement. Wave 2b open, three
+parallel tracks:
+
+| Task | Owner agent | Owns for wave 2b |
+|---|---|---|
+| The db and storage interfaces the platform track names: Db.stockPhotos and Db.stockMedia exactly per the 2026-09-25 platform journal list (insertPending and insertFromLibrary idempotent-by-return, approve/reject/withdraw with not_found and conflict, listApproved, listAll, listBySlug, the fenced listForOps, markWithdrawn), postgres against 0011's schema, fake parity, plus the storage provider: StockBytesStore.put over the private stock-photos bucket with the ADR-0019 sanitizing re-encode and INV-29 S8 (photographer and Pexels page written into every variant, read back by test) | integrations-engineer | `src/lib/providers/db/**`, `src/lib/providers/storage/**` (new), providers types/index |
+| The placement stage and the gates: DRESS maps approved library photos into StockImage render input (root-relative variant paths, credit and alt from the record) and calls the store's place; compliance's T1 filter before every pick (subject frame nouns vs the tenant's confirmed service names, whole word, case-insensitive; skip renders no stock); S2 in the QA gate (any img, srcset, picture source or CSS url() whose host is not our origin fails, proven with a planted Pexels URL); the S5 test set (no stock in an owner SlotKind, JSON-LD image/logo, og:image, canPublishCityPage, readiness, or a review component; the alt template never yields the business name, we, our, or a place) | pipeline-engineer | `src/lib/pipeline/**`, `src/lib/schemas/**` additions |
+| Subject frame nouns for T1: each allowlist subject gains the nouns naming what is in its frame (the ruling under INV-29 bound 7), and AllowlistStockKind becomes an import of StockSlotKind from src/lib/photos/stock.ts so the two cannot drift | industry-analyst | `src/lib/industry/stock-subjects.ts` and test |
+
+Queen after 2b: confirm the two Pexels hosts against the live smoke once PEXELS_API_KEY
+injects, then apply 0011 live; end-to-end walkthrough; close. P3's re-dress and email, the
+rejected-bytes deletion, and the scratch-postgres header line are recorded follow-ups.
 
 Prior close: sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
 keyless (8a04dbd); INV-29 registered: Pexels only for v1, self-hosted, credited, reviewed,
