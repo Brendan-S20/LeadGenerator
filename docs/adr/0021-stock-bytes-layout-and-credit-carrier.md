@@ -52,3 +52,28 @@ library row's `storage_path` as `stock-photos/<id>/source.<ext>`.
   reads them, and deleting them waits on the recorded rejected-bytes follow-up.
 - Untested live: the bucket does not exist yet. The Storage request shapes are proven against a
   scripted `fetch` only.
+
+## Addendum, 2026-09-25: owner photo layout (ADR-0019 slice B, commit 4a549f8)
+1. **Same discipline, own bucket.** `owner-photos/<tenant id>/<media id>/master.jpg`, variants
+   beside it as `<W>.<fmt>` (`src/lib/providers/storage/paths.ts`), read with the tenant id and
+   refused under any other; never overwritten, as decision 4; `remove` deletes the seven exact keys.
+   One difference: owner variants are never wider than the master (`ownerVariantWidths`), so a set
+   may lack 1920. The 640 always exists, because the upload floor is a 720 px short edge.
+2. **Variants are written at approval, never at upload.** Upload stores the master only.
+   `approvePhotos` (`src/app/_lib/photos/review.ts`) calls `writeVariants` from the stored master
+   before recording the approval; a photo whose variants cannot be made is not approved, and a
+   re-run remakes them (identical bytes pass). A rejected photo never had variants.
+3. **No XMP credit on owner photos, by design.** Decision 3's XMP is stock provenance (INV-29 S8):
+   a third party's work carries its photographer. An owner photo is the owner's own, so nothing is
+   written into it; anything written could only be invented or copied from the upload (GPS, a
+   serial, a name), which the re-encode exists to strip. `owner-reencode.ts` says so above its
+   encoders. Adding a credit block "to match stock" is a defect.
+4. **The render map is keyed by `SlotKind`, so one before and after pair per site, an accepted v1
+   limit.** `OwnerPhotoMap` (`src/lib/photos/owner.ts`) holds one photo per kind; of trades_replacement's
+   three job pairs, one renders (the served pair keeps its place, else the first complete pair in pack
+   order, `buildOwnerMap` in `src/app/_lib/photos/promote.ts`). Positions are fixed data in
+   `src/lib/design/owner-positions.ts`. Slot-id keys are the recorded future shape; the change moves
+   the map type, the builder, the position map and the promote's owner image rule together.
+5. **Not built:** DRESS reading approved owner photos at generation (ADR-0019 decision 6). Generation
+   stores an empty owner map, so a photo approved before any site is served goes up only when
+   approve is re-run after serving, which remakes variants and runs the promote. Recorded follow-up.

@@ -112,3 +112,39 @@ These come from the integrations-engineer's hand-back and define `src/lib/provid
 5. **Suppression has no list.** `count()` plus `missingIds(ids)` verify the backfill: an empty result
    plus equal counts proves the id sets match. No code path can enumerate suppressed addresses
    (INV-25). A future "list" method on this table is a compliance violation, not a convenience.
+
+## Amendment, 2026-09-25: the owner photo promote (ADR-0019 slice B, commit 4a549f8)
+Records what shipped. Adapter decision 1 stands for every other writer.
+1. **The promote is the one sanctioned replacement of a served site.** ADR-0019 decision 6 is the
+   authority; this amends adapter decision 1 for that caller only. `sites.promote`
+   (`SitePromoteTable`, `src/lib/providers/db/types.ts`) is a compare and set on the served row,
+   done in postgres as one RPC to 0013's `promote_site`, so no session sees a tenant with zero ready
+   rows (generate-on-request reads that as "not generated" and answers with a model call). Nothing
+   else supersedes a ready row. The promote rebuilds from the inputs stored beside the pages
+   (`src/app/_lib/sites/inputs.ts`) with no model call, so a site stored before slice B refuses
+   `no_inputs` until regenerated.
+2. **Postgres mode has no transactional sender yet.** `transactionalEmailFromEnv`
+   (`src/lib/providers/email/select.ts`) returns null under `DATA_BACKEND=postgres`: the only
+   adapter is the outbox fake, and an outbox file resolves like a delivery, which would stamp INV-2's
+   `notified_at` on an owner never told. So against the database the photo-link mint refuses before
+   writing a link row and never prints one, and approve records the approval and makes variants,
+   then the promote refuses `no_email_sender` (exit 3). No owner photo reaches a served site in
+   postgres mode until a live adapter on the transactional domain (INV-8) is selected there and U2
+   and U7 flip. Falling back to the fake in postgres mode reverses this and is forbidden.
+3. **A promote that fails its gate is a marked row, never `qa_failed`.**
+   `sites.recordPromoteFailure` inserts at the next version, status `superseded`, channel
+   `promote_failed` (`PROMOTE_FAILURE_CHANNEL`), with `last_error` and `qa_report`, no pages. Files
+   mode writes `promote-failure.json`, never `failure.json`. A `qa_failed` row or `failure.json` is
+   what `requestSite` reads as the tenant's failure, and it would take a working site down. The
+   CLI prints the outcome as "qa failed"; that is an outcome name, not a row status.
+4. **Retry and reconcile** (`src/lib/providers/db/postgres.ts`, `promote`). The RPC is one POST the
+   fetch layer never retries. On 40P01 Postgres rolled the whole call back, so the adapter calls
+   again, three attempts in all (`PROMOTE_ATTEMPTS`). NL409 and 23505 read as `stale`. After a
+   timeout, transport error or 5xx the swap may have committed, so it re-reads: when `replaces` is
+   now superseded and the served row carries exactly this output (plan, QA report, times, every
+   page's bytes), the answer is `promoted`; otherwise the error is rethrown. A lost answer is never
+   guessed to be `stale`.
+
+Zero operator minutes and no marginal cost per tenant: the promote makes no model call, and a
+failed one writes one pageless row. Reversible: 0013 is one function, dropped to undo. The one-way
+door is the first real owner's photo on a served site, which waits on U2, U7 and B3 to B5.

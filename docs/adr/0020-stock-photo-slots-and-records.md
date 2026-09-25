@@ -8,6 +8,11 @@
 - Why a new ADR and not an ADR-0019 addendum: ADR-0019 is proposed and in front of Brendan, and
   INV-29 binds these fields whatever becomes of it, so stock stands on its own record and reuses
   only ADR-0019's boundary, review verb and serving path.
+- Header note, 2026-09-25: `/_media` URLs carry no credential (the share cookie does). The owner
+  upload path `/u/<token>` (ADR-0019) carries its credential in the path itself, so any log, outbox
+  or referrer holding the URL holds a write credential. That is why its responses send
+  `Referrer-Policy: no-referrer` and why `/ops/outbox` redacts every `/u/` URL and every URL with a
+  query string (slice B ruling B2, `src/app/_lib/ops/outbox.ts`). See the addendum below.
 
 ## Context
 INV-29 approves Pexels inside eight placement bounds and a field list. Four facts shape the design.
@@ -122,3 +127,36 @@ is out in any form.
   pipeline-engineer. Position map and band: designer. Allowlist with alt templates: industry-analyst.
   Adapter fields, stock storage interface, db methods: integrations-engineer. 0011, the `stock` CLI,
   `/ops/stock`, the provenance-to-row mapping: platform-engineer, a task the wave 2 plan lacks.
+
+## Addendum, 2026-09-25: the served path and placement as built (sprint q wave 2c, slice B)
+1. **The path.** `/_media/<tenant media id>/<640|1280|1920>.<avif|webp>` on the tenant host, which
+   the middleware rewrites to `src/app/site/%5Fmedia/[mediaId]/[file]/route.ts` (`%5F`, because an
+   underscore folder never routes); the logic is `src/app/_lib/media/serve.ts`. Bytes are read
+   server side and streamed, never redirected to Storage, with `cross-origin-resource-policy:
+   same-origin`. Owner photos (ADR-0019) share the shape: stock resolves first, owner second, both
+   among the host tenant's rows only.
+2. **`no-store, private` on every answer, served or refused.** Bytes never change under a URL
+   (ADR-0021 decision 4), so immutable caching is safe for the bytes and refused for the gate: a
+   shared cache would replay a gated response to a visitor with no cookie, and a withdrawal must stop
+   the next request, not the next expiry. At preview traffic the cost is under a cent a
+   tenant-month. Revisit at publish, which has no share gate; prefer a bounded max-age to
+   `immutable` there, so a takedown also ages out of shared caches.
+3. **The route is its own second gate.** Beyond the middleware, the handler checks that the
+   Host-derived slug equals `x-northlight-slug` and that the share cookie verifies for it. Then, on
+   every request, the row: stock needs the tenant row approved and its library row still approved
+   (P3); an owner photo needs `owner_upload`, `approved`, an unrevoked grant of the same tenant, and
+   its master at 0012's path. A page drawing a photo is never permission to serve it. Refusals are
+   the gate's 404, noindex; a storage failure is 503. So a withdrawn photo stops loading at once,
+   and until B4 lands (withdraw runs the promote in the same CLI run, built this sprint) the served
+   page keeps a frame that 404s.
+4. **An unreadable library means no stock.** `stockLibraryPort.listApproved`
+   (`src/app/_lib/media/stock-port.ts`) turns any read failure into an empty list and logs the error
+   class only. A site without stock is correct; a failed generation is not. Proven live 2026-09-25:
+   with 0011 unapplied the library read 404'd and the vandenberg regeneration went out stockless.
+   The cost: a site generated during a library outage stays stockless, since a re-dress never adds
+   stock (bound 8); only a regeneration adds it.
+5. **T1 filters before the pick.** DRESS (`src/lib/pipeline/stock.ts`) builds the candidates first
+   (approved, allowlisted, alt verbatim and clean for this tenant, T1 clear, unused on this site),
+   then picks by rendezvous hash. A photo T1 refuses can never be picked, and a position with no
+   candidate left renders no band. Pick-then-check would empty a band another photo could fill and
+   invite a fallback to the refused pick. Compliance ruled this order.
