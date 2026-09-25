@@ -91,6 +91,28 @@ times the traffic of desktop. **[M]** That gap is a measurable opportunity, not 
 
 ---
 
+## Stock subjects (INV-29, ADR-0020)
+
+**Implementation: `src/lib/industry/stock-subjects.ts`**, `STOCK_SUBJECTS: Record<PackId, ...>`, kept
+out of `packs.ts` the way `SLOTS` is, so a new pack fails to compile until it has an allowlist.
+
+Stock never shows the business. Each pack has four to six search subjects, sky, water, light and
+material close-ups, each vetted against INV-29's test: would a reasonable visitor read this image as
+this business's own work, results, people, customers, premises, vehicles, equipment or location? The
+test runs per pack, because the finished result differs by trade. Shingles, concrete, wood grain and
+glass are all refused on `trades_replacement` because they are that pack's product. Every material
+texture is refused on `showroom_retail` because it is merchandise. Standing water is refused on
+`trades_emergency`, where it passes for a flood, and allowed on `medical_dental`. Each subject
+carries a fixed alt template, what the operator must still reject, and its eligible kinds. Flat
+surfaces and square-only subjects are kept, reserved for the deferred backdrop kind. Near misses are
+recorded with reasons, and per-pack barred words are test-enforced against every query and alt.
+
+Evidence: NN/g's eyetracking finds purely decorative images "completely ignored" **[M]** for
+attention, with no conversion measure. Nothing found measures texture or atmosphere imagery, so the
+mood fit is **[I]**. The allowlist bounds what may appear. It is not a reason to fill a position.
+
+---
+
 ## Adding a pack
 
 1. Write the core fear first. If you cannot state it in one sentence, you do not understand the
