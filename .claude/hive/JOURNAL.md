@@ -1956,3 +1956,24 @@ consent wording review, site_photos in INV-1's class list, the INV-7 texting que
 New `src/lib/providers/stock/` (types, errors, log, provenance, png, fake, live, index, 3 tests); `StockProvider` types re-exported from `providers/types.ts`, optional `stock?` slot in `Providers`, `STOCK_PROVIDER`/`STOCK_API_KEY` rows in `.env.example`. Duties are data: serve policy (`hotlink_required | store_required | either`), attribution (`required | requested | none` with exact text and links), download trigger. The provenance record (`license: 'stock'`, branded, frozen) is minted only by `provenanceFor` after a strict zod parse; `fetchForStorage` refuses hotlink-required candidates before any fetch. The live adapter always throws `NotConfiguredError`; a provider becomes usable only by adding its profile to `RULED_PROFILES` (test-pinned empty). The fake is offline and deterministic, generating solid-color PNGs in code at the declared size (no binaries committed).
 Verified: tsc exit 0; stock 3 files, 56 tests; files-mode full suite 97 passed, 8 skipped files, 1276 passed, 38 skipped tests; `next build` exit 0; style scan clean. Four mutations (licence name optional, hotlink check removed, a profile ruled, brand check loosened) each failed the suite.
 For the next agent: the live `media.license` CHECK (0001) allows `unsplash`, `pexels` and `licensed_stock` but not `stock` and not Pixabay, so the migration that stores stock has to choose between adding `stock` plus a provider column and mapping onto those values. A hotlink-required provider (Unsplash-style) also runs into ADR-0019 decision 5 (no third-party URL as a media pointer), so ruling it in needs an ADR amendment. Firing a download trigger needs the key, so it needs one adapter method once the ruling shapes it. Fake records say provider `fake`, so a persisting caller must refuse them outside tests.
+
+**2026-09-25, compliance-officer, sprint p: stock licensing ruling (backlog 8c), INV-29 text handed to the queen (no Edit tool).**
+Read today at source: Unsplash License, Terms, API Terms (s4 to s11, s19), API Guidelines and four sub-articles; Pexels Terms (Last updated Nov 15 2024), License, API docs and page; Pixabay Terms (Nov 18 2024), license summary, FAQ, API docs; 17 USC 1202. Unread: Unsplash+ subscription terms, one Pexels help article (403). No separate Pexels API terms exist that I could find.
+Ruling: Pexels approved with conditions (self-hosted, credited, reviewed, non-representational positions only). Unsplash refused (API s6 mandatory hotlinking as material breach, s8 no sublicense without written consent, non-automated guideline, INV-12 tracking via image URLs). Pixabay deferred (human-requests clause, 1280 px cap without full access).
+Blocking before any stock renders on a preview: S1 to S8, including growth rewriting four shipped "the photos are yours" strings (html.ts:712, copy.ts:29, page.tsx:73 and 172). Before first paid publish with stock: counsel P1, export credits file, takedown path.
+Next: queen applies INV-29, the INV-14 amendment and two checklist lines; the adapter wires PEXELS_API_KEY only; the architect names the stock slot kind and the provenance columns; this office reviews the adapter before merge.
+
+**2026-09-25, queen, sprint 2026-09-25-p closed: free stock, licensed and bounded.**
+Shipped: the provider-neutral stock adapter (8a04dbd, 56 tests, keyless, live stub pinned
+empty until ruled) and INV-29 applied verbatim with the INV-14 amendment and the two counsel
+checklist lines. The ruling: Pexels approved for v1 (self-hosted, credited, terms version
+recorded per photo), Unsplash refused on four grounds (hotlinking vs ADR-0019 and INV-27,
+tracking vs INV-12, no sublicense without written consent, non-automated clause), Pixabay
+deferred (automation clause plus the 1280 px cap under the 1600 hero floor). Stock never
+fills an owner slot or poses as the business's work (INV-9); conditions S1 to S8 gate the
+first render, P1 to P3 the first publish. The key is PEXELS_API_KEY.
+Next: Brendan hears the plain version (stock will not fill the hero, crew or job slots) and
+sends a Pexels key; the build sprint covers the architect's stock slot kind, the Pexels
+adapter (S1 review), S2 to S6 and S8 in pipeline and renderer, growth's S7 rewrite of the
+four ownership strings, docs/09 tier 4 correction, and the media migration extension flagged
+by the adapter (0001's license set lacks a shape for the INV-29 fields).

@@ -214,6 +214,12 @@ a license that permits end-client use. **Scraping a business's social media is n
 the owner's verbal say-so**, because the copyright may not be theirs to grant. AI-generated images
 are never presented as the client's actual work, premises, staff or customers.
 
+**Amendment 2026-09-25, stock is governed by INV-29.** "Stock under a license that permits end-client
+use" above means, in v1, Pexels only, self-hosted, on INV-29's conditions. The Unsplash API terms this
+invariant cites require hotlinking and bar sublicensing without Unsplash's written consent, and INV-29
+refuses Unsplash for that reason. This invariant keeps provenance and the scraping bar; INV-29 governs
+which stock, where it may appear, and what the customer is told.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
@@ -1745,6 +1751,281 @@ states it, and re-granting any other privilege is a clause 5 amendment.
   journal, transcript, screenshot, commit or agent session. Checked off in the pre-launch checklist
   when done.
 
+## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
+
+**Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
+"Raw" means the page's own HTML was downloaded and read as text. "Fetch tool" means the page refused
+direct download (an HTTP 401 or 403 bot wall) and was read through a tool that returns extracted
+text, with the quoted clauses requested word for word.
+
+- Unsplash API Guidelines, help.unsplash.com/en/articles/2511245-unsplash-api-guidelines, and its
+  four sub-articles (attribution 2511315, high-quality authentic experiences 2511256, hotlinking
+  2511271, triggering a download 2511258), each dated "July 27, 2026" on the page. Raw.
+- Unsplash API documentation, unsplash.com/documentation, "Guidelines & Crediting" and
+  "Hotlinking". Raw.
+- Unsplash API Terms, unsplash.com/api-terms, sections 4 to 10 reproduced in full, plus 11 and 19.
+  Fetch tool. The page carries no "last updated" date.
+- Unsplash Terms and Unsplash License, unsplash.com/terms and unsplash.com/license. Fetch tool. No
+  date on either.
+- Unsplash+ License, unsplash.com/plus/license. Fetch tool, summary only. Unsplash+ Subscription
+  Terms: **unread**.
+- Pexels Terms of Service, pexels.com/terms-of-service, "Last updated: November 15th, 2024". Fetch
+  tool: the grant paragraph reproduced in full, the prohibited uses as exact short quotes.
+- Pexels License summary, pexels.com/license. Fetch tool.
+- Pexels API documentation, pexels.com/api/documentation, the Guidelines section, and pexels.com/api.
+  Fetch tool. **This office found no separate Pexels API terms document.** Neither page links one,
+  and pexels.com/api points to the general Terms of Service, so the API is governed by those Terms
+  plus the Guidelines. Help article "Can I use the photos and videos for a commercial project?":
+  **unread** (403).
+- Pixabay API documentation, pixabay.com/api/docs. Raw.
+- Pixabay Terms of Service, pixabay.com/service/terms, "Last updated: November 18, 2024". Fetch tool,
+  exact short quotes only; the tool declined a full reproduction. Pixabay Content License summary
+  and FAQ: fetch tool.
+- 17 U.S.C. 1202(b) and (c), law.cornell.edu/uscode/text/17/1202. Fetch tool.
+- Internal: INV-9, INV-12, INV-14, INV-15, INV-26, INV-27; ADR-0007; ADR-0019 decisions 5, 6 and 7
+  (proposed; if Brendan rejects it, the fields and the review step below bind whatever replaces it);
+  docs/05 rule 6; docs/09; `src/lib/photos/slots.ts`.
+
+**Labels.** Verified: quoted from a source above as read that day. Reported: stated by a source this
+office read only in summary, or by a secondary source. Inferred: this office's reading, which counsel
+may overrule.
+
+### The ruling by provider
+
+**Unsplash: refused for v1, through the API and through website download alike.** Verified, API
+Terms section 6: "you must directly use or embed the related image URLs returned by the API in your
+Developer Apps (generally referred to as "hotlinking")", and "Failure to do any of the foregoing in
+this Section 6 will constitute a material breach of these API Terms." Section 9: "each time you or
+your Developer App displays an Image, your Developer App must attribute Unsplash, the Unsplash
+photographer, and contain a link back to the photographer's Unsplash profile." Section 8: images come
+under the Unsplash License "except that, if you receive Unsplash's prior written consent, you
+additionally have the right to sublicense your rights". Section 11, as returned: "Your right to access
+and use the APIs is a privilege, which may be revoked at any time, with or without notice." The
+Guidelines add "The API is to be used for non-automated, high-quality, and authentic experiences",
+and name one exit from hotlinking: "contact our API team for a potential photo views beacon
+alternative."
+
+Four conflicts, any one of them sufficient:
+
+1. Hotlinking breaks ADR-0019 decision 5 (no third-party URL is ever a media pointer) and decision 7
+   (AVIF and WebP variants served from our own origin), and spends the performance budget on
+   someone else's CDN.
+2. It breaks the customer's independence after export. A hotlinked image is served by Unsplash under
+   our API application's identifier, on access Unsplash may revoke "with or without notice". A
+   customer who leaves keeps a site whose photos hang on an account that is ours. INV-27's "a real
+   export rather than a licence to their own copy" cannot be met by an image the customer does not
+   hold.
+3. On a `medical_dental` site it is a third-party tracker. Verified, section 6: Unsplash "may track
+   user views, downloads, searches and likes of Images within your Developer Apps via the image URLs",
+   and links its identifier with "Client IP address". INV-12 bars third-party tags on any page
+   carrying a condition, a symptom or an appointment form, and a hotlinked image there is one.
+4. Our selection is automated, and the Guidelines say non-automated.
+
+Downloading from unsplash.com under the website licence instead is not a way round this. A product
+that selects programmatically, fed by manual downloads so as not to carry the API's duties, is
+avoiding the terms written for programmatic use (inferred). **The path back** is the one backlog 8c
+already names: Unsplash's written consent to self-hosting with a view beacon, to a sublicense under
+section 8, and to an attribution form on customer sites. **Unsplash+** is paid, so it sits outside a
+brief for free photos; its licence reportedly bars use "in digital templates", and its subscription
+terms are unread. It is not considered further here.
+
+**Pexels: approved for v1, on the conditions below.** Verified, Terms of Service: "when you download
+any Content that is not CC0 Content from the Service, we grant you an irrevocable, worldwide,
+perpetual (or as long as allowed by law), non-exclusive and royalty-free right to download, use,
+copy, modify or adapt the Content for commercial or non-commercial purposes ("Content License" or
+"Pexels License"). The rights granted are non-exclusive, meaning that we may also grant other users
+the same rights in the same Content." Nothing in the API documentation or on the API page requires
+hotlinking or says where files must be served from (absence verified on both pages as returned).
+API Guidelines, verified: "Whenever you are doing an API request make sure to show a prominent link
+to Pexels" and "Always credit our photographers when possible (e.g. "Photo by John Doe on Pexels")."
+Prohibited uses, verified, four of which reach us: "If Content depicts any trademarks, logos or brands
+(whether two- or three-dimensional), you cannot use that Content for commercial purposes"; "You cannot
+use Content in a misleading or deceptive way"; no use "suggesting that any depicted person, brand,
+organization or other third party endorses or is affiliated with you or your goods or services,
+unless permission has been granted"; and "You cannot sell or distribute the Content (either in digital
+or physical form) on a Standalone basis", Standalone meaning "where no creative effort has been
+applied to the Content and it remains in substantially the same form as it exists on the Service."
+Pexels also warns that content may carry rights it does not license, "including but not limited to
+identifiable people, logos, brands of all kinds (whether two- or three- dimensional), goods or
+services, buildings and architecture".
+
+**Pixabay: not approved for v1. Deferred, not refused on licence grounds.** Its content terms read
+substantially as Pexels' do (verified short quotes: the same irrevocable, perpetual grant; the same
+Standalone, trademark and misleading-use bars), and its API wants what we want on storage, verified:
+"permanent hotlinking of images (using Pixabay URLs in your app) is not allowed. If you intend to use
+the images, please download them to your server first." Two things defer it. Verified: "the API is
+made for real human requests; do not send lots of automated queries. Systematic mass downloads are not
+allowed", which a pipeline searching once per generation does not plainly meet. And the default API
+returns at most `largeImageURL`, "a maximum width/height of 1280px"; full resolution needs an account
+"approved for full API access", and 1280 is under ADR-0019's 1600 px hero floor and its 1920 variant.
+Revisit when Pixabay grants full API access in writing and either confirms pipeline use in writing or
+selection becomes operator-initiated. A second free provider adds no legal reach Pexels lacks, so
+nothing waits on it.
+
+### Our shape, answered for Pexels
+
+1. **The North placing a photo on a customer's site.** The grant runs to whoever downloads, for
+   "commercial or non-commercial purposes", with no carve-out for work done for another business.
+   Placing a photo on a site we build and operate for a customer is use within that grant (inferred).
+   Pexels' help center reportedly says the same of commercial and client work; the article itself
+   returned 403 and is unread.
+2. **Sublicense.** Pexels grants none to downloaders. Every "sub-license" in its Terms concerns
+   uploads to Pexels or Pexels' own software (verified). **So our shape must not need one, and it
+   does not have to.** The Content License is offered free to anyone who downloads the photo, so the
+   customer's continuing right after leaving is theirs to take directly from Pexels, one download from
+   the photo's own page, and the export tells them so. While we operate the site the use is ours,
+   under our grant (inferred; counsel item P1).
+3. **Handing the files over in an export.** "Distribute" is not among the granted verbs, and the bar
+   is on distribution "on a Standalone basis". Photos shipped inside the exported site, as part of a
+   work into which creative effort went, are not standalone (inferred from the definition). **The
+   export never ships stock as a separate photo pack**, a loose folder, or a gallery of originals.
+4. **What the customer is told.** Stock photos are neither theirs nor ours. They are licensed from
+   Pexels, non-exclusively, so a competitor may use the same photo. The licence clears no person, mark
+   or building a photo shows. Any claim that the photos on the site belong to the customer is
+   withdrawn wherever a stock photo is present; see the copy coupling below.
+5. **If Pexels changes its terms.** The grant is "irrevocable" and "perpetual". Revised Terms bind
+   whoever continues to use the Service (reported, fetch tool summary). No clause addresses content
+   already downloaded (absence verified as returned). **This office's position, labelled as a
+   position:** each photo is held under the terms version recorded at its download, which is why the
+   version is recorded. A changed "Last updated" line stops new downloads until this office has re-read
+   the Terms; photos already placed stay.
+
+### Placement bounds
+
+The queen's prior is confirmed and tightened. The test, applied to every stock photo in every
+position: **would a reasonable visitor read this image as showing this business's own work, results,
+people, customers, premises, vehicles, equipment or location?** If yes, it is refused wherever it
+would sit. That is INV-9's harm in pixels, an invented proof, and it is Pexels' own bar on misleading
+use and on implying a depicted person "is affiliated with you".
+
+1. **Stock never fills an owner slot and is never a fallback for one.** Every `SlotKind` in
+   `src/lib/photos/slots.ts` (hero, job_before, job_after, crew, person, interior, exterior, product)
+   asks for the business's own truck, crew, premises, work or people. An unfilled owner slot stays the
+   designed plate. docs/05 rule 6 stands: never a stock photo of a stranger's house.
+2. **Stock fills only positions that exist for it:** a non-representational slot kind the architect
+   names (atmosphere, texture, section backdrop), placed by the renderer's fixed per-pack map. A model
+   never picks the photo, the query or the position (ADR-0007). Search subjects come from a per-pack
+   allowlist.
+3. **Barred content, in any position:** any identifiable person, at any size, because on a small
+   business's site every person reads as staff or a customer; any visible trademark, logo, brand or
+   lettering, on vehicles included; any identifiable building, home or storefront; any finished result
+   of the trade the site sells (a new roof on a roofer's site, a clean install on a plumber's); anything
+   that could pass for a before or an after; any work of art.
+4. **Never beside a claim.** No stock photo sits in, beside or as the visual of a review, testimonial,
+   quote, person's name, licence number, certification, service-area town, job caption or statistic.
+   Alt text for stock comes from a template, describes only what is in frame, and never contains the
+   business name, "we", "our", a place name or a claim; never from a model (ADR-0019 decision 5).
+5. **Never counted as proof.** A stock photo never satisfies `localPhoto` in `canPublishCityPage`
+   (INV-15), a pack's required proof or photo readiness; never enters JSON-LD `image` or `logo` or the
+   `og:image`; and is never pushed to a Google Business Profile.
+6. **Credited on the page.** Every page rendering a stock photo carries a visible credit, "Photo by
+   {photographer} on Pexels", linking to the photo's Pexels page, because crediting on a web page is
+   possible and the Guidelines ask for it when possible. The "prominent link to Pexels" the Guidelines
+   tie to an API request goes on the back-house surface where search results are shown.
+7. **Reviewed before render.** Stock goes through ADR-0019 decision 6 unchanged: only `approved`
+   renders, approval is a named operator act, and approving a stock photo attests that item 3 holds. A
+   face in the background, a logo on a distant truck and a house number are not reliably machine-caught.
+8. **Stock enters a site at generation, before publish.** Adding or swapping stock on a published site
+   is a change to a live customer site made by us. That path is not built in v1; when it is designed it
+   records the customer's agreement the way ADR-0019 records a photo grant, as a consent class on the
+   ledger with an `action_log` row, and this office reviews it.
+
+### What `media.license` records, per stock photo
+
+`license = 'pexels'`, the existing value in 0001, and for that value, NOT NULL by CHECK so that an
+insert missing any of them fails:
+
+- `provider_photo_id`, the Pexels id, indexed across tenants so that a takedown finds every site using it;
+- `provider_page_url`, the photo's page on pexels.com;
+- `photographer_name` and `photographer_url`, as the API returned them;
+- `license_name`, "Pexels License", or "CC0 1.0" where Pexels marks the photo CC0;
+- `terms_url`, https://www.pexels.com/terms-of-service/;
+- `terms_version`, the Terms' own line, today "Last updated: November 15th, 2024", pinned as a constant
+  in the adapter and changed only with this office's re-read;
+- `terms_read_on`, the date this office read that version, today 2026-09-25;
+- `retrieved_at`, when the bytes were downloaded;
+- `source_url` and `source_sha256`, the URL fetched and the hash of the bytes as received, before
+  re-encoding. Provenance only: never rendered and never a pointer, so ADR-0019 decision 5's CHECK
+  holds;
+- `review_status`, `reviewed_at` and `reviewed_by`, per ADR-0019 decision 5.
+
+`consent_grant_id` stays null: a stock row never borrows an owner's `site_photos` grant. Columns or a
+checked jsonb is the architect's call; the fields and the refusal are this invariant's. A cross-tenant
+cache of downloaded files is permitted if each tenant's media row carries its own full record.
+
+**Metadata.** ADR-0019's re-encode copies no metadata, which is right for an owner's photo. For a stock
+photo, the embedded author and source can be copyright management information: 17 U.S.C. 1202(c)
+includes "The name of, and other identifying information about, the author of a work", and 1202(b)
+bars removing it "without the authority of the copyright owner or the law". The knowledge element in
+1202(b) and a visible credit make the exposure small (inferred). The cure is smaller: after the
+sanitizing re-encode, the pipeline writes the photographer's name and the Pexels page URL into every
+stock variant from our own record. Nothing uploader-chosen is copied, so the sanitizer property holds.
+
+### What the export carries
+
+The stock photos, inside the site, as served. Beside them one plain file listing each stock photo with
+provider, photographer, Pexels page, licence name, terms version and download date, and saying, in these
+terms or plainer: these photos are not yours and not ours; they are licensed from Pexels under the
+Pexels License, which is free and not exclusive, so others may use the same photos; the licence does not
+cover any person, logo or building a photo shows; to hold the licence in your own name, download each
+photo from its Pexels page listed here, which is free. Owner photos are listed separately, as the
+customer's. Export documentation never calls a stock photo the customer's. INV-27 governs the export
+mechanism, and nothing here gates it.
+
+### The ownership claim, coupled the INV-26 way
+
+"The photos are yours" is false for a stock photo, and so is the claim that everything on the site goes
+in the customer's name. Four shipped strings make that claim today: `src/lib/render/html.ts:712`, the
+owner block on every preview home page ("So does the site and everything on it.");
+`src/app/_lib/accounts/copy.ts:29`, the claim pitch ("The site, the writing and the photos are
+yours."); `src/app/control/page.tsx:73`, the "Yours from day one" card ("The pages, the writing, the
+photos."); and `src/app/control/page.tsx:172` ("The site, the writing and the photos are yours too.").
+**Before the first stock photo renders on any preview, growth rewrites those four to claim the owner's
+photos only, and this office reviews the rewrite.** The wording is growth's. The rule is that no surface
+says or implies the customer owns a photo they do not own. The "you keep ... everything on the site as
+it stands today" lines (`copy.ts:125`, `page.tsx:180`) may stand, because the export ships the stock
+files and the customer may take the licence directly (inferred); they are withdrawn in the same commit
+if either stops being true. docs/copy-funnel-spec.md sections 1, 2 and 8.6 change with the strings.
+
+### Conditions
+
+**Before the first stock photo renders on any preview shown outside The North:**
+
+- **S1, adapter review (rule 6).** This office reviews the built adapter before merge. Pexels is the only
+  live provider; Unsplash and Pixabay exist, if at all, as stubs that refuse. The key is
+  `PEXELS_API_KEY`, server-only, never `VERCEL_`-prefixed, never in a client bundle. An Unsplash or
+  Pixabay key is not wired.
+- **S2, no third-party image URL reaches a page.** The QA gate fails any `img`, `srcset`, `picture`
+  source or CSS `url()` whose host is not our origin, proven with a planted Pexels URL.
+- **S3, provenance refuses.** A `pexels` media row missing any field above fails to insert, by test
+  against the migration.
+- **S4, review.** Only approved stock renders; approval is a named act carrying the item 3 attestation;
+  no auto-approve path exists, by test.
+- **S5, placement.** Tests that no stock media resolves into an owner `SlotKind`; that stock never
+  enters JSON-LD `image` or `logo`, `og:image`, `canPublishCityPage` or readiness; that no stock image
+  renders inside a review or testimonial component; and that the stock alt template never yields the
+  business name, "we", "our" or a place.
+- **S6, credit.** Every page with a stock photo renders its credit line, by test.
+- **S7, the four ownership strings** rewritten and reviewed, as above.
+- **S8, metadata.** Photographer and source written into every stock variant, by a test that reads them
+  back.
+
+**Before the first published site carrying a stock photo:**
+
+- **P1.** Counsel answers the checklist item for this invariant, or stock is stripped at publish and
+  those positions render without it.
+- **P2.** The export carries the credits file above from the day the export flow ships (INV-27).
+- **P3.** A takedown path: one command lists every tenant using a given `provider_photo_id`, removes the
+  photo through ADR-0019's re-dress, and sends each affected customer a transactional email saying which
+  photo came down and why.
+
+**Standing.** This office re-reads the Pexels Terms and API Guidelines before any change to the adapter
+and at least once a quarter, recording the "Last updated" line and the date. A changed line stops new
+downloads until the re-read lands.
+
+**Enforcement: none yet.** No adapter exists. S1 to S8 are the enforcement, and no stock photo renders
+until they land. Same posture as INV-20, INV-24, INV-25, INV-26 and INV-27.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
@@ -1756,7 +2037,12 @@ states it, and re-granting any other privilege is a clause 5 amendment.
 - [ ] Billing template includes the mandated fee disclosure
 - [ ] Offboarding export flow tested end to end before the first paying customer
 - [ ] **Counsel confirms the Michigan MRPC subsection lettering before the professional pack ships**
-- [ ] **Counsel confirms the platform stock licence permits end-client sublicensing**
+- [ ] **Counsel confirms, for Pexels: (a) that The North placing a Pexels photo on a customer's site is
+  use within the Pexels Content License granted to The North on download, and (b) that a customer who
+  leaves may keep that photo on the exported site, under our grant or by taking the free licence directly
+  from Pexels. Before the first published site carries a stock photo. INV-29, condition P1**
+- [ ] **Counsel confirms any negotiated platform stock licence (Unsplash written consent under API Terms
+  section 8, or a paid library) permits end-client sublicensing, before that licence is used. INV-29**
 - [ ] **Counsel confirms whether a value derived from Business Profile Content is itself Content under the 30-day storage cap. We currently assume it is. See the ruling under INV-6**
 - [ ] Confirm whether R 338.1532 reaches websites specifically. No LARA ruling was found either way, and we currently assume it does
 - [ ] **Counsel confirms whether a merchant's adoption of their own business facts from a Places suggestion removes those values from "Google Maps Content" for storage purposes. No published term says it does, and `docs/00-business-case.md` section 3.3 rests on it. See INV-6 as amended and INV-21**

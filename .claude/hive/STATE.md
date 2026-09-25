@@ -26,7 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-p open: free stock photos, licensed and bounded. Brendan's brief, in
+Sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
+keyless (8a04dbd); INV-29 registered: Pexels only for v1, self-hosted, credited, reviewed,
+never in an owner slot, never posing as the business's own work; Unsplash refused, Pixabay
+deferred. The key Brendan sends is PEXELS_API_KEY; an Unsplash or Pixabay key is not wired.
+The build sprint (stock slot kind, Pexels adapter under S1 review, S2 to S8, growth's rewrite
+of the four ownership strings, docs/09 correction, media migration extension) waits on
+Brendan hearing the placement bounds and the key. Was: free stock photos, licensed and bounded. Brendan's brief, in
 writing, 2026-09-25: add stock photos that are free to use; an API key follows. Backlog 8c
 gates this: the platform licence and the sublicensing question are answered in writing before
 any stock photo ships. Two parallel tracks, disjoint paths.
