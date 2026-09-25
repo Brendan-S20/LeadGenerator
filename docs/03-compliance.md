@@ -14,6 +14,19 @@ Any agent or human proposing code that violates an invariant below must stop and
 
 **Penalty for violation:** Google may disable the Cloud project without warning. That ends the product for every tenant simultaneously.
 
+**Amendment 2026-09-25, the `site_photos` class.** ADR-0019 decision 4, accepted by Brendan in
+writing on 2026-09-25, asked this office to amend the class list. The classes are now: `posts`,
+`reviews`, `profile_info`, `listings`, `media`, and `site_photos`. The first five are Google actions
+under the policy quoted above. `site_photos` is not a Google class and that policy does not govern
+it: it is our own rule that owner photos are used on consent. It records the owner's permission
+for Northlight to keep copies of photos the owner sends through a photo link and show them on that
+business's website and its private preview, nothing else, under the wording approved under INV-14
+(ruling 2026-09-25). The method is `photo_link`. A `site_photos` grant never satisfies a `media`
+lookup, and the reverse: a photo on the website does not reach a Google Business Profile without
+its own `media` grant. Each promote that places or removes owner photos writes one `action_log`
+row on the `site_photos` grant in force, and INV-2's `notified_at` applies to those rows as to any
+other.
+
 ## INV-2: Notify the client within 48 hours of any change made on their behalf
 
 **Source:** same policy document.
@@ -219,6 +232,91 @@ use" above means, in v1, Pexels only, self-hosted, on INV-29's conditions. The U
 invariant cites require hotlinking and bar sublicensing without Unsplash's written consent, and INV-29
 refuses Unsplash for that reason. This invariant keeps provenance and the scraping bar; INV-29 governs
 which stock, where it may appear, and what the customer is told.
+
+**Ruling 2026-09-25, the owner photo consent, wording version 1.** Reviewed from
+`docs/copy-funnel-spec.md` section 9 (commit 179a861) against ADR-0019 decision 4 (accepted
+2026-09-25), INV-1 and this invariant. **Approved verbatim as `site_photos` wording version 1**,
+the text a grant records, with `{business_name}` filled as rendered:
+
+> Every photo you send us stays yours. Tapping Agree gives Northlight permission to keep copies,
+> sized and cropped to fit, and show them on {business_name}'s website and its private preview.
+> Nowhere else. Ask, and we take any photo down.
+>
+> Only send photos you took or have the right to share. A photo a customer or a photographer took
+> is theirs, even when it shows your work, so ask them first. Anyone you can recognize in a photo
+> has to be OK with being on your site. Tapping Agree tells us both are true.
+
+Button "Agree and add photos"; small line "No photo leaves your phone until you pick it."
+
+It meets decision 4. It grants a permission and takes no ownership; it names the only two places a
+photo appears; it gives takedown on request with no time window. It meets this invariant's
+provenance duty in the owner's words: the owner confirms, by the express tap, that the photos are
+his to share and that recognizable people agreed, and it names the two outside sources of a
+contractor's job photos, the customer and the photographer. It is silent on crew members' photos by
+design; that is the counsel question below, and it stays silent until counsel answers.
+
+**What the permission covers, and so what it does not.** "Keep copies" covers private storage and
+the operator's review view, which is internal handling and never shown outside The North. "Sized
+and cropped to fit" covers decoding, orienting, conversion to sRGB, resizing, the cover crop,
+re-encoding to a JPEG master and AVIF and WebP variants, and removing metadata: a different file
+format of the same picture is still a copy sized to fit, so format conversion is inside it.
+Nothing else is. Under version 1 there is no retouching, filter, composite, text overlay or
+watermark; no model or vision service sees an owner photo (ADR-0019 decision 7); and no value is
+derived from an owner photo's pixels, INV-17 notwithstanding. Each of those needs a wording that
+says so, shown and agreed as a new version. "Nowhere else" binds The North and not just the
+product: no owner photo appears in Northlight's own marketing or landing page, in outbound, in any
+email body, on a Google Business Profile without a `media` grant, in a committed file (screenshots,
+fixtures, tests, docs, the journal), or in an agent or model context. Proof for the photo slices
+uses photos Brendan owns or synthetic images, never a real owner's.
+
+**Growth's two moves are accepted.** "We remove the location data from every photo before we keep
+it" belongs on the upload screen, which the owner reads before picking a photo, and it is a fact
+about what we do rather than a permission. "We look at every photo before it goes on your site"
+goes to the done state, on the condition that the link email is the recommended variant, which
+says "nothing goes up until I've looked at it", so the owner hears that a person reviews before he
+opens the link. The alternate email is not sent.
+
+**One line changes, in 9.6.** "Anything you already sent is still with us, and still yours." is
+replaced by "Closing a link doesn't delete anything you already sent, and it's all still yours."
+The retired line promised indefinite keeping, which takedown and ADR-0019's sweep of rejected
+photos make false.
+
+**Re-consent, the INV-1 mechanic, approved with four rules.** Reopening a live link skips the
+consent screen only when a grant exists that is not revoked, was given for the same tenant and
+account as this link, and records the current wording version; otherwise the screen shows and a
+new grant is written. A business name change alone does not change the version. Each owner media
+row's `consent_grant_id` is the grant in force at upload and is never rewritten, so a new grant
+covers only photos sent under it, and a photo is used only as far as its own grant's wording allows.
+The version is pinned by test to the template text, so an edit to the template without a new version
+fails.
+
+**Conditions on slice A reaching a real owner:**
+
+- **U1.** This office's INV-1 amendment is applied, and no byte is accepted before the grant row
+  exists, by test.
+- **U2.** The takedown channel exists. The link email's reply-to is a watched inbox, asserted by
+  test on the send. An operator withdraw command removes a photo's stored object and marks the row
+  withdrawn, by test. No real owner photo is deleted or moved by hand through SQL or an agent session.
+- **U3.** A JPEG carrying GPS metadata, sent by the JavaScript path and by the fallback form, is
+  stored with no metadata at all, by a test that reads the stored bytes back. The upload screen's
+  small print is a promise, and this is its proof.
+- **U4.** The grant records the rendered text and the version, and the template-to-version pin test
+  exists.
+- **U5.** The four re-consent rules above, by test, including the revoked grant and the
+  different-account cases.
+- **U6.** "Nowhere else" as bound above, including the proof rule.
+- **U7.** The recommended link email is the one sent, and 9.6 carries the changed line.
+
+**Condition on slice B:** the promote that puts owner photos on a site does not merge without the
+"your photos are up" email that stamps `notified_at` in the same change. Photos cannot go up before
+slice B, so with this condition the done state's "We'll email you when they're up" is true by
+construction and stays, rather than being cut.
+
+**Held, not ruled here.** The hand-sent text in 9.7 waits on its own INV-7 ruling, with sources read
+on the day. Growth's retirement of the two-minute claim stands as copy review and is not a
+condition. Before the first customer with owner photos cancels, this office rules on what happens to
+the stored copies after the customer leaves; the permission does not stretch to cover hosting we no
+longer do for them.
 
 ## INV-15: Generated location pages must earn their existence
 
@@ -2158,3 +2256,16 @@ until they land. Same posture as INV-20, INV-24, INV-25, INV-26 and INV-27.
   in a URL, journal, transcript, screenshot or commit, and not set on any internet-reachable deployment
   until INV-28 conditions C3 and C4 have landed.** The value in use before 2026-09-24 rode in `?t=`
   URLs by design. INV-28
+- [ ] **Counsel confirms which legal entity takes the `site_photos` permission, since the consent
+  names Northlight, a product, and whether the wording must name The North's legal entity. Before
+  the terms of service are published. A change is a new wording version, shown again at the next
+  open. INV-1 and INV-14**
+- [ ] **Counsel confirms whether a photo taken by an employee or a subcontractor in the course of the
+  work is the business's to share with us, and whether the consent should say so. The version 1
+  wording is deliberately silent. INV-14 and docs/09**
+- [ ] **Designate a DMCA agent with the U.S. Copyright Office and publish the notice path on the
+  product's site before the first owner photo renders on a published site. 17 U.S.C. 512(c)(2),
+  read 2026-09-25: the hosting safe harbor applies "only if the service provider has designated an
+  agent to receive notifications of claimed infringement". Counsel confirms that Northlight hosting
+  owner-supplied photos on customer sites is storage "at the direction of a user" under 512(c)(1).
+  INV-14**

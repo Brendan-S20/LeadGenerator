@@ -765,7 +765,7 @@ something vaguer.
 > **This link doesn't work anymore.**
 >
 > Photo links only work for a while, {link_days} days at most, and they close once you tap I'm
-> done. Anything you already sent is still with us, and still yours.
+> done. Closing a link doesn't delete anything you already sent, and it's all still yours.
 >
 > For a new link, reply to the email this one came in. If you typed it in, check it against the
 > email.
