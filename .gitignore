@@ -37,5 +37,9 @@ out/
 !/data/interest/README.md
 /data/outbound-outbox/*
 
+# Owner photo links, grants and owner media rows (ADR-0019 slice A, files
+# mode). Link digests and customer consent records, never committed.
+/data/photos/*
+
 # Suppression events (INV-25). Real addresses, never committed.
 /data/suppression/*

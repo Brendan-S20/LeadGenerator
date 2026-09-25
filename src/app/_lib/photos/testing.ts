@@ -1,0 +1,176 @@
+import { fakeOwnerBytesStore, type FakeOwnerBytesStore } from "@/lib/providers/storage";
+import type { SubscriptionState } from "@/app/_lib/billing/state";
+import type { TenantFacts } from "./link";
+import { emptyPhotoState, photoTablesOverState, type PhotoState } from "./state";
+import type { OwnerBytesStore, PhotoTables } from "./tables";
+import type { UploadDeps } from "./upload";
+
+/**
+ * Test support for owner photo links. Not a test file.
+ *
+ * `photoWorld` is a whole small world in memory: tenants with their claim
+ * state, account and pack, the photo tables over one state object (the same
+ * `photoTablesOverState` the files backend runs), the storage provider's
+ * keyless `fakeOwnerBytesStore` (the real ADR-0019 re-encode, a Map for a
+ * bucket), and a clock the test moves.
+ *
+ * Every image here is synthetic, made by the encoder in the test (the INV-14
+ * ruling's proof rule: never a real owner's photo, in a test or anywhere
+ * committed).
+ */
+
+export interface WorldTenant {
+  readonly tenantId: string;
+  readonly accountId: string | null;
+  readonly state: SubscriptionState;
+  readonly pack: string | null;
+  readonly business: string;
+}
+
+export interface PhotoWorld {
+  readonly state: PhotoState;
+  readonly tables: PhotoTables;
+  readonly tenant: TenantFacts;
+  readonly tenants: Map<string, WorldTenant>;
+  readonly bytes: FakeOwnerBytesStore;
+  /** Wraps the store so a test can count or fail puts. */
+  bytesStore: OwnerBytesStore;
+  now: Date;
+  deps(): UploadDeps;
+}
+
+export const TENANT_A = "a1111111-1111-4111-8111-111111111111";
+export const TENANT_B = "b2222222-2222-4222-8222-222222222222";
+export const ACCOUNT_A = "acct_aaaaaaaaaaaaaaaaaaaaaaaa";
+export const ACCOUNT_B = "acct_bbbbbbbbbbbbbbbbbbbbbbbb";
+
+export function photoWorld(options: { now?: Date } = {}): PhotoWorld {
+  const state = emptyPhotoState();
+  const tenants = new Map<string, WorldTenant>([
+    ["alpha-roofing", { tenantId: TENANT_A, accountId: ACCOUNT_A, state: "active", pack: "trades_replacement", business: "Alpha Roofing" }],
+    ["beta-plumbing", { tenantId: TENANT_B, accountId: ACCOUNT_B, state: "claimed", pack: "trades_emergency", business: "Beta Plumbing" }],
+  ]);
+  const bytes = fakeOwnerBytesStore();
+
+  const world: PhotoWorld = {
+    state,
+    tenants,
+    bytes,
+    bytesStore: bytes,
+    now: options.now ?? new Date("2026-09-25T12:00:00.000Z"),
+    tables: undefined as unknown as PhotoTables,
+    tenant: {
+      async exists(slug) {
+        return tenants.has(slug);
+      },
+      async subscription(slug) {
+        const t = tenants.get(slug);
+        return { state: t?.state ?? "none", accountId: t?.accountId ?? null };
+      },
+      async pack(slug) {
+        return tenants.get(slug)?.pack ?? null;
+      },
+      async businessName(slug) {
+        return tenants.get(slug)?.business ?? null;
+      },
+    },
+    deps() {
+      return { tables: world.tables, tenant: world.tenant, bytes: () => world.bytesStore, now: () => world.now };
+    },
+  };
+
+  (world as { tables: PhotoTables }).tables = photoTablesOverState(
+    {
+      async read(fn) {
+        return fn(state);
+      },
+      async write(fn) {
+        const draft = structuredClone(state);
+        const result = fn(draft);
+        Object.assign(state, draft);
+        return result;
+      },
+    },
+    async (slug) => tenants.get(slug)?.tenantId ?? null,
+    () => world.now,
+  );
+  return world;
+}
+
+/** A fixed random source, so a test knows the token. */
+export function fixedRandom(fill: number): (size: number) => Uint8Array {
+  return (size) => new Uint8Array(size).fill(fill);
+}
+
+// ------------------------------------------------------------------ images
+
+type Sharp = (typeof import("sharp"))["default"];
+
+async function sharpModule(): Promise<Sharp> {
+  return (await import("sharp")).default;
+}
+
+/** The marker written into the GPS IFD, so a test can search stored bytes for it. */
+export const GPS_MARKER = "NL-TEST-DATUM";
+export const EXIF_MARKER = "NL-TEST-MAKE";
+
+/** A synthetic JPEG carrying EXIF with a GPS block (U3's input). */
+export async function gpsJpeg(width = 1600, height = 1200, shade = 80): Promise<Uint8Array> {
+  const sharp = await sharpModule();
+  const out = await sharp({ create: { width, height, channels: 3, background: { r: 90, g: 120, b: shade } } })
+    .jpeg({ quality: 80 })
+    .withExif({
+      IFD0: { Make: EXIF_MARKER, ImageDescription: "NL-TEST-DESC" },
+      IFD3: {
+        GPSLatitudeRef: "N",
+        GPSLatitude: "40/1 26/1 4600/100",
+        GPSLongitudeRef: "W",
+        GPSLongitude: "79/1 58/1 5600/100",
+        GPSMapDatum: GPS_MARKER,
+      },
+    })
+    .toBuffer();
+  return new Uint8Array(out);
+}
+
+/** A plain synthetic image in the given format. `shade` varies the pixels so two images hash apart. */
+export async function syntheticImage(format: "jpeg" | "png" | "webp", width = 1200, height = 900, shade = 100): Promise<Uint8Array> {
+  const sharp = await sharpModule();
+  const base = sharp({ create: { width, height, channels: 3, background: { r: shade, g: 110, b: 140 } } });
+  const out = format === "jpeg" ? await base.jpeg().toBuffer() : format === "png" ? await base.png().toBuffer() : await base.webp().toBuffer();
+  return new Uint8Array(out);
+}
+
+// ---------------------------------------------------------------- requests
+
+export const CONTROL_HOST = "localhost:3000";
+
+export function linkRequest(
+  token: string,
+  init: { method?: string; query?: string; host?: string; body?: BodyInit; headers?: Record<string, string> } = {},
+): Request {
+  const url = `http://${init.host ?? CONTROL_HOST}/control/u/${token}${init.query ?? ""}`;
+  const headers = new Headers({ host: init.host ?? CONTROL_HOST, ...(init.headers ?? {}) });
+  return new Request(url, { method: init.method ?? "GET", headers, ...(init.body !== undefined ? { body: init.body } : {}) });
+}
+
+/** The plain form's post for one slot: one file in `photo`, as a browser sends it. */
+export function formPost(token: string, slot: string, bytes: Uint8Array, fileName = "IMG_0001.JPG", host?: string): Request {
+  const form = new FormData();
+  form.set("photo", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), fileName);
+  return linkRequest(token, { method: "POST", query: `?step=photo&slot=${encodeURIComponent(slot)}`, body: form, ...(host ? { host } : {}) });
+}
+
+/** The JavaScript path's post: the image as the raw body, with its retry key. */
+export function rawPost(token: string, slot: string, bytes: Uint8Array, uploadId = "upload-0001"): Request {
+  return linkRequest(token, {
+    method: "POST",
+    query: `?step=photo&slot=${encodeURIComponent(slot)}`,
+    body: new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }),
+    headers: { "content-type": "image/jpeg", "x-upload-id": uploadId },
+  });
+}
+
+export function stepPost(token: string, step: "agree" | "done", query = ""): Request {
+  return linkRequest(token, { method: "POST", query: `?step=${step}${query}` });
+}

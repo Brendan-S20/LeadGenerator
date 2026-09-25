@@ -24,9 +24,15 @@ import { memoryBytesStore, pexelsDouble } from "./testing";
 const config = requireScratchOrAnnounceSkip("media/stock.pg.test.ts");
 const MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/0011_stock_photos.sql"), "utf8");
 
+const MIGRATION_0012 = readFileSync(join(process.cwd(), "supabase/migrations/0012_owner_photo_links.sql"), "utf8");
+
 /** The reversal SQL, exactly as the migration's reverse block states it. */
 function reverseSql(): string {
-  const block = MIGRATION.slice(MIGRATION.indexOf("-- ------------------------------------------------------------------ reverse"));
+  return reverseSqlOf(MIGRATION);
+}
+
+function reverseSqlOf(migration: string): string {
+  const block = migration.slice(migration.indexOf("-- ------------------------------------------------------------------ reverse"));
   return block
     .split("\n")
     .filter((line) => line.startsWith("--   "))
@@ -202,15 +208,21 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
     expect(await rejects(() => s.sqlAs("service_role", mediaInsertSql(tenant, { consent_grant_id: grant.id })))).toContain("media_pexels_provenance");
   });
 
-  it("media_owner_upload_has_grant: an owner upload without a grant refuses; with one it inserts", async () => {
+  it("media_owner_upload_has_grant: an owner upload without a grant refuses, with or without one it needs 0012's whole record", async () => {
+    // Since 0012, media_owner_upload_guard runs before this CHECK (a BEFORE
+    // trigger fires before CHECKs) and refuses first; either refusal holds
+    // the rule. A bare owner row naming only a grant, which 0011 alone
+    // admitted, 0012 refuses: an owner photo needs a live photo link, that
+    // link's own site_photos grant and the full upload record. The complete
+    // owner row is proven in src/app/_lib/photos/photos.pg.test.ts.
     const s = stack();
     const tenant = await tenantId(s, "acme-plumbing");
     const owner = (grant: string | null) =>
       `insert into media (tenant_id, storage_path, alt_text, license, exif_stripped, slot, consent_grant_id)
        values (${q(tenant)}, 'owner-photos/a/b.jpg', 'The crew at work.', 'owner_upload', true, 'crew', ${q(grant)});`;
-    expect(await rejects(() => s.sqlAs("service_role", owner(null)))).toContain("media_owner_upload_has_grant");
+    expect(await rejects(() => s.sqlAs("service_role", owner(null)))).toMatch(/media_owner_upload_has_grant|owner upload/);
     const grant = await mediaGrant(s, tenant);
-    await s.sqlAs("service_role", owner(grant.id));
+    expect(await rejects(() => s.sqlAs("service_role", owner(grant.id)))).toMatch(/owner upload|media_owner_upload_record/);
   });
 
   it("media_stock_slot: pexels needs a stock: slot, and nothing else may take one (bound 1)", async () => {
@@ -372,6 +384,8 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
 
   it("reversal drops everything 0011 added; the guard refuses a pre-existing pexels row; re-apply succeeds", async () => {
     const s = stack();
+    // Later migrations reverse first: 0012 sits on 0011's media columns.
+    await s.sqlAs("postgres", reverseSqlOf(MIGRATION_0012));
     await s.sqlAs("postgres", reverseSql());
     expect(await s.sql("select to_regclass('public.stock_photos') as reg")).toEqual([{ reg: null }]);
     const mediaCols = (await s.sql<{ column_name: string }>(
@@ -393,5 +407,6 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
     await s.sqlAs("postgres", "delete from media;");
     await s.sqlAs("postgres", MIGRATION);
     expect(await s.sql("select to_regclass('public.stock_photos')::text as reg")).toEqual([{ reg: "stock_photos" }]);
+    await s.sqlAs("postgres", MIGRATION_0012);
   });
 });

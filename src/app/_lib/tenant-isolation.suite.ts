@@ -10,6 +10,14 @@ import { placeStockPhoto } from "@/app/_lib/media/stock-store";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
 import { approvedLibraryPhoto } from "@/app/_lib/media/testing";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
+import { fakeOwnerBytesStore } from "@/lib/providers/storage";
+import { handlePhotoLinkRequest } from "@/app/_lib/photos/handler";
+import { mintPhotoLink, type TenantFacts } from "@/app/_lib/photos/link";
+import { ownerMasterPath, photoTablesFrom } from "@/app/_lib/photos/tables";
+import { fixedRandom, formPost, stepPost, syntheticImage } from "@/app/_lib/photos/testing";
+import { photoLinkDigest } from "@/app/_lib/photos/token";
+
+const photoLinkDigestOf = (token: string): string => photoLinkDigest(token) as string;
 
 /**
  * The application-level tenant isolation case ADR-0017 adds to the tenant
@@ -135,6 +143,65 @@ export function defineTenantIsolationSuite(
       // A's own id does reach the store, so the refusal above is the tenant key.
       await resolveServableVariant(A, { mediaId: a1.id, width: 1280, format: "webp" }, { tables, bytes });
       expect(reads).toEqual([`stock-photos/${shared}/1280.webp`]);
+    });
+
+    it("owner photo links: every photo namespace keyed by A misses B's link, grant and photo, and B's link writes only under B", async () => {
+      const db = stockDb();
+      await ensureTenant(A, db);
+      await ensureTenant(B, db);
+      await db.tenants.updatePreview(B, { businessName: "Bravo Roofing", vertical: "trades_replacement" });
+      const accounts: Record<string, string> = { [A]: "acct_isolation00000000000000a", [B]: "acct_isolation00000000000000b" };
+      for (const id of Object.values(accounts)) await db.accounts.insert({ id, email: `${id}@example.test` });
+      const tenantA = (await db.tenants.getBySlug(A))?.id as string;
+      const tenantB = (await db.tenants.getBySlug(B))?.id as string;
+      const tables = photoTablesFrom(db);
+      const tenant: TenantFacts = {
+        exists: async (slug) => (await db.tenants.getBySlug(slug)) !== null,
+        subscription: async (slug) => ({ state: "active", accountId: accounts[slug] ?? null }),
+        pack: async (slug) => (await db.tenants.getBySlug(slug))?.vertical ?? null,
+        businessName: async (slug) => (await db.tenants.getBySlug(slug))?.businessName ?? null,
+      };
+      const bytes = fakeOwnerBytesStore();
+
+      const minted = await mintPhotoLink(B, { tables, tenant, random: fixedRandom(11) });
+      if (minted.kind !== "minted") throw new Error(minted.kind);
+      const send = (req: Request) => handlePhotoLinkRequest(req, minted.token, () => ({ tables, tenant, bytes: () => bytes }));
+      expect((await send(stepPost(minted.token, "agree"))).status).toBe(200);
+      expect((await send(formPost(minted.token, "crew", await syntheticImage("jpeg", 1200, 900, 70)))).status).toBe(200);
+      const [photo] = await tables.ownerMedia.listByRequest(B, minted.requestId);
+      if (!photo) throw new Error("B's photo did not land");
+      expect(photo.tenantId).toBe(tenantB);
+      expect([...bytes.objects.keys()].every((k) => k.startsWith(`owner-photos/${tenantB}/`))).toBe(true);
+
+      // Keyed by A, nothing of B's is found, and nothing of B's moves.
+      expect(await tables.sitePhotoGrants.getById(A, photo.consentGrantId)).toBeNull();
+      expect(await tables.ownerMedia.getById(A, photo.id)).toBeNull();
+      expect(await tables.ownerMedia.findByContentSha256(A, photo.contentSha256)).toBeNull();
+      expect(await tables.ownerMedia.listByRequest(A, minted.requestId)).toEqual([]);
+      expect(await tables.ownerMedia.countLive(A)).toBe(0);
+      const at = "2026-09-25T12:00:00.000Z";
+      await expect(tables.photoRequests.markDone(A, minted.requestId, at)).rejects.toThrow();
+      await expect(tables.photoRequests.attachGrant(A, minted.requestId, photo.consentGrantId)).rejects.toThrow();
+      await expect(tables.ownerMedia.markWithdrawn(A, photo.id, { withdrawnBy: "Op Erator", at })).rejects.toThrow();
+      expect(await tables.photoRequests.revokeOpen(A, at)).toEqual({ revoked: 0 });
+      await expect(
+        tables.ownerMedia.insertPending(A, {
+          id: "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a",
+          slot: "crew",
+          storagePath: ownerMasterPath(tenantA, "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a"),
+          altText: "A crew",
+          consentGrantId: photo.consentGrantId,
+          photoRequestId: minted.requestId,
+          width: 1200,
+          height: 900,
+          bytes: 1000,
+          contentSha256: "a".repeat(64),
+          clientUploadId: null,
+        }),
+      ).rejects.toThrow();
+      expect(await tables.ownerMedia.countLive(A)).toBe(0);
+      expect((await tables.ownerMedia.getById(B, photo.id))?.reviewStatus).toBe("pending");
+      expect((await tables.photoRequests.getByTokenSha256(photoLinkDigestOf(minted.token)))?.completedAt).toBeNull();
     });
   });
 }
