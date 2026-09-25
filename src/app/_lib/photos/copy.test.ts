@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as copy from "./copy";
+import { readingGrade } from "@/lib/pipeline/qa";
 import { consentEvidence, parseConsentEvidence, renderedConsentText } from "./consent";
+import { composePhotosUpEmail } from "./email";
 
 // INV-14 ruling 2026-09-25, condition U4: the grant records the rendered
 // text and the version, and the template is pinned to its version, so an
@@ -111,11 +113,13 @@ describe("the rest of section 9", () => {
       } else if (value && typeof value === "object") strings.push(...Object.values(value).filter((v): v is string => typeof v === "string"));
     }
     const link = "https://app.example.test/u/abc";
+    const site = "https://alpha-roofing.northlight.site/?k=v1.test";
     for (const email of [
       copy.linkEmail("Alpha Roofing", link),
-      copy.photosUpEmail("Alpha Roofing", link, { added: 2, removed: 0 }),
-      copy.photosUpEmail("Alpha Roofing", link, { added: 0, removed: 1 }),
-      copy.photosUpEmail("Alpha Roofing", link, { added: 0, removed: 2 }),
+      copy.photosUpEmail("Alpha Roofing", site, { added: 2, removed: 0 }),
+      copy.photosUpEmail("Alpha Roofing", site, { added: 0, removed: 1 }),
+      copy.photosUpEmail("Alpha Roofing", site, { added: 0, removed: 2 }),
+      copy.photosUpEmail("Alpha Roofing", site, { added: 1, removed: 1 }),
     ]) {
       strings.push(email.subject, ...email.paragraphs);
     }
@@ -125,5 +129,115 @@ describe("the rest of section 9", () => {
     expect(all.toLowerCase()).not.toContain("stock");
     // Spec 9 rule 3: no time the owner will spend ("about two minutes") until it is measured.
     expect(all).not.toMatch(/\b(about|under|in|takes?)\s+(two|2|three|3|a few|five|5)\s+minutes?\b/i);
+  });
+});
+
+// B5, approved verbatim by the compliance office (docs/03-compliance.md, the
+// INV-14 ruling's B5 bullet, commit 11b9414): one composer, three branches.
+describe("B5: the photos email is growth's approved wording, word for word", () => {
+  const SITE = "https://alpha-roofing.northlight.site/?k=v1.test";
+  const SIGN_OFF = ["Brendan", "Northlight, a product of The North."];
+  const TAKEDOWN = "If you want any photo taken down, now or later, reply to this email and tell us which one.";
+  const email = (added: number, removed: number) => copy.photosUpEmail("Alpha Roofing", SITE, { added, removed });
+
+  it("added only: the count up, the site link, the takedown line, the sign-off", () => {
+    expect(email(1, 0)).toEqual({
+      subject: "1 of your photos is up",
+      paragraphs: ["Hi, 1 of your photos is up on Alpha Roofing's site now:", SITE, TAKEDOWN, ...SIGN_OFF],
+    });
+    expect(email(3, 0)).toEqual({
+      subject: "3 of your photos are up",
+      paragraphs: ["Hi, 3 of your photos are up on Alpha Roofing's site now:", SITE, TAKEDOWN, ...SIGN_OFF],
+    });
+  });
+
+  it("removed only: the count off, the site link, the sign-off, and no takedown line", () => {
+    expect(email(0, 1)).toEqual({
+      subject: "1 photo is off your site",
+      paragraphs: ["Hi, 1 of your photos is off Alpha Roofing's site now:", SITE, ...SIGN_OFF],
+    });
+    expect(email(0, 2)).toEqual({
+      subject: "2 photos are off your site",
+      paragraphs: ["Hi, 2 of your photos are off Alpha Roofing's site now:", SITE, ...SIGN_OFF],
+    });
+  });
+
+  it("mixed: one email with both counts, and the takedown line because a photo went up", () => {
+    expect(email(2, 1)).toEqual({
+      subject: "Photos on your site: 2 up, 1 off",
+      paragraphs: ["Hi, 2 of your photos are up on Alpha Roofing's site now, and 1 is off:", SITE, TAKEDOWN, ...SIGN_OFF],
+    });
+    expect(email(1, 3)).toEqual({
+      subject: "Photos on your site: 1 up, 3 off",
+      paragraphs: ["Hi, 1 of your photos is up on Alpha Roofing's site now, and 3 are off:", SITE, TAKEDOWN, ...SIGN_OFF],
+    });
+    expect(copy.PHOTOS_TAKEDOWN_LINE).toBe(TAKEDOWN);
+  });
+
+  it("the retired platform strings are gone, from the module and from every branch", () => {
+    const source = readFileSync(join(process.cwd(), "src/app/_lib/photos/copy.ts"), "utf8");
+    const composed = [email(1, 0), email(2, 0), email(0, 1), email(0, 2), email(1, 1), email(2, 3)]
+      .map((e) => [e.subject, ...e.paragraphs].join("\n"))
+      .join("\n");
+    for (const retired of [
+      "Your photos are on your site",
+      "the photo you asked us to take down",
+      "Want a photo taken down, now or later? Reply to this email, and it comes down.",
+    ]) {
+      expect(source).not.toContain(retired);
+      expect(composed).not.toContain(retired);
+    }
+    expect(composed.toLowerCase()).not.toContain("asked us");
+    expect("PHOTOS_UP_SUBJECT" in copy).toBe(false);
+    expect("photosDownSubject" in copy).toBe(false);
+  });
+
+  it("no email claims nothing: a change of zero photos is refused", () => {
+    expect(() => email(0, 0)).toThrow();
+    expect(() => email(-1, 2)).toThrow();
+  });
+
+  it("condition 2: the link is only ever the site link; the composer cannot emit a /u/ upload link or a sign-in link", () => {
+    expect(copy.isSiteLinkOnly(SITE)).toBe(true);
+    expect(copy.isSiteLinkOnly("https://alpharoofing.com/")).toBe(true);
+    for (const bad of [
+      "https://app.northlight.io/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://app.northlight.io/control/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://alpha-roofing.northlight.site/u/AAAA?k=v1.test",
+      "https://app.northlight.io/account/verify?token=abc",
+      "https://alpha-roofing.northlight.site/?token=abc",
+      "https://alpha-roofing.northlight.site/?k=v1.test&token=abc",
+      "https://alpha-roofing.northlight.site/?k=a&k=b",
+      "https://alpha-roofing.northlight.site/about?k=v1.test",
+      "https://user:pass@alpha-roofing.northlight.site/",
+      "javascript:alert(1)",
+      "not a url",
+    ]) {
+      expect(copy.isSiteLinkOnly(bad), bad).toBe(false);
+      expect(() => copy.photosUpEmail("Alpha Roofing", bad, { added: 1, removed: 0 }), bad).toThrow(/only the site link/);
+      expect(
+        () => composePhotosUpEmail({ to: "o@alpha.test", replyTo: "p@northlight.test", businessName: "Alpha Roofing", siteUrl: bad, added: 0, removed: 1 }),
+        bad,
+      ).toThrow(/only the site link/);
+    }
+    const sent = composePhotosUpEmail({ to: "o@alpha.test", replyTo: "p@northlight.test", businessName: "Alpha Roofing", siteUrl: SITE, added: 1, removed: 1 });
+    expect(JSON.stringify(sent)).not.toMatch(/\/u\/|verify|token=/);
+  });
+
+  it("reads at grade 6 or under by the repo's own reading-grade function (growth's hand estimate was about 6)", () => {
+    // The prose only: the link and the sign-off sit outside the count, as in
+    // 9.7. Each paragraph is one sentence: the opening's colon ends at the
+    // line break before the link, so it is closed with a period here rather
+    // than run into the next paragraph (which would grade one 30-word
+    // sentence that no reader sees). Measured 2026-09-25: added only 5.21,
+    // removed only 3.65, mixed 5.51.
+    const prose = (e: { paragraphs: readonly string[] }) =>
+      e.paragraphs
+        .filter((p) => p !== SITE && !SIGN_OFF.includes(p))
+        .map((p) => (/[.!?]$/.test(p) ? p : `${p.replace(/:$/, "")}.`))
+        .join(" ");
+    const grades = [email(1, 0), email(3, 0), email(0, 1), email(0, 2), email(2, 1), email(1, 3)].map((e) => readingGrade(prose(e)));
+    for (const g of grades) expect(g).toBeLessThanOrEqual(6);
+    expect(Math.max(...grades)).toBeGreaterThan(3);
   });
 });

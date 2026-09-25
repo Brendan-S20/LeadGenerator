@@ -12,7 +12,8 @@
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, and refuses by name whatever
  * the db provider does not carry yet). The mint emails the link when it can
  * and prints it once when it cannot; nothing else it prints is secret.
- * Approve runs the promote. The logic and its tests live in
+ * Approve runs the promote, and so does withdraw when a site is served (B4:
+ * the takedown finishes in the same run). The logic and its tests live in
  * src/app/_lib/photos/cli.ts; this file only binds it to the process.
  */
 import { selectDataBackend } from "../src/app/_lib/data-backend";

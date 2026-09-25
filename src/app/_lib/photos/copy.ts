@@ -225,37 +225,74 @@ export function linkEmail(business: string, link: string): EmailCopy {
 // --------------------------------------------------------- 9.5's promise
 
 /**
- * The "your photos are up" email: the promise in 9.5's done state ("We'll
- * email you when they're up") and the INV-2 notice for the action_log row the
- * promote writes. Spec section 9 names it and gives it no words, so this is
- * PLATFORM WORDING, FLAGGED FOR GROWTH REVIEW, in 9.7's register.
+ * The photos email: the promise in 9.5's done state ("We'll email you when
+ * they're up") and the INV-2 notice for the action_log rows a promote writes,
+ * whether it put photos up, took them down, or both.
+ *
+ * APPROVED. Growth's three drafts (B5), approved verbatim by the compliance
+ * office, docs/03-compliance.md under the INV-14 ruling's B5 bullet (commit
+ * 11b9414). One composer, three branches keyed on the counts: added only,
+ * removed only, mixed. Every sentence is present tense and describes the site
+ * as it is when the email is sent, so its three conditions bind here:
+ *   1. The counts are net per media id against the served map at send time
+ *      (`pendingChange` in `./promote.ts`), never summed across rows.
+ *   2. The link is only ever the site link: the site's home page, with no
+ *      query or only the preview share token `k`. Never a `/u/` upload link,
+ *      never a sign-in link. `isSiteLinkOnly` is the check and the composer
+ *      throws on anything else, so it cannot emit one.
+ *   3. The strings are pinned by `copy.test.ts`, as 9.7 is, and the retired
+ *      platform strings are asserted gone.
+ * The takedown line rides only when a photo went up. A removal carries no
+ * takedown invitation; the reply-to still reaches the watched inbox (U2).
  *
  * Rule 2 of section 9 ("nowhere else"): it links to the site and never
- * carries a photo. It is text only; nothing here takes an image, a media id
- * or a storage path, and the test pins that. The takedown line is 9.5's, so
- * the reply goes to the same watched inbox as the link email's (U2).
- *
- * The second opening is for a promote that only took photos down (after a
- * withdraw), so the email never says "up" about a removal.
+ * carries a photo. Text only; nothing here takes an image, a media id or a
+ * storage path.
  */
-export const PHOTOS_UP_SUBJECT = "Your photos are on your site";
-export const photosDownSubject = (removed: number) => (removed === 1 ? "That photo is off your site" : "Those photos are off your site");
+export const PHOTOS_TAKEDOWN_LINE = "If you want any photo taken down, now or later, reply to this email and tell us which one.";
+
+/** True when `link` is a site link: http(s), the home page, no credentials, no fragment, and no query beyond the share token `k`. */
+export function isSiteLinkOnly(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  if (url.username || url.password || url.hash || url.pathname !== "/") return false;
+  const keys = [...url.searchParams.keys()];
+  return keys.length === 0 || (keys.length === 1 && keys[0] === "k" && url.searchParams.getAll("k").length === 1);
+}
+
+const isAre = (n: number) => (n === 1 ? "is" : "are");
 
 export function photosUpEmail(business: string, siteLink: string, change: { readonly added: number; readonly removed: number }): EmailCopy {
-  const anyAdded = change.added > 0;
-  const opening = anyAdded
-    ? `Hi, your photos are up on ${business}'s site now:`
-    : change.removed === 1
-      ? `Hi, the photo you asked us to take down is off ${business}'s site now:`
-      : `Hi, the photos you asked us to take down are off ${business}'s site now:`;
+  const { added: n, removed: m } = change;
+  if (!Number.isInteger(n) || !Number.isInteger(m) || n < 0 || m < 0 || n + m === 0) {
+    throw new Error("The photos email needs a true change: at least one photo up or off.");
+  }
+  if (!isSiteLinkOnly(siteLink)) {
+    throw new Error("The photos email carries only the site link, never an upload or sign-in link (B5 condition 2).");
+  }
+  const subject =
+    n > 0 && m > 0
+      ? `Photos on your site: ${n} up, ${m} off`
+      : n > 0
+        ? n === 1
+          ? "1 of your photos is up"
+          : `${n} of your photos are up`
+        : m === 1
+          ? "1 photo is off your site"
+          : `${m} photos are off your site`;
+  const opening =
+    n > 0 && m > 0
+      ? `Hi, ${n} of your photos ${isAre(n)} up on ${business}'s site now, and ${m} ${isAre(m)} off:`
+      : n > 0
+        ? `Hi, ${n} of your photos ${isAre(n)} up on ${business}'s site now:`
+        : `Hi, ${m} of your photos ${isAre(m)} off ${business}'s site now:`;
   return {
-    subject: anyAdded ? PHOTOS_UP_SUBJECT : photosDownSubject(change.removed),
-    paragraphs: [
-      opening,
-      siteLink,
-      "Want a photo taken down, now or later? Reply to this email, and it comes down.",
-      EMAIL_SIGNATURE,
-      EMAIL_FOOTER,
-    ],
+    subject,
+    paragraphs: [opening, siteLink, ...(n > 0 ? [PHOTOS_TAKEDOWN_LINE] : []), EMAIL_SIGNATURE, EMAIL_FOOTER],
   };
 }

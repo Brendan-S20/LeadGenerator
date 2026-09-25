@@ -34,6 +34,14 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  * terminal state, with the operator's name. Bytes first: the takedown's
  * substance is the object, and a rerun after a failure finishes both. This
  * is the only way an owner photo is taken down; never by hand in SQL.
+ * Then, when the tenant has a served site, the promote runs once in the same
+ * run (slice B review condition B4, as approve does): the rebuilt page drops
+ * the frame, one action_log row per grant in force records the removal, and
+ * the removal email goes out with notified_at stamped after the send. The
+ * promote's own refusals (no sender, a QA-gate fail, B1's guards) write
+ * nothing of the promote; the withdrawal stands, the media route already
+ * refuses the row, and a re-run of withdraw finishes the rebuild. With
+ * nothing served, the withdrawal is recorded and that is all.
  *
  * Mint, slice B: when the claimed account has an address, a transactional
  * sender carries the link email, and a watched reply-to is configured, the
@@ -52,8 +60,9 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  * retries it. Reject deletes the stored master, then marks the row.
  *
  * Exit codes: 0 done; 1 refused (the tenant, the gate, an id not found, a
- * promote that did not put the photos up); 2 usage; 3 could not run (a table
- * or sender not wired, a storage failure).
+ * promote that did not put the photos up or take them down); 2 usage; 3
+ * could not run (a table, the promote or a sender not wired, a storage
+ * failure).
  */
 
 export interface PhotoLinkCliIo {
@@ -198,7 +207,7 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     if (!approving) return refusedAny ? 1 : 0;
     if (report.moved.length + report.already.length === 0) return 1;
     const outcome = await promoteOwnerPhotos(slug, deps.promote!());
-    const code = printPromote(io, slug, outcome);
+    const code = printPromote(io, slug, outcome, "approve");
     return code === 0 && refusedAny ? 1 : code;
   }
 
@@ -209,9 +218,17 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
       io.err('usage     --withdraw takes one or more media ids (lowercase uuids) and --operator "First Last"');
       return 2;
     }
+    // B4: the withdraw finishes the takedown in this run, so the promote must
+    // be wired before anything is removed, exactly as approve requires.
+    if (!deps.promote) {
+      io.err("failed    the promote is not wired in this process, so the takedown could not finish. Nothing was changed.");
+      return 3;
+    }
     const tables = deps.tables();
     const bytes = deps.bytes();
+    const promoteDeps = deps.promote();
     let withdrawn = 0;
+    let already = 0;
     let missing = 0;
     for (const id of ids) {
       const row = await tables.ownerMedia.getById(slug, id);
@@ -220,12 +237,29 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
         continue;
       }
       await bytes.remove({ tenantId: row.tenantId, mediaId: row.id });
+      if (row.reviewStatus === "withdrawn") {
+        already += 1;
+        continue;
+      }
       await tables.ownerMedia.markWithdrawn(slug, row.id, { withdrawnBy: operator, at: now().toISOString() });
       withdrawn += 1;
     }
-    io.out(`withdrawn ${withdrawn} photo${withdrawn === 1 ? "" : "s"}: stored objects removed, rows marked withdrawn`);
-    if (missing > 0) io.out(`not found ${missing} id${missing === 1 ? "" : "s"} (no owner photo of ${slug} has that id)`);
-    return missing > 0 ? 1 : 0;
+    if (withdrawn > 0 || already + missing === 0) io.out(`withdrawn ${plural(withdrawn, "photo")}: stored objects removed, rows marked withdrawn`);
+    if (already > 0) io.out(`already   ${plural(already, "photo")} withdrawn (stored objects removed again)`);
+    if (missing > 0) io.out(`not found ${plural(missing, "id")} (no owner photo of ${slug} has that id)`);
+    if (withdrawn + already === 0) return 1;
+
+    // The media route already refuses a withdrawn row, so the photo is off
+    // the public page from here. The promote takes its frame off the served
+    // version, writes the action_log row on its grant and sends the removal
+    // email (B4). With nothing served, the withdrawal is the whole act.
+    if ((await promoteDeps.sites.readServed(slug)) === null) {
+      io.out(`recorded  nothing is served for ${slug}, so no page carries the photo; the withdrawal is recorded`);
+      return missing > 0 ? 1 : 0;
+    }
+    const outcome = await promoteOwnerPhotos(slug, promoteDeps);
+    const code = printPromote(io, slug, outcome, "withdraw");
+    return code === 0 && missing > 0 ? 1 : code;
   }
 
   if (positional.length > 1) {
@@ -369,12 +403,18 @@ function printReview(io: PhotoLinkCliIo, approving: boolean, report: ReviewRepor
   }
 }
 
-/** Prints what the promote did and returns the exit code. */
-function printPromote(io: PhotoLinkCliIo, slug: string, outcome: PromoteOutcome): number {
+/**
+ * Prints what the promote did and returns the exit code. `verb` is the act
+ * that ran it: approve puts photos up, withdraw takes one down (B4), and a
+ * re-run of the same verb is how either finishes after a failure.
+ */
+function printPromote(io: PhotoLinkCliIo, slug: string, outcome: PromoteOutcome, verb: "approve" | "withdraw"): number {
+  const rerun = `--${verb}`;
+  const withdrawing = verb === "withdraw";
   const notifyLine = (n: { rows: number; notified: boolean; error?: string }) => {
     if (n.rows === 0) return;
     if (n.notified) io.out(`notified  the owner by email; ${plural(n.rows, "action_log row")} stamped notified_at`);
-    else io.out(`not sent  the photos-up email failed (${n.error ?? "unknown"}); ${plural(n.rows, "action_log row")} left unnotified. Re-run --approve to send it.`);
+    else io.out(`not sent  the owner's email failed (${n.error ?? "unknown"}); ${plural(n.rows, "action_log row")} left unnotified. Re-run ${rerun} to send it.`);
   };
   for (const s of "skipped" in outcome ? outcome.skipped : []) io.out(`skipped   ${s.mediaId}: ${s.why.replace(/_/g, " ")}`);
   switch (outcome.kind) {
@@ -383,22 +423,40 @@ function printPromote(io: PhotoLinkCliIo, slug: string, outcome: PromoteOutcome)
       notifyLine(outcome.notify);
       return outcome.notify.notified ? 0 : 1;
     case "unchanged":
-      io.out(`unchanged ${slug}: the served site already shows ${plural(outcome.placed.length, "owner photo")}; nothing new to put up`);
+      io.out(
+        withdrawing
+          ? `unchanged ${slug}: the served site did not carry the withdrawn photo; it shows ${plural(outcome.placed.length, "owner photo")}`
+          : `unchanged ${slug}: the served site already shows ${plural(outcome.placed.length, "owner photo")}; nothing new to put up`,
+      );
       notifyLine(outcome.notify);
       return outcome.notify.notified ? 0 : 1;
     case "qa_failed":
-      io.out(`qa failed the promote failed the gate with ${plural(outcome.findings.length, "blocker")}; the served site is unchanged, the approvals stand`);
+      io.out(
+        withdrawing
+          ? `qa failed the rebuild failed the gate with ${plural(outcome.findings.length, "blocker")}; the served site is unchanged and still carries the frame. The withdrawal stands; re-run --withdraw once the cause is fixed`
+          : `qa failed the promote failed the gate with ${plural(outcome.findings.length, "blocker")}; the served site is unchanged, the approvals stand`,
+      );
       for (const f of outcome.findings.slice(0, 10)) io.out(`          ${f.rule} at ${f.where}`);
       return 1;
     case "stale":
-      io.out("stale     another promote changed the served site first; re-run --approve");
+      io.out(`stale     another promote changed the served site first; re-run ${rerun}`);
       return 1;
-    case "refused":
+    case "refused": {
       if (outcome.reason === "no_served_site") {
         io.out(`recorded  ${outcome.detail}`);
         return 0;
       }
-      io.out(`not up    ${outcome.detail}`);
-      return outcome.reason === "no_email_sender" || outcome.reason === "no_reply_to" || outcome.reason === "variants_unreadable" ? 3 : 1;
+      const code = outcome.reason === "no_email_sender" || outcome.reason === "no_reply_to" || outcome.reason === "variants_unreadable" ? 3 : 1;
+      if (!withdrawing) {
+        io.out(`not up    ${outcome.detail}`);
+        return code;
+      }
+      // The promote wrote nothing. The withdrawal and the byte removal stand,
+      // and the media route refuses the row, so the photo is not served; the
+      // page keeps an empty frame, with no ledger row or email, until a re-run.
+      io.out(`not done  the served site was not rebuilt: ${outcome.detail}`);
+      io.out(`          The withdrawal is recorded and the photo is no longer served, but the page keeps its frame. Re-run ${rerun} to finish.`);
+      return code;
+    }
   }
 }

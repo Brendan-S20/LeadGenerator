@@ -26,7 +26,7 @@ afterAll(() => {
 const { requestSite } = await import("@/app/_lib/sites/generate");
 const store = await import("@/app/_lib/sites/store");
 const { renderFromInputs } = await import("@/app/_lib/sites/render");
-const { photosUpEmail, photosDownSubject } = await import("./copy");
+const { photosUpEmail } = await import("./copy");
 const { promoteOwnerPhotos, buildOwnerMap, mediaIdsIn } = await import("./promote");
 const { approvePhotos } = await import("./review");
 const { photoWorld, sendOwnerPhotos } = await import("./testing");
@@ -451,7 +451,7 @@ describe("ruling B1: a served photo comes down only when the owner asked", () =>
     expect(outcome).toMatchObject({ kind: "promoted", added: [], removed: [crew] });
     expect((await store.readServedSite(SLUG, roots))!.pages["/"]).not.toContain(crew);
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.data.subject).toBe(photosDownSubject(1));
+    expect(sent[0]!.data.subject).toBe("1 photo is off your site");
     expect(sent[0]!.data).toMatchObject({ added: 0, removed: 1 });
   });
 

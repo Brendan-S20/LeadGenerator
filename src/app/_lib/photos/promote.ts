@@ -28,7 +28,9 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  * adapter decision 1), decision 7 (the renderer places, from a fixed map);
  * INV-1's amendment 2026-09-25 (one action_log row on the site_photos grant);
  * INV-2 (notified_at, stamped when the email is handed to the provider); the
- * INV-14 ruling's slice B condition (no promote without that email).
+ * INV-14 ruling's slice B condition (no promote without that email). The CLI
+ * runs it after approve, and after withdraw (slice B review condition B4) so
+ * a takedown finishes in the same run.
  *
  * NO MODEL CALL. The new version is the served version's stored inputs
  * (`src/app/_lib/sites/inputs.ts`) rendered again with the approved photo
@@ -67,8 +69,11 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  *      taken down (one row when they share a grant, the usual case), class
  *      site_photos, payload naming the media ids and the new version.
  *   7. The photos-up email to the account address, then `notified_at` on
- *      every row it covers. A send that fails leaves the rows unnotified for
- *      INV-2's alert, and a re-run of approve sends it and stamps them.
+ *      every row it covers. Its counts are by id against the served map at
+ *      send time (`pendingChange`), so a photo put up and then withdrawn
+ *      before any send reaches him is told as off, never as up and off.
+ *      A send that fails leaves the rows unnotified for
+ *      INV-2's alert, and a re-run of approve or withdraw sends it and stamps them.
  */
 
 export interface PromoteSites {
@@ -364,26 +369,53 @@ async function writeActions(
 
 const refOfRow = (row: SitePhotoActionRow) => (row.payload as { siteRef?: unknown } | null)?.siteRef;
 
+const idList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+
+/**
+ * What the email may say, counted by id against what is served now, never by
+ * summing the pending rows' payloads. Rows pile up when a send fails, and a
+ * later promote may undo an earlier one: photo X put up (send failed), then X
+ * withdrawn. Summed, that reads "1 up, 1 off" while X is on no page. By id:
+ * an added id counts only while the served map still carries it, a removed id
+ * only while the map does not. Exported for its test.
+ */
+export function pendingChange(pending: readonly SitePhotoActionRow[], servedNow: ReadonlySet<string>): { added: number; removed: number } {
+  const added = new Set<string>();
+  const removed = new Set<string>();
+  for (const row of pending) {
+    const p = (row.payload ?? {}) as { added?: unknown; removed?: unknown };
+    for (const id of idList(p.added)) if (servedNow.has(id)) added.add(id);
+    for (const id of idList(p.removed)) if (!servedNow.has(id)) removed.add(id);
+  }
+  return { added: added.size, removed: removed.size };
+}
+
 /**
  * One photos-up email for every promote row of the tenant still unnotified
  * (this promote's, and any a failed send left behind), then `notified_at` on
- * each. Never throws for a failed send: the rows stay unnotified for INV-2's
- * 36-hour alert, and a re-run of approve sends it.
+ * each. The counts come from `pendingChange` against the served map read at
+ * send time. Never throws for a failed send: the rows stay unnotified for
+ * INV-2's 36-hour alert, and a re-run of approve or withdraw sends it.
  */
 async function notify(
   slug: string,
   rows: readonly SitePhotoActionRow[],
   ready: { to: string; replyTo: string; siteUrl: string; businessName: string; email: PhotoEmailSender },
   deps: PromoteDeps,
+  servedIds: ReadonlySet<string>,
 ): Promise<NotifyResult> {
   const pending = rows.filter((r) => r.notifiedAt === null && r.action === SITE_PHOTOS_PROMOTE_ACTION);
   if (pending.length === 0) return { rows: 0, notified: true };
-  let added = 0;
-  let removed = 0;
-  for (const row of pending) {
-    const p = row.payload as { added?: unknown[]; removed?: unknown[] };
-    added += Array.isArray(p.added) ? p.added.length : 0;
-    removed += Array.isArray(p.removed) ? p.removed.length : 0;
+  // What the owner sees when he opens the link: the served version now. The
+  // map this run knows it served stands in only if the read finds none.
+  const current = await deps.sites.readServed(slug);
+  const servedNow = current?.inputs ? idsOf(ownerMapOf(current.inputs)) : servedIds;
+  const { added, removed } = pendingChange(pending, servedNow);
+  if (added === 0 && removed === 0) {
+    // Not reachable by the promote's own writes: every pending row put a photo
+    // up or took one down. Nothing true can be said, so nothing is sent and
+    // the rows stay unnotified for INV-2's alert to reach the operator.
+    return { rows: pending.length, notified: false, error: "no_true_change" };
   }
   try {
     await ready.email.send(
@@ -453,7 +485,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
       // Ruling B1: a photo already on the served site is never taken down by
       // a storage failure. A new photo may wait; a served one stops the run.
       if (servedIds.has(row.id)) {
-        return refuse("variants_unreadable", `A photo on the served site (${row.id}) cannot be read from storage now; nothing was changed. Re-run approve when storage answers.`);
+        return refuse("variants_unreadable", `A photo on the served site (${row.id}) cannot be read from storage now; the served site was not changed. Re-run the same command when storage answers.`);
       }
       skipped.push({ mediaId: row.id, why: "variants_missing" });
       continue;
@@ -481,7 +513,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     const grant = row ? await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
     const asked = row !== null && (row.reviewStatus === "withdrawn" || !grant || grant.revokedAt !== null);
     if (!asked) {
-      return refuse("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; nothing was changed.`);
+      return refuse("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; the served site was not changed.`);
     }
   }
 
@@ -493,7 +525,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     if (!logged && change && (change.added.length > 0 || change.removed.length > 0)) {
       await writeActions(slug, served.ref, change, deps, now().toISOString());
     }
-    const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps);
+    const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
     return { kind: "unchanged", placed: [...nextIds].sort(), skipped, notify: notifyResult };
   }
 
@@ -541,6 +573,6 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
 
   // 6 and 7. The ledger, then the notice.
   await writeActions(slug, result.ref, { added, removed }, deps, finishedAt.toISOString());
-  const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps);
+  const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
   return { kind: "promoted", ref: result.ref, added, removed, skipped, notify: notifyResult };
 }

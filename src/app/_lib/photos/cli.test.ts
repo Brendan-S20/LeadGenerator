@@ -130,6 +130,30 @@ describe("revoke", () => {
 });
 
 describe("U2: the operator withdraw removes the stored object and marks the row withdrawn", () => {
+  // Nothing served: B4's promote does not run and the withdraw only records
+  // (withdraw.test.ts runs it against a served site).
+  const withdrawDeps = (): PhotoLinkCliDeps =>
+    deps({
+      promote: (): PromoteDeps => ({
+        tables: world.tables,
+        review: world.review,
+        bytes: world.bytes,
+        sites: {
+          readServed: async () => null,
+          promote: async () => {
+            throw new Error("the promote ran with nothing served");
+          },
+          recordFailure: async () => undefined,
+        },
+        prospect: async () => null,
+        recipient: async () => OWNER,
+        siteLink: async () => "https://alpha-roofing.northlight.site/?k=t",
+        email: null,
+        replyTo: null,
+        now: () => world.now,
+      }),
+    });
+
   async function uploaded(): Promise<{ mediaId: string; path: string }> {
     await runPhotoLinkCli(["alpha-roofing"], io, deps());
     const token = Buffer.from(new Uint8Array(16).fill(5)).toString("base64url");
@@ -144,20 +168,33 @@ describe("U2: the operator withdraw removes the stored object and marks the row 
     const { mediaId, path } = await uploaded();
     expect(world.bytes.get(path)).not.toBeNull();
     out = [];
-    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, deps())).toBe(0);
+    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, withdrawDeps())).toBe(0);
     expect(world.bytes.get(path)).toBeNull();
     expect(world.state.media[0]).toMatchObject({ reviewStatus: "withdrawn", reviewedBy: "Brendan Operator", tenantId: TENANT_A });
-    expect(out[0]).toContain("withdrawn 1 photo");
-    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, deps())).toBe(0);
+    expect(out).toEqual([
+      "withdrawn 1 photo: stored objects removed, rows marked withdrawn",
+      "recorded  nothing is served for alpha-roofing, so no page carries the photo; the withdrawal is recorded",
+    ]);
+    out = [];
+    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, withdrawDeps())).toBe(0);
+    expect(out[0]).toBe("already   1 photo withdrawn (stored objects removed again)");
     expect(world.state.media[0]?.reviewStatus).toBe("withdrawn");
+  });
+
+  it("B4: with the promote not wired, the withdraw exits 3 before touching a byte or a row", async () => {
+    const { mediaId, path } = await uploaded();
+    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, deps())).toBe(3);
+    expect(err.join("\n")).toContain("the promote is not wired in this process");
+    expect(world.bytes.get(path)).not.toBeNull();
+    expect(world.state.media[0]?.reviewStatus).toBe("pending");
   });
 
   it("refuses without a named operator, and never reaches another tenant's photo", async () => {
     const { mediaId, path } = await uploaded();
-    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId], io, deps())).toBe(2);
-    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "cli"], io, deps())).toBe(2);
+    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId], io, withdrawDeps())).toBe(2);
+    expect(await runPhotoLinkCli(["alpha-roofing", "--withdraw", mediaId, "--operator", "cli"], io, withdrawDeps())).toBe(2);
     out = [];
-    expect(await runPhotoLinkCli(["beta-plumbing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, deps())).toBe(1);
+    expect(await runPhotoLinkCli(["beta-plumbing", "--withdraw", mediaId, "--operator", "Brendan Operator"], io, withdrawDeps())).toBe(1);
     expect(out.join("\n")).toContain("not found 1 id");
     expect(world.bytes.get(path)).not.toBeNull();
     expect(world.state.media[0]?.reviewStatus).toBe("pending");
