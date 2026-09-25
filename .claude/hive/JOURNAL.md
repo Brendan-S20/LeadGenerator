@@ -1978,6 +1978,11 @@ adapter (S1 review), S2 to S6 and S8 in pipeline and renderer, growth's S7 rewri
 four ownership strings, docs/09 tier 4 correction, and the media migration extension flagged
 by the adapter (0001's license set lacks a shape for the INV-29 fields).
 
+**2026-09-25, architect, sprint q wave 1: ADR-0020, stock slots and records (proposed, not committed).**
+Wrote `docs/adr/0020-stock-photo-slots-and-records.md`, a new ADR rather than an ADR-0019 addendum because 0019 is still before Brendan. One stock kind, `atmosphere`, a text-free band in its own `StockSlotKind` type (never in `SlotKind`), placed by the designer's `STOCK_POSITIONS` map with neighbors limited to services, process, faq or cta (bound 4). The cross-tenant cache is in, as a reviewed `stock_photos` library, because INV-29 requires the review fields NOT NULL at insert. Migration 0011 uses columns, not jsonb, with the exact CHECKs.
+Verified against INV-29 in full, ADR-0019, slots.ts, 0001 and 0002, the shipped stock adapter's provenance record, docs/05 and packs.ts. No em dashes.
+Next: compliance confirms that per-photo, per-pack approval copied to each tenant row meets bound 7 (the fallback is additive). The queen assigns the platform task the wave 2 plan lacks: the `stock` CLI, `/ops/stock`, and the provenance-to-row mapping. The industry-analyst's allowlist needs an alt template per subject.
+
 **2026-09-25, growth, sprint q wave 1: INV-29 S7, the four photo ownership lines (docs/copy-funnel-spec.md only, uncommitted).**
 Rewrote the four lines in spec sections 1, 2, 8.2 and 8.6, each marked "[S7 CHANGED 2026-09-25, pending compliance]", plus a "photo rule" block after the rules list. One phrase everywhere: "every photo you send us stays yours" ("stays" because ADR-0019's consent lets an owner send photos he only has permission to use). The domain and "the site and the writing" claims are unchanged. The "you keep everything" lines stand.
 Mapping correction: page.tsx:73 (the "Yours from day one" panel) had no spec source, so it now lives in 8.2. Section 8.6 carries A (the required fix) and B (A plus "Every photo of your work or your people came from you."); I recommend B if compliance clears it, and it is coupled to INV-29 bounds 1 and 3.
