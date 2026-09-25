@@ -2147,3 +2147,12 @@ Update, same day, compliance conditions B1 and B2 applied (the slice B review: P
 Read promote, review, email, copy, the thumbnail route, owner serving, outbox redaction and the sprint s entries. Photo, email and ops suites: 392 passed, 16 skipped; tsc clean. Grouped action_log rows (one per grant per promote) meet the INV-1 amendment. U2 and U7 correctly stay false until a live adapter delivers and Brendan confirms the reply-to inbox in writing.
 Required in this merge: B1, a served photo is removed only when withdrawn or its grant is revoked (today an unreadable variant removes it and the email says the owner asked); B2, the outbox redacts /u/ path tokens and URLs inside text bodies (F3).
 Before the first real-owner promote: B3, the INV-2 36-hour alert (it does not exist anywhere); B4, withdraw runs the promote; B5, growth writes the photos-up and removal wording and this office reviews it.
+
+**2026-09-25, queen, post-sprint-s live step.**
+Changed: the live vandenberg-roofing site regenerated so its stored row carries generation
+inputs (slice B stores them; the 14:24 row predated that and would refuse promote with
+no_inputs). Old ready row cd96c34a superseded by the queen, then requestSite run directly
+(foreground script, no server), fixture replay, full gate: new ready row 145297e4, version 4,
+2026-09-25 19:18 UTC, 6 of 6 pages, plan_json and per-page sections verified non-empty in the
+live database. The stock library read 404'd as expected (0011 unapplied) and generation
+proceeded stockless per ADR-0020. Remaining live steps still stack behind PEXELS_API_KEY.
