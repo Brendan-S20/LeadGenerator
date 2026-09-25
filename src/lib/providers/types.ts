@@ -162,6 +162,25 @@ export type {
 export type { Db } from "./db/types";
 
 /**
+ * The stock bytes store, ADR-0019 decision 3, ADR-0020 decision 3, INV-29 S8:
+ * the private `stock-photos` bucket behind the sanitizing re-encode, the
+ * photographer and Pexels page written into every rendition. Declared in
+ * `./storage/types` and re-exported here so `Providers` can name it. Types
+ * only: the native codec and the server-only guard load from
+ * `./storage/index`, never from this line.
+ */
+export type {
+  StockBytesStore,
+  StockBytesPut,
+  StockBytesContentType,
+  StockCredit,
+  StockRendition,
+  StockRenditionName,
+  StockVariantFormat,
+  StockVariantWidth,
+} from "./storage/types";
+
+/**
  * Stock photos, INV-14 and docs/09-imagery.md: the second rung of the imagery
  * ladder, after the owner's own photos, never scraped. Declared in
  * `./stock/types` and re-exported here so `Providers` can name it. Types

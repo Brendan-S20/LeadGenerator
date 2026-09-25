@@ -11,7 +11,15 @@
  * and the queen's live run exercise.
  */
 
-import type { GenerationStatus, SiteRow, SiteSummary, SuppressionReason, TenantStatus, SubscriptionState } from "./types";
+import type {
+  GenerationStatus,
+  SiteRow,
+  SiteSummary,
+  StockMediaOpsRow,
+  SuppressionReason,
+  TenantStatus,
+  SubscriptionState,
+} from "./types";
 import type { TierId } from "../billing/tiers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,6 +112,62 @@ export function suppressionEmailPasses(value: string): boolean {
     !value.endsWith("@") &&
     !/[\s\u0000-\u001f\u007f]/.test(value)
   );
+}
+
+// ------------------------------------------------------- stock (0011)
+
+/** 0011's host prefixes and pinned values, for the fake's mirrors. */
+export const PEXELS_PAGE_PREFIX = "https://www.pexels.com/";
+export const PEXELS_IMAGE_PREFIX = "https://images.pexels.com/";
+export const PEXELS_TERMS_URL = "https://www.pexels.com/terms-of-service/";
+export const PEXELS_LICENSE_NAMES: ReadonlySet<string> = new Set(["Pexels License", "CC0 1.0"]);
+export const STOCK_PACK_PATTERN = /^[a-z][a-z_]{1,39}$/;
+export const STOCK_SUBJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const SHA256_HEX = /^[0-9a-f]{64}$/;
+export const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `length(btrim(x)) > 0`, the form 0011 uses for every required text. */
+export const nonBlank = (value: string | null | undefined): boolean => typeof value === "string" && value.trim().length > 0;
+
+/** An ISO 8601 instant that parses. */
+export function isInstantString(value: string | null | undefined): boolean {
+  return typeof value === "string" && value.trim() !== "" && !Number.isNaN(new Date(value).getTime());
+}
+
+/** 0011's `stock_photos_floors`: at least 2400 wide, at most 20000, width over height 1.3 to 2.0. */
+export function stockFloorsPass(width: number, height: number): boolean {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || height <= 0) return false;
+  const ratio = width / height;
+  return width >= 2400 && width <= 20000 && ratio >= 1.3 && ratio <= 2.0;
+}
+
+/** 0011's `stock_photos_storage_under_own_id`. */
+export function stockStorageUnderOwnId(id: string, storagePath: string): boolean {
+  return storagePath.startsWith(`stock-photos/${id}/`);
+}
+
+/** `stockMedia.listForOps` order: slug, then media id, identical in both implementations. */
+export function byOpsSlug(a: StockMediaOpsRow, b: StockMediaOpsRow): number {
+  if (a.slug !== b.slug) return a.slug < b.slug ? -1 : 1;
+  return a.mediaId < b.mediaId ? -1 : a.mediaId > b.mediaId ? 1 : 0;
+}
+
+/** 0011's `media_pexels_provenance` storage clause. */
+export const MEDIA_STOCK_STORAGE_PATTERN = /^stock-photos\/[0-9a-f-]{36}\//;
+
+/**
+ * The review and withdrawal arguments both implementations refuse before
+ * any write, with `invalid_request`: a blank name or attestation, or a time
+ * that does not parse. 0011's `stock_photos_review_fields` and
+ * `stock_photos_withdrawal_fields` CHECKs refuse the same rows; checking
+ * first keeps the refusal a sentence and the request unsent. Returns the
+ * name of the first bad field, or null.
+ */
+export function stockActorProblem(fields: Readonly<Record<string, string | undefined>>): string | null {
+  for (const [name, value] of Object.entries(fields)) {
+    if (name.endsWith("At") ? !isInstantString(value) : !nonBlank(value)) return name;
+  }
+  return null;
 }
 
 /** 0004's `tenants_preview_proof_no_gbp_live` CHECK. */

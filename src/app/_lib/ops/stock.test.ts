@@ -16,8 +16,15 @@ describe("loadStockLibraryForOps", () => {
     expect(view.providerLink).toEqual({ label: "Photos provided by Pexels", url: "https://www.pexels.com" });
   });
 
-  it("postgres mode against today's db provider names the join point instead of failing", async () => {
+  it("postgres mode reads the db provider's stock tables (wave 2b)", async () => {
     setStoreDbForTests(fakeDb());
+    const view = await loadStockLibraryForOps({ backend: "postgres" });
+    expect(view.state).toBe("ready");
+    if (view.state === "ready") expect(view.total).toBe(0);
+  });
+
+  it("postgres mode against a db without the stock tables names the join point instead of failing", async () => {
+    setStoreDbForTests({ ...fakeDb(), stockMedia: undefined } as never);
     const view = await loadStockLibraryForOps({ backend: "postgres" });
     expect(view.state).toBe("not_wired");
     if (view.state === "not_wired") expect(view.reason).toContain("stockPhotos");

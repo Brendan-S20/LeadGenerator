@@ -31,6 +31,12 @@
  *     same reason `sessions.deleteExpired` has none: it is the operator
  *     sign-in gate's own state (INV-28 clause 5) and holds nothing about any
  *     customer, tenant or prospect.
+ *   - `stockPhotos` is not tenant data (0011: no tenant column, service role
+ *     only), so its methods take no slug and `listAll` crosses no tenant
+ *     boundary. `stockMedia` is: every method reading or writing one tenant's
+ *     rows takes the slug, its one cross-tenant read is named `listForOps`
+ *     (the P3 takedown seed), and its one cross-tenant write,
+ *     `markWithdrawn`, returns a count and never a row.
  *
  * Deletes. There are exactly two deletes in this interface, both sweeps of
  * expired rows that take no key from a caller: `sessions.deleteExpired` and
@@ -39,7 +45,9 @@
  * condition 2's predicate, never through application code; suppressions and
  * receipts are append only by law and by schema; a sign-out expires its
  * session rather than deleting it, so the two sweeps stay the only deletes.
- * `fake.test.ts` pins the list by name.
+ * The stock library adds none: a wrong fetch is rejected and a pulled photo
+ * is withdrawn, both status moves, and 0011 refuses delete on `stock_photos`
+ * for every role. `fake.test.ts` pins the list by name.
  *
  * Idempotency. Where a method is marked idempotent, a second call with the
  * same id (or slug, or key) is on-conflict-do-nothing: it succeeds, changes
@@ -557,6 +565,200 @@ export interface SuppressionsTable {
   missingIds(ids: readonly string[]): Promise<string[]>;
 }
 
+// ------------------------------------------------------------ stock_photos
+//
+// Migration 0011, ADR-0020 decisions 3 and 4, INV-29. Declared first by the
+// platform-engineer in `src/app/_lib/media/stock-tables.ts` and
+// `src/app/_lib/ops/stock-reads.ts` (sprint 2026-09-25-q wave 2a) and moved
+// here verbatim in wave 2b; those two files now re-export these.
+
+/** `stock_photos.status` (0011). */
+export type StockPhotoStatus = "pending" | "approved" | "rejected" | "withdrawn";
+
+export const STOCK_PHOTO_STATUSES: readonly StockPhotoStatus[] = ["pending", "approved", "rejected", "withdrawn"];
+
+/**
+ * The provider a library row names. Postgres holds `pexels` only (0011's
+ * CHECK, scratch included). `fake` exists for the in-memory table under test
+ * and nowhere else (ADR-0020 decision 4, "Fake").
+ */
+export type StockLibraryProvider = "pexels" | "fake";
+
+/** ADR-0020 decision 1: one live kind. */
+export type StockLibraryKind = "atmosphere";
+
+/** One `stock_photos` row. */
+export interface StockPhotoRow {
+  readonly id: string;
+  readonly provider: StockLibraryProvider;
+  readonly providerPhotoId: string;
+  /** A `PackId`. */
+  readonly pack: string;
+  /** `StockSubject.id` in src/lib/industry/stock-subjects.ts. */
+  readonly subjectId: string;
+  readonly kind: StockLibraryKind;
+  /** The subject's alt template, copied at fetch. */
+  readonly altText: string;
+  readonly contentType: "image/jpeg" | "image/png" | "image/webp";
+  readonly width: number;
+  readonly height: number;
+  readonly providerPageUrl: string;
+  readonly photographerName: string;
+  readonly photographerUrl: string;
+  readonly licenseName: string;
+  readonly termsUrl: string;
+  readonly termsVersion: string;
+  /** YYYY-MM-DD. */
+  readonly termsReadOn: string;
+  readonly retrievedAt: string;
+  readonly sourceUrl: string;
+  readonly sourceSha256: string;
+  /** `stock-photos/<id>/...`, the private bucket, under this row's id. */
+  readonly storagePath: string;
+  readonly status: StockPhotoStatus;
+  readonly reviewedAt: string | null;
+  readonly reviewedBy: string | null;
+  readonly reviewAttestation: string | null;
+  readonly withdrawnAt: string | null;
+  readonly withdrawnBy: string | null;
+  readonly createdAt: string;
+}
+
+/**
+ * A new library row. There is no `status` and no review field: every row is
+ * born `pending` (0011's trigger refuses anything else), so an insert cannot
+ * approve (INV-29 S4). The caller mints `id` because the bytes are stored
+ * under it before the row is written.
+ */
+export type StockPhotoInsert = Omit<
+  StockPhotoRow,
+  "status" | "reviewedAt" | "reviewedBy" | "reviewAttestation" | "withdrawnAt" | "withdrawnBy" | "createdAt"
+>;
+
+/** The named operator act, recorded on the row. */
+export interface StockApproval {
+  readonly reviewedBy: string;
+  readonly reviewedAt: string;
+  /** The INV-29 bound 3 attestation, verbatim as affirmed. */
+  readonly attestation: string;
+}
+
+export interface StockRejection {
+  readonly reviewedBy: string;
+  readonly reviewedAt: string;
+}
+
+export interface StockWithdrawal {
+  readonly withdrawnBy: string;
+  readonly withdrawnAt: string;
+}
+
+export interface StockPhotosTable {
+  /**
+   * Idempotent by (provider, providerPhotoId, pack): an existing row is left
+   * untouched and returned with `inserted: false` (its id, not the input's).
+   * Postgres refuses provider `fake` (`invalid_request`, 0011's CHECK).
+   */
+  insertPending(input: StockPhotoInsert): Promise<{ inserted: boolean; photo: StockPhotoRow }>;
+  getById(id: string): Promise<StockPhotoRow | null>;
+  /** The row for this provider photo in this pack, any status, or null. Fetch asks before downloading. */
+  findByProviderPhoto(provider: StockLibraryProvider, providerPhotoId: string, pack: string): Promise<StockPhotoRow | null>;
+  /** pending to approved. `not_found` for an unknown id, `conflict` for any other current status. */
+  approve(id: string, approval: StockApproval): Promise<StockPhotoRow>;
+  /** pending to rejected. Same errors. */
+  reject(id: string, rejection: StockRejection): Promise<StockPhotoRow>;
+  /** approved to withdrawn, keeping the approval record. Same errors. */
+  withdraw(id: string, withdrawal: StockWithdrawal): Promise<StockPhotoRow>;
+  /** Approved rows for a pack and kind, ordered by id. DRESS picks from these (ADR-0020 decision 3). */
+  listApproved(pack: string, kind: StockLibraryKind): Promise<StockPhotoRow[]>;
+  /**
+   * Every library row, ordered by pack, subject id, created. Not named
+   * `listForOps` because the library is not tenant data: no row here belongs
+   * to a customer, so listing it whole crosses no tenant boundary.
+   */
+  listAll(): Promise<StockPhotoRow[]>;
+}
+
+// --------------------------------------------------- media, license 'pexels'
+
+/** `media.review_status` for a stock row: 0011's CHECK allows only these two. */
+export type StockMediaReviewStatus = "approved" | "withdrawn";
+
+/** The slot every stock row carries (`media_stock_slot`, ADR-0020 decision 1). */
+export const STOCK_MEDIA_SLOT = "stock:atmosphere";
+
+/**
+ * One tenant `media` row with license `pexels`: the library record copied
+ * whole, review fields included, consent null (INV-29, ADR-0020 decision 3).
+ */
+export interface StockMediaRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly slug: string;
+  readonly license: "pexels" | "fake";
+  readonly slot: typeof STOCK_MEDIA_SLOT;
+  readonly stockPhotoId: string;
+  readonly storagePath: string;
+  readonly altText: string;
+  /** `media.attribution`, the credit line. */
+  readonly attribution: string | null;
+  readonly providerPhotoId: string;
+  readonly providerPageUrl: string;
+  readonly photographerName: string;
+  readonly photographerUrl: string;
+  readonly licenseName: string;
+  readonly termsUrl: string;
+  readonly termsVersion: string;
+  readonly termsReadOn: string;
+  readonly retrievedAt: string;
+  readonly sourceUrl: string;
+  readonly sourceSha256: string;
+  readonly reviewStatus: StockMediaReviewStatus;
+  readonly reviewedAt: string;
+  readonly reviewedBy: string;
+  readonly createdAt: string;
+}
+
+/** What `insertFromLibrary` writes. `license`, `slot` and a null `consent_grant_id` are the method's, not the caller's. */
+export type StockMediaInsert = Omit<StockMediaRow, "id" | "tenantId" | "slug" | "slot" | "createdAt" | "reviewStatus"> & {
+  readonly reviewStatus: "approved";
+};
+
+export interface StockMediaTable {
+  /**
+   * One tenant's stock row. Idempotent by (tenant, providerPhotoId), 0011's
+   * unique index: a repeat returns the existing row with `inserted: false`.
+   * `not_found` for an unknown slug. Writes license from the input
+   * (`pexels`; `fake` only in the in-memory table), slot `stock:atmosphere`,
+   * consent_grant_id null.
+   */
+  insertFromLibrary(slug: string, input: StockMediaInsert): Promise<{ inserted: boolean; media: StockMediaRow }>;
+  /** This tenant's stock rows, ordered by created. */
+  listBySlug(slug: string): Promise<StockMediaRow[]>;
+  /**
+   * The takedown flip (P3): every tenant row from this library photo moves
+   * approved to withdrawn. Across tenants by design; returns a count only.
+   */
+  markWithdrawn(stockPhotoId: string): Promise<{ updated: number }>;
+}
+
+/** One tenant using a library photo: the takedown path's seed (P3). */
+export interface StockMediaOpsRow {
+  readonly slug: string;
+  readonly mediaId: string;
+  readonly reviewStatus: "approved" | "withdrawn";
+}
+
+/**
+ * The one cross-tenant read over stock `media` rows. INV-29 condition P3,
+ * ADR-0020 decision 3, the ADR-0017 fence (`listForOps` is the reserved name,
+ * callable only from `src/app/_lib/ops/`, this provider, scripts and tests).
+ */
+export interface StockMediaOpsReads {
+  /** OPS ONLY. Every tenant row made from this library photo, across tenants, ordered by slug. */
+  listForOps(filter: { readonly stockPhotoId: string }): Promise<StockMediaOpsRow[]>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -575,4 +777,8 @@ export interface Db {
   readonly suppressions: SuppressionsTable;
   /** The `ops_signin_failures` table (0009). Gate state, not tenant data; INV-28 clause 5. */
   readonly opsSigninFailures: OpsSigninFailuresTable;
+  /** The `stock_photos` library (0011). Not tenant data; service role only. */
+  readonly stockPhotos: StockPhotosTable;
+  /** Tenant `media` rows with license `pexels` (0011), plus the one fenced cross-tenant read. */
+  readonly stockMedia: StockMediaTable & StockMediaOpsReads;
 }

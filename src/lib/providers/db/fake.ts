@@ -13,6 +13,13 @@
  *     rules it mirrors: slug shape, unique slug, the no-gbp_live proof CHECK,
  *     the suppression address/reason/source CHECKs, the subscription CHECKs,
  *     unique account email, and the session and subscription foreign keys;
+ *   - the stock library's rules (0011): pending-only inserts idempotent by
+ *     (provider, photo, pack), the three review moves with `not_found` and
+ *     `conflict` exactly where postgres raises them, tenant rows idempotent
+ *     by (tenant, photo), the named `stock_photos` and `media_pexels_provenance`
+ *     CHECKs, and the takedown flip. One deliberate difference: provider and
+ *     licence `fake` are held here, under test, and nowhere else (ADR-0020
+ *     decision 4); postgres refuses them before any request;
  *   - timestamps normalized to `toISOString()` form, as postgres returns them;
  *   - every returned object is a copy, so a caller mutating a result cannot
  *     reach into the store, just as it cannot reach into a database.
@@ -26,45 +33,66 @@ import { randomUUID } from "node:crypto";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
 import {
+  CALENDAR_DATE,
+  MEDIA_STOCK_STORAGE_PATTERN,
+  PEXELS_IMAGE_PREFIX,
+  PEXELS_LICENSE_NAMES,
+  PEXELS_PAGE_PREFIX,
+  PEXELS_TERMS_URL,
+  SHA256_HEX,
   SLUG_PATTERN,
+  STOCK_PACK_PATTERN,
+  STOCK_SUBJECT_PATTERN,
   SUBSCRIPTION_STATE_SET,
   SUPPRESSION_REASON_SET,
   SUPPRESSION_SOURCE_PATTERN,
   TENANT_STATUS_SET,
   TIER_SET,
+  byOpsSlug,
   deriveGeneration,
+  isInstantString,
   isUuid,
   isValidInstant,
+  nonBlank,
   opsSigninFailureHorizon,
   pickLatestFailure,
   pickReady,
   previewProofPasses,
+  stockActorProblem,
+  stockFloorsPass,
+  stockStorageUnderOwnId,
   suppressionEmailPasses,
 } from "./rules";
-import type {
-  AccountInsert,
-  AccountRow,
-  Db,
-  GenerationFailure,
-  GenerationOutput,
-  GenerationStart,
-  InterestInsert,
-  InterestRow,
-  Jsonb,
-  ReceiptRow,
-  SessionRow,
-  SiteRow,
-  SiteStatus,
-  SiteSummary,
-  StoredSiteRow,
-  SubscriptionFields,
-  SubscriptionRow,
-  SuppressionInsert,
-  TenantInsert,
-  TenantLifecyclePatch,
-  TenantOpsRow,
-  TenantPreviewPatch,
-  TenantRow,
+import {
+  STOCK_MEDIA_SLOT,
+  type AccountInsert,
+  type AccountRow,
+  type Db,
+  type GenerationFailure,
+  type GenerationOutput,
+  type GenerationStart,
+  type InterestInsert,
+  type InterestRow,
+  type Jsonb,
+  type ReceiptRow,
+  type SessionRow,
+  type SiteRow,
+  type SiteStatus,
+  type SiteSummary,
+  type StockMediaInsert,
+  type StockMediaRow,
+  type StockPhotoInsert,
+  type StockPhotoRow,
+  type StockPhotoStatus,
+  type StoredSiteRow,
+  type SubscriptionFields,
+  type SubscriptionRow,
+  type SuppressionInsert,
+  type TenantInsert,
+  type TenantLifecyclePatch,
+  type TenantOpsRow,
+  type TenantPreviewPatch,
+  type TenantRow,
 } from "./types";
 
 /** The id the fake gives "The North" unless a seed says otherwise. */
@@ -111,7 +139,18 @@ export interface FakeDb extends Db {
   readonly kind: "fake";
   /** Row counts per table, for assertions that nothing else was written. */
   counts(): Record<
-    "organizations" | "tenants" | "sites" | "sitePages" | "subscriptions" | "accounts" | "sessions" | "interest" | "suppressions" | "opsSigninFailures",
+    | "organizations"
+    | "tenants"
+    | "sites"
+    | "sitePages"
+    | "subscriptions"
+    | "accounts"
+    | "sessions"
+    | "interest"
+    | "suppressions"
+    | "opsSigninFailures"
+    | "stockPhotos"
+    | "stockMedia",
     number
   >;
 }
@@ -189,6 +228,10 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   // ops_signin_failures: identity id and failed_at, the two columns 0009 has.
   const opsSigninFailures: Array<{ readonly id: number; readonly failedAt: number }> = [];
   let opsSigninFailureId = 0;
+  const stockPhotos = new Map<string, StockPhotoRow>(); // by id
+  // Tenant media rows with license pexels (or fake, here only), by id. The
+  // slug is derived on read, so a row never carries a stale one.
+  const stockMedia = new Map<string, Omit<StockMediaRow, "slug">>();
 
   // ------------------------------------------------------------- helpers
 
@@ -494,6 +537,144 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     return { inserted: true };
   }
 
+  // --------------------------------------------------------- stock (0011)
+
+  const STOCK_CONTENT_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+  function stockPhotoByKey(provider: string, providerPhotoId: string, pack: string): StockPhotoRow | undefined {
+    for (const row of stockPhotos.values()) {
+      if (row.provider === provider && row.providerPhotoId === providerPhotoId && row.pack === pack) return row;
+    }
+    return undefined;
+  }
+
+  /**
+   * 0011's `stock_photos` CHECKs, by constraint name. A `fake` row (allowed
+   * here only, under test) skips the Pexels hosts and the floors: Postgres
+   * refuses the whole row at `stock_photos_pexels_only`, so there is no
+   * further rule of its to mirror.
+   */
+  function insertStockPhoto(op: string, input: StockPhotoInsert): { inserted: boolean; photo: StockPhotoRow } {
+    const existing = stockPhotoByKey(input.provider, input.providerPhotoId, input.pack);
+    if (existing) return { inserted: false, photo: clone(existing) };
+    check(input.provider === "pexels" || input.provider === "fake", op, "stock_photos_pexels_only");
+    check(isUuid(input.id), op, "stock_photos_pkey", "22P02");
+    check(!stockPhotos.has(input.id), op, "stock_photos_pkey", "23505");
+    check(nonBlank(input.providerPhotoId), op, "stock_photos_provider_photo_id_check");
+    check(STOCK_PACK_PATTERN.test(input.pack), op, "stock_photos_pack_check");
+    check(STOCK_SUBJECT_PATTERN.test(input.subjectId), op, "stock_photos_subject_id_check");
+    check(input.kind === "atmosphere", op, "stock_photos_kind_check");
+    check(nonBlank(input.altText), op, "stock_photos_alt_text_check");
+    check(STOCK_CONTENT_TYPES.has(input.contentType), op, "stock_photos_content_type_check");
+    check(nonBlank(input.photographerName), op, "stock_photos_photographer_name_check");
+    check(nonBlank(input.termsVersion), op, "stock_photos_terms_version_check");
+    check(CALENDAR_DATE.test(input.termsReadOn), op, "stock_photos_terms_read_on", "22007");
+    check(stockStorageUnderOwnId(input.id, input.storagePath), op, "stock_photos_storage_under_own_id");
+    if (input.provider === "pexels") {
+      check(stockFloorsPass(input.width, input.height), op, "stock_photos_floors");
+      check(input.providerPageUrl.startsWith(PEXELS_PAGE_PREFIX), op, "stock_photos_provider_page_url_check");
+      check(input.photographerUrl.startsWith(PEXELS_PAGE_PREFIX), op, "stock_photos_photographer_url_check");
+      check(PEXELS_LICENSE_NAMES.has(input.licenseName), op, "stock_photos_license_name_check");
+      check(input.termsUrl === PEXELS_TERMS_URL, op, "stock_photos_terms_url_check");
+      check(input.sourceUrl.startsWith(PEXELS_IMAGE_PREFIX), op, "stock_photos_source_url_check");
+      check(SHA256_HEX.test(input.sourceSha256), op, "stock_photos_source_sha256_check");
+    }
+    const row: StockPhotoRow = {
+      ...clone(input),
+      retrievedAt: stamp(op, input.retrievedAt),
+      status: "pending",
+      reviewedAt: null,
+      reviewedBy: null,
+      reviewAttestation: null,
+      withdrawnAt: null,
+      withdrawnBy: null,
+      createdAt: now().toISOString(),
+    };
+    stockPhotos.set(row.id, row);
+    return { inserted: true, photo: clone(row) };
+  }
+
+  /** The same three moves and errors as the postgres adapter; the trigger's other refusals cannot arise through this. */
+  function moveStockPhoto(
+    op: string,
+    id: string,
+    from: StockPhotoStatus,
+    patch: Partial<StockPhotoRow>,
+    actor: Readonly<Record<string, string>>,
+  ): StockPhotoRow {
+    const problem = stockActorProblem(actor);
+    if (problem) throw new DbError("invalid_request", op, {}, `The ${problem} field is blank or not a valid time.`);
+    const current = isUuid(id) ? stockPhotos.get(id) : undefined;
+    if (!current) throw new DbError("not_found", op, {}, "No library row with that id.");
+    if (current.status !== from) throw new DbError("conflict", op, {}, `The row is not ${from}.`);
+    const next: StockPhotoRow = { ...current, ...patch };
+    stockPhotos.set(id, next);
+    return clone(next);
+  }
+
+  function stockMediaRow(record: Omit<StockMediaRow, "slug">): StockMediaRow {
+    return clone({ ...record, slug: slugOf(record.tenantId) });
+  }
+
+  /** 0011's `media_pexels_provenance`, clause for clause, for a pexels row. */
+  function mediaPexelsProvenancePasses(row: Omit<StockMediaRow, "slug">): boolean {
+    return (
+      [
+        row.providerPhotoId,
+        row.providerPageUrl,
+        row.photographerName,
+        row.photographerUrl,
+        row.licenseName,
+        row.termsUrl,
+        row.termsVersion,
+        row.sourceUrl,
+        row.sourceSha256,
+        row.reviewStatus,
+        row.reviewedBy,
+      ].every(nonBlank) &&
+      CALENDAR_DATE.test(row.termsReadOn) &&
+      isInstantString(row.retrievedAt) &&
+      isInstantString(row.reviewedAt) &&
+      nonBlank(row.stockPhotoId) &&
+      row.providerPageUrl.startsWith(PEXELS_PAGE_PREFIX) &&
+      row.photographerUrl.startsWith(PEXELS_PAGE_PREFIX) &&
+      row.sourceUrl.startsWith(PEXELS_IMAGE_PREFIX) &&
+      row.termsUrl === PEXELS_TERMS_URL &&
+      PEXELS_LICENSE_NAMES.has(row.licenseName) &&
+      SHA256_HEX.test(row.sourceSha256) &&
+      (row.reviewStatus === "approved" || row.reviewStatus === "withdrawn") &&
+      MEDIA_STOCK_STORAGE_PATTERN.test(row.storagePath)
+    );
+  }
+
+  function insertStockMedia(op: string, slug: string, input: StockMediaInsert): { inserted: boolean; media: StockMediaRow } {
+    if (input.reviewStatus !== "approved") throw new DbError("invalid_request", op, {}, "Only an approved library row is placed.");
+    const tenant = tenantOrThrow(op, slug);
+    for (const record of stockMedia.values()) {
+      if (record.tenantId === tenant.id && record.providerPhotoId === input.providerPhotoId) {
+        return { inserted: false, media: stockMediaRow(record) };
+      }
+    }
+    check(input.license === "pexels" || input.license === "fake", op, "media_license_check");
+    check(nonBlank(input.altText), op, "media_alt_text_check");
+    check(stockPhotos.has(input.stockPhotoId), op, "media_stock_photo_id_fkey", "23503");
+    const record: Omit<StockMediaRow, "slug"> = {
+      ...clone(input),
+      id: randomUUID(),
+      tenantId: tenant.id,
+      slot: STOCK_MEDIA_SLOT,
+      reviewStatus: "approved",
+      retrievedAt: stamp(op, input.retrievedAt),
+      reviewedAt: stamp(op, input.reviewedAt),
+      createdAt: now().toISOString(),
+    };
+    if (record.license === "pexels") check(mediaPexelsProvenancePasses(record), op, "media_pexels_provenance");
+    stockMedia.set(record.id, record);
+    return { inserted: true, media: stockMediaRow(record) };
+  }
+
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
   // ------------------------------------------------------------- seeding
 
   const seed = options.seed ?? {};
@@ -556,6 +737,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       interest: interest.size,
       suppressions: suppressions.size,
       opsSigninFailures: opsSigninFailures.length,
+      stockPhotos: stockPhotos.size,
+      stockMedia: stockMedia.size,
     }),
 
     organizations: {
@@ -768,6 +951,93 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const horizon = opsSigninFailureHorizon(now()).getTime();
         const kept = opsSigninFailures.filter((row) => row.failedAt >= horizon);
         opsSigninFailures.splice(0, opsSigninFailures.length, ...kept);
+      },
+    },
+
+    stockPhotos: {
+      insertPending: async (input) => insertStockPhoto("stockPhotos.insertPending", input),
+      getById: async (id) => {
+        const row = isUuid(id) ? stockPhotos.get(id) : undefined;
+        return row ? clone(row) : null;
+      },
+      findByProviderPhoto: async (provider, providerPhotoId, pack) => {
+        const row = stockPhotoByKey(provider, providerPhotoId, pack);
+        return row ? clone(row) : null;
+      },
+      approve: async (id, approval) =>
+        moveStockPhoto(
+          "stockPhotos.approve",
+          id,
+          "pending",
+          {
+            status: "approved",
+            reviewedBy: approval.reviewedBy,
+            reviewedAt: isInstantString(approval.reviewedAt) ? stamp("stockPhotos.approve", approval.reviewedAt) : approval.reviewedAt,
+            reviewAttestation: approval.attestation,
+          },
+          { reviewedBy: approval.reviewedBy, reviewedAt: approval.reviewedAt, attestation: approval.attestation },
+        ),
+      reject: async (id, rejection) =>
+        moveStockPhoto(
+          "stockPhotos.reject",
+          id,
+          "pending",
+          {
+            status: "rejected",
+            reviewedBy: rejection.reviewedBy,
+            reviewedAt: isInstantString(rejection.reviewedAt) ? stamp("stockPhotos.reject", rejection.reviewedAt) : rejection.reviewedAt,
+          },
+          { reviewedBy: rejection.reviewedBy, reviewedAt: rejection.reviewedAt },
+        ),
+      withdraw: async (id, withdrawal) =>
+        moveStockPhoto(
+          "stockPhotos.withdraw",
+          id,
+          "approved",
+          {
+            status: "withdrawn",
+            withdrawnBy: withdrawal.withdrawnBy,
+            withdrawnAt: isInstantString(withdrawal.withdrawnAt) ? stamp("stockPhotos.withdraw", withdrawal.withdrawnAt) : withdrawal.withdrawnAt,
+          },
+          { withdrawnBy: withdrawal.withdrawnBy, withdrawnAt: withdrawal.withdrawnAt },
+        ),
+      listApproved: async (pack, kind) =>
+        [...stockPhotos.values()]
+          .filter((row) => row.pack === pack && row.kind === kind && row.status === "approved")
+          .sort((a, b) => byText(a.id, b.id))
+          .map((row) => clone(row)),
+      // Stable sort over insertion order, which is what postgres's
+      // created_at then id gives for rows written one after another.
+      listAll: async () =>
+        [...stockPhotos.values()]
+          .sort((a, b) => byText(a.pack, b.pack) || byText(a.subjectId, b.subjectId) || byText(a.createdAt, b.createdAt))
+          .map((row) => clone(row)),
+    },
+
+    stockMedia: {
+      insertFromLibrary: async (slug, input) => insertStockMedia("stockMedia.insertFromLibrary", slug, input),
+      listBySlug: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return [];
+        return [...stockMedia.values()]
+          .filter((record) => record.tenantId === tenant.id)
+          .sort((a, b) => byText(a.createdAt, b.createdAt))
+          .map(stockMediaRow);
+      },
+      listForOps: async ({ stockPhotoId }) =>
+        [...stockMedia.values()]
+          .filter((record) => record.stockPhotoId === stockPhotoId)
+          .map((record) => ({ slug: slugOf(record.tenantId), mediaId: record.id, reviewStatus: record.reviewStatus }))
+          .sort(byOpsSlug),
+      markWithdrawn: async (stockPhotoId) => {
+        let updated = 0;
+        for (const [id, record] of stockMedia) {
+          if (record.stockPhotoId === stockPhotoId && record.reviewStatus === "approved") {
+            stockMedia.set(id, { ...record, reviewStatus: "withdrawn" });
+            updated += 1;
+          }
+        }
+        return { updated };
       },
     },
   };

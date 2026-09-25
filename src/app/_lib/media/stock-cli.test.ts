@@ -155,8 +155,15 @@ describe("npm run stock -- approve | reject | withdraw", () => {
     expect(keyless.providerCalls()).toBe(0);
   });
 
-  it("with today's db provider (no stock tables yet) every verb exits 3 naming the join point", async () => {
+  it("with the db provider's stock tables (wave 2b), every verb reaches the library instead of the join point", async () => {
     const h = harness({ tables: () => stockTablesFrom(fakeDb()) });
+    expect(await h.run(["reject", "00000000-0000-4000-8000-000000000000", "--operator", "Brendan Operator"])).toBe(1);
+    expect(h.out).toContain("  not_found      00000000-0000-4000-8000-000000000000 (no such library row)");
+    expect(h.err.join("\n")).not.toContain(new StockTablesNotWiredError().name);
+  });
+
+  it("a db without the stock tables still exits 3 naming the join point", async () => {
+    const h = harness({ tables: () => stockTablesFrom({ ...fakeDb(), stockPhotos: undefined } as never) });
     expect(await h.run(["reject", "00000000-0000-4000-8000-000000000000", "--operator", "Brendan Operator"])).toBe(3);
     expect(h.err.join("\n")).toContain(new StockTablesNotWiredError().name);
   });

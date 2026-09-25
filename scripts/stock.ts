@@ -11,16 +11,19 @@
  * tests live in src/app/_lib/media/stock-cli.ts; this file only binds it to
  * the process.
  *
- * JOIN POINTS, both integrations-engineer work (ADR-0020 "Owners"): the db
- * provider's stockPhotos and stockMedia tables (until they land, every verb
- * exits 3 naming StockTablesNotWiredError), and the stock-photos storage
- * interface with the ADR-0019 re-encode behind it (until it lands, fetch
- * exits 3 naming StockStorageNotWiredError, before any search is spent).
+ * JOIN POINTS, both integrations-engineer work (ADR-0020 "Owners"), landed
+ * in sprint 2026-09-25-q wave 2b: the db provider's stockPhotos and
+ * stockMedia tables, and the stock-photos storage store with the ADR-0019
+ * re-encode behind it. Fetch builds the store before any search is spent, so
+ * a missing SUPABASE_URL or key stops it before the search; a bucket not yet
+ * created fails every put, and since bytes go first and the row last, no
+ * library row is written.
  */
 import { sharedPostgresDb } from "../src/lib/providers/db";
 import { liveStockProvider, STOCK_PROVIDER_ENV } from "../src/lib/providers/stock";
 import { runStockCli } from "../src/app/_lib/media/stock-cli";
-import { StockStorageNotWiredError, stockTablesFrom } from "../src/app/_lib/media/stock-tables";
+import { stockTablesFrom } from "../src/app/_lib/media/stock-tables";
+import { supabaseStockBytesStore } from "../src/lib/providers/storage";
 import { tenantsUsingStockPhotoForOps } from "../src/app/_lib/ops/stock";
 
 runStockCli(
@@ -32,9 +35,7 @@ runStockCli(
   {
     env: process.env,
     tables: () => stockTablesFrom(sharedPostgresDb()),
-    bytes: () => {
-      throw new StockStorageNotWiredError();
-    },
+    bytes: () => supabaseStockBytesStore(),
     // Pexels only (INV-29): the selector is fixed here, never read from the environment.
     provider: () => liveStockProvider({ env: { ...process.env, [STOCK_PROVIDER_ENV]: "pexels" } }),
     tenantsUsing: tenantsUsingStockPhotoForOps,

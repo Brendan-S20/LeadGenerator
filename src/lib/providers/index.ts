@@ -6,6 +6,7 @@ import type {
   ModelProvider,
   OutboundEmailProvider,
   PlacesProvider,
+  StockBytesStore,
   StockProvider,
   TransactionalEmail,
 } from "./types";
@@ -56,6 +57,15 @@ export interface Providers {
    * Pixabay refuse with `NotConfiguredError`.
    */
   stock?: StockProvider;
+  /**
+   * The stock bytes store (ADR-0020 decision 3), optional for the same
+   * reason as `stock`. Server only: register `supabaseStockBytesStore()`
+   * from `./storage`, which needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+   * and the private `stock-photos` bucket. There is no keyless fallback here
+   * on purpose: `fakeStockBytesStore()` keeps bytes in memory, so a library
+   * row recorded against it would outlive its photo. Tests register the fake.
+   */
+  stockBytes?: StockBytesStore;
 }
 
 let registry: Providers | null = null;

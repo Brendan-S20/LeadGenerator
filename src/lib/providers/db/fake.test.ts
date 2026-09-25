@@ -473,13 +473,39 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
     expect(deleteShaped.sort()).toEqual(["opsSigninFailures.deleteExpired", "sessions.deleteExpired"]);
   });
 
-  it("the only cross-tenant reads are named listForOps", () => {
+  it("the only cross-tenant reads are named listForOps; every other list is one tenant's or the library's", () => {
     const db = fakeDb();
     const lists: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
       if (!table || typeof table !== "object") continue;
       for (const method of Object.keys(table)) if (/^list/.test(method)) lists.push(`${namespace}.${method}`);
     }
-    expect(lists.sort()).toEqual(["interest.listForOps", "subscriptions.listForOps", "tenants.listForOps"]);
+    expect(lists.sort()).toEqual([
+      "interest.listForOps",
+      // The library: no tenant column, no customer row (0011), so whole-table reads cross no tenant boundary.
+      "stockMedia.listBySlug",
+      "stockMedia.listForOps",
+      "stockPhotos.listAll",
+      "stockPhotos.listApproved",
+      "subscriptions.listForOps",
+      "tenants.listForOps",
+    ]);
+    // The one tenant-data list not named listForOps takes the slug first.
+    expect(db.stockMedia.listBySlug.length).toBe(1);
+  });
+
+  it("the stock tables add no delete: reject and withdraw are status moves", () => {
+    const db = fakeDb();
+    expect(Object.keys(db.stockPhotos).sort()).toEqual([
+      "approve",
+      "findByProviderPhoto",
+      "getById",
+      "insertPending",
+      "listAll",
+      "listApproved",
+      "reject",
+      "withdraw",
+    ]);
+    expect(Object.keys(db.stockMedia).sort()).toEqual(["insertFromLibrary", "listBySlug", "listForOps", "markWithdrawn"]);
   });
 });

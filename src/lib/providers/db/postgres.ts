@@ -5,7 +5,10 @@
  * Not exercised against a live project by its author: no service-role key
  * was present when this was written (sprint 2026-09-23-l), so every request
  * shape here is proven only against a scripted `fetch` in `postgres.test.ts`.
- * The first real call is the queen's live verification.
+ * The first real call is the queen's live verification. The stock tables
+ * (0011, sprint 2026-09-25-q wave 2b) are proven twice before live: request
+ * shapes in `stock-postgres.test.ts`, and the real PostgREST and schema in
+ * `stock.pg.test.ts` on scratch Postgres.
  *
  * Every row that comes back is parsed with zod before it is mapped. A
  * database response is external input, and a column renamed by a later
@@ -26,24 +29,41 @@ import { normalizeEmail } from "../outbound/normalize";
 import { createDbClient, type DbClient, type DbClientOptions } from "./client";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
-import { deriveGeneration, isUuid, isValidInstant, opsSigninFailureHorizon, pickLatestFailure, pickReady } from "./rules";
-import type {
-  AccountRow,
-  Db,
-  GenerationFailure,
-  GenerationOutput,
-  GenerationStart,
-  InterestRow,
-  ReceiptRow,
-  SiteRow,
-  SiteSummary,
-  StoredSiteRow,
-  SubscriptionFields,
-  SubscriptionRow,
-  TenantLifecyclePatch,
-  TenantOpsRow,
-  TenantPreviewPatch,
-  TenantRow,
+import {
+  CALENDAR_DATE,
+  byOpsSlug,
+  deriveGeneration,
+  isUuid,
+  isValidInstant,
+  opsSigninFailureHorizon,
+  pickLatestFailure,
+  pickReady,
+  stockActorProblem,
+} from "./rules";
+import {
+  STOCK_MEDIA_SLOT,
+  type AccountRow,
+  type Db,
+  type GenerationFailure,
+  type GenerationOutput,
+  type GenerationStart,
+  type InterestRow,
+  type ReceiptRow,
+  type SiteRow,
+  type SiteSummary,
+  type StockMediaInsert,
+  type StockMediaOpsRow,
+  type StockMediaRow,
+  type StockPhotoInsert,
+  type StockPhotoRow,
+  type StockPhotoStatus,
+  type StoredSiteRow,
+  type SubscriptionFields,
+  type SubscriptionRow,
+  type TenantLifecyclePatch,
+  type TenantOpsRow,
+  type TenantPreviewPatch,
+  type TenantRow,
 } from "./types";
 
 /** The Phase 1 table 0007 creates for landing-page interest (platform-engineer). */
@@ -51,6 +71,9 @@ export const INTEREST_TABLE = "interest_submissions";
 
 /** INV-28 clause 5's gate-state table, created by 0009 (platform-engineer). */
 export const OPS_SIGNIN_FAILURES_TABLE = "ops_signin_failures";
+
+/** The reviewed stock library, created by 0011 (platform-engineer). */
+export const STOCK_PHOTOS_TABLE = "stock_photos";
 
 /** PostgREST's default `max-rows` on Supabase. Lists page at this size. */
 const PAGE = 1000;
@@ -274,6 +297,176 @@ const toInterest = (raw: z.infer<typeof InterestRaw>): InterestRow => ({
 });
 
 const IdRow = z.object({ id: z.string() });
+
+// ---- stock (0011)
+
+const CalendarDate = z.string().regex(CALENDAR_DATE);
+
+const STOCK_PHOTO_COLS =
+  "id, provider, provider_photo_id, pack, subject_id, kind, alt_text, content_type, width, height, provider_page_url, " +
+  "photographer_name, photographer_url, license_name, terms_url, terms_version, terms_read_on, retrieved_at, source_url, " +
+  "source_sha256, storage_path, status, reviewed_at, reviewed_by, review_attestation, withdrawn_at, withdrawn_by, created_at";
+
+const StockPhotoRaw = z.object({
+  id: z.string(),
+  // 0011's CHECK holds pexels only; `fake` is the in-memory table's alone.
+  provider: z.literal("pexels"),
+  provider_photo_id: z.string(),
+  pack: z.string(),
+  subject_id: z.string(),
+  kind: z.literal("atmosphere"),
+  alt_text: z.string(),
+  content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  width: z.number().int(),
+  height: z.number().int(),
+  provider_page_url: z.string(),
+  photographer_name: z.string(),
+  photographer_url: z.string(),
+  license_name: z.string(),
+  terms_url: z.string(),
+  terms_version: z.string(),
+  terms_read_on: CalendarDate,
+  retrieved_at: Timestamp,
+  source_url: z.string(),
+  source_sha256: z.string(),
+  storage_path: z.string(),
+  status: z.enum(["pending", "approved", "rejected", "withdrawn"]),
+  reviewed_at: Timestamp.nullable(),
+  reviewed_by: z.string().nullable(),
+  review_attestation: z.string().nullable(),
+  withdrawn_at: Timestamp.nullable(),
+  withdrawn_by: z.string().nullable(),
+  created_at: Timestamp,
+});
+
+function toStockPhoto(raw: z.infer<typeof StockPhotoRaw>): StockPhotoRow {
+  return {
+    id: raw.id,
+    provider: raw.provider,
+    providerPhotoId: raw.provider_photo_id,
+    pack: raw.pack,
+    subjectId: raw.subject_id,
+    kind: raw.kind,
+    altText: raw.alt_text,
+    contentType: raw.content_type,
+    width: raw.width,
+    height: raw.height,
+    providerPageUrl: raw.provider_page_url,
+    photographerName: raw.photographer_name,
+    photographerUrl: raw.photographer_url,
+    licenseName: raw.license_name,
+    termsUrl: raw.terms_url,
+    termsVersion: raw.terms_version,
+    termsReadOn: raw.terms_read_on,
+    retrievedAt: iso(raw.retrieved_at),
+    sourceUrl: raw.source_url,
+    sourceSha256: raw.source_sha256,
+    storagePath: raw.storage_path,
+    status: raw.status,
+    reviewedAt: isoOrNull(raw.reviewed_at),
+    reviewedBy: raw.reviewed_by,
+    reviewAttestation: raw.review_attestation,
+    withdrawnAt: isoOrNull(raw.withdrawn_at),
+    withdrawnBy: raw.withdrawn_by,
+    createdAt: iso(raw.created_at),
+  };
+}
+
+/** Every insertable column. No status and no review field: 0011's trigger makes every row pending. */
+function stockPhotoColumns(input: StockPhotoInsert): Record<string, unknown> {
+  return {
+    id: input.id,
+    provider: input.provider,
+    provider_photo_id: input.providerPhotoId,
+    pack: input.pack,
+    subject_id: input.subjectId,
+    kind: input.kind,
+    alt_text: input.altText,
+    content_type: input.contentType,
+    width: input.width,
+    height: input.height,
+    provider_page_url: input.providerPageUrl,
+    photographer_name: input.photographerName,
+    photographer_url: input.photographerUrl,
+    license_name: input.licenseName,
+    terms_url: input.termsUrl,
+    terms_version: input.termsVersion,
+    terms_read_on: input.termsReadOn,
+    retrieved_at: input.retrievedAt,
+    source_url: input.sourceUrl,
+    source_sha256: input.sourceSha256,
+    storage_path: input.storagePath,
+  };
+}
+
+const STOCK_MEDIA_COLS =
+  "id, tenant_id, storage_path, alt_text, license, attribution, slot, stock_photo_id, provider_photo_id, provider_page_url, " +
+  "photographer_name, photographer_url, license_name, terms_url, terms_version, terms_read_on, retrieved_at, source_url, " +
+  "source_sha256, review_status, reviewed_at, reviewed_by, created_at";
+
+// Nullable in the schema; `media_pexels_provenance` makes every one of these
+// non-null on a pexels row, so a null here is a malformed response.
+const StockMediaRaw = z.object({
+  id: z.string(),
+  tenant_id: z.string(),
+  storage_path: z.string(),
+  alt_text: z.string(),
+  license: z.literal("pexels"),
+  attribution: z.string().nullable(),
+  slot: z.literal(STOCK_MEDIA_SLOT),
+  stock_photo_id: z.string(),
+  provider_photo_id: z.string(),
+  provider_page_url: z.string(),
+  photographer_name: z.string(),
+  photographer_url: z.string(),
+  license_name: z.string(),
+  terms_url: z.string(),
+  terms_version: z.string(),
+  terms_read_on: CalendarDate,
+  retrieved_at: Timestamp,
+  source_url: z.string(),
+  source_sha256: z.string(),
+  review_status: z.enum(["approved", "withdrawn"]),
+  reviewed_at: Timestamp,
+  reviewed_by: z.string(),
+  created_at: Timestamp,
+});
+const StockMediaWithSlugRaw = StockMediaRaw.extend({ tenants: z.object({ slug: z.string() }) });
+
+function toStockMedia(raw: z.infer<typeof StockMediaRaw>, slug: string): StockMediaRow {
+  return {
+    id: raw.id,
+    tenantId: raw.tenant_id,
+    slug,
+    license: raw.license,
+    slot: raw.slot,
+    stockPhotoId: raw.stock_photo_id,
+    storagePath: raw.storage_path,
+    altText: raw.alt_text,
+    attribution: raw.attribution,
+    providerPhotoId: raw.provider_photo_id,
+    providerPageUrl: raw.provider_page_url,
+    photographerName: raw.photographer_name,
+    photographerUrl: raw.photographer_url,
+    licenseName: raw.license_name,
+    termsUrl: raw.terms_url,
+    termsVersion: raw.terms_version,
+    termsReadOn: raw.terms_read_on,
+    retrievedAt: iso(raw.retrieved_at),
+    sourceUrl: raw.source_url,
+    sourceSha256: raw.source_sha256,
+    reviewStatus: raw.review_status,
+    reviewedAt: iso(raw.reviewed_at),
+    reviewedBy: raw.reviewed_by,
+    createdAt: iso(raw.created_at),
+  };
+}
+
+const StockMediaOpsRaw = z.object({
+  id: z.string(),
+  review_status: z.enum(["approved", "withdrawn"]),
+  tenants: z.object({ slug: z.string() }),
+});
 
 /** Only defined keys, renamed. `undefined` leaves a column alone; `null` clears it. */
 function patchColumns(patch: object, names: Record<string, string>): Record<string, unknown> {
@@ -621,6 +814,83 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
       if (written.length === 1) return { appended: true };
     }
     throw new DbError("conflict", op, {}, "The ledger kept changing under the append; retry later.");
+  }
+
+  // ---- stock helpers (0011)
+
+  async function stockPhotoById(op: string, id: string): Promise<StockPhotoRow | null> {
+    if (!isUuid(id)) return null;
+    const raw = await one(op, StockPhotoRaw, client.from(STOCK_PHOTOS_TABLE).select(STOCK_PHOTO_COLS).eq("id", id).maybeSingle());
+    return raw ? toStockPhoto(raw) : null;
+  }
+
+  async function stockPhotoByKey(op: string, provider: string, providerPhotoId: string, pack: string): Promise<StockPhotoRow | null> {
+    // The table holds pexels only, so any other provider matches nothing.
+    if (provider !== "pexels") return null;
+    const raw = await one(
+      op,
+      StockPhotoRaw,
+      client
+        .from(STOCK_PHOTOS_TABLE)
+        .select(STOCK_PHOTO_COLS)
+        .eq("provider", provider)
+        .eq("provider_photo_id", providerPhotoId)
+        .eq("pack", pack)
+        .maybeSingle(),
+    );
+    return raw ? toStockPhoto(raw) : null;
+  }
+
+  /**
+   * One review move: an update filtered on the source status, so a row in any
+   * other status matches nothing and the database is never asked to make a
+   * move 0011's trigger forbids. Zero rows is `not_found` or `conflict` by a
+   * re-read. If the trigger raises anyway (a concurrent move between the
+   * filter and the row lock), that P0001 is the same fact, a status that is
+   * not `from`, and leaves as `conflict`.
+   */
+  async function moveStockPhoto(
+    op: string,
+    id: string,
+    from: StockPhotoStatus,
+    columns: Record<string, string>,
+    actor: Readonly<Record<string, string>>,
+  ): Promise<StockPhotoRow> {
+    const problem = stockActorProblem(actor);
+    if (problem) throw new DbError("invalid_request", op, {}, `The ${problem} field is blank or not a valid time.`);
+    if (!isUuid(id)) throw new DbError("not_found", op, {}, "No library row with that id.");
+    let updated: z.infer<typeof StockPhotoRaw>[];
+    try {
+      updated = await rows(
+        op,
+        StockPhotoRaw,
+        client.from(STOCK_PHOTOS_TABLE).update(columns).eq("id", id).eq("status", from).select(STOCK_PHOTO_COLS),
+      );
+    } catch (error) {
+      if (error instanceof DbError && error.code === "P0001") {
+        throw new DbError("conflict", op, { code: error.code, status: error.status }, `The row is not ${from}.`);
+      }
+      throw error;
+    }
+    if (updated[0]) return toStockPhoto(updated[0]);
+    const current = await stockPhotoById(op, id);
+    if (!current) throw new DbError("not_found", op, {}, "No library row with that id.");
+    throw new DbError("conflict", op, {}, `The row is not ${from}.`);
+  }
+
+  async function stockMediaFor(op: string, tenantId: string, slug: string, providerPhotoId: string): Promise<StockMediaRow | null> {
+    const raw = await one(
+      op,
+      StockMediaRaw,
+      client
+        .from("media")
+        .select(STOCK_MEDIA_COLS)
+        .eq("tenant_id", tenantId)
+        .eq("license", "pexels")
+        .eq("provider_photo_id", providerPhotoId)
+        .maybeSingle(),
+    );
+    return raw ? toStockMedia(raw, slug) : null;
   }
 
   // ---- the interface
@@ -1111,6 +1381,217 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           );
         }),
     },
+
+    // 0011, ADR-0020 decision 3. Not tenant data: no slug anywhere here.
+    stockPhotos: {
+      insertPending: (input) =>
+        run("stockPhotos.insertPending", async () => {
+          const op = "stockPhotos.insertPending";
+          if (input.provider !== "pexels") {
+            throw new DbError("invalid_request", op, {}, "Postgres holds provider pexels only (0011); a fake record is never persisted.");
+          }
+          // ignore-duplicates on 0011's unique (provider, provider_photo_id,
+          // pack): INSERT ... ON CONFLICT DO NOTHING, which needs only the
+          // insert privilege 0011 grants. Repeat-safe, so the client retries it.
+          const inserted = await rows(
+            op,
+            StockPhotoRaw,
+            client
+              .from(STOCK_PHOTOS_TABLE)
+              .upsert(stockPhotoColumns(input), { onConflict: "provider,provider_photo_id,pack", ignoreDuplicates: true })
+              .select(STOCK_PHOTO_COLS),
+          );
+          if (inserted[0]) return { inserted: true, photo: toStockPhoto(inserted[0]) };
+          const existing = await stockPhotoByKey(op, input.provider, input.providerPhotoId, input.pack);
+          if (!existing) throw new DbError("malformed_response", op, {}, "Insert was ignored but no row holds the key.");
+          return { inserted: false, photo: existing };
+        }),
+
+      getById: (id) => run("stockPhotos.getById", () => stockPhotoById("stockPhotos.getById", id)),
+
+      findByProviderPhoto: (provider, providerPhotoId, pack) =>
+        run("stockPhotos.findByProviderPhoto", () => stockPhotoByKey("stockPhotos.findByProviderPhoto", provider, providerPhotoId, pack)),
+
+      approve: (id, approval) =>
+        run("stockPhotos.approve", () =>
+          moveStockPhoto(
+            "stockPhotos.approve",
+            id,
+            "pending",
+            { status: "approved", reviewed_by: approval.reviewedBy, reviewed_at: approval.reviewedAt, review_attestation: approval.attestation },
+            { reviewedBy: approval.reviewedBy, reviewedAt: approval.reviewedAt, attestation: approval.attestation },
+          ),
+        ),
+
+      reject: (id, rejection) =>
+        run("stockPhotos.reject", () =>
+          moveStockPhoto(
+            "stockPhotos.reject",
+            id,
+            "pending",
+            { status: "rejected", reviewed_by: rejection.reviewedBy, reviewed_at: rejection.reviewedAt },
+            { reviewedBy: rejection.reviewedBy, reviewedAt: rejection.reviewedAt },
+          ),
+        ),
+
+      withdraw: (id, withdrawal) =>
+        run("stockPhotos.withdraw", () =>
+          moveStockPhoto(
+            "stockPhotos.withdraw",
+            id,
+            "approved",
+            // The approval's who, when and attestation are not in the body:
+            // every tenant row copied them, and 0011's trigger keeps them.
+            { status: "withdrawn", withdrawn_by: withdrawal.withdrawnBy, withdrawn_at: withdrawal.withdrawnAt },
+            { withdrawnBy: withdrawal.withdrawnBy, withdrawnAt: withdrawal.withdrawnAt },
+          ),
+        ),
+
+      listApproved: (pack, kind) =>
+        run("stockPhotos.listApproved", async () => {
+          const raws = await pageAll("stockPhotos.listApproved", StockPhotoRaw, (from, to) =>
+            client
+              .from(STOCK_PHOTOS_TABLE)
+              .select(STOCK_PHOTO_COLS)
+              .eq("pack", pack)
+              .eq("kind", kind)
+              .eq("status", "approved")
+              .order("id", { ascending: true })
+              .range(from, to),
+          );
+          return raws.map(toStockPhoto);
+        }),
+
+      listAll: () =>
+        run("stockPhotos.listAll", async () => {
+          const raws = await pageAll("stockPhotos.listAll", StockPhotoRaw, (from, to) =>
+            client
+              .from(STOCK_PHOTOS_TABLE)
+              .select(STOCK_PHOTO_COLS)
+              .order("pack", { ascending: true })
+              .order("subject_id", { ascending: true })
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to),
+          );
+          return raws.map(toStockPhoto);
+        }),
+    },
+
+    // Tenant `media` rows with license `pexels`. Every read filters on the
+    // licence, so no other media row can come back through this namespace.
+    stockMedia: {
+      insertFromLibrary: (slug, input) =>
+        run("stockMedia.insertFromLibrary", async () => {
+          const op = "stockMedia.insertFromLibrary";
+          if (input.license !== "pexels") {
+            throw new DbError("invalid_request", op, {}, "Postgres holds licence pexels only for stock (0011); a fake record is never persisted.");
+          }
+          if (input.reviewStatus !== "approved") throw new DbError("invalid_request", op, {}, "Only an approved library row is placed.");
+          const tenantId = await tenantIdFor(op, slug);
+          const existing = await stockMediaFor(op, tenantId, slug, input.providerPhotoId);
+          if (existing) return { inserted: false, media: existing };
+          try {
+            // Keyed on a fresh id so a retried POST is a no-op. 0011's
+            // uniqueness per (tenant, photo) is a partial index, which
+            // PostgREST cannot name as a conflict target, so a concurrent
+            // placement surfaces as 23505 on it and is answered by re-read.
+            const inserted = await rows(
+              op,
+              StockMediaRaw,
+              client
+                .from("media")
+                .upsert(stockMediaColumns(randomUUID(), tenantId, input), { onConflict: "id", ignoreDuplicates: true })
+                .select(STOCK_MEDIA_COLS),
+            );
+            if (inserted[0]) return { inserted: true, media: toStockMedia(inserted[0], slug) };
+          } catch (error) {
+            if (!(error instanceof DbError && error.kind === "conflict" && error.constraint === "media_pexels_one_per_tenant")) throw error;
+          }
+          const settled = await stockMediaFor(op, tenantId, slug, input.providerPhotoId);
+          if (!settled) throw new DbError("malformed_response", op, {}, "Insert was ignored but no row holds the key.");
+          return { inserted: false, media: settled };
+        }),
+
+      listBySlug: (slug) =>
+        run("stockMedia.listBySlug", async () => {
+          const raws = await pageAll("stockMedia.listBySlug", StockMediaWithSlugRaw, (from, to) =>
+            client
+              .from("media")
+              .select(`${STOCK_MEDIA_COLS}, tenants!inner(slug)`)
+              .eq("tenants.slug", slug)
+              .eq("license", "pexels")
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to),
+          );
+          return raws.map((raw) => toStockMedia(raw, slug));
+        }),
+
+      // OPS ONLY (ADR-0017 fence): the P3 takedown seed, across tenants.
+      listForOps: ({ stockPhotoId }) =>
+        run("stockMedia.listForOps", async () => {
+          if (!isUuid(stockPhotoId)) return [];
+          const raws = await pageAll("stockMedia.listForOps", StockMediaOpsRaw, (from, to) =>
+            client
+              .from("media")
+              .select("id, review_status, tenants!inner(slug)")
+              .eq("stock_photo_id", stockPhotoId)
+              .eq("license", "pexels")
+              .order("id", { ascending: true })
+              .range(from, to),
+          );
+          return raws
+            .map((raw): StockMediaOpsRow => ({ slug: raw.tenants.slug, mediaId: raw.id, reviewStatus: raw.review_status }))
+            .sort(byOpsSlug);
+        }),
+
+      markWithdrawn: (stockPhotoId) =>
+        run("stockMedia.markWithdrawn", async () => {
+          if (!isUuid(stockPhotoId)) return { updated: 0 };
+          const updated = await rows(
+            "stockMedia.markWithdrawn",
+            IdRow,
+            client
+              .from("media")
+              .update({ review_status: "withdrawn" })
+              .eq("stock_photo_id", stockPhotoId)
+              .eq("license", "pexels")
+              .eq("review_status", "approved")
+              .select("id"),
+          );
+          return { updated: updated.length };
+        }),
+    },
+  };
+}
+
+/** The tenant row a library photo becomes: the record copied whole, the slot and a null grant fixed here. */
+function stockMediaColumns(id: string, tenantId: string, input: StockMediaInsert): Record<string, unknown> {
+  return {
+    id,
+    tenant_id: tenantId,
+    storage_path: input.storagePath,
+    alt_text: input.altText,
+    license: input.license,
+    attribution: input.attribution,
+    slot: STOCK_MEDIA_SLOT,
+    stock_photo_id: input.stockPhotoId,
+    provider_photo_id: input.providerPhotoId,
+    provider_page_url: input.providerPageUrl,
+    photographer_name: input.photographerName,
+    photographer_url: input.photographerUrl,
+    license_name: input.licenseName,
+    terms_url: input.termsUrl,
+    terms_version: input.termsVersion,
+    terms_read_on: input.termsReadOn,
+    retrieved_at: input.retrievedAt,
+    source_url: input.sourceUrl,
+    source_sha256: input.sourceSha256,
+    review_status: "approved",
+    reviewed_at: input.reviewedAt,
+    reviewed_by: input.reviewedBy,
+    consent_grant_id: null,
   };
 }
 
