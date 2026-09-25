@@ -759,6 +759,172 @@ export interface StockMediaOpsReads {
   listForOps(filter: { readonly stockPhotoId: string }): Promise<StockMediaOpsRow[]>;
 }
 
+// ------------------------------------------------------ owner photo links
+//
+// Migration 0012, ADR-0019 decisions 1, 3, 4 and 5; INV-1 (amendment
+// 2026-09-25, the site_photos class), INV-14 (ruling 2026-09-25). Declared
+// first by the platform-engineer in `src/app/_lib/photos/tables.ts` (sprint
+// 2026-09-25-r, slice A) and moved here verbatim; that file re-exports these.
+//
+// TENANT KEYS: every method that reads or writes one tenant's rows takes the
+// slug as a required argument. The one lookup without a slug is
+// `photoRequests.getByTokenSha256`, keyed by the credential's digest alone,
+// the same shape as `sessions.getLive(id)`: the digest is the key, and the
+// row it returns names the tenant every later call must pass. None of the
+// three namespaces has a delete: a dead link is a record, the consent ledger
+// is append only (ADR-0004), and an owner photo leaves by `markWithdrawn`.
+
+/** One `photo_requests` row. Never carries the digest or the retired plaintext. */
+export interface PhotoRequestRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly slug: string;
+  /** The industry pack whose slots the link asks for, fixed at mint. */
+  readonly pack: string;
+  /** The claimed account the link was minted for. */
+  readonly accountId: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly maxPhotos: number;
+  /** The owner tapped I'm done (0002's `completed_at`). */
+  readonly completedAt: string | null;
+  readonly revokedAt: string | null;
+  readonly supersededAt: string | null;
+  /** The grant the most recent Agree tap wrote; null until the first. */
+  readonly consentGrantId: string | null;
+}
+
+export interface PhotoRequestMint {
+  readonly id: string;
+  readonly pack: string;
+  readonly accountId: string;
+  readonly tokenSha256: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly maxPhotos: number;
+}
+
+export interface PhotoRequestsTable {
+  /**
+   * Marks every open link for the slug superseded (`supersededAt =
+   * input.createdAt`), then inserts the new one. `not_found` for an unknown
+   * slug; `conflict` when a concurrent mint won the one-open-link index
+   * (0012), which a caller may retry.
+   */
+  mint(slug: string, input: PhotoRequestMint): Promise<{ request: PhotoRequestRow; superseded: number }>;
+  /** The row whose digest this is, in any state, or null. */
+  getByTokenSha256(tokenSha256: string): Promise<PhotoRequestRow | null>;
+  /**
+   * Points the link at a grant this tenant just recorded for it. The
+   * database refuses a grant of another tenant, class or method, or one not
+   * naming this link (0012's guard). `not_found` for an unknown link.
+   */
+  attachGrant(slug: string, requestId: string, grantId: string): Promise<PhotoRequestRow>;
+  /** Sets `completedAt` once; a second call returns the row unchanged. */
+  markDone(slug: string, requestId: string, at: string): Promise<PhotoRequestRow>;
+  /** Revokes every open link for the slug; the count, never rows. */
+  revokeOpen(slug: string, at: string): Promise<{ revoked: number }>;
+}
+
+export const SITE_PHOTOS_CLASS = "site_photos";
+export const PHOTO_LINK_METHOD = "photo_link";
+
+/** A `consent_grants` row of class `site_photos`, method `photo_link`. */
+export interface SitePhotoGrantRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly slug: string;
+  readonly class: typeof SITE_PHOTOS_CLASS;
+  readonly method: typeof PHOTO_LINK_METHOD;
+  /** `photo_link:<request id> account:<account id>` (ADR-0019 decision 4). */
+  readonly grantedBy: string;
+  readonly grantedAt: string;
+  /** The exact rendered wording and its version, as `consentEvidence` writes it. */
+  readonly evidence: string;
+  readonly revokedAt: string | null;
+}
+
+export interface SitePhotoGrantInsert {
+  readonly id: string;
+  readonly grantedBy: string;
+  readonly grantedAt: string;
+  readonly evidence: string;
+}
+
+/**
+ * Append only, as the ledger is (ADR-0004): an insert and a read. The class
+ * and method are fixed by the table, never passed by a caller, so this
+ * surface cannot write a Google `media` grant or any other class.
+ */
+export interface SitePhotoGrantsTable {
+  insert(slug: string, input: SitePhotoGrantInsert): Promise<SitePhotoGrantRow>;
+  getById(slug: string, id: string): Promise<SitePhotoGrantRow | null>;
+}
+
+export type OwnerReviewStatus = "pending" | "approved" | "rejected" | "withdrawn";
+
+/** A `media` row with `license = 'owner_upload'`. */
+export interface OwnerMediaRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly slug: string;
+  readonly slot: string;
+  /** `owner-photos/<tenant id>/<media id>/master.jpg`, 0012's CHECK. */
+  readonly storagePath: string;
+  readonly altText: string;
+  readonly license: "owner_upload";
+  readonly reviewStatus: OwnerReviewStatus;
+  /** The operator act that last moved `reviewStatus` (a withdraw, in slice A), or null. */
+  readonly reviewedAt: string | null;
+  readonly reviewedBy: string | null;
+  /** The grant in force at upload. Never rewritten (INV-14 ruling 2026-09-25, re-consent rule 3). */
+  readonly consentGrantId: string;
+  readonly photoRequestId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly contentSha256: string;
+  readonly clientUploadId: string | null;
+  readonly createdAt: string;
+}
+
+export interface OwnerMediaInsert {
+  readonly id: string;
+  readonly slot: string;
+  readonly storagePath: string;
+  readonly altText: string;
+  readonly consentGrantId: string;
+  readonly photoRequestId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly contentSha256: string;
+  readonly clientUploadId: string | null;
+}
+
+export interface OwnerMediaTable {
+  /**
+   * Inserts a pending owner photo (`exif_stripped` true, license
+   * `owner_upload`). Idempotent by (tenant, contentSha256): an existing row
+   * is returned with `inserted: false`. 0012's trigger refuses a dead link,
+   * a grant that is not the link's current one, and any cap (24 per link, 3
+   * per slot, 60 live per tenant) as `refused`.
+   */
+  insertPending(slug: string, input: OwnerMediaInsert): Promise<{ inserted: boolean; media: OwnerMediaRow }>;
+  findByContentSha256(slug: string, contentSha256: string): Promise<OwnerMediaRow | null>;
+  getById(slug: string, id: string): Promise<OwnerMediaRow | null>;
+  /**
+   * The operator withdraw (U2): `reviewStatus` to `withdrawn`, terminal, with
+   * who and when in `reviewedBy` and `reviewedAt`. A row already withdrawn is
+   * returned unchanged. `not_found` for an unknown id or another tenant's.
+   */
+  markWithdrawn(slug: string, id: string, act: { readonly withdrawnBy: string; readonly at: string }): Promise<OwnerMediaRow>;
+  /** Every photo one link accepted, oldest first. */
+  listByRequest(slug: string, requestId: string): Promise<OwnerMediaRow[]>;
+  /** Owner photos pending or approved for the tenant, the 60 cap's count. */
+  countLive(slug: string): Promise<number>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -781,4 +947,10 @@ export interface Db {
   readonly stockPhotos: StockPhotosTable;
   /** Tenant `media` rows with license `pexels` (0011), plus the one fenced cross-tenant read. */
   readonly stockMedia: StockMediaTable & StockMediaOpsReads;
+  /** Owner photo links (0002 reworked by 0012). Service role only. */
+  readonly photoRequests: PhotoRequestsTable;
+  /** `consent_grants` rows of class `site_photos`, method `photo_link` (0012), and no other. */
+  readonly sitePhotoGrants: SitePhotoGrantsTable;
+  /** Tenant `media` rows with license `owner_upload` (0012). */
+  readonly ownerMedia: OwnerMediaTable;
 }

@@ -8,7 +8,8 @@
  * The first real call is the queen's live verification. The stock tables
  * (0011, sprint 2026-09-25-q wave 2b) are proven twice before live: request
  * shapes in `stock-postgres.test.ts`, and the real PostgREST and schema in
- * `stock.pg.test.ts` on scratch Postgres.
+ * `stock.pg.test.ts` on scratch Postgres. The owner photo tables (0012,
+ * sprint 2026-09-25-r) live in `photos-postgres.ts`, proven the same two ways.
  *
  * Every row that comes back is parsed with zod before it is mapped. A
  * database response is external input, and a column renamed by a later
@@ -29,6 +30,7 @@ import { normalizeEmail } from "../outbound/normalize";
 import { createDbClient, type DbClient, type DbClientOptions } from "./client";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
+import { postgresPhotoTables } from "./photos-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -893,6 +895,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     return raw ? toStockMedia(raw, slug) : null;
   }
 
+  // ---- owner photo links (0012), in their own module
+
+  const photos = postgresPhotoTables({ client, run, exec, rows, one, pageAll, tenantIdFor });
+
   // ---- the interface
 
   return {
@@ -1563,6 +1569,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           return { updated: updated.length };
         }),
     },
+
+    photoRequests: photos.photoRequests,
+    sitePhotoGrants: photos.sitePhotoGrants,
+    ownerMedia: photos.ownerMedia,
   };
 }
 

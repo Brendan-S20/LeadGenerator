@@ -1,0 +1,281 @@
+/**
+ * One behavioural contract for the owner photo tables (0012), run against
+ * both implementations: `photos-fake.test.ts` over `fakeDb`, and
+ * `photos.pg.test.ts` over the real `postgresDb` on scratch Postgres with
+ * 0012 applied. A case that passes on one and fails on the other is a parity
+ * bug in the fake or an adapter bug. Test support only: nothing in the app
+ * imports this file.
+ */
+
+import { createHash } from "node:crypto";
+import { expect, it } from "vitest";
+import { DbError } from "./errors";
+import type { Db, OwnerMediaInsert, PhotoRequestMint } from "./types";
+
+export interface PhotoContractSetup {
+  /** A fresh, empty database for one case. */
+  db(): Db | Promise<Db>;
+  /** Makes these tenants and accounts exist; returns tenant ids by slug. */
+  seed(db: Db, slugs: readonly string[], accountIds: readonly string[]): Promise<Record<string, string>>;
+}
+
+const A = "alpha-drains";
+const B = "bravo-heating";
+const ACCOUNT_A = "acct_alpha_0001";
+const ACCOUNT_B = "acct_bravo_0001";
+const DAY = 24 * 60 * 60 * 1000;
+
+let counter = 0;
+function uuid(): string {
+  counter += 1;
+  const hex = createHash("sha256").update(`photos-contract-${counter}-${Math.random()}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+const digest = (label: string) => createHash("sha256").update(label).digest("hex");
+
+function mintInput(overrides: Partial<PhotoRequestMint> = {}): PhotoRequestMint {
+  const createdAt = new Date(Date.now() - 60_000).toISOString();
+  return {
+    id: uuid(),
+    pack: "trades_replacement",
+    accountId: ACCOUNT_A,
+    tokenSha256: digest(`token-${uuid()}`),
+    createdAt,
+    expiresAt: new Date(Date.parse(createdAt) + 14 * DAY).toISOString(),
+    maxPhotos: 24,
+    ...overrides,
+  };
+}
+
+async function refusal(run: () => Promise<unknown>, kind: DbError["kind"]): Promise<DbError> {
+  const error = await run().then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(DbError);
+  expect((error as DbError).kind).toBe(kind);
+  return error as DbError;
+}
+
+/** A live, consented link for a tenant, the state an upload needs. */
+async function consentedLink(db: Db, slug: string, accountId: string) {
+  const { request } = await db.photoRequests.mint(slug, mintInput({ accountId }));
+  const grant = await db.sitePhotoGrants.insert(slug, {
+    id: uuid(),
+    grantedBy: `photo_link:${request.id} account:${accountId}`,
+    grantedAt: new Date().toISOString(),
+    evidence: "These photos are for Alpha Drains's website. [wording v1]",
+  });
+  const attached = await db.photoRequests.attachGrant(slug, request.id, grant.id);
+  return { request: attached, grant };
+}
+
+function photo(tenantId: string, requestId: string, grantId: string, overrides: Partial<OwnerMediaInsert> = {}): OwnerMediaInsert {
+  const id = overrides.id ?? uuid();
+  return {
+    id,
+    slot: "crew",
+    storagePath: `owner-photos/${tenantId}/${id}/master.jpg`,
+    altText: "Alpha Drains crew on a job",
+    consentGrantId: grantId,
+    photoRequestId: requestId,
+    width: 2560,
+    height: 1920,
+    bytes: 812_345,
+    contentSha256: digest(`bytes-${id}`),
+    clientUploadId: null,
+    ...overrides,
+  };
+}
+
+export function photoTablesContract(setup: PhotoContractSetup): void {
+  async function fresh() {
+    const db = await setup.db();
+    const ids = await setup.seed(db, [A, B], [ACCOUNT_A, ACCOUNT_B]);
+    return { db, idA: ids[A] as string, idB: ids[B] as string };
+  }
+
+  it("mint supersedes the tenant's open link and only that tenant's; the digest finds the row, never the plaintext", async () => {
+    const { db, idA } = await fresh();
+    const firstInput = mintInput();
+    const first = await db.photoRequests.mint(A, firstInput);
+    expect(first.superseded).toBe(0);
+    expect(first.request).toMatchObject({ slug: A, tenantId: idA, completedAt: null, revokedAt: null, supersededAt: null, consentGrantId: null, maxPhotos: 24 });
+    expect(Object.keys(first.request)).not.toContain("tokenSha256");
+    expect(await db.photoRequests.getByTokenSha256(firstInput.tokenSha256)).toEqual(first.request);
+    const other = await db.photoRequests.mint(B, mintInput({ accountId: ACCOUNT_B }));
+
+    const secondInput = mintInput({ createdAt: new Date(Date.now() - 30_000).toISOString() });
+    const second = await db.photoRequests.mint(A, secondInput);
+    expect(second.superseded).toBe(1);
+    expect(await db.photoRequests.getByTokenSha256(secondInput.tokenSha256)).toEqual(second.request);
+    expect((await db.photoRequests.getByTokenSha256(firstInput.tokenSha256))?.supersededAt).toBe(second.request.createdAt);
+    // Bravo's link is untouched by Alpha's mint.
+    expect((await db.photoRequests.getByTokenSha256(digest("never minted")))).toBeNull();
+    expect((await db.photoRequests.markDone(B, other.request.id, new Date().toISOString())).supersededAt).toBeNull();
+    expect(await db.photoRequests.getByTokenSha256("not-a-digest")).toBeNull();
+  });
+
+  it("mint refuses what 0012 refuses: a bad digest, cap or expiry, an unknown account or slug, a reused digest", async () => {
+    const { db } = await fresh();
+    for (const [overrides, constraint] of [
+      [{ tokenSha256: "abc" }, "photo_requests_token_sha256_shape"],
+      [{ maxPhotos: 25 }, "photo_requests_max_photos_range"],
+      [{ maxPhotos: 0 }, "photo_requests_max_photos_range"],
+      [{ expiresAt: new Date(Date.now() + 20 * DAY).toISOString() }, "photo_requests_ttl_cap"],
+    ] as const) {
+      const error = await refusal(() => db.photoRequests.mint(A, mintInput(overrides)), "constraint");
+      expect(error.constraint).toBe(constraint);
+    }
+    const fk = await refusal(() => db.photoRequests.mint(A, mintInput({ accountId: "acct_nobody" })), "constraint");
+    expect(fk).toMatchObject({ code: "23503", constraint: "photo_requests_account_id_fkey" });
+    await refusal(() => db.photoRequests.mint("nobody-here", mintInput()), "not_found");
+    const input = mintInput();
+    await db.photoRequests.mint(A, input);
+    const dup = await refusal(() => db.photoRequests.mint(B, mintInput({ accountId: ACCOUNT_B, tokenSha256: input.tokenSha256 })), "conflict");
+    expect(dup.constraint).toBe("photo_requests_token_sha256_key");
+  });
+
+  it("attachGrant takes only a live site_photos grant of the same tenant naming this link", async () => {
+    const { db } = await fresh();
+    const { request } = await db.photoRequests.mint(A, mintInput());
+    const naming = (id: string) => `photo_link:${id} account:${ACCOUNT_A}`;
+    const wrongLink = await db.sitePhotoGrants.insert(A, { id: uuid(), grantedBy: naming(uuid()), grantedAt: new Date().toISOString(), evidence: "w" });
+    await refusal(() => db.photoRequests.attachGrant(A, request.id, wrongLink.id), "refused");
+    const otherTenant = await db.sitePhotoGrants.insert(B, { id: uuid(), grantedBy: naming(request.id), grantedAt: new Date().toISOString(), evidence: "w" });
+    await refusal(() => db.photoRequests.attachGrant(A, request.id, otherTenant.id), "refused");
+    await refusal(() => db.photoRequests.attachGrant(A, request.id, uuid()), "refused");
+    // Another tenant's slug cannot reach the link at all.
+    await refusal(() => db.photoRequests.attachGrant(B, request.id, otherTenant.id), "not_found");
+
+    const good = await db.sitePhotoGrants.insert(A, { id: uuid(), grantedBy: naming(request.id), grantedAt: new Date().toISOString(), evidence: "w" });
+    expect(good).toMatchObject({ slug: A, class: "site_photos", method: "photo_link", revokedAt: null });
+    const attached = await db.photoRequests.attachGrant(A, request.id, good.id);
+    expect(attached.consentGrantId).toBe(good.id);
+    expect(await db.photoRequests.attachGrant(A, request.id, good.id)).toEqual(attached);
+  });
+
+  it("grants: class and method are the namespace's; a read never crosses tenants; a repeated id is conflict", async () => {
+    const { db } = await fresh();
+    const input = { id: uuid(), grantedBy: "photo_link:x account:y", grantedAt: "2026-09-25T12:00:00.000Z", evidence: "exact words v1" };
+    const grant = await db.sitePhotoGrants.insert(A, input);
+    expect(grant).toEqual({ ...input, tenantId: grant.tenantId, slug: A, class: "site_photos", method: "photo_link", revokedAt: null });
+    expect(await db.sitePhotoGrants.getById(A, input.id)).toEqual(grant);
+    expect(await db.sitePhotoGrants.getById(B, input.id)).toBeNull();
+    expect(await db.sitePhotoGrants.getById("nobody-here", input.id)).toBeNull();
+    expect(await db.sitePhotoGrants.getById(A, "nope")).toBeNull();
+    await refusal(() => db.sitePhotoGrants.insert(A, input), "conflict");
+  });
+
+  it("markDone is set once; revokeOpen counts open links of the one tenant", async () => {
+    const { db } = await fresh();
+    const { request } = await db.photoRequests.mint(A, mintInput());
+    const done = await db.photoRequests.markDone(A, request.id, "2026-09-25T12:00:00.000Z");
+    expect(done.completedAt).toBe("2026-09-25T12:00:00.000Z");
+    expect(await db.photoRequests.markDone(A, request.id, "2026-09-26T12:00:00.000Z")).toEqual(done);
+    await refusal(() => db.photoRequests.markDone(B, request.id, "2026-09-26T12:00:00.000Z"), "not_found");
+    await refusal(() => db.photoRequests.markDone(A, uuid(), "2026-09-26T12:00:00.000Z"), "not_found");
+
+    await db.photoRequests.mint(A, mintInput());
+    await db.photoRequests.mint(B, mintInput({ accountId: ACCOUNT_B }));
+    expect(await db.photoRequests.revokeOpen(A, "2026-09-25T13:00:00.000Z")).toEqual({ revoked: 1 });
+    expect(await db.photoRequests.revokeOpen(A, "2026-09-25T13:00:00.000Z")).toEqual({ revoked: 0 });
+    await refusal(() => db.photoRequests.revokeOpen("nobody-here", "2026-09-25T13:00:00.000Z"), "not_found");
+  });
+
+  it("insertPending lands a pending owner row, idempotent by content digest and by client upload id", async () => {
+    const { db, idA } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    const input = photo(idA, request.id, grant.id, { clientUploadId: "client_upload_0001" });
+    const first = await db.ownerMedia.insertPending(A, input);
+    expect(first.inserted).toBe(true);
+    expect(first.media).toMatchObject({
+      id: input.id,
+      slug: A,
+      tenantId: idA,
+      license: "owner_upload",
+      reviewStatus: "pending",
+      reviewedAt: null,
+      reviewedBy: null,
+      storagePath: input.storagePath,
+      width: 2560,
+      height: 1920,
+      bytes: 812_345,
+      contentSha256: input.contentSha256,
+      clientUploadId: "client_upload_0001",
+    });
+    expect(await db.ownerMedia.insertPending(A, { ...input, id: uuid() })).toEqual({ inserted: false, media: first.media });
+    const retry = photo(idA, request.id, grant.id, { clientUploadId: "client_upload_0001" });
+    expect(await db.ownerMedia.insertPending(A, retry)).toEqual({ inserted: false, media: first.media });
+    expect(await db.ownerMedia.getById(A, input.id)).toEqual(first.media);
+    expect(await db.ownerMedia.findByContentSha256(A, input.contentSha256)).toEqual(first.media);
+    expect(await db.ownerMedia.listByRequest(A, request.id)).toEqual([first.media]);
+    expect(await db.ownerMedia.countLive(A)).toBe(1);
+    // Nothing of Alpha's through Bravo's slug.
+    expect(await db.ownerMedia.getById(B, input.id)).toBeNull();
+    expect(await db.ownerMedia.findByContentSha256(B, input.contentSha256)).toBeNull();
+    expect(await db.ownerMedia.listByRequest(B, request.id)).toEqual([]);
+    expect(await db.ownerMedia.countLive(B)).toBe(0);
+    expect(await db.ownerMedia.countLive("nobody-here")).toBe(0);
+  });
+
+  it("insertPending is refused on a dead link, another tenant's link, a stale grant, or a storage path that is not the row's own", async () => {
+    const { db, idA, idB } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    // Tenant B cannot write under A's link, nor A's photo under B.
+    await refusal(() => db.ownerMedia.insertPending(B, photo(idB, request.id, grant.id)), "refused");
+    // A grant that is not the link's current one.
+    await refusal(() => db.ownerMedia.insertPending(A, photo(idA, request.id, uuid())), "refused");
+    // The master path must be owner-photos/<own tenant>/<own id>/master.jpg.
+    const wrongPath = photo(idA, request.id, grant.id);
+    const error = await refusal(() => db.ownerMedia.insertPending(A, { ...wrongPath, storagePath: `owner-photos/${idB}/${wrongPath.id}/master.jpg` }), "constraint");
+    expect(error.constraint).toBe("media_owner_upload_record");
+    const small = await refusal(() => db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { width: 700, height: 500 })), "constraint");
+    expect(small.constraint).toBe("media_owner_upload_record");
+
+    await db.photoRequests.markDone(A, request.id, new Date().toISOString());
+    await refusal(() => db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id)), "refused");
+
+    const expired = await db.photoRequests.mint(
+      A,
+      mintInput({ createdAt: new Date(Date.now() - 15 * DAY).toISOString(), expiresAt: new Date(Date.now() - DAY).toISOString() }),
+    );
+    await refusal(() => db.ownerMedia.insertPending(A, photo(idA, expired.request.id, grant.id)), "refused");
+    expect(await db.ownerMedia.countLive(A)).toBe(0);
+  });
+
+  it("the caps: 3 per slot on one link, and a smaller link cap, refused by the guard", async () => {
+    const { db, idA } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    for (let i = 0; i < 3; i += 1) expect((await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id))).inserted).toBe(true);
+    await refusal(() => db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id)), "refused");
+    expect((await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { slot: "truck" }))).inserted).toBe(true);
+
+    const small = await db.photoRequests.mint(A, mintInput({ maxPhotos: 1 }));
+    const smallGrant = await db.sitePhotoGrants.insert(A, {
+      id: uuid(),
+      grantedBy: `photo_link:${small.request.id} account:${ACCOUNT_A}`,
+      grantedAt: new Date().toISOString(),
+      evidence: "w",
+    });
+    await db.photoRequests.attachGrant(A, small.request.id, smallGrant.id);
+    expect((await db.ownerMedia.insertPending(A, photo(idA, small.request.id, smallGrant.id))).inserted).toBe(true);
+    await refusal(() => db.ownerMedia.insertPending(A, photo(idA, small.request.id, smallGrant.id, { slot: "yard" })), "refused");
+    expect(await db.ownerMedia.countLive(A)).toBe(5);
+    expect((await db.ownerMedia.listByRequest(A, request.id)).map((m) => m.slot)).toEqual(["crew", "crew", "crew", "truck"]);
+  });
+
+  it("markWithdrawn is terminal, records who and when, and never reaches another tenant's photo", async () => {
+    const { db, idA } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    const { media } = await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id));
+    const act = { withdrawnBy: "Brendan Operator", at: "2026-09-25T14:00:00.000Z" };
+    await refusal(() => db.ownerMedia.markWithdrawn(B, media.id, act), "not_found");
+    await refusal(() => db.ownerMedia.markWithdrawn(A, uuid(), act), "not_found");
+    await refusal(() => db.ownerMedia.markWithdrawn(A, media.id, { withdrawnBy: " ", at: act.at }), "invalid_request");
+    const withdrawn = await db.ownerMedia.markWithdrawn(A, media.id, act);
+    expect(withdrawn).toMatchObject({ reviewStatus: "withdrawn", reviewedBy: act.withdrawnBy, reviewedAt: act.at });
+    expect(await db.ownerMedia.markWithdrawn(A, media.id, { ...act, at: "2026-09-26T00:00:00.000Z" })).toEqual(withdrawn);
+    expect(await db.ownerMedia.countLive(A)).toBe(0);
+  });
+}

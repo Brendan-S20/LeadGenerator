@@ -182,3 +182,57 @@ export function previewProofPasses(proof: unknown): boolean {
   }
   return true;
 }
+
+// ------------------------------------------------------ owner photo links (0012)
+
+/** 0012's `media_owner_upload_guard`: at most this many photos per slot on one link. */
+export const OWNER_PHOTOS_PER_SLOT = 3;
+/** 0012's `media_owner_upload_guard`: at most this many pending or approved owner photos per tenant. */
+export const OWNER_PHOTOS_LIVE_PER_TENANT = 60;
+/** 0012's `photo_requests_max_photos_range`. */
+export const PHOTO_REQUEST_MAX_PHOTOS = 24;
+/** 0012's `photo_requests_ttl_cap`, in milliseconds. */
+export const PHOTO_REQUEST_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+/** 0012's slot clause of `media_owner_upload_record`. */
+export const OWNER_SLOT_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** 0012's client upload id clause. */
+export const CLIENT_UPLOAD_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** 0012's `photo_requests_ttl_cap`: expiry after creation and at most 14 days after it. */
+export function photoRequestTtlPasses(createdAt: string, expiresAt: string): boolean {
+  const created = new Date(createdAt).getTime();
+  const expires = new Date(expiresAt).getTime();
+  return !Number.isNaN(created) && !Number.isNaN(expires) && expires > created && expires <= created + PHOTO_REQUEST_TTL_MS;
+}
+
+/**
+ * 0012's `media_owner_upload_record`, the clauses a caller controls (the
+ * review status, `exif_stripped` and the provenance nulls are the method's).
+ * The storage path is exactly the tenant's and the row's own.
+ */
+export function ownerUploadRecordPasses(tenantId: string, input: {
+  readonly id: string;
+  readonly slot: string;
+  readonly storagePath: string;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly contentSha256: string;
+  readonly clientUploadId: string | null;
+}): boolean {
+  const { width, height, bytes } = input;
+  return (
+    OWNER_SLOT_PATTERN.test(input.slot) &&
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    Number.isInteger(bytes) &&
+    width > 0 &&
+    height > 0 &&
+    Math.min(width, height) >= 720 &&
+    Math.max(width, height) <= 2560 &&
+    bytes > 0 &&
+    SHA256_HEX.test(input.contentSha256) &&
+    (input.clientUploadId === null || CLIENT_UPLOAD_ID_PATTERN.test(input.clientUploadId)) &&
+    input.storagePath === `owner-photos/${tenantId}/${input.id}/master.jpg`
+  );
+}

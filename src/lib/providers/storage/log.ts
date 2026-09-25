@@ -1,19 +1,24 @@
 /**
- * Structured logging for the stock bytes store, closed-scalar like
- * `db/log.ts` and `stock/log.ts`: an event, an operation, a rendition name
- * from a closed set, and numbers. There is no field for a path, a URL, a
- * library id, a photographer's name or a key, and none may be added: a
- * Storage URL carries the object key, and the credit is a person's name.
+ * Structured logging for the storage provider (the stock bytes store and the
+ * owner photo store), closed-scalar like `db/log.ts` and `stock/log.ts`: an
+ * event, the store, an operation, a rendition name from a closed set, and
+ * numbers. There is no field for a path, a URL, a library id, a tenant id, a
+ * media id, a photographer's name, a file name or a key, and none may be
+ * added: a Storage URL carries the object key, the credit is a person's name,
+ * and an owner's original file name can be their home address (ADR-0019
+ * decision 3).
  */
 
-import type { StorageErrorKind } from "./errors";
+import type { StorageErrorKind, StorageScope } from "./errors";
 import type { StockRenditionName } from "./types";
 
 export type StorageLogEvent = "storage.ok" | "storage.retry" | "storage.error" | "storage.refused";
 
 export interface StorageLogRecord {
   readonly event: StorageLogEvent;
-  readonly op: "put" | "upload" | "verify" | "read";
+  /** Absent on records from before the owner store existed; the stock store's. */
+  readonly store?: StorageScope;
+  readonly op: "put" | "upload" | "verify" | "read" | "variants" | "remove";
   readonly ms: number;
   readonly rendition?: StockRenditionName;
   readonly attempt?: number;

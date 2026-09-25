@@ -20,6 +20,8 @@
  *     CHECKs, and the takedown flip. One deliberate difference: provider and
  *     licence `fake` are held here, under test, and nowhere else (ADR-0020
  *     decision 4); postgres refuses them before any request;
+ *   - the owner photo tables' rules (0012), in `photos-fake.ts`, which lists
+ *     them;
  *   - timestamps normalized to `toISOString()` form, as postgres returns them;
  *   - every returned object is a copy, so a caller mutating a result cannot
  *     reach into the store, just as it cannot reach into a database.
@@ -32,6 +34,7 @@
 import { randomUUID } from "node:crypto";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
+import { fakePhotoTables } from "./photos-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -150,7 +153,10 @@ export interface FakeDb extends Db {
     | "suppressions"
     | "opsSigninFailures"
     | "stockPhotos"
-    | "stockMedia",
+    | "stockMedia"
+    | "photoRequests"
+    | "sitePhotoGrants"
+    | "ownerMedia",
     number
   >;
 }
@@ -675,6 +681,15 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
 
   const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+  // Owner photo links, grants and media (0012), in their own module.
+  const photos = fakePhotoTables({
+    now,
+    tenantOrThrow,
+    tenantBySlug: (slug) => tenants.get(slug),
+    slugOf,
+    hasAccount: (id) => accounts.has(id),
+  });
+
   // ------------------------------------------------------------- seeding
 
   const seed = options.seed ?? {};
@@ -739,6 +754,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       opsSigninFailures: opsSigninFailures.length,
       stockPhotos: stockPhotos.size,
       stockMedia: stockMedia.size,
+      ...photos.counts(),
     }),
 
     organizations: {
@@ -1040,5 +1056,9 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         return { updated };
       },
     },
+
+    photoRequests: photos.photoRequests,
+    sitePhotoGrants: photos.sitePhotoGrants,
+    ownerMedia: photos.ownerMedia,
   };
 }

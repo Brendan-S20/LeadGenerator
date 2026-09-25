@@ -482,6 +482,8 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
     }
     expect(lists.sort()).toEqual([
       "interest.listForOps",
+      // One link's photos, slug first (0012).
+      "ownerMedia.listByRequest",
       // The library: no tenant column, no customer row (0011), so whole-table reads cross no tenant boundary.
       "stockMedia.listBySlug",
       "stockMedia.listForOps",
@@ -490,8 +492,9 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
       "subscriptions.listForOps",
       "tenants.listForOps",
     ]);
-    // The one tenant-data list not named listForOps takes the slug first.
+    // The tenant-data lists not named listForOps take the slug first.
     expect(db.stockMedia.listBySlug.length).toBe(1);
+    expect(db.ownerMedia.listByRequest.length).toBe(2);
   });
 
   it("the stock tables add no delete: reject and withdraw are status moves", () => {

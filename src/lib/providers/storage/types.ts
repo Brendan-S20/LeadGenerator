@@ -1,6 +1,7 @@
 /**
- * The stock bytes store's interface. ADR-0005, ADR-0019 decision 3, ADR-0020
- * decisions 1 and 3, INV-29 condition S8.
+ * The storage provider's interfaces: the stock bytes store (ADR-0020
+ * decisions 1 and 3, INV-29 condition S8) first, the owner photo store
+ * (ADR-0019 decisions 3 and 7) after it. ADR-0005, ADR-0019 decision 3.
  *
  * Types only, no runtime code: `src/app/_lib/media/stock-tables.ts`
  * re-exports these, and anything may import this file without evaluating the
@@ -98,4 +99,93 @@ export interface StockRendition {
   readonly width: number;
   readonly height: number;
   readonly bytes: Uint8Array;
+}
+
+// ------------------------------------------------------------ owner photos
+
+/**
+ * The owner photo store. ADR-0005, ADR-0019 decisions 3, 5 and 7.
+ *
+ * Every call names the tenant by id, and every object it can reach sits
+ * under `owner-photos/<that tenant id>/`: there is no path argument to a
+ * write, no list, and a read or remove under another tenant is refused
+ * before any request. The paths are built here from two lowercase uuids and
+ * nothing else (`storage/paths.ts` documents the layout).
+ *
+ * `put` is ADR-0019 decision 3's storage end, in its fixed order, and nothing
+ * touches the bucket until every check has passed: size cap, magic bytes
+ * (JPEG, PNG or WebP; HEIC, AVIF, GIF, TIFF, SVG, PDF and BMP are named and
+ * refused), decode under 40 MP as a still image, short edge at least 720 px,
+ * then orient, sRGB, fit inside 2560 px, and encode a JPEG master from raw
+ * pixels with no metadata at all. The bytes handed in are never stored and
+ * never kept: they are decoded, and only the master is written. It writes
+ * the master only. Variants are made at approval (ADR-0019 decision 7) by
+ * `writeVariants`, from the stored master.
+ */
+export interface OwnerBytesStore {
+  put(args: OwnerPhotoPut): Promise<OwnerPhotoStored>;
+  /**
+   * The 640, 1280 and 1920 wide AVIF and WebP variants of a stored master,
+   * each width only when the master is at least that wide. Idempotent: the
+   * encode is deterministic, so a second call finds identical bytes and
+   * passes. `not_found` when no master is stored.
+   */
+  writeVariants(ref: OwnerPhotoRef): Promise<OwnerVariantsWritten>;
+  /**
+   * One variant's stored bytes for the gated serving route, or null when no
+   * object is at the path. Variant paths only, and only under `tenantId`:
+   * the master, another tenant's path and anything outside the bucket are
+   * `invalid_request` before any request. The content type comes from the
+   * path, never from Storage's answer.
+   */
+  read(args: { tenantId: string; path: string }): Promise<StockVariantObject | null>;
+  /**
+   * Deletes the master and every variant under one media id: ADR-0019
+   * decision 3's "deleting the object if the insert fails", and later the
+   * rejected-photo sweep and withdrawal (slice C). Exact keys only, never a
+   * prefix or a list. Absent objects are not an error. The caller owns the
+   * question of whether a row still points here; the store cannot see rows.
+   */
+  remove(ref: OwnerPhotoRef): Promise<void>;
+}
+
+export interface OwnerPhotoRef {
+  /** `tenants.id`, a lowercase uuid. Never a slug. */
+  readonly tenantId: string;
+  /** The `media` row id the photo will be stored under, a lowercase uuid. */
+  readonly mediaId: string;
+}
+
+export interface OwnerPhotoPut extends OwnerPhotoRef {
+  /**
+   * The uploaded bytes. Decoded, never stored, never logged. There is no
+   * content type or file name argument on purpose: the magic bytes decide
+   * the format (ADR-0019 decision 3), and a file name can be the customer's
+   * address.
+   */
+  readonly bytes: Uint8Array;
+}
+
+/** What `put` stored, for the media row (ADR-0019 decision 5). */
+export interface OwnerPhotoStored {
+  /** `owner-photos/<tenant id>/<media id>/master.jpg`, the row's `storage_path`. */
+  readonly storagePath: string;
+  readonly contentType: "image/jpeg";
+  /** The master's pixel size once oriented: the row's `width` and `height`. */
+  readonly width: number;
+  readonly height: number;
+  /** The master's size in bytes: the row's `bytes`. */
+  readonly byteLength: number;
+  /**
+   * SHA-256 of the master's bytes, lowercase hex: the row's `content_sha256`.
+   * The same upload re-encodes to the same master under the same codec
+   * build, so a repeat gives the same hash.
+   */
+  readonly sha256: string;
+}
+
+export interface OwnerVariantsWritten {
+  /** Widths ascending; each has an AVIF and a WebP. */
+  readonly widths: readonly StockVariantWidth[];
+  readonly paths: readonly string[];
 }

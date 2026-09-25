@@ -5,6 +5,7 @@ import type {
   GbpProvider,
   ModelProvider,
   OutboundEmailProvider,
+  OwnerBytesStore,
   PlacesProvider,
   StockBytesStore,
   StockProvider,
@@ -66,6 +67,15 @@ export interface Providers {
    * row recorded against it would outlive its photo. Tests register the fake.
    */
   stockBytes?: StockBytesStore;
+  /**
+   * The owner photo store (ADR-0019 decision 3), optional for the same
+   * reason. Server only: register `supabaseOwnerBytesStore()` from
+   * `./storage`, which needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and the
+   * private `owner-photos` bucket. No keyless fallback, as for `stockBytes`:
+   * a media row recorded against `fakeOwnerBytesStore()` would outlive its
+   * photo. Tests register the fake.
+   */
+  ownerBytes?: OwnerBytesStore;
 }
 
 let registry: Providers | null = null;

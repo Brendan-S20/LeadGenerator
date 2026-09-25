@@ -164,7 +164,9 @@ export type { Db } from "./db/types";
 /**
  * The stock bytes store, ADR-0019 decision 3, ADR-0020 decision 3, INV-29 S8:
  * the private `stock-photos` bucket behind the sanitizing re-encode, the
- * photographer and Pexels page written into every rendition. Declared in
+ * photographer and Pexels page written into every rendition. And the owner
+ * photo store, ADR-0019 decisions 3 and 7: the private `owner-photos` bucket
+ * behind the same kind of re-encode, with nothing written back in. Declared in
  * `./storage/types` and re-exported here so `Providers` can name it. Types
  * only: the native codec and the server-only guard load from
  * `./storage/index`, never from this line.
@@ -178,6 +180,12 @@ export type {
   StockRenditionName,
   StockVariantFormat,
   StockVariantWidth,
+  StockVariantObject,
+  OwnerBytesStore,
+  OwnerPhotoPut,
+  OwnerPhotoRef,
+  OwnerPhotoStored,
+  OwnerVariantsWritten,
 } from "./storage/types";
 
 /**
