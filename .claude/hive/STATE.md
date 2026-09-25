@@ -26,9 +26,20 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Next: the queen's live steps stacked behind PEXELS_API_KEY injection (smoke,
-both buckets, migrations 0011 to 0013, the stock walkthrough, regenerate vandenberg,
-close sprint q's live tail), then B3 to B5 before the first real-owner promote.
+Sprint 2026-09-25-t open: the key-independent remainder. Brendan, 2026-09-25: "Let's
+continue with what else is remaining". Four parallel tracks, disjoint paths. The queen
+created both storage buckets on the live database (stock-photos 25MB avif/webp/jpeg/png,
+owner-photos 10MB jpeg/webp/avif, both private) and verified the 0011, 0012 and 0013
+preconditions all hold. Migrations stay unapplied: 0011's header requires a live Pexels
+host confirmation (key not in this workspace; it is on Vercel, which does not reach here)
+and 0012 depends on 0011's media columns, so the set applies in order at the smoke test.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| B4: withdrawing an approved photo runs the promote in the same CLI run, as approve does; the served page drops the frame, the ledger row is written, the removal email is queued; tests | platform-engineer | `src/app/_lib/photos/**`, `scripts/photo-link.ts` |
+| ADR-0017 amendment (promote as the sanctioned replacement, null sender in postgres mode, promote_failed channel, post-timeout reconcile); ADR-0020 addendum (/_media no-store, the route's second gate, unreadable-library-means-no-stock, T1 filter-before-pick, token-in-path header note); ADR-0021 owner-layout addendum (SlotKind-keyed map and its one-pair limit, variants at approval, no XMP on owner photos) | architect | `docs/adr/**` |
+| docs/05 filled-slots section: the owner block, closing band alt suppression, filled-pair caption drop, as built in slice B | designer | `docs/05-design-system.md` |
+| B5 drafts: the photos-up and removal transactional emails, covering a promote that both adds and removes; hand the wording back to the queen as text, do not edit copy.ts (platform owns it); compliance reviews before it lands | growth | hand-back only, no code paths |
 
 Prior: Sprint 2026-09-25-s closed 2026-09-25: ADR-0019 slice B, review to promote, shipped
 as one merge. Compliance reviewed before the commit (rule 6): PASS WITH CONDITIONS, B1
