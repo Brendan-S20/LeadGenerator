@@ -58,9 +58,20 @@ parallel tracks:
 | The placement stage and the gates: DRESS maps approved library photos into StockImage render input (root-relative variant paths, credit and alt from the record) and calls the store's place; compliance's T1 filter before every pick (subject frame nouns vs the tenant's confirmed service names, whole word, case-insensitive; skip renders no stock); S2 in the QA gate (any img, srcset, picture source or CSS url() whose host is not our origin fails, proven with a planted Pexels URL); the S5 test set (no stock in an owner SlotKind, JSON-LD image/logo, og:image, canPublishCityPage, readiness, or a review component; the alt template never yields the business name, we, our, or a place) | pipeline-engineer | `src/lib/pipeline/**`, `src/lib/schemas/**` additions |
 | Subject frame nouns for T1: each allowlist subject gains the nouns naming what is in its frame (the ruling under INV-29 bound 7), and AllowlistStockKind becomes an import of StockSlotKind from src/lib/photos/stock.ts so the two cannot drift | industry-analyst | `src/lib/industry/stock-subjects.ts` and test |
 
-Queen after 2b: confirm the two Pexels hosts against the live smoke once PEXELS_API_KEY
-injects, then apply 0011 live; end-to-end walkthrough; close. P3's re-dress and email, the
-rejected-bytes deletion, and the scratch-postgres header line are recorded follow-ups.
+Wave 2b closed 2026-09-25, all three tracks merged (875098e, 7f17702, 2e7e0ec): frame nouns,
+placement with T1 (order clarified by compliance: filter before the pick), the S2 rendered
+gate, the S5 set, the stock db tables and the storage writer with S8 in XMP (ADR-0021
+proposed). Tree green: 1671 tests with scratch Postgres. Wave 2c open, one track:
+
+| Task | Owner agent | Owns for wave 2c |
+|---|---|---|
+| The /_media serving route and the generation wiring: a route serving stock variants at /_media/<tenant media id>/<width>.<avif or webp> from the storage bucket via the media row (resolving through stockVariantPath), tenant-scoped, behind the same gate as the site it decorates (the preview share cookie on tenant hosts; 404 fail-closed, noindex, no-store, long-lived immutable cache within the gate is the owner's call to justify), streaming bytes never redirecting to the bucket; then generate.ts passes siteUrl and the stock port into generateSite and stores result.stock, only now that the route exists (the pipeline's warning: wire the port before the route and every band 404s); plus the platform follow-ups from 2b: media/stock.pg.test.ts moves off its SQL double onto the real adapter, the redundant stockTablesFrom runtime check and DbWithStock go, tenant isolation gains stockMedia.listBySlug coverage, and the scratch-postgres header line says 0001 to 0011 | platform-engineer | `src/app/site/**` or `src/middleware.ts` additions as needed for the route (never weakening the preview gate), `src/app/_lib/sites/generate.ts`, `src/app/_lib/media/**`, `src/app/_lib/testing/scratch-postgres.ts` |
+
+Queen after 2c: confirm the two Pexels hosts against the live smoke once PEXELS_API_KEY
+injects, create the private stock-photos bucket, apply 0011 live; real fetch, review, place,
+serve walkthrough with screenshots; close sprint q. Recorded follow-ups, not this wave: P3's
+re-dress and customer email, the rejected-bytes and orphan-variant deletion, docs/07's frame
+nouns mention, an ADR-0020 addendum for the served path (architect).
 
 Prior close: sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
 keyless (8a04dbd); INV-29 registered: Pexels only for v1, self-hosted, credited, reviewed,
