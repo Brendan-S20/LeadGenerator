@@ -34,12 +34,23 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 
 const dimension = z.number().int().positive().max(20_000);
 
+/** A real calendar date, YYYY-MM-DD, so `2026-02-30` is refused rather than rolled over. */
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, { message: "must be a calendar date" });
+
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+
 export const StockLicenseSchema = z
   .object({
     name: text(200),
-    version: text(64).optional(),
-    url: httpsUrl,
-    retrievedAt: isoInstant,
+    termsUrl: httpsUrl,
+    termsVersion: text(120),
+    termsReadOn: calendarDate,
   })
   .strict();
 
@@ -84,21 +95,24 @@ export const StockCandidateSchema = z
 /** The persisted record, checked again on the way out so a mapping slip cannot mint a thin one. */
 const ProvenanceSchema = z
   .object({
-    license: z.literal("stock"),
+    license: z.enum(PROVIDER_NAMES),
     provider: z.enum(PROVIDER_NAMES),
     providerPhotoId: text(200),
     photographerName: text(200),
     photographerProfileUrl: httpsUrl,
     sourcePageUrl: httpsUrl,
     licenseName: text(200),
-    licenseVersion: text(64).nullable(),
-    licenseUrl: httpsUrl,
-    licenseRetrievedAt: isoInstant,
+    termsUrl: httpsUrl,
+    termsVersion: text(120),
+    termsReadOn: calendarDate,
     retrievedAt: isoInstant,
+    sourceUrl: httpsUrl,
+    sourceSha256: sha256Hex,
     attributionRequirement: z.enum(["none", "required", "requested"]),
     attributionText: text(300).nullable(),
   })
-  .strict();
+  .strict()
+  .refine((record) => record.license === record.provider, { message: "license must name the provider", path: ["license"] });
 
 // Compile-time drift checks: a parsed candidate satisfies the hand-written
 // interface, and the persisted schema names exactly the record's fields.
@@ -127,11 +141,15 @@ export function parseStockCandidate(value: unknown): StockCandidate {
   return parsed.data;
 }
 
+/** Pexels' documented ceiling for `per_page`. */
+export const MAX_STOCK_PER_PAGE = 80;
+
 const SearchArgsSchema = z
   .object({
     subject: z.string().trim().min(1).max(120),
     orientation: z.enum(["landscape", "portrait", "square"]),
     page: z.number().int().min(1).max(100).default(1),
+    perPage: z.number().int().min(1).max(MAX_STOCK_PER_PAGE).optional(),
   })
   .strict();
 
@@ -156,12 +174,22 @@ export function isStockProvenance(value: unknown): value is StockProvenance {
   return typeof value === "object" && value !== null && minted.has(value);
 }
 
+/** What the fetch itself contributes to the record: when, from where, and the hash of what arrived. */
+export interface StockFetchFacts {
+  readonly retrievedAt: Date;
+  /** The exact URL the bytes were fetched from. */
+  readonly sourceUrl: string;
+  /** Hex SHA-256 of the bytes as received. */
+  readonly sourceSha256: string;
+}
+
 /**
  * The one mint. Parses the candidate (so an incomplete licence refuses here
  * with `invalid_candidate`), builds the record, parses the record, freezes it.
  */
-export function provenanceFor(candidate: unknown, retrievedAt: Date): StockProvenance {
+export function provenanceFor(candidate: unknown, facts: StockFetchFacts): StockProvenance {
   const c = parseStockCandidate(candidate);
+  const retrievedAt = facts?.retrievedAt;
   if (!(retrievedAt instanceof Date) || Number.isNaN(retrievedAt.getTime())) {
     throw new StockError("invalid_candidate", "Stock provenance refused; missing or invalid: retrievedAt", {
       providerPhotoId: c.providerPhotoId,
@@ -169,17 +197,19 @@ export function provenanceFor(candidate: unknown, retrievedAt: Date): StockProve
   }
   const attribution = c.duties.attribution;
   const plain = {
-    license: "stock" as const,
+    license: c.provider,
     provider: c.provider,
     providerPhotoId: c.providerPhotoId,
     photographerName: c.photographer.name,
     photographerProfileUrl: c.photographer.profileUrl,
     sourcePageUrl: c.sourcePageUrl,
     licenseName: c.license.name,
-    licenseVersion: c.license.version ?? null,
-    licenseUrl: c.license.url,
-    licenseRetrievedAt: c.license.retrievedAt,
+    termsUrl: c.license.termsUrl,
+    termsVersion: c.license.termsVersion,
+    termsReadOn: c.license.termsReadOn,
     retrievedAt: retrievedAt.toISOString(),
+    sourceUrl: facts.sourceUrl,
+    sourceSha256: facts.sourceSha256,
     attributionRequirement: attribution.requirement,
     attributionText: attribution.requirement === "none" ? null : attribution.text,
   };
@@ -218,6 +248,8 @@ export function finishForStorage(args: {
   candidate: StockCandidate;
   bytes: Uint8Array;
   retrievedAt: Date;
+  /** The exact URL the provider fetched `bytes` from. */
+  sourceUrl: string;
 }): StockFetchResult {
   const c = assertStorable(args.provider, args.candidate);
   const { bytes } = args;
@@ -232,11 +264,13 @@ export function finishForStorage(args: {
       providerPhotoId: c.providerPhotoId,
     });
   }
-  const provenance = provenanceFor(c, args.retrievedAt);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const provenance = provenanceFor(c, { retrievedAt: args.retrievedAt, sourceUrl: args.sourceUrl, sourceSha256: sha256 });
   return {
     bytes,
     contentType,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
+    sha256,
+    sourceUrl: provenance.sourceUrl,
     width: c.width,
     height: c.height,
     provenance,

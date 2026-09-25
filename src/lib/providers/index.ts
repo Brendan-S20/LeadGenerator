@@ -50,9 +50,10 @@ export interface Providers {
   /**
    * Stock photos (INV-14), optional for the same reason as `billing` and
    * `db`: every existing `setProviders` call site predates it. Register
-   * `stockProviderFromEnv()` from `./stock` on the server; until the docs/03
-   * stock ruling lands that is the keyless fake, and any named provider
-   * refuses with `NotConfiguredError`.
+   * `stockProviderFromEnv()` from `./stock` on the server: the keyless fake
+   * unless STOCK_PROVIDER=pexels and PEXELS_API_KEY are set, which gives the
+   * live Pexels adapter (INV-29, the only ruled provider). Unsplash and
+   * Pixabay refuse with `NotConfiguredError`.
    */
   stock?: StockProvider;
 }

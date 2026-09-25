@@ -1925,6 +1925,21 @@ use and on implying a depicted person "is affiliated with you".
 7. **Reviewed before render.** Stock goes through ADR-0019 decision 6 unchanged: only `approved`
    renders, approval is a named operator act, and approving a stock photo attests that item 3 holds. A
    face in the background, a logo on a distant truck and a house number are not reliably machine-caught.
+
+   **Ruling 2026-09-25, bound 7 and ADR-0020's library.** Per-photo, per-pack approval copied onto
+   each tenant row meets bound 7. Every clause of item 3 but one is a property of the photo alone, so
+   one careful review is the same review as many hurried ones, and it is recorded: the tenant row
+   carries `reviewed_at`, `reviewed_by` and a non-null `stock_photo_id` pointing at the library row
+   whose attestation names the operator, the pack and its trades. Rows are minted only from library
+   rows `approved` at mint time, and a later withdrawal reaches served sites through P3. The one
+   clause relative to the tenant is "a finished result of the trade the site sells", which the pack
+   attestation covers only for the pack's example trades, while the planner places tenants whose
+   trade is not among them. The addition, mechanical and with no per-tenant human act: each allowlist
+   subject declares the nouns naming what is in its frame, and DRESS skips a library photo for a
+   tenant when any of that tenant's confirmed service names in `business_facts` contains one of those
+   nouns as a whole word, case-insensitive; the position then renders without stock. Tested with a
+   tenant whose service matches (skipped) and one whose does not (placed). It lands with the
+   placement stage, before the first stock render.
 8. **Stock enters a site at generation, before publish.** Adding or swapping stock on a published site
    is a change to a live customer site made by us. That path is not built in v1; when it is designed it
    records the customer's agreement the way ADR-0019 records a photo grant, as a consent class on the
@@ -2011,7 +2026,16 @@ It returns only as its own commit, reviewed by this office, after S4 and S5 are 
 - **S1, adapter review (rule 6).** This office reviews the built adapter before merge. Pexels is the only
   live provider; Unsplash and Pixabay exist, if at all, as stubs that refuse. The key is
   `PEXELS_API_KEY`, server-only, never `VERCEL_`-prefixed, never in a client bundle. An Unsplash or
-  Pixabay key is not wired.
+  Pixabay key is not wired. **Status 2026-09-25: met on the adapter as read in the working tree**
+  (`src/lib/providers/stock/` pexels, guard, live, provenance, types, fake, index, log and their
+  tests; `.env.example`), conditional on the terms-age refusal (amendment below) landing in the same
+  commit. `RULED_PROFILES` is exactly `pexels`; `STOCK_PROVIDER` naming Unsplash or Pixabay refuses
+  with every plausible key set; the key is read from `PEXELS_API_KEY` alone, sent only to
+  api.pexels.com, never to the image host, and never appears in an error or a log; bytes come from
+  images.pexels.com with redirects refused and are stored, never hotlinked; every record carries the
+  pinned terms URL, version and read date, the fetched URL and its hash. The suite (118) and this
+  office's ten probes passed. S1 covers the adapter only: S2 to S6 and S8 still gate the first stock
+  render.
 - **S2, no third-party image URL reaches a page.** The QA gate fails any `img`, `srcset`, `picture`
   source or CSS `url()` whose host is not our origin, proven with a planted Pexels URL.
 - **S3, provenance refuses.** A `pexels` media row missing any field above fails to insert, by test
@@ -2044,6 +2068,15 @@ It returns only as its own commit, reviewed by this office, after S4 and S5 are 
 **Standing.** This office re-reads the Pexels Terms and API Guidelines before any change to the adapter
 and at least once a quarter, recording the "Last updated" line and the date. A changed line stops new
 downloads until the re-read lands.
+
+**Amendment 2026-09-25, the quarterly re-read is mechanical.** Nothing in code can see Pexels'
+version line change: the Terms page refuses automated reads and the adapter never scrapes it. So the
+adapter refuses every Pexels call, search and download alike, once more than 92 days have passed
+since `PEXELS_TERMS_READ_ON`, with no request made. The last usable day for the 2026-09-25 read is
+2026-12-26 UTC. The refusal reaches calls to Pexels only: approved library photos, tenant rows
+already minted, and rendering are untouched, because each carries the version recorded at its
+download. Only this office's re-read moves the date, in a reviewed diff, and a re-read that finds a
+changed version line moves the version pin with it.
 
 **Enforcement: none yet.** No adapter exists. S1 to S8 are the enforcement, and no stock photo renders
 until they land. Same posture as INV-20, INV-24, INV-25, INV-26 and INV-27.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { isStockError, StockError } from "./errors";
 import { fakeStockProvider } from "./fake";
@@ -13,6 +14,8 @@ import {
 import type { StockCandidate } from "./types";
 
 const RETRIEVED = new Date("2026-09-25T12:00:00.000Z");
+const SHA = "a".repeat(64);
+const FACTS = { retrievedAt: RETRIEVED, sourceUrl: "https://images.provider-b.example/987654/original.jpeg", sourceSha256: SHA };
 
 /** Unsplash-style duties: hotlink only, credit required, a download trigger that carries the key. */
 const hotlinkStyle: StockCandidate = {
@@ -24,7 +27,12 @@ const hotlinkStyle: StockCandidate = {
   sourcePageUrl: "https://provider-a.example/photos/abc123",
   width: 4000,
   height: 2667,
-  license: { name: "Provider A License", url: "https://provider-a.example/license", retrievedAt: "2026-09-25T00:00:00.000Z" },
+  license: {
+    name: "Provider A License",
+    termsUrl: "https://provider-a.example/license",
+    termsVersion: "undated",
+    termsReadOn: "2026-09-25",
+  },
   duties: {
     serve: "hotlink_required",
     attribution: {
@@ -51,9 +59,9 @@ const storableStyle: StockCandidate = {
   height: 2000,
   license: {
     name: "Provider B License",
-    version: "2026-01-01",
-    url: "https://provider-b.example/license",
-    retrievedAt: "2026-09-25T00:00:00.000Z",
+    termsUrl: "https://provider-b.example/license",
+    termsVersion: "Last updated: January 1st, 2026",
+    termsReadOn: "2026-09-25",
   },
   duties: {
     serve: "either",
@@ -111,8 +119,9 @@ describe("provenance record completeness", () => {
   const required: string[][] = [
     ["license"],
     ["license", "name"],
-    ["license", "url"],
-    ["license", "retrievedAt"],
+    ["license", "termsUrl"],
+    ["license", "termsVersion"],
+    ["license", "termsReadOn"],
     ["photographer"],
     ["photographer", "name"],
     ["photographer", "profileUrl"],
@@ -126,7 +135,7 @@ describe("provenance record completeness", () => {
   for (const path of required) {
     it(`a candidate missing ${path.join(".")} cannot produce a storable record`, async () => {
       const broken = without(path);
-      const err = refusal(() => provenanceFor(broken, RETRIEVED));
+      const err = refusal(() => provenanceFor(broken, FACTS));
       expect(err.kind).toBe("invalid_candidate");
       expect(err.message).toContain(path.join("."));
       // And not through the provider path either, fake included.
@@ -139,54 +148,84 @@ describe("provenance record completeness", () => {
 
   it("refuses blank licence fields, not just missing ones", () => {
     const blank = { ...storableStyle, license: { ...storableStyle.license, name: "   " } };
-    expect(refusal(() => provenanceFor(blank, RETRIEVED)).kind).toBe("invalid_candidate");
+    expect(refusal(() => provenanceFor(blank, FACTS)).kind).toBe("invalid_candidate");
   });
 
-  it("refuses a licence retrieval date that is not a UTC instant", () => {
-    const loose = { ...storableStyle, license: { ...storableStyle.license, retrievedAt: "last Tuesday" } };
-    expect(refusal(() => provenanceFor(loose, RETRIEVED)).message).toContain("license.retrievedAt");
+  it("refuses blank or absent terms_version and terms_read_on: both are required (INV-29, ADR-0020)", () => {
+    for (const license of [
+      { ...storableStyle.license, termsVersion: "   " },
+      { ...storableStyle.license, termsVersion: null },
+      { ...storableStyle.license, termsReadOn: "" },
+      { ...storableStyle.license, termsReadOn: null },
+    ]) {
+      const err = refusal(() => provenanceFor({ ...storableStyle, license }, FACTS));
+      expect(err.kind).toBe("invalid_candidate");
+      expect(err.message).toMatch(/license\.terms(Version|ReadOn)/);
+    }
+  });
+
+  it("refuses a terms_read_on that is not a real calendar date", () => {
+    for (const termsReadOn of ["last Tuesday", "2026-09-25T00:00:00.000Z", "2026-02-30", "25/09/2026"]) {
+      const loose = { ...storableStyle, license: { ...storableStyle.license, termsReadOn } };
+      expect(refusal(() => provenanceFor(loose, FACTS)).message).toContain("license.termsReadOn");
+    }
   });
 
   it("refuses an invalid retrieval clock", () => {
-    expect(refusal(() => provenanceFor(storableStyle, new Date("nope"))).kind).toBe("invalid_candidate");
+    expect(refusal(() => provenanceFor(storableStyle, { ...FACTS, retrievedAt: new Date("nope") })).kind).toBe("invalid_candidate");
+  });
+
+  it("refuses a missing, blank or non-https source_url, and a source hash that is not hex SHA-256", () => {
+    for (const facts of [
+      { ...FACTS, sourceUrl: "" },
+      { ...FACTS, sourceUrl: "http://images.provider-b.example/987654/original.jpeg" },
+      { ...FACTS, sourceUrl: undefined as unknown as string },
+      { ...FACTS, sourceSha256: "" },
+      { ...FACTS, sourceSha256: "A".repeat(64) },
+      { ...FACTS, sourceSha256: "a".repeat(63) },
+    ]) {
+      const err = refusal(() => provenanceFor(storableStyle, facts));
+      expect(err.kind).toBe("invalid_candidate");
+      expect(err.message).toMatch(/source(Url|Sha256)/);
+    }
   });
 
   it("never quotes the offending value in the refusal", () => {
-    const secretish = { ...storableStyle, license: { ...storableStyle.license, url: "not a url sk_live_SHOULD_NOT_APPEAR" } };
-    expect(refusal(() => provenanceFor(secretish, RETRIEVED)).message).not.toContain("SHOULD_NOT_APPEAR");
+    const secretish = { ...storableStyle, license: { ...storableStyle.license, termsUrl: "not a url sk_live_SHOULD_NOT_APPEAR" } };
+    expect(refusal(() => provenanceFor(secretish, FACTS)).message).not.toContain("SHOULD_NOT_APPEAR");
   });
 
-  it("mints exactly the fields a media row records, with license 'stock'", () => {
-    const record = provenanceFor(storableStyle, RETRIEVED);
+  it("mints exactly the fields INV-29 lists for a media row, license naming the provider", () => {
+    const record = provenanceFor(storableStyle, FACTS);
     expect({ ...record }).toEqual({
-      license: "stock",
+      license: "pexels",
       provider: "pexels",
       providerPhotoId: "987654",
       photographerName: "Other Photographer",
       photographerProfileUrl: "https://provider-b.example/@other",
       sourcePageUrl: "https://provider-b.example/photo/987654",
       licenseName: "Provider B License",
-      licenseVersion: "2026-01-01",
-      licenseUrl: "https://provider-b.example/license",
-      licenseRetrievedAt: "2026-09-25T00:00:00.000Z",
+      termsUrl: "https://provider-b.example/license",
+      termsVersion: "Last updated: January 1st, 2026",
+      termsReadOn: "2026-09-25",
       retrievedAt: "2026-09-25T12:00:00.000Z",
+      sourceUrl: "https://images.provider-b.example/987654/original.jpeg",
+      sourceSha256: SHA,
       attributionRequirement: "requested",
       attributionText: "Photo by Other Photographer from Provider B",
     });
     expect(Object.isFrozen(record)).toBe(true);
   });
 
-  it("records a missing licence version as null and no owed credit as null", () => {
-    const record = provenanceFor(storeOnlyStyle, RETRIEVED);
-    expect(record.licenseVersion).toBe("2026-01-01");
-    const unversioned = provenanceFor({ ...storeOnlyStyle, license: { ...hotlinkStyle.license } }, RETRIEVED);
-    expect(unversioned.licenseVersion).toBeNull();
-    expect(unversioned.attributionRequirement).toBe("none");
-    expect(unversioned.attributionText).toBeNull();
+  it("records no owed credit as null", () => {
+    const record = provenanceFor(storeOnlyStyle, FACTS);
+    expect(record.license).toBe("pixabay");
+    expect(record.attributionRequirement).toBe("none");
+    expect(record.attributionText).toBeNull();
   });
 
   it("recognizes only the minted object: a spread copy or a literal is not storable", () => {
-    const record = provenanceFor(storableStyle, RETRIEVED);
+    const record = provenanceFor(storableStyle, FACTS);
     expect(isStockProvenance(record)).toBe(true);
     expect(isStockProvenance({ ...record })).toBe(false);
     expect(isStockProvenance(JSON.parse(JSON.stringify(record)))).toBe(false);
@@ -207,22 +246,25 @@ describe("storage gate", () => {
 
   it("refuses bytes that are not JPEG, PNG or WebP, whatever the URL says", () => {
     const html = new TextEncoder().encode("<html><script>alert(1)</script></html>");
-    const err = refusal(() => finishForStorage({ provider: "pexels", candidate: storableStyle, bytes: html, retrievedAt: RETRIEVED }));
+    const err = refusal(() => finishForStorage({ provider: "pexels", candidate: storableStyle, bytes: html, retrievedAt: RETRIEVED, sourceUrl: FACTS.sourceUrl }));
     expect(err.kind).toBe("malformed_response");
   });
 
   it("refuses empty bytes", () => {
     const err = refusal(() =>
-      finishForStorage({ provider: "pexels", candidate: storableStyle, bytes: new Uint8Array(0), retrievedAt: RETRIEVED }),
+      finishForStorage({ provider: "pexels", candidate: storableStyle, bytes: new Uint8Array(0), retrievedAt: RETRIEVED, sourceUrl: FACTS.sourceUrl }),
     );
     expect(err.kind).toBe("malformed_response");
   });
 
-  it("returns bytes, sniffed type, hash and a minted record for a storable candidate", () => {
+  it("returns bytes, sniffed type, hash, source URL and a minted record carrying both", () => {
     const bytes = solidPng(4, 3, { r: 1, g: 2, b: 3 });
-    const result = finishForStorage({ provider: "pixabay", candidate: storeOnlyStyle, bytes, retrievedAt: RETRIEVED });
+    const result = finishForStorage({ provider: "pixabay", candidate: storeOnlyStyle, bytes, retrievedAt: RETRIEVED, sourceUrl: FACTS.sourceUrl });
     expect(result.contentType).toBe("image/png");
-    expect(result.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(result.sourceUrl).toBe(FACTS.sourceUrl);
+    expect(result.provenance.sourceSha256).toBe(result.sha256);
+    expect(result.provenance.sourceUrl).toBe(result.sourceUrl);
     expect(isStockProvenance(result.provenance)).toBe(true);
   });
 });

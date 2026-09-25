@@ -19,7 +19,7 @@
 import { StockError } from "./errors";
 import { solidPng, type Rgb } from "./png";
 import { assertStorable, finishForStorage, parseStockSearchArgs } from "./provenance";
-import type { StockCandidate, StockFetchResult, StockOrientation, StockProvider } from "./types";
+import type { StockCandidate, StockFetchResult, StockOrientation, StockProvider, StockSearchArgs, StockSearchPage } from "./types";
 
 const HOST = "https://stock.fake.invalid";
 
@@ -28,12 +28,12 @@ export const FAKE_STOCK_RETRIEVED_AT = "2026-09-25T00:00:00.000Z";
 
 export const FAKE_STOCK_LICENSE = {
   name: "Northlight fixture, not a licence",
-  version: "fixture-1",
-  url: `${HOST}/license`,
-  retrievedAt: FAKE_STOCK_RETRIEVED_AT,
+  termsUrl: `${HOST}/license`,
+  termsVersion: "fixture-1",
+  termsReadOn: "2026-09-25",
 } as const;
 
-/** Candidates per page, and the last page that has any. */
+/** Candidates per page (at most; a smaller `perPage` is honored), and the last page that has any. */
 export const FAKE_STOCK_PAGE_SIZE = 3;
 export const FAKE_STOCK_LAST_PAGE = 3;
 
@@ -115,14 +115,32 @@ export interface FakeStockOptions {
 export function fakeStockProvider(options: FakeStockOptions = {}): StockProvider {
   const now = options.now ?? (() => new Date(FAKE_STOCK_RETRIEVED_AT));
 
+  async function searchPage(args: StockSearchArgs): Promise<StockSearchPage> {
+    const { subject, orientation, page, perPage } = parseStockSearchArgs(args);
+    const size = Math.min(perPage ?? FAKE_STOCK_PAGE_SIZE, FAKE_STOCK_PAGE_SIZE);
+    const key = normalizeSubject(subject);
+    const candidates =
+      page > FAKE_STOCK_LAST_PAGE ? [] : Array.from({ length: size }, (_, i) => candidateFor(key, orientation, page, i + 1));
+    return {
+      candidates,
+      page,
+      perPage: size,
+      totalResults: FAKE_STOCK_PAGE_SIZE * FAKE_STOCK_LAST_PAGE,
+      hasNextPage: page < FAKE_STOCK_LAST_PAGE,
+      dropped: 0,
+      // The fake has no quota and no provider to credit.
+      rateLimit: null,
+      providerLink: null,
+    };
+  }
+
   return {
     name: "fake",
 
+    searchPage,
+
     async search(args) {
-      const { subject, orientation, page } = parseStockSearchArgs(args);
-      if (page > FAKE_STOCK_LAST_PAGE) return [];
-      const key = normalizeSubject(subject);
-      return Array.from({ length: FAKE_STOCK_PAGE_SIZE }, (_, i) => candidateFor(key, orientation, page, i + 1));
+      return (await searchPage(args)).candidates;
     },
 
     async fetchForStorage(candidate): Promise<StockFetchResult> {
@@ -138,7 +156,7 @@ export function fakeStockProvider(options: FakeStockOptions = {}): StockProvider
           cause,
         });
       }
-      return finishForStorage({ provider: "fake", candidate: c, bytes, retrievedAt: now() });
+      return finishForStorage({ provider: "fake", candidate: c, bytes, retrievedAt: now(), sourceUrl: c.fullUrl });
     },
   };
 }

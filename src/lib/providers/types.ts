@@ -165,8 +165,8 @@ export type { Db } from "./db/types";
  * Stock photos, INV-14 and docs/09-imagery.md: the second rung of the imagery
  * ladder, after the owner's own photos, never scraped. Declared in
  * `./stock/types` and re-exported here so `Providers` can name it. Types
- * only. Which provider is live waits on the docs/03 stock ruling (sprint
- * 2026-09-25-p); until then only the fake runs.
+ * only. INV-29 rules Pexels the only live provider (self-hosted, credited,
+ * reviewed); Unsplash and Pixabay refuse, and keyless dev runs the fake.
  */
 export type {
   StockProvider,
@@ -185,4 +185,7 @@ export type {
   StockProvenance,
   StockFetchResult,
   StockImageContentType,
+  StockSearchPage,
+  StockRateLimit,
+  StockProviderProfile,
 } from "./stock/types";

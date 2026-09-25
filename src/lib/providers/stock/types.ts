@@ -3,9 +3,9 @@
  *
  * Stock is the second rung of the imagery ladder: the owner's own photos come
  * first, licensed stock second, scraped images never. Which provider is usable,
- * and where a stock photo may appear on a customer's site, is the compliance
- * officer's ruling in docs/03 (sprint 2026-09-25-p). This interface is written
- * so that ruling picks a provider without reshaping anything here.
+ * and where a stock photo may appear on a customer's site, is INV-29 in
+ * docs/03: Pexels only for v1, self-hosted, credited, reviewed, never in an
+ * owner slot. The record shape follows INV-29's field list and ADR-0020.
  *
  * What the interface does:
  *   - `search` returns candidates, each carrying who took the photo, the
@@ -46,18 +46,35 @@ export interface StockSearchArgs {
   readonly orientation: StockOrientation;
   /** One-based. Defaults to 1. */
   readonly page?: number;
+  /**
+   * Candidates per page, 1 to 80 (Pexels' own ceiling). Each provider applies
+   * its own default when absent.
+   */
+  readonly perPage?: number;
 }
 
-/** The licence a photo is offered under, as read from the provider at search time. */
+/**
+ * The licence a photo is offered under. For a live provider every value is a
+ * pinned constant from the docs/03 ruling (INV-29), never read from the
+ * provider's response, so a candidate always carries the terms this office
+ * actually read.
+ */
 export interface StockLicense {
-  /** Human name of the licence, for example the provider's licence page title. */
+  /** Human name of the licence, for example "Pexels License". */
   readonly name: string;
-  /** Terms version or effective date when the provider publishes one. */
-  readonly version?: string;
-  /** The provider's licence page. https only. */
-  readonly url: string;
-  /** ISO 8601 UTC instant the licence terms were read. */
-  readonly retrievedAt: string;
+  /** The provider's terms page. https only. Maps to `media.terms_url`. */
+  readonly termsUrl: string;
+  /**
+   * The terms page's own version line, verbatim (for Pexels, its "Last
+   * updated" line). Required: a provider that publishes no version cannot be
+   * held to one, so it is not usable. Maps to `media.terms_version`.
+   */
+  readonly termsVersion: string;
+  /**
+   * The calendar date (YYYY-MM-DD) the compliance office read that version.
+   * Maps to `media.terms_read_on`.
+   */
+  readonly termsReadOn: string;
 }
 
 export interface StockPhotographer {
@@ -120,6 +137,27 @@ export interface StockDuties {
   readonly downloadTrigger: StockDownloadTrigger | null;
 }
 
+/**
+ * A provider's ruled terms, every value quoted from docs/03 (INV-29). A
+ * provider is usable if and only if `RULED_PROFILES` in `./live` carries its
+ * profile; filling one is a reviewed diff.
+ */
+export interface StockProviderProfile {
+  readonly provider: LiveStockProviderName;
+  /** The docs/03 section and ruling date this profile quotes. */
+  readonly ruling: string;
+  readonly licenseName: string;
+  readonly termsUrl: string;
+  readonly termsVersion: string;
+  /** YYYY-MM-DD. */
+  readonly termsReadOn: string;
+  readonly serve: StockServePolicy;
+  readonly attribution: "required" | "requested" | "none";
+  readonly downloadTrigger: boolean;
+  /** The one environment variable that carries this provider's key. Server-only. */
+  readonly apiKeyEnv: string;
+}
+
 /** One search result. Plain data: safe to hold for the life of a pipeline run. */
 export interface StockCandidate {
   readonly provider: StockProviderName;
@@ -141,32 +179,51 @@ declare const stockProvenanceBrand: unique symbol;
 
 /**
  * The provenance a `media` row records for a stock photo (INV-14: provenance
- * is recorded). Minted only by `provenanceFor` in `./provenance`, after the
- * candidate passes the zod gate; the brand makes an object literal of this
- * type unspellable elsewhere, and `isStockProvenance` checks at runtime that
- * the exact object was minted there.
+ * is recorded; INV-29: the field list for a `pexels` row). Minted only by
+ * `provenanceFor` in `./provenance`, after the candidate passes the zod gate;
+ * the brand makes an object literal of this type unspellable elsewhere, and
+ * `isStockProvenance` checks at runtime that the exact object was minted
+ * there.
  *
- * `license` is the literal the sprint brief fixed. Note for the migration that
- * stores stock: the live `media.license` CHECK (0001) allows `unsplash`,
- * `pexels` and `licensed_stock` but not `stock` and not Pixabay, so that
- * migration either adds `stock` with a provider column or maps this record
- * onto the existing values. That is a schema decision, not this adapter's.
+ * Field to column, per INV-29 and ADR-0020 decision 4:
+ *   license                -> media.license (the provider name, ADR-0020)
+ *   providerPhotoId        -> provider_photo_id
+ *   sourcePageUrl          -> provider_page_url
+ *   photographerName       -> photographer_name
+ *   photographerProfileUrl -> photographer_url
+ *   licenseName            -> license_name
+ *   termsUrl               -> terms_url
+ *   termsVersion           -> terms_version
+ *   termsReadOn            -> terms_read_on
+ *   retrievedAt            -> retrieved_at
+ *   sourceUrl              -> source_url
+ *   sourceSha256           -> source_sha256
+ * `attributionText` is the credit line the renderer shows (bound 6). The
+ * review fields are the operator's act, never the adapter's, so they are not
+ * here. A `fake` record names `fake` as its licence, which no migration
+ * accepts: it is a test artifact.
  */
 export interface StockProvenance {
   readonly [stockProvenanceBrand]: true;
-  readonly license: "stock";
+  /** The provider, which is what `media.license` persists (ADR-0020 decision 4). */
+  readonly license: StockProviderName;
   readonly provider: StockProviderName;
   readonly providerPhotoId: string;
   readonly photographerName: string;
   readonly photographerProfileUrl: string;
   readonly sourcePageUrl: string;
   readonly licenseName: string;
-  readonly licenseVersion: string | null;
-  readonly licenseUrl: string;
-  /** When the licence terms were read, from the candidate. ISO 8601 UTC. */
-  readonly licenseRetrievedAt: string;
+  readonly termsUrl: string;
+  /** Required: INV-29 holds each photo under the version recorded at its download. */
+  readonly termsVersion: string;
+  /** Required. YYYY-MM-DD. */
+  readonly termsReadOn: string;
   /** When the bytes were retrieved. ISO 8601 UTC. */
   readonly retrievedAt: string;
+  /** The exact URL the bytes were fetched from. Provenance only: never rendered, never a pointer. */
+  readonly sourceUrl: string;
+  /** Hex SHA-256 of the bytes as received, before any re-encode. */
+  readonly sourceSha256: string;
   readonly attributionRequirement: StockAttributionDuty["requirement"];
   /** Maps to `media.attribution`. Null when the provider owes nothing. */
   readonly attributionText: string | null;
@@ -179,11 +236,51 @@ export interface StockFetchResult {
   readonly bytes: Uint8Array;
   /** From the magic bytes, never from a header or an extension. */
   readonly contentType: StockImageContentType;
-  /** Hex SHA-256 of `bytes`, for ADR-0019's per-tenant duplicate check. */
+  /** Hex SHA-256 of `bytes`, for ADR-0019's per-tenant duplicate check. Equals `provenance.sourceSha256`. */
   readonly sha256: string;
+  /** The exact URL fetched. Equals `provenance.sourceUrl`. */
+  readonly sourceUrl: string;
   readonly width: number;
   readonly height: number;
   readonly provenance: StockProvenance;
+}
+
+/**
+ * The provider's rate-limit position after a search, as the provider reported
+ * it. Pexels sends these only on a 2xx, so a refused request has none.
+ */
+export interface StockRateLimit {
+  /** The quota the window allows, when reported. */
+  readonly limit: number | null;
+  /** Requests left in the window. */
+  readonly remaining: number;
+  /** When the window resets, ISO 8601 UTC, when reported. */
+  readonly resetAt: string | null;
+  /** True when `remaining` is under the adapter's warning floor; the CLI warns. */
+  readonly low: boolean;
+}
+
+/** One page of search results plus what the provider said about it. */
+export interface StockSearchPage {
+  readonly candidates: readonly StockCandidate[];
+  readonly page: number;
+  readonly perPage: number;
+  /** Total matches the provider reported, when it reports one. */
+  readonly totalResults: number | null;
+  readonly hasNextPage: boolean;
+  /**
+   * Photos in the response the candidate gate refused (a missing
+   * photographer, an unexpected host). Counted so a thin page is explained.
+   */
+  readonly dropped: number;
+  readonly rateLimit: StockRateLimit | null;
+  /**
+   * The provider link a surface showing these results must display (the
+   * Pexels Guidelines: "a prominent link to Pexels" whenever an API request
+   * is made). INV-29 bound 6 puts it on the back-house surface. Null when the
+   * provider asks for none.
+   */
+  readonly providerLink: StockAttributionLink | null;
 }
 
 export interface StockProvider {
@@ -191,8 +288,11 @@ export interface StockProvider {
   /**
    * Candidates for a subject and orientation. An empty array when nothing
    * matches or the page is past the end; a typed `StockError` otherwise.
+   * Equivalent to `(await searchPage(args)).candidates`.
    */
   search(args: StockSearchArgs): Promise<readonly StockCandidate[]>;
+  /** The same search, with pagination, rate-limit position and the provider link. */
+  searchPage(args: StockSearchArgs): Promise<StockSearchPage>;
   /**
    * Retrieves a candidate's full-size bytes and mints its provenance record.
    * Refuses, with a typed `StockError`, a candidate that fails the zod gate

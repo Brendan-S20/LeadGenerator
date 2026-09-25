@@ -152,6 +152,33 @@ describe("fakeStockProvider", () => {
     await expect(stock.fetchForStorage(huge)).rejects.toSatisfy((e: unknown) => isStockError(e) && e.kind === "invalid_candidate");
   });
 
+  it("searchPage carries the same candidates, pagination, and no quota or provider link", async () => {
+    const stock = fakeStockProvider();
+    const args = { subject: "roof", orientation: "landscape" as const, page: 2 };
+    const page = await stock.searchPage(args);
+    expect(page.candidates).toEqual(await stock.search(args));
+    expect(page).toMatchObject({ page: 2, perPage: FAKE_STOCK_PAGE_SIZE, hasNextPage: true, dropped: 0, rateLimit: null, providerLink: null });
+    expect((await stock.searchPage({ ...args, page: FAKE_STOCK_LAST_PAGE })).hasNextPage).toBe(false);
+  });
+
+  it("honors a smaller perPage and never exceeds its own page size", async () => {
+    const stock = fakeStockProvider();
+    expect(await stock.search({ subject: "roof", orientation: "landscape", perPage: 1 })).toHaveLength(1);
+    expect(await stock.search({ subject: "roof", orientation: "landscape", perPage: 80 })).toHaveLength(FAKE_STOCK_PAGE_SIZE);
+  });
+
+  it("records the URL it stands in for as source_url, beside the hash", async () => {
+    const stock = fakeStockProvider();
+    const [candidate] = await stock.search({ subject: "roof", orientation: "landscape" });
+    const result = await stock.fetchForStorage(candidate!);
+    expect(result.sourceUrl).toBe(candidate!.fullUrl);
+    expect(result.provenance.sourceUrl).toBe(candidate!.fullUrl);
+    expect(result.provenance.sourceSha256).toBe(result.sha256);
+    expect(result.provenance.license).toBe("fake");
+    expect(result.provenance.termsVersion).toBe("fixture-1");
+    expect(result.provenance.termsReadOn).toBe("2026-09-25");
+  });
+
   it("never called fetch", async () => {
     const stock = fakeStockProvider();
     const [candidate] = await stock.search({ subject: "roof", orientation: "landscape" });

@@ -22,6 +22,10 @@ export interface StockLogRecord {
   readonly count?: number;
   readonly providerPhotoId?: string;
   readonly errorKind?: StockErrorKind;
+  /** Photos a search response carried that the candidate gate refused. */
+  readonly dropped?: number;
+  /** The provider's X-Ratelimit-Remaining after a search, when it sent one. */
+  readonly rateLimitRemaining?: number;
 }
 
 export type StockLogger = (record: StockLogRecord) => void;

@@ -1,94 +1,66 @@
 /**
- * The live stock adapter: a typed stub, and deliberately so.
+ * The live stock adapter's configuration and dispatch. INV-29, ADR-0020.
  *
- * Sprint 2026-09-25-p. The compliance officer is ruling in docs/03 on which of
- * Unsplash, Pexels and Pixabay is usable for our shape (we place a photo on a
- * customer-owned site the customer may export and keep running) and under what
- * duties. Until that ruling names a provider and Brendan supplies the key,
- * every construction of this adapter throws `NotConfiguredError`, and there is
- * no HTTP code in this file to reach by accident.
+ * INV-29 (docs/03, 2026-09-25) rules Pexels the only usable provider for v1:
+ * self-hosted, credited, reviewed, never representational. Unsplash is
+ * refused and Pixabay deferred; both stay names this seam knows and refuses,
+ * and no Unsplash or Pixabay key is read anywhere (condition S1).
  *
- * How the ruling lands, so wiring stays small:
- *   1. Add the ruled provider's profile to `RULED_PROFILES` below, with every
- *      value quoted from the ruling (licence name, URL and version, serve
- *      policy, attribution duty, download trigger). A provider is usable if and
- *      only if it has a profile here; that is the one flip, and it is a
- *      reviewed diff.
- *   2. Implement `search` and `fetchForStorage` with plain `fetch` (no vendor
- *      SDK, ADR-0005), following `../places/google.ts`: explicit timeout via
- *      `AbortSignal.timeout`, full-jitter retry on 429 and 5xx honoring
- *      Retry-After, `cache: "no-store"`, response bodies never read into an
- *      error or a log line, zod on every response. `fetchForStorage` calls
- *      `assertStorable` before any request and `finishForStorage` after, so the
- *      provenance gate is the same one the fake passes through.
- *   3. If the profile carries a download trigger, the adapter (the only holder
- *      of the key) fires it at the moment the pipeline commits to a photo; that
- *      needs one interface method the ruling will shape, which is why it is not
- *      guessed at here.
+ * A provider is usable if and only if `RULED_PROFILES` carries its profile.
+ * A test pins the keys to exactly `["pexels"]`, so adding one is a visible,
+ * reviewed change that needs a compliance ruling first.
  *
- * Both provider shapes named in the brief are expressible without changing
- * `./types`: an Unsplash-style profile is `serve: "hotlink_required"`,
- * attribution `required`, `downloadTrigger: true`; a Pexels-style one is
- * `serve: "either"`, attribution `requested`, no trigger. Note that
- * `hotlink_required` and ADR-0019 decision 5 (a media pointer is never a
- * third-party URL) cannot both hold, so a hotlink-only provider also needs an
- * ADR amendment before any of its photos can render.
+ * Selection is explicit: STOCK_PROVIDER=pexels plus PEXELS_API_KEY. The key
+ * being present in the environment is not enough, so a container that carries
+ * it still runs dev and tests on the keyless fake.
  *
- * Server only: this module reads STOCK_API_KEY. It refuses to load in a
+ * Server only: this module reads PEXELS_API_KEY. It refuses to load in a
  * browser-like runtime, and the key is never logged, never put in an error
  * message, and never read from a NEXT_PUBLIC_ name.
  */
 
 import { NotConfiguredError } from "./errors";
+import { assertServerRuntime } from "./guard";
 import { defaultStockLogger, type StockLogger } from "./log";
-import type { LiveStockProviderName, StockProvider, StockServePolicy } from "./types";
+import { PEXELS_API_KEY_ENV, PEXELS_PROFILE, pexelsStockProvider } from "./pexels";
+import type { LiveStockProviderName, StockProvider, StockProviderProfile } from "./types";
+
+export { assertServerRuntime, STOCK_SERVER_ONLY_MESSAGE } from "./guard";
+export type { StockProviderProfile } from "./types";
 
 export const STOCK_PROVIDER_ENV = "STOCK_PROVIDER";
-export const STOCK_API_KEY_ENV = "STOCK_API_KEY";
+export { PEXELS_API_KEY_ENV };
+
+/**
+ * The shipped name before INV-29 S1 named the key. Never read; named only so
+ * the refusal can say it was renamed instead of leaving a stale key looking
+ * live.
+ */
+export const RETIRED_STOCK_API_KEY_ENV = "STOCK_API_KEY";
 
 export const LIVE_STOCK_PROVIDERS: readonly LiveStockProviderName[] = ["unsplash", "pexels", "pixabay"];
 
-/** Where each provider's ruled terms go. Every value comes from docs/03, never from memory. */
-export interface StockProviderProfile {
-  readonly provider: LiveStockProviderName;
-  /** The docs/03 section or ruling date this profile quotes. */
-  readonly ruling: string;
-  readonly licenseName: string;
-  readonly licenseUrl: string;
-  readonly licenseVersion: string | null;
-  readonly serve: StockServePolicy;
-  readonly attribution: "required" | "requested" | "none";
-  readonly downloadTrigger: boolean;
-}
-
 /**
- * Empty until the docs/03 stock ruling names a provider. A test pins this
- * empty, so filling it is a visible, reviewed change.
+ * INV-29: Pexels only. Unsplash (refused) and Pixabay (deferred) have no
+ * profile, so selecting either refuses with `NotConfiguredError` before any
+ * key is read.
  */
-export const RULED_PROFILES: Readonly<Partial<Record<LiveStockProviderName, StockProviderProfile>>> = {};
+export const RULED_PROFILES: Readonly<Partial<Record<LiveStockProviderName, StockProviderProfile>>> = Object.freeze({
+  pexels: PEXELS_PROFILE,
+});
 
 export type StockEnv = Readonly<Record<string, string | undefined>>;
 
 export interface LiveStockOptions {
   env?: StockEnv;
   logger?: StockLogger;
-  /** Reserved for the implementation, matching `GooglePlacesOptions`. */
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  downloadTimeoutMs?: number;
   maxAttempts?: number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
-}
-
-export const STOCK_SERVER_ONLY_MESSAGE =
-  "src/lib/providers/stock/live is server only (ADR-0005): it reads STOCK_API_KEY, which must never be " +
-  'bundled for or evaluated in a browser. Import it from server code, never from a "use client" module.';
-
-export function assertServerRuntime(scope: object = globalThis): void {
-  const g = scope as Record<string, unknown>;
-  if (typeof g["window"] !== "undefined" || typeof g["document"] !== "undefined" || typeof g["importScripts"] === "function") {
-    throw new Error(STOCK_SERVER_ONLY_MESSAGE);
-  }
+  now?: () => Date;
 }
 
 assertServerRuntime();
@@ -97,23 +69,25 @@ function isLiveName(value: string): value is LiveStockProviderName {
   return (LIVE_STOCK_PROVIDERS as readonly string[]).includes(value);
 }
 
+const PUBLIC_STOCK_NAME = /^NEXT_PUBLIC_\w*(STOCK|PEXELS|UNSPLASH|PIXABAY)/;
+
 /**
  * Every refusal names variables and the ruling, never a value. The selector's
  * value is not echoed either: a key pasted into the wrong variable would
  * otherwise land in a log.
  */
 export function readStockConfig(env: StockEnv): { provider: LiveStockProviderName; profile: StockProviderProfile; apiKey: string } {
-  if (Object.keys(env).some((name) => name.startsWith("NEXT_PUBLIC_") && name.includes("STOCK"))) {
+  if (Object.keys(env).some((name) => PUBLIC_STOCK_NAME.test(name))) {
     throw new NotConfiguredError(
       "A NEXT_PUBLIC_ stock variable is set. Next.js inlines those into browser bundles; the stock key is server-only " +
-        `and is read from ${STOCK_API_KEY_ENV} alone. Remove the public variable and rotate the key.`,
+        `and is read from ${PEXELS_API_KEY_ENV} alone (INV-29 S1). Remove the public variable and rotate the key.`,
     );
   }
   const selected = env[STOCK_PROVIDER_ENV]?.trim() ?? "";
   if (!selected) {
     throw new NotConfiguredError(
-      `${STOCK_PROVIDER_ENV} is not set. The live stock adapter waits on the docs/03 stock ruling naming a provider; ` +
-        "use fakeStockProvider for dev and tests.",
+      `${STOCK_PROVIDER_ENV} is not set. The live stock adapter runs only when it names a provider the docs/03 ` +
+        "ruling approved (INV-29: pexels); use fakeStockProvider for dev and tests.",
     );
   }
   if (!isLiveName(selected)) {
@@ -124,13 +98,17 @@ export function readStockConfig(env: StockEnv): { provider: LiveStockProviderNam
   const profile = RULED_PROFILES[selected];
   if (!profile) {
     throw new NotConfiguredError(
-      `${selected} is not ruled usable yet: the live stock adapter waits on the docs/03 stock ruling ` +
-        "(sprint 2026-09-25-p) naming the provider and its duties, then on the API key.",
+      `${selected} is not ruled usable: docs/03 INV-29 approves Pexels only for v1 (Unsplash refused, Pixabay ` +
+        "deferred), and no key for it is wired.",
     );
   }
-  const apiKey = env[STOCK_API_KEY_ENV]?.trim() ?? "";
+  const apiKey = env[profile.apiKeyEnv]?.trim() ?? "";
   if (!apiKey) {
-    throw new NotConfiguredError(`${STOCK_API_KEY_ENV} is not set. The key is server-only and comes from Brendan.`);
+    const retired = (env[RETIRED_STOCK_API_KEY_ENV]?.trim() ?? "") !== "";
+    throw new NotConfiguredError(
+      `${profile.apiKeyEnv} is not set. The key is server-only and comes from Brendan.` +
+        (retired ? ` ${RETIRED_STOCK_API_KEY_ENV} is set but no longer read: INV-29 S1 names the key ${profile.apiKeyEnv}.` : ""),
+    );
   }
   return { provider: selected, profile, apiKey };
 }
@@ -140,11 +118,22 @@ export function liveStockProvider(options: LiveStockOptions = {}): StockProvider
   const log = options.logger ?? defaultStockLogger;
   const started = Date.now();
   try {
-    const { provider } = readStockConfig(env);
-    // Reachable only once RULED_PROFILES has an entry and the key is set.
-    throw new NotConfiguredError(
-      `${provider} is ruled but its HTTP implementation has not been written yet; no live stock call exists in this build.`,
-    );
+    const { provider, apiKey } = readStockConfig(env);
+    if (provider === "pexels") {
+      return pexelsStockProvider({
+        apiKey,
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+        logger: log,
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options.downloadTimeoutMs !== undefined ? { downloadTimeoutMs: options.downloadTimeoutMs } : {}),
+        ...(options.maxAttempts !== undefined ? { maxAttempts: options.maxAttempts } : {}),
+        ...(options.sleep ? { sleep: options.sleep } : {}),
+        ...(options.random ? { random: options.random } : {}),
+        ...(options.now ? { now: options.now } : {}),
+      });
+    }
+    // Reachable only if a profile is added without an implementation.
+    throw new NotConfiguredError(`${provider} has a ruled profile but no HTTP implementation in this build.`);
   } catch (error) {
     const selected = env[STOCK_PROVIDER_ENV]?.trim() ?? "";
     log({
