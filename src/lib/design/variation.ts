@@ -287,6 +287,14 @@ export interface MotifOption {
   edgeHeight: number;
   /** The hero composition, emitted after every theme-level hero rule. */
   heroCss: string;
+  /**
+   * The motif draws the edge along the bottom of the hero as well as the top.
+   * The renderer then drops the edge a tinted first band would draw 1px below
+   * it: two copies of the tape stacked with a sliver between read as a
+   * rendering fault, and every page without a trust bar showed it. A motif may
+   * not reach a band itself (the leakage test), so this is data, not CSS.
+   */
+  closesHero?: boolean;
 }
 
 export const MOTIFS: Record<ThemeId, OptionSet<MotifOption>> = {
@@ -315,6 +323,7 @@ export const MOTIFS: Record<ThemeId, OptionSet<MotifOption>> = {
         heroCss: `.hero-edge{background-image:var(--edge), var(--edge);background-size:100% var(--edge-h), 100% var(--edge-h);background-position:top left, bottom left}
 .hero{padding-bottom:calc(var(--band-y) + var(--edge-h))}
 .hero .visual-mark{right:auto;left:-10px;top:auto;bottom:-34px}`,
+        closesHero: true,
       },
       {
         id: "posted",
@@ -460,6 +469,7 @@ export const MOTIFS: Record<ThemeId, OptionSet<MotifOption>> = {
         heroCss: `.hero .hero-edge{background-image:linear-gradient(180deg, var(--accent-ink) 0 1px, transparent 1px 3px, var(--accent-ink) 3px 4px), linear-gradient(180deg, var(--accent-ink) 0 1px, transparent 1px 3px, var(--accent-ink) 3px 4px);background-size:100% var(--edge-h), 100% var(--edge-h);background-position:top left, bottom left}
 .hero .hm-mark{width:auto;height:auto;padding:7px 20px 6px;letter-spacing:.26em;font-size:18px;box-shadow:0 0 0 1px var(--accent-ink), 0 0 0 3px var(--accent), 0 0 0 4px var(--accent-ink)}
 .heromark{gap:13px}`,
+        closesHero: true,
       },
     ],
   },

@@ -630,7 +630,12 @@ function band(
   phase: 0 | 1,
 ): string {
   const { t, facts } = ctx;
-  const tone = inverted ? " invert" : index % 2 === phase ? " alt" : "";
+  /* The closing band is accent, never a tinted band, so it never takes `alt`.
+     It used to take it on odd parity, which is invisible in four themes and in
+     foundry gave the close the lifted plate's rounded corners on some pages and
+     square ones on others. */
+  const isCta = section.kind === "cta";
+  const tone = inverted ? " invert" : !isCta && index % 2 === phase ? " alt" : "";
   const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
 
@@ -665,7 +670,6 @@ function band(
       inner = itemList(t, section) + bulletList(section);
   }
 
-  const isCta = section.kind === "cta";
   return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}">
     <div class="wrap">
       ${rule}${eyebrow(t, section.eyebrow)}
@@ -931,7 +935,11 @@ h1,h2,h3{font-family:${t.font.heading};font-weight:${t.font.headingWeight};text-
 h1{font-size:var(--f-display);line-height:${TYPE.display.lh};letter-spacing:${TYPE.display.ls}}
 h2{font-size:var(--f-h2);line-height:${TYPE.h2.lh};letter-spacing:${TYPE.h2.ls}}
 h3{font-size:var(--f-h3);line-height:${TYPE.h3.lh};letter-spacing:${TYPE.h3.ls};text-transform:none}
-p{margin:0;color:var(--ink-muted);max-width:62ch}
+/* Headings balance their lines and prose avoids a one word last line. Both
+   are progressive: where unsupported the text wraps as it always did, and
+   balance never changes a heading's line count, so no height moves. */
+h1,h2,h3{text-wrap:balance}
+p{margin:0;color:var(--ink-muted);max-width:62ch;text-wrap:pretty}
 a{color:inherit}
 .wrap{max-width:1140px;margin:0 auto;padding:0 20px}
 .skip{position:absolute;left:-9999px}
@@ -1040,6 +1048,13 @@ body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
    which is every theme on a business with material, so the tall case is
    untouched. */
 .tail{position:relative}
+/* The hero is a flex column, and a flex item with auto side margins shrinks to
+   its content instead of stretching. The wrap has margin:0 auto, so it was
+   sized by the headline: at 1280 the hero's left edge sat at 205, 320 or 438
+   depending on the page while the header and every band sat at 70, and at 390
+   dispatch's card grew wider than the screen and lost its right border to the
+   hero's overflow clip. Full width puts it back on the page's one left edge. */
+.hero>.wrap{width:100%}
 /* The signature edge. Full bleed, directly under the header, and the first
    colour on the page after the business name. It is painted as a background
    layer on an element that spans the whole hero, which is what lets one theme
@@ -1070,7 +1085,9 @@ body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
 .hero.card .proofstrip{margin:22px -20px -22px;padding:13px 20px;background:var(--surface-alt);border-top:var(--bw) solid var(--ink)}
 .hero.card .takeaways{border-width:0 0 0 var(--bw);padding:2px 0 2px 15px;background:none}
 .hero.card .visual{margin-top:14px;min-height:88px;flex-direction:row;align-items:flex-end;gap:12px;padding:15px;background:linear-gradient(135deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 72%, var(--accent)) 100%)}
-.hero.card .visual-name{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The name wraps beside the chip rather than truncating. Docs/05 5.2.1: a
+   business name cut off mid word is the one thing that cannot look generated. */
+.hero.card .visual-name{font-size:17px;min-width:0;line-height:1.2}
 .hero.card .visual-note{margin-left:auto;white-space:nowrap}
 .hero.card .visual-mark{font-size:88px;top:-14px;right:8px;opacity:.14}
 /* The proof plate. Value over label, hairline between cells: the numbers are
@@ -1095,6 +1112,12 @@ ${
 .hero{padding-top:calc(var(--band-y) * .72 + var(--edge-h))}
 .hero .eyebrow{width:100%}
 .heromark{display:flex;flex-direction:column;align-items:center;gap:9px;margin-bottom:20px}
+/* The photo panel sits outside the copy column, so it centres on the same axis
+   by its own margins once the wrap is the full measure. */
+.hero .visual{margin-left:auto;margin-right:auto}
+/* The takeaways box is a list, so it stays left set inside the centred column.
+   Centred, each line floated away from its own marker. */
+.hero .takeaways{text-align:left}
 .hm-mark{width:52px;height:52px;font-size:21px}`
     : ""
 }
@@ -1164,7 +1187,14 @@ ${
 .band.alt+.band{border-top:1px solid var(--line)}`
     : `/* The signature edge again, on every banded section. Third sighting on one
    scroll, which is what makes it describable afterwards. */
-.band.alt::before{content:"";position:absolute;top:0;left:0;right:0;height:max(3px, calc(var(--edge-h) * .7));background:var(--edge)}`
+.band.alt::before{content:"";position:absolute;top:0;left:0;right:0;height:max(3px, calc(var(--edge-h) * .7));background:var(--edge)}${
+        p.motif.closesHero
+          ? `
+/* This motif already closes the hero with the edge, so a tinted first band
+   does not draw a second copy of it 1px lower. */
+.tail>.band:first-child::before{display:none}`
+          : ""
+      }`
 }
 /* One band per page flips onto ink so the scroll has a pulse. Its content is
    cards on the page surface, so every contrast pair inside it is unchanged; only
@@ -1433,7 +1463,10 @@ footer::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--ed
 .fgrid{display:grid;gap:22px}
 footer strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;text-transform:${t.font.headingTransform};display:block;margin-bottom:6px;color:var(--ink)}
 footer p{font-size:14px;color:var(--ink-muted)}
-.legal{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);font-size:13px}
+/* The rule is drawn inside the wrap's padding, not on the wrap's own border,
+   which ran 20px past the text column on both sides at every width. */
+.legal{margin-top:26px;font-size:13px}
+.legal::before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:18px}
 /* The sticky call bar.
    It is sticky inside .tail, the block that begins where the hero ends,
    rather than fixed to the viewport. A sticky box cannot be pulled above its
@@ -1466,7 +1499,9 @@ footer p{font-size:14px;color:var(--ink-muted)}
    accent button on ink measures 1.67 to 3.00 across the five themes and
    fails AA, the same reason nothing else on an inverted band is drawn in it. */
 .ownerblock{position:relative;background:var(--ink);padding:calc(var(--band-y) * 1.15) 0;border-top:4px solid var(--accent)}
-.ownerblock .wrap{max-width:640px}
+/* No narrower wrap: a 640px centred column put the block's left edge 250px
+   inboard of the close above it and the footer below it at 1280. The measure
+   is held by the paragraphs' own 56ch cap instead. */
 .ob-eyebrow{font-size:${TYPE.eyebrow.min}px;letter-spacing:${TYPE.eyebrow.ls};text-transform:uppercase;font-weight:700;color:var(--surface);margin:0 0 14px}
 .ownerblock h2{color:var(--surface)}
 .ownerblock p{color:var(--inverse);margin-top:14px;max-width:56ch}
@@ -1570,23 +1605,41 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
  * check in reach on a phone, and insurance is the hard qualification gate for
  * that category.
  */
-function stickyBar(facts: BusinessFacts, industry: ReturnType<typeof pack>): string {
+function stickyBar(
+  facts: BusinessFacts,
+  industry: ReturnType<typeof pack>,
+  page: SitePage,
+  pages: SitePage[],
+): string {
   if (!facts.phone) return "";
   const digits = facts.phone.replace(/\D/g, "").slice(-10);
   const links: string[] = [`<a href="tel:+1${digits}">Call</a>`];
+
+  /* The bar is the same on every page, so its section links cannot assume the
+     section is on this one. "Prices" on the about page was a bare #pricing that
+     went nowhere. A link resolves to this page's band when it has one, then to
+     the first page that does, and is dropped when no page carries it. */
+  const jump = (kind: string, label: string) => {
+    const home = page.sections.some((s) => s.kind === kind)
+      ? page
+      : pages.find((p) => p.sections.some((s) => s.kind === kind));
+    if (!home) return;
+    const href = home === page ? `#${kind}` : `${home.path}#${kind}`;
+    links.push(`<a href="${esc(href)}">${label}</a>`);
+  };
 
   if (industry.cta.secondary.includes("Text Us")) {
     links.push(`<a href="sms:+1${digits}">Text</a>`);
   }
   if (industry.id === "medical_dental") {
-    links.push(`<a href="#booking">Book</a>`);
-    links.push(`<a href="#insurance">Insurance</a>`);
+    jump("booking", "Book");
+    jump("insurance", "Insurance");
   } else if (industry.id === "auto_marine") {
-    links.push(`<a href="#booking">Book</a>`);
+    jump("booking", "Book");
   } else if (industry.id === "showroom_retail") {
-    links.push(`<a href="#showroom">Directions</a>`);
+    jump("showroom", "Directions");
   } else if (industry.required.includes("pricing")) {
-    links.push(`<a href="#pricing">Prices</a>`);
+    jump("pricing", "Prices");
   }
 
   return `<div class="callbar">${links.join("")}</div>`;
@@ -1658,7 +1711,7 @@ export function renderSite(input: RenderInput): string {
   const body = `${heroHtml.join("\n")}
 <div class="tail">
 ${tailHtml.join("\n")}
-${stickyBar(facts, industry)}
+${stickyBar(facts, industry, page, pages)}
 </div>`;
 
   const licence = facts.licenses.find((l) => l.number);

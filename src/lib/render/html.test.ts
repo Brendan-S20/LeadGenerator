@@ -529,3 +529,68 @@ describe("the stock atmosphere band", () => {
     expect(html).not.toContain('class="atmos"');
   });
 });
+
+/**
+ * Cross-page consistency, from the Vandenberg styling audit of 2026-09-25.
+ * The call bar and the close are the same component on every page, so they
+ * must not change behavior or shape depending on which page they land on.
+ */
+describe("cross-page consistency", () => {
+  const multiPlan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "foundry",
+    pack: "trades_replacement",
+    pages: [
+      { path: "/", title: "Home", navLabel: "Home", purpose: "Home", sections: ["hero", "pricing", "cta"] },
+      { path: "/about", title: "About", navLabel: "About", purpose: "About", sections: ["hero", "about", "cta"] },
+    ],
+  });
+  const multiPages = [
+    SitePage.parse({
+      path: "/",
+      title: "Home",
+      metaDescription: "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew.",
+      sections: [
+        { kind: "hero", heading: "Roofing on the east side" },
+        { kind: "pricing", heading: "What a roof costs", prices: [{ label: "Roof repair", low: 600, high: 2400 }] },
+        { kind: "cta", heading: "Get a number" },
+      ],
+    }),
+    SitePage.parse({
+      path: "/about",
+      title: "About",
+      metaDescription: "A small roofing company in Grosse Pointe Woods, Michigan, working the east side since 1998.",
+      sections: [
+        { kind: "hero", heading: "A small company" },
+        { kind: "about", heading: "Who we are" },
+        { kind: "cta", heading: "Talk to the owner" },
+      ],
+    }),
+  ];
+  const at = (activePath: string) =>
+    renderSite({ facts, plan: multiPlan, pages: multiPages, activePath, siteUrl: "https://example.test" });
+
+  it("points the call bar's section link at the page that carries the section", () => {
+    expect(at("/")).toContain('<a href="#pricing">Prices</a>');
+    /* The about page has no pricing band; a bare #pricing there went nowhere. */
+    expect(at("/about")).toContain('<a href="/#pricing">Prices</a>');
+    expect(at("/about")).not.toContain('href="#pricing"');
+  });
+
+  it("never tints the closing band, whatever its parity", () => {
+    /* The close is the second band on both pages here, and on the other parity
+       on real pages; either way it is accent, never `alt`, so foundry's lifted
+       plate corners cannot land on it on some pages and not others. */
+    for (const path of ["/", "/about"]) {
+      const html = at(path);
+      expect(html).toMatch(/class="band k-cta final"/);
+      expect(html).not.toMatch(/class="band k-cta alt/);
+    }
+  });
+
+  it("keeps the hero on the page's one left edge", () => {
+    /* The hero is a flex column; without this its wrap shrinks to the headline
+       and its left edge moves page to page. */
+    expect(at("/")).toContain(".hero>.wrap{width:100%}");
+  });
+});
