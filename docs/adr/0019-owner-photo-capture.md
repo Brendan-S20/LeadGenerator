@@ -1,7 +1,8 @@
 # ADR-0019: Owner photos arrive by a stored single-use link, land private and pending, and reach a site only through operator review and a QA-gated re-dress
 
-- Status: proposed (Brendan has not seen it)
-- Date: 2026-09-24
+- Status: accepted (Brendan, in writing, 2026-09-25: "Accept ADR-0019 and start the photo
+  upload build")
+- Date: 2026-09-24, accepted 2026-09-25
 - Related: ADR-0004, ADR-0005, ADR-0007, ADR-0008, ADR-0012, ADR-0017, ADR-0018; INV-1, INV-2,
   INV-7, INV-10, INV-12, INV-14, INV-27, INV-28; docs/09-imagery.md; migration 0002
 

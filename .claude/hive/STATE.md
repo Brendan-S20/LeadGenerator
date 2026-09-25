@@ -26,7 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-q open: stock ships under INV-29. Brendan has generated the Pexels key
+Sprint 2026-09-25-r open: ADR-0019 slice A (Brendan accepted the ADR in writing 2026-09-25)
+plus the Vandenberg styling audit. Four parallel tracks, disjoint paths. Sprint q's live
+steps still wait on PEXELS_API_KEY injection and run interleaved when it lands.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Consent wording draft for the photo upload's Agree tap, per ADR-0019 decision 4 (a permission, never ownership; takedown on request; the site_photos class; what the owner is told about where photos appear), marked pending compliance review (INV-1; the office reviews before any real owner sees it), plus the upload page's full copy (title, help lines, done state) in the funnel-spec style | growth | `docs/copy-funnel-spec.md` new section only |
+| Slice A app build: migration 0012 (rework photo_requests per ADR-0019: hashed token column, expiry and cap fields, retire 0002's plaintext token column and drop photo_request_by_token, additive and reversible, authored NOT applied); the photo-link mint CLI (npm run photo-link -- <slug>, claimed tenants only, prints the one URL once); the /u/<token> upload surface on the control host with its handler beside it (phone-first, no account, consent recorded as a consent_grants row with class site_photos and method photo_link before any byte lands, one photo minimum viable, JS-free fallback per the ADR); uploaded photos land pending in media with license owner_upload and consent_grant_id set; /ops gains a read-only uploads view (INV-28: no write control); the api/photos stub and capture=environment issues the ADR names are fixed or removed | platform-engineer | `supabase/migrations/0012_*.sql`, `src/app/control/u/**`, `src/app/_lib/photos/**` (new), `src/app/_lib/media/**` owner additions, `src/app/control/ops/uploads/**` (new), `scripts/photo-link.ts` (new), `src/app/api/photos/**` removal |
+| Owner photo storage: extend the storage provider with an owner-photos writer (private bucket owner-photos, the same sanitizing re-encode and variant scheme as stock minus the XMP credit, which for owner photos carries nothing third-party; caps per ADR-0019; keyless fake), and the db additions the platform track names for owner media rows if any beyond 0011's columns | integrations-engineer | `src/lib/providers/storage/**`, `src/lib/providers/db/**` owner additions |
+| The Vandenberg styling and consistency audit (Brendan, 2026-09-25: "there's some styling and consistency issues"): render the current fixture site fresh in its rotation themes, screenshot every page at 390 and 1280, look, list every inconsistency (spacing, type scale, component drift between pages, alignment, color use), fix what is unambiguous within the visual layer, and hand back a numbered list with before/after screenshots for anything judgment-call sized | designer | `src/lib/design/**`, `src/lib/render/html.ts` visual layer, `out/screenshots/` |
+
+Prior: sprint 2026-09-25-q open: stock ships under INV-29. Brendan has generated the Pexels key
 (PEXELS_API_KEY set in the environment; injects at next container provision). Two waves.
 Wave 1, parallel, disjoint paths, no code dependencies:
 
