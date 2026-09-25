@@ -532,6 +532,295 @@ Post-submit register (`?sent=1`), growth sign-off, replaces "Got it. Watch your 
 
 One line: "Northlight, a product of The North." Nothing else.
 
+# 9. Owner photo upload (`/u/<token>`, control host)
+
+Written by growth, sprint 2026-09-25-r, for ADR-0019 slice A (decisions 1, 2 and 4).
+
+**[PENDING COMPLIANCE REVIEW, INV-1 and INV-14. Every line in section 9 is a draft. No real owner
+sees any of it until the compliance office signs it. The consent wording in 9.2 is the text a
+`site_photos` grant records as evidence, so once a real owner has agreed to it, it is a one-way door
+(ADR-0019, Consequences): narrower is free, broader needs a new grant.]**
+
+Audience: an owner who has already claimed his site (ADR-0019 decision 1 mints links for claimed
+tenants only, so this is never a cold message). He opens the link on his phone, often standing next
+to a truck, and has been burned by a vendor that kept his content when he left. The first thing he
+wants to know is whether we are taking his photos. The first thing the page tells him is that we
+are not.
+
+Rules for section 9, enforced in review:
+
+1. **The consent's first sentence is the S7 line, word for word: "Every photo you send us stays
+   yours."** One phrase across the funnel and the consent, so a reviewer checks one string. The
+   photo rule, item 5, couples every S7 line to this wording: if review widens it (an assignment,
+   an exclusive licence, a right to keep a photo after the owner asks for it down), the S7 lines are
+   withdrawn in the same commit.
+2. **"Nowhere else" binds us, not only the product.** No owner photo appears in Northlight's own
+   marketing, in outbound, in a sample on the landing page, on a Google Business Profile (that is
+   INV-1's separate `media` class), or embedded in an email. The "your photos are up" email links to
+   the site. It never carries the photo.
+3. **The page never uses the word "stock"** (photo rule, item 2) and never says a time the
+   owner will spend until the slice C timed walkthrough measures it. The draft page's "about two
+   minutes" is retired for that reason. The ADR's two minutes is a design target, and a number we
+   have not measured is a promise we have not kept.
+4. **The takedown promise needs a channel before it ships.** "Ask, and we take any photo down" is
+   true only if asking reaches a person. Until the account page gets a withdraw control (slice C),
+   the channel is a reply to the email the link arrived in. That email's reply-to must be a watched
+   inbox before any real owner gets a link. This is a ship condition, not a copy note.
+5. The expired-link page is the same page for a dead link, a revoked link and a link that never
+   existed. It names no business and no reason specific to one link, so a forwarded or guessed link
+   learns nothing (ADR-0019 decision 1, ADR-0008's plain-words 404).
+
+## 9.1 Screen 1: title and explainer
+
+**[PENDING COMPLIANCE REVIEW]**
+
+> Browser tab: Photos for {business_name}
+>
+> Kicker: **{business_name}**
+>
+> Title: **{required_count} photos for your site**
+>
+> Explainer: Northlight sent you this link so the empty photo frames on your site can show your
+> real work. No account or password needed.
+
+`{required_count}` is the pack's required slot count (six for `trades_replacement`, three for
+`trades_emergency`, and so on, from `slotsFor`). Alternate title, if a pack's count ever reads as a
+chore: **Photos for your site**. Send the count. It is exact, it is small, and a number tells this
+reader how long he is in for without us guessing at minutes.
+
+"The empty photo frames" points at what he already saw: the owner-slot plates on his preview say
+"These frames are waiting on your photos." The explainer answers who sent the link (Northlight) and
+why (those frames), in one line. It does not name Brendan, because slice C moves minting to the
+owner's own account page and the line would go false.
+
+## 9.2 Screen 1: the consent moment
+
+**[PENDING COMPLIANCE REVIEW, INV-1. This is the `site_photos` grant's evidence text. Recorded
+verbatim as rendered, with `{business_name}` filled, plus a wording version.]**
+
+> **Before you send anything**
+>
+> Every photo you send us stays yours. Tapping Agree gives Northlight permission to keep copies,
+> sized and cropped to fit, and show them on {business_name}'s website and its private preview.
+> Nowhere else. Ask, and we take any photo down.
+>
+> Only send photos you took or have the right to share. A photo a customer or a photographer took
+> is theirs, even when it shows your work, so ask them first. Anyone you can recognize in a photo
+> has to be OK with being on your site. Tapping Agree tells us both are true.
+>
+> Button: **Agree and add photos**
+>
+> Small line under the button: "No photo leaves your phone until you pick it."
+
+93 words, two paragraphs, about 25 seconds read aloud. Why each piece is there:
+
+- **Ownership first.** It answers the question he opened the link with. The uncomfortable thing
+  from our side, that we keep copies, is the second sentence, not the fine print.
+- **The permission names what we do and where.** Keep copies (storage), sized and cropped to fit
+  (the re-encode, the variants, the cover crop in ADR-0019 decision 7), show them on the website
+  and its private preview. "Nowhere else" closes the list. No "license," no "perpetual," no
+  "exclusive," no "royalty-free," no "irrevocable." Nothing here reads as a transfer.
+- **Takedown in four words.** "Ask, and we take any photo down." No time window, because the flow
+  is not built or measured (the same rule as `EXPORT_SITE`).
+- **INV-14's reason, said plainly.** "A photo a customer or a photographer took is theirs, even when
+  it shows your work." That is the copyright point in the words an owner uses, aimed at the two
+  places a contractor's job photos actually come from when they are not his. "Ask them first" is
+  the fix, and it is true: permission is what makes a photo his to share. The line deliberately
+  says nothing about photos a crew member took. Whether those are the business's to share is the
+  counsel question ADR-0019 names, and the copy should not answer it either way.
+- **Recognizable people.** Kept from ADR-0019's draft. A crew member's face or a customer standing
+  in a driveway is the case review cannot reliably catch.
+- **"Tapping Agree tells us both are true"** makes the two confirmations part of the express tap,
+  not a paragraph of advice he could say he never agreed to.
+
+Moved out of the consent, on purpose, to keep it short enough to be read: "We remove location data"
+goes to the upload screen's small print (9.3), and "we look at every photo before it goes up" goes
+to the done state (9.5) and the link email (9.7). Both are true by design and neither is part of
+the permission. Compliance may move either back in.
+
+Reopening a live link after the grant exists skips this screen and shows 9.3 with "Welcome back.
+What you already sent is marked below." If the wording version has changed since that grant was
+recorded, this screen shows again and a new grant is written.
+
+## 9.3 Screen 2: the photo ask
+
+**[PENDING COMPLIANCE REVIEW]**
+
+> **What helps most**
+>
+> Photos only you have: {pack_line} Straight from your camera roll is fine.
+>
+> Start with the {required_count} marked required. The rest are optional.
+
+`{pack_line}`, one per pack. These are the owner slots' subjects, which are exactly what the stock
+bars forbid: the business's own people, work, trucks and premises.
+
+| Pack | `{pack_line}` |
+|---|---|
+| `trades_replacement` | Jobs you finished, your crew at work, your truck, and you. |
+| `trades_emergency` | Your truck with the name on it, your crew mid-job, and you. |
+| `auto_marine` | Your bays, your techs, the front of the shop, and you. |
+| `showroom_retail` | The showroom floor, the front door, and you. |
+| `professional_b2b` | The people clients meet, and the room where you meet them. |
+| `medical_dental` | The doctor, the team, and the rooms patients see. No patients in any photo. |
+
+The `medical_dental` line's last sentence is INV-12's: a patient in frame is a disclosure. The slot
+coaching already says it for reception; this says it once for the whole page.
+
+Each row below uses the existing ask and coaching line from `src/lib/photos/slots.ts` unchanged,
+with "optional" on the rows that are. Row controls:
+
+> Button on an empty row: **Choose photo**
+> Button on a row with one or two photos: **Add another**
+> Button on the no-JavaScript fallback, one per row: **Send this photo**
+
+Small print, under the list:
+
+> We remove the location data from every photo before we keep it.
+
+Retired from the current `page.tsx`: "Straight from your camera roll. They go on your site and
+nowhere else, and you can swap any of them later." Swapping is not built (withdrawal is slice C),
+and "nowhere else" now lives in the consent where it binds. Also retired: "Send only photos you took
+or have permission to use," which the consent replaces, and the single "Send these photos" form.
+
+## 9.4 Progress and error lines
+
+**[PENDING COMPLIANCE REVIEW]**
+
+Progress, per row, announced in a polite live region:
+
+| State | Line |
+|---|---|
+| Sending | Sending, {percent}% |
+| First failure, automatic retry | Signal dropped. Trying again. |
+| Failed after the retry | That one didn't send. Button: **Try again** |
+| Sent, room for more | Sent. |
+| Sent, row full (3) | Sent. That's the most for this one. |
+
+Overall, sticky at the top of the list:
+
+> {filled} of {required_count} required photos sent.
+
+When every required row is filled:
+
+> All {required_count} sent. Add more if you like, or tap I'm done.
+
+Refusals. The platform-engineer maps its boundary codes (ADR-0019 decision 3) to these lines; the
+left column names the case, not a code.
+
+| Case | Line |
+|---|---|
+| Not JPEG, PNG or WebP (SVG, GIF, TIFF, PDF, HEIC, anything else) | That file isn't a photo we can use. Pick one from your camera roll. |
+| Body over 4 MB (no-JavaScript path) | That photo is too big to send from this page. Try a different one. |
+| Short edge under 720 px | That photo is too small to look sharp on your site. Try the original from your camera roll. Photos saved from a text or a website are usually shrunk. |
+| Over 40 megapixels | That image is too large for us to use. Try a regular photo from your phone. |
+| Slot full (3) | That spot already has 3 photos, the most it takes. |
+| Link full (24) | That's 24 photos, the most one link takes. Tap I'm done, and ask us for a new link if you have more. |
+| Business full (60 waiting or live) | Your site already has 60 photos, the most we hold. Tell us which ones to take down and we'll make room. |
+| Same photo sent twice | You already sent this one. It's in. |
+| Our side failed | Something went wrong on our end. Try again in a minute. |
+
+No refusal line blames the owner or uses a technical word he has to look up. The HEIC case gets
+the same line as any other type on purpose: with JavaScript the browser converts it before upload,
+so the owner only sees this on the fallback path, and a format name there would not help him.
+
+## 9.5 The I'm done tap and the done state
+
+**[PENDING COMPLIANCE REVIEW]**
+
+The button, sticky at the bottom: **I'm done**. Under it: "This closes the link."
+
+If a required row is still empty when he taps it:
+
+> {filled} of {required_count} sent. The frames without a photo stay as they are until you send
+> one. Finish anyway?
+>
+> Buttons: **Finish anyway** / **Keep going**
+
+Done state:
+
+> **That's it.**
+>
+> We look at every photo before it goes on your site, and we may not use all of them. We'll email
+> you when they're up.
+>
+> Want a photo taken down, now or later? Reply to the email this link came in, and it comes down.
+>
+> This link is closed now. If you find more photos, ask us for a new link.
+
+"We may not use all of them" is said first because it is the part he would otherwise find out by
+looking: review rejects some, and approved extras beyond the pack's positions wait unrendered
+(ADR-0019 decisions 6 and 7).
+
+**Ship condition:** "We'll email you when they're up" is the slice B "your photos are up" email. If
+slice A reaches a real owner before that email exists, cut the sentence. Do not soften it into
+something vaguer.
+
+## 9.6 The expired-link state (404)
+
+**[PENDING COMPLIANCE REVIEW]**
+
+> Browser tab: Link not working
+>
+> **This link doesn't work anymore.**
+>
+> Photo links only work for a while, {link_days} days at most, and they close once you tap I'm
+> done. Anything you already sent is still with us, and still yours.
+>
+> For a new link, reply to the email this one came in. If you typed it in, check it against the
+> email.
+
+`{link_days}` comes from the expiry constant (14 in ADR-0019), never typed. No business name, no
+count of photos sent, no reason specific to this link (rule 5 above). "Still yours" is the S7 claim
+restated for a reader who may be worried the dead link lost his photos. It claims nothing the
+consent does not already give.
+
+## 9.7 The message that carries the link
+
+**[PENDING COMPLIANCE REVIEW]**
+
+This is transactional mail to the account's own address through the transactional provider
+(ADR-0019 decision 1, INV-8). The recipient has claimed his site, so it is not cold and is not
+governed by the "Out of scope" note below. It is a utility message. Like section 3, it does not
+sell.
+
+Subject: **Photos for your site**
+
+Recommended, 31 words:
+
+> Hi, here's the link to send photos for {business_name}'s site from your phone:
+>
+> {link}
+>
+> Every photo you send us stays yours, and nothing goes up until I've looked at it.
+>
+> Brendan
+>
+> Northlight, a product of The North.
+
+Alternate, 24 words:
+
+> Hi, this link fills the empty photo frames on {business_name}'s site. Open it on your phone and
+> pick from your camera roll:
+>
+> {link}
+>
+> Brendan
+>
+> Northlight, a product of The North.
+
+Send the first. The question he has before he taps is what happens to his photos, and the first
+answers it in the S7 words before he reaches the consent screen, so the email and the page say the
+same thing. The alternate is plainer and says nothing about ownership, which leaves the consent
+screen to do all the reassuring. "I've looked at it" is true in Phase 1, where Brendan is the
+operator who approves by CLI. When anyone else reviews, it becomes "we've." The link sits on its own
+line so a thumb can hit it. The footer line is outside the word count, as in section 3.
+
+**Held, INV-7.** The same words as a text from Brendan's own phone ("Brendan from Northlight here.
+Here's the link to send photos for {business_name}'s site from your phone: {link} Every photo you
+send us stays yours.") are drafted and not approved. ADR-0019 decision 1 puts a hand-sent text
+outside the product and requires a compliance ruling under INV-7 before the first one.
+
 ---
 
 ## Out of scope for this document
