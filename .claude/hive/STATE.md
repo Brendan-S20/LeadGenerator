@@ -26,7 +26,23 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
+Sprint 2026-09-25-q open: stock ships under INV-29. Brendan has generated the Pexels key
+(PEXELS_API_KEY set in the environment; injects at next container provision). Two waves.
+Wave 1, parallel, disjoint paths, no code dependencies:
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Stock slot design: name the stock-only slot kind(s) per INV-29 placement bound 2 (atmosphere, texture, section backdrop), where they sit per pack, and the media record shape for INV-29's required fields (columns vs checked jsonb; the CHECK that a pexels row missing any field fails); an ADR-0019 addendum or short ADR | architect | `docs/adr/` only |
+| S7 rewrite: the four ownership strings in docs/copy-funnel-spec.md (sections 1, 2, 8.6) rewritten so no surface says or implies the customer owns a photo they do not own; owner photos stay claimed as theirs; the two "you keep everything" lines stand; wording goes to compliance for review before the designer applies it to code in wave 2 | growth | `docs/copy-funnel-spec.md` only |
+| Per-pack stock subject allowlists per INV-29 placement bounds 2 and 3: for each shipped pack, the safe non-representational search subjects (texture, sky, tools-as-texture, material close-ups), each vetted against the barred list (no people, brands, buildings, finished trade results, before/after lookalikes) | industry-analyst | `src/lib/industry/` pack data or a docs file it owns; no code outside packs |
+
+Wave 2 (after wave 1 lands): integrations-engineer wires the live Pexels adapter (S1 review
+before merge), platform-engineer authors the media migration with INV-29's CHECK and the
+storage that refuses provider=fake outside tests, pipeline-engineer lands S2 (QA gate fails
+any third-party image host, planted Pexels URL proof) and the S5 tests, designer renders the
+stock slots and the S6 credit line and applies growth's reviewed strings.
+
+Prior close: sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
 keyless (8a04dbd); INV-29 registered: Pexels only for v1, self-hosted, credited, reviewed,
 never in an owner slot, never posing as the business's own work; Unsplash refused, Pixabay
 deferred. The key Brendan sends is PEXELS_API_KEY; an Unsplash or Pixabay key is not wired.
