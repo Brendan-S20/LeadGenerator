@@ -36,11 +36,21 @@ Wave 1, parallel, disjoint paths, no code dependencies:
 | S7 rewrite: the four ownership strings in docs/copy-funnel-spec.md (sections 1, 2, 8.6) rewritten so no surface says or implies the customer owns a photo they do not own; owner photos stay claimed as theirs; the two "you keep everything" lines stand; wording goes to compliance for review before the designer applies it to code in wave 2 | growth | `docs/copy-funnel-spec.md` only |
 | Per-pack stock subject allowlists per INV-29 placement bounds 2 and 3: for each shipped pack, the safe non-representational search subjects (texture, sky, tools-as-texture, material close-ups), each vetted against the barred list (no people, brands, buildings, finished trade results, before/after lookalikes) | industry-analyst | `src/lib/industry/` pack data or a docs file it owns; no code outside packs |
 
-Wave 2 (after wave 1 lands): integrations-engineer wires the live Pexels adapter (S1 review
-before merge), platform-engineer authors the media migration with INV-29's CHECK and the
-storage that refuses provider=fake outside tests, pipeline-engineer lands S2 (QA gate fails
-any third-party image host, planted Pexels URL proof) and the S5 tests, designer renders the
-stock slots and the S6 credit line and applies growth's reviewed strings.
+Wave 1 closed 2026-09-25: ADR-0020 (proposed), the S7 wording approved with changes and the
+spec brought to match (353cb8a), the subject allowlists with alt templates (ab27e43, 58 tests
+run by the queen since the analyst had no shell). Wave 2a open, three parallel tracks:
+
+| Task | Owner agent | Owns for wave 2a |
+|---|---|---|
+| The live Pexels adapter behind the ruled profile: search and fetchForStorage against the real API shapes (request shapes proven by scripted fetch; one live smoke deferred to the queen when PEXELS_API_KEY injects), terms URL, terms version ("Last updated: November 15th, 2024") and read date (2026-09-25) pinned as constants and required in the record, the fetched URL recorded, RULED_PROFILES gains pexels (the pinned-empty test moves to pinning exactly that), attribution and rate-limit duties per the API guidelines as data. S1: compliance reviews before merge; the queen routes that review | integrations-engineer | `src/lib/providers/stock/**`, `.env.example` stock comment update |
+| Migration 0011 per ADR-0020 (media columns, four CHECKs, stock_photos library table, service-role only, authored NOT applied), the media/stock store behind the db provider (refuses provider=fake outside tests and scratch), the stock CLI (npm run stock: fetch, approve, reject, withdraw; approval is a named operator act carrying the bound 3 attestation; queries refused unless isAllowlistedStockQuery passes), and the read-only /ops/stock view (requireOperator first, INV-28 scan must stay green, no write control: approval is CLI-only) | platform-engineer | `supabase/migrations/0011_*.sql`, `src/lib/providers/db/**` stock additions per ADR-0020, `src/app/_lib/media/**` or equivalent (new), `scripts/stock.ts` (new), `src/app/control/ops/stock/**` (new) |
+| The S7 code commit exactly per the ruling (html.ts owner block and EXPORT_SITE, copy.ts:29, page.tsx panel and FAQ A, html.test.ts pin asserting the retired strings absent, docs/05:541 quote), screenshot-proven at 390 and 1280; then src/lib/photos/stock.ts (StockSlotKind, STOCK_SAFE_NEIGHBORS per ADR-0020), src/lib/design/stock-positions.ts (the fixed per-pack map; an empty list is valid), the atmosphere band component with the S6 credit line markup, sized per ADR-0020's floors, no text on the band | designer | `src/lib/render/html.ts` and test, `src/app/_lib/accounts/copy.ts` strings, `src/app/control/page.tsx` strings, `docs/05-design-system.md`, `src/lib/photos/stock.ts` (new), `src/lib/design/**`, `out/screenshots/` |
+
+Wave 2b after 2a: pipeline-engineer lands S2 (the QA gate fails any third-party image host,
+planted Pexels URL proof), the placement stage (subjects to library picks to media rows to
+stored pages with the credit copied in) and the S5 test set; the queen applies 0011 live and
+routes the S1 compliance review (which also confirms ADR-0020's once-per-pack library approval
+against bound 7 explicitly); then screenshots, verify, close.
 
 Prior close: sprint 2026-09-25-p closed: free stock photos, licensed and bounded. The adapter shipped
 keyless (8a04dbd); INV-29 registered: Pexels only for v1, self-hosted, credited, reviewed,
