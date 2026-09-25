@@ -4,7 +4,6 @@ import { PACK_IDS, PACKS, type PackId } from "@/lib/industry/packs";
 import { eligibleStockSubjects } from "@/lib/industry/stock-subjects";
 import {
   STOCK_PHOTO_STATUSES,
-  StockTablesNotWiredError,
   stockTablesFrom,
   type StockPhotoRow,
   type StockPhotoStatus,
@@ -45,7 +44,6 @@ export interface StockPackView {
 
 export type StockLibraryView =
   | { readonly state: "files"; readonly providerLink: StockAttributionLink }
-  | { readonly state: "not_wired"; readonly reason: string; readonly providerLink: StockAttributionLink }
   | {
       readonly state: "ready";
       readonly providerLink: StockAttributionLink;
@@ -61,22 +59,16 @@ export interface StockLoaderDeps {
   readonly tables?: StockTables;
 }
 
-function resolveTables(deps: StockLoaderDeps): StockTables | StockTablesNotWiredError | "files" {
+function resolveTables(deps: StockLoaderDeps): StockTables | "files" {
   if (deps.tables) return deps.tables;
   if ((deps.backend ?? selectDataBackend()) === "files") return "files";
-  try {
-    return stockTablesFrom(storeDb());
-  } catch (error) {
-    if (error instanceof StockTablesNotWiredError) return error;
-    throw error;
-  }
+  return stockTablesFrom(storeDb());
 }
 
 export async function loadStockLibraryForOps(deps: StockLoaderDeps = {}): Promise<StockLibraryView> {
   const providerLink = PEXELS_PROVIDER_LINK;
   const tables = resolveTables(deps);
   if (tables === "files") return { state: "files", providerLink };
-  if (tables instanceof StockTablesNotWiredError) return { state: "not_wired", reason: tables.message, providerLink };
 
   const rows = await tables.stockPhotos.listAll();
   const counts = Object.fromEntries(STOCK_PHOTO_STATUSES.map((s) => [s, 0])) as Record<StockPhotoStatus, number>;

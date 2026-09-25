@@ -69,6 +69,15 @@ export function stockVariantPath(storagePath: string, width: StockVariantWidth, 
   return `${STOCK_PHOTOS_BUCKET}/${parsed.id}/${variantName(width, format)}`;
 }
 
+const VARIANT_PATH = /^stock-photos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(640|1280|1920)\.(avif|webp)$/;
+
+/** The library id, width and format of a variant path, or null for anything else, the master included. */
+export function parseStockVariantPath(path: string): { id: string; width: StockVariantWidth; format: StockVariantFormat } | null {
+  const match = VARIANT_PATH.exec(path);
+  if (!match?.[1] || !match[2] || !match[3]) return null;
+  return { id: match[1], width: Number(match[2]) as StockVariantWidth, format: match[3] as StockVariantFormat };
+}
+
 /** Every variant path for a master path, widths ascending, AVIF before WebP. Empty for a non-stock path. */
 export function stockVariantPaths(storagePath: string): { width: StockVariantWidth; format: StockVariantFormat; path: string }[] {
   if (!parseStockStoragePath(storagePath)) return [];

@@ -58,6 +58,21 @@ export interface StockBytesPut {
  */
 export interface StockBytesStore {
   put(args: StockBytesPut): Promise<void>;
+  /**
+   * One variant's stored bytes, for the tenant-host `/_media` route (sprint
+   * 2026-09-25-q wave 2c), or null when no object is at the path. Variant
+   * paths only, `stock-photos/<uuid>/<640|1280|1920>.<avif|webp>`: the master
+   * and anything outside the bucket are `invalid_request` before any request,
+   * so this can never serve the re-encode's input. The content type comes
+   * from the path, never from Storage's answer.
+   */
+  read(path: string): Promise<StockVariantObject | null>;
+}
+
+/** One variant as read back for serving. */
+export interface StockVariantObject {
+  readonly contentType: "image/avif" | "image/webp";
+  readonly bytes: Uint8Array;
 }
 
 /** Which rendition an object is. A closed set, so it is safe to log. */

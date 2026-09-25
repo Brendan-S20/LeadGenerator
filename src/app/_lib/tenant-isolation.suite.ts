@@ -4,6 +4,12 @@ import { loadProspect, readFailure, readStoredSite, saveProspect, writeFailure, 
 import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
 import { createSession, readSession } from "@/app/_lib/accounts/session";
+import type { Db } from "@/lib/providers/db";
+import { resolveServableVariant } from "@/app/_lib/media/serve";
+import { placeStockPhoto } from "@/app/_lib/media/stock-store";
+import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import { approvedLibraryPhoto } from "@/app/_lib/media/testing";
+import { ensureTenant } from "@/app/_lib/testing/store-backend";
 
 /**
  * The application-level tenant isolation case ADR-0017 adds to the tenant
@@ -29,7 +35,12 @@ const generation = {
   qa: { passed: true, metrics: { words: 10, readingGrade: 5, sections: 1 }, findings: [] },
 };
 
-export function defineTenantIsolationSuite(label: string, roots: () => { prospectsRoot: string; sitesRoot: string; subscriptionsRoot: string }): void {
+export function defineTenantIsolationSuite(
+  label: string,
+  roots: () => { prospectsRoot: string; sitesRoot: string; subscriptionsRoot: string },
+  /** The `Db` holding the stock tables: the store's in postgres mode (fake or scratch), a fresh fake in files mode, where the library does not exist. */
+  stockDb: () => Db,
+): void {
   describe(`tenant isolation at the store layer (${label}): slug A never reads slug B`, () => {
     async function seedB(): Promise<void> {
       const r = roots();
@@ -81,6 +92,49 @@ export function defineTenantIsolationSuite(label: string, roots: () => { prospec
       const read = await readSession(session.id);
       expect(read?.slug).toBe(B);
       expect(read?.slug).not.toBe(A);
+    });
+
+    it("stock media: listBySlug for A never returns B's rows, and A's host cannot resolve B's media id to bytes", async () => {
+      const db = stockDb();
+      const tables = stockTablesFrom(db);
+      await ensureTenant(A, db);
+      await ensureTenant(B, db);
+      const shared = "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+      const onlyB = "0a0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+      await approvedLibraryPhoto(tables, shared);
+      await approvedLibraryPhoto(tables, onlyB, { subjectId: "sunrise-clouds", altText: "Clouds lit by a sunrise." });
+      const env = { NODE_ENV: "production" };
+
+      // B holds two rows, A none yet.
+      const b1 = (await placeStockPhoto(B, shared, { tables, env })).media;
+      const b2 = (await placeStockPhoto(B, onlyB, { tables, env })).media;
+      expect(await tables.stockMedia.listBySlug(A)).toEqual([]);
+
+      // A places the same library photo: its own row, a different media id.
+      const a1 = (await placeStockPhoto(A, shared, { tables, env })).media;
+      expect(a1.id).not.toBe(b1.id);
+      const aRows = await tables.stockMedia.listBySlug(A);
+      expect(aRows.map((r) => r.id)).toEqual([a1.id]);
+      expect(aRows.every((r) => r.slug === A)).toBe(true);
+      const bRows = await tables.stockMedia.listBySlug(B);
+      expect(bRows.map((r) => r.id).sort()).toEqual([b1.id, b2.id].sort());
+      expect(bRows.every((r) => r.slug === B)).toBe(true);
+
+      // The /_media resolver keys on the host's slug: B's ids never reach a read on A's host.
+      const reads: string[] = [];
+      const bytes = {
+        read: async (path: string) => {
+          reads.push(path);
+          return null;
+        },
+      };
+      for (const id of [b1.id, b2.id]) {
+        expect(await resolveServableVariant(A, { mediaId: id, width: 1280, format: "webp" }, { tables, bytes })).toEqual({ kind: "not_found" });
+      }
+      expect(reads).toEqual([]);
+      // A's own id does reach the store, so the refusal above is the tenant key.
+      await resolveServableVariant(A, { mediaId: a1.id, width: 1280, format: "webp" }, { tables, bytes });
+      expect(reads).toEqual([`stock-photos/${shared}/1280.webp`]);
     });
   });
 }

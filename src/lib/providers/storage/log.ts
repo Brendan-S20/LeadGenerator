@@ -13,7 +13,7 @@ export type StorageLogEvent = "storage.ok" | "storage.retry" | "storage.error" |
 
 export interface StorageLogRecord {
   readonly event: StorageLogEvent;
-  readonly op: "put" | "upload" | "verify";
+  readonly op: "put" | "upload" | "verify" | "read";
   readonly ms: number;
   readonly rendition?: StockRenditionName;
   readonly attempt?: number;

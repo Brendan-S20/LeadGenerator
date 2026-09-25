@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runStockCli, type StockCliDeps } from "./stock-cli";
-import { StockStorageNotWiredError, StockTablesNotWiredError, stockTablesFrom } from "./stock-tables";
+import { StockStorageNotWiredError, stockTablesFrom } from "./stock-tables";
 import { memoryBytesStore, memoryStockTables, pexelsDouble } from "./testing";
 import { placeStockPhoto } from "./stock-store";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
@@ -159,13 +159,7 @@ describe("npm run stock -- approve | reject | withdraw", () => {
     const h = harness({ tables: () => stockTablesFrom(fakeDb()) });
     expect(await h.run(["reject", "00000000-0000-4000-8000-000000000000", "--operator", "Brendan Operator"])).toBe(1);
     expect(h.out).toContain("  not_found      00000000-0000-4000-8000-000000000000 (no such library row)");
-    expect(h.err.join("\n")).not.toContain(new StockTablesNotWiredError().name);
-  });
-
-  it("a db without the stock tables still exits 3 naming the join point", async () => {
-    const h = harness({ tables: () => stockTablesFrom({ ...fakeDb(), stockPhotos: undefined } as never) });
-    expect(await h.run(["reject", "00000000-0000-4000-8000-000000000000", "--operator", "Brendan Operator"])).toBe(3);
-    expect(h.err.join("\n")).toContain(new StockTablesNotWiredError().name);
+    expect(h.err.join("\n")).not.toMatch(/NotWired/);
   });
 
   it("usage errors exit 2", async () => {

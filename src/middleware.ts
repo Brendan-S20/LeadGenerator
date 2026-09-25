@@ -21,15 +21,30 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
 const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.northlight.io";
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
 
+// `/_media/...` (served stock variants, INV-29 S2) is deliberately NOT
+// excluded here, though it looks like a static asset path: it must pass the
+// same preview gate as the pages it decorates, so it goes through
+// `gatedPreview` and the same rewrite to `/site`. Excluding it would skip the
+// gate; the route re-checks the cookie on its own for exactly that reason.
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };
+
+/** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
+export const MEDIA_PATH_PREFIX = "/_media";
+
+function isMediaPath(pathname: string): boolean {
+  return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
+}
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
 
   if (isControlHost(host)) {
+    // Stock bytes serve on a tenant host only, behind that tenant's gate.
+    // Refused here by construction, not by the absence of a control route.
+    if (isMediaPath(url.pathname)) return refuse(false);
     url.pathname = `/control${url.pathname}`;
     const res = NextResponse.rewrite(url);
     // The deployment address is a viewing convenience, never the canonical

@@ -277,3 +277,89 @@ describe("upload shapes", () => {
     SLOW,
   );
 });
+
+describe("read: one variant for the /_media route", () => {
+  const VARIANT = `stock-photos/${ID}/1280.webp`;
+
+  it("GETs exactly stock-photos/<id>/<W>.<fmt> with the service-role headers, types it from the path, and never follows a redirect", async () => {
+    const body = Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBPVP8 stored bytes");
+    const { store, sent, logs } = harness(() => new Response(body, { status: 200, headers: { "content-type": "text/html", "content-length": String(body.length) } }));
+    const got = await store.read(VARIANT);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ method: "GET", url: `${BASE}/storage/v1/object/stock-photos/${ID}/1280.webp` });
+    expect(sent[0]!.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(sent[0]!.headers.get("apikey")).toBe(KEY);
+    // Storage said text/html; the path says image/webp, and the path decides.
+    expect(got?.contentType).toBe("image/webp");
+    expect(Buffer.from(got!.bytes).equals(body)).toBe(true);
+    expect(logs.at(-1)).toMatchObject({ event: "storage.ok", op: "read", rendition: "1280.webp", bytes: body.length });
+    expectClean(JSON.stringify(logs));
+  });
+
+  it("a missing object or bucket is null, after one request, with nothing from the body anywhere", async () => {
+    for (const answer of [
+      json({ statusCode: "404", error: "not_found", message: `Object not found stock-photos/${ID}/1280.webp` }, 400),
+      json({ statusCode: "404", code: "NoSuchBucket", error: "Bucket not found", message: "Bucket not found" }, 400),
+      new Response("", { status: 404 }),
+    ]) {
+      const { store, sent, logs } = harness(() => answer.clone());
+      expect(await store.read(VARIANT)).toBeNull();
+      expect(sent).toHaveLength(1);
+      expect(logs.at(-1)).toMatchObject({ event: "storage.refused", op: "read", errorKind: "not_found" });
+      expectClean(JSON.stringify(logs));
+    }
+  });
+
+  it("refuses the master, another bucket and a malformed path before any request", async () => {
+    const { store, sent } = harness(() => json({}));
+    for (const path of [`stock-photos/${ID}/source.jpg`, `owner-photos/${ID}/1280.webp`, `stock-photos/${ID}/1280.png`, `stock-photos/${ID}/../x/1280.webp`, ""]) {
+      await refusal(() => store.read(path), "invalid_request");
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("maps 403 and exhausted 5xx the way an upload does, and refuses an oversized object by its header without reading it", async () => {
+    const denied = harness(() => json({ statusCode: "403", error: "x", message: `echo ${KEY}` }, 400));
+    expectClean((await refusal(() => denied.store.read(VARIANT), "unauthorized")).message);
+
+    const down = harness(() => new Response("", { status: 503 }), { maxAttempts: 2 });
+    await refusal(() => down.store.read(VARIANT), "upstream");
+    expect(down.sent).toHaveLength(2);
+
+    let read = false;
+    const huge = harness(
+      () =>
+        new Response(
+          new ReadableStream(
+            {
+              pull() {
+                read = true;
+              },
+            },
+            // No eager pull: only a reader asking for bytes would set the flag.
+            { highWaterMark: 0 },
+          ),
+          { status: 200, headers: { "content-length": String(26 * 1024 * 1024) } },
+        ),
+    );
+    await refusal(() => huge.store.read(VARIANT), "too_large");
+    expect(read).toBe(false);
+  });
+
+  it(
+    "the fake reads back exactly what its put stored, typed from the path, and null for a variant never stored",
+    async () => {
+      const fake = fakeStockBytesStore();
+      await fake.put(await args());
+      for (const [file, type] of [["640.avif", "image/avif"], ["1920.webp", "image/webp"]] as const) {
+        const got = await fake.read(`stock-photos/${ID}/${file}`);
+        expect(got?.contentType).toBe(type);
+        expect(Buffer.from(got!.bytes).equals(Buffer.from(fake.get(`stock-photos/${ID}/${file}`)!))).toBe(true);
+        expect((await readStockMetadata(got!.bytes)).photographerName).toBe(NAME);
+      }
+      expect(await fake.read(`stock-photos/0a0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d/1280.webp`)).toBeNull();
+      await refusal(() => fake.read(`stock-photos/${ID}/source.jpg`), "invalid_request");
+    },
+    SLOW,
+  );
+});

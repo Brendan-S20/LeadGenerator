@@ -18,6 +18,9 @@
  *        content-type: the rendition's type; x-upsert: false; body: the bytes
  *   GET  /storage/v1/object/stock-photos/<id>/<file>
  *        only after Storage says the object exists, to compare bytes
+ *   GET  /storage/v1/object/stock-photos/<id>/<W>.<fmt>
+ *        `read`: one variant for the tenant-host `/_media` route, the same
+ *        authenticated GET, variant paths only
  *
  * Never overwrites. Uploads send `x-upsert: false`, so an object already at
  * a path answers "already exists" instead of being replaced. That answer is
@@ -44,9 +47,9 @@ import { PEXELS_PAGE_PREFIX } from "../db/rules";
 import { MAX_STOCK_BYTES } from "../stock/provenance";
 import { StorageError, type StorageErrorKind } from "./errors";
 import { defaultStorageLogger, type StorageLogger } from "./log";
-import { objectKey, STOCK_PHOTOS_BUCKET } from "./paths";
+import { objectKey, parseStockVariantPath, STOCK_PHOTOS_BUCKET, variantName } from "./paths";
 import { renderStockRenditions, sameBytes } from "./reencode";
-import type { StockBytesPut, StockBytesStore, StockRendition, StockRenditionName } from "./types";
+import type { StockBytesPut, StockBytesStore, StockRendition, StockRenditionName, StockVariantObject } from "./types";
 
 // Evaluated on first import. In a browser this throws before the key is read.
 assertServerRuntime();
@@ -159,7 +162,7 @@ export function supabaseStockBytesStore(options: SupabaseStockBytesOptions = {})
     return Math.round(random() * Math.min(BASE_BACKOFF_MS * 2 ** (attempt - 1), MAX_BACKOFF_MS));
   }
 
-  async function send(op: "upload" | "verify", rendition: StockRenditionName, url: string, init: RequestInit): Promise<Response> {
+  async function send(op: "upload" | "verify" | "read", rendition: StockRenditionName, url: string, init: RequestInit): Promise<Response> {
     for (let attempt = 1; ; attempt += 1) {
       const started = Date.now();
       const deadline = AbortSignal.timeout(timeoutMs);
@@ -240,7 +243,38 @@ export function supabaseStockBytesStore(options: SupabaseStockBytesOptions = {})
     throw failure.error;
   }
 
+  /**
+   * One variant for serving. A 404 (no such object, or no bucket yet) is null,
+   * so the route answers its own 404; every other failure throws, classified
+   * exactly as an upload's. The length is checked against the header before
+   * the body is read and against the bytes after, both at the store's ceiling.
+   */
+  async function read(path: string): Promise<StockVariantObject | null> {
+    const parsed = parseStockVariantPath(path);
+    if (!parsed) throw new StorageError("invalid_request", "Only a stock variant path can be read.");
+    const rendition = variantName(parsed.width, parsed.format);
+    const started = Date.now();
+    const url = `${config.url}/storage/v1/object/${STOCK_PHOTOS_BUCKET}/${objectKey(path)}`;
+    const response = await send("read", rendition, url, { method: "GET", headers: auth });
+    if (!response.ok) {
+      const failure = await classify(response);
+      log({ event: failure.error.kind === "not_found" ? "storage.refused" : "storage.error", op: "read", rendition, ms: Date.now() - started, errorKind: failure.error.kind, status: response.status });
+      if (failure.error.kind === "not_found") return null;
+      throw failure.error;
+    }
+    const length = Number(response.headers.get("content-length") ?? "0");
+    if (length > MAX_STOCK_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new StorageError("too_large", `The stored ${rendition} is larger than the store reads.`, { status: response.status });
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MAX_STOCK_BYTES) throw new StorageError("too_large", `The stored ${rendition} is larger than the store reads.`, { status: response.status });
+    log({ event: "storage.ok", op: "read", rendition, ms: Date.now() - started, bytes: bytes.length });
+    return { contentType: `image/${parsed.format}`, bytes };
+  }
+
   return {
+    read,
     async put(args: StockBytesPut) {
       const started = Date.now();
       try {

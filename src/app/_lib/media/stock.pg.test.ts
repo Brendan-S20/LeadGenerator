@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
-import { DbError } from "@/lib/providers/db";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
-import { STOCK_MEDIA_SLOT, type StockMediaRow, type StockPhotoRow, type StockTables } from "./stock-tables";
+import { stockTablesFrom } from "./stock-tables";
 import { approveStockPhotos, fetchStockCandidates, placeStockPhoto, rejectStockPhotos, withdrawStockPhotos } from "./stock-store";
 import { memoryBytesStore, pexelsDouble } from "./testing";
 
@@ -14,11 +13,13 @@ import { memoryBytesStore, pexelsDouble } from "./testing";
 // stack applies every migration in order, 0011 included. Skips loudly
 // without a cluster.
 //
-// The store runs here over `sqlStockTables`, a test-only implementation of
-// the Db additions in stock-tables.ts written in SQL, because the db provider
-// does not carry them yet (the join point). Writes go through psql as
-// service_role, so 0011's grants are exercised along with its CHECKs and
-// trigger; reads run as the superuser.
+// The store runs here over the real adapter, `postgresDb().stockPhotos` and
+// `.stockMedia` through PostgREST as the service role (sprint 2026-09-25-q
+// wave 2c; the SQL double that stood in before the adapter existed is gone),
+// so 0011's grants, CHECKs and trigger answer every store write. The adapter's
+// own method-by-method suite is `src/lib/providers/db/stock.pg.test.ts`. The
+// schema cases below still write through psql as service_role, because what
+// they prove is 0011 itself, row by row.
 
 const config = requireScratchOrAnnounceSkip("media/stock.pg.test.ts");
 const MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/0011_stock_photos.sql"), "utf8");
@@ -36,8 +37,6 @@ function reverseSql(): string {
 const q = (v: string | number | null | undefined): string =>
   v === null || v === undefined ? "null" : typeof v === "number" ? String(v) : `'${v.replace(/'/g, "''")}'`;
 
-const iso = (v: unknown): string | null => (v === null || v === undefined ? null : new Date(String(v)).toISOString());
-
 /** Takes a thunk, not a promise, so the call is awaited where it is made (store-await.test.ts). */
 async function rejects(run: () => Promise<unknown>): Promise<string> {
   try {
@@ -46,148 +45,6 @@ async function rejects(run: () => Promise<unknown>): Promise<string> {
     return error instanceof Error ? error.message : String(error);
   }
   throw new Error("expected the database to refuse");
-}
-
-// --------------------------------------------------------- the SQL tables
-
-type PhotoDbRow = Record<string, unknown>;
-
-function photoFrom(r: PhotoDbRow): StockPhotoRow {
-  return {
-    id: String(r.id),
-    provider: r.provider as StockPhotoRow["provider"],
-    providerPhotoId: String(r.provider_photo_id),
-    pack: String(r.pack),
-    subjectId: String(r.subject_id),
-    kind: "atmosphere",
-    altText: String(r.alt_text),
-    contentType: r.content_type as StockPhotoRow["contentType"],
-    width: Number(r.width),
-    height: Number(r.height),
-    providerPageUrl: String(r.provider_page_url),
-    photographerName: String(r.photographer_name),
-    photographerUrl: String(r.photographer_url),
-    licenseName: String(r.license_name),
-    termsUrl: String(r.terms_url),
-    termsVersion: String(r.terms_version),
-    termsReadOn: String(r.terms_read_on),
-    retrievedAt: iso(r.retrieved_at) as string,
-    sourceUrl: String(r.source_url),
-    sourceSha256: String(r.source_sha256),
-    storagePath: String(r.storage_path),
-    status: r.status as StockPhotoRow["status"],
-    reviewedAt: iso(r.reviewed_at),
-    reviewedBy: (r.reviewed_by as string | null) ?? null,
-    reviewAttestation: (r.review_attestation as string | null) ?? null,
-    withdrawnAt: iso(r.withdrawn_at),
-    withdrawnBy: (r.withdrawn_by as string | null) ?? null,
-    createdAt: iso(r.created_at) as string,
-  };
-}
-
-function sqlStockTables(stack: ScratchStack): StockTables {
-  const one = async (where: string) => {
-    const rows = await stack.sql<PhotoDbRow>(`select * from stock_photos where ${where}`);
-    return rows[0] ? photoFrom(rows[0]) : null;
-  };
-  const move = async (id: string, from: string, set: string) => {
-    const row = await one(`id = ${q(id)}`);
-    if (!row) throw new DbError("not_found", "stockPhotos.review");
-    if (row.status !== from) throw new DbError("conflict", "stockPhotos.review");
-    await stack.sqlAs("service_role", `update stock_photos set ${set} where id = ${q(id)};`);
-    return (await one(`id = ${q(id)}`)) as StockPhotoRow;
-  };
-  const mediaFrom = async (where: string): Promise<StockMediaRow[]> => {
-    const rows = await stack.sql<Record<string, unknown>>(
-      `select m.*, t.slug from media m join tenants t on t.id = m.tenant_id where m.license = 'pexels' and ${where} order by m.created_at, m.id`,
-    );
-    return rows.map((r) => ({
-      id: String(r.id),
-      tenantId: String(r.tenant_id),
-      slug: String(r.slug),
-      license: "pexels",
-      slot: STOCK_MEDIA_SLOT,
-      stockPhotoId: String(r.stock_photo_id),
-      storagePath: String(r.storage_path),
-      altText: String(r.alt_text),
-      attribution: (r.attribution as string | null) ?? null,
-      providerPhotoId: String(r.provider_photo_id),
-      providerPageUrl: String(r.provider_page_url),
-      photographerName: String(r.photographer_name),
-      photographerUrl: String(r.photographer_url),
-      licenseName: String(r.license_name),
-      termsUrl: String(r.terms_url),
-      termsVersion: String(r.terms_version),
-      termsReadOn: String(r.terms_read_on),
-      retrievedAt: iso(r.retrieved_at) as string,
-      sourceUrl: String(r.source_url),
-      sourceSha256: String(r.source_sha256),
-      reviewStatus: r.review_status as StockMediaRow["reviewStatus"],
-      reviewedAt: iso(r.reviewed_at) as string,
-      reviewedBy: String(r.reviewed_by),
-      createdAt: iso(r.created_at) as string,
-    }));
-  };
-
-  return {
-    stockPhotos: {
-      async insertPending(i) {
-        const existing = await one(`provider = ${q(i.provider)} and provider_photo_id = ${q(i.providerPhotoId)} and pack = ${q(i.pack)}`);
-        if (existing) return { inserted: false, photo: existing };
-        await stack.sqlAs(
-          "service_role",
-          `insert into stock_photos (id, provider, provider_photo_id, pack, subject_id, kind, alt_text, content_type, width, height,
-             provider_page_url, photographer_name, photographer_url, license_name, terms_url, terms_version, terms_read_on,
-             retrieved_at, source_url, source_sha256, storage_path)
-           values (${[i.id, i.provider, i.providerPhotoId, i.pack, i.subjectId, i.kind, i.altText, i.contentType].map(q).join(", ")},
-             ${i.width}, ${i.height},
-             ${[i.providerPageUrl, i.photographerName, i.photographerUrl, i.licenseName, i.termsUrl, i.termsVersion, i.termsReadOn, i.retrievedAt, i.sourceUrl, i.sourceSha256, i.storagePath].map(q).join(", ")});`,
-        );
-        return { inserted: true, photo: (await one(`id = ${q(i.id)}`)) as StockPhotoRow };
-      },
-      getById: (id) => one(`id = ${q(id)}`),
-      findByProviderPhoto: (provider, id, pack) => one(`provider = ${q(provider)} and provider_photo_id = ${q(id)} and pack = ${q(pack)}`),
-      approve: (id, a) =>
-        move(id, "pending", `status = 'approved', reviewed_by = ${q(a.reviewedBy)}, reviewed_at = ${q(a.reviewedAt)}, review_attestation = ${q(a.attestation)}`),
-      reject: (id, r) => move(id, "pending", `status = 'rejected', reviewed_by = ${q(r.reviewedBy)}, reviewed_at = ${q(r.reviewedAt)}`),
-      withdraw: (id, w) => move(id, "approved", `status = 'withdrawn', withdrawn_by = ${q(w.withdrawnBy)}, withdrawn_at = ${q(w.withdrawnAt)}`),
-      async listApproved(pack, kind) {
-        return (await stack.sql<PhotoDbRow>(`select * from stock_photos where pack = ${q(pack)} and kind = ${q(kind)} and status = 'approved' order by id`)).map(photoFrom);
-      },
-      async listAll() {
-        return (await stack.sql<PhotoDbRow>("select * from stock_photos order by pack, subject_id, created_at")).map(photoFrom);
-      },
-    },
-    stockMedia: {
-      async insertFromLibrary(slug, m) {
-        const [tenant] = await stack.sql<{ id: string }>(`select id from tenants where slug = ${q(slug)}`);
-        if (!tenant) throw new DbError("not_found", "stockMedia.insertFromLibrary");
-        const existing = await mediaFrom(`m.tenant_id = ${q(tenant.id)} and m.provider_photo_id = ${q(m.providerPhotoId)}`);
-        if (existing[0]) return { inserted: false, media: existing[0] };
-        await stack.sqlAs(
-          "service_role",
-          `insert into media (tenant_id, storage_path, alt_text, license, attribution, slot, stock_photo_id, provider_photo_id,
-             provider_page_url, photographer_name, photographer_url, license_name, terms_url, terms_version, terms_read_on,
-             retrieved_at, source_url, source_sha256, review_status, reviewed_at, reviewed_by, consent_grant_id)
-           values (${[tenant.id, m.storagePath, m.altText, m.license, m.attribution, STOCK_MEDIA_SLOT, m.stockPhotoId, m.providerPhotoId,
-             m.providerPageUrl, m.photographerName, m.photographerUrl, m.licenseName, m.termsUrl, m.termsVersion, m.termsReadOn,
-             m.retrievedAt, m.sourceUrl, m.sourceSha256, m.reviewStatus, m.reviewedAt, m.reviewedBy].map(q).join(", ")}, null);`,
-        );
-        const [row] = await mediaFrom(`m.tenant_id = ${q(tenant.id)} and m.provider_photo_id = ${q(m.providerPhotoId)}`);
-        return { inserted: true, media: row as StockMediaRow };
-      },
-      listBySlug: (slug) => mediaFrom(`t.slug = ${q(slug)}`),
-      async listForOps({ stockPhotoId }) {
-        const rows = await mediaFrom(`m.stock_photo_id = ${q(stockPhotoId)}`);
-        return rows.map((r) => ({ slug: r.slug, mediaId: r.id, reviewStatus: r.reviewStatus })).sort((a, b) => a.slug.localeCompare(b.slug));
-      },
-      async markWithdrawn(stockPhotoId) {
-        const before = await mediaFrom(`m.stock_photo_id = ${q(stockPhotoId)} and m.review_status = 'approved'`);
-        await stack.sqlAs("service_role", `update media set review_status = 'withdrawn' where stock_photo_id = ${q(stockPhotoId)} and review_status = 'approved';`);
-        return { updated: before.length };
-      },
-    },
-  };
 }
 
 // --------------------------------------------------------------- fixtures
@@ -454,7 +311,7 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
     const s = stack();
     await tenantId(s, "alpha-drains");
     await tenantId(s, "bravo-heating");
-    const tables = sqlStockTables(s);
+    const tables = stockTablesFrom(s.db);
     const env = { NODE_ENV: "production" };
 
     const fetched = await fetchStockCandidates(

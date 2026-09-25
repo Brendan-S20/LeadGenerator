@@ -1,6 +1,8 @@
 import { generateSite } from "@/lib/pipeline/run";
+import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { renderSite } from "@/lib/render/html";
 import { derivePresentation } from "@/lib/design/derive";
+import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { ensureModelsProvider } from "./provider-bootstrap";
 import {
   beginGeneration,
@@ -60,6 +62,12 @@ export interface RequestSiteOptions {
    * pending page instead. Generation keeps running in the background either
    * way; this only bounds how long the HTTP response holds the connection. */
   timeoutMs?: number;
+  /**
+   * The stock library DRESS places from (INV-29, ADR-0020). Omitted, the
+   * backend's: none in files mode, the store's `Db` in postgres mode
+   * (`defaultStockPort`). `null` places no stock. Tests pass one.
+   */
+  stockPort?: StockLibraryPort | null;
 }
 
 export async function requestSite(slug: string, opts: RequestSiteOptions = {}): Promise<SiteOutcome> {
@@ -83,7 +91,8 @@ export async function requestSite(slug: string, opts: RequestSiteOptions = {}): 
 
   let entry = inflight.get(slug);
   if (!entry) {
-    entry = runGeneration(slug, record, roots);
+    const stockPort = opts.stockPort !== undefined ? opts.stockPort : defaultStockPort();
+    entry = runGeneration(slug, record, roots, stockPort);
     inflight.set(slug, entry);
     // No `await` between the `get` above and this `set`: single-flight holds
     // because nothing yields the event loop in between, not because of any
@@ -108,7 +117,7 @@ export async function requestSite(slug: string, opts: RequestSiteOptions = {}): 
   return race;
 }
 
-async function runGeneration(slug: string, record: ProspectRecord, roots: StoreRoots): Promise<Settled> {
+async function runGeneration(slug: string, record: ProspectRecord, roots: StoreRoots, stockPort: StockLibraryPort | null): Promise<Settled> {
   // The re-read described at the in-flight map: a generation that settled
   // between this request's store reads and its map lookup is served, not
   // repeated.
@@ -122,7 +131,18 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
 
   try {
     await beginGeneration(slug, { channel, startedAt: startedAt.toISOString() }, roots);
-    const result = await generateSite(record.facts, { proof: record.proof, surface: "preview" });
+    const seed = record.seed ?? slug;
+    const siteUrl = `https://${slug}.${TENANT_ROOT}`;
+    // Stock is wired only now that `/_media` serves it (src/app/_lib/media/
+    // serve.ts): a band whose bytes 404 is worse than no band. With no port,
+    // or an empty library, generateSite places nothing and makes no place
+    // call, and the pages below render byte for byte as before stock.
+    const result = await generateSite(record.facts, {
+      proof: record.proof,
+      surface: "preview",
+      siteUrl,
+      ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
+    });
     const finishedAt = new Date();
 
     if (!result.qa.passed) {
@@ -139,9 +159,7 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
       return { status: "failed", failure };
     }
 
-    const seed = record.seed ?? slug;
     const presentation = derivePresentation(seed, result.plan.theme);
-    const siteUrl = `https://${slug}.${TENANT_ROOT}`;
 
     const pages: Record<string, string> = {};
     for (const page of result.pages) {
@@ -154,6 +172,12 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
         proof: record.proof,
         previewBanner: true,
         presentation,
+        // Exactly what the QA gate rendered and passed. The placed stock is
+        // stored in these pages, as root-relative /_media URLs under the
+        // tenant's media ids; the tenant `media` rows DRESS minted are its
+        // durable record. An empty placement is omitted, so the page bytes
+        // match a site generated before stock existed.
+        ...(result.stock.length > 0 ? { stock: result.stock } : {}),
       });
     }
 

@@ -145,8 +145,6 @@ export default async function OpsStockPage() {
           The stock library lives in the database only. This console is reading <span className="ops-mono">DATA_BACKEND=files</span>,
           so there is nothing to show here.
         </p>
-      ) : view.state === "not_wired" ? (
-        <p className="ops-empty">The stock library tables are not wired into the database provider yet. {view.reason}</p>
       ) : (
         <>
           {view.packs.map((pack) => (

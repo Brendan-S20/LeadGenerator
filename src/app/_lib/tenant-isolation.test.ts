@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { fakeDb } from "@/lib/providers/db";
+import { storeDb } from "./data-backend";
 import { useStoreBackend, TEST_BACKEND } from "./testing/store-backend";
 import { defineTenantIsolationSuite } from "./tenant-isolation.suite";
 
@@ -29,8 +31,13 @@ afterEach(() => {
   delete process.env.NORTHLIGHT_ACCOUNTS_DIR;
 });
 
-defineTenantIsolationSuite(TEST_BACKEND, () => ({
-  prospectsRoot: join(dir, "prospects"),
-  sitesRoot: join(dir, "sites"),
-  subscriptionsRoot: join(dir, "subscriptions"),
-}));
+defineTenantIsolationSuite(
+  TEST_BACKEND,
+  () => ({
+    prospectsRoot: join(dir, "prospects"),
+    sitesRoot: join(dir, "sites"),
+    subscriptionsRoot: join(dir, "subscriptions"),
+  }),
+  // The stock library is database only: the store's fake in postgres mode, a fresh fake in files mode.
+  () => (TEST_BACKEND === "postgres" ? storeDb() : fakeDb()),
+);

@@ -23,13 +23,6 @@ describe("loadStockLibraryForOps", () => {
     if (view.state === "ready") expect(view.total).toBe(0);
   });
 
-  it("postgres mode against a db without the stock tables names the join point instead of failing", async () => {
-    setStoreDbForTests({ ...fakeDb(), stockMedia: undefined } as never);
-    const view = await loadStockLibraryForOps({ backend: "postgres" });
-    expect(view.state).toBe("not_wired");
-    if (view.state === "not_wired") expect(view.reason).toContain("stockPhotos");
-  });
-
   it("groups photos by pack and allowlisted subject with the reject-if notes, and counts statuses", async () => {
     const tables = memoryStockTables();
     await fetchStockCandidates(

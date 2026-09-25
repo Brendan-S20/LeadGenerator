@@ -7,6 +7,7 @@ import {
   STOCK_MEDIA_SLOT,
   type StockBytesStore,
   type StockMediaRow,
+  type StockPhotoInsert,
   type StockPhotoRow,
   type StockPhotosTable,
   type StockTables,
@@ -155,6 +156,11 @@ export function memoryBytesStore(): MemoryBytesStore {
     async put({ storagePath, bytes, contentType, credit }) {
       puts.push({ storagePath, size: bytes.length, contentType, credit: { ...credit } });
     },
+    // Records puts only and keeps no bytes, so there is never a variant to
+    // read. A test that serves bytes uses the provider's `fakeStockBytesStore`.
+    async read() {
+      return null;
+    },
   };
 }
 
@@ -241,4 +247,72 @@ export function pexelsDouble(options: PexelsDoubleOptions = {}): StockProvider {
       });
     },
   };
+}
+
+// ------------------------------------------------------ servable stock
+
+/**
+ * One library row, Pexels-shaped and complete, under the given id: what a
+ * real `stock fetch` records (every INV-29 field, 0011's floors). For tests
+ * that need an approved photo without running fetch.
+ */
+export function libraryRowFor(id: string, overrides: Partial<StockPhotoInsert> = {}): StockPhotoInsert {
+  const providerPhotoId = overrides.providerPhotoId ?? String(2_000_000 + (createHash("sha256").update(id).digest().readUInt32BE(0) % 7_000_000));
+  return {
+    id,
+    provider: "pexels",
+    providerPhotoId,
+    pack: "trades_replacement",
+    subjectId: "cumulus-sky",
+    kind: "atmosphere",
+    altText: "White clouds in a blue sky.",
+    contentType: "image/jpeg",
+    width: 3000,
+    height: 2000,
+    providerPageUrl: `https://www.pexels.com/photo/${providerPhotoId}/`,
+    photographerName: "A Photographer",
+    photographerUrl: "https://www.pexels.com/@a-photographer",
+    licenseName: "Pexels License",
+    termsUrl: "https://www.pexels.com/terms-of-service/",
+    termsVersion: "Last updated: November 15th, 2024",
+    termsReadOn: "2026-09-25",
+    retrievedAt: "2026-09-25T11:00:00.000Z",
+    sourceUrl: `https://images.pexels.com/photos/${providerPhotoId}/pexels-photo-${providerPhotoId}.jpeg`,
+    sourceSha256: createHash("sha256").update(`bytes:${id}`).digest("hex"),
+    storagePath: `stock-photos/${id}/source.jpg`,
+    ...overrides,
+  };
+}
+
+/** Inserts the row and approves it as a named operator, the way the CLI does. */
+export async function approvedLibraryPhoto(tables: StockTables, id: string, overrides: Partial<StockPhotoInsert> = {}): Promise<StockPhotoRow> {
+  const row = libraryRowFor(id, overrides);
+  await tables.stockPhotos.insertPending(row);
+  return tables.stockPhotos.approve(id, {
+    reviewedBy: "Brendan Operator",
+    reviewedAt: "2026-09-25T12:00:00.000Z",
+    attestation: `Brendan Operator attests bound 3 for ${row.pack}.`,
+  });
+}
+
+let landscapeJpeg: Buffer | null = null;
+
+/** A plain decodable 2400 x 1600 JPEG, made once per process. `sharp` loads only when a test asks. */
+export async function stockLandscapeJpeg(): Promise<Buffer> {
+  if (landscapeJpeg) return landscapeJpeg;
+  const { default: sharp } = await import("sharp");
+  landscapeJpeg = await sharp({ create: { width: 2400, height: 1600, channels: 3, background: { r: 70, g: 110, b: 160 } } })
+    .jpeg({ quality: 80 })
+    .toBuffer();
+  return landscapeJpeg;
+}
+
+/** Stores the photo's master and six variants through the real re-encode boundary, credited from the row (S8). */
+export async function storeLibraryBytes(bytes: StockBytesStore, photo: StockPhotoRow): Promise<void> {
+  await bytes.put({
+    storagePath: photo.storagePath,
+    bytes: await stockLandscapeJpeg(),
+    contentType: "image/jpeg",
+    credit: { photographerName: photo.photographerName, pageUrl: photo.providerPageUrl },
+  });
 }

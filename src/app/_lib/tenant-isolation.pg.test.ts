@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, vi } from "vitest";
+import { storeDb } from "./data-backend";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "./testing/scratch-postgres";
 import { defineTenantIsolationSuite } from "./tenant-isolation.suite";
 
@@ -28,9 +29,14 @@ describe.skipIf(!config)("scratch Postgres", () => {
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
   });
-  defineTenantIsolationSuite("scratch postgres", () => ({
-    prospectsRoot: join(dir, "prospects"),
-    sitesRoot: join(dir, "sites"),
-    subscriptionsRoot: join(dir, "subscriptions"),
-  }));
+  defineTenantIsolationSuite(
+    "scratch postgres",
+    () => ({
+      prospectsRoot: join(dir, "prospects"),
+      sitesRoot: join(dir, "sites"),
+      subscriptionsRoot: join(dir, "subscriptions"),
+    }),
+    // The real adapter over 0011, installed by useScratchStack before each test.
+    () => storeDb(),
+  );
 });

@@ -7,7 +7,15 @@ import { fakeModelProvider } from "@/lib/providers/models/fake";
 import type { ModelProvider } from "@/lib/providers/types";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
-import { useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { fakeDb } from "@/lib/providers/db";
+import { generateSite } from "@/lib/pipeline/run";
+import type { StockLibraryPort } from "@/lib/pipeline/stock";
+import { renderSite } from "@/lib/render/html";
+import { derivePresentation } from "@/lib/design/derive";
+import { stockLibraryPort } from "@/app/_lib/media/stock-port";
+import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import { approvedLibraryPhoto } from "@/app/_lib/media/testing";
 import { requestSite, type SiteOutcome } from "./generate";
 import { readFailure, readStoredSite, saveProspect, type StoreRoots } from "./store";
 
@@ -223,5 +231,127 @@ describe("requestSite, QA gate discipline", () => {
       expect(outcome.failure.qa?.findings.some((f) => f.severity === "blocker")).toBe(true);
     }
     expect(await readStoredSite("bare-listing", roots)).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ stock
+
+function useFixtureModels(fixture: string): void {
+  setProviders({
+    models: fakeModelProvider(fixture),
+    places: null as never,
+    gbp: null as never,
+    domains: null as never,
+    email: null as never,
+    outbound: null as never,
+  });
+}
+
+/** What `runGeneration` rendered before stock existed: no siteUrl or port into the pipeline, no `stock` into the renderer. */
+async function preStockSite(slug: string, seed: string): Promise<{ pages: Record<string, string>; qa: unknown }> {
+  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+  const proofFile = join(VANDENBERG, "proof.json");
+  const proof = parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile);
+  const result = await generateSite(facts, { proof, surface: "preview" });
+  const presentation = derivePresentation(seed, result.plan.theme);
+  const pages: Record<string, string> = {};
+  for (const page of result.pages) {
+    pages[page.path] = renderSite({
+      facts,
+      plan: result.plan,
+      pages: result.pages,
+      activePath: page.path,
+      siteUrl: `https://${slug}.northlight.site`,
+      proof,
+      previewBanner: true,
+      presentation,
+    });
+  }
+  return { pages, qa: { passed: result.qa.passed, metrics: result.qa.metrics, findings: result.qa.findings } };
+}
+
+async function seedWithSeed(slug: string, seed: string): Promise<void> {
+  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+  const proofFile = join(VANDENBERG, "proof.json");
+  const proof = parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile);
+  await saveProspect({ slug, facts, proof, seed }, roots);
+}
+
+describe("requestSite, stock wiring (INV-29, wave 2c)", () => {
+  it("no port, the backend's default, an empty library and a library that cannot be read all store byte-identical pre-stock pages", async () => {
+    useFixtureModels(VANDENBERG);
+    const empty = stockLibraryPort(stockTablesFrom(fakeDb()));
+    const listCalls: string[] = [];
+    const unreadable: StockLibraryPort = stockLibraryPort(
+      {
+        ...stockTablesFrom(fakeDb()),
+        stockPhotos: {
+          ...stockTablesFrom(fakeDb()).stockPhotos,
+          listApproved: async (pack) => {
+            listCalls.push(pack);
+            throw Object.assign(new Error('relation "stock_photos" does not exist'), { kind: "upstream" });
+          },
+        },
+      },
+      { log: () => undefined },
+    );
+    const cases: [string, StockLibraryPort | null | undefined][] = [
+      ["stock-none", null],
+      ["stock-default", undefined],
+      ["stock-empty", empty],
+      ["stock-unreadable", unreadable],
+    ];
+    for (const [slug, stockPort] of cases) {
+      await seedWithSeed(slug, "one-shared-seed");
+      const outcome = await requestSite(slug, { roots, ...(stockPort !== undefined ? { stockPort } : {}) });
+      assertReady(outcome);
+      const expected = await preStockSite(slug, "one-shared-seed");
+      // Key order is the backend's (postgres returns pages by path); the bytes per page are the claim.
+      expect(Object.keys(outcome.pages).sort(), slug).toEqual(Object.keys(expected.pages).sort());
+      for (const path of Object.keys(expected.pages)) expect(outcome.pages[path] === expected.pages[path], `${slug} ${path}`).toBe(true);
+      expect(outcome.generation.qa, slug).toEqual(expected.qa);
+      expect(JSON.stringify(outcome.pages), slug).not.toContain("/_media/");
+    }
+    // The unreadable library was asked, failed, and the site still generated.
+    expect(listCalls).toEqual(["trades_replacement"]);
+  });
+
+  it("an approved photo for the pack places one band: the stored home page draws /_media under the tenant's media id, never the library id", async () => {
+    useFixtureModels(VANDENBERG);
+    const slug = "stock-placed-roofing";
+    const libraryId = "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+    const db = fakeDb();
+    await ensureTenant(slug, db);
+    const tables = stockTablesFrom(db);
+    const photo = await approvedLibraryPhoto(tables, libraryId);
+    await seedProspect(slug, VANDENBERG);
+
+    const outcome = await requestSite(slug, { roots, stockPort: stockLibraryPort(tables, { env: { NODE_ENV: "production" } }) });
+    assertReady(outcome);
+    expect(outcome.generation.qa.passed).toBe(true);
+
+    const [media, ...more] = await tables.stockMedia.listBySlug(slug);
+    expect(more).toEqual([]);
+    expect(media).toMatchObject({ slug, stockPhotoId: libraryId, reviewStatus: "approved", license: "pexels" });
+
+    const home = outcome.pages["/"]!;
+    for (const file of ["640.avif", "1280.avif", "1920.avif", "640.webp", "1280.webp", "1920.webp"]) {
+      expect(home).toContain(`/_media/${media!.id}/${file}`);
+    }
+    expect(home).toContain(`Photo by ${photo.photographerName} on Pexels`);
+    expect(home).toContain(`href="${photo.providerPageUrl}"`);
+    const everything = JSON.stringify(outcome.pages);
+    expect(everything).not.toContain(libraryId);
+    expect(everything).not.toContain("stock-photos");
+    expect(everything).not.toContain("images.pexels.com");
+    // One band on one page (ADR-0020 decision 1's count; the pack maps only home).
+    const bands = Object.entries(outcome.pages).filter(([, html]) => html.includes("/_media/"));
+    expect(bands.map(([path]) => path)).toEqual(["/"]);
+
+    // Stored as generated: a second request serves the same bytes and places nothing new.
+    const again = await requestSite(slug, { roots, stockPort: stockLibraryPort(tables, { env: { NODE_ENV: "production" } }) });
+    assertReady(again);
+    expect(again.pages).toEqual(outcome.pages);
+    expect(await tables.stockMedia.listBySlug(slug)).toHaveLength(1);
   });
 });

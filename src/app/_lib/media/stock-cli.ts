@@ -13,7 +13,7 @@ import {
   type ReviewResult,
 } from "./stock-store";
 import { StockRecordError } from "./stock-record";
-import { StockStorageNotWiredError, StockTablesNotWiredError, type StockBytesStore, type StockTables } from "./stock-tables";
+import { StockStorageNotWiredError, type StockBytesStore, type StockTables } from "./stock-tables";
 
 /**
  * `scripts/stock.ts`, the logic. ADR-0020 decision 3, INV-29 bounds 3 and 7,
@@ -111,7 +111,6 @@ function describe(error: unknown): string {
   if (
     error instanceof StockReviewError ||
     error instanceof PexelsKeyMissingError ||
-    error instanceof StockTablesNotWiredError ||
     error instanceof StockStorageNotWiredError
   ) {
     return `${error.name}: ${error.message}`;

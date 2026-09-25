@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { NextRequest } from "next/server";
-import { isControlHost, middleware, tenantSlugFromHost } from "./middleware";
+import { config, isControlHost, middleware, tenantSlugFromHost } from "./middleware";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
@@ -204,5 +204,74 @@ describe("unknown hosts", () => {
     expect(res.status).toBe(404);
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     expect(res.headers.get("x-middleware-override-headers")).toBeNull();
+  });
+});
+
+/**
+ * `/_media/<tenant media id>/<width>.<format>`, the served stock variants
+ * (INV-29 S2, ADR-0020 decision 5). The matcher does not exclude the path,
+ * so it passes the same preview gate as a page and is rewritten into the
+ * same `/site` tree; the control host and unknown hosts refuse it.
+ */
+describe("/_media behind the preview gate", () => {
+  const host = "vandenberg-roofing.northlight.site";
+  const path = "/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/1280.webp";
+
+  it("the matcher covers /_media: it is not in the excluded list", () => {
+    const [pattern] = config.matcher;
+    const matcher = new RegExp(`^${pattern}$`);
+    expect(matcher.test(path)).toBe(true);
+    expect(matcher.test("/_next/static/chunk.js")).toBe(false);
+  });
+
+  it("refuses /_media on a preview host without the cookie: 404, noindex, no-store, no rewrite", async () => {
+    const res = await middleware(request(host, path));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(await res.text()).toContain("This preview is not available");
+  });
+
+  it("refuses /_media with another tenant's cookie", async () => {
+    const token = await mintPreviewToken("alpha-plumbing");
+    const res = await middleware(request(host, path, { cookie: `${PREVIEW_COOKIE}=${token}` }));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("admits /_media on the tenant's cookie into /site/_media with the slug header, noindex and no-store", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(request(host, path, { cookie: `${PREVIEW_COOKIE}=${token}` }));
+    expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname).toBe(`/site${path}`);
+    expect(res.headers.get("x-middleware-request-x-northlight-slug")).toBe("vandenberg-roofing");
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+  });
+
+  it.each(["app.northlight.io", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"])(
+    "refuses /_media on the control host %s, never rewriting it into /control",
+    async (control) => {
+      const token = await mintPreviewToken("vandenberg-roofing");
+      for (const p of [path, "/_media", "/_media/"]) {
+        const res = await middleware(request(control, p, { cookie: `${PREVIEW_COOKIE}=${token}` }));
+        expect(res.status, p).toBe(404);
+        expect(res.headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+        expect(res.headers.get("Cache-Control"), p).toBe("no-store, private");
+        expect(res.headers.get("x-middleware-rewrite"), p).toBeNull();
+      }
+      // A control path that merely starts with the letters is not caught.
+      const other = await middleware(request(control, "/_mediakit"));
+      expect(other.headers.get("x-middleware-rewrite")).toContain("/control/_mediakit");
+    },
+  );
+
+  it("refuses /_media on an unknown host even with a valid cookie for a tenant", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(
+      request("vandenbergroofing.com", path, { cookie: `${PREVIEW_COOKIE}=${token}`, headers: { "x-northlight-slug": "vandenberg-roofing" } }),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
   });
 });

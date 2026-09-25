@@ -51,39 +51,13 @@ export interface StockTables {
   readonly stockMedia: StockMediaTable & StockMediaOpsReads;
 }
 
-/** What `Db` becomes once the additions land. */
-export type DbWithStock = Db & StockTables;
-
-export class StockTablesNotWiredError extends Error {
-  override name = "StockTablesNotWiredError";
-  constructor() {
-    super(
-      "The db provider has no stockPhotos or stockMedia table yet (ADR-0020). The stock library needs the Db " +
-        "additions declared in src/app/_lib/media/stock-tables.ts; until they land, stock commands and /ops/stock refuse.",
-    );
-  }
-}
-
-function isTable(value: unknown, methods: readonly string[]): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return methods.every((name) => typeof record[name] === "function");
-}
-
-const PHOTO_METHODS = ["insertPending", "getById", "findByProviderPhoto", "approve", "reject", "withdraw", "listApproved", "listAll"] as const;
-const MEDIA_METHODS = ["insertFromLibrary", "listBySlug", "listForOps", "markWithdrawn"] as const;
-
 /**
- * The stock tables of a `Db`, or `StockTablesNotWiredError`. A runtime check
- * because the interface addition is not in `Db` yet; once it is, this is a
- * plain property read.
+ * The stock tables of a `Db`. A plain projection: `Db` has carried both
+ * tables since wave 2b, so the compiler is the check, and the runtime probe
+ * and the `DbWithStock` type that stood here until wave 2c are gone.
  */
-export function stockTablesFrom(db: Db | DbWithStock): StockTables {
-  const candidate = db as Partial<StockTables>;
-  if (!isTable(candidate.stockPhotos, PHOTO_METHODS) || !isTable(candidate.stockMedia, MEDIA_METHODS)) {
-    throw new StockTablesNotWiredError();
-  }
-  return { stockPhotos: candidate.stockPhotos as StockPhotosTable, stockMedia: candidate.stockMedia as StockTables["stockMedia"] };
+export function stockTablesFrom(db: Db): StockTables {
+  return { stockPhotos: db.stockPhotos, stockMedia: db.stockMedia };
 }
 
 // ---------------------------------------------------------------- bytes

@@ -24,6 +24,7 @@ export {
   STOCK_VARIANT_WIDTHS,
   STOCK_VARIANT_FORMATS,
   parseStockStoragePath,
+  parseStockVariantPath,
   stockVariantPath,
   stockVariantPaths,
 } from "./paths";

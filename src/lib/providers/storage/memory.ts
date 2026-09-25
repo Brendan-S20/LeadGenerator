@@ -14,6 +14,7 @@
  */
 
 import { StorageError } from "./errors";
+import { parseStockVariantPath } from "./paths";
 import { renderStockRenditions, sameBytes } from "./reencode";
 import type { StockBytesPut, StockBytesStore, StockRendition } from "./types";
 
@@ -65,6 +66,12 @@ export function fakeStockBytesStore(options: FakeStockBytesOptions = {}): FakeSt
         }
       }
       puts += 1;
+    },
+    async read(path: string) {
+      const parsed = parseStockVariantPath(path);
+      if (!parsed) throw new StorageError("invalid_request", "Only a stock variant path can be read.");
+      const found = objects.get(path);
+      return found ? { contentType: `image/${parsed.format}` as const, bytes: new Uint8Array(found.bytes) } : null;
     },
   };
 }
