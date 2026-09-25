@@ -150,6 +150,10 @@ below the line and does not get picked up early.
 - Storage hygiene: delete a rejected photo's stored bytes; sweep orphan variants from a partly
   failed put.
 - docs/07 does not yet describe frame nouns (industry-analyst noted it; additive doc line).
+- Standing rule from the ADR-0020 header note (architect, 2026-09-25): the /u/<token> upload
+  link carries a write credential in its PATH, so any future access log, analytics hook or
+  request tracer on the control host must redact /u/ paths the way the ops outbox does (B2).
+  Nothing logs request URLs today; this line exists so the first thing that does knows.
 
 - Dedupe normalizeEmail: `src/app/_lib/accounts/store.ts` carries a pre-existing second
   trim+lowercase implementation; the canonical one is `src/lib/providers/outbound/normalize.ts`.
