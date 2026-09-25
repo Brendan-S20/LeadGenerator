@@ -26,7 +26,17 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-24-o closed: the back house tells the truth (backend-aware labels, crawl-only
+Sprint 2026-09-25-p open: free stock photos, licensed and bounded. Brendan's brief, in
+writing, 2026-09-25: add stock photos that are free to use; an API key follows. Backlog 8c
+gates this: the platform licence and the sublicensing question are answered in writing before
+any stock photo ships. Two parallel tracks, disjoint paths.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Stock licensing ruling (backlog 8c): read the current licence AND separate API terms of Unsplash, Pexels and Pixabay at the source; rule which are usable for our shape (The North selects and places photos on a customer-owned site; the customer may later export the site and keep running it; the ownership promise in the funnel copy); rule where stock may appear (atmosphere and structure yes; anything presented as the business's own work, team, premises or results never, per INV-9's spirit); attribution and hotlink duties per provider; what media.license must record; register or amend the invariant docs/03 needs. Hand exact text to the queen if Edit is unavailable | compliance-officer | `docs/03-compliance.md` (via queen if needed) |
+| Stock provider adapter, provider-neutral: interface in src/lib/providers (search by subject and orientation, returns candidates with licence metadata and provider terms version; a select step that records provenance per INV-14 into the media shape ADR-0019 sketched), keyless fake with fixture images for dev and tests, env row naming for the real key (never VERCEL_ prefixed), and the real adapter stubbed behind the ruling: no live provider call until the ruling lands and names the provider | integrations-engineer | `src/lib/providers/stock/` (new), `src/lib/providers/types.ts` additions, `index.ts`, `.env.example` stock lines |
+
+Prior close: sprint 2026-09-24-o closed: the back house tells the truth (backend-aware labels, crawl-only
 state, the qa_failed runbook, --no-proof refusal, catalog-driven scratch reset, one
 normalizeEmail, the suppression floor of 2) and imagery has its design, ADR-0019, **proposed and
 awaiting Brendan's accept or reject** before slice A builds. Migration 0010 applied to live
