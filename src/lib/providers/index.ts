@@ -6,6 +6,7 @@ import type {
   ModelProvider,
   OutboundEmailProvider,
   PlacesProvider,
+  StockProvider,
   TransactionalEmail,
 } from "./types";
 
@@ -46,6 +47,14 @@ export interface Providers {
    * ever done from server code.
    */
   db?: Db;
+  /**
+   * Stock photos (INV-14), optional for the same reason as `billing` and
+   * `db`: every existing `setProviders` call site predates it. Register
+   * `stockProviderFromEnv()` from `./stock` on the server; until the docs/03
+   * stock ruling lands that is the keyless fake, and any named provider
+   * refuses with `NotConfiguredError`.
+   */
+  stock?: StockProvider;
 }
 
 let registry: Providers | null = null;

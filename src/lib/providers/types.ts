@@ -160,3 +160,29 @@ export type {
  * `./db/client` is not evaluated by anything that imports this file.
  */
 export type { Db } from "./db/types";
+
+/**
+ * Stock photos, INV-14 and docs/09-imagery.md: the second rung of the imagery
+ * ladder, after the owner's own photos, never scraped. Declared in
+ * `./stock/types` and re-exported here so `Providers` can name it. Types
+ * only. Which provider is live waits on the docs/03 stock ruling (sprint
+ * 2026-09-25-p); until then only the fake runs.
+ */
+export type {
+  StockProvider,
+  StockProviderName,
+  LiveStockProviderName,
+  StockOrientation,
+  StockSearchArgs,
+  StockCandidate,
+  StockLicense,
+  StockPhotographer,
+  StockDuties,
+  StockServePolicy,
+  StockAttributionDuty,
+  StockAttributionLink,
+  StockDownloadTrigger,
+  StockProvenance,
+  StockFetchResult,
+  StockImageContentType,
+} from "./stock/types";
