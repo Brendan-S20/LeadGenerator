@@ -1,7 +1,8 @@
 # Funnel copy, canonical
 
 Written by growth, sprint 2026-09-21-e. Re-cut by growth, sprint 2026-09-22-h, task #26, to the
-evidence-ranked wedge. These words are the source of truth for every money-bearing surface.
+evidence-ranked wedge. Photo ownership lines rewritten by growth, sprint 2026-09-25-q, INV-29
+condition S7. These words are the source of truth for every money-bearing surface.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
 
@@ -43,6 +44,67 @@ surface ships a registrant claim until he answers "the customer."** If he answer
 ownership wedge is gone and this document comes back to growth for a rewrite, not to an implementer
 for a word swap. Ownership lines that hold either way are marked "safe now" where they appear.
 
+### The photo rule, INV-29 S7 (added 2026-09-25, PENDING COMPLIANCE REVIEW before any code changes)
+
+Stock photos are coming to generated sites. A stock photo is not the customer's and not ours, so
+four shipped lines that said "the photos are yours" or "everything on it" became false the day the
+first one renders. The rule, from `docs/03-compliance.md` INV-29, "The ownership claim, coupled the
+INV-26 way": **no surface says or implies the customer owns a photo they do not own.**
+
+The fix is precision, not retreat. Every surface now claims the same three things, in the same
+words, so a reviewer checks one phrase and not four paraphrases:
+
+- **The domain** goes in their name (INV-26, unchanged).
+- **The site and the writing** are theirs (unchanged; the photo word is lifted out of this list).
+- **Every photo you send us stays yours.** This is the only photo claim any surface makes. It
+  describes what we do, not a title we warrant: ADR-0019's consent wording takes a permission to
+  store, resize, crop and show, and nothing more, so we never become the owner of a photo the
+  customer sends. "Stays" is deliberate. ADR-0019 lets an owner send a photo he has permission to
+  use rather than one he holds the copyright in, and "is yours" would warrant a title we cannot
+  see. "Stays yours" promises only that we take nothing.
+
+Why "every photo you send us" and not "your photos": on a preview the prospect is looking at
+photos on what we just called his site, and "your photos" reads as "the photos on your site." The
+longer phrase cannot be read that way. It also matches the owner-slot plate the renderer already
+shows ("These frames are waiting on your photos"), where the photos meant are the ones he sends.
+
+Rules for these lines, enforced in review:
+
+1. **No surface says "the photos," "your photos" alone, or "everything on it" inside an ownership
+   claim.** The photo claim is always "every photo you send us stays yours," or, in the terse
+   list of the 8.2 panel, "the photos you send us."
+2. **Customer-facing copy never names the photo source and never uses the word "stock."** The
+   export's credits file tells the full truth in plain words (INV-29, "What the export carries").
+   The funnel does not need to, because it no longer claims anything that file contradicts.
+3. **No hedge, no asterisk, no "some images may."** A hedge on the ownership line would tell a
+   burned owner we are hiding something, and we are not.
+4. **The "you keep ... everything on the site as it stands today" lines stand** (`CANCELED_KEEPS`,
+   section 6, and the second answer in 8.6). Keeping is not owning: the export ships the stock
+   files inside the site and the customer can take the free licence directly. Those lines are
+   withdrawn in the same commit if either fact stops being true.
+5. **Coupling, the INV-26 way.** The photo line rests on the `site_photos` consent wording
+   (ADR-0019 decision 4) taking a permission and never ownership. If that wording ever takes more
+   (an assignment, an exclusive licence, a right to keep a photo after the customer asks for it
+   down), every "photo you send us" line is withdrawn in the same commit. If INV-29's placement bounds 1 or 3 are ever relaxed, the optional 8.6
+   sentence B below is withdrawn in the same commit.
+6. **The retired safe-now fallbacks in sections 1, 4, 8.2, 8.3, 8.5 and 8.6 predate this rule.**
+   Two of them claim "everything on it" or "the photos." They stay retired and are never revived
+   as written; any revival goes through growth and compliance.
+7. **Open for the compliance officer, not changed here: `EXPORT_SITE`.** It reads "The site, its
+   content and the domain are yours." INV-29 does not list it, but "its content," read the way a
+   buyer reads it, includes every image on the site. Growth's proposed wording if the office rules
+   it in scope, a two-word swap that keeps the INV-26 shape and the no-time-window rule: "The site,
+   the writing and the domain are yours. Ask and we export them to you." It is a single-sourced
+   INV-26 constant, so it changes only on the office's ruling and in its own reviewed commit.
+
+The four changed lines are marked in place with **[S7 CHANGED 2026-09-25, pending compliance]**:
+section 1 (owner block, `src/lib/render/html.ts:712`), section 2 (claim pitch,
+`src/app/_lib/accounts/copy.ts:29`), section 8.2 (the "Yours from day one" panel,
+`src/app/control/page.tsx:73`, which had no spec source until now), and section 8.6 (first answer,
+`src/app/control/page.tsx:172`). The designer applies them in wave 2 only after the compliance
+officer signs off; `src/lib/render/html.test.ts:305` pins the old owner-block string and
+`docs/05-design-system.md:541` quotes it, and both change in the same commit.
+
 ## 0. Disclosure constants, verbatim everywhere money is shown
 
 - `DISCLOSURE_FEE`: "Northlight fee: ${price}/mo, {tier} plan. Month to month. Cancel anytime."
@@ -82,9 +144,14 @@ Rules for the pair, enforced in review:
 removes "we send you a full copy within seven business days," which merged the export pair. Reason:
 wedge rank, and the 0.1 constants.]
 
+**[S7 CHANGED 2026-09-25, pending compliance]** The second line was "The domain goes in your name,
+not ours. So does the site and everything on it." "Everything on it" includes any stock photo on
+the page the prospect is looking at. Now:
+
 > This is yours the day you say yes.
 >
-> The domain goes in your name, not ours. So does the site and everything on it.
+> The domain goes in your name, not ours. The site and the writing are yours too, and every photo
+> you send us stays yours.
 >
 > We built this from what is public about {business_name}. No one else has this link, and no one
 > here is going to call you.
@@ -102,6 +169,12 @@ Roughly 86 words, up from 78. Still needs the QA word-budget exclusion decision
 (pipeline-engineer) before the render lands. Foundation's $149 is the number shown here; the full
 ladder lives on the claim page.
 
+S7 word count: the line goes from 16 words to 24, so the block is roughly 94. It stays outside the
+QA word budget by construction (it is not a `Section`). Alternate, closer to the old rhythm: "The
+domain goes in your name, not ours. So do the site and the writing. Every photo you send us stays
+yours." (22 words). I would send the primary. "In your name" is registrar language, and the
+primary keeps it on the domain, where it is literally true, and uses plain "yours" for the rest.
+
 Safe-now fallback for the first two lines, if open question #2 is still open on the day this ships:
 "This is yours the day you say yes. The site and its content are yours, and we export them when
 you ask." Ship that rather than delaying the block.
@@ -116,9 +189,16 @@ the previous paragraph led with the bundle and buried ownership in the fourth se
 
 Pitch, three paragraphs, in this order:
 
-> The domain goes in your name. The site, the writing and the photos are yours. Your Google
-> Business Profile stays yours the whole time, and we work on it as your manager, which is how
-> Google requires anyone who works on your profile to do it.
+**[S7 CHANGED 2026-09-25, pending compliance]** The second sentence of paragraph one was "The site,
+the writing and the photos are yours." Now "The site and the writing are yours, and every photo
+you send us stays yours." Nothing else in the pitch moved. The paragraph now says "yours," "stays
+yours," then the unchanged profile sentence's "stays yours." The repetition is on purpose: this is
+the ownership paragraph, and read aloud it sounds like a person insisting. The profile sentence is
+not S7's to edit.
+
+> The domain goes in your name. The site and the writing are yours, and every photo you send us
+> stays yours. Your Google Business Profile stays yours the whole time, and we work on it as your
+> manager, which is how Google requires anyone who works on your profile to do it.
 >
 > There is no sales call. What this page says is the deal. There is no rep whose promises land
 > somewhere different from the agreement, because there is no rep.
@@ -292,8 +372,28 @@ CTA button: **See Yours First** (anchors to `#get-started`). Alternate, if the a
 disagree: "Build Mine Free." The previous "Get My Free Preview" is retired because it sells the
 preview as the offer, and the preview is proof of the offer.
 
+Hero panel, "Yours from day one" (`aside.own-card`, shipped by the designer in sprint i without a
+line in this spec; this is now its source). Title and three rows, term then description:
+
+**[S7 CHANGED 2026-09-25, pending compliance]** The middle row's description was "The pages, the
+writing, the photos." Now "The pages, the writing, the photos you send us." The row's term, "Site
+and content," stays: the description under it now defines what the content is.
+
+> **Yours from day one**
+>
+> Domain: Registered in your name, not ours.
+>
+> Site and content: The pages, the writing, the photos you send us.
+>
+> Google profile: Stays yours. We work on it as your manager.
+
+Alternate middle row, if the four extra words wrap badly at 390: "The pages, the writing, your own
+photos." I would send the primary. "Your own photos" is shorter, but a reader skimming a list can
+still take it as the photos on the site. "The photos you send us" cannot be read that way.
+
 Safe-now fallback for headline A while open question #2 is open: "You own the site and everything
-on it. We do the work."
+on it. We do the work." [Retired, and false under INV-29 once stock renders. Never revive as
+written; see the photo rule, item 6.]
 
 ## 8.3 Proof strip
 
@@ -346,9 +446,29 @@ explain (`docs/research/buyer-side-competition.md` section 4.7). Reason: the old
 words "twelve-month contract" on the page, which is the refuted claim wearing a question mark, and
 answering a question nobody asked in this market is weaker than answering the one everybody asks.]
 
+**[S7 CHANGED 2026-09-25, pending compliance]** The last sentence of the first answer was "The
+site, the writing and the photos are yours too." Two versions below for the office to rule on.
+A is the S7 fix and is required. B adds one sentence and is optional.
+
+**A (required, the S7 fix):**
+
 **Who owns the domain?** You do. It is registered in your name from the day your site goes live,
-and you can check that at the registrar yourself. The site, the writing and the photos are yours
-too.
+and you can check that at the registrar yourself. The site and the writing are yours too, and every
+photo you send us stays yours.
+
+**B (recommended if the compliance officer clears the added sentence):**
+
+**Who owns the domain?** You do. It is registered in your name from the day your site goes live,
+and you can check that at the registrar yourself. The site and the writing are yours too, and every
+photo you send us stays yours. Every photo of your work or your people came from you.
+
+I would send B. The FAQ is where a burned owner goes looking for the catch, and the catch he has
+seen before is a vendor putting a stranger's finished job on his site as if it were his. B says the
+true thing in plain words without naming a source or using the word "stock": anything that looks
+like his work is his. It is a new operational claim, not a restatement, so it rests on INV-29
+placement bounds 1 and 3 and the S4 review attestation, and it is withdrawn in the same commit if
+any of those is relaxed (rule 5 in the photo rule above). If the office wants S7 to stay a pure
+precision fix, ship A now and hold B for its own review. A alone is complete and true.
 
 **What if I cancel?** You keep the domain, the Google Business Profile, and everything on the site
 as it stands that day. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
@@ -365,7 +485,8 @@ lift, and deliberately includes the part that argues against switching today, wh
 makes the first two answers believable.
 
 Safe-now fallback for answer one while open question #2 is open: cut the first two sentences and run
-"The site, the writing and the photos are yours, and we export them when you ask."
+"The site, the writing and the photos are yours, and we export them when you ask." [Retired, and
+false under INV-29 once stock renders. Never revive as written; see the photo rule, item 6.]
 
 ## 8.7 The single call to action (`id="get-started"`)
 

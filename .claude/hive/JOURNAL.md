@@ -1977,3 +1977,9 @@ sends a Pexels key; the build sprint covers the architect's stock slot kind, the
 adapter (S1 review), S2 to S6 and S8 in pipeline and renderer, growth's S7 rewrite of the
 four ownership strings, docs/09 tier 4 correction, and the media migration extension flagged
 by the adapter (0001's license set lacks a shape for the INV-29 fields).
+
+**2026-09-25, growth, sprint q wave 1: INV-29 S7, the four photo ownership lines (docs/copy-funnel-spec.md only, uncommitted).**
+Rewrote the four lines in spec sections 1, 2, 8.2 and 8.6, each marked "[S7 CHANGED 2026-09-25, pending compliance]", plus a "photo rule" block after the rules list. One phrase everywhere: "every photo you send us stays yours" ("stays" because ADR-0019's consent lets an owner send photos he only has permission to use). The domain and "the site and the writing" claims are unchanged. The "you keep everything" lines stand.
+Mapping correction: page.tsx:73 (the "Yours from day one" panel) had no spec source, so it now lives in 8.2. Section 8.6 carries A (the required fix) and B (A plus "Every photo of your work or your people came from you."); I recommend B if compliance clears it, and it is coupled to INV-29 bounds 1 and 3.
+Verified: no em dashes or banned words in the spec (grep). No code touched.
+Next: compliance reviews S7, and also rules on whether EXPORT_SITE's "its content" is in scope (proposed swap in rule 7). Designer, wave 2: html.ts:712, copy.ts:29, page.tsx:73 and 172, the pin at html.test.ts:305, and the quote at docs/05:541, all in one commit.
