@@ -1987,6 +1987,23 @@ it stands today" lines (`copy.ts:125`, `page.tsx:180`) may stand, because the ex
 files and the customer may take the licence directly (inferred); they are withdrawn in the same commit
 if either stops being true. docs/copy-funnel-spec.md sections 1, 2 and 8.6 change with the strings.
 
+**Amendment 2026-09-25, S7 reviewed.** A fifth string makes the same claim and was missing from the
+list above: `EXPORT_SITE` in `src/lib/render/html.ts`, "The site, its content and the domain are
+yours.", which renders directly after the rewritten line on the preview owner block, the claim page
+and the landing FAQ, and on the account page and cancel confirmation. "Its content," read the way a
+buyer reads it, includes every image on the site. It becomes "The site, the writing and the domain
+are yours. Ask and we export them to you." The domain clause and its INV-26 gating on ADR-0013
+decisions 1, 2 and 5 are untouched, no time window is added, and the INV-27 flag on "Ask" stands.
+The only photo claim any funnel surface makes is "every photo you send us stays yours." It rests on
+the `site_photos` consent wording taking a permission and never ownership, with takedown on request
+(ADR-0019 decision 4, proposed; if rejected, whatever consent wording replaces it). If that wording
+ever takes more, every such line is withdrawn in the same commit. The funnel never calls a stock
+photo the customer's; this does not reach the bound 6 credit line or the export credits file, which
+name Pexels by rule. The proposed 8.6 sentence "Every photo of your work or your people came from
+you." is held: it states as a guarantee what bounds 1 and 3 enforce by per-pack human attestation,
+and "your work" and "your people" are wider than bound 3's finished result and identifiable person.
+It returns only as its own commit, reviewed by this office, after S4 and S5 are merged and green.
+
 ### Conditions
 
 **Before the first stock photo renders on any preview shown outside The North:**
@@ -2006,7 +2023,12 @@ if either stops being true. docs/copy-funnel-spec.md sections 1, 2 and 8.6 chang
   renders inside a review or testimonial component; and that the stock alt template never yields the
   business name, "we", "our" or a place.
 - **S6, credit.** Every page with a stock photo renders its credit line, by test.
-- **S7, the four ownership strings** rewritten and reviewed, as above.
+- **S7, the ownership strings** rewritten and reviewed, as above. **Status 2026-09-25: wording
+  approved** for the four strings and `EXPORT_SITE` (amendment above). Met when the designer's
+  wave-2 commit applies the approved text verbatim to the owner block and `EXPORT_SITE` in
+  `html.ts`, `copy.ts:29`, and `page.tsx:66-74` and `:172`, with the pin at `html.test.ts:305`
+  updated to assert the retired string absent. No stock photo renders on a preview shown outside
+  The North before that commit lands.
 - **S8, metadata.** Photographer and source written into every stock variant, by a test that reads them
   back.
 

@@ -1988,3 +1988,16 @@ Rewrote the four lines in spec sections 1, 2, 8.2 and 8.6, each marked "[S7 CHAN
 Mapping correction: page.tsx:73 (the "Yours from day one" panel) had no spec source, so it now lives in 8.2. Section 8.6 carries A (the required fix) and B (A plus "Every photo of your work or your people came from you."); I recommend B if compliance clears it, and it is coupled to INV-29 bounds 1 and 3.
 Verified: no em dashes or banned words in the spec (grep). No code touched.
 Next: compliance reviews S7, and also rules on whether EXPORT_SITE's "its content" is in scope (proposed swap in rule 7). Designer, wave 2: html.ts:712, copy.ts:29, page.tsx:73 and 172, the pin at html.test.ts:305, and the quote at docs/05:541, all in one commit.
+
+**2026-09-25, compliance-officer, sprint q: INV-29 S7 reviewed, approved with changes.**
+The owner block, claim pitch and FAQ version A are approved as written. The 8.2 panel changes
+to dt "Site", dd "The pages and the writing. Every photo you send us stays yours.", aria-label
+"What is yours".
+EXPORT_SITE ruled in scope (it renders after the fixed line on three surfaces): "The site, the
+writing and the domain are yours. Ask and we export them to you." Domain gating untouched.
+Ships in the designer's wave-2 commit or earlier, never after.
+FAQ sentence B held: it guarantees more than bound 3 and the per-pack attestation enforce. It
+may return only as its own reviewed commit after S4 and S5 are green.
+Growth's photo-rule items 1, 2, 5, 6 and 7 need corrections (see ruling). docs/03 amendment and
+S7 status text handed to the queen. Verified by reading the rendered sites of each string; no
+code touched. (Applied by the queen verbatim; Edit unavailable to the office.)
