@@ -15,6 +15,7 @@
  *   writeVariants  GET    .../master.jpg                 the stored master
  *                  POST   .../<640|1280|1920>.<avif|webp> each width the master reaches
  *   read           GET    .../<W>.<fmt>                  variant paths of this tenant only
+ *   readThumbnail  GET    .../master.jpg                 downscaled in memory, nothing written
  *   remove         DELETE /storage/v1/object/owner-photos  {"prefixes": [the seven exact keys]}
  *
  * Never overwrites, exactly as the stock store: an object already at a key
@@ -30,7 +31,15 @@
 import { StorageError } from "./errors";
 import { REFUSALS, storageHttp, type StorageHttpOptions } from "./http";
 import type { StorageLogRecord } from "./log";
-import { checkRef, OWNER_MAX_MASTER_BYTES, renderOwnerMaster, renderOwnerVariants, sha256Hex, type OwnerRendition } from "./owner-reencode";
+import {
+  checkRef,
+  OWNER_MAX_MASTER_BYTES,
+  renderOwnerMaster,
+  renderOwnerThumbnail,
+  renderOwnerVariants,
+  sha256Hex,
+  type OwnerRendition,
+} from "./owner-reencode";
 import { OWNER_PHOTOS_BUCKET, ownerObjectKey, ownerObjectPaths, parseOwnerVariantPath, variantName } from "./paths";
 import type { OwnerBytesStore, OwnerPhotoPut, OwnerPhotoRef, OwnerPhotoStored, OwnerVariantsWritten, StockVariantObject } from "./types";
 
@@ -124,6 +133,23 @@ export function supabaseOwnerBytesStore(options: SupabaseOwnerBytesOptions = {})
       if (parsed.tenantId !== tenantId) throw new StorageError("invalid_request", "The path is not under this tenant.", SCOPE);
       const bytes = await http.get({ op: "read", key: ownerObjectKey(path), rendition: variantName(parsed.width, parsed.format), maxBytes: OWNER_MAX_MASTER_BYTES });
       return bytes === null ? null : { contentType: `image/${parsed.format}`, bytes };
+    },
+
+    /**
+     * The review thumbnail: one GET of this ref's own master, then a
+     * downscale in memory. No request writes; a 404 is null.
+     */
+    readThumbnail(ref: OwnerPhotoRef): Promise<StockVariantObject | null> {
+      return logged(
+        "thumbnail",
+        async () => {
+          const { masterPath } = checkRef(ref);
+          const master = await http.get({ op: "thumbnail", key: ownerObjectKey(masterPath), rendition: "master", maxBytes: OWNER_MAX_MASTER_BYTES });
+          if (master === null) return null;
+          return { contentType: "image/webp" as const, bytes: await renderOwnerThumbnail(master) };
+        },
+        (object) => (object ? { bytes: object.bytes.length } : {}),
+      );
     },
 
     async remove(ref: OwnerPhotoRef): Promise<void> {

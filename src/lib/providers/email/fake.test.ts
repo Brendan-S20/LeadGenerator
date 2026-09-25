@@ -82,4 +82,88 @@ describe("fakeTransactionalEmailProvider", () => {
     const record = JSON.parse(readFileSync(join(dir, files[0] as string), "utf8")) as OutboxRecord;
     expect((record.data as { linkUrl: string }).linkUrl).toBe("https://app.example/auth/signin?token=abc123");
   });
+
+  const linkMessage = (overrides: Record<string, unknown> = {}): EmailMessage =>
+    ({
+      to: "owner@alpha.example",
+      replyTo: "photos@northlight.example",
+      template: "photo_link",
+      data: {
+        businessName: "Alpha Roofing",
+        linkUrl: "https://app.example/u/tok_0123456789",
+        subject: "Photos for your site",
+        text: "Hi, here's the link.\n\nhttps://app.example/u/tok_0123456789",
+      },
+      ...overrides,
+    }) as EmailMessage;
+
+  it("records a photo email's reply-to in the outbox file, and logs neither address nor link (U2)", async () => {
+    const logs: EmailLogRecord[] = [];
+    const email = fakeTransactionalEmailProvider({ logger: (r) => logs.push(r), outbox: { dir } });
+    await email.send(linkMessage());
+    await email.send({
+      to: "owner@alpha.example",
+      replyTo: "photos@northlight.example",
+      template: "photos_up",
+      data: { businessName: "Alpha Roofing", siteUrl: "https://alpha.example/?k=abc", added: 2, removed: 0, subject: "Up", text: "Hi" },
+    });
+    const records = readdirSync(dir)
+      .sort()
+      .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as OutboxRecord);
+    expect(records.map((r) => [r.template, r.replyTo, r.to])).toEqual(
+      expect.arrayContaining([
+        ["photo_link", "photos@northlight.example", "owner@alpha.example"],
+        ["photos_up", "photos@northlight.example", "owner@alpha.example"],
+      ]),
+    );
+    const link = records.find((r) => r.template === "photo_link")!;
+    expect(link.data).toEqual(linkMessage().data);
+    expect(logs.map((l) => l.outcome)).toEqual(["sent", "sent"]);
+    const logged = JSON.stringify(logs);
+    for (const secret of ["owner@", "photos@", "tok_0123456789", "k=abc"]) expect(logged).not.toContain(secret);
+  });
+
+  it("a template without a reply-to records null", async () => {
+    const email = fakeTransactionalEmailProvider({ outbox: { dir } });
+    await email.send({ to: "owner@example.com", template: "magic_link", data: { linkUrl: "https://app.example/a", expiresAt: new Date() } });
+    const [file] = readdirSync(dir);
+    expect((JSON.parse(readFileSync(join(dir, file as string), "utf8")) as OutboxRecord).replyTo).toBeNull();
+  });
+
+  it("refuses, before the outbox, a photo email whose reply-to is missing or not one plain address, or whose words are missing", async () => {
+    const logs: EmailLogRecord[] = [];
+    const email = fakeTransactionalEmailProvider({ logger: (r) => logs.push(r), outbox: { dir } });
+    const cases: EmailMessage[] = [
+      linkMessage({ replyTo: undefined }),
+      linkMessage({ replyTo: "" }),
+      linkMessage({ replyTo: "Photos <photos@northlight.example>" }),
+      linkMessage({ replyTo: "photos@northlight.example, x@evil.example" }),
+      linkMessage({ replyTo: "photos@northlight.example\r\nBcc: x@evil.example" }),
+      linkMessage({ data: { businessName: "A", linkUrl: "https://app.example/u/t", subject: " ", text: "Hi" } }),
+      linkMessage({ data: { businessName: "A", linkUrl: "https://app.example/u/t", subject: "S" } }),
+    ];
+    for (const message of cases) {
+      const error = await email.send(message).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(isEmailError(error) && error.kind === "invalid_request", JSON.stringify(message)).toBe(true);
+      // The refusal never quotes the value it refused.
+      expect((error as Error).message).not.toContain("evil");
+    }
+    expect(readdirSync(dir)).toHaveLength(0);
+    expect(logs.every((l) => l.outcome === "failed" && l.errorKind === "invalid_request")).toBe(true);
+  });
+
+  it("refuses a reply-to smuggled onto a template that carries none", async () => {
+    const email = fakeTransactionalEmailProvider({ outbox: { dir } });
+    const smuggled = {
+      to: "owner@example.com",
+      replyTo: "photos@northlight.example",
+      template: "magic_link",
+      data: { linkUrl: "https://app.example/a", expiresAt: new Date() },
+    } as unknown as EmailMessage;
+    await expect(email.send(smuggled)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
 });

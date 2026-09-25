@@ -18,11 +18,25 @@ describe("owner photo tables on the fake", () => {
     },
   });
 
-  it("counts the three tables, and none of them has a delete or a cross-tenant list", async () => {
+  it("counts the four tables, and none of them has a delete or a cross-tenant list beyond the fenced listForOps", async () => {
     const db = fakeDb();
-    expect(db.counts()).toMatchObject({ photoRequests: 0, sitePhotoGrants: 0, ownerMedia: 0 });
+    expect(db.counts()).toMatchObject({ photoRequests: 0, sitePhotoGrants: 0, ownerMedia: 0, sitePhotoActions: 0 });
     expect(Object.keys(db.photoRequests).sort()).toEqual(["attachGrant", "getByTokenSha256", "markDone", "mint", "revokeOpen"]);
     expect(Object.keys(db.sitePhotoGrants).sort()).toEqual(["getById", "insert"]);
-    expect(Object.keys(db.ownerMedia).sort()).toEqual(["countLive", "findByContentSha256", "getById", "insertPending", "listByRequest", "markWithdrawn"]);
+    // The one cross-tenant read is the fenced listForOps; there is still no delete.
+    expect(Object.keys(db.ownerMedia).sort()).toEqual([
+      "approve",
+      "countLive",
+      "findByContentSha256",
+      "getById",
+      "insertPending",
+      "listByRequest",
+      "listByStatus",
+      "listForOps",
+      "markWithdrawn",
+      "reject",
+    ]);
+    // action_log is append only: no delete, and the one update is notifiedAt.
+    expect(Object.keys(db.sitePhotoActions).sort()).toEqual(["insert", "listBySlug", "markNotified"]);
   });
 });

@@ -86,4 +86,40 @@ describe.skipIf(!config)("owner photo tables on scratch Postgres with 0012", () 
     expect(await s.sql(`select id from consent_grants where id = '${id}'`)).toHaveLength(1);
     expect(await s.db.sitePhotoGrants.getById("alpha-drains", id)).toBeNull();
   });
+
+  it("a site_photos action is refused on a Google-class grant of the same tenant, lands as class site_photos, and 0001 keeps it append only", async () => {
+    const s = stack();
+    const orgId = (await s.db.organizations.getIdByName("The North")) as string;
+    const tenantId = (await s.db.tenants.insert({ orgId, slug: "alpha-drains" })).tenant.id;
+    const google = "55555555-5555-4555-8555-555555555555";
+    await s.sqlAs(
+      "postgres",
+      `insert into consent_grants (id, tenant_id, class, granted_by, method, evidence) values ('${google}', '${tenantId}', 'reviews', 'owner', 'portal_toggle', 'w');`,
+    );
+    const input = {
+      id: "66666666-6666-4666-8666-666666666666",
+      consentGrantId: google,
+      action: "site_photos.promote",
+      target: null,
+      payload: { added: ["m"] },
+      performedAt: new Date().toISOString(),
+    };
+    await expect(s.db.sitePhotoActions.insert("alpha-drains", input)).rejects.toMatchObject({ kind: "refused" });
+    expect(await s.sql(`select id from action_log`)).toEqual([]);
+
+    const grant = await s.db.sitePhotoGrants.insert("alpha-drains", {
+      id: "77777777-7777-4777-8777-777777777777",
+      grantedBy: "photo_link:x account:y",
+      grantedAt: new Date().toISOString(),
+      evidence: "wording v1",
+    });
+    const row = await s.db.sitePhotoActions.insert("alpha-drains", { ...input, consentGrantId: grant.id });
+    const [stored] = await s.sql<Record<string, unknown>>(`select class::text as class, consent_grant_id, notified_at from action_log where id = '${row.id}'`);
+    expect(stored).toEqual({ class: "site_photos", consent_grant_id: grant.id, notified_at: null });
+    // 0001's trigger, for the service role too: no edit but notified_at, no delete.
+    await expect(s.sqlAs("service_role", `update action_log set payload = '{}' where id = '${row.id}';`)).rejects.toThrow(/immutable/);
+    await expect(s.sqlAs("service_role", `delete from action_log where id = '${row.id}';`)).rejects.toThrow(/append-only/);
+    await s.db.sitePhotoActions.markNotified("alpha-drains", row.id, "2026-09-25T15:01:00.000Z");
+    await expect(s.sqlAs("service_role", `update action_log set notified_at = now() where id = '${row.id}';`)).rejects.toThrow(/cannot be changed/);
+  });
 });

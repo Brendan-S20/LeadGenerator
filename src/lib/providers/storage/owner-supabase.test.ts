@@ -303,3 +303,37 @@ describe("read and remove", () => {
     expectClean((await refusal(() => denied.store.remove(REF), "unauthorized")).message);
   });
 });
+
+describe("readThumbnail", () => {
+  it(
+    "is one GET of this ref's own master, never a write, and returns the fake's thumbnail bytes as WebP",
+    async () => {
+      const fake = fakeOwnerBytesStore();
+      const stored = await fake.put({ ...REF, bytes: await photo() });
+      const master = fake.get(stored.storagePath)!;
+      const { store, sent, logs } = harness(() => new Response(Buffer.from(master), { status: 200, headers: { "content-type": "text/html" } }));
+      const thumb = await store.readThumbnail(REF);
+      expect(sent.map((r) => [r.method, r.url])).toEqual([["GET", `${DIR}/master.jpg`]]);
+      expect(sent[0]!.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+      expect(thumb?.contentType).toBe("image/webp");
+      expect(Buffer.from(thumb!.bytes).equals(Buffer.from((await fake.readThumbnail(REF))!.bytes))).toBe(true);
+      expect(logs.at(-1)).toMatchObject({ event: "storage.ok", store: "owner", op: "thumbnail" });
+      expectClean(JSON.stringify(logs));
+    },
+    SLOW,
+  );
+
+  it("no master is null; a stored object that is not our JPEG is malformed_response; a bad ref sends nothing", async () => {
+    const missing = harness(() => json({ statusCode: "404", error: "not_found" }, 400));
+    expect(await missing.store.readThumbnail(REF)).toBeNull();
+    expect(missing.sent).toHaveLength(1);
+
+    const odd = harness(() => new Response(Buffer.from("<svg/>"), { status: 200 }));
+    await refusal(() => odd.store.readThumbnail(REF), "malformed_response");
+
+    const bad = harness(() => json({}));
+    await refusal(() => bad.store.readThumbnail({ tenantId: "acme", mediaId: MEDIA }), "invalid_request");
+    expect(bad.sent).toEqual([]);
+  });
+});
+

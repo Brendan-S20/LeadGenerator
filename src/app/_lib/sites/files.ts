@@ -1,12 +1,18 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BusinessFacts, FixtureProofFeed, SitePlan } from "@/lib/schemas/site";
 import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { parseStoredInputs } from "./inputs";
 import type {
   FailureRecord,
   GenerationRecord,
   GenerationStart,
+  PromoteFailureRecord,
+  PromoteInput,
+  PromoteResult,
   ProspectRecord,
+  ServedSite,
   StoredSite,
   StoreRoots,
 } from "./store";
@@ -110,12 +116,109 @@ export function writeStoredSite(slug: string, site: StoredSite, roots: StoreRoot
   if (readStoredSite(slug, roots)) return false;
   const dir = siteDir(slug, roots);
   mkdirSync(dir, { recursive: true });
+  // The inputs first: a finished site's inputs are never missing once
+  // generation.json says it is finished (see `./inputs.ts`).
+  if (site.inputs) writeFileSync(join(dir, "inputs.json"), JSON.stringify(site.inputs), "utf8");
+  else rmSync(join(dir, "inputs.json"), { force: true });
   writeFileSync(join(dir, "pages.json"), JSON.stringify(site.pages), "utf8");
   // generation.json last, deliberately: see the facade's module comment on
   // why its presence is what "finished" means.
   writeFileSync(join(dir, "generation.json"), JSON.stringify(site.generation, null, 2), "utf8");
   rmSync(join(dir, "generating.json"), { force: true });
   return true;
+}
+
+// ------------------------------------------------------------ the promote
+//
+// ADR-0019 decision 6: the one sanctioned replacement of a served site.
+// Files mode keeps one served version per slug directory, so "insert the new
+// ready version and supersede the old" is: copy the served files into
+// `superseded/<stamp>-<ref>/`, then move the new files into place one at a
+// time by rename, `generation.json` last. A reader never finds the slug
+// without a site: each rename replaces a file atomically, and the directory
+// always holds a complete pages.json and generation.json. The compare-and-set
+// is the `ref`, a digest of the served pages and generation record, checked
+// again under a lock file after the new version is rendered and gated.
+// Single-host by construction (the files backend refuses on Vercel); the lock
+// covers two local processes, an operator's two terminals.
+
+function fileRef(dir: string): string | null {
+  const pagesFile = join(dir, "pages.json");
+  const generationFile = join(dir, "generation.json");
+  if (!existsSync(pagesFile) || !existsSync(generationFile)) return null;
+  return createHash("sha256")
+    .update(readFileSync(pagesFile))
+    .update("\n")
+    .update(readFileSync(generationFile))
+    .digest("hex");
+}
+
+export function readServedSite(slug: string, roots: StoreRoots): ServedSite | null {
+  const dir = siteDir(slug, roots);
+  const site = readStoredSite(slug, roots);
+  const ref = fileRef(dir);
+  if (!site || !ref) return null;
+  const inputsFile = join(dir, "inputs.json");
+  const inputs = existsSync(inputsFile) ? parseStoredInputs(JSON.parse(readFileSync(inputsFile, "utf8")) as unknown) : null;
+  return { ref, pages: site.pages, generation: site.generation, inputs };
+}
+
+function writeAtomically(file: string, body: string): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, body, "utf8");
+  renameSync(tmp, file);
+}
+
+export function promoteServedSite(slug: string, args: PromoteInput, roots: StoreRoots): PromoteResult {
+  const dir = siteDir(slug, roots);
+  if (!existsSync(dir)) return { outcome: "stale" };
+  const lock = join(dir, "promote.lock");
+  try {
+    writeFileSync(lock, String(process.pid), { encoding: "utf8", flag: "wx" });
+  } catch {
+    // Another promote holds the slug. Its result is the one that serves; this
+    // caller's approval stands and a re-run retries.
+    return { outcome: "stale" };
+  }
+  try {
+    const current = fileRef(dir);
+    if (current === null || current !== args.replaces) return { outcome: "stale" };
+
+    const archive = join(dir, "superseded", `${new Date().toISOString().replace(/[:.]/g, "-")}-${current.slice(0, 12)}`);
+    mkdirSync(archive, { recursive: true });
+    for (const name of ["inputs.json", "pages.json", "generation.json"]) {
+      const from = join(dir, name);
+      if (existsSync(from)) copyFileSync(from, join(archive, name));
+    }
+
+    writeAtomically(join(dir, "inputs.json"), JSON.stringify(args.site.inputs));
+    writeAtomically(join(dir, "pages.json"), JSON.stringify(args.site.pages));
+    writeAtomically(join(dir, "generation.json"), JSON.stringify(args.site.generation, null, 2));
+    rmSync(join(dir, "promote-failure.json"), { force: true });
+    const ref = fileRef(dir);
+    if (!ref) throw new Error(`Promote of ${slug} left no readable site; restore from ${archive}.`);
+    return { outcome: "promoted", ref };
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+/**
+ * A promote that failed its gate. Its own file, never `failure.json`: a
+ * failure.json is what stops a slug from serving (generate.ts reads it
+ * first), and a failed promote must leave the served site exactly as it was.
+ * The latest failure only; a later success removes it.
+ */
+export function recordPromoteFailure(slug: string, failure: PromoteFailureRecord, roots: StoreRoots): void {
+  const dir = siteDir(slug, roots);
+  mkdirSync(dir, { recursive: true });
+  writeAtomically(join(dir, "promote-failure.json"), JSON.stringify(failure, null, 2));
+}
+
+export function readPromoteFailure(slug: string, roots: StoreRoots): PromoteFailureRecord | null {
+  const file = join(siteDir(slug, roots), "promote-failure.json");
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, "utf8")) as PromoteFailureRecord;
 }
 
 export function readFailure(slug: string, roots: StoreRoots): FailureRecord | null {

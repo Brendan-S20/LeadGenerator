@@ -441,3 +441,48 @@ describe("variants at approval, and read for the serving route", () => {
     expectRefusal(await store.remove({ tenantId: "acme", mediaId: MEDIA }).catch((e: unknown) => e), "invalid_request");
   });
 });
+
+describe("the review thumbnail: the master downscaled in memory, nothing written", () => {
+  it(
+    "a pending photo (no variants yet) gives a WebP at most 320 px wide, bare of metadata, and the store holds only its master",
+    async () => {
+      const store = fakeOwnerBytesStore();
+      const stored = await store.put({ tenantId: TENANT, mediaId: MEDIA, bytes: await hostile("jpeg") });
+      const before = [...store.objects.entries()].map(([k, v]) => [k, Buffer.from(v.bytes).toString("base64")]);
+      const thumb = await store.readThumbnail({ tenantId: TENANT, mediaId: MEDIA });
+      expect(thumb?.contentType).toBe("image/webp");
+      const meta = await sharp(thumb!.bytes).metadata();
+      expect(meta.format).toBe("webp");
+      expect(meta.width).toBe(320);
+      expect(meta.height).toBe(Math.round((320 * stored.height) / stored.width));
+      await expectNoMetadata(thumb!.bytes, "thumbnail");
+      expect(webpChunks(thumb!.bytes).filter((c) => ["EXIF", "XMP ", "ICCP"].includes(c))).toEqual([]);
+      // Nothing written: the same one object, byte for byte.
+      expect([...store.objects.entries()].map(([k, v]) => [k, Buffer.from(v.bytes).toString("base64")])).toEqual(before);
+    },
+    SLOW,
+  );
+
+  it("a portrait master at the 720 px floor comes down to 320 wide as well", async () => {
+    // The 720 px short-edge floor means no stored master is narrower than 320, so there is nothing to upscale.
+    const store = fakeOwnerBytesStore();
+    await store.put({ tenantId: TENANT, mediaId: MEDIA, bytes: await photo(720, 1600) });
+    const thumb = await store.readThumbnail({ tenantId: TENANT, mediaId: MEDIA });
+    expect((await sharp(thumb!.bytes).metadata()).width).toBe(320);
+  });
+
+  it("is null with no master, never reaches another tenant's master, and refuses a ref that is not two lowercase uuids", async () => {
+    const store = fakeOwnerBytesStore();
+    expect(await store.readThumbnail({ tenantId: TENANT, mediaId: MEDIA })).toBeNull();
+    await store.put({ tenantId: TENANT, mediaId: MEDIA, bytes: await photo() });
+    expect(await store.readThumbnail({ tenantId: OTHER_TENANT, mediaId: MEDIA })).toBeNull();
+    for (const ref of [
+      { tenantId: "acme-roofing", mediaId: MEDIA },
+      { tenantId: TENANT, mediaId: MEDIA.toUpperCase() },
+      { tenantId: TENANT, mediaId: "../master" },
+    ]) {
+      expectRefusal(await store.readThumbnail(ref).catch((e: unknown) => e), "invalid_request");
+    }
+  });
+});
+

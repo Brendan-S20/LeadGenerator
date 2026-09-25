@@ -15,7 +15,7 @@ import { setStoreDbForTests } from "@/app/_lib/data-backend";
  *
  * What it builds, per suite: a fresh database on a local Postgres 16 cluster
  * the operator started, with Supabase's roles and `auth` schema stubbed and
- * every migration in `supabase/migrations/` (0001 to 0012 today) applied in
+ * every migration in `supabase/migrations/` (0001 to 0013 today) applied in
  * order with ON_ERROR_STOP; PostgREST in front of it, reached through a tiny
  * proxy that serves it under `/rest/v1` the way Supabase does; and a service-role JWT minted for that PostgREST
  * alone. The `Db` it hands back is the integrations-engineer's real
@@ -79,7 +79,7 @@ export function requireScratchOrAnnounceSkip(suite: string): ScratchConfig | nul
   return null;
 }
 
-/** The Supabase pieces a plain Postgres lacks, as 0001 to 0012 assume them. */
+/** The Supabase pieces a plain Postgres lacks, as 0001 to 0013 assume them. */
 const SUPABASE_STUB = `
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;

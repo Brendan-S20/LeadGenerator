@@ -1,0 +1,147 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { BusinessFacts, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
+import { StockImageRef } from "@/lib/schemas/stock";
+import { THEME_IDS } from "@/lib/design/themes";
+import type { PresentationRecord } from "@/lib/design/variation";
+import type { SlotKind } from "@/lib/photos/slots";
+import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
+
+/**
+ * The stored generation inputs of a served site. ADR-0019 decision 6 (the
+ * re-dress is "a new version from the served version's stored pages and
+ * pinned presentation"), sprint 2026-09-25-s.
+ *
+ * WHY THIS EXISTS. Before this sprint a stored site was its rendered HTML and
+ * nothing else: the files store kept `pages.json` and `generation.json`, and
+ * the postgres store wrote `sites.plan_json` as `{}` and every
+ * `site_pages.sections` as `[]`. A site stored that way cannot be rebuilt
+ * without asking a model to write it again, which the promote must never do.
+ * So a generation now stores what it rendered from: the plan, the written
+ * pages, the placed stock, the pinned presentation, the canonical URL and the
+ * surface, plus digests of the facts and proof it was rendered against. Those
+ * two are digests on purpose: the facts and the proof already live on the
+ * prospect record, and a second copy here is a second place a stale or
+ * third-party value could sit. The promote re-reads the record and refuses
+ * when either digest differs, because a rebuild against changed facts would
+ * change more than the photos.
+ *
+ * `ownerPhotos` is the owner photo map this version was rendered with: empty
+ * for a generation, the approved map for a promote. It is the record of what
+ * a version shows, and it is how a re-run of approve knows there is nothing
+ * new to put up.
+ *
+ * A site generated before this change has no stored inputs. The promote says
+ * so and refuses; regenerating it (an operator act) stores them.
+ */
+
+export const SITE_INPUTS_SCHEMA = 1 as const;
+
+const SLOT_KINDS = ["hero", "job_before", "job_after", "crew", "person", "interior", "exterior", "product"] as const;
+// Exactly `SlotKind`, both ways, or this stops compiling.
+type _Missing = Exclude<SlotKind, (typeof SLOT_KINDS)[number]>;
+type _Extra = Exclude<(typeof SLOT_KINDS)[number], SlotKind>;
+const _slotKindsExact: [_Missing, _Extra] extends [never, never] ? true : false = true;
+void _slotKindsExact;
+
+// Every width optional, as `OwnerVariantSet` types it: the renderer's own
+// check (`ownerPhotoProblem`) refuses a set without its 640 and draws the plate.
+const OwnerVariantSetSchema = z
+  .object({ "640": z.string().min(1).optional(), "1280": z.string().min(1).optional(), "1920": z.string().min(1).optional() })
+  .strict();
+
+export const OwnerPhotoRenderSchema = z
+  .object({
+    mediaId: z.string().min(1),
+    slot: z.enum(SLOT_KINDS),
+    variants: z.object({ avif: OwnerVariantSetSchema, webp: OwnerVariantSetSchema }).strict(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    alt: z.string().min(1),
+  })
+  .strict();
+
+// The renderer's contract: a photo is keyed by the kind it was asked for.
+const OwnerPhotoMapSchema = z
+  .record(z.enum(SLOT_KINDS), OwnerPhotoRenderSchema)
+  .refine((map) => Object.entries(map).every(([kind, photo]) => photo?.slot === kind), { message: "an owner photo is keyed by its own slot kind" });
+
+const PresentationSchema = z
+  .object({ theme: z.enum(THEME_IDS), accent: z.string(), motif: z.string(), rhythm: z.string() })
+  .strict();
+
+const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const StoredSiteInputs = z
+  .object({
+    schema: z.literal(SITE_INPUTS_SCHEMA),
+    plan: SitePlan,
+    pages: z.array(SitePage).min(1),
+    stock: z.array(StockImageRef),
+    presentation: PresentationSchema,
+    siteUrl: z.string().url(),
+    surface: z.enum(["preview", "publish"]),
+    previewBanner: z.boolean(),
+    factsSha256: Sha256,
+    proofSha256: Sha256.nullable(),
+    seed: z.string().min(1),
+    ownerPhotos: OwnerPhotoMapSchema,
+    /**
+     * Set on a version a promote wrote: which owner media ids it put up and
+     * took down against the version it replaced. The action_log rows are
+     * written from this, so a promote whose row write failed after the swap
+     * can have them written by a re-run, exactly.
+     */
+    ownerChange: z
+      .object({ added: z.array(z.string().min(1)), removed: z.array(z.string().min(1)) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export type StoredSiteInputs = z.infer<typeof StoredSiteInputs>;
+
+/** A stored map, typed as the renderer's. The schema and `OwnerPhotoRender` are held together by `ownerMapOf`'s return type. */
+export function ownerMapOf(inputs: Pick<StoredSiteInputs, "ownerPhotos">): OwnerPhotoMap {
+  const out: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  for (const [kind, photo] of Object.entries(inputs.ownerPhotos) as [SlotKind, z.infer<typeof OwnerPhotoRenderSchema>][]) {
+    out[kind] = photo;
+  }
+  return out;
+}
+
+export function presentationOf(inputs: Pick<StoredSiteInputs, "presentation">): PresentationRecord {
+  return inputs.presentation;
+}
+
+/** JSON with object keys sorted, so a digest does not depend on key order (jsonb reorders keys). */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+export function digestOf(value: unknown): string {
+  return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
+}
+
+/** The digest of the facts as the store parses them, so a digest taken at generation and one taken at promote agree. */
+export function factsDigest(facts: BusinessFacts): string {
+  return digestOf(BusinessFacts.parse(facts));
+}
+
+export function proofDigest(proof: ProofFeed | undefined): string | null {
+  return proof === undefined ? null : digestOf(proof);
+}
+
+/** Parses a stored value, or null when it is absent or not this schema (a site stored before inputs existed). */
+export function parseStoredInputs(raw: unknown): StoredSiteInputs | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = StoredSiteInputs.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}

@@ -62,6 +62,7 @@ export {
   OWNER_MAX_INPUT_PIXELS,
   OWNER_MASTER_MAX_PX,
   OWNER_MIN_SHORT_EDGE,
+  OWNER_THUMBNAIL_MAX_PX,
   sniffOwnerImage,
 } from "./owner-reencode";
 export { fakeOwnerBytesStore, type FakeOwnerBytesStore, type StoredOwnerObject } from "./owner-memory";

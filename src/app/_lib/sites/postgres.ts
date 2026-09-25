@@ -3,7 +3,19 @@ import { BusinessFacts, FixtureProofFeed, type ProofFeed } from "@/lib/schemas/s
 import type { Finding } from "@/lib/pipeline/qa";
 import { isDbError } from "@/lib/providers/db";
 import type { Db, GenerationOutput, SitePageInput, SiteRow, StoredSiteRow } from "@/lib/providers/db/types";
-import type { FailureRecord, GenerationRecord, GenerationStart, ProspectRecord, StoredSite } from "./store";
+import { parseStoredInputs, type StoredSiteInputs } from "./inputs";
+import { sitePromoteTableOf, type ServedSiteRow } from "./promote-tables";
+import type {
+  FailureRecord,
+  GenerationRecord,
+  GenerationStart,
+  PromoteFailureRecord,
+  PromoteInput,
+  PromoteResult,
+  ProspectRecord,
+  ServedSite,
+  StoredSite,
+} from "./store";
 
 /**
  * The postgres backend of the prospect and site stores. ADR-0014 and
@@ -27,10 +39,10 @@ import type { FailureRecord, GenerationRecord, GenerationStart, ProspectRecord, 
  *   FailureRecord.at            -> sites.finished_at on that row
  *   FailureRecord.qa            -> sites.qa_report on that row
  *
- * Two columns the store has nothing for and writes as empty, stated rather
- * than hidden: `sites.plan_json` (the file store never recorded the plan
- * either; `{}`) and `site_pages.sections` (the store holds rendered documents,
- * not structured sections; `[]`). A crash is recorded as `qa_failed` with no
+ * `sites.plan_json` and `site_pages.sections` carry the stored generation
+ * inputs when the writer has them (sprint 2026-09-25-s, `./inputs.ts`), and
+ * are `{}` and `[]` otherwise, as every site stored before then has them. A
+ * crash is recorded as `qa_failed` with no
  * `qa_report`, because the status CHECK has no separate crash state; 0004's
  * comment names this.
  *
@@ -190,15 +202,42 @@ export async function writeStoredSite(db: Db, slug: string, site: StoredSite): P
   await db.sites.insertGeneration(slug, output);
 }
 
+/**
+ * The stored inputs (`./inputs.ts`) go where 0001 meant them to: each page's
+ * written content in its `site_pages.sections`, and the rest (plan, stock,
+ * presentation, digests, the owner photo map) in `sites.plan_json` with the
+ * page order. A site written without inputs (an ops fixture, a script) keeps
+ * the old `{}` and `[]`, and the promote refuses it by name.
+ */
+export function planJsonOf(inputs: StoredSiteInputs): Record<string, unknown> {
+  const { pages, ...rest } = inputs;
+  return { ...rest, pagePaths: pages.map((p) => p.path) };
+}
+
+/** The stored inputs back from a served row, or null when the row has none (or they do not parse). */
+export function inputsFromRow(row: ServedSiteRow): StoredSiteInputs | null {
+  const plan = row.planJson;
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return null;
+  const { pagePaths, ...rest } = plan as { pagePaths?: unknown } & Record<string, unknown>;
+  if (!Array.isArray(pagePaths)) return null;
+  const pages: unknown[] = [];
+  for (const path of pagePaths) {
+    const page = row.pages.find((p) => p.path === path);
+    if (!page) return null;
+    pages.push(page.sections);
+  }
+  return parseStoredInputs({ ...rest, pages });
+}
+
 function outputOf(site: StoredSite): GenerationOutput {
   const pages: SitePageInput[] = Object.entries(site.pages).map(([path, html]) => ({
     path,
     title: titleOf(html, path),
-    sections: [],
+    sections: site.inputs?.pages.find((p) => p.path === path) ?? [],
     renderedHtml: html,
   }));
   return {
-    planJson: {},
+    planJson: site.inputs ? planJsonOf(site.inputs) : {},
     channel: site.generation.channel,
     costUsd: site.generation.costUsd,
     ms: site.generation.ms,
@@ -239,6 +278,32 @@ export async function writeFailure(db: Db, slug: string, failure: FailureRecord)
     }
   }
   await db.sites.recordFailure(slug, input);
+}
+
+// ------------------------------------------------------------ the promote
+
+/**
+ * The served site with its stored inputs, through the declared promote table
+ * (`./promote-tables.ts`); `SitePromoteNotWiredError` until the provider
+ * carries it. The ref is the served row's id, the compare-and-set key.
+ */
+export async function readServedSite(db: Db, slug: string): Promise<ServedSite | null> {
+  const row = await sitePromoteTableOf(db).getServed(slug);
+  if (!row) return null;
+  return { ref: row.id, pages: pagesOf(slug, row), generation: generationOf(row), inputs: inputsFromRow(row) };
+}
+
+export async function promoteServedSite(db: Db, slug: string, args: PromoteInput): Promise<PromoteResult> {
+  const result = await sitePromoteTableOf(db).promote(slug, { replaces: args.replaces, output: outputOf(args.site) });
+  return result.outcome === "promoted" ? { outcome: "promoted", ref: result.site.id } : { outcome: "stale" };
+}
+
+export async function recordPromoteFailure(db: Db, slug: string, failure: PromoteFailureRecord): Promise<void> {
+  await sitePromoteTableOf(db).recordPromoteFailure(slug, {
+    error: failure.error,
+    at: failure.at,
+    qaReport: { findings: failure.findings, mediaIds: failure.mediaIds },
+  });
 }
 
 /** Writes a `generating` row the console can see while the model runs. */

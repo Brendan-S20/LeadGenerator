@@ -1,7 +1,8 @@
 import { fakeOwnerBytesStore, type FakeOwnerBytesStore } from "@/lib/providers/storage";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import type { TenantFacts } from "./link";
-import { emptyPhotoState, photoTablesOverState, type PhotoState } from "./state";
+import type { ReviewTables } from "./review-tables";
+import { emptyPhotoState, photoTablesOverState, reviewTablesOverState, type PhotoState, type PhotoStateAccess } from "./state";
 import type { OwnerBytesStore, PhotoTables } from "./tables";
 import type { UploadDeps } from "./upload";
 
@@ -30,6 +31,8 @@ export interface WorldTenant {
 export interface PhotoWorld {
   readonly state: PhotoState;
   readonly tables: PhotoTables;
+  /** Slice B: approve, reject and the site_photos action log, over the same state. */
+  readonly review: ReviewTables;
   readonly tenant: TenantFacts;
   readonly tenants: Map<string, WorldTenant>;
   readonly bytes: FakeOwnerBytesStore;
@@ -59,6 +62,7 @@ export function photoWorld(options: { now?: Date } = {}): PhotoWorld {
     bytesStore: bytes,
     now: options.now ?? new Date("2026-09-25T12:00:00.000Z"),
     tables: undefined as unknown as PhotoTables,
+    review: undefined as unknown as ReviewTables,
     tenant: {
       async exists(slug) {
         return tenants.has(slug);
@@ -79,21 +83,20 @@ export function photoWorld(options: { now?: Date } = {}): PhotoWorld {
     },
   };
 
-  (world as { tables: PhotoTables }).tables = photoTablesOverState(
-    {
-      async read(fn) {
-        return fn(state);
-      },
-      async write(fn) {
-        const draft = structuredClone(state);
-        const result = fn(draft);
-        Object.assign(state, draft);
-        return result;
-      },
+  const access: PhotoStateAccess = {
+    async read(fn) {
+      return fn(state);
     },
-    async (slug) => tenants.get(slug)?.tenantId ?? null,
-    () => world.now,
-  );
+    async write(fn) {
+      const draft = structuredClone(state);
+      const result = fn(draft);
+      Object.assign(state, draft);
+      return result;
+    },
+  };
+  const tenantIdOf = async (slug: string) => tenants.get(slug)?.tenantId ?? null;
+  (world as { tables: PhotoTables }).tables = photoTablesOverState(access, tenantIdOf, () => world.now);
+  (world as { review: ReviewTables }).review = reviewTablesOverState(access, tenantIdOf);
   return world;
 }
 
@@ -173,4 +176,44 @@ export function rawPost(token: string, slot: string, bytes: Uint8Array, uploadId
 
 export function stepPost(token: string, step: "agree" | "done", query = ""): Request {
   return linkRequest(token, { method: "POST", query: `?step=${step}${query}` });
+}
+
+// ---------------------------------------------------------------- slice B
+
+let nextShade = 3;
+
+/**
+ * Owner photos sent through a real link, the way an owner sends them: mint,
+ * open, Agree (the site_photos grant), then one synthetic photo per slot
+ * through `acceptPhoto` and the fake owner store's re-encode. Returns the
+ * media id per slot and the grant they were sent under. Synthetic images
+ * only (the INV-14 ruling's proof rule).
+ */
+export async function sendOwnerPhotos(
+  world: PhotoWorld,
+  slug: string,
+  slots: readonly string[],
+  size: { width: number; height: number } = { width: 1600, height: 1000 },
+): Promise<{ ids: Record<string, string>; grantId: string }> {
+  const { mintPhotoLink } = await import("./link");
+  const { acceptPhoto, agree, openLink } = await import("./upload");
+  const deps = world.deps();
+  const minted = await mintPhotoLink(slug, { tables: world.tables, tenant: world.tenant, now: () => world.now });
+  if (minted.kind !== "minted") throw new Error(`mint refused: ${minted.kind}`);
+  const opened = await openLink(minted.token, deps);
+  if (!opened) throw new Error("the minted link did not open");
+  const link = await agree(opened, deps);
+  const ids: Record<string, string> = {};
+  for (const slot of slots) {
+    // A new shade per photo, across calls, so no two sends hash alike.
+    nextShade = (nextShade + 7) % 250;
+    const bytes = await syntheticImage("jpeg", size.width, size.height, nextShade);
+    const current = await openLink(minted.token, deps);
+    const outcome = await acceptPhoto(current ?? link, slot, async () => ({ kind: "file", bytes, clientUploadId: null }), deps);
+    if (outcome.kind !== "sent") throw new Error(`photo for ${slot} not accepted: ${outcome.kind}`);
+    ids[slot] = outcome.media.id;
+  }
+  const grantId = (await openLink(minted.token, deps))?.request.consentGrantId ?? link.request.consentGrantId;
+  if (!grantId) throw new Error("no grant recorded");
+  return { ids, grantId };
 }

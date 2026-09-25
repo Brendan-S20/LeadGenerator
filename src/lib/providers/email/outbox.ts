@@ -6,7 +6,8 @@
  *
  * In test mode a magic link is read back from here rather than from an
  * inbox, so the file's shape is part of the contract, not an implementation
- * detail: `to`, `template`, `data` (with every `Date` as an ISO string,
+ * detail: `to`, `replyTo` (null unless the template carries one), `template`,
+ * `data` (with every `Date` as an ISO string,
  * `JSON.stringify`'s own behavior for a `Date`), `sentAt`, and a `marker`
  * that is always the literal string `"TEST"`, unmissable in a raw file
  * listing.
@@ -27,6 +28,12 @@ export interface OutboxOptions {
 
 export interface OutboxRecord {
   readonly to: string;
+  /**
+   * The Reply-To the message carried: the watched inbox on the two photo
+   * emails (U2, required there by the type), null on every other template.
+   * A test asserting U2 reads it from here.
+   */
+  readonly replyTo: string | null;
   readonly template: EmailMessage["template"];
   readonly data: EmailMessage["data"];
   readonly sentAt: string;
@@ -48,6 +55,7 @@ export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}):
 
   const record: OutboxRecord = {
     to: message.to,
+    replyTo: "replyTo" in message ? message.replyTo : null,
     template: message.template,
     data: message.data,
     sentAt: stamp.toISOString(),

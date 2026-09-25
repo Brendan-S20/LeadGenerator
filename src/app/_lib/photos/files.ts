@@ -1,6 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { emptyPhotoState, photoTablesOverState, type PhotoState, type TenantIdResolver } from "./state";
+import type { ReviewTables } from "./review-tables";
+import {
+  emptyPhotoState,
+  photoTablesOverState,
+  reviewTablesOverState,
+  type PhotoState,
+  type PhotoStateAccess,
+  type TenantIdResolver,
+} from "./state";
 import type { PhotoTables } from "./tables";
 
 /**
@@ -35,6 +43,8 @@ export function loadPhotoStateFile(root: PhotoFilesRoot = defaultPhotoFilesRoot(
   if (!existsSync(file)) return emptyPhotoState();
   const parsed = JSON.parse(readFileSync(file, "utf8")) as PhotoState;
   if (parsed.version !== 1) throw new Error("data/photos/state.json: unknown version");
+  // A slice A document has no action rows yet.
+  parsed.actions ??= [];
   return parsed;
 }
 
@@ -46,19 +56,25 @@ function savePhotoStateFile(state: PhotoState, root: PhotoFilesRoot): void {
   renameSync(tmp, file);
 }
 
-export function filesPhotoTables(tenantIdOf: TenantIdResolver, root: PhotoFilesRoot = defaultPhotoFilesRoot()): PhotoTables {
-  return photoTablesOverState(
-    {
-      async read(fn) {
-        return fn(loadPhotoStateFile(root));
-      },
-      async write(fn) {
-        const state = loadPhotoStateFile(root);
-        const result = fn(state);
-        savePhotoStateFile(state, root);
-        return result;
-      },
+function fileAccess(root: PhotoFilesRoot): PhotoStateAccess {
+  return {
+    async read(fn) {
+      return fn(loadPhotoStateFile(root));
     },
-    tenantIdOf,
-  );
+    async write(fn) {
+      const state = loadPhotoStateFile(root);
+      const result = fn(state);
+      savePhotoStateFile(state, root);
+      return result;
+    },
+  };
+}
+
+export function filesPhotoTables(tenantIdOf: TenantIdResolver, root: PhotoFilesRoot = defaultPhotoFilesRoot()): PhotoTables {
+  return photoTablesOverState(fileAccess(root), tenantIdOf);
+}
+
+/** The slice B review and site_photos action tables over the same document. */
+export function filesReviewTables(tenantIdOf: TenantIdResolver, root: PhotoFilesRoot = defaultPhotoFilesRoot()): ReviewTables {
+  return reviewTablesOverState(fileAccess(root), tenantIdOf);
 }

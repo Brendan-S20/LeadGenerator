@@ -236,10 +236,10 @@ export function photoTablesContract(setup: PhotoContractSetup): void {
     await db.photoRequests.markDone(A, request.id, new Date().toISOString());
     await refusal(() => db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id)), "refused");
 
-    const expired = await db.photoRequests.mint(
-      A,
-      mintInput({ createdAt: new Date(Date.now() - 15 * DAY).toISOString(), expiresAt: new Date(Date.now() - DAY).toISOString() }),
-    );
+    // One clock read: two reads a millisecond apart make the span 14 days
+    // plus 1 ms, which the TTL cap refuses before the link is ever expired.
+    const t = Date.now();
+    const expired = await db.photoRequests.mint(A, mintInput({ createdAt: new Date(t - 15 * DAY).toISOString(), expiresAt: new Date(t - DAY).toISOString() }));
     await refusal(() => db.ownerMedia.insertPending(A, photo(idA, expired.request.id, grant.id)), "refused");
     expect(await db.ownerMedia.countLive(A)).toBe(0);
   });
@@ -277,5 +277,132 @@ export function photoTablesContract(setup: PhotoContractSetup): void {
     expect(withdrawn).toMatchObject({ reviewStatus: "withdrawn", reviewedBy: act.withdrawnBy, reviewedAt: act.at });
     expect(await db.ownerMedia.markWithdrawn(A, media.id, { ...act, at: "2026-09-26T00:00:00.000Z" })).toEqual(withdrawn);
     expect(await db.ownerMedia.countLive(A)).toBe(0);
+  });
+
+  // ------------------------------------------------ slice B: review, actions
+
+  const act = (at = "2026-09-25T15:00:00.000Z") => ({ reviewedBy: "Brendan Operator", at });
+
+  it("approve and reject move only from pending, record who and when, repeat as a no-op, and never cross tenants", async () => {
+    const { db, idA } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    const one = (await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { slot: "crew" }))).media;
+    const two = (await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { slot: "truck" }))).media;
+    const three = (await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { slot: "yard" }))).media;
+
+    await refusal(() => db.ownerMedia.approve(B, one.id, act()), "not_found");
+    await refusal(() => db.ownerMedia.approve(A, uuid(), act()), "not_found");
+    await refusal(() => db.ownerMedia.approve(A, "not-a-uuid", act()), "not_found");
+    await refusal(() => db.ownerMedia.approve("nobody-here", one.id, act()), "not_found");
+    await refusal(() => db.ownerMedia.approve(A, one.id, { reviewedBy: " ", at: act().at }), "invalid_request");
+    await refusal(() => db.ownerMedia.reject(A, one.id, { reviewedBy: "Brendan Operator", at: "yesterday" }), "invalid_request");
+
+    const approved = await db.ownerMedia.approve(A, one.id, act());
+    expect(approved).toEqual({ ...one, reviewStatus: "approved", reviewedBy: "Brendan Operator", reviewedAt: "2026-09-25T15:00:00.000Z" });
+    expect(await db.ownerMedia.approve(A, one.id, act("2026-09-26T00:00:00.000Z"))).toEqual(approved);
+    // An approved photo may be on a site: taking it off is a withdraw, never a reject.
+    await refusal(() => db.ownerMedia.reject(A, one.id, act()), "conflict");
+
+    const rejected = await db.ownerMedia.reject(A, two.id, act());
+    expect(rejected).toMatchObject({ reviewStatus: "rejected", reviewedBy: "Brendan Operator" });
+    expect(await db.ownerMedia.reject(A, two.id, act("2026-09-26T00:00:00.000Z"))).toEqual(rejected);
+    await refusal(() => db.ownerMedia.approve(A, two.id, act()), "conflict");
+
+    await db.ownerMedia.markWithdrawn(A, three.id, { withdrawnBy: "Brendan Operator", at: act().at });
+    await refusal(() => db.ownerMedia.approve(A, three.id, act()), "conflict");
+    await refusal(() => db.ownerMedia.reject(A, three.id, act()), "conflict");
+
+    expect((await db.ownerMedia.listByStatus(A, "approved")).map((m) => m.id)).toEqual([one.id]);
+    expect((await db.ownerMedia.listByStatus(A, "rejected")).map((m) => m.id)).toEqual([two.id]);
+    expect((await db.ownerMedia.listByStatus(A, "withdrawn")).map((m) => m.id)).toEqual([three.id]);
+    expect(await db.ownerMedia.listByStatus(A, "pending")).toEqual([]);
+    expect(await db.ownerMedia.listByStatus(B, "approved")).toEqual([]);
+    expect(await db.ownerMedia.listByStatus("nobody-here", "approved")).toEqual([]);
+    await refusal(() => db.ownerMedia.listByStatus(A, "live" as never), "invalid_request");
+    // Approval leaves the live count alone; a rejection frees a place.
+    expect(await db.ownerMedia.countLive(A)).toBe(1);
+  });
+
+  it("listByStatus is oldest first", async () => {
+    const { db, idA } = await fresh();
+    const { request, grant } = await consentedLink(db, A, ACCOUNT_A);
+    const ids: string[] = [];
+    for (const slot of ["crew", "truck", "yard"]) {
+      ids.push((await db.ownerMedia.insertPending(A, photo(idA, request.id, grant.id, { slot }))).media.id);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect((await db.ownerMedia.listByStatus(A, "pending")).map((m) => m.id)).toEqual(ids);
+  });
+
+  it("listForOps reads every tenant's photos in one status, by slug then oldest, with nothing that reaches the bytes", async () => {
+    const { db, idA, idB } = await fresh();
+    const a = await consentedLink(db, A, ACCOUNT_A);
+    const b = await consentedLink(db, B, ACCOUNT_B);
+    const b1 = (await db.ownerMedia.insertPending(B, photo(idB, b.request.id, b.grant.id))).media;
+    await new Promise((r) => setTimeout(r, 5));
+    const a1 = (await db.ownerMedia.insertPending(A, photo(idA, a.request.id, a.grant.id, { slot: "crew" }))).media;
+    await new Promise((r) => setTimeout(r, 5));
+    const a2 = (await db.ownerMedia.insertPending(A, photo(idA, a.request.id, a.grant.id, { slot: "truck" }))).media;
+    await db.ownerMedia.approve(A, a2.id, act());
+
+    const pending = await db.ownerMedia.listForOps({ reviewStatus: "pending" });
+    expect(pending.map((r) => [r.slug, r.mediaId])).toEqual([
+      [A, a1.id],
+      [B, b1.id],
+    ]);
+    expect(pending[0]).toEqual({
+      slug: A,
+      mediaId: a1.id,
+      slot: "crew",
+      width: 2560,
+      height: 1920,
+      bytes: 812_345,
+      reviewStatus: "pending",
+      photoRequestId: a.request.id,
+      createdAt: a1.createdAt,
+    });
+    expect((await db.ownerMedia.listForOps({ reviewStatus: "approved" })).map((r) => r.mediaId)).toEqual([a2.id]);
+    expect(await db.ownerMedia.listForOps({ reviewStatus: "rejected" })).toEqual([]);
+    await refusal(() => db.ownerMedia.listForOps({ reviewStatus: "any" as never }), "invalid_request");
+  });
+
+  it("site_photos actions: the grant must be a site_photos grant of this tenant; append only; notifiedAt once", async () => {
+    const { db } = await fresh();
+    const a = await consentedLink(db, A, ACCOUNT_A);
+    const b = await consentedLink(db, B, ACCOUNT_B);
+    const input = {
+      id: uuid(),
+      consentGrantId: a.grant.id,
+      action: "site_photos.promote",
+      target: "site:v2",
+      payload: { added: ["m1"], removed: [], version: 2 },
+      performedAt: "2026-09-25T15:00:00.000Z",
+    };
+
+    await refusal(() => db.sitePhotoActions.insert(A, { ...input, consentGrantId: b.grant.id }), "refused");
+    const fk = await refusal(() => db.sitePhotoActions.insert(A, { ...input, consentGrantId: uuid() }), "constraint");
+    expect(fk).toMatchObject({ code: "23503", constraint: "action_log_consent_grant_id_fkey" });
+    await refusal(() => db.sitePhotoActions.insert(A, { ...input, consentGrantId: "not-a-uuid" }), "constraint");
+    await refusal(() => db.sitePhotoActions.insert("nobody-here", input), "not_found");
+    await refusal(() => db.sitePhotoActions.insert(A, { ...input, id: "not-a-uuid" }), "constraint");
+    expect(await db.sitePhotoActions.listBySlug(A)).toEqual([]);
+
+    const row = await db.sitePhotoActions.insert(A, input);
+    expect(row).toEqual({ ...input, tenantId: a.request.tenantId, slug: A, class: "site_photos", notifiedAt: null });
+    await refusal(() => db.sitePhotoActions.insert(A, input), "conflict");
+
+    const second = await db.sitePhotoActions.insert(A, { ...input, id: uuid(), payload: null, target: null, performedAt: "2026-09-25T16:00:00.000Z" });
+    expect(second).toMatchObject({ payload: null, target: null });
+    expect((await db.sitePhotoActions.listBySlug(A)).map((r) => r.id)).toEqual([row.id, second.id]);
+    expect(await db.sitePhotoActions.listBySlug(B)).toEqual([]);
+    expect(await db.sitePhotoActions.listBySlug("nobody-here")).toEqual([]);
+
+    await refusal(() => db.sitePhotoActions.markNotified(B, row.id, "2026-09-25T15:01:00.000Z"), "not_found");
+    await refusal(() => db.sitePhotoActions.markNotified(A, uuid(), "2026-09-25T15:01:00.000Z"), "not_found");
+    await refusal(() => db.sitePhotoActions.markNotified(A, row.id, "soon"), "invalid_request");
+    const notified = await db.sitePhotoActions.markNotified(A, row.id, "2026-09-25T15:01:00.000Z");
+    expect(notified).toEqual({ ...row, notifiedAt: "2026-09-25T15:01:00.000Z" });
+    expect(await db.sitePhotoActions.markNotified(A, row.id, "2026-09-26T00:00:00.000Z")).toEqual(notified);
+    expect((await db.sitePhotoActions.listBySlug(A))[0]).toEqual(notified);
   });
 }

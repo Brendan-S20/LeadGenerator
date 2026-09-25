@@ -1,10 +1,22 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import { findAccountById } from "@/app/_lib/accounts/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
-import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
-import { filesPhotoTables } from "./files";
+import { mintPreviewToken } from "@/app/_lib/preview-token";
+import {
+  loadProspect,
+  loadProspectVertical,
+  promoteServedSite,
+  readServedSite,
+  recordPromoteFailure,
+} from "@/app/_lib/sites/store";
+import { transactionalPhotoEmailSender, watchedReplyTo } from "./email";
+import { filesPhotoTables, filesReviewTables } from "./files";
 import type { TenantFacts } from "./link";
+import type { PromoteDeps } from "./promote";
+import { reviewTablesFrom, type ReviewTables } from "./review-tables";
 import { fakeOwnerBytesStore, supabaseOwnerBytesStore, type FakeOwnerBytesStore } from "@/lib/providers/storage";
-import { OwnerStorageNotWiredError, photoTablesFrom, type OwnerBytesStore, type PhotoTables } from "./tables";
+import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
+import { OwnerStorageNotWiredError, photoTablesFrom, type PhotoTables } from "./tables";
 import type { UploadDeps } from "./upload";
 
 /**
@@ -50,9 +62,22 @@ export function storeTenantFacts(backend: DataBackend = selectDataBackend()): Te
   };
 }
 
+/** Files mode's slug to tenant id: the prospect record's `facts.tenantId`. */
+const filesTenantId = async (slug: string) => (await loadProspect(slug))?.facts.tenantId ?? null;
+
 export function photoTablesFor(backend: DataBackend = selectDataBackend()): PhotoTables {
   if (backend === "postgres") return photoTablesFrom(storeDb());
-  return filesPhotoTables(async (slug) => (await loadProspect(slug))?.facts.tenantId ?? null);
+  return filesPhotoTables(filesTenantId);
+}
+
+/**
+ * The slice B review and site_photos action tables. Postgres:
+ * `OwnerReviewNotWiredError` until the db provider carries them
+ * (`./review-tables.ts`, the join point).
+ */
+export function reviewTablesFor(backend: DataBackend = selectDataBackend()): ReviewTables {
+  if (backend === "postgres") return reviewTablesFrom(storeDb());
+  return filesReviewTables(filesTenantId);
 }
 
 let devFake: FakeOwnerBytesStore | null = null;
@@ -60,7 +85,7 @@ let devFake: FakeOwnerBytesStore | null = null;
 export function ownerBytesFor(
   backend: DataBackend = selectDataBackend(),
   env: Readonly<Record<string, string | undefined>> = process.env,
-): OwnerBytesStore {
+): ProviderOwnerBytesStore {
   if (backend === "postgres") return supabaseOwnerBytesStore();
   if (env[OWNER_BYTES_ENV] === "memory") {
     devFake ??= fakeOwnerBytesStore();
@@ -76,5 +101,66 @@ export function photoLinkDeps(): UploadDeps {
     tables: photoTablesFor(backend),
     tenant: storeTenantFacts(backend),
     bytes: () => ownerBytesFor(backend),
+  };
+}
+
+// ------------------------------------------------------------- slice B
+
+/**
+ * The claimed account's own address, where both owner photo emails go
+ * (ADR-0019 decision 1: the account address, transactional, INV-8). Null
+ * when the tenant has no account attached, or the account has no address.
+ */
+export async function accountAddress(slug: string): Promise<string | null> {
+  const subscription = await loadSubscription(slug);
+  if (subscription.accountId) {
+    const account = await findAccountById(subscription.accountId);
+    if (account?.email) return account.email;
+  }
+  return subscription.ownerEmail ?? null;
+}
+
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+
+/**
+ * The owner's link to his site for the photos-up email: the tenant host with
+ * a share token, the same link the account page shows a signed-in owner
+ * (ADR-0008). A link, never a photo. Throws when the preview secret is not
+ * set, which the promote treats as "no email can be sent".
+ */
+export async function siteLinkFor(slug: string): Promise<string> {
+  return `https://${slug}.${TENANT_ROOT}/?k=${await mintPreviewToken(slug)}`;
+}
+
+/** Everything the promote needs, for this process's backend. */
+export function promoteDepsFor(
+  backend: DataBackend = selectDataBackend(),
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): PromoteDeps {
+  return {
+    tables: photoTablesFor(backend),
+    review: reviewTablesFor(backend),
+    bytes: ownerBytesFor(backend, env),
+    sites: {
+      readServed: (slug) => readServedSite(slug),
+      promote: (slug, args) => promoteServedSite(slug, args),
+      recordFailure: (slug, failure) => recordPromoteFailure(slug, failure),
+    },
+    prospect: (slug) => loadProspect(slug),
+    recipient: accountAddress,
+    siteLink: siteLinkFor,
+    email: transactionalPhotoEmailSender(),
+    replyTo: watchedReplyTo(env),
+    ...(backend === "postgres"
+      ? {
+          stockMedia: async (slug: string) =>
+            (await storeDb().stockMedia.listBySlug(slug)).map((m) => ({
+              id: m.id,
+              photographerName: m.photographerName,
+              providerPageUrl: m.providerPageUrl,
+              altText: m.altText,
+            })),
+        }
+      : {}),
   };
 }

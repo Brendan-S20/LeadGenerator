@@ -6,13 +6,22 @@ import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { requireScratchOrAnnounceSkip, startScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { listProspects } from "@/app/_lib/ops/prospects";
+import { setProviders } from "@/lib/providers";
+import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { requestSite } from "./generate";
+import { factsDigest } from "./inputs";
+import { inputsFromRow } from "./postgres";
+import { renderFromInputs } from "./render";
 import {
   beginGeneration,
   isGenerating,
   listProspectSlugs,
   loadProspect,
   readFailure,
+  promoteServedSite,
+  readServedSite,
   readStoredSite,
+  recordPromoteFailure,
   saveProspect,
   writeFailure,
   writeStoredSite,
@@ -165,5 +174,67 @@ describe.skipIf(!config)("scratch Postgres: tenants absorbs prospects, sites and
       ["b-generating", "generating"],
       ["c-none", "none"],
     ]);
+  });
+
+  it("a generation stores its inputs in plan_json and each page's sections, and the jsonb round trip re-renders byte for byte", async () => {
+    await saveProspect({ slug: "vandenberg-roofing", facts, proof });
+    setProviders({ models: fakeModelProvider(FIXTURE), places: null as never, gbp: null as never, domains: null as never, email: null as never, outbound: null as never });
+    const outcome = await requestSite("vandenberg-roofing", { stockPort: null, timeoutMs: 20_000 });
+    expect(outcome.status).toBe("ready");
+
+    const [site] = await stack.sql<{ plan_json: { schema: number; pagePaths: string[]; factsSha256: string } }>(
+      `select plan_json from sites where status = 'ready'`,
+    );
+    expect(site!.plan_json.schema).toBe(1);
+    expect(site!.plan_json.pagePaths).toContain("/");
+    const sections = await stack.sql<{ path: string; sections: { path: string } }>(`select path, sections from site_pages order by path`);
+    for (const row of sections) expect(row.sections.path).toBe(row.path);
+
+    // What the promote will read once the provider carries getServed: the
+    // ready row with its pages, plus plan_json.
+    const ready = await stack.db.sites.getReady("vandenberg-roofing");
+    const inputs = inputsFromRow({ ...ready!, planJson: site!.plan_json });
+    expect(inputs).not.toBeNull();
+    const record = (await loadProspect("vandenberg-roofing"))!;
+    const again = renderFromInputs(inputs!, { facts: record.facts, proof });
+    for (const page of ready!.pages) expect(again[page.path]).toBe(page.renderedHtml);
+    // The digest the promote checks survives jsonb's key reordering on both sides.
+    expect(factsDigest(record.facts)).toBe(site!.plan_json.factsSha256);
+  });
+
+  it("the promote through the store, over the real adapter and 0013: served read, one-transaction swap, stale refusal, and a failure record that never takes the site down", async () => {
+    await saveProspect({ slug: "vandenberg-roofing", facts, proof });
+    setProviders({ models: fakeModelProvider(FIXTURE), places: null as never, gbp: null as never, domains: null as never, email: null as never, outbound: null as never });
+    expect((await requestSite("vandenberg-roofing", { stockPort: null, timeoutMs: 20_000 })).status).toBe("ready");
+
+    const served = await readServedSite("vandenberg-roofing");
+    const [ready] = await stack.sql<{ id: string }>(`select id from sites where status = 'ready'`);
+    expect(served!.ref).toBe(ready!.id);
+    expect(served!.inputs).not.toBeNull();
+
+    const nextPages = Object.fromEntries(Object.entries(served!.pages).map(([path, html]) => [path, html.replace("</body>", "<!-- v2 --></body>")]));
+    const site = { pages: nextPages, generation: { ...served!.generation, channel: "promote" }, inputs: served!.inputs! };
+    const promoted = await promoteServedSite("vandenberg-roofing", { replaces: served!.ref, site });
+    expect(promoted.outcome).toBe("promoted");
+    const rows = await stack.sql<{ version: number; status: string; channel: string }>(`select version, status, channel from sites order by version`);
+    expect(rows.map((r) => [r.version, r.status])).toEqual([
+      [1, "superseded"],
+      [2, "ready"],
+    ]);
+    expect((await readStoredSite("vandenberg-roofing"))!.pages["/"]).toContain("<!-- v2 -->");
+    expect((await readServedSite("vandenberg-roofing"))!.inputs).toEqual(served!.inputs);
+
+    // The same replaces again is stale, and nothing changes.
+    expect(await promoteServedSite("vandenberg-roofing", { replaces: served!.ref, site })).toEqual({ outcome: "stale" });
+    expect(await stack.sql(`select count(*)::int as ready from sites where status = 'ready'`)).toEqual([{ ready: 1 }]);
+
+    // A failed promote is recorded and the served site still serves.
+    await recordPromoteFailure("vandenberg-roofing", { error: "Owner photo promote failed the QA gate: 1 blocker.", at: "2026-09-25T12:00:00.000Z", findings: [], mediaIds: [] });
+    expect(await readFailure("vandenberg-roofing")).toBeNull();
+    expect(await isGenerating("vandenberg-roofing")).toBe(false);
+    const outcome = await requestSite("vandenberg-roofing", { stockPort: null });
+    expect(outcome.status).toBe("ready");
+    const [marked] = await stack.sql<{ status: string; channel: string }>(`select status, channel from sites where channel = 'promote_failed'`);
+    expect(marked).toEqual({ status: "superseded", channel: "promote_failed" });
   });
 });

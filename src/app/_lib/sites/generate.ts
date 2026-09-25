@@ -1,9 +1,10 @@
 import { generateSite } from "@/lib/pipeline/run";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
-import { renderSite } from "@/lib/render/html";
 import { derivePresentation } from "@/lib/design/derive";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
+import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "./inputs";
 import { ensureModelsProvider } from "./provider-bootstrap";
+import { renderFromInputs } from "./render";
 import {
   beginGeneration,
   defaultRoots,
@@ -159,27 +160,28 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
       return { status: "failed", failure };
     }
 
-    const presentation = derivePresentation(seed, result.plan.theme);
-
-    const pages: Record<string, string> = {};
-    for (const page of result.pages) {
-      pages[page.path] = renderSite({
-        facts: record.facts,
-        plan: result.plan,
-        pages: result.pages,
-        activePath: page.path,
-        siteUrl,
-        proof: record.proof,
-        previewBanner: true,
-        presentation,
-        // Exactly what the QA gate rendered and passed. The placed stock is
-        // stored in these pages, as root-relative /_media URLs under the
-        // tenant's media ids; the tenant `media` rows DRESS minted are its
-        // durable record. An empty placement is omitted, so the page bytes
-        // match a site generated before stock existed.
-        ...(result.stock.length > 0 ? { stock: result.stock } : {}),
-      });
-    }
+    // What the pages are rendered from, stored beside them so a later owner
+    // photo promote can rebuild this exact site with no model call
+    // (`./inputs.ts`, ADR-0019 decision 6). The placed stock is exactly what
+    // the QA gate rendered and passed, stored as root-relative /_media URLs
+    // under the tenant's media ids; the tenant `media` rows DRESS minted are
+    // its durable record. An empty placement renders no band, so the page
+    // bytes match a site generated before stock existed.
+    const inputs: StoredSiteInputs = {
+      schema: SITE_INPUTS_SCHEMA,
+      plan: result.plan,
+      pages: result.pages,
+      stock: result.stock,
+      presentation: derivePresentation(seed, result.plan.theme),
+      siteUrl,
+      surface: "preview",
+      previewBanner: true,
+      factsSha256: factsDigest(record.facts),
+      proofSha256: proofDigest(record.proof),
+      seed,
+      ownerPhotos: {},
+    };
+    const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
 
     const generation: GenerationRecord = {
       channel,
@@ -190,7 +192,7 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
       qa: { passed: result.qa.passed, metrics: result.qa.metrics, findings: result.qa.findings },
     };
 
-    await writeStoredSite(slug, { pages, generation }, roots);
+    await writeStoredSite(slug, { pages, generation, inputs }, roots);
     // Insert if absent: if another writer got there first, its site is the
     // one that serves, and this response serves it too.
     const served = await readStoredSite(slug, roots);

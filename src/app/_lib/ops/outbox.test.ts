@@ -71,7 +71,7 @@ describe("listOutbox", () => {
     // A magic link is a live sign-in credential (compliance F3, 2026-09-22):
     // the body stays diagnosable but never re-serves the token.
     expect(row?.body).not.toContain("token=abc123");
-    expect(row?.body).toContain("https://app.example/account/verify?[redacted");
+    expect(row?.body).toContain("https://app.example/account/[redacted: live credential, see the store file on disk]");
     expect(row?.body).toContain("\"marker\": \"TEST\"");
     expect(row?.body).toContain("expiresAt");
   });
@@ -82,5 +82,52 @@ describe("listOutbox", () => {
     const [row] = listOutbox(fixture.roots);
     expect(row?.error).not.toBeNull();
     expect(row?.file).toBe("2026-09-22-broken.json");
+  });
+
+  it("redacts every live link in every string field: a photo link's /u/ token and a magic link's query, in the URL fields and inside text bodies (ruling B2)", async () => {
+    const photoLink = "https://app.example/u/fkfaqNaQd5pTJtS50H8lQQ";
+    const magic = "https://app.example/account/verify?token=abc123secret";
+    writeOutboxMessage(
+      fixture.roots,
+      {
+        to: "owner@testbed.example",
+        replyTo: "photos@northlight.test",
+        template: "photo_link",
+        data: {
+          businessName: "Testbed Roofing",
+          linkUrl: photoLink,
+          subject: "Photos for your site",
+          text: `Hi, here's the link to send photos for Testbed Roofing's site from your phone:\n\n${photoLink}\n\nBrendan`,
+        },
+      } as never,
+      "2026-09-25T10:00:00.000Z",
+      "cccccccc",
+    );
+    writeOutboxMessage(
+      fixture.roots,
+      { to: "owner@testbed.example", template: "magic_link", data: { linkUrl: magic, expiresAt: new Date("2026-09-25T11:00:00.000Z") } },
+      "2026-09-25T10:00:01.000Z",
+      "dddddddd",
+    );
+    const rows = listOutbox(fixture.roots);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.error).toBeNull();
+      expect(row.body).not.toContain("fkfaqNaQd5pTJtS50H8lQQ");
+      expect(row.body).not.toContain("abc123secret");
+      expect(row.body).not.toMatch(/https?:\/\/[^\s"]*\?/);
+      expect(row.body).not.toMatch(/https?:\/\/[^\s"]*\/u\/[A-Za-z0-9_-]/);
+    }
+    const photo = rows.find((r) => r.template === "photo_link")!;
+    expect(photo.body.split("https://app.example/u/[redacted: live credential, see the store file on disk]").length).toBe(3);
+    expect(rows.find((r) => r.template === "magic_link")!.body).toContain("https://app.example/account/[redacted: live credential, see the store file on disk]");
+  });
+
+  it("leaves a URL with no query and no /u/ path as written, and keeps sentence punctuation", async () => {
+    const { redactLiveLinks } = await import("./outbox");
+    expect(redactLiveLinks("See https://walk-roofing.northlight.site/about.")).toBe("See https://walk-roofing.northlight.site/about.");
+    expect(redactLiveLinks("Your site: https://walk-roofing.northlight.site/?k=v1.abc.def.")).toBe(
+      "Your site: https://walk-roofing.northlight.site/[redacted: live credential, see the store file on disk].",
+    );
   });
 });

@@ -23,23 +23,34 @@ import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTO_LINK_MAX_PHOTOS, PHOTO_LINK_TTL_DAY
  * and each media row keeps the grant it was sent under (rule 3). A business
  * name change alone does not bump the version (rule 2).
  *
- * REAL OWNERS. The ruling's conditions U1 to U7 gate slice A reaching a real
- * owner. Two are not met by anything in slice A: U2's watched reply-to on the
- * link email, and U7's recommended link email being the one sent, both of
- * which arrive with the transactional link email (slice B). Until they are,
- * `REAL_OWNER_LINK_CONDITIONS` below keeps them false and the mint CLI refuses
- * to mint against the database (`DATA_BACKEND=postgres`) unless the operator
- * states, by flag, that the link is not for a real owner.
+ * REAL OWNERS. The ruling's conditions U1 to U7 gate a link reaching a real
+ * owner. U2 (the watched reply-to on the link email) and U7 (the recommended
+ * link email is the one sent) are proven mechanically: the provider's closed
+ * template union requires the reply-to on both photo emails, and the 9.7
+ * text is pinned through the provider (`providers/email/photo-emails.test.ts`)
+ * and through the mint (`cli.test.ts`). They stay FALSE here on purpose,
+ * because they are about delivery being real: no live transactional adapter
+ * exists (the email tree hands postgres mode no sender at all, and the dev
+ * outbox delivers nothing). They flip only when one does, which is
+ * Brendan-side: a provider key and a transactional sending domain. Until
+ * then `REAL_OWNER_LINK_CONDITIONS` keeps the mint refused against the
+ * database (`DATA_BACKEND=postgres`) unless the operator states, by flag,
+ * that the link is not for a real owner; and even then the database path
+ * mints only when the link email can be sent, never printing a link.
  */
 
 /** The approved `site_photos` consent wording version. */
 export const PHOTO_CONSENT_WORDING_VERSION = 1;
 
-/** The ruling's conditions no slice A code can meet. Flip each in the commit that meets it. */
+/**
+ * The ruling's delivery conditions. Proven mechanically (see above); flipped
+ * only in the commit that wires a live transactional adapter, because a
+ * reply-to on an email nobody receives is not a takedown channel.
+ */
 export const REAL_OWNER_LINK_CONDITIONS = {
-  /** U2: the link email's reply-to is a watched inbox, asserted by test on the send. */
+  /** U2: the link email's reply-to is a watched inbox, on an email that is really delivered. */
   u2WatchedReplyTo: false,
-  /** U7: the recommended link email (spec 9.7) is the one sent. */
+  /** U7: the recommended link email (spec 9.7) is the one really delivered. */
   u7RecommendedLinkEmail: false,
 } as const;
 
@@ -176,3 +187,75 @@ export const deadLinkParagraphs = (): readonly string[] => [
 /** Not in the spec: uploads switched off on this deployment (no storage wired). Platform wording; flagged for growth. */
 export const UNAVAILABLE_HEADING = "Photo uploads are not switched on yet.";
 export const UNAVAILABLE_LINE = "Nothing was sent. Try this link again later.";
+
+// ----------------------------------------------------------------- 9.7
+
+/** Both emails are plain text: a subject and paragraphs, sent as written. */
+export interface EmailCopy {
+  readonly subject: string;
+  readonly paragraphs: readonly string[];
+}
+
+/** The sign-off both emails carry. Spec 9.7: outside the word count, as in section 3. */
+export const EMAIL_SIGNATURE = "Brendan";
+export const EMAIL_FOOTER = "Northlight, a product of The North.";
+
+/**
+ * The link email, spec 9.7's RECOMMENDED variant, verbatim. The INV-14 ruling
+ * 2026-09-25 (U7): this is the one sent, and the alternate is not. "Nothing
+ * goes up until I've looked at it" is true while Brendan is the operator who
+ * approves; when anyone else reviews it becomes "we've", a new copy review.
+ * The link sits alone on its own line.
+ */
+export const LINK_EMAIL_SUBJECT = "Photos for your site";
+
+export function linkEmail(business: string, link: string): EmailCopy {
+  return {
+    subject: LINK_EMAIL_SUBJECT,
+    paragraphs: [
+      `Hi, here's the link to send photos for ${business}'s site from your phone:`,
+      link,
+      "Every photo you send us stays yours, and nothing goes up until I've looked at it.",
+      EMAIL_SIGNATURE,
+      EMAIL_FOOTER,
+    ],
+  };
+}
+
+// --------------------------------------------------------- 9.5's promise
+
+/**
+ * The "your photos are up" email: the promise in 9.5's done state ("We'll
+ * email you when they're up") and the INV-2 notice for the action_log row the
+ * promote writes. Spec section 9 names it and gives it no words, so this is
+ * PLATFORM WORDING, FLAGGED FOR GROWTH REVIEW, in 9.7's register.
+ *
+ * Rule 2 of section 9 ("nowhere else"): it links to the site and never
+ * carries a photo. It is text only; nothing here takes an image, a media id
+ * or a storage path, and the test pins that. The takedown line is 9.5's, so
+ * the reply goes to the same watched inbox as the link email's (U2).
+ *
+ * The second opening is for a promote that only took photos down (after a
+ * withdraw), so the email never says "up" about a removal.
+ */
+export const PHOTOS_UP_SUBJECT = "Your photos are on your site";
+export const photosDownSubject = (removed: number) => (removed === 1 ? "That photo is off your site" : "Those photos are off your site");
+
+export function photosUpEmail(business: string, siteLink: string, change: { readonly added: number; readonly removed: number }): EmailCopy {
+  const anyAdded = change.added > 0;
+  const opening = anyAdded
+    ? `Hi, your photos are up on ${business}'s site now:`
+    : change.removed === 1
+      ? `Hi, the photo you asked us to take down is off ${business}'s site now:`
+      : `Hi, the photos you asked us to take down are off ${business}'s site now:`;
+  return {
+    subject: anyAdded ? PHOTOS_UP_SUBJECT : photosDownSubject(change.removed),
+    paragraphs: [
+      opening,
+      siteLink,
+      "Want a photo taken down, now or later? Reply to this email, and it comes down.",
+      EMAIL_SIGNATURE,
+      EMAIL_FOOTER,
+    ],
+  };
+}

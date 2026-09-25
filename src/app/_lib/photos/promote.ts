@@ -1,0 +1,546 @@
+import { randomUUID } from "node:crypto";
+import { checkPlanFit, runQaGate, type Finding } from "@/lib/pipeline/qa";
+import { checkPlacedStock } from "@/lib/pipeline/qa-stock";
+import { decodeEntities, gateRenderedSite, srcsetUrls, type RenderedGateContext } from "@/lib/pipeline/qa-rendered";
+import { slotsFor, type PhotoSlot, type SlotKind } from "@/lib/photos/slots";
+import { OWNER_VARIANT_FORMATS, ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
+import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
+import { ownerVariantPath, ownerVariantWidths } from "@/lib/providers/storage/paths";
+import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
+import type { PackId } from "@/lib/industry/packs";
+import { factsDigest, ownerMapOf, proofDigest, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
+import { renderFromInputs } from "@/app/_lib/sites/render";
+import type {
+  GenerationRecord,
+  PromoteFailureRecord,
+  PromoteInput,
+  PromoteResult,
+  ProspectRecord,
+  ServedSite,
+} from "@/app/_lib/sites/store";
+import { composePhotosUpEmail, type PhotoEmailSender } from "./email";
+import { SITE_PHOTOS_PROMOTE_ACTION, type ReviewTables, type SitePhotoActionRow } from "./review-tables";
+import type { OwnerMediaRow, PhotoTables } from "./tables";
+
+/**
+ * The promote: approved owner photos onto the served site. ADR-0019 decision
+ * 6 (the one sanctioned replacement of a served site, amending ADR-0017
+ * adapter decision 1), decision 7 (the renderer places, from a fixed map);
+ * INV-1's amendment 2026-09-25 (one action_log row on the site_photos grant);
+ * INV-2 (notified_at, stamped when the email is handed to the provider); the
+ * INV-14 ruling's slice B condition (no promote without that email).
+ *
+ * NO MODEL CALL. The new version is the served version's stored inputs
+ * (`src/app/_lib/sites/inputs.ts`) rendered again with the approved photo
+ * map: the same plan, the same written pages, the same stock, the same pinned
+ * presentation, against the same facts and proof (checked by digest, so a
+ * rebuild never changes more than the photos). This module imports no model
+ * provider, no prompt and no pipeline stage that calls one; the test pins
+ * the import closure and runs a promote under a model provider that fails
+ * the test if it is touched.
+ *
+ * THE ORDER, and what each failure leaves behind.
+ *   1. Preflight, nothing written: an email can be sent (sender wired, a
+ *      watched reply-to, an account address, a site link), a site is served,
+ *      it has stored inputs, and they were rendered against the facts and
+ *      proof on record now. Any miss is a named refusal; the approval stands.
+ *   2. The map: approved rows only, their grants unrevoked, their 640 WebP
+ *      variant readable, placed in pack order by slot kind, a before and
+ *      after only as a pair of the same job. What is already served keeps
+ *      its place. A served photo whose variant cannot be read refuses the
+ *      run (`variants_unreadable`, ruling B1); a new one just waits.
+ *   3. Render every page, and see which photos the renderer drew (it may
+ *      place fewer than the map offers: a kind with no position waits). If
+ *      that is exactly what the served version shows, there is nothing to
+ *      put up; step 7 still runs, so a re-run finishes a notice that failed.
+ *      A served photo leaves only when withdrawn or its grant revoked
+ *      (ruling B1); any other removal refuses (`unrequested_removal`).
+ *   4. The full QA gate, the same four calls `generateSite` makes plus the
+ *      owner image rule (every `/_media` image resolves to a placed stock
+ *      photo or an approved owner photo of this tenant, with its recorded
+ *      alt, and no owner photo becomes a share image). A fail records the
+ *      failure beside the site, never as the site's generation failure, and
+ *      the served site is untouched.
+ *   5. The swap, compare and set on the served ref. `stale` means another
+ *      promote won; nothing of this one is served.
+ *   6. One action_log row per site_photos grant among the photos put up or
+ *      taken down (one row when they share a grant, the usual case), class
+ *      site_photos, payload naming the media ids and the new version.
+ *   7. The photos-up email to the account address, then `notified_at` on
+ *      every row it covers. A send that fails leaves the rows unnotified for
+ *      INV-2's alert, and a re-run of approve sends it and stamps them.
+ */
+
+export interface PromoteSites {
+  readServed(slug: string): Promise<ServedSite | null>;
+  promote(slug: string, args: PromoteInput): Promise<PromoteResult>;
+  recordFailure(slug: string, failure: PromoteFailureRecord): Promise<void>;
+}
+
+export interface PromoteDeps {
+  readonly tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">;
+  readonly review: ReviewTables;
+  readonly bytes: Pick<ProviderOwnerBytesStore, "read">;
+  readonly sites: PromoteSites;
+  readonly prospect: (slug: string) => Promise<ProspectRecord | null>;
+  /** The claimed account's address, or null when the tenant has none. */
+  readonly recipient: (slug: string) => Promise<string | null>;
+  /** Where the email sends the owner to see his site. Throws when no link can be made. */
+  readonly siteLink: (slug: string) => Promise<string>;
+  /** Null when no transactional sender carries the photos-up template. */
+  readonly email: PhotoEmailSender | null;
+  /** The watched inbox (U2), or null when none is configured. */
+  readonly replyTo: string | null;
+  /** The tenant's stock media rows, for the rendered gate's credit check. Omitted, credits are checked against the placement alone. */
+  readonly stockMedia?: (slug: string) => Promise<RenderedGateContext["media"]>;
+  readonly now?: () => Date;
+  readonly newId?: () => string;
+}
+
+export type PromoteRefusal =
+  | "no_email_sender"
+  | "no_reply_to"
+  | "no_recipient"
+  | "no_site_link"
+  | "no_served_site"
+  | "no_inputs"
+  | "inputs_changed"
+  /** A photo on the served site has a variant that cannot be read now. Ruling B1: nothing is written. */
+  | "variants_unreadable"
+  /** A photo on the served site would leave it without being withdrawn or its grant revoked. Ruling B1. */
+  | "unrequested_removal";
+
+export interface NotifyResult {
+  readonly rows: number;
+  readonly notified: boolean;
+  /** Set when the send failed; the rows stay unnotified for INV-2's alert. */
+  readonly error?: string;
+}
+
+export type PromoteOutcome =
+  | { readonly kind: "refused"; readonly reason: PromoteRefusal; readonly detail: string }
+  | {
+      readonly kind: "promoted";
+      readonly ref: string;
+      readonly added: readonly string[];
+      readonly removed: readonly string[];
+      readonly skipped: readonly SkippedPhoto[];
+      readonly notify: NotifyResult;
+    }
+  | { readonly kind: "unchanged"; readonly placed: readonly string[]; readonly skipped: readonly SkippedPhoto[]; readonly notify: NotifyResult }
+  | { readonly kind: "qa_failed"; readonly findings: readonly Finding[]; readonly mediaIds: readonly string[] }
+  | { readonly kind: "stale" };
+
+export interface SkippedPhoto {
+  readonly mediaId: string;
+  readonly why: "grant_revoked" | "variants_missing" | "not_in_pack";
+}
+
+// ------------------------------------------------------------ the map
+
+/** Variant paths on our origin for a master of this width: `/_media/<id>/<w>.<fmt>`, both formats, the same widths. */
+export function ownerRenderOf(row: OwnerMediaRow, kind: SlotKind): OwnerPhotoRender {
+  const widths = ownerVariantWidths(row.width);
+  const set = (format: (typeof OWNER_VARIANT_FORMATS)[number]): OwnerVariantSet =>
+    Object.fromEntries(widths.map((w) => [w, ownerMediaPath(row.id, w, format)])) as OwnerVariantSet;
+  return { mediaId: row.id, slot: kind, variants: { avif: set("avif"), webp: set("webp") }, width: row.width, height: row.height, alt: row.altText };
+}
+
+/**
+ * At most one photo per slot kind, in pack order (ADR-0019 decision 7: "few:
+ * positions fill in pack order"). Within a slot, the earliest approved. A
+ * before and after enter only together and only from one job's pair of
+ * slots, because half a pair is not proof and a before from one job beside an
+ * after from another is a false claim.
+ */
+export function buildOwnerMap(pack: PackId, usable: readonly OwnerMediaRow[], served: ReadonlySet<string> = new Set()): OwnerPhotoMap {
+  const slots = slotsFor(pack);
+  const bySlot = new Map<string, OwnerMediaRow>();
+  // What is already on the site keeps its place (ruling B1: a served photo
+  // leaves only when the owner asked), then the earliest approved.
+  const ordered = [...usable].sort(
+    (a, b) =>
+      Number(served.has(b.id)) - Number(served.has(a.id)) ||
+      (a.reviewedAt ?? "").localeCompare(b.reviewedAt ?? "") ||
+      a.createdAt.localeCompare(b.createdAt) ||
+      a.id.localeCompare(b.id),
+  );
+  for (const row of ordered) if (!bySlot.has(row.slot)) bySlot.set(row.slot, row);
+
+  const map: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  const single = slots.filter((s) => s.kind !== "job_before" && s.kind !== "job_after");
+  for (const pass of [true, false]) {
+    for (const slot of single) {
+      const row = bySlot.get(slot.id);
+      if (row && !map[slot.kind] && served.has(row.id) === pass) map[slot.kind] = ownerRenderOf(row, slot.kind);
+    }
+  }
+  const pairs = slots
+    .filter((s: PhotoSlot) => s.kind === "job_before")
+    .map((before) => {
+      const after = slots.find((s) => s.id === before.pairsWith && s.kind === "job_after");
+      return { b: bySlot.get(before.id), a: after ? bySlot.get(after.id) : undefined };
+    })
+    .filter((p): p is { b: OwnerMediaRow; a: OwnerMediaRow } => p.b !== undefined && p.a !== undefined);
+  const pair = pairs.find((p) => served.has(p.b.id) && served.has(p.a.id)) ?? pairs[0];
+  if (pair) {
+    map.job_before = ownerRenderOf(pair.b, "job_before");
+    map.job_after = ownerRenderOf(pair.a, "job_after");
+  }
+  return map;
+}
+
+// ------------------------------------------------------ what was drawn
+
+const MEDIA_REF = /\/_media\/([0-9a-z-]{1,64})\//g;
+
+/** Every media id a page draws, from `/_media/<id>/` in its markup. */
+export function mediaIdsIn(pages: Record<string, string>): Set<string> {
+  const out = new Set<string>();
+  for (const html of Object.values(pages)) for (const m of html.matchAll(MEDIA_REF)) out.add(m[1] as string);
+  return out;
+}
+
+function onlyPlaced(map: OwnerPhotoMap, placed: ReadonlySet<string>): OwnerPhotoMap {
+  const out: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  for (const [kind, photo] of Object.entries(map) as [SlotKind, OwnerPhotoRender][]) if (placed.has(photo.mediaId)) out[kind] = photo;
+  return out;
+}
+
+const idsOf = (map: OwnerPhotoMap) => new Set(Object.values(map).map((p) => (p as OwnerPhotoRender).mediaId));
+
+// ------------------------------------------------------------ the gate
+
+const TAG = /<(img|source|meta)\b([^>]*)>/gi;
+const ATTR = /([^\s"'>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+
+function attrsOf(source: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of source.matchAll(ATTR)) {
+    const name = (m[1] as string).toLowerCase();
+    if (!out.has(name)) out.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return out;
+}
+
+const SHARE_IMAGE = new Set(["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]);
+
+/**
+ * ADR-0019 decision 6's second enforcement, over the rendered pages: every
+ * image under `/_media` resolves to a stock photo placed for this site or an
+ * owner photo in this promote's approved map, a drawn owner variant is one
+ * the map lists, an owner image carries its media row's alt, and no owner
+ * photo is a share image or structured data (the consent's "nowhere else":
+ * a share card shows the photo on another company's site).
+ */
+export function ownerImageFindings(pages: Record<string, string>, map: OwnerPhotoMap, stockIds: ReadonlySet<string>): Finding[] {
+  const findings: Finding[] = [];
+  const block = (rule: string, where: string, detail: string) => findings.push({ severity: "blocker", rule, where, detail });
+  const owner = new Map<string, OwnerPhotoRender>();
+  for (const photo of Object.values(map) as OwnerPhotoRender[]) owner.set(photo.mediaId, photo);
+  const listed = new Set<string>();
+  for (const photo of owner.values()) {
+    for (const format of OWNER_VARIANT_FORMATS) for (const path of Object.values(photo.variants[format])) if (path) listed.add(path);
+  }
+
+  for (const [path, html] of Object.entries(pages)) {
+    for (const m of html.matchAll(TAG)) {
+      const tag = (m[1] as string).toLowerCase();
+      const attrs = attrsOf(m[2] ?? "");
+      if (tag === "meta") {
+        const key = (attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
+        const content = attrs.get("content") ?? "";
+        for (const id of owner.keys()) {
+          if (SHARE_IMAGE.has(key) && content.includes(`/_media/${id}/`)) {
+            block("INV-14 owner-photo-share-image", `${path} <meta ${key}>`, "An owner photo is the page's share image. The consent covers the site and its preview, nowhere else.");
+          }
+        }
+        continue;
+      }
+      const urls = [attrs.get("src") ?? "", ...srcsetUrls(attrs.get("srcset") ?? "")].filter((u) => u.includes("/_media/"));
+      for (const url of urls) {
+        const id = /\/_media\/([^/]+)\//.exec(url)?.[1] ?? "";
+        if (stockIds.has(id)) continue;
+        const photo = owner.get(id);
+        if (!photo) {
+          block("ADR-0019 image-unresolved", `${path} <${tag}>`, `Loads ${url.slice(0, 120)}, which is neither placed stock nor an approved owner photo of this tenant.`);
+          continue;
+        }
+        if (!listed.has(url.split(/[?#]/)[0] as string)) {
+          block("ADR-0019 owner-variant-unlisted", `${path} <${tag}>`, `Loads ${url.slice(0, 120)}, a variant this photo's approval did not make.`);
+        }
+        if (tag === "img" && attrs.get("alt") !== photo.alt) {
+          block("ADR-0019 owner-alt-mismatch", `${path} <img>`, "An owner photo's alt is not its media row's alt text (template plus display name, never a model).");
+        }
+      }
+    }
+    for (const block_ of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+      for (const id of owner.keys()) {
+        if ((block_[1] ?? "").includes(`/_media/${id}/`)) {
+          block("INV-14 owner-photo-in-jsonld", path, "An owner photo is in structured data, which search engines copy elsewhere. The consent covers the site and its preview.");
+        }
+      }
+    }
+  }
+  return findings;
+}
+
+interface Gated {
+  readonly passed: boolean;
+  readonly qa: GenerationRecord["qa"];
+}
+
+async function gate(
+  slug: string,
+  inputs: StoredSiteInputs,
+  pages: Record<string, string>,
+  record: ProspectRecord,
+  map: OwnerPhotoMap,
+  rows: ReadonlyMap<string, OwnerMediaRow>,
+  deps: PromoteDeps,
+): Promise<Gated> {
+  const pack = inputs.plan.pack;
+  const report = runQaGate(inputs.pages, record.facts, pack, record.proof, inputs.surface);
+  const findings: Finding[] = [...report.findings];
+  findings.push(...checkPlanFit(inputs.plan));
+  const owners: OwnerImage[] = (Object.entries(map) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
+    source: "owner",
+    slotKind: kind,
+    slotId: rows.get(photo.mediaId)?.slot ?? kind,
+    mediaId: photo.mediaId,
+    alt: photo.alt,
+  }));
+  const placed: PlacedImage[] = [...inputs.stock, ...owners];
+  findings.push(...checkPlacedStock(placed, inputs.pages, record.facts, pack));
+  const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
+  findings.push(
+    ...gateRenderedSite(
+      Object.entries(pages).map(([path, html]) => ({ path, html })),
+      { siteUrl: inputs.siteUrl, stock: inputs.stock, ...(media ? { media } : {}) },
+    ),
+  );
+  findings.push(...ownerImageFindings(pages, map, new Set(inputs.stock.map((s) => s.mediaId))));
+  const passed = findings.every((f) => f.severity !== "blocker");
+  return { passed, qa: { passed, metrics: report.metrics, findings } };
+}
+
+// ------------------------------------------------------ ledger and email
+
+async function writeActions(
+  slug: string,
+  ref: string,
+  change: { added: readonly string[]; removed: readonly string[] },
+  deps: PromoteDeps,
+  at: string,
+): Promise<SitePhotoActionRow[]> {
+  // Grouped by the grant each photo was sent under (never rewritten, the
+  // INV-14 ruling's rule 3): one row when they share a grant, the usual case.
+  const byGrant = new Map<string, { added: string[]; removed: string[] }>();
+  const put = async (id: string, side: "added" | "removed") => {
+    // Any status: a photo taken down is withdrawn by now, and its row still names its grant.
+    const row = await deps.tables.ownerMedia.getById(slug, id);
+    if (!row) throw new Error(`Owner photo ${id} has no media row, so no action_log row can name its grant (INV-1).`);
+    const entry = byGrant.get(row.consentGrantId) ?? { added: [], removed: [] };
+    entry[side].push(id);
+    byGrant.set(row.consentGrantId, entry);
+  };
+  for (const id of change.added) await put(id, "added");
+  for (const id of change.removed) await put(id, "removed");
+  const rows: SitePhotoActionRow[] = [];
+  for (const [grant, ids] of [...byGrant.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    rows.push(
+      await deps.review.siteActions.insert(slug, {
+        id: (deps.newId ?? randomUUID)(),
+        consentGrantId: grant,
+        action: SITE_PHOTOS_PROMOTE_ACTION,
+        target: `site:${ref}`,
+        payload: { siteRef: ref, added: ids.added, removed: ids.removed },
+        performedAt: at,
+      }),
+    );
+  }
+  return rows;
+}
+
+const refOfRow = (row: SitePhotoActionRow) => (row.payload as { siteRef?: unknown } | null)?.siteRef;
+
+/**
+ * One photos-up email for every promote row of the tenant still unnotified
+ * (this promote's, and any a failed send left behind), then `notified_at` on
+ * each. Never throws for a failed send: the rows stay unnotified for INV-2's
+ * 36-hour alert, and a re-run of approve sends it.
+ */
+async function notify(
+  slug: string,
+  rows: readonly SitePhotoActionRow[],
+  ready: { to: string; replyTo: string; siteUrl: string; businessName: string; email: PhotoEmailSender },
+  deps: PromoteDeps,
+): Promise<NotifyResult> {
+  const pending = rows.filter((r) => r.notifiedAt === null && r.action === SITE_PHOTOS_PROMOTE_ACTION);
+  if (pending.length === 0) return { rows: 0, notified: true };
+  let added = 0;
+  let removed = 0;
+  for (const row of pending) {
+    const p = row.payload as { added?: unknown[]; removed?: unknown[] };
+    added += Array.isArray(p.added) ? p.added.length : 0;
+    removed += Array.isArray(p.removed) ? p.removed.length : 0;
+  }
+  try {
+    await ready.email.send(
+      composePhotosUpEmail({ to: ready.to, replyTo: ready.replyTo, businessName: ready.businessName, siteUrl: ready.siteUrl, added, removed }),
+    );
+  } catch (err) {
+    return { rows: pending.length, notified: false, error: err instanceof Error ? err.name : "send failed" };
+  }
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  for (const row of pending) await deps.review.siteActions.markNotified(slug, row.id, at);
+  return { rows: pending.length, notified: true };
+}
+
+// ------------------------------------------------------------ the promote
+
+export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promise<PromoteOutcome> {
+  const now = deps.now ?? (() => new Date());
+  const refuse = (reason: PromoteRefusal, detail: string): PromoteOutcome => ({ kind: "refused", reason, detail });
+
+  // 1. Preflight. Nothing is written above the swap except a failure record.
+  if (!deps.email) return refuse("no_email_sender", "No transactional sender carries the photos-up email; no photo goes up without it.");
+  if (!deps.replyTo) return refuse("no_reply_to", "NORTHLIGHT_REPLY_TO is not a watched inbox address; the takedown channel would not exist.");
+  const to = await deps.recipient(slug);
+  if (!to) return refuse("no_recipient", "The tenant has no account address to tell.");
+  let siteUrl: string;
+  try {
+    siteUrl = await deps.siteLink(slug);
+  } catch {
+    return refuse("no_site_link", "No link to the site can be made (the preview secret is not set).");
+  }
+
+  const served = await deps.sites.readServed(slug);
+  if (!served) return refuse("no_served_site", "Nothing is served yet. The approval stands; the next generation starts from it.");
+  const inputs = served.inputs;
+  if (!inputs) return refuse("no_inputs", "The served site was stored before its inputs were, so it cannot be rebuilt without a model. Regenerate it first.");
+  const record = await deps.prospect(slug);
+  if (!record || factsDigest(record.facts) !== inputs.factsSha256 || proofDigest(record.proof) !== inputs.proofSha256 || (record.seed ?? slug) !== inputs.seed) {
+    return refuse("inputs_changed", "The facts, proof or seed on record changed since the served site was generated; a rebuild would change more than photos.");
+  }
+  const businessName = record.facts.displayName;
+  const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
+
+  // 2. The map, from approved rows whose grant and variants hold.
+  const servedIds = idsOf(ownerMapOf(inputs));
+  const approved = await deps.review.ownerReview.listByStatus(slug, "approved");
+  const packSlots = new Set(slotsFor(inputs.plan.pack).map((s) => s.id));
+  const usable: OwnerMediaRow[] = [];
+  const skipped: SkippedPhoto[] = [];
+  for (const row of approved) {
+    if (!packSlots.has(row.slot)) {
+      skipped.push({ mediaId: row.id, why: "not_in_pack" });
+      continue;
+    }
+    const grant = await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId);
+    if (!grant || grant.revokedAt !== null) {
+      skipped.push({ mediaId: row.id, why: "grant_revoked" });
+      continue;
+    }
+    const probe = ownerVariantPath(row.storagePath, 640, "webp");
+    let present = false;
+    try {
+      present = probe !== null && (await deps.bytes.read({ tenantId: row.tenantId, path: probe })) !== null;
+    } catch {
+      present = false;
+    }
+    if (!present) {
+      // Ruling B1: a photo already on the served site is never taken down by
+      // a storage failure. A new photo may wait; a served one stops the run.
+      if (servedIds.has(row.id)) {
+        return refuse("variants_unreadable", `A photo on the served site (${row.id}) cannot be read from storage now; nothing was changed. Re-run approve when storage answers.`);
+      }
+      skipped.push({ mediaId: row.id, why: "variants_missing" });
+      continue;
+    }
+    usable.push(row);
+  }
+  const offered = buildOwnerMap(inputs.plan.pack, usable, servedIds);
+  const rowsById = new Map(usable.map((r) => [r.id, r]));
+
+  // 3. Render, and keep only what the renderer drew.
+  const ctx = { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) };
+  const offeredIds = idsOf(offered);
+  const drawn = new Set([...mediaIdsIn(renderFromInputs({ ...inputs, ownerPhotos: offered }, ctx))].filter((id) => offeredIds.has(id)));
+  const map = onlyPlaced(offered, drawn);
+  const nextIds = idsOf(map);
+  const added = [...nextIds].filter((id) => !servedIds.has(id)).sort();
+  const removed = [...servedIds].filter((id) => !nextIds.has(id)).sort();
+
+  // Ruling B1: a served photo leaves only when the owner asked, which today
+  // means it was withdrawn or its grant was revoked. Anything else taking it
+  // off (a renderer change, a map change) refuses, writing nothing, so the
+  // removal email never says "you asked" when he did not.
+  for (const id of removed) {
+    const row = await deps.tables.ownerMedia.getById(slug, id);
+    const grant = row ? await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
+    const asked = row !== null && (row.reviewStatus === "withdrawn" || !grant || grant.revokedAt !== null);
+    if (!asked) {
+      return refuse("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; nothing was changed.`);
+    }
+  }
+
+  if (added.length === 0 && removed.length === 0) {
+    // Nothing new to put up. Finish what a previous promote of this version
+    // left undone: its ledger rows, then its email.
+    const logged = (await deps.review.siteActions.listBySlug(slug)).some((r) => refOfRow(r) === served.ref);
+    const change = inputs.ownerChange;
+    if (!logged && change && (change.added.length > 0 || change.removed.length > 0)) {
+      await writeActions(slug, served.ref, change, deps, now().toISOString());
+    }
+    const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps);
+    return { kind: "unchanged", placed: [...nextIds].sort(), skipped, notify: notifyResult };
+  }
+
+  const nextInputs: StoredSiteInputs = { ...inputs, ownerPhotos: map, ownerChange: { added, removed } };
+  const started = Date.now();
+  const pages = renderFromInputs(nextInputs, ctx);
+  const drawnAgain = new Set([...mediaIdsIn(pages)].filter((id) => offeredIds.has(id)));
+
+  // 4. The full gate over exactly what would be served.
+  const gated = await gate(slug, nextInputs, pages, record, map, rowsById, deps);
+  const sameDraw = drawnAgain.size === nextIds.size && [...nextIds].every((id) => drawnAgain.has(id));
+  if (!gated.passed || !sameDraw) {
+    const findings: Finding[] = sameDraw
+      ? gated.qa.findings
+      : [...gated.qa.findings, { severity: "blocker", rule: "ADR-0019 render-unstable", where: "owner photos", detail: "The renderer drew a different set of photos from the same map twice." }];
+    const blockers = findings.filter((f) => f.severity === "blocker");
+    const mediaIds = [...nextIds].sort();
+    await deps.sites.recordFailure(slug, {
+      error: `Owner photo promote failed the QA gate: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
+      at: now().toISOString(),
+      findings,
+      mediaIds,
+    });
+    return { kind: "qa_failed", findings: blockers, mediaIds };
+  }
+
+  // 5. The swap.
+  const finishedAt = now();
+  const result = await deps.sites.promote(slug, {
+    replaces: served.ref,
+    site: {
+      pages,
+      inputs: nextInputs,
+      generation: {
+        channel: "promote",
+        costUsd: 0,
+        ms: Date.now() - started,
+        startedAt: new Date(started).toISOString(),
+        finishedAt: finishedAt.toISOString(),
+        qa: gated.qa,
+      },
+    },
+  });
+  if (result.outcome === "stale") return { kind: "stale" };
+
+  // 6 and 7. The ledger, then the notice.
+  await writeActions(slug, result.ref, { added, removed }, deps, finishedAt.toISOString());
+  const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps);
+  return { kind: "promoted", ref: result.ref, added, removed, skipped, notify: notifyResult };
+}

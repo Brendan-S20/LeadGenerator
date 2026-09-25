@@ -4,8 +4,15 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { PREVIEW_COOKIE, verifyPreviewToken, type PreviewEnv } from "@/app/_lib/preview-token";
 import { tenantSlugFromHost } from "@/middleware";
-import { parseStockStoragePath, stockVariantPath } from "@/lib/providers/storage/paths";
-import type { StockBytesStore, StockVariantFormat, StockVariantObject, StockVariantWidth } from "@/lib/providers/storage/types";
+import { ownerVariantPath, parseOwnerMasterPath, parseStockStoragePath, stockVariantPath } from "@/lib/providers/storage/paths";
+import type {
+  OwnerBytesStore,
+  StockBytesStore,
+  StockVariantFormat,
+  StockVariantObject,
+  StockVariantWidth,
+} from "@/lib/providers/storage/types";
+import type { PhotoTables } from "@/app/_lib/photos/tables";
 import { STOCK_MEDIA_SLOT, stockTablesFrom, type StockTables } from "./stock-tables";
 
 /**
@@ -57,7 +64,21 @@ import { STOCK_MEDIA_SLOT, stockTablesFrom, type StockTables } from "./stock-tab
  * sites, which have no share gate.
  *
  * Files mode has no stock library (the library is database only, like
- * `/ops/stock`), so every `/_media` request there is the 404.
+ * `/ops/stock`), so every stock request there is the 404.
+ *
+ * OWNER PHOTOS (ADR-0019 decisions 6 and 7, sprint 2026-09-25-s). An approved
+ * owner photo's variants serve at the same path shape, behind the same gate,
+ * with the same refusals and headers. The row is looked up only as the host
+ * tenant's (`ownerMedia.getById(slug, id)`), and it must be an owner upload,
+ * review status approved (pending, rejected and withdrawn all refuse: only
+ * approved renders, decision 6), under a consent grant that is not revoked
+ * (the owner took the permission back), with its master at the one path 0012
+ * allows. The variant path is derived from that master path by the storage
+ * provider's `ownerVariantPath` and read through the owner store, which
+ * refuses a path under any other tenant before a request. The master itself
+ * never serves: `read` takes variant paths only. In files mode the owner
+ * store is the keyless dev fake when `NORTHLIGHT_OWNER_BYTES=memory` is set,
+ * and absent (the 404) otherwise.
  */
 
 export const MEDIA_WIDTHS = ["640", "1280", "1920"] as const;
@@ -79,9 +100,17 @@ export const MediaPath = z
 
 export type MediaPath = z.infer<typeof MediaPath>;
 
+export interface OwnerServeDeps {
+  readonly tables: Pick<PhotoTables, "ownerMedia" | "sitePhotoGrants">;
+  readonly bytes: Pick<OwnerBytesStore, "read">;
+}
+
 export interface MediaServeDeps {
-  readonly tables: Pick<StockTables, "stockPhotos" | "stockMedia">;
-  readonly bytes: Pick<StockBytesStore, "read">;
+  /** The stock library and tenant stock rows. Absent in files mode. */
+  readonly tables?: Pick<StockTables, "stockPhotos" | "stockMedia">;
+  readonly bytes?: Pick<StockBytesStore, "read">;
+  /** Owner photos. Absent where no owner store is wired. */
+  readonly owner?: OwnerServeDeps;
 }
 
 export type ServableVariant =
@@ -103,6 +132,19 @@ export function bytesAre(format: StockVariantFormat, bytes: Uint8Array): boolean
  * `unavailable`.
  */
 export async function resolveServableVariant(slug: string, path: MediaPath, deps: MediaServeDeps): Promise<ServableVariant> {
+  if (deps.tables && deps.bytes) {
+    const stock = await resolveStockVariant(slug, path, { tables: deps.tables, bytes: deps.bytes });
+    if (stock.kind !== "not_found") return stock;
+  }
+  if (deps.owner) return resolveOwnerVariant(slug, path, deps.owner);
+  return { kind: "not_found" };
+}
+
+async function resolveStockVariant(
+  slug: string,
+  path: MediaPath,
+  deps: { tables: Pick<StockTables, "stockPhotos" | "stockMedia">; bytes: Pick<StockBytesStore, "read"> },
+): Promise<ServableVariant> {
   const rows = await deps.tables.stockMedia.listBySlug(slug);
   const row = rows.find((r) => r.id === path.mediaId);
   if (!row || row.slug !== slug) return { kind: "not_found" };
@@ -122,6 +164,33 @@ export async function resolveServableVariant(slug: string, path: MediaPath, deps
   } catch {
     return { kind: "unavailable" };
   }
+  return checked(object, path);
+}
+
+/** An approved owner photo of this tenant, under a live grant, read through the owner store. */
+export async function resolveOwnerVariant(slug: string, path: MediaPath, deps: OwnerServeDeps): Promise<ServableVariant> {
+  const row = await deps.tables.ownerMedia.getById(slug, path.mediaId);
+  if (!row || row.slug !== slug || row.id !== path.mediaId) return { kind: "not_found" };
+  if (row.license !== "owner_upload" || row.reviewStatus !== "approved") return { kind: "not_found" };
+
+  const grant = await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId);
+  if (!grant || grant.revokedAt !== null || grant.tenantId !== row.tenantId) return { kind: "not_found" };
+
+  const master = parseOwnerMasterPath(row.storagePath);
+  if (!master || master.mediaId !== row.id || master.tenantId !== row.tenantId) return { kind: "not_found" };
+  const variant = ownerVariantPath(row.storagePath, path.width, path.format);
+  if (!variant) return { kind: "not_found" };
+
+  let object: StockVariantObject | null;
+  try {
+    object = await deps.bytes.read({ tenantId: row.tenantId, path: variant });
+  } catch {
+    return { kind: "unavailable" };
+  }
+  return checked(object, path);
+}
+
+function checked(object: StockVariantObject | null, path: MediaPath): ServableVariant {
   if (!object) return { kind: "not_found" };
   if (object.contentType !== `image/${path.format}` || !bytesAre(path.format, object.bytes)) return { kind: "not_found" };
   return { kind: "ok", object };
@@ -174,17 +243,35 @@ export function setMediaServeDepsForTests(deps: MediaServeDeps | null): void {
 
 const BACKEND: DataBackend = selectDataBackend();
 
+let liveOwnerBytes: Pick<OwnerBytesStore, "read"> | null = null;
+
+/** Files mode's owner photos: the photo state and the dev owner store, or none when no owner store is wired. */
+async function filesOwnerDeps(): Promise<OwnerServeDeps | null> {
+  const { ownerBytesFor, photoTablesFor } = await import("@/app/_lib/photos/wiring");
+  try {
+    return { tables: photoTablesFor("files"), bytes: ownerBytesFor("files") };
+  } catch {
+    return null;
+  }
+}
+
 async function defaultDeps(): Promise<MediaServeDeps | null> {
   if (installed) return installed;
-  if (BACKEND === "files") return null;
-  if (!liveBytes) {
-    // Loaded on first use, never at module load: the store runs the
-    // server-only guard and needs the service-role configuration, which a
+  if (BACKEND === "files") {
+    const owner = await filesOwnerDeps();
+    return owner ? { owner } : null;
+  }
+  if (!liveBytes || !liveOwnerBytes) {
+    // Loaded on first use, never at module load: the stores run the
+    // server-only guard and need the service-role configuration, which a
     // build or a files-mode process does not have.
     const { supabaseStockBytesStore } = await import("@/lib/providers/storage/supabase");
+    const { supabaseOwnerBytesStore } = await import("@/lib/providers/storage/owner-supabase");
     liveBytes = supabaseStockBytesStore();
+    liveOwnerBytes = supabaseOwnerBytesStore();
   }
-  return { tables: stockTablesFrom(storeDb()), bytes: liveBytes };
+  const { photoTablesFrom } = await import("@/app/_lib/photos/tables");
+  return { tables: stockTablesFrom(storeDb()), bytes: liveBytes, owner: { tables: photoTablesFrom(storeDb()), bytes: liveOwnerBytes } };
 }
 
 /**

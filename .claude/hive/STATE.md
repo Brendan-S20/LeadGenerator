@@ -26,7 +26,26 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-25-s open: ADR-0019 slice B, review to promote. Brendan, in writing,
+None open. Next: the queen's live steps stacked behind PEXELS_API_KEY injection (smoke,
+both buckets, migrations 0011 to 0013, the stock walkthrough, regenerate vandenberg,
+close sprint q's live tail), then B3 to B5 before the first real-owner promote.
+
+Prior: Sprint 2026-09-25-s closed 2026-09-25: ADR-0019 slice B, review to promote, shipped
+as one merge. Compliance reviewed before the commit (rule 6): PASS WITH CONDITIONS, B1
+(served photos come down only when the owner asked; variants_unreadable and
+unrequested_removal refusals write nothing) and B2 (the outbox redacts every /u/ and
+query-carrying URL substring) landed and mutation-proven in the same merge. Grouped
+action_log rows ruled sufficient. U2 and U7 stay unmet until a live transactional
+adapter delivers and Brendan confirms in writing in the journal that NORTHLIGHT_REPLY_TO
+is an inbox he reads; until then postgres mode refuses to mint links (no sender) and the
+promote refuses no_email_sender. B3 (INV-2 36-hour unnotified alert), B4 (withdraw runs
+the promote in the same CLI run) and B5 (growth writes, compliance reviews the photos-up
+and removal emails, covering add-and-remove) are recorded in the backlog as conditions
+before the first real owner's photo is promoted. Migrations 0011, 0012, 0013 authored,
+not applied. Stored generation inputs make the rebuild model-free; pre-change sites,
+the live vandenberg included, refuse promote with no_inputs until regenerated.
+
+Was: Sprint 2026-09-25-s open: ADR-0019 slice B, review to promote. Brendan, in writing,
 2026-09-25: "Continue with slice B". Two parallel build tracks under a queen-fixed contract,
 then a compliance review before the queen commits (rule 6 and ADR-0019's own condition).
 

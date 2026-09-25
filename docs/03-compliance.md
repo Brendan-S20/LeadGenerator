@@ -318,6 +318,60 @@ condition. Before the first customer with owner photos cancels, this office rule
 the stored copies after the customer leaves; the permission does not stretch to cover hosting we no
 longer do for them.
 
+**Status 2026-09-25, slice B reviewed before merge (sprint s, working tree): PASS WITH CONDITIONS.**
+Only approved owner photos under a live grant serve, and serving checks the grant on every request,
+so a revoked grant takes a photo down at once. The rebuild calls no model and runs the full gate,
+which refuses an owner photo as a share image or in structured data. The swap is atomic (0013). The
+promote refuses to start without a sender, a watched reply-to, an account address and a site link,
+which meets this ruling's slice B condition. Emails carry no photo, no media id and no path, and
+stay in the transactional tree (INV-8). The ops thumbnail is GET-only and checks the session first
+(INV-28). Person and product photos render nowhere (INV-9).
+
+**Grouped ledger rows meet the INV-1 amendment.** One `action_log` row per distinct `site_photos`
+grant per promote, its payload naming the media ids added and removed and the new version, is the
+"one row on the site_photos grant in force" the amendment requires. The row records the action,
+which is the promote; the photos are its payload. Per-photo rows add nothing a reviewer needs.
+
+**U2 and U7 stay unmet until delivery is real, and that is correct.** The mechanics are proven
+(reply-to asserted on every send, the recommended 9.7 email verbatim, the withdraw command), but an
+outbox file is not delivery, so under the database the mint refuses and the promote refuses
+`no_email_sender`. They flip when both of these hold: a live transactional adapter delivers from
+Brendan's provider key and sending domain, and Brendan confirms in writing in the journal that the
+`NORTHLIGHT_REPLY_TO` inbox is one he reads.
+
+**Required in this merge:**
+
+- **B1, a served photo is taken down only when the owner asked.** Today a served photo whose 640
+  WebP variant cannot be read during the promote counts as `variants_missing`. It drops out of the
+  map, gets recorded as removed, and the email tells the owner "the photo you asked us to take down
+  is off" his site. A storage hiccup would take down a customer's photo and then tell him something
+  false. The fix: a photo on the served version is removed only when it is withdrawn or its grant is
+  revoked. Otherwise the promote refuses with a new reason, `variants_unreadable`, and nothing is
+  written. Test: a served photo whose variant read fails leaves the served site, the ledger and the
+  outbox unchanged.
+- **B2, the outbox view redacts every live link, not only query strings.** Compliance F3
+  (2026-09-22) says the back house never re-serves a credential. A `/u/<token>` upload link is a
+  write credential, and it shows in full in `linkUrl` and inside the `text` body, because the
+  redactor only replaces a whole field that parses as a URL with a query string. The fix, in
+  `src/app/_lib/ops/outbox.ts`: in every string field, every `http` or `https` URL substring whose
+  path begins `/u/` or that carries a query string becomes its origin, the first path segment and
+  `[redacted: live credential, see the store file on disk]`. Test: a `photo_link` record and a
+  `magic_link` record each render with no token and no query anywhere in the body.
+
+**Before the first real owner's photo is promoted**, in addition to U2 and U7:
+
+- **B3, INV-2's alert exists.** These are the first `action_log` rows a customer will have, and
+  nothing yet alerts on an unnotified row. A scheduled check reaches the operator, without him
+  looking for it, for any row unnotified after 36 hours. It sends through the transactional provider
+  to The North's own address, and it is tested.
+- **B4, a withdraw finishes the takedown.** Withdrawing an approved photo runs the promote in the
+  same CLI run, as approve does. The served page drops the frame instead of showing a broken image,
+  the ledger row is written, and the owner gets the removal email.
+- **B5, the photos-up and removal emails are reviewed.** Growth writes them and this office reviews
+  them, the same path as section 9. The platform wording in `copy.ts` holds until then. The review
+  covers a promote that both adds and removes photos, which today says only that photos are up.
+  The link email is already approved (9.7) and is not reopened.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;

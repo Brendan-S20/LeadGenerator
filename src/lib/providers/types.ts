@@ -185,6 +185,7 @@ export type {
   OwnerPhotoPut,
   OwnerPhotoRef,
   OwnerPhotoStored,
+  OwnerThumbnailReader,
   OwnerVariantsWritten,
 } from "./storage/types";
 

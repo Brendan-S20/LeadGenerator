@@ -18,16 +18,24 @@
 import { z } from "zod";
 import type { DbClient } from "./client";
 import { DbError, type UpstreamError } from "./errors";
-import { isUuid, PHOTO_REQUEST_MAX_PHOTOS, photoRequestTtlPasses, SHA256_HEX, stockActorProblem } from "./rules";
+import { isInstantString, isUuid, PHOTO_REQUEST_MAX_PHOTOS, photoRequestTtlPasses, SHA256_HEX, stockActorProblem } from "./rules";
 import {
   PHOTO_LINK_METHOD,
+  SITE_PHOTOS_ACTION_CLASS,
   SITE_PHOTOS_CLASS,
   type OwnerMediaInsert,
+  type OwnerMediaOpsReads,
+  type OwnerMediaReviewTable,
   type OwnerMediaRow,
   type OwnerMediaTable,
+  type OwnerReviewAct,
+  type OwnerReviewStatus,
+  type OwnerUploadOpsRow,
   type PhotoRequestMint,
   type PhotoRequestRow,
   type PhotoRequestsTable,
+  type SitePhotoActionRow,
+  type SitePhotoActionsTable,
   type SitePhotoGrantRow,
   type SitePhotoGrantsTable,
 } from "./types";
@@ -206,12 +214,62 @@ function mintProblem(input: PhotoRequestMint): { constraint: string; code: strin
   return null;
 }
 
+const OWNER_REVIEW_STATUSES: ReadonlySet<string> = new Set<OwnerReviewStatus>(["pending", "approved", "rejected", "withdrawn"]);
+
+/** The ops row reads no storage path, digest or grant: the select names only what the row carries. */
+const OPS_COLS = "id, slot, width, height, bytes, review_status, photo_request_id, created_at, tenants!inner(slug)";
+
+const OpsRaw = z.object({
+  id: z.string(),
+  slot: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+  bytes: z.number().int(),
+  review_status: z.enum(["pending", "approved", "rejected", "withdrawn"]),
+  photo_request_id: z.string(),
+  created_at: Timestamp,
+  tenants: z.object({ slug: z.string() }),
+});
+
+const ACTION_COLS = "id, tenant_id, consent_grant_id, class, action, target, payload, performed_at, notified_at";
+
+const ActionRaw = z.object({
+  id: z.string(),
+  tenant_id: z.string(),
+  consent_grant_id: z.string(),
+  class: z.literal(SITE_PHOTOS_ACTION_CLASS),
+  action: z.string(),
+  target: z.string().nullable(),
+  payload: z.unknown(),
+  performed_at: Timestamp,
+  notified_at: Timestamp.nullable(),
+});
+
+function toAction(raw: z.infer<typeof ActionRaw>, slug: string): SitePhotoActionRow {
+  return {
+    id: raw.id,
+    tenantId: raw.tenant_id,
+    slug,
+    consentGrantId: raw.consent_grant_id,
+    class: raw.class,
+    action: raw.action,
+    target: raw.target,
+    payload: raw.payload ?? null,
+    performedAt: iso(raw.performed_at),
+    notifiedAt: isoOrNull(raw.notified_at),
+  };
+}
+
+/** Any grant's tenant and class, for the action insert's own check. */
+const AnyGrantRaw = z.object({ id: z.string(), tenant_id: z.string(), class: z.string() });
+
 // ------------------------------------------------------------ the tables
 
 export function postgresPhotoTables(h: PgHelpers): {
   photoRequests: PhotoRequestsTable;
   sitePhotoGrants: SitePhotoGrantsTable;
-  ownerMedia: OwnerMediaTable;
+  ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
+  sitePhotoActions: SitePhotoActionsTable;
 } {
   const { client, run, exec, rows, one, pageAll, tenantIdFor } = h;
 
@@ -406,7 +464,62 @@ export function postgresPhotoTables(h: PgHelpers): {
       }),
   };
 
-  const ownerMedia: OwnerMediaTable = {
+  /**
+   * One review move, the stock pattern (`moveStockPhoto`): an update filtered
+   * on `pending`, so a row in any other status matches nothing and 0012's
+   * guard is never asked to make a move it forbids. Zero rows is `not_found`,
+   * the row unchanged when it is already `to`, else `conflict`. A P0001 from
+   * the guard (a concurrent withdraw between the filter and the row lock) is
+   * the same fact, a status that is not pending, and leaves as `conflict`.
+   */
+  async function moveOwner(op: string, slug: string, id: string, to: "approved" | "rejected", act: OwnerReviewAct): Promise<OwnerMediaRow> {
+    const problem = stockActorProblem({ reviewedBy: act.reviewedBy, reviewedAt: act.at });
+    if (problem) throw new DbError("invalid_request", op, {}, `The ${problem} field is blank or not a valid time.`);
+    const tenantId = await tenantIdFor(op, slug);
+    if (!isUuid(id)) throw new DbError("not_found", op, {}, "No owner photo with that id for that tenant.");
+    let updated: z.infer<typeof MediaRaw>[];
+    try {
+      updated = await rows(
+        op,
+        MediaRaw,
+        client
+          .from("media")
+          .update({ review_status: to, reviewed_at: act.at, reviewed_by: act.reviewedBy })
+          .eq("id", id)
+          .eq("tenant_id", tenantId)
+          .eq("license", "owner_upload")
+          .eq("review_status", "pending")
+          .select(MEDIA_COLS),
+      );
+    } catch (error) {
+      if (error instanceof DbError && error.code === "P0001") {
+        throw new DbError("conflict", op, { code: error.code, status: error.status }, "The owner photo is not pending.");
+      }
+      throw error;
+    }
+    if (updated[0]) return toMedia(updated[0], slug);
+    const current = await ownerBy(op, slug, "id", id);
+    if (!current) throw new DbError("not_found", op, {}, "No owner photo with that id for that tenant.");
+    if (current.reviewStatus === to) return current;
+    throw new DbError("conflict", op, {}, "The owner photo is not pending.");
+  }
+
+  async function actionById(op: string, slug: string, id: string): Promise<SitePhotoActionRow | null> {
+    const raw = await one(
+      op,
+      ActionRaw.merge(Slug),
+      client
+        .from("action_log")
+        .select(`${ACTION_COLS}, tenants!inner(slug)`)
+        .eq("tenants.slug", slug)
+        .eq("id", id)
+        .eq("class", SITE_PHOTOS_ACTION_CLASS)
+        .maybeSingle(),
+    );
+    return raw ? toAction(raw, slug) : null;
+  }
+
+  const ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads = {
     insertPending: (slug, input) =>
       run("ownerMedia.insertPending", async () => {
         const op = "ownerMedia.insertPending";
@@ -510,7 +623,141 @@ export function postgresPhotoTables(h: PgHelpers): {
         if (typeof result.count !== "number") throw new DbError("malformed_response", op, {}, "No count in the response.");
         return result.count;
       }),
+
+    approve: (slug, id, act) => run("ownerMedia.approve", () => moveOwner("ownerMedia.approve", slug, id, "approved", act)),
+
+    reject: (slug, id, act) => run("ownerMedia.reject", () => moveOwner("ownerMedia.reject", slug, id, "rejected", act)),
+
+    listByStatus: (slug, status) =>
+      run("ownerMedia.listByStatus", async () => {
+        const op = "ownerMedia.listByStatus";
+        if (!OWNER_REVIEW_STATUSES.has(status)) throw new DbError("invalid_request", op, {}, "Unknown review status.");
+        const raws = await pageAll(op, MediaWithSlug, (from, to) =>
+          ownerMediaQuery(slug).eq("review_status", status).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
+        );
+        return raws.map((raw) => toMedia(raw, slug));
+      }),
+
+    listForOps: ({ reviewStatus }) =>
+      run("ownerMedia.listForOps", async () => {
+        const op = "ownerMedia.listForOps";
+        if (!OWNER_REVIEW_STATUSES.has(reviewStatus)) throw new DbError("invalid_request", op, {}, "Unknown review status.");
+        const raws = await pageAll(op, OpsRaw, (from, to) =>
+          client
+            .from("media")
+            .select(OPS_COLS)
+            .eq("license", "owner_upload")
+            .eq("review_status", reviewStatus)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
+        );
+        // By slug, then oldest first: a stable sort over the page order.
+        return raws
+          .map(
+            (raw): OwnerUploadOpsRow => ({
+              slug: raw.tenants.slug,
+              mediaId: raw.id,
+              slot: raw.slot,
+              width: raw.width,
+              height: raw.height,
+              bytes: raw.bytes,
+              reviewStatus: raw.review_status,
+              photoRequestId: raw.photo_request_id,
+              createdAt: iso(raw.created_at),
+            }),
+          )
+          .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+      }),
   };
 
-  return { photoRequests, sitePhotoGrants, ownerMedia };
+  const sitePhotoActions: SitePhotoActionsTable = {
+    insert: (slug, input) =>
+      run("sitePhotoActions.insert", async () => {
+        const op = "sitePhotoActions.insert";
+        if (!isUuid(input.id)) throw new DbError("constraint", op, { code: "22P02" });
+        if (!isInstantString(input.performedAt)) throw new DbError("constraint", op, { code: "22007" }, "Not a timestamp.");
+        const tenantId = await tenantIdFor(op, slug);
+        // 0001's foreign key names a grant; it does not say whose or which
+        // class. The provider does (the INV-1 amendment's action_log duty):
+        // the grant must be a site_photos grant of this tenant.
+        const grant = isUuid(input.consentGrantId)
+          ? await one(op, AnyGrantRaw, client.from("consent_grants").select("id, tenant_id, class").eq("id", input.consentGrantId).maybeSingle())
+          : null;
+        if (!grant) {
+          throw new DbError("constraint", op, { code: "23503", constraint: "action_log_consent_grant_id_fkey" }, "No consent grant with that id.");
+        }
+        if (grant.tenant_id !== tenantId || grant.class !== SITE_PHOTOS_CLASS) {
+          throw new DbError("refused", op, { code: "P0001" }, "The grant is not a site_photos grant of this tenant.");
+        }
+        // A plain insert, never an upsert: action_log is append only (0001's
+        // trigger refuses an UPDATE), and a repeated id is a `conflict`.
+        const inserted = await rows(
+          op,
+          ActionRaw,
+          client
+            .from("action_log")
+            .insert({
+              id: input.id,
+              tenant_id: tenantId,
+              consent_grant_id: input.consentGrantId,
+              class: SITE_PHOTOS_ACTION_CLASS,
+              action: input.action,
+              target: input.target,
+              payload: input.payload ?? null,
+              performed_at: input.performedAt,
+            })
+            .select(ACTION_COLS),
+        );
+        if (!inserted[0]) throw new DbError("malformed_response", op, {}, "The insert returned no row.");
+        return toAction(inserted[0], slug);
+      }),
+
+    markNotified: (slug, id, at) =>
+      run("sitePhotoActions.markNotified", async () => {
+        const op = "sitePhotoActions.markNotified";
+        if (!isInstantString(at)) throw new DbError("invalid_request", op, {}, "The notifiedAt field is not a valid time.");
+        const tenantId = await tenantIdFor(op, slug);
+        if (!isUuid(id)) throw new DbError("not_found", op, {}, "No site_photos action with that id for that tenant.");
+        try {
+          const updated = await rows(
+            op,
+            ActionRaw,
+            client
+              .from("action_log")
+              .update({ notified_at: at })
+              .eq("id", id)
+              .eq("tenant_id", tenantId)
+              .eq("class", SITE_PHOTOS_ACTION_CLASS)
+              .is("notified_at", null)
+              .select(ACTION_COLS),
+          );
+          if (updated[0]) return toAction(updated[0], slug);
+        } catch (error) {
+          // 0001's guard: a concurrent stamp landed between the filter and
+          // the row lock. Set once; the re-read below returns it.
+          if (!(error instanceof DbError && error.code === "P0001")) throw error;
+        }
+        const current = await actionById(op, slug, id);
+        if (!current) throw new DbError("not_found", op, {}, "No site_photos action with that id for that tenant.");
+        return current;
+      }),
+
+    listBySlug: (slug) =>
+      run("sitePhotoActions.listBySlug", async () => {
+        const raws = await pageAll("sitePhotoActions.listBySlug", ActionRaw.merge(Slug), (from, to) =>
+          client
+            .from("action_log")
+            .select(`${ACTION_COLS}, tenants!inner(slug)`)
+            .eq("tenants.slug", slug)
+            .eq("class", SITE_PHOTOS_ACTION_CLASS)
+            .order("performed_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
+        );
+        return raws.map((raw) => toAction(raw, slug));
+      }),
+  };
+
+  return { photoRequests, sitePhotoGrants, ownerMedia, sitePhotoActions };
 }

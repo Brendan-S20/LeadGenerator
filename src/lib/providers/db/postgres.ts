@@ -34,6 +34,7 @@ import { postgresPhotoTables } from "./photos-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
+  canonicalJson,
   deriveGeneration,
   isUuid,
   isValidInstant,
@@ -43,6 +44,7 @@ import {
   stockActorProblem,
 } from "./rules";
 import {
+  PROMOTE_FAILURE_CHANNEL,
   STOCK_MEDIA_SLOT,
   type AccountRow,
   type Db,
@@ -51,6 +53,9 @@ import {
   type GenerationStart,
   type InterestRow,
   type ReceiptRow,
+  type ServedSiteRow,
+  type SitePageInput,
+  type SitePromoteResult,
   type SiteRow,
   type SiteSummary,
   type StockMediaInsert,
@@ -195,6 +200,37 @@ const PageRaw = z.object({
 });
 
 const ReadySiteRaw = SiteRaw.extend({ site_pages: z.array(PageRaw) });
+const ServedSiteRaw = ReadySiteRaw.extend({ plan_json: z.unknown() });
+
+/** The function 0013 creates; called as one RPC, never as separate writes. */
+export const PROMOTE_SITE_RPC = "promote_site";
+
+/** 0013's refusal codes. NL409 and 23505 are a lost compare-and-set; 40P01 rolled back whole and may be retried. */
+const PROMOTE_STALE_CODES: ReadonlySet<string> = new Set(["NL409", "23505"]);
+const PROMOTE_ATTEMPTS = 3;
+
+function storedPages(pages: z.infer<typeof PageRaw>[]): StoredSiteRow["pages"] {
+  return pages
+    .map((page) => ({
+      path: page.path,
+      title: page.title,
+      meta: page.meta ?? {},
+      sections: page.sections ?? null,
+      renderedHtml: page.rendered_html,
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** 0013's `p_pages`: exactly its five keys. */
+function promotePages(pages: readonly SitePageInput[]): Record<string, unknown>[] {
+  return pages.map((page) => ({
+    path: page.path,
+    title: page.title,
+    meta: page.meta ?? {},
+    sections: page.sections,
+    rendered_html: page.renderedHtml,
+  }));
+}
 
 const OpsSiteRaw = SiteRaw.extend({ site_pages: z.array(z.object({ count: z.number().int() })) });
 const TenantOpsRaw = TenantRaw.extend({ sites: z.array(OpsSiteRaw) });
@@ -766,6 +802,134 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     throw new DbError("not_found", op, {}, "No generating site with that id for that tenant.");
   }
 
+  // ---- promote helpers (0013)
+
+  async function servedRow(op: string, slug: string): Promise<ServedSiteRow | null> {
+    const raw = await one(
+      op,
+      ServedSiteRaw,
+      client
+        .from("sites")
+        .select(`${SITE_COLS}, plan_json, tenants!inner(slug), site_pages(path, title, meta, sections, rendered_html)`)
+        .eq("tenants.slug", slug)
+        .eq("status", "ready")
+        .order("version", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    );
+    if (!raw) return null;
+    return { ...toSite(raw, slug), pages: storedPages(raw.site_pages), planJson: raw.plan_json ?? null };
+  }
+
+  /**
+   * After a promote whose answer never arrived (a timeout, a dropped socket,
+   * a 5xx), the swap may have committed. It did when `replaces` is now
+   * superseded and what is served carries exactly this output: the same
+   * plan, times, QA report and page bytes. Then the answer is `promoted`;
+   * otherwise null, and the caller rethrows. Never a guess in the other
+   * direction: an unproven swap is an error, not `stale`.
+   */
+  async function reconcilePromote(op: string, slug: string, tenantId: string, replaces: string, output: GenerationOutput): Promise<SiteRow | null> {
+    const replaced = await siteById(op, tenantId, replaces, slug);
+    if (replaced?.status !== "superseded") return null;
+    const served = await servedRow(op, slug);
+    if (!served || served.id === replaces) return null;
+    const same =
+      canonicalJson(served.planJson) === canonicalJson(output.planJson) &&
+      canonicalJson(served.qaReport) === canonicalJson(output.qaReport) &&
+      served.startedAt === iso(output.startedAt) &&
+      served.finishedAt === iso(output.finishedAt) &&
+      served.pages.length === output.pages.length &&
+      output.pages.every((page) => served.pages.some((p) => p.path === page.path && p.renderedHtml === page.renderedHtml));
+    if (!same) return null;
+    const { pages: _pages, planJson: _plan, ...row } = served;
+    return row;
+  }
+
+  async function promote(slug: string, replaces: string, output: GenerationOutput): Promise<SitePromoteResult> {
+    const op = "sites.promote";
+    const tenantId = await tenantIdFor(op, slug);
+    const stale = async (): Promise<SitePromoteResult> => ({ outcome: "stale", served: pickReady(await readySites(op, tenantId, slug)) });
+    // A replaces that is not a uuid can never be the served row.
+    if (!isUuid(replaces)) return stale();
+    // 0013 would meet a repeated path as a 23505 inside the function, which
+    // the contract reads as stale; it is a caller bug, so say so first.
+    if (new Set(output.pages.map((p) => p.path)).size !== output.pages.length) {
+      throw new DbError("invalid_request", op, { code: "22023" }, "Page paths are unique per site.");
+    }
+    const args = { p_slug: slug, p_replaces: replaces, p_site: generationColumns(output), p_pages: promotePages(output.pages) };
+
+    for (let attempt = 1; ; attempt += 1) {
+      let newId: string;
+      try {
+        // One POST to /rpc/promote_site, never retried by the fetch layer (a
+        // plain POST is not repeat safe): a repeat after a landed swap would
+        // read as stale.
+        const { data } = await exec(op, client.rpc(PROMOTE_SITE_RPC, args));
+        newId = parse(op, z.string().uuid(), data);
+      } catch (error) {
+        if (!(error instanceof DbError)) throw error;
+        if (error.code !== null && PROMOTE_STALE_CODES.has(error.code)) return stale();
+        if (error.code === "NL404") throw new DbError("not_found", op, { code: error.code, status: error.status }, "No tenant for that slug.");
+        if (error.code === "22023") throw new DbError("invalid_request", op, { code: error.code, status: error.status }, "The promote payload is not the shape 0013 takes.");
+        // A deadlock rolled the whole call back, so a second try is safe.
+        if (error.code === "40P01" && attempt < PROMOTE_ATTEMPTS) continue;
+        if (error.kind === "timeout" || error.kind === "transport" || error.kind === "upstream") {
+          const landed = await reconcilePromote(op, slug, tenantId, replaces, output);
+          if (landed) return { outcome: "promoted", site: landed };
+        }
+        throw error;
+      }
+      const site = await siteById(op, tenantId, newId, slug);
+      if (!site) throw new DbError("malformed_response", op, {}, "The promoted site row was not returned.");
+      return { outcome: "promoted", site };
+    }
+  }
+
+  /**
+   * A promote failure as a marked row (types.ts, `recordPromoteFailure`):
+   * one insert, born `superseded`, so it is never served, never read as the
+   * tenant's generation failure and never seen as generating.
+   */
+  async function recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void> {
+    const op = "sites.recordPromoteFailure";
+    if (Number.isNaN(new Date(failure.at).getTime())) throw new DbError("constraint", op, { code: "22007" }, "Not a timestamp.");
+    const tenantId = await tenantIdFor(op, slug);
+    for (let attempt = 1; ; attempt += 1) {
+      const latest = await one(
+        op,
+        z.object({ version: z.number().int() }),
+        client.from("sites").select("version").eq("tenant_id", tenantId).order("version", { ascending: false }).limit(1).maybeSingle(),
+      );
+      const id = randomUUID();
+      try {
+        await exec(
+          op,
+          client.from("sites").upsert(
+            {
+              id,
+              tenant_id: tenantId,
+              version: (latest?.version ?? 0) + 1,
+              status: "superseded",
+              plan_json: failure.planJson ?? {},
+              channel: PROMOTE_FAILURE_CHANNEL,
+              started_at: failure.startedAt ?? failure.at,
+              finished_at: failure.at,
+              qa_report: failure.qaReport ?? null,
+              last_error: failure.error,
+            },
+            { onConflict: "id", ignoreDuplicates: true },
+          ),
+        );
+        return;
+      } catch (error) {
+        // Another writer took the same next version; take the one after it.
+        const versionRace = error instanceof DbError && error.kind === "conflict" && attempt < VERSION_ATTEMPTS;
+        if (!versionRace) throw error;
+      }
+    }
+  }
+
   // ---- subscriptions helpers
 
   const LedgerRaw = z.object({
@@ -1031,18 +1195,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
               .maybeSingle(),
           );
           if (!raw) return null;
-          const site: StoredSiteRow = {
-            ...toSite(raw, slug),
-            pages: raw.site_pages
-              .map((page) => ({
-                path: page.path,
-                title: page.title,
-                meta: page.meta ?? {},
-                sections: page.sections ?? null,
-                renderedHtml: page.rendered_html,
-              }))
-              .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-          };
+          const site: StoredSiteRow = { ...toSite(raw, slug), pages: storedPages(raw.site_pages) };
           return site;
         }),
 
@@ -1060,6 +1213,12 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           );
           return raws[0] ? toSite(raws[0], slug) : null;
         }),
+
+      getServed: (slug) => run("sites.getServed", () => servedRow("sites.getServed", slug)),
+
+      promote: (slug, input) => run("sites.promote", () => promote(slug, input.replaces, input.output)),
+
+      recordPromoteFailure: (slug, failure) => run("sites.recordPromoteFailure", () => recordPromoteFailure(slug, failure)),
 
       getLatestFailure: (slug) =>
         run("sites.getLatestFailure", async () => {
@@ -1573,6 +1732,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     photoRequests: photos.photoRequests,
     sitePhotoGrants: photos.sitePhotoGrants,
     ownerMedia: photos.ownerMedia,
+    sitePhotoActions: photos.sitePhotoActions,
   };
 }
 

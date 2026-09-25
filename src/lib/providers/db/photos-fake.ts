@@ -40,11 +40,18 @@ import {
 } from "./rules";
 import {
   PHOTO_LINK_METHOD,
+  SITE_PHOTOS_ACTION_CLASS,
   SITE_PHOTOS_CLASS,
+  type OwnerMediaOpsReads,
+  type OwnerMediaReviewTable,
   type OwnerMediaRow,
   type OwnerMediaTable,
+  type OwnerReviewAct,
+  type OwnerReviewStatus,
   type PhotoRequestRow,
   type PhotoRequestsTable,
+  type SitePhotoActionRow,
+  type SitePhotoActionsTable,
   type SitePhotoGrantRow,
   type SitePhotoGrantsTable,
   type TenantRow,
@@ -63,13 +70,17 @@ export interface FakePhotoContext {
 export interface FakePhotoTables {
   readonly photoRequests: PhotoRequestsTable;
   readonly sitePhotoGrants: SitePhotoGrantsTable;
-  readonly ownerMedia: OwnerMediaTable;
-  counts(): { photoRequests: number; sitePhotoGrants: number; ownerMedia: number };
+  readonly ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
+  readonly sitePhotoActions: SitePhotoActionsTable;
+  counts(): { photoRequests: number; sitePhotoGrants: number; ownerMedia: number; sitePhotoActions: number };
 }
 
 type RequestRecord = Omit<PhotoRequestRow, "slug"> & { readonly tokenSha256: string };
 type GrantRecord = Omit<SitePhotoGrantRow, "slug">;
 type MediaRecord = Omit<OwnerMediaRow, "slug">;
+type ActionRecord = Omit<SitePhotoActionRow, "slug">;
+
+const OWNER_REVIEW_STATUSES: ReadonlySet<string> = new Set<OwnerReviewStatus>(["pending", "approved", "rejected", "withdrawn"]);
 
 const clone = <T>(value: T): T => structuredClone(value);
 
@@ -97,6 +108,8 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
   const requests = new Map<string, RequestRecord>(); // by id
   const grants = new Map<string, GrantRecord>(); // by id
   const media = new Map<string, MediaRecord>(); // by id
+  // action_log rows of class site_photos, by id, in insertion order.
+  const actions = new Map<string, ActionRecord>();
 
   function requestRow(record: RequestRecord): PhotoRequestRow {
     const { tokenSha256: _digest, ...rest } = record;
@@ -105,6 +118,7 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
 
   const grantRow = (record: GrantRecord): SitePhotoGrantRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
   const mediaRow = (record: MediaRecord): OwnerMediaRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
+  const actionRow = (record: ActionRecord): SitePhotoActionRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
 
   function requestOf(op: string, slug: string, requestId: string): RequestRecord {
     const tenant = ctx.tenantOrThrow(op, slug);
@@ -238,7 +252,26 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
     return undefined;
   }
 
-  const ownerMedia: OwnerMediaTable = {
+  /**
+   * approve and reject: the postgres adapter's update filtered on pending,
+   * then the re-read rule (not_found, unchanged when already there, else
+   * conflict). 0012's guard keeps withdrawn terminal; the filter means the
+   * guard is never reached from here, as in postgres.
+   */
+  function moveOwner(op: string, slug: string, id: string, to: "approved" | "rejected", act: OwnerReviewAct): OwnerMediaRow {
+    const problem = stockActorProblem({ reviewedBy: act.reviewedBy, reviewedAt: act.at });
+    if (problem) throw new DbError("invalid_request", op, {}, `The ${problem} field is blank or not a valid time.`);
+    ctx.tenantOrThrow(op, slug);
+    const found = mediaOf(slug, id);
+    if (!found) throw new DbError("not_found", op, {}, "No owner photo with that id for that tenant.");
+    if (found.reviewStatus === to) return mediaRow(found);
+    if (found.reviewStatus !== "pending") throw new DbError("conflict", op, {}, "The owner photo is not pending.");
+    const next: MediaRecord = { ...found, reviewStatus: to, reviewedAt: stamp(op, act.at), reviewedBy: act.reviewedBy };
+    media.set(found.id, next);
+    return mediaRow(next);
+  }
+
+  const ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads = {
     async insertPending(slug, input) {
       const op = "ownerMedia.insertPending";
       const tenant = ctx.tenantOrThrow(op, slug);
@@ -335,12 +368,108 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
       if (!tenant) return 0;
       return [...media.values()].filter((m) => m.tenantId === tenant.id && (m.reviewStatus === "pending" || m.reviewStatus === "approved")).length;
     },
+
+    async approve(slug, id, act) {
+      return moveOwner("ownerMedia.approve", slug, id, "approved", act);
+    },
+
+    async reject(slug, id, act) {
+      return moveOwner("ownerMedia.reject", slug, id, "rejected", act);
+    },
+
+    async listByStatus(slug, status) {
+      if (!OWNER_REVIEW_STATUSES.has(status)) throw new DbError("invalid_request", "ownerMedia.listByStatus", {}, "Unknown review status.");
+      const tenant = ctx.tenantBySlug(slug);
+      if (!tenant) return [];
+      return [...media.values()]
+        .filter((m) => m.tenantId === tenant.id && m.reviewStatus === status)
+        .sort((a, b) => byText(a.createdAt, b.createdAt))
+        .map(mediaRow);
+    },
+
+    async listForOps({ reviewStatus }) {
+      if (!OWNER_REVIEW_STATUSES.has(reviewStatus)) throw new DbError("invalid_request", "ownerMedia.listForOps", {}, "Unknown review status.");
+      return [...media.values()]
+        .filter((m) => m.reviewStatus === reviewStatus)
+        .sort((a, b) => byText(a.createdAt, b.createdAt))
+        .map((m) => ({
+          slug: ctx.slugOf(m.tenantId),
+          mediaId: m.id,
+          slot: m.slot,
+          width: m.width,
+          height: m.height,
+          bytes: m.bytes,
+          reviewStatus: m.reviewStatus,
+          photoRequestId: m.photoRequestId,
+          createdAt: m.createdAt,
+        }))
+        .sort((a, b) => byText(a.slug, b.slug));
+    },
+  };
+
+  /**
+   * action_log of class site_photos: 0001's shape and trigger (append only,
+   * notified_at once from null), its foreign key to consent_grants, and the
+   * provider's own check that the grant is a site_photos grant of the same
+   * tenant. Only site_photos grants live in this fake, so a grant of another
+   * class is unrepresentable here; `photos.pg.test.ts` proves that refusal
+   * against a real Google-class grant.
+   */
+  const sitePhotoActions: SitePhotoActionsTable = {
+    async insert(slug, input) {
+      const op = "sitePhotoActions.insert";
+      check(isUuid(input.id), op, "action_log_pkey", "22P02");
+      const performedAt = stamp(op, input.performedAt);
+      const tenant = ctx.tenantOrThrow(op, slug);
+      const grant = isUuid(input.consentGrantId) ? grants.get(input.consentGrantId) : undefined;
+      if (!grant) throw new DbError("constraint", op, { code: "23503", constraint: "action_log_consent_grant_id_fkey" }, "No consent grant with that id.");
+      if (grant.tenantId !== tenant.id || grant.class !== SITE_PHOTOS_CLASS) {
+        throw refused(op, "The grant is not a site_photos grant of this tenant.");
+      }
+      check(!actions.has(input.id), op, "action_log_pkey", "23505");
+      const record: ActionRecord = {
+        id: input.id,
+        tenantId: tenant.id,
+        consentGrantId: input.consentGrantId,
+        class: SITE_PHOTOS_ACTION_CLASS,
+        action: input.action,
+        target: input.target,
+        // jsonb has no undefined: an absent payload is SQL null.
+        payload: input.payload === undefined ? null : clone(input.payload),
+        performedAt,
+        notifiedAt: null,
+      };
+      actions.set(record.id, record);
+      return actionRow(record);
+    },
+
+    async markNotified(slug, id, at) {
+      const op = "sitePhotoActions.markNotified";
+      if (!isInstantString(at)) throw new DbError("invalid_request", op, {}, "The notifiedAt field is not a valid time.");
+      const tenant = ctx.tenantOrThrow(op, slug);
+      const found = isUuid(id) ? actions.get(id) : undefined;
+      if (!found || found.tenantId !== tenant.id) throw new DbError("not_found", op, {}, "No site_photos action with that id for that tenant.");
+      if (found.notifiedAt !== null) return actionRow(found);
+      const next: ActionRecord = { ...found, notifiedAt: stamp(op, at) };
+      actions.set(found.id, next);
+      return actionRow(next);
+    },
+
+    async listBySlug(slug) {
+      const tenant = ctx.tenantBySlug(slug);
+      if (!tenant) return [];
+      return [...actions.values()]
+        .filter((a) => a.tenantId === tenant.id)
+        .sort((a, b) => byText(a.performedAt, b.performedAt) || byText(a.id, b.id))
+        .map(actionRow);
+    },
   };
 
   return {
     photoRequests,
     sitePhotoGrants,
     ownerMedia,
-    counts: () => ({ photoRequests: requests.size, sitePhotoGrants: grants.size, ownerMedia: media.size }),
+    sitePhotoActions,
+    counts: () => ({ photoRequests: requests.size, sitePhotoGrants: grants.size, ownerMedia: media.size, sitePhotoActions: actions.size }),
   };
 }

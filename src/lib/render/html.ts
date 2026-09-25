@@ -20,6 +20,8 @@ import { pack } from "@/lib/industry/packs";
 import { slotsFor } from "@/lib/photos/slots";
 import { stockCreditText, type StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
+import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
+import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -81,6 +83,15 @@ export interface RenderInput {
    * Omitted, the site renders byte for byte as it did before stock existed.
    */
   stock?: readonly StockImage[];
+  /**
+   * The owner's approved photos, at most one per owner slot kind, built by the
+   * promote from approved `media` rows (ADR-0019 decisions 6 and 7). Each slot
+   * the fixed map in `src/lib/design/owner-positions.ts` resolves on a page
+   * draws its photo; every other slot draws today's plate. The renderer picks
+   * nothing and fetches nothing. Omitted, the site renders byte for byte as it
+   * did before owner photos existed, and so does any page none of them reach.
+   */
+  ownerPhotos?: OwnerPhotoMap;
 }
 
 function esc(s: string): string {
@@ -318,7 +329,46 @@ interface Ctx {
   /** True on a share link. The owner is reading it, so empty slots name their ask. */
   preview: boolean;
   proof?: ProofFeed;
+  /** The owner photos this page draws, in document order. Absent when no map was passed. */
+  photos?: OwnerPhotoPage;
 }
+
+/**
+ * One owner photo as a picture element: AVIF then WebP, every width the
+ * approval made, width and height from the master so the box is reserved
+ * before a byte arrives, and the record's alt verbatim.
+ *
+ * No credit line, and none belongs here: an owner photo is the owner's own,
+ * so it names no photographer and links nowhere. The credit under the stock
+ * band is stock-only (INV-29 bound 6) and never reaches an owner slot.
+ *
+ * The hero is eager with `fetchpriority="high"` (ADR-0019 decision 7): at
+ * desktop widths it is in the first viewport and is the largest paint.
+ * Everything else is lazy. The slot's own CSS box sets the aspect and the
+ * image covers it from the centre; a focal point is a Phase 2 operator field.
+ */
+function ownerPicture(photo: OwnerPhotoRender, sizes: string, eager: boolean): string {
+  const srcset = (set: OwnerVariantSet) =>
+    ownerVariantWidthsIn(set)
+      .map((w) => `${esc(set[w]!)} ${w}w`)
+      .join(", ");
+  const widths = ownerVariantWidthsIn(photo.variants.webp);
+  const fallbackWidth = widths.includes(1280) ? 1280 : widths[widths.length - 1]!;
+  const load = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+  return `<picture>
+    <source type="image/avif" srcset="${srcset(photo.variants.avif)}" sizes="${sizes}">
+    <source type="image/webp" srcset="${srcset(photo.variants.webp)}" sizes="${sizes}">
+    <img src="${esc(photo.variants.webp[fallbackWidth]!)}" width="${Math.round(photo.width)}" height="${Math.round(photo.height)}" alt="${esc(photo.alt)}" ${load} decoding="async">
+  </picture>`;
+}
+
+/** The rendered width of the hero panel per hero layout, for `sizes`. From the stylesheet's own measures. */
+const HERO_SIZES: Record<Theme["layout"]["hero"], string> = {
+  stacked: "(min-width:1140px) 1100px, calc(100vw - 40px)",
+  panel: "(min-width:820px) 780px, calc(100vw - 40px)",
+  split: "(min-width:1140px) 510px, (min-width:760px) 45vw, calc(100vw - 40px)",
+  card: "(min-width:940px) 900px, calc(100vw - 40px)",
+};
 
 /**
  * The hero image slot.
@@ -332,6 +382,14 @@ interface Ctx {
  */
 function visual(ctx: Ctx, section: Section): string {
   if (!section.imageSlot) return "";
+  const photo = ctx.photos?.hero();
+  if (photo) {
+    /* The filled panel is the photograph and nothing on it: the name, the
+       monogram and the ask were standing in for it. Text over an image nobody
+       has seen needs a contrast proof per theme, which is why the stock band
+       carries none either. */
+    return `<div class="visual photo">${ownerPicture(photo, HERO_SIZES[ctx.t.layout.hero], true)}</div>`;
+  }
   const { facts } = ctx;
   const ask = slotAsk(ctx, ["hero", "crew", "interior", "exterior"]);
   return `<div class="visual" role="img" aria-label="${esc(facts.displayName)}">
@@ -486,14 +544,30 @@ function reviewsBlock(ctx: Ctx): string {
  */
 function galleryBlock(ctx: Ctx, section: Section): string {
   if (section.gallery.length === 0) return "";
+  /* ADR-0019 decision 7. A filled pair takes the first frame, in pack order,
+     and drops that frame's caption, town and date: they describe a confirmed
+     job the photographs may not show. Half a pair never renders. The frames
+     still waiting keep their plates, and the owner's note stays while any
+     frame is still waiting. */
+  const pair = ctx.photos?.pair();
+  const waiting = pair ? section.gallery.slice(1) : section.gallery;
   const before = slotAsk(ctx, ["job_before"]);
   const after = slotAsk(ctx, ["job_after"]);
   const note =
-    before && after
+    before && after && waiting.length > 0
       ? `<p class="slot-note"><span class="slot-dot" aria-hidden="true"></span>These frames are waiting on your photos: ${esc(before.toLowerCase())}, and ${esc(after.toLowerCase())}.</p>`
       : "";
+  const sizes = "(min-width:1140px) 275px, (min-width:760px) 25vw, 50vw";
+  const filled = pair
+    ? `<figure class="job filled">
+      <div class="pair">
+        <div class="shot before photo">${ownerPicture(pair.before, sizes, false)}<span class="shot-tag">Before</span></div>
+        <div class="shot after photo">${ownerPicture(pair.after, sizes, false)}<span class="shot-tag">After</span></div>
+      </div>
+    </figure>`
+    : "";
   return `<div class="gallery">
-    ${section.gallery
+    ${filled}${waiting
       .map(
         (g) => `<figure class="job">
       <div class="pair">
@@ -572,7 +646,24 @@ function methodologyBadge(facts: BusinessFacts): string {
   return `<p class="methodname"><strong>${esc(m.name)}</strong>${m.promise ? `<span>${esc(m.promise)}</span>` : ""}</p>`;
 }
 
-function contactBlock(facts: BusinessFacts): string {
+/**
+ * The team photo: one wide photograph over the people grid. The heading above
+ * it already says whose team this is, so it carries no caption of its own.
+ */
+function crewShot(ctx: Ctx, section: Section): string {
+  const photo = ctx.photos?.team(section.kind);
+  if (!photo) return "";
+  return `<figure class="ownershot crewshot">${ownerPicture(photo, "(min-width:1140px) 1100px, calc(100vw - 40px)", false)}</figure>`;
+}
+
+/** The place photo: the door or the room, beside the address that finds it. */
+function placeShot(ctx: Ctx, section: Section): string {
+  const photo = ctx.photos?.place(section.kind);
+  if (!photo) return "";
+  return `<figure class="ownershot placeshot">${ownerPicture(photo, "(min-width:1140px) 540px, (min-width:760px) 46vw, calc(100vw - 40px)", false)}</figure>`;
+}
+
+function contactBlock(facts: BusinessFacts, place = ""): string {
   const addr = facts.street
     ? `<address>${esc(facts.street)}<br>${esc(facts.city ?? "")}, ${esc(facts.region ?? "")} ${esc(facts.postalCode ?? "")}</address>`
     : "";
@@ -584,7 +675,7 @@ function contactBlock(facts: BusinessFacts): string {
         .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d] ?? d)}</th><td>${esc(v)}</td></tr>`)
         .join("")}</tbody></table>`
     : "";
-  return `<div class="contact-grid"><div>${phone}${addr}</div><div>${hours}</div></div>`;
+  return `<div class="contact-grid"><div>${phone}${addr}${place}</div><div>${hours}</div></div>`;
 }
 
 /**
@@ -659,12 +750,12 @@ function band(
       break;
     case "team":
     case "bios":
-      inner = peopleBlock(section);
+      inner = crewShot(ctx, section) + peopleBlock(section);
       break;
     case "contact":
     case "showroom":
     case "office":
-      inner = contactBlock(facts) + itemList(t, section);
+      inner = contactBlock(facts, placeShot(ctx, section)) + itemList(t, section);
       break;
     default:
       inner = itemList(t, section) + bulletList(section);
@@ -808,6 +899,45 @@ function atmosphereCss(t: Theme): string {
 ${sig}
 @media (min-width:760px){.atmos img{aspect-ratio:3/1}.atmos-credit{font-size:13px}}
 @media (min-width:1040px){.atmos img{aspect-ratio:4/1;max-height:480px}}
+`;
+}
+
+/**
+ * The owner photo rules, emitted only on a page that draws an owner photo, so
+ * every other page is byte for byte what it was before owner photos existed.
+ *
+ * Each filled slot keeps the box its plate had and sets a fixed aspect on it,
+ * and the photograph covers the box from the centre. The frame is the theme's:
+ * radius, the notched corner, the motif's ring and the inverted hero's border
+ * all land on the photo unchanged, because they are rules on the box, not on
+ * the plate inside it. No colour pair is added: nothing is set on a photo.
+ */
+function ownerPhotoCss(): string {
+  return `
+/* Owner photos. The slot's own box, a fixed aspect, cover from the centre. */
+.hero .visual.photo{display:block;padding:0;min-height:0;aspect-ratio:3/2;background:var(--surface-alt)}
+.visual.photo picture,.ownershot picture{display:block;width:100%;height:100%}
+.visual.photo img,.shot.photo img,.ownershot img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+.hero.card .visual.photo{aspect-ratio:2/1}
+.shot.photo{padding:11px}
+.shot.photo picture{position:absolute;inset:0}
+.shot.photo::before,.shot.photo::after{display:none}
+.shot.after.photo{border-left:1px solid var(--line)}
+.ownershot{margin:var(--gap) 0 0;overflow:hidden;border-radius:var(--radius);background:var(--surface-alt);border:1px solid var(--line)}
+.crewshot{aspect-ratio:3/2}
+.crewshot+.people{margin-top:var(--gap)}
+.placeshot{aspect-ratio:3/2;max-width:540px}
+.band.invert .ownershot{border-color:transparent}
+@media (min-width:760px){
+  .hero.stacked .visual.photo{aspect-ratio:2/1}
+  .hero.panel .visual.photo{aspect-ratio:16/9}
+  /* Landscape in the split column too. ADR-0019's hero floor is 1.2 to 2.0
+     wide, so a portrait box would throw away half of every hero photo; 5:4
+     keeps at least 83 percent of the width of a 3:2 source. */
+  .hero.split .visual.photo{aspect-ratio:5/4}
+  .hero.card .visual.photo{aspect-ratio:5/2}
+  .crewshot{aspect-ratio:2/1}
+}
 `;
 }
 
@@ -1679,6 +1809,7 @@ export function renderSite(input: RenderInput): string {
     industry,
     preview: input.previewBanner === true,
     proof,
+    ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };
 
   /* The stock band, if a position resolves on this page. It is appended to the
@@ -1734,7 +1865,7 @@ ${stickyBar(facts, industry, page, pages)}
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}</style>
+<style>${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
 <script type="application/ld+json">${JSON.stringify(localBusinessJsonLd(facts, siteUrl))}</script>
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">

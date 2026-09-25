@@ -31,6 +31,7 @@ describe("writeOutbox", () => {
 
     const record = JSON.parse(readFileSync(path, "utf8")) as OutboxRecord;
     expect(record.to).toBe("owner@example.com");
+    expect(record.replyTo).toBeNull();
     expect(record.template).toBe("magic_link");
     expect(record.marker).toBe("TEST");
     expect(record.sentAt).toBe("2026-09-21T18:04:00.000Z");

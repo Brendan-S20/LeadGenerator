@@ -12,6 +12,7 @@
  */
 
 import type {
+  GenerationOutput,
   GenerationStatus,
   SiteRow,
   SiteSummary,
@@ -234,5 +235,46 @@ export function ownerUploadRecordPasses(tenantId: string, input: {
     SHA256_HEX.test(input.contentSha256) &&
     (input.clientUploadId === null || CLIENT_UPLOAD_ID_PATTERN.test(input.clientUploadId)) &&
     input.storagePath === `owner-photos/${tenantId}/${input.id}/master.jpg`
+  );
+}
+
+// --------------------------------------------------- the promote (0013)
+
+const isObject = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value);
+/** 0013's own ISO 8601 guard: Postgres alone would also read 'now', 'yesterday' and 'epoch'. */
+const ISO_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/**
+ * 0013's `promote_site` payload checks (its 22023 refusals), as they surface
+ * through `generationColumns(output)` and the page mapping: the fake refuses
+ * what the function refuses, before anything changes. Returns a fixed
+ * description, never a value.
+ */
+export function promoteOutputProblem(output: GenerationOutput): string | null {
+  if (!isObject(output.planJson)) return "planJson must be an object.";
+  if (output.theme !== undefined && !isObject(output.theme)) return "theme must be an object.";
+  if (typeof output.channel !== "string" || output.channel.length === 0) return "channel must be a non-empty string.";
+  if (typeof output.costUsd !== "number" || !Number.isFinite(output.costUsd) || output.costUsd < 0) return "costUsd must be a number at least 0.";
+  if (typeof output.ms !== "number" || !Number.isFinite(output.ms) || Math.round(output.ms) < 0) return "ms must be a number at least 0.";
+  for (const at of [output.startedAt, output.finishedAt]) {
+    if (typeof at !== "string" || !ISO_PREFIX.test(at) || Number.isNaN(new Date(at).getTime())) return "startedAt and finishedAt must be ISO 8601.";
+  }
+  if (!isObject(output.qaReport)) return "qaReport must be an object.";
+  if (!Array.isArray(output.pages) || output.pages.length === 0) return "at least one page is required.";
+  for (const page of output.pages) {
+    if (typeof page.path !== "string" || !page.path.startsWith("/")) return "a page path starts with /.";
+    if (typeof page.title !== "string") return "a page title must be a string.";
+    if (page.sections === null || page.sections === undefined) return "a page's sections must not be null.";
+    if (page.meta !== undefined && !isObject(page.meta)) return "a page's meta must be an object.";
+    if (typeof page.renderedHtml !== "string" || page.renderedHtml.length === 0) return "a page's rendered HTML must not be empty.";
+  }
+  if (new Set(output.pages.map((p) => p.path)).size !== output.pages.length) return "page paths are unique per site.";
+  return null;
+}
+
+/** JSON with object keys sorted at every depth: jsonb does not keep key order, so equality is compared on this. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    isObject(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
   );
 }

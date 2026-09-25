@@ -1,6 +1,11 @@
 import type { DataBackend } from "@/app/_lib/data-backend";
+import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
 import { realOwnerConditionsMet, REAL_OWNER_LINK_CONDITIONS } from "./copy";
+import { composeLinkEmail, REPLY_TO_ENV, type PhotoEmailSender } from "./email";
 import { mintPhotoLink, type TenantFacts } from "./link";
+import { promoteOwnerPhotos, type PromoteDeps, type PromoteOutcome } from "./promote";
+import { approvePhotos, rejectPhotos, type ReviewReport } from "./review";
+import { OwnerReviewNotWiredError, type ReviewTables } from "./review-tables";
 import { PHOTO_LINK_TTL_DAYS } from "./token";
 import type { OwnerBytesStore, PhotoTables } from "./tables";
 
@@ -11,6 +16,8 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  *   npm run photo-link -- <slug> [--origin https://host] [--not-a-real-owner]
  *   npm run photo-link -- <slug> --revoke
  *   npm run photo-link -- <slug> --withdraw <media-id>... --operator "First Last"
+ *   npm run photo-link -- <slug> --approve <media-id>... --operator "First Last"
+ *   npm run photo-link -- <slug> --reject <media-id>... --operator "First Last"
  *
  * Mint: refuses a tenant with no account attached (and a canceled one),
  * stores only the token's SHA-256 with a 14-day expiry and a 24-photo cap,
@@ -28,8 +35,25 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  * substance is the object, and a rerun after a failure finishes both. This
  * is the only way an owner photo is taken down; never by hand in SQL.
  *
- * Exit codes: 0 done; 1 refused (the tenant, the gate, an id not found);
- * 2 usage; 3 could not run.
+ * Mint, slice B: when the claimed account has an address, a transactional
+ * sender carries the link email, and a watched reply-to is configured, the
+ * link goes out as spec 9.7's recommended email (U7) with that reply-to (U2)
+ * and is not printed. Files mode (dev) otherwise prints it once, as in slice
+ * A, with the reason it was not emailed. Against the database it is never
+ * printed: the mint refuses before writing a link row unless the email can
+ * be sent, so no link exists for hand delivery to anyone. A send that fails
+ * prints neither the link nor the body: the link is live, and the operator
+ * revokes or re-mints.
+ *
+ * Approve and reject (ADR-0019 decision 6, `./review.ts`): named operator
+ * acts. Approve makes the variants, records the approval, then runs the
+ * promote once (`./promote.ts`); a promote that fails its gate leaves the
+ * served site as it was and the approvals recorded, and a re-run of approve
+ * retries it. Reject deletes the stored master, then marks the row.
+ *
+ * Exit codes: 0 done; 1 refused (the tenant, the gate, an id not found, a
+ * promote that did not put the photos up); 2 usage; 3 could not run (a table
+ * or sender not wired, a storage failure).
  */
 
 export interface PhotoLinkCliIo {
@@ -43,6 +67,18 @@ export interface PhotoLinkCliDeps {
   readonly tables: () => PhotoTables;
   readonly tenant: TenantFacts;
   readonly bytes: () => OwnerBytesStore;
+  /** Slice B: the review and site_photos action tables. Absent or not wired, approve and reject exit 3. */
+  readonly review?: () => ReviewTables;
+  /** Slice B: the store approve makes variants in and reject deletes from. */
+  readonly reviewBytes?: () => Pick<ProviderOwnerBytesStore, "writeVariants" | "remove">;
+  /** Slice B: everything the promote reads and writes. */
+  readonly promote?: () => PromoteDeps;
+  /** Slice B: the link email. Absent, the link is printed as in slice A. */
+  readonly linkMail?: {
+    readonly sender: PhotoEmailSender | null;
+    readonly replyTo: string | null;
+    readonly recipient: (slug: string) => Promise<string | null>;
+  };
   readonly now?: () => Date;
   readonly newId?: () => string;
   readonly random?: (size: number) => Uint8Array;
@@ -53,6 +89,8 @@ export const PHOTO_LINK_USAGE = [
   "  photo-link <slug> [--origin https://host] [--not-a-real-owner]",
   "  photo-link <slug> --revoke",
   '  photo-link <slug> --withdraw <media-id>... --operator "First Last"',
+  '  photo-link <slug> --approve <media-id>... --operator "First Last"',
+  '  photo-link <slug> --reject <media-id>... --operator "First Last"',
 ].join("\n");
 
 export const CONTROL_ORIGIN_ENV = "NORTHLIGHT_CONTROL_ORIGIN";
@@ -66,7 +104,7 @@ interface Parsed {
 }
 
 const VALUE_FLAGS = new Set(["--origin", "--operator"]);
-const BOOLEAN_FLAGS = new Set(["--revoke", "--withdraw", "--not-a-real-owner"]);
+const BOOLEAN_FLAGS = new Set(["--revoke", "--withdraw", "--approve", "--reject", "--not-a-real-owner"]);
 
 function parse(argv: readonly string[]): Parsed | string {
   const positional: string[] = [];
@@ -125,6 +163,45 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
   }
   const now = deps.now ?? (() => new Date());
 
+  const verbs = ["--withdraw", "--approve", "--reject"].filter((f) => flags.has(f));
+  if (verbs.length > 1) {
+    io.err("usage     --withdraw, --approve and --reject are one at a time");
+    return 2;
+  }
+
+  if (flags.has("--approve") || flags.has("--reject")) {
+    const approving = flags.has("--approve");
+    const ids = positional.slice(1);
+    const operator = operatorName(flags.get("--operator"));
+    if (ids.length === 0 || ids.some((id) => !UUID.test(id)) || operator === null) {
+      io.err(`usage     ${approving ? "--approve" : "--reject"} takes one or more media ids (lowercase uuids) and --operator "First Last"`);
+      return 2;
+    }
+    if (!deps.review || !deps.reviewBytes || (approving && !deps.promote)) {
+      io.err("failed    review is not wired in this process");
+      return 3;
+    }
+    let review: ReviewTables;
+    try {
+      review = deps.review();
+    } catch (err) {
+      if (err instanceof OwnerReviewNotWiredError) {
+        io.err(`failed    ${err.name}: the db provider does not carry the review tables yet. Nothing was changed.`);
+        return 3;
+      }
+      throw err;
+    }
+    const reviewDeps = { tables: deps.tables(), review, bytes: deps.reviewBytes(), now };
+    const report = approving ? await approvePhotos(slug, ids, operator, reviewDeps) : await rejectPhotos(slug, ids, operator, reviewDeps);
+    printReview(io, approving, report);
+    const refusedAny = report.missing.length > 0 || report.refused.length > 0;
+    if (!approving) return refusedAny ? 1 : 0;
+    if (report.moved.length + report.already.length === 0) return 1;
+    const outcome = await promoteOwnerPhotos(slug, deps.promote!());
+    const code = printPromote(io, slug, outcome);
+    return code === 0 && refusedAny ? 1 : code;
+  }
+
   if (flags.has("--withdraw")) {
     const ids = positional.slice(1);
     const operator = operatorName(flags.get("--operator"));
@@ -175,8 +252,21 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
       .map(([name]) => name)
       .join(", ");
     io.err(`refused   a link against the database may reach a real owner, and the INV-14 ruling's conditions are unmet: ${unmet}.`);
-    io.err("          The link email (slice B) meets them. For a test tenant, rerun with --not-a-real-owner.");
+    io.err("          They are met only when a live transactional adapter delivers the link email (a provider key and sending domain, Brendan-side).");
+    io.err("          For a test tenant, rerun with --not-a-real-owner.");
     return 1;
+  }
+
+  // Against the database a link is only ever emailed, never printed for hand
+  // delivery (integrations' recommendation, adopted by the queen 2026-09-25):
+  // so the sender, the watched reply-to and the account address are checked
+  // before any link row is written, and a refusal leaves nothing behind.
+  if (deps.backend === "postgres") {
+    const undeliverable = await whyUndeliverable(slug, deps);
+    if (undeliverable !== null) {
+      io.err(`refused   against the database a link is only emailed, never printed, and it cannot be emailed: ${undeliverable}. No link was minted.`);
+      return 1;
+    }
   }
 
   const outcome = await mintPhotoLink(slug, {
@@ -204,7 +294,111 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
       io.out(`minted    1 link for ${slug}; ${outcome.superseded} older open link${outcome.superseded === 1 ? "" : "s"} superseded`);
       io.out(`expires   ${outcome.expiresAt} (${PHOTO_LINK_TTL_DAYS} days), or at I'm done, ${outcome.maxPhotos} photos, a newer link, or a revoke`);
       if (notRealOwner) io.out("warning   minted under --not-a-real-owner: do not send this link to a customer (INV-14 ruling, U2 and U7)");
-      io.out(`url       ${origin}/u/${outcome.token}`);
-      return 0;
+      return deliverLink(io, slug, `${origin}/u/${outcome.token}`, deps);
+  }
+}
+
+// ------------------------------------------------------------- slice B
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function domainOf(address: string): string {
+  return address.slice(address.lastIndexOf("@") + 1);
+}
+
+/**
+ * The minted link, emailed when it can be (U2, U7) and printed only when it
+ * cannot. Never both, so the email is the one message the owner gets.
+ */
+/** Why the link email cannot be sent for this slug, or null when it can. */
+async function whyUndeliverable(slug: string, deps: PhotoLinkCliDeps): Promise<string | null> {
+  const mail = deps.linkMail;
+  if (!mail?.sender) return "no live transactional sender carries the link email";
+  if (!mail.replyTo) return `${REPLY_TO_ENV} is not set to a watched inbox`;
+  if (!(await mail.recipient(slug))) return "the claimed account has no email address";
+  return null;
+}
+
+async function deliverLink(io: PhotoLinkCliIo, slug: string, url: string, deps: PhotoLinkCliDeps): Promise<number> {
+  const printInstead = (reason: string) => {
+    if (deps.backend === "postgres") {
+      // Unreachable after the preflight above, kept as a floor: the database
+      // path never prints a link.
+      io.err(`failed    ${reason}; the link is live and was not printed. Revoke it with --revoke.`);
+      return 3;
+    }
+    io.out(`not sent  ${reason}; the link is printed once instead`);
+    io.out(`url       ${url}`);
+    return 0;
+  };
+  const mail = deps.linkMail;
+  if (!mail?.sender) return printInstead("no transactional sender carries the link email yet");
+  if (!mail.replyTo) return printInstead(`${REPLY_TO_ENV} is not set to a watched inbox`);
+  const recipient = await mail.recipient(slug);
+  if (!recipient) return printInstead("the claimed account has no email address");
+
+  const business = (await deps.tenant.businessName(slug)) ?? slug;
+  try {
+    await mail.sender.send(composeLinkEmail({ to: recipient, replyTo: mail.replyTo, businessName: business, linkUrl: url }));
+  } catch (err) {
+    io.err(`failed    the link email did not send (${err instanceof Error ? err.name : "unknown"}). The link is live and was not printed.`);
+    io.err(`          Revoke it with --revoke, or mint again to supersede it.`);
+    return 3;
+  }
+  io.out(`emailed   the link to the account address at ${domainOf(recipient)}, reply-to ${mail.replyTo}`);
+  return 0;
+}
+
+function printReview(io: PhotoLinkCliIo, approving: boolean, report: ReviewReport): void {
+  const verb = approving ? "approved" : "rejected";
+  const tail = approving ? "variants made, approval recorded" : "stored objects removed, rows marked rejected";
+  const nothingElse = report.already.length + report.missing.length + report.refused.length === 0;
+  if (report.moved.length > 0 || nothingElse) io.out(`${verb.padEnd(9)} ${plural(report.moved.length, "photo")}: ${tail}`);
+  if (report.already.length > 0) {
+    io.out(`already   ${plural(report.already.length, "photo")} ${approving ? "approved (variants made again)" : "rejected (stored objects removed again)"}`);
+  }
+  if (report.missing.length > 0) io.out(`not found ${plural(report.missing.length, "id")}`);
+  for (const r of report.refused) {
+    const why =
+      r.why === "grant_revoked"
+        ? "its consent grant is revoked"
+        : r.why === "approved"
+          ? "it is approved and may be on the site; take it down with --withdraw"
+          : `it is ${r.why}`;
+    io.out(`refused   ${r.id}: ${why}`);
+  }
+}
+
+/** Prints what the promote did and returns the exit code. */
+function printPromote(io: PhotoLinkCliIo, slug: string, outcome: PromoteOutcome): number {
+  const notifyLine = (n: { rows: number; notified: boolean; error?: string }) => {
+    if (n.rows === 0) return;
+    if (n.notified) io.out(`notified  the owner by email; ${plural(n.rows, "action_log row")} stamped notified_at`);
+    else io.out(`not sent  the photos-up email failed (${n.error ?? "unknown"}); ${plural(n.rows, "action_log row")} left unnotified. Re-run --approve to send it.`);
+  };
+  for (const s of "skipped" in outcome ? outcome.skipped : []) io.out(`skipped   ${s.mediaId}: ${s.why.replace(/_/g, " ")}`);
+  switch (outcome.kind) {
+    case "promoted":
+      io.out(`promoted  ${slug}: ${plural(outcome.added.length, "photo")} put up, ${outcome.removed.length} taken down; the new version is served`);
+      notifyLine(outcome.notify);
+      return outcome.notify.notified ? 0 : 1;
+    case "unchanged":
+      io.out(`unchanged ${slug}: the served site already shows ${plural(outcome.placed.length, "owner photo")}; nothing new to put up`);
+      notifyLine(outcome.notify);
+      return outcome.notify.notified ? 0 : 1;
+    case "qa_failed":
+      io.out(`qa failed the promote failed the gate with ${plural(outcome.findings.length, "blocker")}; the served site is unchanged, the approvals stand`);
+      for (const f of outcome.findings.slice(0, 10)) io.out(`          ${f.rule} at ${f.where}`);
+      return 1;
+    case "stale":
+      io.out("stale     another promote changed the served site first; re-run --approve");
+      return 1;
+    case "refused":
+      if (outcome.reason === "no_served_site") {
+        io.out(`recorded  ${outcome.detail}`);
+        return 0;
+      }
+      io.out(`not up    ${outcome.detail}`);
+      return outcome.reason === "no_email_sender" || outcome.reason === "no_reply_to" || outcome.reason === "variants_unreadable" ? 3 : 1;
   }
 }

@@ -61,12 +61,14 @@ import {
   pickLatestFailure,
   pickReady,
   previewProofPasses,
+  promoteOutputProblem,
   stockActorProblem,
   stockFloorsPass,
   stockStorageUnderOwnId,
   suppressionEmailPasses,
 } from "./rules";
 import {
+  PROMOTE_FAILURE_CHANNEL,
   STOCK_MEDIA_SLOT,
   type AccountInsert,
   type AccountRow,
@@ -78,7 +80,9 @@ import {
   type InterestRow,
   type Jsonb,
   type ReceiptRow,
+  type ServedSiteRow,
   type SessionRow,
+  type SitePromoteResult,
   type SiteRow,
   type SiteStatus,
   type SiteSummary,
@@ -156,7 +160,8 @@ export interface FakeDb extends Db {
     | "stockMedia"
     | "photoRequests"
     | "sitePhotoGrants"
-    | "ownerMedia",
+    | "ownerMedia"
+    | "sitePhotoActions",
     number
   >;
 }
@@ -407,6 +412,91 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     applyOutput(op, mine, output);
     mine.status = "ready";
     return { inserted: true, site: siteRow(mine) };
+  }
+
+  function pagesOf(siteId: string): StoredSiteRow["pages"] {
+    return [...(pages.get(siteId)?.values() ?? [])]
+      .map((page) => clone(page))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  }
+
+  /**
+   * 0013's `promote_site`, as one synchronous block: no await between the
+   * compare, the supersede and the new ready row, so no caller can observe
+   * the tenant with zero ready rows, as in the function's one transaction.
+   * The same refusals in the same order as the adapter meets them: unknown
+   * slug, a replaces that is not a uuid (stale), the payload (22023), then
+   * the compare and set (stale unless exactly one ready row and it is
+   * `replaces`).
+   */
+  function promoteSite(slug: string, replaces: string, output: GenerationOutput): SitePromoteResult {
+    const op = "sites.promote";
+    const tenant = tenantOrThrow(op, slug);
+    const stale = (): SitePromoteResult => {
+      const served = pickReady(sitesOf(tenant.id));
+      return { outcome: "stale", served: served ? siteRow(served) : null };
+    };
+    if (!isUuid(replaces)) return stale();
+    const problem = promoteOutputProblem(output);
+    if (problem) throw new DbError("invalid_request", op, { code: "22023" }, problem);
+    const ready = sitesOf(tenant.id).filter((s) => s.status === "ready");
+    if (ready.length !== 1 || ready[0]!.id !== replaces) return stale();
+
+    ready[0]!.status = "superseded";
+    const record: SiteRecord = {
+      id: randomUUID(),
+      tenantId: tenant.id,
+      version: sitesOf(tenant.id).reduce((max, s) => Math.max(max, s.version), 0) + 1,
+      status: "ready",
+      planJson: {},
+      theme: {},
+      channel: null,
+      costUsd: null,
+      ms: null,
+      startedAt: null,
+      finishedAt: null,
+      qaReport: null,
+      lastError: null,
+      createdAt: now().toISOString(),
+    };
+    applyOutput(op, record, output);
+    const paths = new Map<string, PageRecord>();
+    for (const page of output.pages) {
+      paths.set(page.path, {
+        path: page.path,
+        title: page.title,
+        meta: clone(page.meta ?? {}),
+        sections: clone(page.sections),
+        renderedHtml: page.renderedHtml,
+      });
+    }
+    sites.set(record.id, record);
+    pages.set(record.id, paths);
+    return { outcome: "promoted", site: siteRow(record) };
+  }
+
+  /** The marked row (types.ts `recordPromoteFailure`): born superseded, channel `promote_failed`, no pages. */
+  function recordPromoteFailure(slug: string, failure: GenerationFailure): void {
+    const op = "sites.recordPromoteFailure";
+    const at = stamp(op, failure.at);
+    const tenant = tenantOrThrow(op, slug);
+    const record: SiteRecord = {
+      id: randomUUID(),
+      tenantId: tenant.id,
+      version: sitesOf(tenant.id).reduce((max, s) => Math.max(max, s.version), 0) + 1,
+      status: "superseded",
+      planJson: clone(failure.planJson ?? {}),
+      theme: {},
+      channel: PROMOTE_FAILURE_CHANNEL,
+      costUsd: null,
+      ms: null,
+      startedAt: failure.startedAt !== undefined ? stamp(op, failure.startedAt) : at,
+      finishedAt: at,
+      qaReport: clone(failure.qaReport ?? null),
+      lastError: failure.error,
+      createdAt: now().toISOString(),
+    };
+    sites.set(record.id, record);
   }
 
   function fail(op: string, tenant: TenantRow, siteId: string, failure: GenerationFailure): SiteRow {
@@ -838,12 +928,19 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         if (!tenant) return null;
         const served = pickReady(sitesOf(tenant.id));
         if (!served) return null;
-        const sitePages = [...(pages.get(served.id)?.values() ?? [])]
-          .map((page) => clone(page))
-          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-        const row: StoredSiteRow = { ...siteRow(served), pages: sitePages };
+        const row: StoredSiteRow = { ...siteRow(served), pages: pagesOf(served.id) };
         return row;
       },
+      getServed: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return null;
+        const served = pickReady(sitesOf(tenant.id));
+        if (!served) return null;
+        const row: ServedSiteRow = { ...siteRow(served), pages: pagesOf(served.id), planJson: clone(served.planJson) };
+        return row;
+      },
+      promote: async (slug, input) => promoteSite(slug, input.replaces, input.output),
+      recordPromoteFailure: async (slug, failure) => recordPromoteFailure(slug, failure),
       getLatest: async (slug) => {
         const tenant = tenants.get(slug);
         if (!tenant) return null;
@@ -1060,5 +1157,6 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     photoRequests: photos.photoRequests,
     sitePhotoGrants: photos.sitePhotoGrants,
     ownerMedia: photos.ownerMedia,
+    sitePhotoActions: photos.sitePhotoActions,
   };
 }

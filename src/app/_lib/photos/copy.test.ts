@@ -100,13 +100,24 @@ describe("the rest of section 9", () => {
 
   it("no string uses an em dash, the word stock, or a time the owner will spend", () => {
     const strings: string[] = [];
-    for (const value of Object.values(copy)) {
+    // The two emails take a link and a change count; they are called with real arguments below.
+    const explicit = new Set(["linkEmail", "photosUpEmail"]);
+    for (const [name, value] of Object.entries(copy)) {
       if (typeof value === "string") strings.push(value);
-      else if (typeof value === "function") {
+      else if (typeof value === "function" && !explicit.has(name)) {
         const out = (value as (...a: unknown[]) => unknown)("Alpha Roofing", 6);
         if (typeof out === "string") strings.push(out);
         else if (Array.isArray(out)) strings.push(...(out as string[]));
       } else if (value && typeof value === "object") strings.push(...Object.values(value).filter((v): v is string => typeof v === "string"));
+    }
+    const link = "https://app.example.test/u/abc";
+    for (const email of [
+      copy.linkEmail("Alpha Roofing", link),
+      copy.photosUpEmail("Alpha Roofing", link, { added: 2, removed: 0 }),
+      copy.photosUpEmail("Alpha Roofing", link, { added: 0, removed: 1 }),
+      copy.photosUpEmail("Alpha Roofing", link, { added: 0, removed: 2 }),
+    ]) {
+      strings.push(email.subject, ...email.paragraphs);
     }
     strings.push(copy.askLine("medical_dental"), copy.askLine("trades_replacement"));
     const all = strings.join("\n");

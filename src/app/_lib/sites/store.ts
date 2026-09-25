@@ -3,6 +3,7 @@ import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import * as files from "./files";
+import type { StoredSiteInputs } from "./inputs";
 import * as postgres from "./postgres";
 
 /**
@@ -44,6 +45,12 @@ import * as postgres from "./postgres";
  *   - `failure.json`: written instead when generation does not produce a site.
  *   - `generating.json`: the recorded "a generation started" status, removed
  *     when either outcome is written.
+ *   - `inputs.json`: what the pages were rendered from (`./inputs.ts`),
+ *     written before `pages.json`; absent for a site stored without them.
+ *   - `superseded/<stamp>-<ref>/`: each version a promote replaced, whole.
+ *   - `promote-failure.json`: the latest promote that failed its gate, never
+ *     read as the slug's generation failure.
+ *   - `promote.lock`: held while a promote swaps files.
  *
  * ## postgres (`DATA_BACKEND=postgres`), `./postgres.ts`
  * The prospect is a `tenants` row in status `preview` (ADR-0014); a site is a
@@ -53,7 +60,10 @@ import * as postgres from "./postgres";
  * Immutability holds in the store, not only in the caller: `writeStoredSite`
  * is insert-if-absent, so a finished site is never replaced (ADR-0012
  * decision 2, INV-20). Regenerating is an operator act: delete the slug's
- * site directory (files) or its `sites` rows (postgres).
+ * site directory (files) or its `sites` rows (postgres). The one exception is
+ * `promoteServedSite`, the owner photo re-dress (ADR-0019 decision 6): a
+ * compare-and-set swap to a new version rebuilt from the stored inputs with
+ * no model call, run only by the approve CLI, never by a request.
  */
 
 const BACKEND = selectDataBackend();
@@ -100,6 +110,37 @@ export interface FailureRecord {
 export interface StoredSite {
   pages: Record<string, string>;
   generation: GenerationRecord;
+  /**
+   * What the pages were rendered from (`./inputs.ts`). Optional on write, so
+   * an ops fixture or a script that holds only documents still writes one;
+   * a site stored without inputs cannot be promoted.
+   */
+  inputs?: StoredSiteInputs;
+}
+
+/** The served version, as the promote reads it. `ref` is the compare-and-set key. */
+export interface ServedSite {
+  ref: string;
+  pages: Record<string, string>;
+  generation: GenerationRecord;
+  /** Null for a site stored before inputs existed, or with inputs that no longer parse. */
+  inputs: StoredSiteInputs | null;
+}
+
+export interface PromoteInput {
+  /** The `ref` of the served version this promote was built from. */
+  replaces: string;
+  site: StoredSite & { inputs: StoredSiteInputs };
+}
+
+export type PromoteResult = { outcome: "promoted"; ref: string } | { outcome: "stale" };
+
+/** A promote that failed its gate: what, when, and which photos it was trying to place. */
+export interface PromoteFailureRecord {
+  error: string;
+  at: string;
+  findings: Finding[];
+  mediaIds: string[];
 }
 
 /** What `beginGeneration` records when a generation starts. */
@@ -149,6 +190,29 @@ export async function readFailure(slug: string, roots: StoreRoots = defaultRoots
 export async function writeFailure(slug: string, failure: FailureRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
   if (BACKEND === "files") files.writeFailure(slug, failure, roots);
   else await postgres.writeFailure(storeDb(), slug, failure);
+}
+
+/**
+ * The served version with its stored inputs and compare-and-set ref, or null
+ * when nothing is served. Postgres: `SitePromoteNotWiredError` until the db
+ * provider carries the promote table (`./promote-tables.ts`).
+ */
+export async function readServedSite(slug: string, roots: StoreRoots = defaultRoots()): Promise<ServedSite | null> {
+  return BACKEND === "files" ? files.readServedSite(slug, roots) : postgres.readServedSite(storeDb(), slug);
+}
+
+/**
+ * The one sanctioned replacement of a served site (ADR-0019 decision 6):
+ * `stale` when `replaces` is no longer what is served, and nothing changes.
+ */
+export async function promoteServedSite(slug: string, args: PromoteInput, roots: StoreRoots = defaultRoots()): Promise<PromoteResult> {
+  return BACKEND === "files" ? files.promoteServedSite(slug, args, roots) : postgres.promoteServedSite(storeDb(), slug, args);
+}
+
+/** Records a promote that failed its gate. Never touches what is served, and never reads as the slug's generation failure. */
+export async function recordPromoteFailure(slug: string, failure: PromoteFailureRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.recordPromoteFailure(slug, failure, roots);
+  else await postgres.recordPromoteFailure(storeDb(), slug, failure);
 }
 
 /** Records that a generation for this slug started. */

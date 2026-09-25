@@ -15,7 +15,12 @@ export {
   type MagicLinkData,
   type ReceiptData,
   type SubscriptionCanceledData,
+  type PhotoLinkEmailData,
+  type PhotosUpEmailData,
+  type ReplyToEmailMessage,
   isEmailTemplateName,
+  isSingleAddress,
+  requiresReplyTo,
 } from "./templates";
 
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";
@@ -32,3 +37,5 @@ export {
 export { DEFAULT_OUTBOX_DIR, writeOutbox, type OutboxOptions, type OutboxRecord } from "./outbox";
 
 export { fakeTransactionalEmailProvider, type FakeEmailOptions } from "./fake";
+
+export { transactionalEmailFromEnv, OUTBOX_DIR_ENV, type EmailEnv, type TransactionalEmailFromEnvOptions } from "./select";

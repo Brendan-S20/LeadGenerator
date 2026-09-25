@@ -40,27 +40,44 @@ export function listOutbox(roots: OpsRoots = defaultOpsRoots()): OutboxRow[] {
 }
 
 /**
- * A magic-link record's URL is a live sign-in credential for a customer's
- * account, not data. The console lists that the send happened; it never
- * re-serves the credential (compliance F3, 2026-09-22). Any field whose
- * value parses as a URL with a query string is replaced with its origin,
- * path and the marker, so the row stays diagnosable without being usable.
+ * A live link in an outbox record is a credential, not data: a magic link
+ * signs a customer in, a `/u/<token>` photo link writes into a customer's
+ * account, and a preview share link carries its token in the query. The
+ * console lists that the send happened; it never re-serves the credential
+ * (compliance F3, 2026-09-22; slice B ruling B2, 2026-09-25).
+ *
+ * So in EVERY string field, every http or https URL, whole or inside a text
+ * body, whose path begins `/u/` or that carries a query string becomes its
+ * origin, its first path segment and the marker. What stays is enough to
+ * diagnose (which host, which kind of link) and not enough to use. Any other
+ * URL is left as written.
  */
+export const REDACTION_MARKER = "[redacted: live credential, see the store file on disk]";
+
+const URL_IN_TEXT = /https?:\/\/[^\s"'<>]+/gi;
+
+function redactUrl(raw: string): string {
+  // Sentence punctuation is not part of a link.
+  const trail = /[.,;:!)\]]+$/.exec(raw)?.[0] ?? "";
+  const candidate = trail ? raw.slice(0, -trail.length) : raw;
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return raw;
+  }
+  const live = url.pathname.startsWith("/u/") || candidate.includes("?");
+  if (!live) return raw;
+  const first = url.pathname.split("/").filter(Boolean)[0];
+  return `${url.origin}/${first ? `${first}/` : ""}${REDACTION_MARKER}${trail}`;
+}
+
+export function redactLiveLinks(text: string): string {
+  return text.replace(URL_IN_TEXT, (match) => redactUrl(match));
+}
+
 function redactLiveCredentials(record: OutboxRecord): unknown {
-  return JSON.parse(
-    JSON.stringify(record, (_key, value) => {
-      if (typeof value !== "string") return value;
-      try {
-        const url = new URL(value);
-        if (url.search.length > 1) {
-          return `${url.origin}${url.pathname}?[redacted: live credential, see the store file on disk]`;
-        }
-        return value;
-      } catch {
-        return value;
-      }
-    }),
-  );
+  return JSON.parse(JSON.stringify(record, (_key, value) => (typeof value === "string" ? redactLiveLinks(value) : value)));
 }
 
 function read(dir: string, file: string): OutboxRow {

@@ -14,7 +14,9 @@ import { fakeOwnerBytesStore } from "@/lib/providers/storage";
 import { handlePhotoLinkRequest } from "@/app/_lib/photos/handler";
 import { mintPhotoLink, type TenantFacts } from "@/app/_lib/photos/link";
 import { ownerMasterPath, photoTablesFrom } from "@/app/_lib/photos/tables";
-import { fixedRandom, formPost, stepPost, syntheticImage } from "@/app/_lib/photos/testing";
+import { approvePhotos } from "@/app/_lib/photos/review";
+import { fixedRandom, formPost, photoWorld, sendOwnerPhotos, stepPost, syntheticImage } from "@/app/_lib/photos/testing";
+import { MediaPath } from "@/app/_lib/media/serve";
 import { photoLinkDigest } from "@/app/_lib/photos/token";
 
 const photoLinkDigestOf = (token: string): string => photoLinkDigest(token) as string;
@@ -202,6 +204,58 @@ export function defineTenantIsolationSuite(
       expect(await tables.ownerMedia.countLive(A)).toBe(0);
       expect((await tables.ownerMedia.getById(B, photo.id))?.reviewStatus).toBe("pending");
       expect((await tables.photoRequests.getByTokenSha256(photoLinkDigestOf(minted.token)))?.completedAt).toBeNull();
+    });
+
+    it("owner photo review (slice B): approve, reject, the site_photos ledger and the owner /_media path keyed by A never reach B", async () => {
+      // Over the photo state: the db provider does not carry the review
+      // tables yet (photos/review-tables.ts, the join point). When it does,
+      // this case moves onto stockDb() with the rest.
+      const world = photoWorld();
+      const a = await sendOwnerPhotos(world, "alpha-roofing", ["crew"]);
+      const b = await sendOwnerPhotos(world, "beta-plumbing", ["crew"]);
+      const deps = { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now };
+      const at = world.now.toISOString();
+
+      // A's approve and reject cannot move B's photo, and never touch its bytes.
+      expect(await approvePhotos("alpha-roofing", [b.ids.crew!], "Op Erator", deps)).toMatchObject({ moved: [], missing: [b.ids.crew] });
+      await expect(world.review.ownerReview.approve("alpha-roofing", b.ids.crew!, { reviewedBy: "Op Erator", at })).rejects.toThrow();
+      await expect(world.review.ownerReview.reject("alpha-roofing", b.ids.crew!, { reviewedBy: "Op Erator", at })).rejects.toThrow();
+      const rowB = world.state.media.find((m) => m.id === b.ids.crew)!;
+      expect(rowB.reviewStatus).toBe("pending");
+      expect(world.bytes.get(rowB.storagePath)).not.toBeNull();
+
+      await approvePhotos("beta-plumbing", [b.ids.crew!], "Op Erator", deps);
+      await approvePhotos("alpha-roofing", [a.ids.crew!], "Op Erator", deps);
+      expect((await world.review.ownerReview.listByStatus("alpha-roofing", "approved")).map((r) => r.id)).toEqual([a.ids.crew]);
+
+      // The ledger: A cannot write on B's grant, read B's rows, or stamp them.
+      await expect(
+        world.review.siteActions.insert("alpha-roofing", {
+          id: "7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a",
+          consentGrantId: b.grantId,
+          action: "site_photos.promote",
+          target: null,
+          payload: {},
+          performedAt: at,
+        }),
+      ).rejects.toThrow();
+      const rowOfB = await world.review.siteActions.insert("beta-plumbing", {
+        id: "7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b",
+        consentGrantId: b.grantId,
+        action: "site_photos.promote",
+        target: null,
+        payload: {},
+        performedAt: at,
+      });
+      expect(await world.review.siteActions.listBySlug("alpha-roofing")).toEqual([]);
+      await expect(world.review.siteActions.markNotified("alpha-roofing", rowOfB.id, at)).rejects.toThrow();
+      expect((await world.review.siteActions.listBySlug("beta-plumbing"))[0]?.notifiedAt).toBeNull();
+
+      // The serve path: B's approved photo is not found from A's host key.
+      const owner = { owner: { tables: world.tables, bytes: world.bytes } };
+      const path = MediaPath.parse({ mediaId: b.ids.crew, file: "640.webp" });
+      expect((await resolveServableVariant("alpha-roofing", path, owner)).kind).toBe("not_found");
+      expect((await resolveServableVariant("beta-plumbing", path, owner)).kind).toBe("ok");
     });
   });
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { StockImage } from "@/lib/photos/stock";
+import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
+import type { SlotKind } from "@/lib/photos/slots";
 import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, renderSite } from "./html";
 
 /**
@@ -592,5 +594,210 @@ describe("cross-page consistency", () => {
     /* The hero is a flex column; without this its wrap shrinks to the headline
        and its left edge moves page to page. */
     expect(at("/")).toContain(".hero>.wrap{width:100%}");
+  });
+});
+
+/**
+ * Owner photos in owner slots. ADR-0019 decisions 5 and 7; the slice B
+ * contract. The renderer draws what the promote hands it, in the positions the
+ * fixed per-pack map names, and draws today's plate everywhere else. Without a
+ * photo map, and on any page no photo reaches, the page is byte for byte what
+ * it was before owner photos existed.
+ */
+describe("owner photos in owner slots", () => {
+  const photoPlan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "ironwood",
+    pack: "trades_replacement",
+    pages: [
+      { path: "/", title: "Home", navLabel: "Home", purpose: "Home", sections: ["hero", "gallery", "team", "cta"] },
+      { path: "/about", title: "About", navLabel: "About", purpose: "About", sections: ["hero", "team", "cta"] },
+      { path: "/contact", title: "Contact", navLabel: "Contact", purpose: "Contact", sections: ["hero", "contact"] },
+    ],
+  });
+  const photoPages = [
+    SitePage.parse({
+      path: "/",
+      title: "Home",
+      metaDescription: "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew.",
+      sections: [
+        { kind: "hero", heading: "Roofing on the east side", imageSlot: "hero-house" },
+        {
+          kind: "gallery",
+          heading: "Recent jobs",
+          gallery: [
+            { caption: "Full tear off, cedar to architectural", town: "Grosse Pointe Park", date: "June 2026" },
+            { caption: "Storm damage, two slopes replaced", town: "St. Clair Shores", date: "May 2026" },
+          ],
+        },
+        { kind: "team", heading: "Who shows up", people: [{ name: "Pete Vandenberg", role: "Owner" }] },
+        { kind: "cta", heading: "Get a number" },
+      ],
+    }),
+    SitePage.parse({
+      path: "/about",
+      title: "About",
+      metaDescription: "A small roofing company in Grosse Pointe Woods, Michigan, working the east side since 1998.",
+      sections: [
+        { kind: "hero", heading: "A small company" },
+        { kind: "team", heading: "Who shows up", people: [{ name: "Pete Vandenberg", role: "Owner" }] },
+        { kind: "cta", heading: "Talk to the owner" },
+      ],
+    }),
+    SitePage.parse({
+      path: "/contact",
+      title: "Contact",
+      metaDescription: "Call Vandenberg Roofing in Grosse Pointe Woods, Michigan, or stop by the shop on Mack Avenue.",
+      sections: [
+        { kind: "hero", heading: "Call us" },
+        { kind: "contact", heading: "Where we are" },
+      ],
+    }),
+  ];
+
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const photo = (slot: SlotKind, n: number, widths: readonly (640 | 1280 | 1920)[] = [640, 1280, 1920]): OwnerPhotoRender => ({
+    mediaId: id(n),
+    slot,
+    variants: {
+      avif: Object.fromEntries(widths.map((w) => [w, ownerMediaPath(id(n), w, "avif")])),
+      webp: Object.fromEntries(widths.map((w) => [w, ownerMediaPath(id(n), w, "webp")])),
+    },
+    width: 2400,
+    height: 1600,
+    alt: `Vandenberg Roofing ${slot.replace("_", " ")}`,
+  });
+  const full: OwnerPhotoMap = {
+    hero: photo("hero", 1),
+    job_before: photo("job_before", 2),
+    job_after: photo("job_after", 3),
+    crew: photo("crew", 4),
+    interior: photo("interior", 5, [640, 1280]),
+  };
+  const at = (activePath: string, ownerPhotos?: OwnerPhotoMap, previewBanner = true) =>
+    renderSite({
+      facts,
+      plan: photoPlan,
+      pages: photoPages,
+      activePath,
+      siteUrl: "https://vandenberg-roofing.northlight.site",
+      previewBanner,
+      ...(ownerPhotos ? { ownerPhotos } : {}),
+    });
+  const imgs = (html: string) => html.match(/<img [^>]*>/g) ?? [];
+
+  it("is byte identical with no map, an empty map, or only kinds with no position", () => {
+    for (const path of ["/", "/about", "/contact"]) {
+      const without = at(path);
+      expect(at(path, {})).toBe(without);
+      expect(at(path, { person: photo("person", 6), product: photo("product", 7) })).toBe(without);
+    }
+  });
+
+  it("is byte identical when every photo is refused: off-origin path, empty alt, wrong key", () => {
+    const offOrigin = { ...photo("hero", 1), variants: { ...photo("hero", 1).variants, webp: { 640: "https://cdn.example/a.webp" } } };
+    const refused: OwnerPhotoMap = {
+      hero: offOrigin,
+      crew: { ...photo("crew", 4), alt: "  " },
+      interior: photo("crew", 5),
+    };
+    for (const path of ["/", "/about", "/contact"]) expect(at(path, refused)).toBe(at(path));
+  });
+
+  it("changes nothing else on a page: remove the photo markup and rules and the page is the plate page", () => {
+    /* Only the gallery pair, so the diff is one figure and one rule block. */
+    const pairOnly: OwnerPhotoMap = { job_before: full.job_before, job_after: full.job_after };
+    const html = at("/", pairOnly);
+    const without = at("/");
+    const firstJob = without.match(/<figure class="job">[\s\S]*?<\/figure>/)![0];
+    const stripped = html
+      .replace(/<figure class="job filled">[\s\S]*?<\/figure>/, firstJob)
+      .replace(/\n\/\* Owner photos\.[\s\S]*?<\/style>/, "</style>");
+    expect(stripped).toBe(without);
+  });
+
+  it("fills the hero with a picture, AVIF before WebP, eager and high priority, alt verbatim, no plate on it", () => {
+    const html = at("/", full);
+    const hero = html.match(/<div class="visual photo">[\s\S]*?<\/div>/)?.[0] ?? "";
+    expect(hero).toContain("<picture>");
+    expect(hero.indexOf('type="image/avif"')).toBeLessThan(hero.indexOf('type="image/webp"'));
+    expect(hero).toContain(
+      `/_media/${id(1)}/640.avif 640w, /_media/${id(1)}/1280.avif 1280w, /_media/${id(1)}/1920.avif 1920w`,
+    );
+    expect(hero).toContain(`src="/_media/${id(1)}/1280.webp"`);
+    expect(hero).toContain('width="2400" height="1600"');
+    expect(hero).toContain('alt="Vandenberg Roofing hero"');
+    expect(hero).toContain('loading="eager" fetchpriority="high"');
+    expect(hero).not.toContain("visual-note");
+    expect(hero).not.toContain("visual-mark");
+  });
+
+  it("draws every photo but the hero lazy, and only the hero with fetchpriority", () => {
+    const html = at("/", full);
+    const list = imgs(html);
+    /* The hero photo, the pair, and the crew in the team band. */
+    expect(list).toHaveLength(4);
+    expect(list.filter((i) => i.includes('fetchpriority="high"'))).toHaveLength(1);
+    expect(list.filter((i) => i.includes('loading="lazy"'))).toHaveLength(3);
+  });
+
+  it("fills the first gallery frame with the pair and drops that frame's caption, town and date", () => {
+    const html = at("/", full);
+    const filled = html.match(/<figure class="job filled">[\s\S]*?<\/figure>/)?.[0] ?? "";
+    expect(filled).toContain('alt="Vandenberg Roofing job before"');
+    expect(filled).toContain('alt="Vandenberg Roofing job after"');
+    expect(filled).not.toContain("<figcaption");
+    expect(html).not.toContain("Full tear off, cedar to architectural");
+    expect(html).not.toContain("Grosse Pointe Park");
+    /* The frame still waiting keeps its plate, its caption and the owner's note. */
+    expect(html).toContain("Storm damage, two slopes replaced");
+    expect(html).toContain("These frames are waiting on your photos");
+  });
+
+  it("never renders half a pair", () => {
+    for (const half of [{ job_before: full.job_before }, { job_after: full.job_after }] as OwnerPhotoMap[]) {
+      expect(at("/", half)).toBe(at("/"));
+    }
+  });
+
+  it("renders each photo once per page: the crew photo is the team photo where the hero did not take it", () => {
+    const crewOnly: OwnerPhotoMap = { crew: full.crew };
+    /* Home: the pack's hero asks for the crew, so the crew fills the hero and not the team band too. */
+    const home = at("/", crewOnly);
+    expect(imgs(home)).toHaveLength(1);
+    expect(home).toContain('<div class="visual photo">');
+    expect(home).not.toContain('<figure class="ownershot crewshot">');
+    /* About has no hero panel, so the same photo is the team photo there, lazy. */
+    const about = at("/about", crewOnly);
+    expect(about).toContain('<figure class="ownershot crewshot">');
+    expect(imgs(about)).toHaveLength(1);
+    expect(imgs(about)[0]).toContain('loading="lazy"');
+    /* With a hero photo, the crew moves down to the team band on the home page. */
+    expect(at("/", full)).toContain('<figure class="ownershot crewshot">');
+  });
+
+  it("puts the place photo beside the address, with only the widths the approval made", () => {
+    const html = at("/contact", full);
+    const place = html.match(/<figure class="ownershot placeshot">[\s\S]*?<\/figure>/)?.[0] ?? "";
+    expect(place).toContain(`/_media/${id(5)}/640.webp 640w, /_media/${id(5)}/1280.webp 1280w"`);
+    expect(place).not.toContain("1920");
+    expect(place).toContain('loading="lazy"');
+  });
+
+  it("carries no credit line, and nothing reaches the head or the structured data", () => {
+    for (const path of ["/", "/about", "/contact"]) {
+      const html = at(path, full);
+      expect(html).not.toContain("Photo by");
+      expect(html).not.toContain("atmos-credit");
+      const head = html.slice(0, html.indexOf("<body"));
+      expect(head).not.toContain("_media/");
+      expect(html).not.toContain("og:image");
+    }
+  });
+
+  it("draws the same photos on a published render, and the owner-addressed note only in preview", () => {
+    const live = at("/", full, false);
+    expect(imgs(live)).toHaveLength(4);
+    expect(live).not.toContain("These frames are waiting on your photos");
   });
 });

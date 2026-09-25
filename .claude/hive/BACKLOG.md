@@ -126,6 +126,27 @@ below the line and does not get picked up early.
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- **Before the first real owner's photo is promoted (slice B review, 2026-09-25), in addition to
+  U2 and U7:** B3, the INV-2 36-hour unnotified `action_log` alert, sent through the transactional
+  provider to The North's own address, tested. B4, withdrawing an approved photo runs the promote
+  in the same CLI run, as approve does. B5, growth writes and compliance reviews the photos-up and
+  removal emails, covering a promote that both adds and removes; the platform wording in `copy.ts`
+  holds until then. See the slice B status under INV-14 in docs/03.
+- ADR-0017 amendment (architect): promote as the one sanctioned replacement of a served site,
+  the null transactional sender in postgres mode, the `promote_failed` channel, and the
+  post-timeout reconcile in sites.promote.
+- ADR-0021 addendum (architect): the owner-photo layout decisions from slice B, SlotKind-keyed
+  owner map (one before/after pair, accepted v1 limit), owner variants written at approval by
+  writeVariants, no XMP on owner photos by design.
+- docs/05 section for filled owner-photo slots (designer): the owner block, closing band alt
+  suppression, and the filled-pair caption drop are implemented but undocumented.
+- DRESS reads approved owner photos at generation time (pipeline-engineer): today only the
+  promote path places them; a fresh generation for a tenant with approved photos should too.
+- Pipeline-gate ownership of ADR-0019 decision 6's QA image rule (pipeline-engineer): the gate
+  change landed in slice B under platform; pipeline-engineer reviews and takes ownership.
+- Lighthouse with a real hero photo (qa-verifier, slice B exit says 90/95 floors): waits on the
+  first synthetic-but-realistic hero fixture or Brendan's own photo through the real link (U6:
+  never a real owner's photo in test artifacts).
 - Storage hygiene: delete a rejected photo's stored bytes; sweep orphan variants from a partly
   failed put.
 - docs/07 does not yet describe frame nouns (industry-analyst noted it; additive doc line).

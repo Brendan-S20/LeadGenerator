@@ -18,7 +18,7 @@ export interface StorageLogRecord {
   readonly event: StorageLogEvent;
   /** Absent on records from before the owner store existed; the stock store's. */
   readonly store?: StorageScope;
-  readonly op: "put" | "upload" | "verify" | "read" | "variants" | "remove";
+  readonly op: "put" | "upload" | "verify" | "read" | "variants" | "thumbnail" | "remove";
   readonly ms: number;
   readonly rendition?: StockRenditionName;
   readonly attempt?: number;

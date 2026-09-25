@@ -140,6 +140,18 @@ export interface OwnerBytesStore {
    */
   read(args: { tenantId: string; path: string }): Promise<StockVariantObject | null>;
   /**
+   * The operator's review thumbnail (ADR-0019 decision 6, INV-28 clause 5):
+   * the stored master of one media id, decoded and downscaled in memory to
+   * at most `OWNER_THUMBNAIL_MAX_PX` (320) px wide, as WebP. Never stored,
+   * never cached, nothing written, so a pending photo, which has no variants
+   * until approval (decision 7), can be looked at without a write from the
+   * back house. Null when no master is stored. `invalid_request` for a ref
+   * that is not two lowercase uuids, as `writeVariants` does. Tenant scoped
+   * like `read`: the master's path is built from this ref's own tenant id and
+   * media id and nothing else. No metadata is written into the thumbnail.
+   */
+  readThumbnail(ref: OwnerPhotoRef): Promise<StockVariantObject | null>;
+  /**
    * Deletes the master and every variant under one media id: ADR-0019
    * decision 3's "deleting the object if the insert fails", and later the
    * rejected-photo sweep and withdrawal (slice C). Exact keys only, never a
@@ -148,6 +160,9 @@ export interface OwnerBytesStore {
    */
   remove(ref: OwnerPhotoRef): Promise<void>;
 }
+
+/** The read-only review capability, by itself (declared first in the app's `photos/thumbnail.ts`). */
+export type OwnerThumbnailReader = Pick<OwnerBytesStore, "readThumbnail">;
 
 export interface OwnerPhotoRef {
   /** `tenants.id`, a lowercase uuid. Never a slug. */

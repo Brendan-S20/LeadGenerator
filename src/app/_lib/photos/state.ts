@@ -1,4 +1,11 @@
 import { DbError } from "@/lib/providers/db/errors";
+import {
+  SITE_PHOTOS_ACTION_CLASS,
+  type OwnerMediaReviewTable,
+  type ReviewTables,
+  type SitePhotoActionRow,
+  type SitePhotoActionsTable,
+} from "./review-tables";
 import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTOS_PER_SLOT } from "./token";
 import {
   ownerMasterPath,
@@ -35,10 +42,16 @@ export interface PhotoState {
   requests: StoredPhotoRequest[];
   grants: SitePhotoGrantRow[];
   media: OwnerMediaRow[];
+  /**
+   * `action_log` rows of class site_photos (slice B). Optional in the type
+   * because a slice A document on disk has none; every reader treats a
+   * missing list as empty.
+   */
+  actions?: SitePhotoActionRow[];
 }
 
 export function emptyPhotoState(): PhotoState {
-  return { version: 1, requests: [], grants: [], media: [] };
+  return { version: 1, requests: [], grants: [], media: [], actions: [] };
 }
 
 /**
@@ -271,4 +284,101 @@ export function photoTablesOverState(access: PhotoStateAccess, tenantIdOf: Tenan
       },
     },
   };
+}
+
+/**
+ * The slice B review and action-log tables over the same state, mirroring
+ * what the provider will do against 0011, 0012 and 0001: approve and reject
+ * move only from pending (a repeat returns the row unchanged, any other
+ * source status is `conflict`), withdrawn stays terminal, and an action row
+ * needs a site_photos grant of its own tenant, is append only, and takes
+ * `notifiedAt` once.
+ */
+export function reviewTablesOverState(access: PhotoStateAccess, tenantIdOf: TenantIdResolver): ReviewTables {
+  async function tenant(slug: string, op: string): Promise<string> {
+    const id = await tenantIdOf(slug);
+    if (!id) throw new DbError("not_found", op);
+    return id;
+  }
+
+  function move(op: string, to: "approved" | "rejected") {
+    return async (slug: string, id: string, act: { reviewedBy: string; at: string }): Promise<OwnerMediaRow> =>
+      access.write((state) => {
+        const row = state.media.find((m) => m.slug === slug && m.id === id);
+        if (!row) throw new DbError("not_found", op);
+        if (row.reviewStatus === to) return clone(row);
+        if (row.reviewStatus !== "pending") throw new DbError("conflict", op, { code: "P0001" });
+        const next: OwnerMediaRow = { ...row, reviewStatus: to, reviewedAt: act.at, reviewedBy: act.reviewedBy };
+        state.media = state.media.map((m) => (m.id === id ? next : m));
+        return clone(next);
+      });
+  }
+
+  const ownerReview: OwnerMediaReviewTable = {
+    approve: move("ownerMedia.approve", "approved"),
+    reject: move("ownerMedia.reject", "rejected"),
+    async listByStatus(slug, status) {
+      return access.read((state) =>
+        state.media
+          .filter((m) => m.slug === slug && m.reviewStatus === status)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(clone),
+      );
+    },
+  };
+
+  const siteActions: SitePhotoActionsTable = {
+    async insert(slug, input) {
+      const tenantId = await tenant(slug, "sitePhotoActions.insert");
+      return access.write((state) => {
+        const actions = (state.actions ??= []);
+        if (actions.some((a) => a.id === input.id)) {
+          throw new DbError("conflict", "sitePhotoActions.insert", { code: "23505", constraint: "action_log_pkey" });
+        }
+        const grant = state.grants.find((g) => g.id === input.consentGrantId);
+        // 0001's foreign key, plus the provider's class and tenant check.
+        if (!grant) throw new DbError("constraint", "sitePhotoActions.insert", { code: "23503", constraint: "action_log_consent_grant_id_fkey" });
+        if (grant.tenantId !== tenantId || grant.class !== SITE_PHOTOS_ACTION_CLASS) {
+          throw new DbError("refused", "sitePhotoActions.insert", { code: "P0001" });
+        }
+        const row: SitePhotoActionRow = {
+          id: input.id,
+          tenantId,
+          slug,
+          consentGrantId: input.consentGrantId,
+          class: SITE_PHOTOS_ACTION_CLASS,
+          action: input.action,
+          target: input.target,
+          payload: clone(input.payload),
+          performedAt: input.performedAt,
+          notifiedAt: null,
+        };
+        actions.push(row);
+        return clone(row);
+      });
+    },
+
+    async markNotified(slug, id, at) {
+      return access.write((state) => {
+        const actions = (state.actions ??= []);
+        const row = actions.find((a) => a.slug === slug && a.id === id);
+        if (!row) throw new DbError("not_found", "sitePhotoActions.markNotified");
+        if (row.notifiedAt !== null) return clone(row);
+        const next: SitePhotoActionRow = { ...row, notifiedAt: at };
+        state.actions = actions.map((a) => (a.id === id ? next : a));
+        return clone(next);
+      });
+    },
+
+    async listBySlug(slug) {
+      return access.read((state) =>
+        (state.actions ?? [])
+          .filter((a) => a.slug === slug)
+          .sort((a, b) => a.performedAt.localeCompare(b.performedAt) || a.id.localeCompare(b.id))
+          .map(clone),
+      );
+    },
+  };
+
+  return { ownerReview, siteActions };
 }

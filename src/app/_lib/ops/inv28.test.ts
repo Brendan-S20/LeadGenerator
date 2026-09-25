@@ -503,6 +503,8 @@ describe("the scan covers what it claims, so a pass is not vacuous", () => {
     expect(routes).toContain("src/app/control/ops/enter/route.ts");
     expect(routes).toContain("src/app/control/ops/sign-out/route.ts");
     expect(routes).toContain("src/app/control/ops/prospects/[slug]/site/[[...path]]/route.ts");
+    // Slice B's owner photo thumbnail (sprint 2026-09-25-s): a GET that checks the session itself.
+    expect(routes).toContain("src/app/control/ops/uploads/[slug]/[mediaId]/route.ts");
     const pages = pageFiles().map(rel);
     expect(pages).toContain("src/app/control/ops/layout.tsx");
     expect(pages).toContain("src/app/control/ops/prospects/[slug]/page.tsx");

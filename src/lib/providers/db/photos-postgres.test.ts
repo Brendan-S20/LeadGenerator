@@ -160,4 +160,139 @@ describe("owner photo tables: request shapes", () => {
     expect(text).not.toContain("Owner Street");
     expect(text).not.toContain("private-home");
   });
+
+  const MEDIA_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const ACTION_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const mediaRow = {
+    id: MEDIA_ID,
+    tenant_id: TENANT_ID,
+    slot: "crew",
+    storage_path: `owner-photos/${TENANT_ID}/${MEDIA_ID}/master.jpg`,
+    alt_text: "a",
+    license: "owner_upload",
+    review_status: "approved",
+    reviewed_at: "2026-09-25T15:00:00+00:00",
+    reviewed_by: "Brendan Operator",
+    consent_grant_id: GRANT_ID,
+    photo_request_id: REQUEST_ID,
+    width: 2000,
+    height: 1500,
+    bytes: 1,
+    content_sha256: DIGEST,
+    client_upload_id: null,
+    created_at: "2026-09-25T12:00:00+00:00",
+  };
+  const actionRow = {
+    id: ACTION_ID,
+    tenant_id: TENANT_ID,
+    consent_grant_id: GRANT_ID,
+    class: "site_photos",
+    action: "site_photos.promote",
+    target: null,
+    payload: { added: 1 },
+    performed_at: "2026-09-25T15:00:00+00:00",
+    notified_at: null,
+  };
+
+  it("approve is one PATCH filtered on tenant, licence and pending, writing only the three review columns", async () => {
+    const { db, requests } = harness((req) => (req.table === "tenants" ? json(tenantRow) : json([mediaRow])));
+    const row = await db.ownerMedia.approve("alpha-drains", MEDIA_ID, { reviewedBy: "Brendan Operator", at: "2026-09-25T15:00:00.000Z" });
+    expect(row).toMatchObject({ id: MEDIA_ID, reviewStatus: "approved", reviewedAt: "2026-09-25T15:00:00.000Z" });
+    const patch = requests.find((r) => r.method === "PATCH")!;
+    expect(patch.table).toBe("media");
+    expect(Object.fromEntries(["id", "tenant_id", "license", "review_status"].map((k) => [k, patch.params.get(k)]))).toEqual({
+      id: `eq.${MEDIA_ID}`,
+      tenant_id: `eq.${TENANT_ID}`,
+      license: "eq.owner_upload",
+      review_status: "eq.pending",
+    });
+    expect(patch.body).toEqual({ review_status: "approved", reviewed_at: "2026-09-25T15:00:00.000Z", reviewed_by: "Brendan Operator" });
+    expect(requests.filter((r) => r.method !== "GET" && r.method !== "PATCH")).toEqual([]);
+  });
+
+  it("a reject the guard refuses (P0001) is conflict, and nothing it echoed reaches the error or the log", async () => {
+    const { db, logs } = harness((req) =>
+      req.table === "tenants" ? json(tenantRow) : json({ code: "P0001", message: `media: withdrawn ${PRIVATE}`, details: PRIVATE, hint: null }, 400),
+    );
+    const error = await db.ownerMedia.reject("alpha-drains", MEDIA_ID, { reviewedBy: "Brendan Operator", at: "2026-09-25T15:00:00.000Z" }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect((error as DbError).kind).toBe("conflict");
+    expect(`${(error as Error).message} ${JSON.stringify(logs)}`).not.toContain("Owner Street");
+  });
+
+  it("listForOps selects no storage path, digest, grant or alt text, and crosses tenants by design", async () => {
+    const { db, requests } = harness(() => json([]));
+    expect(await db.ownerMedia.listForOps({ reviewStatus: "pending" })).toEqual([]);
+    const [read] = requests;
+    expect(read!.table).toBe("media");
+    expect(read!.params.get("license")).toBe("eq.owner_upload");
+    expect(read!.params.get("review_status")).toBe("eq.pending");
+    expect(read!.params.has("tenants.slug")).toBe(false);
+    const select = read!.params.get("select")!;
+    for (const column of ["storage_path", "content_sha256", "consent_grant_id", "alt_text", "client_upload_id"]) expect(select).not.toContain(column);
+  });
+
+  it("an action insert checks the grant first, then POSTs once with the class fixed, never as an upsert", async () => {
+    const { db, requests } = harness((req) => {
+      if (req.table === "tenants") return json(tenantRow);
+      if (req.table === "consent_grants") return json({ id: GRANT_ID, tenant_id: TENANT_ID, class: "site_photos" });
+      return json([actionRow], 201);
+    });
+    await db.sitePhotoActions.insert("alpha-drains", {
+      id: ACTION_ID,
+      consentGrantId: GRANT_ID,
+      action: "site_photos.promote",
+      target: null,
+      payload: { added: 1 },
+      performedAt: "2026-09-25T15:00:00.000Z",
+      ...({ class: "reviews" } as object),
+    });
+    const grantRead = requests.find((r) => r.table === "consent_grants")!;
+    expect(grantRead.params.get("id")).toBe(`eq.${GRANT_ID}`);
+    const posts = requests.filter((r) => r.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.table).toBe("action_log");
+    expect(posts[0]!.params.get("on_conflict")).toBeNull();
+    expect(posts[0]!.body).toEqual({
+      id: ACTION_ID,
+      tenant_id: TENANT_ID,
+      consent_grant_id: GRANT_ID,
+      class: "site_photos",
+      action: "site_photos.promote",
+      target: null,
+      payload: { added: 1 },
+      performed_at: "2026-09-25T15:00:00.000Z",
+    });
+  });
+
+  it("an action on another tenant's grant, or a Google-class grant, is refused before any insert", async () => {
+    for (const grant of [
+      { id: GRANT_ID, tenant_id: "99999999-9999-4999-8999-999999999999", class: "site_photos" },
+      { id: GRANT_ID, tenant_id: TENANT_ID, class: "reviews" },
+    ]) {
+      const { db, requests } = harness((req) => (req.table === "tenants" ? json(tenantRow) : json(grant)));
+      const error = await db.sitePhotoActions
+        .insert("alpha-drains", { id: ACTION_ID, consentGrantId: GRANT_ID, action: "a", target: null, payload: null, performedAt: "2026-09-25T15:00:00.000Z" })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect((error as DbError).kind).toBe("refused");
+      expect(requests.filter((r) => r.method === "POST")).toEqual([]);
+    }
+  });
+
+  it("markNotified is one PATCH from null, writing notified_at alone", async () => {
+    const { db, requests } = harness((req) => (req.table === "tenants" ? json(tenantRow) : json([{ ...actionRow, notified_at: "2026-09-25T15:01:00+00:00" }])));
+    const row = await db.sitePhotoActions.markNotified("alpha-drains", ACTION_ID, "2026-09-25T15:01:00.000Z");
+    expect(row.notifiedAt).toBe("2026-09-25T15:01:00.000Z");
+    const patch = requests.find((r) => r.method === "PATCH")!;
+    expect(patch.table).toBe("action_log");
+    expect(patch.params.get("notified_at")).toBe("is.null");
+    expect(patch.params.get("class")).toBe("eq.site_photos");
+    expect(patch.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(patch.body).toEqual({ notified_at: "2026-09-25T15:01:00.000Z" });
+  });
 });

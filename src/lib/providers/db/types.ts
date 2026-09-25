@@ -286,13 +286,73 @@ export interface StoredSiteRow extends SiteRow {
   readonly pages: readonly SitePageRow[];
 }
 
+/** The served row with its stored inputs (`sites.plan_json`). */
+export interface ServedSiteRow extends StoredSiteRow {
+  readonly planJson: Jsonb;
+}
+
+export type SitePromoteResult =
+  | { readonly outcome: "promoted"; readonly site: SiteRow }
+  | { readonly outcome: "stale"; readonly served: SiteRow | null };
+
+/**
+ * The one sanctioned replacement of a served site: the owner photo promote
+ * (ADR-0019 decision 6, amending ADR-0017 adapter decision 1; migration
+ * 0013). Declared first by the platform-engineer in
+ * `src/app/_lib/sites/promote-tables.ts` and moved here verbatim; that file
+ * re-exports these.
+ *
+ * Why one transaction: readers pick the lowest ready version, and 0008's
+ * partial unique index allows one ready row per tenant, so the new row
+ * cannot turn ready while the old one is. Done as separate PostgREST calls
+ * the tenant would have no ready row for one round trip, and a preview
+ * request landing there starts a generation (generate-on-request, ADR-0012),
+ * a model call on the api channel. So postgres calls 0013's `promote_site`
+ * as one RPC, and the fake does the same moves with no await between them:
+ * neither has an observable moment with zero ready rows.
+ */
+export interface SitePromoteTable {
+  /** The tenant's served (`ready`) row with its pages and `plan_json`, or null. */
+  getServed(slug: string): Promise<ServedSiteRow | null>;
+  /**
+   * Compare and set, in one transaction: when `replaces` is still the
+   * tenant's ready row, it becomes `superseded` and a new row at the next
+   * version, carrying `output` and its pages, becomes `ready`. Otherwise
+   * nothing served changes, the new row (if written) is `superseded`, and the
+   * answer is `stale` with whatever is served now. `not_found` for an unknown
+   * slug; `invalid_request` (code 22023) for an output 0013 refuses: at least
+   * one page, each with a `/` path, non-null sections and non-empty HTML,
+   * object `planJson` and `qaReport`, a non-empty channel, non-negative cost
+   * and ms, ISO 8601 start and finish.
+   */
+  promote(slug: string, input: { readonly replaces: string; readonly output: GenerationOutput }): Promise<SitePromoteResult>;
+  /**
+   * A promote that failed its gate, recorded without touching what is served.
+   * Not `recordFailure`: that row reads as the tenant's latest failure, which
+   * generate-on-request serves in place of the site. Recorded as a MARKED
+   * row: status `superseded` (never served, never a failure `getLatestFailure`
+   * returns, never `generating`), channel `PROMOTE_FAILURE_CHANNEL`, with
+   * `last_error`, `qa_report` and `finished_at` from the failure, at the
+   * tenant's next version, pages none. `not_found` for an unknown slug.
+   */
+  recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void>;
+}
+
+/**
+ * The channel a recorded promote failure carries, the mark with `superseded`
+ * and a `lastError`. Not "promote", which a successful promote's own row
+ * carries (the platform's `generation.channel`).
+ */
+export const PROMOTE_FAILURE_CHANNEL = "promote_failed";
+
 /**
  * A served site is immutable (ADR-0012 decision 2, INV-20): a tenant has at
  * most one `ready` row, and the first generation to complete keeps it. A
  * later completion for the same tenant, such as a second instance losing a
  * single-flight race (ADR-0017), is marked `superseded` and the call returns
  * the existing ready site with `inserted: false`. Nothing here replaces a
- * served site; regeneration is an operator act this interface does not offer.
+ * served site except `promote` (`SitePromoteTable`, above), the owner photo
+ * re-dress; regeneration is an operator act this interface does not offer.
  *
  * Two write shapes, same rules:
  *   - one shot: `insertGeneration` and `recordFailure`, matching the file
@@ -301,7 +361,7 @@ export interface StoredSiteRow extends SiteRow {
  *     see while the model runs, then `completeGeneration` or `failGeneration`
  *     settles that row.
  */
-export interface SitesTable {
+export interface SitesTable extends SitePromoteTable {
   /** A `generating` row with the tenant's next version. `not_found` for an unknown slug. */
   beginGeneration(slug: string, start: GenerationStart): Promise<SiteRow>;
   /**
@@ -925,6 +985,121 @@ export interface OwnerMediaTable {
   countLive(slug: string): Promise<number>;
 }
 
+// ------------------------------------------ owner photo review (slice B)
+//
+// ADR-0019 decision 6, sprint 2026-09-25-s. Declared first by the
+// platform-engineer in `src/app/_lib/photos/review-tables.ts` and
+// `src/app/_lib/ops/uploads-reads.ts` and moved here verbatim; those files
+// re-export these. 0012 already allows the moves (its guard freezes
+// provenance and makes withdrawn terminal; the review columns are 0011's).
+
+export interface OwnerReviewAct {
+  /** The operator's own name, never a role word (the CLI refuses those). */
+  readonly reviewedBy: string;
+  readonly at: string;
+}
+
+export interface OwnerMediaReviewTable {
+  /**
+   * `pending` to `approved`, recording who and when. A row already approved
+   * is returned unchanged. `not_found` for an unknown id or another
+   * tenant's; `conflict` from rejected or withdrawn.
+   */
+  approve(slug: string, id: string, act: OwnerReviewAct): Promise<OwnerMediaRow>;
+  /**
+   * `pending` to `rejected`. A row already rejected is returned unchanged.
+   * `not_found` as above; `conflict` from approved (an approved photo may be
+   * on a site: that is a withdraw) or withdrawn.
+   */
+  reject(slug: string, id: string, act: OwnerReviewAct): Promise<OwnerMediaRow>;
+  /** The tenant's owner photos in one review status, oldest first. */
+  listByStatus(slug: string, status: OwnerReviewStatus): Promise<OwnerMediaRow[]>;
+}
+
+/**
+ * One row of the operator's uploads view. What review needs as text and
+ * nothing that reaches the bytes: no storage path, no content digest, no
+ * grant evidence.
+ */
+export interface OwnerUploadOpsRow {
+  readonly slug: string;
+  readonly mediaId: string;
+  readonly slot: string;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly reviewStatus: OwnerReviewStatus;
+  readonly photoRequestId: string;
+  readonly createdAt: string;
+}
+
+/**
+ * The one cross-tenant read over owner photos, for `/ops/uploads`. ADR-0019
+ * decision 6, INV-28 clause 5, the ADR-0017 fence (`listForOps` is the
+ * reserved name, callable only from `src/app/_lib/ops/`, this provider,
+ * scripts and tests).
+ */
+export interface OwnerMediaOpsReads {
+  /** OPS ONLY. Every tenant's owner photos in one review status, ordered by slug, then oldest first. */
+  listForOps(filter: { readonly reviewStatus: OwnerReviewStatus }): Promise<OwnerUploadOpsRow[]>;
+}
+
+// ------------------------------------------- action_log, class site_photos
+//
+// INV-1 amendment 2026-09-25 ("each promote that places or removes owner
+// photos writes one action_log row on the site_photos grant in force"),
+// INV-2. `consent_grant_id` is NOT NULL by 0001, and 0001's trigger makes
+// `notified_at` the one column that may change, once, from null. The class is
+// fixed by the namespace, never passed, so this surface cannot write a Google
+// action. The database does not tie an action's class to its grant's class or
+// tenant, so the provider checks both on insert and refuses otherwise.
+
+export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
+
+/** The one action this sprint writes: a promote that changed which owner photos a site shows. */
+export const SITE_PHOTOS_PROMOTE_ACTION = "site_photos.promote";
+
+/** An `action_log` row of class `site_photos`. */
+export interface SitePhotoActionRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly slug: string;
+  /** NOT NULL (0001). The site_photos grant the photos were sent under. */
+  readonly consentGrantId: string;
+  readonly class: typeof SITE_PHOTOS_ACTION_CLASS;
+  readonly action: string;
+  readonly target: string | null;
+  readonly payload: Jsonb;
+  readonly performedAt: string;
+  /** INV-2: stamped when the owner's email is handed to the provider. */
+  readonly notifiedAt: string | null;
+}
+
+export interface SitePhotoActionInsert {
+  readonly id: string;
+  readonly consentGrantId: string;
+  readonly action: string;
+  readonly target: string | null;
+  readonly payload: Jsonb;
+  readonly performedAt: string;
+}
+
+export interface SitePhotoActionsTable {
+  /**
+   * Refused unless the grant is a site_photos grant of this tenant: an
+   * unknown grant is `constraint` (0001's foreign key, 23503), a grant of
+   * another tenant or class is `refused`. A repeated id is `conflict`.
+   * `not_found` for an unknown slug. Never an upsert: action_log is append
+   * only, so a retried insert whose first attempt landed reads as `conflict`
+   * and the caller re-reads by `listBySlug`.
+   */
+  insert(slug: string, input: SitePhotoActionInsert): Promise<SitePhotoActionRow>;
+  /** `notifiedAt` from null to `at`, once; a row already notified is returned unchanged. */
+  markNotified(slug: string, id: string, at: string): Promise<SitePhotoActionRow>;
+  /** The tenant's site_photos actions, oldest first. */
+  listBySlug(slug: string): Promise<SitePhotoActionRow[]>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -951,6 +1126,11 @@ export interface Db {
   readonly photoRequests: PhotoRequestsTable;
   /** `consent_grants` rows of class `site_photos`, method `photo_link` (0012), and no other. */
   readonly sitePhotoGrants: SitePhotoGrantsTable;
-  /** Tenant `media` rows with license `owner_upload` (0012). */
-  readonly ownerMedia: OwnerMediaTable;
+  /**
+   * Tenant `media` rows with license `owner_upload` (0012), the slice B
+   * review moves, and the one fenced cross-tenant read.
+   */
+  readonly ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
+  /** `action_log` rows of class `site_photos` (0001, 0012's enum value), and no other. */
+  readonly sitePhotoActions: SitePhotoActionsTable;
 }

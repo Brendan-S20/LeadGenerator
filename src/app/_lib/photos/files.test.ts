@@ -38,6 +38,6 @@ describe("filesPhotoTables", () => {
     await expect(
       tables.sitePhotoGrants.insert("nobody", { id: "g", grantedBy: "x", grantedAt: "2026-09-25T12:00:00.000Z", evidence: "{}" }),
     ).rejects.toThrow(/not_found/);
-    expect(loadPhotoStateFile(root)).toEqual({ version: 1, requests: [], grants: [], media: [] });
+    expect(loadPhotoStateFile(root)).toEqual({ version: 1, requests: [], grants: [], media: [], actions: [] });
   });
 });

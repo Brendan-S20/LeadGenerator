@@ -484,6 +484,12 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
       "interest.listForOps",
       // One link's photos, slug first (0012).
       "ownerMedia.listByRequest",
+      // One tenant's photos in one review status, slug first (slice B).
+      "ownerMedia.listByStatus",
+      // The operator's uploads view: the one cross-tenant owner photo read, fenced (ADR-0017).
+      "ownerMedia.listForOps",
+      // One tenant's site_photos action_log rows, slug first (INV-1 amendment).
+      "sitePhotoActions.listBySlug",
       // The library: no tenant column, no customer row (0011), so whole-table reads cross no tenant boundary.
       "stockMedia.listBySlug",
       "stockMedia.listForOps",
@@ -495,6 +501,8 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
     // The tenant-data lists not named listForOps take the slug first.
     expect(db.stockMedia.listBySlug.length).toBe(1);
     expect(db.ownerMedia.listByRequest.length).toBe(2);
+    expect(db.ownerMedia.listByStatus.length).toBe(2);
+    expect(db.sitePhotoActions.listBySlug.length).toBe(1);
   });
 
   it("the stock tables add no delete: reject and withdraw are status moves", () => {

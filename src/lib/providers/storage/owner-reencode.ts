@@ -59,6 +59,9 @@ export const OWNER_MIN_SHORT_EDGE = 720;
 export const OWNER_MASTER_JPEG_QUALITY = 90;
 export const OWNER_AVIF_QUALITY = 50;
 export const OWNER_WEBP_QUALITY = 78;
+/** The review thumbnail's widest edge across (ADR-0019 decision 6; `THUMBNAIL_WIDTH` in the app's thumbnail route). */
+export const OWNER_THUMBNAIL_MAX_PX = 320;
+export const OWNER_THUMBNAIL_WEBP_QUALITY = 70;
 /** A stored master is at most 2560 px of JPEG; a read-back larger than this is not one of ours. */
 export const OWNER_MAX_MASTER_BYTES = 25 * 1024 * 1024;
 
@@ -260,6 +263,37 @@ export async function renderOwnerMaster(args: OwnerPhotoPut): Promise<OwnerRendi
   return { name: "master", path: masterPath, contentType: "image/jpeg", width: master.width, height: master.height, bytes: new Uint8Array(master.data) };
 }
 
+/** Decodes a stored master under the boundary's limits, or `malformed_response`: it must be a JPEG this store wrote. */
+async function decodeStoredMaster(master: Uint8Array): Promise<Pixels> {
+  const sniffed = sniffOwnerImage(master);
+  if (!("accepted" in sniffed) || sniffed.accepted !== "image/jpeg" || master.length > OWNER_MAX_MASTER_BYTES) {
+    throw new StorageError("malformed_response", "The stored master is not a JPEG this store wrote.", SCOPE);
+  }
+  try {
+    const { data, info } = await sharp(Buffer.from(master.buffer, master.byteOffset, master.byteLength), DECODE)
+      .toColourspace("srgb")
+      .raw({ depth: "uchar" })
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height, channels: info.channels as Pixels["channels"] };
+  } catch {
+    throw new StorageError("malformed_response", "The stored master does not decode.", SCOPE);
+  }
+}
+
+/**
+ * The review thumbnail of a stored master: at most `OWNER_THUMBNAIL_MAX_PX`
+ * wide, never upscaled, WebP from raw pixels with no metadata. In memory
+ * only; the caller stores nothing.
+ */
+export async function renderOwnerThumbnail(master: Uint8Array): Promise<Uint8Array> {
+  const pixels = await decodeStoredMaster(master);
+  const { data } = await fromPixels(pixels)
+    .resize({ width: OWNER_THUMBNAIL_MAX_PX, withoutEnlargement: true })
+    .webp({ quality: OWNER_THUMBNAIL_WEBP_QUALITY })
+    .toBuffer({ resolveWithObject: true });
+  return new Uint8Array(data);
+}
+
 /**
  * The variants of a stored master, widths ascending, AVIF then WebP. The
  * master is our own encode, but it is decoded under the same limits anyway,
@@ -268,20 +302,7 @@ export async function renderOwnerMaster(args: OwnerPhotoPut): Promise<OwnerRendi
  */
 export async function renderOwnerVariants(ref: OwnerPhotoRef, master: Uint8Array): Promise<{ widths: StockVariantWidth[]; renditions: OwnerRendition[] }> {
   const { tenantId, mediaId } = checkRef(ref);
-  const sniffed = sniffOwnerImage(master);
-  if (!("accepted" in sniffed) || sniffed.accepted !== "image/jpeg" || master.length > OWNER_MAX_MASTER_BYTES) {
-    throw new StorageError("malformed_response", "The stored master is not a JPEG this store wrote.", SCOPE);
-  }
-  let pixels: Pixels;
-  try {
-    const { data, info } = await sharp(Buffer.from(master.buffer, master.byteOffset, master.byteLength), DECODE)
-      .toColourspace("srgb")
-      .raw({ depth: "uchar" })
-      .toBuffer({ resolveWithObject: true });
-    pixels = { data, width: info.width, height: info.height, channels: info.channels as Pixels["channels"] };
-  } catch {
-    throw new StorageError("malformed_response", "The stored master does not decode.", SCOPE);
-  }
+  const pixels = await decodeStoredMaster(master);
   const dir = `${OWNER_PHOTOS_BUCKET}/${tenantId}/${mediaId}`;
   const widths = ownerVariantWidths(pixels.width);
   const out: OwnerRendition[] = [];

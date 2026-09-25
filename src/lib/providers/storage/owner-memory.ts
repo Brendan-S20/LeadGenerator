@@ -10,13 +10,13 @@
  * checks and refusals in the same order (both run `renderOwnerMaster` and
  * `renderOwnerVariants`), the same results, the same never-overwrite rule
  * (identical bytes at a path are a repeat and pass; different bytes are
- * `conflict`), the same tenant fence on `read` and `remove`, and the same
+ * `conflict`), the same tenant fence on `read`, `readThumbnail` and `remove`, and the same
  * write order (the master on `put`; variants widths ascending, AVIF then
  * WebP, on `writeVariants`).
  */
 
 import { StorageError } from "./errors";
-import { checkRef, OWNER_MAX_MASTER_BYTES, renderOwnerMaster, renderOwnerVariants, sha256Hex, type OwnerRendition } from "./owner-reencode";
+import { checkRef, OWNER_MAX_MASTER_BYTES, renderOwnerMaster, renderOwnerThumbnail, renderOwnerVariants, sha256Hex, type OwnerRendition } from "./owner-reencode";
 import { ownerObjectPaths, parseOwnerVariantPath } from "./paths";
 import type { OwnerBytesStore, OwnerPhotoPut, OwnerPhotoRef, OwnerPhotoStored, OwnerVariantsWritten, StockVariantObject } from "./types";
 
@@ -94,6 +94,14 @@ export function fakeOwnerBytesStore(): FakeOwnerBytesStore {
       if (parsed.tenantId !== tenantId) throw new StorageError("invalid_request", "The path is not under this tenant.", SCOPE);
       const found = objects.get(path);
       return found ? { contentType: `image/${parsed.format}`, bytes: new Uint8Array(found.bytes) } : null;
+    },
+
+    async readThumbnail(ref: OwnerPhotoRef): Promise<StockVariantObject | null> {
+      const { masterPath } = checkRef(ref);
+      const master = objects.get(masterPath);
+      if (!master) return null;
+      if (master.bytes.length > OWNER_MAX_MASTER_BYTES) throw new StorageError("too_large", "The stored master is larger than the store reads.", SCOPE);
+      return { contentType: "image/webp", bytes: await renderOwnerThumbnail(master.bytes) };
     },
 
     async remove(ref: OwnerPhotoRef): Promise<void> {
