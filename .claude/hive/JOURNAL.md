@@ -2216,3 +2216,15 @@ Next: docs/05 section 4's "a page ends with cta or contact" should now read "end
 Changed (`render/html.ts`, `render/html.test.ts`, `design/contrast.ts`, `docs/05`): the method badge sits under the process lead; the phone nav fades its right edge with a CSS mask, scroll-timeline driven where supported (gone at scroll end, absent when links fit) with a static fade and 14px spacer fallback; hours display as "7 am to 5 pm" via exported `formatHours` (H:MM ranges only, noon/midnight words, "Open 24 hours", every other shape as stored, first letter raised; the stored fact is untouched); in harbor and heritage, person names on review cards and in team blocks use the heading face at h3 (`headingIsSerif`); foundry's chips are now a content-sized flex row, and a chip whose label wraps past two lines at the phone measure gets `data-span="row"` and a full row below 760px; the stock `figcaption` and its CSS are gone, and so is the `checkPresentation` credit pair. docs/05 records all of these, plus Brendan's accepted licence repeat (item 9), the retired credit text, and "ends with `cta`".
 Verified: 72 renders measured (both fixtures, five themes, every page, 390 and 1280, plus a rated foundry variant). scrollWidth is exact, header heights are unchanged against the before pass (103 to 145px), and the call bar starts below the 844 fold. I looked at 198 PNGs in `out/screenshots/sprint-u/{before,after}/` (after: 108), including nav start and end states. render/design tests: 138 pass (10 new or rewritten), and two mutations were killed. tsc 0; build 0; style clean. Files-mode suite: 1948 passed, 99 skipped, 1 failed. The failure is `app/_lib/sites/generate.test.ts` asserting the old credit line, which is platform's, as flagged. Vandenberg QA PASS in all five themes. bare-listing's 5 pack blockers are the same on base.
 Next: `src/lib/photos/stock.ts` still has a stale header comment ("whose only words are the credit line under it"), and its owner should fix it. Stored sites change only on regeneration.
+
+**2026-09-26, queen, sprint 2026-09-26-u closed.**
+Shipped: Brendan's eight audit rulings and the credit retirement, three tracks, all landed
+(4b798cc ADR note, c506b69 pipeline, 72bbb99 design plus the queen's two seam edits: the
+generate.test.ts credit asserts now assert absence, and the stock slot comment no longer
+names the credit line). Combined tree verified: full files-mode suite 1949 passed, 0
+failed, tsc and build clean. Vandenberg superseded and regenerated, version 6 ready,
+6 of 6 pages: the sky band now flows straight into the close with no credit line, the
+contact page ends on the standard close with hours as "7 am to 5 pm", and the roof-repair
+reviews band reads "What customers say". Screenshots sent to Brendan.
+Noticed in proof, pre-existing: the contact hours list renders Friday before Monday
+(alphabetical, not weekday order); backlogged for the designer.

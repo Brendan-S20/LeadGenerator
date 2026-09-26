@@ -155,6 +155,9 @@ below the line and does not get picked up early.
 - Storage hygiene: delete a rejected photo's stored bytes; sweep orphan variants from a partly
   failed put.
 - docs/07 does not yet describe frame nouns (industry-analyst noted it; additive doc line).
+- Contact hours list renders days in stored (alphabetical) order, Friday before Monday
+  (designer; seen in the sprint u proof, predates it). Render weekday order starting
+  Monday, or the business's stated order; display only, the fact is untouched.
 - Standing rule from the ADR-0020 header note (architect, 2026-09-25): the /u/<token> upload
   link carries a write credential in its PATH, so any future access log, analytics hook or
   request tracer on the control host must redact /u/ paths the way the ops outbox does (B2).

@@ -26,7 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-u open: Brendan's eight audit rulings land, plus the INV-29 credit
+None open. Prior: Sprint 2026-09-26-u closed 2026-09-26: Brendan's eight audit rulings
+and the INV-29 credit retirement, three tracks (4b798cc, c506b69, 72bbb99), full suite
+1949 passed 0 failed on the combined tree, vandenberg regenerated to version 6 with all
+of it visible and screenshot-proven. Ruling 1 was Brendan's keep-both licence call,
+recorded in docs/05. Open follow-up rulings recorded: the home reviews heading ("What
+neighbors said") is also a model label over proof-feed reviews, left alone because
+ruling 8 named service pages only; weekday ordering of the contact hours list
+(backlog). Waiting on Brendan: the transactional email provider key and sending domain
+(gates real owner photos, B3, U2, U7), ANTHROPIC_API_KEY (the measured run), the Pexels
+key rotation into env settings and Vercel, the name.
+
+Was: Sprint 2026-09-26-u open: Brendan's eight audit rulings land, plus the INV-29 credit
 amendment's code. Brendan decided all eight judgment calls 2026-09-26 in chat: (1) the
 licence stays in BOTH the hero plate and the trust bar, his call against the audit's
 recommendation, recorded in docs/05 so audits stop flagging it; (2) the method badge
