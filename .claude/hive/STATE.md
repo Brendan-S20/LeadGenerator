@@ -26,32 +26,39 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-x open: Phase 2 slice 2, operator accounts and the INV-28 clause 5
-amendment (ADR-0022, backlog item 2). Brendan chose non-email sign-in 2026-09-26 so the
-write controls proceed without the parked email provider. This slice builds the account
-FOUNDATION only, no write controls yet (those are slices 3 to 6).
+Sprint 2026-09-26-y open: Phase 2 slice 3, stock write controls, the first console write
+control (ADR-0022 decision 6 stage a, backlog item 3). Approve, reject and withdraw a stock
+library photo from /ops, replacing npm run stock, with the bound-3 attestation captured
+in-console. Returns to compliance under rule 6 (the clause 5 amendment made every write slice
+a compliance review). The load-bearing merge gate: a read-only (OPS_TOKEN) session can NEVER
+reach a write handler, mutation-proven; each handler asserts a write-capable session
+(requireWriteOperator) first, not merely that a session exists.
 
-Queen-fixed auth mechanism (so the tracks run in parallel):
-- Each named operator is an ops_operators row (id, display name, a per-operator secret
-  stored as a scrypt hash, never plaintext, the gate.ts scrypt discipline). Sign-in is
-  name plus that operator's own passphrase, verified constant-time. NOT the shared
-  OPS_TOKEN, and no email.
-- The shared OPS_TOKEN still works and still mints a READ-ONLY session (today's behavior,
-  no write capability, ever). A named-operator sign-in mints a WRITE-CAPABLE session.
-- Sessions become server-side rows (ops_sessions: operator, created, expires, revoked)
-  referenced by a signed-pointer cookie, replacing today's stateless HMAC-over-expiry,
-  giving per-session revocation and the who-acted link INV-28 clause 2 asks for.
-- ops_audit is a separate append-only operator-accountability ledger (operator, action,
-  target, time), distinct from the consent-bound action_log. No write control writes it
-  yet; the table and the write helper land now for slices 3 to 6.
+Contract (from the clause 5 amendment, docs/03 INV-28): every write runs under a write-capable
+named session; writes an ops_audit row (operator, action, target); a stock approval is
+operator-attested so no consent_grant_id (INV-1 requires none there); CSRF (origin plus a
+per-session token) on every write; a typed-slug or explicit confirm on reject and withdraw;
+the C4 scan widens to an allowlist of exactly these named write handlers, each still checked
+for write capability first, still failing on an ungated route, a URL credential, or a write
+reachable by a read-only session.
 
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
-| Build the account foundation: migration for ops_operators, ops_sessions, ops_audit (authored, not applied, header preconditions, service-role-only per the 0007/0009 pattern); the non-email sign-in flow; the session model change in gate.ts (signed pointer at a session row, read-only vs write-capable, shared passphrase stays read-only); an operator-CLI to create an operator and set a secret (no email). No write controls this slice. INV-28 scan and fence stay green; add tests for read-only-vs-write-capable sessions, revocation, and the shared passphrase never gaining write | platform-engineer | supabase/migrations/**, src/app/_lib/ops/** (gate, accounts, audit), src/app/control/ops/enter/** and sign-in, scripts/ ops-account CLI |
-| Amend ADR-0022's operator-accounts decision to the non-email mechanism above (per-operator scrypt secret, two session capabilities, ops_sessions and ops_audit), replacing the magic-link sign-in; status stays proposed | architect | docs/adr/0022-*.md |
-| Rule the INV-28 clause 5 amendment: writes permitted ONLY under a write-capable named-operator session, each recorded in ops_audit, the shared passphrase read-only forever, plus the CSRF and confirm-on-destructive conditions and the C4 scan widening ADR-0022 lists. This ratifies the conditions the later write slices build to | compliance-officer | docs/03-compliance.md |
+| Stock approve/reject/withdraw write controls in /ops/stock: write-capable handlers (requireWriteOperator first), the attestation-capture UI for approve, CSRF and confirm, one ops_audit row per write plus the existing stock review write, the INV-28 C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them | platform-engineer | src/app/control/ops/stock/**, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance |
 
-After all land: queen verifies, applies the migration, commits, opens slice 3 (stock write controls).
+After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 4
+(owner-photo write controls).
+
+Prior: Sprint 2026-09-26-x closed 2026-09-26: Phase 2 slice 2, operator accounts, complete.
+Migration 0014 (ops_operators, ops_sessions, append-only ops_audit) applied and verified on
+the live database (no audit update/delete grants, trigger present, RLS on). gate.ts read vs
+write capability, requireWriteOperator reads the live session row server-side (fails closed on
+revoked, expired, disabled), the shared passphrase read-only forever; the postgres OpsAccounts
+adapter and the ops-account CLI wired (0a via platform, backend via integrations). ADR-0022
+decision 3 amended to the non-email mechanism; INV-28 clause 5 amended (compliance) to permit
+named console writes under the six conditions. Brendan-side to use it live: set
+OPS_SESSION_SIGNING_SECRET in Vercel, and create his operator via npm run ops-account (types
+his own passphrase; the queen never sees it).
 
 Prior: Sprint 2026-09-26-w closed 2026-09-26: Phase 2 slice 1, the read-only
 dashboard, shipped (69cb11d). Overview KPI tiles, a four-group needs-attention queue
