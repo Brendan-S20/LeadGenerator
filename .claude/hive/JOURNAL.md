@@ -2228,3 +2228,17 @@ contact page ends on the standard close with hours as "7 am to 5 pm", and the ro
 reviews band reads "What customers say". Screenshots sent to Brendan.
 Noticed in proof, pre-existing: the contact hours list renders Friday before Monday
 (alphabetical, not weekday order); backlogged for the designer.
+
+**2026-09-26, architect, ADR-0022: the Phase 2 operator console.**
+Wrote docs/adr/0022-operator-console-write-controls.md (proposed). Decides the build order
+(read-only dashboard first, then named operator accounts, then write controls) and the account
+and session model: two sign-in modes, the shared passphrase staying read-only and named operators
+(magic-link, an ops_operators row, a session table with per-session revocation, an append-only
+ops_audit) unlocking writes and supplying the named actor INV-28 clause 5 requires. The ADR
+PROPOSES a clause 5 amendment; the compliance officer must ratify it before any write control
+merges, and the C4 scan must widen to permit the named handlers. Write surface in build order maps
+to the CLI verbs it replaces (stock, then owner photos plus link mint, then generation controls
+incl. the documented qa_failed clear, then customer lifecycle last). Could not run the style hook:
+Bash is disabled this session; grep-checked the file for em dashes and AI tells and fixed one
+("unlock" in prose). Next: compliance-officer reviews the proposed amendment; platform builds
+stage 1 (dashboard) which needs no amendment.
