@@ -64,6 +64,10 @@ export interface ProspectRow {
   ms: number | null;
   qaPassed: boolean | null;
   pageCount: number | null;
+  /** When the stored generation finished, from `generation.finishedAt`. Null
+   * for a slug with no ready site. Never inferred: a failure carries its own
+   * `failure.at` instead. */
+  finishedAt: string | null;
   failure: { error: string; at: string } | null;
   previewLink: PreviewLink;
   subscriptionState: SubscriptionState;
@@ -164,6 +168,7 @@ function emptyGeneration() {
     ms: null,
     qaPassed: null,
     pageCount: null,
+    finishedAt: null,
     failure: null,
   };
 }
@@ -183,6 +188,7 @@ async function generationFor(slug: string, storeRoots: StoreRoots) {
       ms: stored.generation.ms,
       qaPassed: stored.generation.qa.passed,
       pageCount: Object.keys(stored.pages).length,
+      finishedAt: stored.generation.finishedAt,
       failure: null,
     };
   }

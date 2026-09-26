@@ -2269,3 +2269,20 @@ store (or the queen with the service-role key).
 
 **2026-09-26, compliance-officer, rule 6 review: the back-office site-media serve route (control host, operator-gated). PASS WITH CONDITIONS.**
 Serving owner photos and stock on the admin origin behind checkOperatorSession is within scope: it is the operator review view the INV-14 consent ruling already placed inside "keep copies, internal handling, never shown outside The North", and matches the ops thumbnail precedent. Read the route, site-media.ts and site-view.ts: resolveServableVariant reused unchanged (approval, non-revoked grant, P3 library check, tenant scope, magic bytes all identical to the tenant host); session checked first (INV-28 c), GET-only (clause 5), 404/503, no redirect, no-store/noindex/nosniff/CORP, sandbox CSP kept, /_media middleware refusal untouched. Conditions, standing: (1) one shared resolver, never forked; (2) the rewrite and resolve stay scoped to the viewed slug. Both hold now. Status line for docs/03 (under the INV-14 ruling) handed to the queen.
+
+**2026-09-26, platform-engineer, sprint 2026-09-26-w: ADR-0022 slice 1, the read-only operator dashboard.**
+Rebuilt /ops as live KPI tiles (prospects, previews, active subs, revenue, outbound sent vs suppressed, photos pending),
+a needs-attention queue (stock pending, owner pending, qa_failed, action_log unnotified past 36h/INV-2), and a
+newest-first activity feed; extended /ops/prospects/<slug> with subscription, owner+stock photos (thumbnails via the
+existing operator-gated site-media route), and the site_photos action_log. New readers in src/app/_lib/ops/:
+dashboard.ts, outbound.ts, tenant-detail.ts (+tests); prospects.ts gained finishedAt; presentation in
+_components/dashboard-sections.tsx and prospects/[slug]/sections.tsx. All GETs, no forms: INV-28 scan and the ADR-0017
+fence stay green. Revenue is labeled NOT-YET-MODELED honestly (every ReceiptLine.test is true by type, so real revenue
+is unmodeled; the tile shows committed TEST monthly as context). Stock pending is null/"not modeled" in files mode
+(library is database-only). No Db type changes: action_log is read cross-tenant by composing the per-slug
+sitePhotoActions.listBySlug over listed slugs. Proof: tsc clean, files-mode suite 1972 passed/99 skipped, build OK with
+Middleware, style hook clean on all changed files, INV-28+fence green, screenshots at 1280 and 390 of the rebuilt
+Overview and a per-tenant detail in out/screenshots/ops/ (rendered against a seeded fixture; photo thumbnails swapped for
+a placeholder tile since a static file cannot serve the gated media route).
+Next agent: a fenced sitePhotoActions.listForOps(unnotified) accessor (integrations-engineer) would make the 36h queue
+and activity feed O(1) instead of per-slug; a live postgres run would populate stock pending and real stock thumbnails.

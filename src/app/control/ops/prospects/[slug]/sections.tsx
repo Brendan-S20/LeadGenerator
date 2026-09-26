@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { CandidatesView, CrawlSummary, FieldGroup } from "@/app/_lib/ops/candidates";
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
+import type { TenantExtras } from "@/app/_lib/ops/tenant-detail";
+import { opsSiteMediaHref } from "@/app/_lib/ops/site-view";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../../_components/table-region";
@@ -24,6 +26,11 @@ export const SECTION_CSS = `
 .ops-table th[scope=rowgroup]{background:var(--np-surface);position:static;border-bottom:none;font-size:12px;letter-spacing:0;text-transform:none;
   color:var(--np-ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .ops-table tbody + tbody{border-top:2px solid var(--np-line)}
+.ops-photos{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 8px;padding:0;list-style:none}
+.ops-photo{width:180px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden;background:var(--np-surface)}
+.ops-photo img{display:block;width:100%;height:120px;object-fit:cover;background:var(--np-surface-alt)}
+.ops-photo .ops-photo-meta{padding:8px 10px;font-size:12px;line-height:1.4}
+.ops-photo .ops-photo-meta .ops-mono{font-size:11px;word-break:break-all}
 `;
 
 export function ProspectSummary({ row }: { row: ProspectRow | null }) {
@@ -285,6 +292,142 @@ function CrawlLogSection({ crawl }: { crawl: CrawlSummary }) {
                   <td className="ops-mono">{r.reason}</td>
                   <td className="ops-num">{r.count}</td>
                   <td className="ops-mono ops-wrap">{r.fields.join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableRegion>
+      )}
+    </>
+  );
+}
+
+/**
+ * The per-tenant extras: subscription, photos and the site_photos action log,
+ * pulled together for one business. Read only; a photo thumbnail is a plain GET
+ * to the operator-gated media route, and the action log is a table, not a
+ * control (INV-28 clause 5).
+ */
+export function TenantExtrasSection({ slug, extras }: { slug: string; extras: TenantExtras }) {
+  return (
+    <>
+      <SubscriptionBlock extras={extras} />
+      <PhotosBlock slug={slug} extras={extras} />
+      <ActionLogBlock extras={extras} />
+    </>
+  );
+}
+
+function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
+  const s = extras.subscription;
+  return (
+    <>
+      <h2 className="np-h3 ops-sec">Subscription</h2>
+      <dl className="ops-kv">
+        <KV label="State">
+          {s.state}
+          {s.test ? <span className="ops-test"> TEST</span> : null}
+        </KV>
+        <KV label="Tier">{s.tierName ?? (s.tier ?? none())}</KV>
+        <KV label="Price">{s.priceUsd === null ? none() : `$${s.priceUsd}/mo`}</KV>
+        <KV label="Owner email">{s.ownerEmail ?? none()}</KV>
+        <KV label="Claimed">{s.claimedAt ? day(s.claimedAt) : none()}</KV>
+        <KV label="Started">{s.startedAt ? day(s.startedAt) : none()}</KV>
+        <KV label="Period end">{s.currentPeriodEnd ? day(s.currentPeriodEnd) : none()}</KV>
+        <KV label="Canceled">{s.canceledAt ? day(s.canceledAt) : none()}</KV>
+        <KV label="First published">{s.publishedAt ? day(s.publishedAt) : none()}</KV>
+      </dl>
+    </>
+  );
+}
+
+function PhotosBlock({ slug, extras }: { slug: string; extras: TenantExtras }) {
+  const hasOwner = extras.ownerPhotos.length > 0;
+  const hasStock = extras.stockPhotos !== null && extras.stockPhotos.length > 0;
+  return (
+    <>
+      <h2 className="np-h3 ops-sec">Photos</h2>
+      <h3 className="ops-sec" style={{ fontSize: 15, margin: "12px 0 8px" }}>
+        Owner uploads
+      </h3>
+      {hasOwner ? (
+        <ul className="ops-photos">
+          {extras.ownerPhotos.map((p) => (
+            <li key={p.mediaId} className="ops-photo">
+              <img src={opsSiteMediaHref(slug, p.mediaId, "640.webp")} alt={p.altText} loading="lazy" width={180} height={120} />
+              <div className="ops-photo-meta">
+                <div>
+                  {p.slot} · {p.reviewStatus}
+                </div>
+                <div className="ops-mono">{p.mediaId}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ops-empty">No owner photos for this tenant.</p>
+      )}
+
+      <h3 className="ops-sec" style={{ fontSize: 15, margin: "16px 0 8px" }}>
+        Placed stock
+      </h3>
+      {extras.stockPhotos === null ? (
+        <p className="ops-empty">The stock library is database only; no stock rows in files mode.</p>
+      ) : hasStock ? (
+        <ul className="ops-photos">
+          {extras.stockPhotos.map((p) => (
+            <li key={p.mediaId} className="ops-photo">
+              <img src={opsSiteMediaHref(slug, p.mediaId, "640.webp")} alt={p.altText} loading="lazy" width={180} height={120} />
+              <div className="ops-photo-meta">
+                <div>{p.slot}</div>
+                <div>{p.attribution ?? p.photographerName}</div>
+                <div className="ops-mono">{p.mediaId}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ops-empty">No stock placed on this site.</p>
+      )}
+    </>
+  );
+}
+
+function ActionLogBlock({ extras }: { extras: TenantExtras }) {
+  return (
+    <>
+      <h2 className="np-h3 ops-sec">Action log (site_photos)</h2>
+      {extras.actions.length === 0 ? (
+        <p className="ops-empty">No site_photos actions recorded for this tenant.</p>
+      ) : (
+        <TableRegion
+          id="action-log"
+          note="action_log rows of class site_photos, newest first. consent_grant_id is NOT NULL (INV-1); notified_at is INV-2's obligation."
+        >
+          <table className="ops-table">
+            <thead>
+              <tr>
+                <th scope="col">Performed</th>
+                <th scope="col">Action</th>
+                <th scope="col">Target</th>
+                <th scope="col">Grant</th>
+                <th scope="col">Notified</th>
+              </tr>
+            </thead>
+            <tbody>
+              {extras.actions.map((a) => (
+                <tr key={a.id}>
+                  <td className="ops-num">{stamp(a.performedAt)}</td>
+                  <td className="ops-mono">{a.action}</td>
+                  <td className="ops-mono ops-wrap">{a.target ?? none()}</td>
+                  <td className="ops-mono">{a.consentGrantId}</td>
+                  <td>
+                    {a.notifiedAt ? (
+                      day(a.notifiedAt)
+                    ) : (
+                      <span className="ops-err">not notified</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

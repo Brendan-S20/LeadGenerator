@@ -1,26 +1,31 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { collectOverview } from "@/app/_lib/ops/overview";
+import { collectDashboard } from "@/app/_lib/ops/dashboard";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
+import { ActivityFeed, DASHBOARD_CSS, KpiTiles, NeedsAttention } from "./_components/dashboard-sections";
 import { TableRegion } from "./_components/table-region";
 
 /**
- * /ops. Counts and nothing else, each one a count of store records: files
- * on disk, or rows in the live database in postgres mode (the wording follows
- * DATA_BACKEND, see src/app/_lib/ops/source.ts).
+ * /ops. The operator dashboard (ADR-0022 slice 1, read only): live KPI tiles,
+ * a needs-attention queue, and a recent-activity feed, then the two state
+ * breakdowns the console has always carried.
  *
- * Read the caveat on the page, not just the numbers: a prospect record is an
- * operator's input rather than a lead, and a subscription marked TEST is not
- * revenue. Unit economics live with the analyst and in
- * `docs/00-business-case.md`; this page is an inventory.
+ * Every number is a store read (files, or the live database in postgres mode,
+ * following DATA_BACKEND; see `dashboard.ts` and `source.ts`). Read the caveats,
+ * not just the figures: a prospect record is an operator's input rather than a
+ * lead, a subscription marked TEST is not revenue, and a metric a store does not
+ * model yet is labeled as such rather than shown as a zero. This page adds no
+ * POST, action or form (INV-28 clause 5).
  */
+
 export default async function OpsOverviewPage() {
   await requireOperator();
-  const overview = await collectOverview();
+  const view = await collectDashboard();
   const source = currentOpsSourceLabels();
 
   return (
     <main>
+      <style>{DASHBOARD_CSS}</style>
       <div className="ops-head">
         <h1>Back house</h1>
         <span className="ops-note" style={{ margin: 0 }}>
@@ -28,27 +33,15 @@ export default async function OpsOverviewPage() {
         </span>
       </div>
       <p className="ops-note">
-        <SourceText line={source.overviewCounts} /> A prospect record is operator input, not a
-        lead. A subscription marked TEST is not revenue. {source.overviewScope}
+        <SourceText line={source.overviewCounts} /> A prospect record is operator input, not a lead. A subscription
+        marked TEST is not revenue. {source.overviewScope}
       </p>
 
-      <dl className="ops-cards">
-        <Card label="Prospects" value={overview.prospects} sub={`${overview.generationByState.none} with no site yet`} />
-        <Card
-          label="Generated sites"
-          value={overview.generatedSites}
-          sub={`${overview.generationByState.failed} failed, ${overview.generationByState.generating} in progress`}
-        />
-        <Card
-          label="Subscriptions"
-          value={overview.subscriptions}
-          sub={`${overview.subscriptionsMarkedTest} marked TEST`}
-        />
-        <Card label="Interest submissions" value={overview.interestSubmissions} sub="from the landing page form" />
-        <Card label="Outbox messages" value={overview.outboxMessages} sub="transactional fakes, never sent" />
-      </dl>
+      <KpiTiles view={view} />
+      <NeedsAttention view={view} />
+      <ActivityFeed view={view} />
 
-      <h2 className="np-h3" style={{ margin: "0 0 10px" }}>
+      <h2 className="np-h3" style={{ margin: "28px 0 10px" }}>
         Subscriptions by state
       </h2>
       <TableRegion
@@ -58,7 +51,7 @@ export default async function OpsOverviewPage() {
         <table className="ops-table">
           <thead>
             <tr>
-              {Object.keys(overview.subscriptionsByState).map((state) => (
+              {Object.keys(view.overview.subscriptionsByState).map((state) => (
                 <th key={state} scope="col">
                   {state}
                 </th>
@@ -67,7 +60,7 @@ export default async function OpsOverviewPage() {
           </thead>
           <tbody>
             <tr>
-              {Object.entries(overview.subscriptionsByState).map(([state, count]) => (
+              {Object.entries(view.overview.subscriptionsByState).map(([state, count]) => (
                 <td key={state} className="ops-num">
                   {count}
                 </td>
@@ -87,7 +80,7 @@ export default async function OpsOverviewPage() {
         <table className="ops-table">
           <thead>
             <tr>
-              {Object.keys(overview.generationByState).map((state) => (
+              {Object.keys(view.overview.generationByState).map((state) => (
                 <th key={state} scope="col">
                   {state}
                 </th>
@@ -96,7 +89,7 @@ export default async function OpsOverviewPage() {
           </thead>
           <tbody>
             <tr>
-              {Object.entries(overview.generationByState).map(([state, count]) => (
+              {Object.entries(view.overview.generationByState).map(([state, count]) => (
                 <td key={state} className="ops-num">
                   {count}
                 </td>
@@ -106,17 +99,5 @@ export default async function OpsOverviewPage() {
         </table>
       </TableRegion>
     </main>
-  );
-}
-
-function Card({ label, value, sub }: { label: string; value: number; sub: string }) {
-  return (
-    <div className="ops-card">
-      <dt>{label}</dt>
-      <dd>
-        {value}
-        <span className="ops-sub">{sub}</span>
-      </dd>
-    </div>
   );
 }

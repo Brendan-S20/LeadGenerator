@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { loadProspectDetail } from "@/app/_lib/ops/candidates";
+import { loadTenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteHref } from "@/app/_lib/ops/site-view";
-import { CandidatesSection, ProspectSummary, SECTION_CSS } from "./sections";
+import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } from "./sections";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -35,6 +36,7 @@ export default async function OpsProspectDetailPage({ params }: { params: Promis
   const { slug } = await params;
   const detail = await loadProspectDetail(slug);
   if (detail.status === "not_found") notFound();
+  const extras = await loadTenantExtras(detail.slug);
 
   return (
     <main>
@@ -56,6 +58,7 @@ export default async function OpsProspectDetailPage({ params }: { params: Promis
         )}
       </p>
       <ProspectSummary row={detail.prospect} />
+      <TenantExtrasSection slug={detail.slug} extras={extras} />
       <CandidatesSection view={detail.candidates} />
     </main>
   );
