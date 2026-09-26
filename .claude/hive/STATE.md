@@ -26,7 +26,26 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. The stock feature is live end to end (2026-09-26): migrations 0011 to 0013
+Sprint 2026-09-26-u open: Brendan's eight audit rulings land, plus the INV-29 credit
+amendment's code. Brendan decided all eight judgment calls 2026-09-26 in chat: (1) the
+licence stays in BOTH the hero plate and the trust bar, his call against the audit's
+recommendation, recorded in docs/05 so audits stop flagging it; (2) the method badge
+moves below the lead; (3) the phone nav scroller gains a right-edge fade; (4) hours
+render as "7 am to 5 pm"; (5) the contact page gains a closing call to action; (6) serif
+themes set person names in the heading font; (7) the licence chip takes a full row when
+its label would wrap past two lines; (8) service-page reviews bands take a neutral
+heading that is true for mixed reviews. Also: no visible Pexels credit on customer pages
+(INV-29 amendment 2026-09-26, commit 96d56dc).
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Rulings 2, 3, 4, 6, 7; remove the credit figcaption and its checkPresentation pair; docs/05 amendments for all of these plus ruling 1 (the accepted licence repeat) and the retired credit-line text | designer | `src/lib/render/html.ts` and tests, `src/lib/design/**`, `docs/05-design-system.md`, `out/screenshots/` |
+| Ruling 5 (contact close) and ruling 8 (neutral reviews heading), by whatever honest mechanism works with EXISTING stored inputs (renderer or plan-level; fixture re-record needs the handoff channel, avoid if possible); drop only the S6 credit-anchor checks from qa-rendered.ts per the amendment, keeping band-only, placement-record and row-match | pipeline-engineer | `src/lib/pipeline/**`, `src/lib/schemas/**`, `src/lib/prompts/**` |
+| One-line ADR-0020 decision 5 amendment: the visible credit path retired 2026-09-26 by the INV-29 amendment, S8 and the export credits file carry the duties | architect | `docs/adr/0020-*.md` |
+
+After all land: queen verifies, commits, regenerates vandenberg, screenshots the result.
+
+Prior: the stock feature is live end to end (2026-09-26): migrations 0011 to 0013
 applied, both buckets in use, 3 cumulus-sky photos reviewed at full size and approved,
 vandenberg version 5 ready with a credited stock:atmosphere placement, screenshot-proven.
 The Pexels key was chat-provided and used per invocation only (never persisted); Brendan
