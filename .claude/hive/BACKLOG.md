@@ -66,6 +66,35 @@ below the line and does not get picked up early.
     **Blocked on 10l.**
 12. **Decision gate.** Reply rate under 3 percent on 50 sends means stop and rethink the artifact
 
+## Phase 2: the operator console (approved 2026-09-26, build in full, in order)
+
+Brendan: the read-only back house feels limited and he wants to run the business from it. Build
+order, one sprint at a time, each verified before the next. The design record is the Phase 2
+operator console ADR. The clause 5 amendment is the compliance-officer's to make, not assumed here.
+
+1. **Dashboard upgrade (read-only, no new write posture, lands first).** Rebuild Overview with live
+   KPIs (prospects, previews, subscriptions, revenue, outbound sent vs suppressed, photos pending
+   review); a recent-activity feed; a needs-attention queue surfacing pending photo reviews, failed
+   generations, and INV-2's 36-hour-unnotified action_log rows (this is also B3's surface); and a
+   per-tenant detail page pulling one business's facts, live site preview, photos, subscription and
+   action log together.
+2. **Operator accounts + the INV-28 clause 5 amendment (the prerequisite for every write below).**
+   Named per-operator sign-in and sessions, an append-only who-did-what audit trail, replacing or
+   layering over the shared OPS_TOKEN. No console write control ships before this and the
+   compliance-officer's clause 5 amendment.
+3. **Stock write controls.** Approve/reject/withdraw a stock photo in-console with attestation
+   capture, replacing npm run stock.
+4. **Owner-photo write controls.** Approve/reject/withdraw an uploaded owner photo (fires the
+   re-dress and promote), and mint an upload link, replacing npm run photo-link. Depends on the
+   B3 to B5 and U2/U7 owner-photo conditions still holding.
+5. **Generation controls.** Regenerate a tenant's site, and clear a stuck qa_failed generation (the
+   documented replacement for today's hand-run SQL, closing the known runbook gap).
+6. **Customer lifecycle controls.** Pause/cancel a subscription, resend a sign-in link. Highest risk
+   (a sign-in link is account access), last, with confirmation and the tightest controls.
+
+Every write control: named-operator only, CSRF-protected, a confirm step on destructive actions,
+an action_log row with a consent_grant_id where INV-1 requires one, and the outbox stays redacted.
+
 ## Phase 2: make it purchasable
 
 - Supabase schema and RLS, all tables in `docs/02-architecture.md` section 3
