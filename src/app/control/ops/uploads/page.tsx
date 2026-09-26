@@ -1,20 +1,52 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
+import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
+import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadUploadsForOps, type PendingUploadsView } from "@/app/_lib/ops/uploads";
 import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail";
 import { TableRegion } from "../_components/table-region";
 
 /**
- * /ops/uploads. Owner photos waiting for review, and the approved ones, read
- * only. ADR-0019 decision 6, INV-28 clause 5, INV-14 ruling 2026-09-25.
+ * /ops/uploads. Owner photos waiting for review, and the approved ones, with the
+ * write controls a named operator uses to act on them. ADR-0019 decision 6,
+ * ADR-0022 decision 6b, INV-28 clause 5 amendment, INV-14 ruling 2026-09-25.
  *
- * What the operator needs to review: which tenant, which slot, the photo
- * itself, the stored master's size, when it arrived, and the media id the
- * CLI takes. Each thumbnail loads from `/ops/uploads/<slug>/<media id>`, a
- * route that checks the operator session itself and writes nothing. No write
- * control of any kind: approve, reject and the takedown are CLI verbs,
- * `npm run photo-link -- <slug> --approve|--reject|--withdraw <media id>
- * --operator "Your Name"`, never a button here.
+ * Read for everyone signed in. A write-capable named operator (a session minted
+ * by name plus that operator's own passphrase, not the shared `OPS_TOKEN`) also
+ * gets the controls: approve a pending photo (an explicit confirm, because the
+ * promote puts it live), reject a pending photo (a confirm page), withdraw an
+ * approved one (a typed-slug confirm page, because it is a write on the
+ * customer's own live site), and mint an upload link, each through
+ * `POST /ops/uploads/act` (`act/route.ts`), which asserts write capability first
+ * and is CSRF protected. A read-only session (the shared passphrase) sees the
+ * same read-only view it always has: no forms, no buttons, and the write handler
+ * refuses it regardless (mutation-proven in `act/route.test.ts`).
+ *
+ * The console replaces `npm run photo-link`'s verbs; the same review, promote and
+ * mint logic runs, unchanged, and the same action_log row on the site_photos
+ * grant is written by the promote, plus one ops_audit row naming the operator.
  */
+
+/** Context for the write controls, or null for a read-only session. */
+interface WriteControls {
+  readonly csrf: string;
+  readonly operator: string;
+}
+
+const MINT_MESSAGE: Readonly<Record<string, string>> = {
+  sent: "An upload link was minted and emailed to the tenant's account address.",
+  not_sent: "A link was minted but the email did not send. Revoke or re-mint it (the link is live).",
+  no_email_sender: "No link was minted: against the database a link is only emailed, and no transactional sender is configured.",
+  unknown_tenant: "No link was minted: no tenant has that slug.",
+  unclaimed: "No link was minted: that tenant is not claimed. A photo link is minted only for a claimed tenant.",
+  canceled: "No link was minted: that tenant is canceled.",
+  no_pack: "No link was minted: that tenant has no industry pack yet. Generate the site first.",
+  failed: "No link was minted: the mint could not run.",
+};
+
+const PHOTO_MESSAGE: Readonly<Record<string, string>> = {
+  not_wired: "Nothing was changed: the owner photo store is not wired in this process.",
+  failed: "Nothing was changed: the action could not run.",
+};
 
 const UPLOADS_CSS = `
 .ops-uploads-tenant{margin:0 0 28px}
@@ -23,6 +55,17 @@ const UPLOADS_CSS = `
 .ops-uploads-section>h2{font-size:20px;margin:0 0 10px}
 .ops-thumb{display:block;width:120px;min-width:120px;height:90px;object-fit:cover;border-radius:4px;background:#e7ebe9}
 .ops-thumb-none{display:flex;align-items:center;justify-content:center;width:120px;min-width:120px;height:90px;border-radius:4px;background:#e7ebe9;color:#576460;font-size:13px;line-height:1.3;white-space:normal;text-align:center;padding:0 8px;box-sizing:border-box}
+.ops-mint{border:1px solid var(--np-line);border-radius:var(--np-radius-m);padding:16px 18px;margin:0 0 28px;max-width:560px}
+.ops-mint h2{font-size:16px;margin:0 0 8px;font-weight:800}
+.ops-mint .ops-mint-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ops-mint input[type=text]{flex:1 1 220px;min-height:44px;padding:0 12px;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);font:inherit}
+.ops-mint button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.ops-act{display:flex;flex-direction:column;gap:8px;min-width:260px;white-space:normal}
+.ops-act .ops-confirm-check{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:44ch}
+.ops-act .ops-confirm-check input{margin-top:3px;flex:0 0 auto}
+.ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.ops-act .ops-danger{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--np-danger);border-radius:var(--np-radius-s);color:var(--np-danger);font-size:13px;font-weight:700;text-decoration:none}
+.ops-banner{border:1px solid var(--np-line);border-left:4px solid var(--np-accent);border-radius:var(--np-radius-s);padding:12px 14px;margin:0 0 20px;max-width:640px}
 `;
 
 function when(iso: string): string {
@@ -33,7 +76,38 @@ function kb(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
-function UploadsTable({ view, status, thumbs }: { view: PendingUploadsView; status: "pending" | "approved"; thumbs: boolean }) {
+/** The per-photo controls, only rendered when a write-capable operator is signed in. */
+function ActionCell({ slug, mediaId, status, write }: { slug: string; mediaId: string; status: "pending" | "approved"; write: WriteControls }) {
+  if (status === "pending") {
+    return (
+      <>
+        <form action="/ops/uploads/act" method="post" className="ops-act">
+          <input type="hidden" name="action" value="approve" />
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="id" value={mediaId} />
+          <input type="hidden" name="csrf" value={write.csrf} />
+          <label className="ops-confirm-check">
+            <input type="checkbox" name="confirm" value="1" required />
+            <span>I have opened this photo at full size and confirm it goes live on {slug}&apos;s site.</span>
+          </label>
+          <button type="submit">Approve and publish</button>
+        </form>
+        <p style={{ margin: "8px 0 0" }}>
+          <a className="ops-danger" href={`/ops/uploads/confirm?action=reject&slug=${slug}&id=${mediaId}`}>
+            Reject
+          </a>
+        </p>
+      </>
+    );
+  }
+  return (
+    <a className="ops-danger" href={`/ops/uploads/confirm?action=withdraw&slug=${slug}&id=${mediaId}`}>
+      Withdraw
+    </a>
+  );
+}
+
+function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsView; status: "pending" | "approved"; thumbs: boolean; write: WriteControls | null }) {
   if (view.state === "not_wired") {
     return <p className="ops-empty">The database adapter does not carry the owner photo tables yet, so there is nothing to read.</p>;
   }
@@ -60,6 +134,7 @@ function UploadsTable({ view, status, thumbs }: { view: PendingUploadsView; stat
                   </th>
                   <th scope="col">Arrived</th>
                   <th scope="col">Media id</th>
+                  {write ? <th scope="col">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -87,6 +162,11 @@ function UploadsTable({ view, status, thumbs }: { view: PendingUploadsView; stat
                     <td className="ops-num">{kb(photo.bytes)}</td>
                     <td className="ops-mono">{when(photo.createdAt)}</td>
                     <td className="ops-mono">{photo.mediaId}</td>
+                    {write ? (
+                      <td>
+                        <ActionCell slug={tenant.slug} mediaId={photo.mediaId} status={status} write={write} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -98,9 +178,18 @@ function UploadsTable({ view, status, thumbs }: { view: PendingUploadsView; stat
   );
 }
 
-export default async function OpsUploadsPage() {
+export default async function OpsUploadsPage({ searchParams }: { searchParams: Promise<{ mint?: string; photo?: string }> }) {
   await requireOperator();
+  const q = await searchParams;
+  const mintNote = typeof q.mint === "string" ? MINT_MESSAGE[q.mint] ?? null : null;
+  const photoNote = typeof q.photo === "string" ? PHOTO_MESSAGE[q.photo] ?? null : null;
+
   const [pending, approved] = await Promise.all([loadUploadsForOps("pending"), loadUploadsForOps("approved")]);
+  const session = await currentWriteSession();
+  const cookieValue = session ? await opsSessionCookieValue() : null;
+  const csrf = session && cookieValue ? opsCsrfToken(cookieValue) : null;
+  const write: WriteControls | null = session && csrf ? { csrf, operator: session.operator.displayName } : null;
+
   let pendingThumbs = false;
   let approvedThumbs = false;
   try {
@@ -124,15 +213,37 @@ export default async function OpsUploadsPage() {
         ) : null}
       </div>
 
-      <p className="ops-note">
-        Photos owners sent through a photo link, each under its own site_photos consent grant. Only an approved photo renders. Review
-        is a CLI act with your name on it:{" "}
-        <span className="ops-mono">npm run photo-link -- &lt;slug&gt; --approve &lt;media id&gt; --operator &quot;Your Name&quot;</span>{" "}
-        makes the variants and puts the photo on the site through the QA gate, and <span className="ops-mono">--reject</span> deletes
-        the stored photo. To take an approved photo down on request, the one sanctioned way is{" "}
-        <span className="ops-mono">--withdraw</span>, never by hand. Owner photos never leave this review: not into marketing,
-        outbound, email, docs, fixtures or a model (INV-14 ruling, &quot;nowhere else&quot;).
-      </p>
+      {mintNote ? <p className="ops-banner">{mintNote}</p> : null}
+      {photoNote ? <p className="ops-banner">{photoNote}</p> : null}
+
+      {write ? (
+        <>
+          <p className="ops-note">
+            Signed in as <strong>{write.operator}</strong>. Approving a pending photo runs the re-dress and promote through the QA
+            gate and puts it live; rejecting deletes the stored photo; withdrawing takes an approved photo off the live site and
+            asks you to type the tenant slug first. Every action records your name.
+          </p>
+          <section className="ops-mint" aria-labelledby="mint-heading">
+            <h2 id="mint-heading">Mint an upload link</h2>
+            <p className="ops-note" style={{ margin: "0 0 10px" }}>
+              For a claimed tenant. The link is emailed to the account address, never shown here. Against the database it is
+              refused unless a transactional sender is configured.
+            </p>
+            <form action="/ops/uploads/act" method="post" className="ops-mint-row">
+              <input type="hidden" name="action" value="mint" />
+              <input type="hidden" name="csrf" value={write.csrf} />
+              <input type="text" name="slug" placeholder="tenant-slug" autoComplete="off" spellCheck={false} required aria-label="Tenant slug" />
+              <button type="submit">Mint link</button>
+            </form>
+          </section>
+        </>
+      ) : (
+        <p className="ops-note">
+          This session is read only. Sign in as a named operator to approve, reject or withdraw a photo, or to mint an upload
+          link. Owner photos never leave this review: not into marketing, outbound, email, docs, fixtures or a model (INV-14
+          ruling, &quot;nowhere else&quot;).
+        </p>
+      )}
 
       <section aria-labelledby="uploads-pending" className="ops-uploads-section">
         <h2 id="uploads-pending">Waiting for review</h2>
@@ -142,12 +253,12 @@ export default async function OpsUploadsPage() {
             thumbnail of the master, which is not wired in this process yet.
           </p>
         )}
-        <UploadsTable view={pending} status="pending" thumbs={pendingThumbs} />
+        <UploadsTable view={pending} status="pending" thumbs={pendingThumbs} write={write} />
       </section>
 
       <section aria-labelledby="uploads-approved" className="ops-uploads-section">
         <h2 id="uploads-approved">Approved</h2>
-        <UploadsTable view={approved} status="approved" thumbs={approvedThumbs} />
+        <UploadsTable view={approved} status="approved" thumbs={approvedThumbs} write={write} />
       </section>
     </main>
   );

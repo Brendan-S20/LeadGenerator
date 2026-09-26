@@ -2388,3 +2388,35 @@ count (3 sites) and the warning, no overflow. Still not committed.
 
 **2026-09-26, compliance-officer, clause 5 review: stock approve/reject/withdraw, the first console write control (ADR-0022 slice 6a). PASS WITH CONDITIONS.**
 Read the amendment's six conditions, the act route, stock-write.ts, the confirm page, and withdraw/reject in stock-store.ts. Ran the tests: act/route.test.ts and inv28.test.ts, 33 passed, including the read-only-refused mutation proof (condition 1) and the scan bites (condition 6). requireWriteOperator first, one ops_audit row per write with no consent_grant_id, CSRF origin+token, confirm on destruction, scan widened by exactly one route: all met. approve/reject clean (reject is pending-only, no live effect). Conditions, both on withdraw: W1 (this merge) the confirm page shows the tenant blast-radius count; W2 (standing) a withdrawal of a placed photo owes the INV-29 P3 re-dress and customer notice, acceptable without them only for an urgent takedown, and the confirm page says so; P3 stays a registered pre-publish condition. Ruled that condition 5's typed-slug does not apply to a cross-tenant stock withdraw of non-customer property; it binds for the customer-property writes. Status line for docs/03 (under the clause 5 amendment) handed to the queen.
+
+**2026-09-26, platform-engineer, sprint 2026-09-26-z: owner-photo write controls, slice 4 (ADR-0022 decision 6b).**
+Built the second console write control at POST /ops/uploads/act: approve, reject, withdraw an owner photo, and mint an
+upload link, replacing npm run photo-link. New: src/app/_lib/ops/photo-write.ts (orchestration, reuses review.ts,
+promote.ts, link.ts, email.ts UNCHANGED via wiring.ts), uploads/act/route.ts (requireWriteOperator first), uploads/
+confirm/page.tsx (typed-slug for withdraw, plain confirm for reject); rewrote uploads/page.tsx to add the controls behind
+currentWriteSession. Dual ledger: promote writes the consent-bound action_log row (INV-1 site_photos amendment), and
+photo-write.ts writes one ops_audit row per completed write (photo.approve|reject|withdraw|mint) alongside it, never
+replacing it. Friction: withdraw needs the typed tenant slug (customer live property); approve gates on an explicit
+confirm checkbox (the promote changes the live site); reject a plain confirm (pending, never served). Mint keeps the
+postgres-mode no_email_sender refusal (no sender means no link, checked before any row is written), never prints the token.
+CSRF origin+token on every write. INV-28 C4 allowance widened by EXACTLY uploads/act/route.ts and the /ops/uploads/act
+form target; new bites added. Proof: tsc clean; full files-mode suite 2055 passed / 104 skipped (pg) / 0 failed; build
+green (both new routes registered); style hook exit 0 on all 7 changed files; inv28 scan + fence green; MUTATION PROOF
+in act/route.test.ts (read-only OPS_TOKEN and revoked sessions refused on all four verbs, mutating nothing) planted-bypass
+proven to go red (5 red, reverted); photo-write.test.ts proves withdraw drops the frame and writes BOTH ledgers, approve
+puts up + both ledgers, mint refuses without a sender in postgres mode (no request row), approve without confirm no-ops.
+Screenshots at 1280: out/screenshots/ops-uploads/{write,readonly,confirm-withdraw}-1280.png (scrollWidth 1280, no overflow).
+Not committed (queen commits at hand-back). Next: compliance reviews under rule 6 (W2/INV-29 P3 does not apply to owner
+photos; the promote's photos-up notice and action_log satisfy the notice duty). Untouched: gate.ts, require-operator.ts,
+accounts-db.ts, the photo pipeline internals, migrations, providers.
+
+**2026-09-26, platform-engineer, slice 4 flake fix.** photo-write.test.ts "withdraw drops the frame and writes both ledgers"
+was racy under parallel scheduling (~50% in the two-file combo). Root cause was in the TEST, not the handler or ledger: the
+setup add-row and the withdraw remove-row carry the identical fixed world.now timestamp, so siteActions.listBySlug's
+performedAt-then-id sort orders them by random UUID, and the assertion's positional rows[last] picked the add row about half
+the time. Fix: scope the assertion to THIS photo's removal row by payload (rows.find removed includes crew), not a positional
+"latest row"; no assertion weakened. Verified: the combo `npx vitest run uploads/act/route.test.ts photo-write.test.ts` 8/8
+green, full suite 2055 passed 0 failed, tsc clean, style exit 0, inv28+fence 33 passed. Only the test file changed.
+
+**2026-09-26, compliance-officer, clause 5 review: owner-photo write controls (ADR-0022 slice 6b, approve/reject/withdraw/mint). PASS.**
+Read the act route, photo-write.ts, the typed-slug confirm page, and confirmed reuse of approvePhotos/rejectPhotos/promoteOwnerPhotos/mintPhotoLink unchanged. Ran act/route, photo-write and inv28 tests: 41 passed, including the four-verb read-only mutation proof, CSRF, and withdraw wrong/absent typed-slug bounce-and-no-mutation. All six conditions met. Dual ledger present (action_log on the grant via the promote, plus ops_audit); typed-slug server-enforced on withdraw (customer's own live property); reject is pending-only so plain confirm is right; mint keeps the no_email_sender refusal and never prints the token. Stock's W2 gap does not recur: owner withdraw runs the B4 promote in-request, sending the removal email and writing the action_log row together (still gated by U2/U7 and a live sender). Clean pass, no conditions; two non-blocking notes (approve's silent no_email_sender redirect; the test-only flake). Status line for docs/03 handed to the queen.

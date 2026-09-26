@@ -2051,6 +2051,32 @@ and a stock withdraw is cross-tenant, so a single slug is meaningless for it. Th
 (W1) is the proportionate friction here. Typed-slug binds when the customer-property write slices
 arrive.
 
+**Status 2026-09-26, owner-photo write controls reviewed before merge (clause 5, ADR-0022 slice 6b,
+approve, reject, withdraw and mint): PASS.** All six conditions are met, verified in the tree and by
+the tests (`act/route.test.ts`, `photo-write.test.ts`, `inv28.test.ts`, 41 passing). The load-bearing
+gate holds: `requireWriteOperator` is the first statement on `/ops/uploads/act`, a read-only, revoked,
+expired or disabled session gets the clause 3 404 and mutates nothing, and the planted bypass bites on
+all four verbs (condition 1). Owner photos are the customer's, so a customer-affecting write carries
+the dual ledger: the consent-bound `action_log` row on the `site_photos` grant, written by the promote
+unchanged (INV-1 amendment), plus one `ops_audit` row naming the operator (conditions 2 and 3). The
+takedown friction is exactly where this office ruled it belongs: withdraw requires typing the tenant
+slug, enforced server-side (`typedSlug !== slug` bounces and writes nothing), because it is a takedown
+of the customer's own live property (condition 5). reject carries a plain confirm, which is right:
+`rejectPhotos` structurally acts only on a pending photo, which was never served, so no live property
+is touched and typed-slug would be friction without a matching risk. approve carries an explicit
+confirm; it is not destruction but changes the live site through the promote. CSRF is origin plus a
+per-session token on every write, and the C4 scan widened by exactly this one route and its form
+target, bites intact (conditions 5 and 6). Every verb reuses the reviewed pipeline unchanged: approve
+fires the ADR-0019 decision 6 re-dress and promote (no model call, full QA gate, atomic swap), reject
+removes the object (decision 3), withdraw runs the B4 promote, and mint keeps the postgres-mode
+`no_email_sender` refusal and never prints the token.
+
+**The stock W2 gap does not recur here.** A stock withdraw stopped serving with no customer notice;
+an owner withdraw runs the B4 promote in the same request, which drops the frame and sends the removal
+email and writes the `action_log` row together, so the takedown carries its notice in band. This
+remains subject to U2 and U7 and a live transactional sender, which still gate the first real owner
+promote, exactly as slice B set.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
