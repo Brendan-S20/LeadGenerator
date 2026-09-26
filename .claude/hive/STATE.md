@@ -26,28 +26,37 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-y open: Phase 2 slice 3, stock write controls, the first console write
-control (ADR-0022 decision 6 stage a, backlog item 3). Approve, reject and withdraw a stock
-library photo from /ops, replacing npm run stock, with the bound-3 attestation captured
-in-console. Returns to compliance under rule 6 (the clause 5 amendment made every write slice
-a compliance review). The load-bearing merge gate: a read-only (OPS_TOKEN) session can NEVER
-reach a write handler, mutation-proven; each handler asserts a write-capable session
-(requireWriteOperator) first, not merely that a session exists.
+Sprint 2026-09-26-z open: Phase 2 slice 4, owner-photo write controls (ADR-0022 decision 6
+stage b, backlog item 4). Approve, reject and withdraw an uploaded owner photo from /ops, and
+mint an upload link, replacing npm run photo-link and npm run photos. Approve fires the
+ADR-0019 decision 6 re-dress and promote unchanged; withdraw is the customer-property takedown.
+Returns to compliance under rule 6. The load-bearing gate stands: requireWriteOperator first
+on every handler, a read-only session mutation-proven unable to reach any of them.
 
-Contract (from the clause 5 amendment, docs/03 INV-28): every write runs under a write-capable
-named session; writes an ops_audit row (operator, action, target); a stock approval is
-operator-attested so no consent_grant_id (INV-1 requires none there); CSRF (origin plus a
-per-session token) on every write; a typed-slug or explicit confirm on reject and withdraw;
-the C4 scan widens to an allowlist of exactly these named write handlers, each still checked
-for write capability first, still failing on an ungated route, a URL credential, or a write
-reachable by a read-only session.
+Same clause 5 contract as slice 3, PLUS what makes owner photos different from stock: these
+are the customer's OWN photos on the customer's OWN live site, so (a) a typed-slug confirm now
+binds on the destructive verbs (withdraw, and reject of an approved photo if that path exists),
+per the compliance ruling that typed-slug is the friction for a write on one customer's live
+property; (b) an approve or withdraw that changes the served site still writes the action_log
+row with its consent_grant_id (INV-1, the site_photos amendment) AND an ops_audit row; (c)
+the B3 to B5 and U2/U7 owner-photo conditions still gate the first REAL owner promote, so this
+slice wires the console controls over the existing photo pipeline without loosening them, and
+the mint control still refuses in postgres mode without a transactional sender (no_email_sender).
 
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
-| Stock approve/reject/withdraw write controls in /ops/stock: write-capable handlers (requireWriteOperator first), the attestation-capture UI for approve, CSRF and confirm, one ops_audit row per write plus the existing stock review write, the INV-28 C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them | platform-engineer | src/app/control/ops/stock/**, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance |
+| Owner-photo approve/reject/withdraw and link-mint write controls in /ops/uploads: write-capable handlers (requireWriteOperator first), reusing the existing photo review/promote/mint logic unchanged; approve fires the re-dress and promote; a typed-slug confirm on the customer-property destructive verbs; the action_log-plus-ops_audit dual write; CSRF; the C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them; the mint control keeps its no_email_sender refusal | platform-engineer | src/app/control/ops/uploads/**, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance |
 
-After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 4
-(owner-photo write controls).
+After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 5
+(generation controls: regenerate, clear a stuck qa_failed).
+
+Prior: Sprint 2026-09-26-y closed 2026-09-26: Phase 2 slice 3, stock write controls, the first
+console write control, shipped. Approve/reject/withdraw from /ops/stock under requireWriteOperator,
+mutation-proven that a read-only OPS_TOKEN session cannot reach a write; one ops_audit row per
+write; CSRF plus confirm; C4 scan widened by exactly one route. Compliance clause 5 PASS WITH
+CONDITIONS: W1 (withdraw confirm shows the live-site count) landed in the merge, W2 (in-use
+withdrawal owes notice and re-dress) stays INV-29 P3 with the confirm page warning it is
+urgent-takedown-only.
 
 Prior: Sprint 2026-09-26-x closed 2026-09-26: Phase 2 slice 2, operator accounts, complete.
 Migration 0014 (ops_operators, ops_sessions, append-only ops_audit) applied and verified on
