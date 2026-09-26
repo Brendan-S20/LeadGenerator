@@ -26,24 +26,23 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-aa open: Phase 2 slice 5, generation controls (ADR-0022 decision 6 stage c,
-backlog item 5). From /ops: regenerate a tenant's site, and clear a stuck qa_failed generation
-(the documented replacement for today's hand-run SQL, the known runbook gap). Returns to
-compliance under rule 6. Same clause 5 contract: requireWriteOperator first on every handler,
-mutation-proven a read-only session cannot reach any; one ops_audit row per write; CSRF.
-Friction: site regeneration is a takedown-grade change to the customer's own live site, so it
-takes the TYPED-SLUG confirm (the compliance officer named site regeneration as a typed-slug
-case). Clearing a qa_failed generation touches no served site (the served version is untouched
-by a failure), so a plain confirm suffices; say so. Regenerate reuses the existing generation
-path unchanged (generate-on-request / the promote), and in postgres mode a pre-inputs site still
-refuses no_inputs; do not loosen that.
+None open. Phase 2 operator console is 5 of 6 slices shipped: dashboard, operator accounts,
+stock write controls, owner-photo write controls, generation controls. Slice 6 (customer
+lifecycle: pause/cancel a subscription, resend a sign-in link) is GATED and raised to Brendan
+2026-09-26: both its controls depend on the two things he sequenced last. Resend-sign-in-link
+needs the transactional email sender (parked). Pause/cancel needs live Stripe billing (never
+shipped, still test money) AND, per clause 5 condition 5, sends the customer a notification,
+so it needs the sender too. Building slice 6 now yields controls that refuse in production
+until those land. Awaiting his call: defer slice 6 until email and billing land, or build it
+now gated (refusing without them).
 
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Regenerate-site and clear-qa_failed write controls in /ops: write-capable handlers (requireWriteOperator first), reusing the existing generation and failure-clear logic; typed-slug confirm on regenerate, plain confirm on clear-failure; one ops_audit row per write; CSRF; the C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them; document the clear-qa_failed runbook step it replaces in docs/11 | platform-engineer | src/app/control/ops/** generation controls, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance, docs/11 runbook line |
-
-After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 6
-(customer lifecycle: pause/cancel a subscription, resend a sign-in link, the highest-risk, last).
+Prior: Sprint 2026-09-26-aa closed 2026-09-26: Phase 2 slice 5, generation controls, complete
+across files and postgres. Regenerate (typed-slug) and clear_failed (plain confirm) from /ops
+under requireWriteOperator, mutation-proven; db.sites.supersedeReady/supersedeFailed added
+(concurrency-proven on a real scratch database); postgres path wired off its refusal; docs/11
+updated. Compliance clause 5 review PASS WITH CONDITIONS: G1 (a claimed customer is notified
+when their live site is regenerated) is a standing condition before the production milestone,
+backlogged with the regenerate generate-then-swap availability rework.
 
 Prior: Sprint 2026-09-26-z closed 2026-09-26: Phase 2 slice 4, owner-photo write controls,
 shipped. Approve/reject/withdraw an uploaded owner photo and mint an upload link from
