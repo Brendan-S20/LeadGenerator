@@ -26,7 +26,19 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Prior: Sprint 2026-09-26-u closed 2026-09-26: Brendan's eight audit rulings
+Sprint 2026-09-26-v open: the back-office site viewer shows broken images. Brendan,
+2026-09-26, viewing /ops/prospects/vandenberg-roofing/site on the live deployment:
+"I can not see the images. I want it to look and feel like a completed website." Root
+cause: the viewer renders stored HTML whose photos are /_media/<id>/<file> URLs, and
+the control host refuses /_media by construction (middleware), so every photo 404s. With
+no product domain wired, this viewer is the only way to see a generated site today.
+Platform builds an operator-gated media route under /ops/prospects/<slug>/ and rewrites
+the stored HTML's src and srcset to it, mirroring serve.ts (approval and P3 checks) and
+the uploads thumbnail route (operator gate first, INV-28). Compliance reviews before
+merge (rule 6: third-party Pexels media on a new surface). One track, platform owns
+src/app/control/ops/prospects/**, src/app/_lib/ops/site-view.ts and a serve helper.
+
+Prior: Sprint 2026-09-26-u closed 2026-09-26: Brendan's eight audit rulings
 and the INV-29 credit retirement, three tracks (4b798cc, c506b69, 72bbb99), full suite
 1949 passed 0 failed on the combined tree, vandenberg regenerated to version 6 with all
 of it visible and screenshot-proven. Ruling 1 was Brendan's keep-both licence call,
