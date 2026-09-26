@@ -160,3 +160,21 @@ is out in any form.
    then picks by rendezvous hash. A photo T1 refuses can never be picked, and a position with no
    candidate left renders no band. Pick-then-check would empty a band another photo could fill and
    invite a fallback to the refused pick. Compliance ruled this order.
+
+## Note, 2026-09-26: decision 5's visible credit line is retired
+Decision 5 stands as written above for the record; this note governs where the two differ. The
+figcaption "Photo by {photographerName} on Pexels" and the QA gate's same-page credit-anchor check
+were retired 2026-09-26 by the INV-29 bound 6 amendment (`docs/03-compliance.md`, on Brendan's
+written instruction of that date). This is not a rule 6 override: the Pexels Terms read 2026-09-25
+say no credit is needed, so the line was this office's choice, not a licence term. No customer page
+carries a visible credit. The duties the line stood beside now carry the whole load: S8's
+photographer name and Pexels page URL embedded in every variant (the 17 U.S.C. 1202 author
+information), the full provenance on every `media` and `stock_photos` row, the prominent Pexels
+link on `/ops/stock` and the CLI, and the P2 export credits file, which is now the only place a
+customer is told which photos are stock and not his, so P2 is the load-bearing disclosure. The
+credit template stays the one credit string wherever a credit is composed, the export file included.
+The rest of decision 5 holds: the stored ref, images only inside the band, a placement record for
+every band, the ref-to-row match on id and alt, same-origin sources (S2), and the block on generated
+copy naming Pexels. This note does not change the ref's shape; any credit it carries renders nothing.
+Bounds 1 to 5, 7 and 8 do not move. Reversible: restoring the line is a renderer and gate change,
+with no data migration, because every row and variant still holds the credit.
