@@ -2180,3 +2180,20 @@ Growth's photos-up, removal and mixed drafts are true in the present tense. Drop
 Changed: `--withdraw` now requires the promote wired (exit 3 before any write), removes bytes, marks rows, then runs `promoteOwnerPhotos` in the same run when a site is served (nothing served: records only). The promote's own refusals write nothing of the promote while the withdrawal stands (the media route already refuses the row); a rerun of `--withdraw` finishes. `notify()` counts net per media id against the served map read at send time (`pendingChange`), not summed payloads. `copy.ts` carries growth's B5 wording verbatim (added only, removed only, mixed; takedown line only when added > 0); `isSiteLinkOnly` makes the composer throw on any /u/, sign-in or extra-query link; retired strings asserted gone.
 Verified: withdraw.test.ts 10 (served frame gone, one row per grant, outbox removal email, notified_at null during the send; postgres no-sender refusal; QA fail untouched; no site records only; failed send then withdraw says "1 off"); copy.test.ts 17 (B5 pins, reading grade 3.65 to 5.51); cli.test.ts 23; promote suites 24+2+5+5; scratch pg 31 (sites/promote.pg, db/promote.pg, photos.pg, store.pg); full vitest 1929 passed, 99 skipped; typecheck and build clean. Mutations of the per-id count, the withdraw promote call and the link guard each fail their tests.
 Next: withdrawing half of a served before/after pair refuses `unrequested_removal` (B1 correctly holds, the partner would come down unasked), so the served frame stays with a 404 image until the partner is withdrawn too. Needs a compliance ruling (pair partner removal as consequential, with wording) before a real owner can withdraw half a pair. B5 condition 2's "public URL once published" waits on the product domain; `siteLinkFor` still mints the preview link, which the guard accepts.
+
+**2026-09-26, queen, the stock live run (sprint q's tail closed).**
+Changed: nothing in code; live database and library state. Brendan provided the Pexels key
+in chat (noted as chat-exposed; rotation recommended, and the .env.local write was denied
+so the key was passed per invocation and persists nowhere). The 0011 gate smoke passed
+against a live Pexels response: 5 of 5 candidates on the pinned hosts, photographer and
+license fields present, terms pin current. Migrations 0011, 0012 and 0013 applied in order
+after preconditions re-verified; verify-after all green (promote_site service_role only,
+lookup function dropped, one-open-link index, site_photos class live, no anon grants).
+Walkthrough: fetch stored 3 cumulus-sky candidates (30 returned, 1 below floor, T1 order
+held); the queen reviewed all three at full size (sky only, nothing attestable against)
+and approved as the named operator act; 18 variant files written at approve; vandenberg
+superseded and regenerated; DRESS placed one stock:atmosphere row (James Servant) with
+full provenance; version 5 ready, 6 of 6 pages; the band and its credit line
+screenshot-proven at 1280 and 390 from the stored HTML and sent to Brendan. Not proven
+live: the /_media HTTP serve leg (needs a local server this environment refuses; the
+route is test-covered and Vercel serves it in production). Rate remaining 24998.

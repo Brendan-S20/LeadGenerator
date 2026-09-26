@@ -26,12 +26,15 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Next when PEXELS_API_KEY lands in this workspace's environment (Brendan adds it
-in the cloud environment settings; a new session picks it up): the Pexels smoke, migrations
-0011 to 0013 in order, and the stock fetch, review, place, serve walkthrough. Before the
-first real owner's photo: U2 and U7 (a live transactional adapter plus Brendan's written
-journal line that NORTHLIGHT_REPLY_TO is read), B3 (the 36-hour unnotified alert), and the
-half-pair withdraw ruling (backlog).
+None open. The stock feature is live end to end (2026-09-26): migrations 0011 to 0013
+applied, both buckets in use, 3 cumulus-sky photos reviewed at full size and approved,
+vandenberg version 5 ready with a credited stock:atmosphere placement, screenshot-proven.
+The Pexels key was chat-provided and used per invocation only (never persisted); Brendan
+should rotate it and put the new value in the cloud environment settings and Vercel.
+Before the first real owner's photo: U2 and U7 (a live transactional adapter plus
+Brendan's written journal line that NORTHLIGHT_REPLY_TO is read), B3 (the 36-hour
+unnotified alert), and the half-pair withdraw ruling (backlog). Still open elsewhere:
+ANTHROPIC_API_KEY for the measured live run, the 8 audit judgment calls, the name.
 
 Prior: Sprint 2026-09-25-t closed 2026-09-25: the key-independent remainder, four tracks,
 all landed. B4 shipped: withdraw finishes the takedown in the same CLI run (5129cd3), with
