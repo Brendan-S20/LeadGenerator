@@ -2197,3 +2197,6 @@ full provenance; version 5 ready, 6 of 6 pages; the band and its credit line
 screenshot-proven at 1280 and 390 from the stored HTML and sent to Brendan. Not proven
 live: the /_media HTTP serve leg (needs a local server this environment refuses; the
 route is test-covered and Vercel serves it in production). Rate remaining 24998.
+
+**2026-09-26, compliance-officer, INV-29 bound 6: the visible Pexels credit is removed on Brendan's written instruction. ACCEPTED as an amendment, not an override.**
+The line was this office's choice, not a licence term. The Pexels Terms (read 2026-09-25) say no credit is needed, and the Guidelines only request one. What stays: S8 embedded author and source (now the whole 1202 answer), full provenance on the rows, the provider link on back-house and CLI surfaces, and the export credits file (P2, now the only stock disclosure to the customer). S6 is retired; the gate drops only the credit anchor check, and stock-credit-in-copy stays. Three docs/03 texts handed to the queen. Follow-ups for owners: pipeline (qa-rendered credit check), designer (html.ts figcaption, docs/05, the checkPresentation credit pair), architect (ADR-0020 decision 5).

@@ -2089,6 +2089,25 @@ use and on implying a depicted person "is affiliated with you".
    {photographer} on Pexels", linking to the photo's Pexels page, because crediting on a web page is
    possible and the Guidelines ask for it when possible. The "prominent link to Pexels" the Guidelines
    tie to an API request goes on the back-house surface where search results are shown.
+
+   **Amendment 2026-09-26, no visible credit on customer pages.** Brendan, in writing, 2026-09-26:
+   "No credit is needed on the images; I'm not reselling them and it adds too much bloat to the
+   website." Accepted, and not as a rule 6 override: the line was this office's choice, not a term of
+   the licence. The Pexels Terms, read 2026-09-25, say "You do not need to credit Pexels or the
+   contributor of Content when you use it", and the Guidelines' "Always credit our photographers when
+   possible" is a request, not a condition of use. From this date no rendered customer page carries
+   the "Photo by {photographer} on Pexels" line. What the line stood beside stays, because it carries
+   the real duties: the photographer's name and the Pexels page URL written into every stock variant
+   (S8), which is where the author information lives for 17 U.S.C. 1202; the full provenance on every
+   `media` and `stock_photos` row; and the "prominent link to Pexels" on the back-house and CLI
+   surfaces where search results show, which is what the Guidelines tie to an API request. The export
+   credits file is unchanged, and it is now the only place the customer is told which photos are stock
+   and not his, so P2 is the load-bearing disclosure. The credit template stays the one credit string
+   wherever a credit is composed, the export file included. Bounds 1 to 5, 7 and 8 do not move: the
+   visible line was never what kept a stock photo from posing as the business's own. If The North ever
+   asks Pexels to lift the default rate limit, which the API page reportedly ties to showing
+   "acceptable attribution", this office re-reads the terms before that request goes out.
+
 7. **Reviewed before render.** Stock goes through ADR-0019 decision 6 unchanged: only `approved`
    renders, approval is a named operator act, and approving a stock photo attests that item 3 holds. A
    face in the background, a logo on a distant truck and a house number are not reliably machine-caught.
@@ -2142,8 +2161,9 @@ cache of downloaded files is permitted if each tenant's media row carries its ow
 **Metadata.** ADR-0019's re-encode copies no metadata, which is right for an owner's photo. For a stock
 photo, the embedded author and source can be copyright management information: 17 U.S.C. 1202(c)
 includes "The name of, and other identifying information about, the author of a work", and 1202(b)
-bars removing it "without the authority of the copyright owner or the law". The knowledge element in
-1202(b) and a visible credit make the exposure small (inferred). The cure is smaller: after the
+bars removing it "without the authority of the copyright owner or the law". The knowledge element in 1202(b) keeps the exposure small (inferred). Since 2026-09-26 no visible
+credit sits beside it, so the embedded author and source below are the whole answer, and S8 stays
+mandatory. The cure is smaller: after the
 sanitizing re-encode, the pipeline writes the photographer's name and the Pexels page URL into every
 stock variant from our own record. Nothing uploader-chosen is copied, so the sanitizer property holds.
 
@@ -2217,7 +2237,10 @@ It returns only as its own commit, reviewed by this office, after S4 and S5 are 
   enters JSON-LD `image` or `logo`, `og:image`, `canPublishCityPage` or readiness; that no stock image
   renders inside a review or testimonial component; and that the stock alt template never yields the
   business name, "we", "our" or a place.
-- **S6, credit.** Every page with a stock photo renders its credit line, by test.
+- **S6, credit.** Retired 2026-09-26 by the bound 6 amendment. The rendered gate drops only the credit
+  anchor requirement. Its other stock checks stand: images only inside the band, a placement record
+  for every band, and a media row match on id and alt. Generated copy that names Pexels still blocks
+  (`stock-credit-in-copy`), because a model never writes a credit.
 - **S7, the ownership strings** rewritten and reviewed, as above. **Status 2026-09-25: wording
   approved** for the four strings and `EXPORT_SITE` (amendment above). Met when the designer's
   wave-2 commit applies the approved text verbatim to the owner block and `EXPORT_SITE` in
