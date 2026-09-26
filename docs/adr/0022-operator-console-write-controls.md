@@ -37,25 +37,31 @@ that design. It changes no application code; it records the shape the platform e
    its origin) governs anything it displays.
 
 3. **Named operator accounts, layered over the shared passphrase, are the prerequisite for every
-   write.** There are two sign-in modes. The shared passphrase (`OPS_TOKEN`) keeps today's behavior
-   and mints a read-only session that never authorizes a write. A named operator signs in against an
-   `ops_operators` row (id, email, display name, status active or disabled) and receives a session
-   that can. Named sign-in reuses the customer magic-link machinery through the transactional
-   provider (INV-8, `providers().email`) to the operator's recorded address, so no operator
-   passphrase is stored and the actor is an email a person owns.
+   write.** Mechanism amended 2026-09-26: this decision originally minted named sessions by
+   magic-link email; Brendan chose a non-email mechanism so the write controls do not wait on the
+   parked transactional email provider. There are two sign-in modes. The shared passphrase
+   (`OPS_TOKEN`) keeps today's behavior and mints a read-only session that never authorizes a write.
+   A named operator signs in against an `ops_operators` row (id, display name, a per-operator secret
+   stored as a scrypt hash, never plaintext, following the `gate.ts` scrypt discipline, status
+   active or disabled) with their display name plus their own passphrase, verified constant-time,
+   and receives a write-capable session. The named passphrase is the operator's own, not the shared
+   `OPS_TOKEN`, and there is no email in the path: an operator-CLI creates the row and sets the
+   secret, so the actor is a named person holding a passphrase only they know.
 
-   The session gains a table, which ADR-0018 deliberately avoided while there was one operator and
-   no writes. The reasons it avoided one, statelessness and rotate-to-revoke, are outweighed now by
-   the two things INV-28 clause 2 asks a replacement to add: per-session revocation and an audit of
-   who acted. A session row carries operator id, created, expires, revoked, last seen. The cookie
-   carries the session id and a signature and nothing else, keeping ADR-0018 clause 2 and 3
-   properties: httpOnly, Secure on https, SameSite lax, scoped to `/ops`, at most 12 hours, refused
-   when it claims a longer life. What changes from `src/app/_lib/ops/gate.ts`: the scrypt discipline
-   for verifying a secret in constant time stays and is what checks the magic-link token; the session
-   stops being an HMAC over an expiry keyed by `OPS_TOKEN` and becomes a signed pointer at a session
-   row, so `checkOperatorSession` reads the row and honors `revoked_at`. The signing key becomes a
-   dedicated server secret rather than a derivation of `OPS_TOKEN`, because the key can no longer be
-   one operator's passphrase.
+   The session gains a table, `ops_sessions`, which ADR-0018 deliberately avoided while there was one
+   operator and no writes. The reasons it avoided one, statelessness and rotate-to-revoke, are
+   outweighed now by the two things INV-28 clause 2 asks a replacement to add: per-session revocation
+   and an audit of who acted. A session row carries operator id, created, expires, revoked, last
+   seen. The cookie carries the session id and a signature and nothing else, keeping ADR-0018 clause
+   2 and 3 properties: httpOnly, Secure on https, SameSite lax, scoped to `/ops`, at most 12 hours,
+   refused when it claims a longer life. What changes from `src/app/_lib/ops/gate.ts`: the scrypt
+   discipline for verifying a secret in constant time stays and is what checks the operator's
+   passphrase against the stored hash; the session stops being an HMAC over an expiry keyed by
+   `OPS_TOKEN` and becomes a signed pointer at an `ops_sessions` row, so `checkOperatorSession` reads
+   the row and honors `revoked_at`. A shared-passphrase sign-in writes a session row too, marked
+   read-only, so it can never gain write capability. The signing key becomes a dedicated server
+   secret rather than a derivation of `OPS_TOKEN`, because the key can no longer be one operator's
+   passphrase.
 
    Accountability has two ledgers, kept distinct. `ops_audit` (append-only: operator id, action,
    target id, summary, timestamp) records every console write, and is the operator-accountability

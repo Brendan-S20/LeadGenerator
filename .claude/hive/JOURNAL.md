@@ -2286,3 +2286,13 @@ Overview and a per-tenant detail in out/screenshots/ops/ (rendered against a see
 a placeholder tile since a static file cannot serve the gated media route).
 Next agent: a fenced sitePhotoActions.listForOps(unnotified) accessor (integrations-engineer) would make the 36h queue
 and activity feed O(1) instead of per-slug; a live postgres run would populate stock pending and real stock thumbnails.
+
+**2026-09-26, architect, ADR-0022 operator-accounts amend.**
+Amended ADR-0022 decision 3 to the queen-fixed non-email sign-in, replacing magic-link: each
+named operator is an ops_operators row with a per-operator scrypt-hashed secret, sign-in is
+display name plus own passphrase verified constant-time (not the shared OPS_TOKEN, no email).
+Shared OPS_TOKEN mints a read-only session; a named operator mints a write-capable one. Sessions
+become ops_sessions rows behind a signed-pointer cookie (replacing the stateless HMAC), giving
+per-session revocation and the who-acted link; ops_audit stays the append-only operator ledger.
+Reason recorded in a dated line: email dependency avoided. Status stays proposed; the clause 5
+amendment remains compliance's to ratify.
