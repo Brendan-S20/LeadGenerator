@@ -1940,6 +1940,80 @@ states it, and re-granting any other privilege is a clause 5 amendment.
   journal, transcript, screenshot, commit or agent session. Checked off in the pre-launch checklist
   when done.
 
+**Amendment 2026-09-26, clause 5 permits named console writes under a write-capable session. This is
+the condition set the Phase 2 write slices must meet, ratified now so those slices have their terms;
+it approves no specific write control.** ADR-0022 (proposed 2026-09-26) proposes that the operator
+console gain write controls and asks this office to amend clause 5 before any write control merges.
+This amendment is that ruling, and it ratifies a condition set, not a feature. Clause 5 no longer
+reads that sign-in and sign-out are the only writes under `/ops`. It now permits a bounded, named,
+audited class of console writes, and only under every condition below. Clauses 1 to 4 stand
+unchanged: the credential never rides in a URL, the session stays signed and short-lived and now
+per-session revocable, every surface but sign-in fails closed to 404, and guessing stays bounded by
+the gate-state counter, which remains the one carve-out to the counting rule and is untouched here.
+
+**The load-bearing rule, stated first because everything else rests on it: the shared passphrase is
+read-only, forever; only a write-capable named session may write.** `OPS_TOKEN` mints a read-only
+session that authorizes no write, ever, and no amendment reopens that. A write is authorized only by
+a write-capable session, which is minted only by a named-operator sign-in against an `ops_operators`
+row (a per-operator secret, scrypt-hashed, verified constant-time, never `OPS_TOKEN`, no email).
+Write capability is a server-side property of the `ops_sessions` row the signed-pointer cookie
+references (clause 2), read from that row, which carries the operator identity, and never a claim the
+cookie asserts on its own. A session with no named operator is read-only by construction. This is the
+separation that lets the shared, unnamed passphrase keep serving the read-only console while never
+gaining the power to change a customer's site, photos, generation or subscription.
+
+**The conditions every console write meets. Each is a merge gate for the slice that adds the write; a
+slice that misses one does not merge, and each write slice (ADR-0022 decision 6, stages a through d)
+is reviewed on its own by this office under rule 6.**
+
+1. **Write-capable named session, checked first.** Every write handler checks a write-capable session
+   before it reads or writes anything, and refuses a read-only session with the same 404 clause 3
+   gives every other refusal. A write attempted under the shared passphrase is refused with no
+   mutation. The refusal-under-a-read-only-session case is proven by test and bitten by a planted
+   mutation, not merely asserted; it is the proof that the load-bearing rule holds in code.
+2. **The operator is named in `ops_audit`.** Every console write records one row in the append-only
+   `ops_audit` ledger naming the acting operator, the action, the target and the time. This ledger is
+   distinct from and additional to `action_log`. It answers "which operator did this", which a shared
+   passphrase never could, and it is the reason a named account is the prerequisite for a write.
+   `ops_audit` is the operator-accountability record, never a substitute for `action_log`, and it
+   carries no `consent_grant_id`.
+3. **The consent ledger is not bypassed.** A console write that acts on a customer still writes an
+   `action_log` row with a `consent_grant_id` wherever INV-1 or its `site_photos` amendment requires
+   one. A button in `/ops` is not a path around the ledger. Where INV-1 requires no grant, such as an
+   operator-attested stock approval under INV-29 or a `qa_failed` clear that touches no customer
+   property, none is invented and `ops_audit` alone records the act. The owner-photo promote's
+   existing duty stands unchanged: one `action_log` row on the `site_photos` grant in force, per the
+   INV-1 amendment and the INV-14 slice B ruling.
+4. **The outbox stays redacted.** INV-14 condition B2 stands: every `/u/` upload link and every
+   query-carrying URL is reduced to its origin in every operator view. A write surface adds no
+   exception.
+5. **CSRF protection on every write, and confirm on destruction.** Every mutating request carries an
+   origin check and a per-session token bound to the write-capable session. Every destructive action
+   carries a confirm step, and a destructive action on a customer's live property (a subscription
+   cancel, a site regeneration, a photo withdraw) requires typing the tenant slug to proceed. A
+   subscription cancel also sends the customer the notification the change warrants.
+6. **The C4 scan widens to permit these handlers and no others.** The clause 5 scan in
+   `src/app/_lib/ops/inv28.test.ts` (scans a, b, c) no longer fails on the mere presence of a write
+   handler under `/control/ops`. It fails instead on: any write handler outside a named allowlist;
+   any allowlisted write handler that does not assert a write-capable session before acting; any
+   ungated route (clause 3); any credential read from a URL (clause 1, scan e, unchanged); and any
+   path by which a read-only session could reach a write. The allowlist is exactly the set of handlers
+   a ratified write slice adds; a write handler that lands outside it fails the scan as one does
+   today, so a new write behind this gate still cannot ship without this office. Each addition to the
+   allowlist is a clause 5 review. Prove each of these bites by mutation, as the current scan does.
+
+**What this amendment does not do.** It approves no specific write control. It does not touch the
+gate-state carve-out, the counting rule, or the 404 posture. It does not permit a write under the
+shared passphrase, now or ever, and it does not permit any second shared credential to gain write
+capability; write capability comes only from a named-operator row. It does not weaken clause 2:
+per-session revocation is added and nothing is traded away.
+
+**Status 2026-09-26: conditions ratified, no write control approved.** The Phase 2 slice 2 foundation
+(named `ops_operators` accounts, the read-only-versus-write-capable session distinction, the
+`ops_sessions` rows the pointer cookie references, and the append-only `ops_audit` table with its
+write helper) is the account model clause 5 already permitted to land, because its only writes are
+its own sessions. Each later write slice merges only when it meets conditions 1 through 6 above.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.

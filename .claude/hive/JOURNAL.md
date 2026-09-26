@@ -2296,3 +2296,15 @@ become ops_sessions rows behind a signed-pointer cookie (replacing the stateless
 per-session revocation and the who-acted link; ops_audit stays the append-only operator ledger.
 Reason recorded in a dated line: email dependency avoided. Status stays proposed; the clause 5
 amendment remains compliance's to ratify.
+
+**2026-09-26, compliance-officer, INV-28 clause 5 amendment: RULED PASS.**
+Ratified the ADR-0022 clause 5 amendment as a condition set, not a feature. Wrote it into
+docs/03-compliance.md at the end of INV-28 (after the C1 status bullet, before INV-29). Load-bearing
+rule: the shared OPS_TOKEN passphrase is read-only forever; a write is authorized only by a
+write-capable named-operator session, and capability is a server-side property of the ops_sessions
+row, never a cookie claim. Six merge-gate conditions per write slice: write-capable session checked
+first (refusal-under-read-only proven by mutation), ops_audit row naming the operator, action_log +
+consent_grant_id wherever INV-1 requires one, outbox B2 redaction, CSRF plus typed-slug confirm on
+destructive actions, and the C4 scan widened to an allowlist that still fails on an ungated route, a
+URL-borne credential, or any write reachable under a read-only session. No specific write control
+approved; slices a-d each return under rule 6. Style hook green (exit 0). Not committed; queen commits.
