@@ -2348,3 +2348,43 @@ update/delete) skips loudly without a cluster; tsc clean; full files-mode suite 
 build OK (Middleware present); style hook exit 0 on every changed file; INV-28 scan, fence, separation
 GREEN. Scope note: added an additive test-only `restEnv` accessor to scratch-postgres.ts so a non-Db
 adapter can be scratch-tested against the same cluster (no behavior change). Not committed.
+
+2026-09-26 platform, sprint 2026-09-26-y: Phase 2 slice 3, stock write controls, the FIRST console
+write control (ADR-0022 6a, INV-28 clause 5 amendment). Approve/reject/withdraw now run from /ops/stock
+through one POST route, src/app/control/ops/stock/act/route.ts, whose FIRST statement is
+requireWriteOperator (live, write-capable named session, else 404); it delegates to applyStockWrite
+(_lib/ops/stock-write.ts) which reuses the CLI's exact stock-store logic (no fork). Approve captures the
+same verbatim bound-3 attestation the CLI prints, shown and recorded via stockAttestation; reject and
+withdraw go through a confirm page (stock/confirm/page.tsx). CSRF is origin plus a per-session HMAC token
+bound to the session cookie value (_lib/ops/csrf.ts). Each completed write records ONE ops_audit row
+(stock.approve|reject|withdraw, target=library id, detail={pack}) via writeOpsAudit, plus the existing
+review write; no consent_grant_id (INV-1 needs none for an operator-attested stock approval). The page
+draws the Actions column only when currentWriteSession (_lib/ops/write-session.ts) resolves a live write
+operator; a read-only OPS_TOKEN session sees the unchanged read-only view. C4 ALLOWANCE: widened the
+INV-28 scan by exactly one write route (stock/act/route.ts) in NAMED_WRITE_ROUTES + FORM_TARGETS
+"/ops/stock/act"; clause (c) now requires a named write route to assert requireWriteOperator (write
+capability) first, not merely checkOperatorSession; the scan still fails on any ungated route, a
+URL-borne credential, a handler off the allowlist, or a form target elsewhere. MUTATION PROOF (amendment
+condition 1): act/route.test.ts asserts a read-only session hitting each verb is refused (NEXT_NOT_FOUND)
+and mutates nothing (status unchanged, no audit); planting the mutation (requireWriteOperator ->
+requireOperator + forged gate) turned the 3 read-only cases RED (read-only reached the store and
+approved), reverted. Proof: tsc clean; full files-mode suite 2036 passed 0 failed (104 pg skipped);
+build OK (Middleware present); style hook exit 0 on all 11 changed/new files; INV-28 scan + fence green;
+screenshots at 1280 (out/screenshots/ops-stock/{write,readonly}-1280.png) show buttons+attestation for a
+write operator and no buttons for a read-only session, no horizontal overflow. Not committed (queen
+commits; compliance reviews under rule 6 first).
+
+2026-09-26 platform, slice 3 compliance follow-up (rule 6 PASS with one required change): withdraw
+confirm page only. W1 (required): the withdraw confirm page now shows the cross-tenant blast radius
+before confirming, "This photo is live on N site(s). Withdrawing removes it from all of them at once,
+before any re-dress." (prominent, danger color; N via the countLiveSites loader through
+tenantsUsingStockPhotoForOps, behind the fence, never listForOps direct; null in files mode falls back
+to "every site currently using it"). W2 (standing, INV-29 P3, copy only): added "The photo comes down
+now on every site using it, but the owner is not notified and the gap is not re-dressed yet (INV-29 P3,
+a later task). Use this only when a photo must come down now, not for routine curation." Reject and
+approve unchanged. Proof: tsc clean; act route suite + inv28 scan + fence + stock tests 49 passed 0
+failed; style hook exit 0; re-screenshot out/screenshots/ops-stock/confirm-withdraw-1280.png shows the
+count (3 sites) and the warning, no overflow. Still not committed.
+
+**2026-09-26, compliance-officer, clause 5 review: stock approve/reject/withdraw, the first console write control (ADR-0022 slice 6a). PASS WITH CONDITIONS.**
+Read the amendment's six conditions, the act route, stock-write.ts, the confirm page, and withdraw/reject in stock-store.ts. Ran the tests: act/route.test.ts and inv28.test.ts, 33 passed, including the read-only-refused mutation proof (condition 1) and the scan bites (condition 6). requireWriteOperator first, one ops_audit row per write with no consent_grant_id, CSRF origin+token, confirm on destruction, scan widened by exactly one route: all met. approve/reject clean (reject is pending-only, no live effect). Conditions, both on withdraw: W1 (this merge) the confirm page shows the tenant blast-radius count; W2 (standing) a withdrawal of a placed photo owes the INV-29 P3 re-dress and customer notice, acceptable without them only for an urgent takedown, and the confirm page says so; P3 stays a registered pre-publish condition. Ruled that condition 5's typed-slug does not apply to a cross-tenant stock withdraw of non-customer property; it binds for the customer-property writes. Status line for docs/03 (under the clause 5 amendment) handed to the queen.

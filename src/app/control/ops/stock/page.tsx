@@ -1,22 +1,28 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
+import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
+import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadStockLibraryForOps, type StockSubjectView } from "@/app/_lib/ops/stock";
+import { stockAttestation } from "@/app/_lib/media/stock-record";
 import type { StockPhotoRow } from "@/app/_lib/media/stock-tables";
+import type { PackId } from "@/lib/industry/packs";
 import type { ReactNode } from "react";
 import { TableRegion } from "../_components/table-region";
 
 /**
- * /ops/stock. The stock library, read only. ADR-0020 decision 3, INV-29
- * bounds 6 and 7, INV-28 clause 5.
+ * /ops/stock. The stock library. ADR-0020 decision 3, ADR-0022 decision 6a,
+ * INV-29 bounds 6 and 7, INV-28 clause 5 amendment.
  *
- * What the reviewer needs to review a photo: its status, its subject, the
- * subject's "reject if" notes from the allowlist, the photo's own Pexels page
- * and the photographer, and the library id the CLI takes. Plus the prominent
- * link to Pexels the API Guidelines ask for wherever search results are
- * shown, which INV-29 bound 6 puts on this surface.
+ * Read for everyone signed in. A write-capable named operator (a session minted
+ * by name plus that operator's own passphrase, not the shared `OPS_TOKEN`) also
+ * gets the review controls: approve a pending photo with the affirmed bound-3
+ * attestation, reject a pending photo, withdraw an approved one, each through
+ * `POST /ops/stock/act` (`act/route.ts`), which asserts write capability first
+ * and is CSRF protected. A read-only session (the shared passphrase) sees the
+ * same read-only view it always has: no forms, no buttons, and the write handler
+ * refuses it regardless (mutation-proven in `act/route.test.ts`).
  *
- * No write control of any kind. Approval, rejection and withdrawal are the
- * operator CLI's named acts (`npm run stock -- approve ...`), never a button
- * here: INV-28 keeps sign-in and sign-out the only writes under /ops.
+ * The console replaces the review verbs of `npm run stock`; the same review logic
+ * runs and the same attestation is recorded on the row, shown here verbatim.
  */
 
 const STATUS_DOT: Readonly<Record<StockPhotoRow["status"], string>> = {
@@ -26,7 +32,13 @@ const STATUS_DOT: Readonly<Record<StockPhotoRow["status"], string>> = {
   withdrawn: "bad",
 };
 
-/** Two additions to the ops surface, local to this page: the prominent provider link and pack spacing. */
+/** Context for the write controls, or null for a read-only session. */
+interface WriteControls {
+  readonly csrf: string;
+  readonly operator: string;
+}
+
+/** Additions local to this page: the provider link, pack spacing, and the write controls. */
 const STOCK_CSS = `
 .ops-stock-provider{margin:0 0 16px}
 .ops-stock-provider a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);
@@ -34,6 +46,13 @@ const STOCK_CSS = `
 .ops-stock-pack{margin:0 0 32px}
 .ops-stock-pack h2{font-size:18px;margin:0 0 6px;font-weight:800}
 .ops-stock-pack .ops-scroll{margin-bottom:20px}
+.ops-act{display:flex;flex-direction:column;gap:8px;min-width:280px;white-space:normal}
+.ops-act .ops-attest{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:52ch}
+.ops-act .ops-attest input{margin-top:3px;flex:0 0 auto}
+.ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);
+  border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.ops-act .ops-danger{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--np-danger);
+  border-radius:var(--np-radius-s);color:var(--np-danger);font-size:13px;font-weight:700;text-decoration:none}
 `;
 
 function when(iso: string | null): string {
@@ -49,7 +68,53 @@ function SubjectNote({ subject }: { subject: StockSubjectView }) {
   );
 }
 
-function PhotoTable({ id, note, photos }: { id: string; note: ReactNode; photos: readonly StockPhotoRow[] }) {
+/** The per-photo controls, only rendered when a write-capable operator is signed in. */
+function ActionCell({ photo, pack, write }: { photo: StockPhotoRow; pack: PackId; write: WriteControls }) {
+  if (photo.status === "pending") {
+    return (
+      <>
+        <form action="/ops/stock/act" method="post" className="ops-act">
+          <input type="hidden" name="action" value="approve" />
+          <input type="hidden" name="id" value={photo.id} />
+          <input type="hidden" name="csrf" value={write.csrf} />
+          <label className="ops-attest">
+            <input type="checkbox" name="attest" value="1" required />
+            <span>{stockAttestation(pack, write.operator, photo.altText)}</span>
+          </label>
+          <button type="submit">Approve</button>
+        </form>
+        <p style={{ margin: "8px 0 0" }}>
+          <a className="ops-danger" href={`/ops/stock/confirm?action=reject&id=${photo.id}`}>
+            Reject
+          </a>
+        </p>
+      </>
+    );
+  }
+  if (photo.status === "approved") {
+    return (
+      <a className="ops-danger" href={`/ops/stock/confirm?action=withdraw&id=${photo.id}`}>
+        Withdraw
+      </a>
+    );
+  }
+  return <span className="ops-none">no action</span>;
+}
+
+function PhotoTable({
+  id,
+  note,
+  photos,
+  pack,
+  write,
+}: {
+  id: string;
+  note: ReactNode;
+  photos: readonly StockPhotoRow[];
+  pack: PackId | null;
+  write: WriteControls | null;
+}) {
+  const showActions = write !== null && pack !== null;
   return (
     <TableRegion id={id} note={note}>
       <table className="ops-table">
@@ -65,6 +130,7 @@ function PhotoTable({ id, note, photos }: { id: string; note: ReactNode; photos:
             <th scope="col">Retrieved</th>
             <th scope="col">Reviewed</th>
             <th scope="col">Library id</th>
+            {showActions ? <th scope="col">Actions</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -101,6 +167,11 @@ function PhotoTable({ id, note, photos }: { id: string; note: ReactNode; photos:
                 )}
               </td>
               <td className="ops-mono">{photo.id}</td>
+              {showActions ? (
+                <td>
+                  <ActionCell photo={photo} pack={pack} write={write} />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
@@ -112,6 +183,10 @@ function PhotoTable({ id, note, photos }: { id: string; note: ReactNode; photos:
 export default async function OpsStockPage() {
   await requireOperator();
   const view = await loadStockLibraryForOps();
+  const session = await currentWriteSession();
+  const cookieValue = session ? await opsSessionCookieValue() : null;
+  const csrf = session && cookieValue ? opsCsrfToken(cookieValue) : null;
+  const write: WriteControls | null = session && csrf ? { csrf, operator: session.operator.displayName } : null;
 
   return (
     <main>
@@ -132,13 +207,18 @@ export default async function OpsStockPage() {
         </a>
       </p>
 
-      <p className="ops-note">
-        Every photo here came from Pexels by operator search. Only approved photos are ever placed on a site. Approval is a
-        named act from the command line, never from this page: <span className="ops-mono">npm run stock -- approve &lt;id&gt; --operator &quot;Your Name&quot; --attest</span>.
-        Approving attests, for every trade in the pack, that the photo shows no person, no mark or lettering, no identifiable
-        building, no finished result of the trade, nothing that reads as a before or an after, and no work of art (INV-29 bound 3).
-        Open each photo on its Pexels page at full size before you approve it.
-      </p>
+      {write ? (
+        <p className="ops-note">
+          Signed in as <strong>{write.operator}</strong>. Approving records the bound-3 attestation shown on each pending
+          photo, in your name, on its row. Open every photo on its Pexels page at full size before you approve it. Reject and
+          withdraw ask you to confirm first.
+        </p>
+      ) : (
+        <p className="ops-note">
+          This session is read only. Sign in as a named operator to approve, reject or withdraw a photo. Every photo here came
+          from Pexels by operator search; only approved photos are ever placed on a site.
+        </p>
+      )}
 
       {view.state === "files" ? (
         <p className="ops-empty">
@@ -162,6 +242,8 @@ export default async function OpsStockPage() {
                     id={`stock-${pack.pack}-${subject.id}`}
                     note={<SubjectNote subject={subject} />}
                     photos={subject.photos}
+                    pack={pack.pack}
+                    write={write}
                   />
                 ),
               )}
@@ -172,8 +254,10 @@ export default async function OpsStockPage() {
               <h2 id="stock-off-list">Off the allowlist</h2>
               <PhotoTable
                 id="stock-off-list-table"
-                note="These rows name a pack or subject the atmosphere allowlist no longer carries. The CLI refuses to approve them."
+                note="These rows name a pack or subject the atmosphere allowlist no longer carries. The console and the CLI both refuse to approve them."
                 photos={view.offList}
+                pack={null}
+                write={null}
               />
             </section>
           ) : null}

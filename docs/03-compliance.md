@@ -2014,6 +2014,43 @@ per-session revocation is added and nothing is traded away.
 write helper) is the account model clause 5 already permitted to land, because its only writes are
 its own sessions. Each later write slice merges only when it meets conditions 1 through 6 above.
 
+**Status 2026-09-26, stock approve/reject/withdraw reviewed before merge (clause 5, ADR-0022 slice
+6a, the first console write control): PASS WITH CONDITIONS.** The load-bearing rule holds in code:
+`/ops/stock/act`'s first statement is `requireWriteOperator`, a read-only `OPS_TOKEN` session is
+refused with the clause 3 404 and mutates nothing, and that refusal is bitten by a planted bypass
+(condition 1). One `ops_audit` row names the operator per completed write, with no `consent_grant_id`,
+since a stock approval is operator-attested and INV-1 requires none (conditions 2 and 3). CSRF is an
+origin check plus a per-session token bound to the write session; reject and withdraw carry a confirm
+step and approve gates on the affirmed bound-3 attestation, recorded on the row (condition 5). The C4
+scan widened by exactly this one route and its form target, and the new bites (ungated route, URL
+credential, off-allowlist handler, stray form) pass (condition 6). The verbs reuse the CLI's
+`approveStockPhotos`, `rejectStockPhotos` and `withdrawStockPhotos` unchanged, so approval, P3 and the
+attestation are identical to the reviewed CLI path (condition 4 of the slice; the outbox is untouched,
+no email in this slice). approve and reject carry no live blast radius: reject acts only on a pending
+photo, which is never placed.
+
+**Two conditions, both on withdraw, which is the only verb that reaches a live customer site.**
+
+- **W1, this merge: the withdraw confirm page shows the blast radius.** A stock withdraw marks the
+  library row and every tenant copy withdrawn, and `resolveStockVariant` then refuses the row, so the
+  photo stops serving on every site using it at once, before any re-dress. The confirm page must show
+  the count of tenants currently using the photo (the handler already fetches `tenantsUsing`) so the
+  operator sees how many live sites a confirm touches. A cross-tenant takedown is not a bare "are you
+  sure".
+- **W2, standing, restating INV-29 P3: a withdrawal that takes a placed photo off a live site owes the
+  customer notice and a re-dress.** Until P3's re-dress and customer email exist, a console or CLI
+  withdraw of an in-use photo leaves a gap on the live site and sends no notice. That is acceptable
+  only for an urgent takedown (a photo that must come down now), never for routine curation, and the
+  confirm page says so. P3 stays a registered condition before the first published site carrying stock,
+  and a withdrawal of an in-use photo is not routine until it is built.
+
+**Condition 5's typed-slug does not apply to a stock withdraw, and that is deliberate.** The typed
+tenant slug is friction for a destructive action on one customer's own live property, a subscription
+cancel, a site regeneration, an owner-photo withdraw. A stock photo is never the customer's (INV-29),
+and a stock withdraw is cross-tenant, so a single slug is meaningless for it. The blast-radius count
+(W1) is the proportionate friction here. Typed-slug binds when the customer-property write slices
+arrive.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.

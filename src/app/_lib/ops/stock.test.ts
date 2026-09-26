@@ -52,14 +52,8 @@ describe("loadStockLibraryForOps", () => {
   });
 });
 
-describe("/ops/stock is a reader (INV-28 clause 5: approval is CLI-only)", () => {
+describe("/ops/stock write controls are gated on a write-capable session (INV-28 clause 5 amendment)", () => {
   const page = readFileSync(join(process.cwd(), "src/app/control/ops/stock/page.tsx"), "utf8");
-
-  it("carries no write control of any kind", () => {
-    for (const marker of ["<form", "<button", "<input", "formAction", "use server", "onClick", "method=", "fetch("]) {
-      expect(page, marker).not.toContain(marker);
-    }
-  });
 
   it("gates first, and shows the prominent Pexels link and the per-photo Pexels page", () => {
     const body = page.slice(page.indexOf("export default async function"));
@@ -67,5 +61,28 @@ describe("/ops/stock is a reader (INV-28 clause 5: approval is CLI-only)", () =>
     expect(page).toContain("view.providerLink.url");
     expect(page).toContain("photo.providerPageUrl");
     expect(page).toContain("subject.rejectIf");
+  });
+
+  it("draws the write controls only behind the write-session gate", () => {
+    // The controls exist now (slice 3), but only when currentWriteSession resolves
+    // a live write-capable operator; a read-only session's `write` is null and the
+    // Actions column is not rendered (`showActions`).
+    expect(page).toContain("currentWriteSession");
+    expect(page).toContain("const showActions = write !== null");
+    // No client JavaScript and no server action: plain HTML POST forms only.
+    for (const marker of ["use server", "onClick", "formAction", "fetch("]) {
+      expect(page, marker).not.toContain(marker);
+    }
+  });
+
+  it("every form posts only to the allowlisted write route, and the destructive verbs go through a confirm page", () => {
+    const actions = [...page.matchAll(/\baction="([^"]*)"/g)].map((m) => m[1]);
+    expect(actions.length).toBeGreaterThan(0);
+    for (const target of actions) expect(target).toBe("/ops/stock/act");
+    // Reject and withdraw are links to the confirm step, never a direct destructive POST from the list.
+    expect(page).toContain("/ops/stock/confirm?action=reject");
+    expect(page).toContain("/ops/stock/confirm?action=withdraw");
+    // Approve carries the verbatim bound-3 attestation the row records.
+    expect(page).toContain("stockAttestation(pack, write.operator, photo.altText)");
   });
 });

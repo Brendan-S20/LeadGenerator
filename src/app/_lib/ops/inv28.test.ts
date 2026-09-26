@@ -54,6 +54,18 @@ const SCRIPTS = join(REPO, "scripts");
 
 const SIGN_IN_ROUTE = join(ENTER, "route.ts");
 const SIGN_OUT_ROUTE = join(OPS_ROUTES, "sign-out/route.ts");
+/**
+ * The named write handlers the clause 5 amendment (ADR-0022 decision 4) permits,
+ * and no others. Each is exempt from clause (a)'s ban on write handlers, and
+ * clause (c) requires each to assert write capability (`requireWriteOperator`)
+ * in its first statement, not merely a session. Widen this only for a handler
+ * that has landed with that gate and a mutation proof; the scan still fails on
+ * any other write route, a URL-borne credential, or a read-only path to a write.
+ *
+ * Sprint 2026-09-26-y, slice 3: stock approve/reject/withdraw, one route.
+ */
+const STOCK_ACT_ROUTE = join(OPS_ROUTES, "stock/act/route.ts");
+const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
 const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
@@ -62,10 +74,10 @@ const DB_TYPES = join(DB_DIR, "types.ts");
 /** The only provider entry points the sign-in path may import (clause f). */
 const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts")];
 
-const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE]);
+const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE, ...NAMED_WRITE_ROUTES]);
 const WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const HTTP_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
-const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out"]);
+const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out", "/ops/stock/act"]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
 const GATE_STATE = "opsSigninFailures";
@@ -289,6 +301,12 @@ function serverActionViolations(file: string, source: string): string[] {
 
 function ungatedHandlerViolations(file: string, source: string): string[] {
   if (file === SIGN_IN_ROUTE) return [];
+  // A named write route must assert WRITE capability first (`requireWriteOperator`,
+  // which reads the ops_sessions row and refuses a read-only, revoked, expired or
+  // disabled session); every other route asserts a session (`checkOperatorSession`).
+  const named = NAMED_WRITE_ROUTES.has(file);
+  const guard = named ? "requireWriteOperator" : "checkOperatorSession";
+  const guardModule = named ? REQUIRE_OPERATOR : GATE;
   const sf = parse(file, source);
   const out: string[] = [];
   const exported = exportsOf(sf);
@@ -306,12 +324,12 @@ function ungatedHandlerViolations(file: string, source: string): string[] {
       continue;
     }
     const first = body[0];
-    if (!first || !containsCallTo(first, "checkOperatorSession")) {
-      out.push(`${rel(file)}:${line} ${name} does not call checkOperatorSession in its first statement`);
+    if (!first || !containsCallTo(first, guard)) {
+      out.push(`${rel(file)}:${line} ${name} does not call ${guard} in its first statement`);
     }
   }
-  if (handlers > 0 && !importsFrom(file, sf, "checkOperatorSession", GATE)) {
-    out.push(`${rel(file)} does not import checkOperatorSession from ${rel(GATE)}`);
+  if (handlers > 0 && !importsFrom(file, sf, guard, guardModule)) {
+    out.push(`${rel(file)} does not import ${guard} from ${rel(guardModule)}`);
   }
   return out;
 }
@@ -505,9 +523,12 @@ describe("the scan covers what it claims, so a pass is not vacuous", () => {
     expect(routes).toContain("src/app/control/ops/prospects/[slug]/site/[[...path]]/route.ts");
     // Slice B's owner photo thumbnail (sprint 2026-09-25-s): a GET that checks the session itself.
     expect(routes).toContain("src/app/control/ops/uploads/[slug]/[mediaId]/route.ts");
+    // Slice 3's stock write handler (sprint 2026-09-26-y): the first console write.
+    expect(routes).toContain("src/app/control/ops/stock/act/route.ts");
     const pages = pageFiles().map(rel);
     expect(pages).toContain("src/app/control/ops/layout.tsx");
     expect(pages).toContain("src/app/control/ops/prospects/[slug]/page.tsx");
+    expect(pages).toContain("src/app/control/ops/stock/confirm/page.tsx");
     expect(pages.length).toBeGreaterThanOrEqual(7);
   });
 
@@ -618,6 +639,24 @@ describe("each clause bites: planted sources fail", () => {
       ungatedHandlerViolations(viewer, "const checkOperatorSession = () => ({ ok: true });\nexport function GET() { if (!checkOperatorSession().ok) return null; }\n"),
     ).toEqual([`${rel(viewer)} does not import checkOperatorSession from ${rel(GATE)}`]);
     expect(ungatedHandlerViolations(SIGN_IN_ROUTE, "export function GET() {}\n")).toEqual([]);
+  });
+
+  it("(a,c) the named stock write route is allowed a POST but must gate on write capability first", () => {
+    // Allowed the write export, being on the allowlist...
+    expect(writeHandlerViolations(STOCK_ACT_ROUTE, read(STOCK_ACT_ROUTE))).toEqual([]);
+    // ...and the real route passes clause (c) with requireWriteOperator first.
+    expect(ungatedHandlerViolations(STOCK_ACT_ROUTE, read(STOCK_ACT_ROUTE))).toEqual([]);
+    // A session check that is not the write-capability check fails for a named write route.
+    const sessionOnly =
+      'import { checkOperatorSession } from "@/app/_lib/ops/gate";\nexport async function POST() { checkOperatorSession(null); }\n';
+    expect(ungatedHandlerViolations(STOCK_ACT_ROUTE, sessionOnly).length).toBeGreaterThan(0);
+    // A handler that reads before it asserts write capability fails.
+    const readsFirst =
+      'import { requireWriteOperator } from "@/app/_lib/ops/require-operator";\nexport async function POST() { await Promise.resolve(0); await requireWriteOperator(); }\n';
+    expect(ungatedHandlerViolations(STOCK_ACT_ROUTE, readsFirst)).toHaveLength(1);
+    // A write route NOT on the allowlist still fails clause (a): the allowlist is exact.
+    const otherWrite = join(OPS_ROUTES, "stock/other/route.ts");
+    expect(writeHandlerViolations(otherWrite, "export async function POST() {}\n")).toHaveLength(1);
   });
 
   it("(d) a page that loads before it gates, or never gates", () => {
