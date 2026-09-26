@@ -387,6 +387,28 @@ Brendan's provider key and sending domain, and Brendan confirms in writing in th
   strings are pinned by test and the retired platform strings are asserted gone, as 9.7 is. B5 is
   met when those land.
 
+**Status 2026-09-26, the back-office site-media serve reviewed before merge (rule 6, sprint v): PASS
+WITH CONDITIONS.** The operator gate on the control host is an acceptable place to serve owner
+photos and stock. It is not a new display surface: it is the operator's review view, which the
+consent ruling above already places inside "keep copies ... internal handling and never shown
+outside The North", and it is the pattern the ops uploads thumbnail route set. The consent's "the
+website and its private preview, nowhere else" bounds what a customer and the public see; an operator
+looking at the site he is responsible for, behind his own session, is the internal handling that same
+ruling carved out, not a third surface. `/ops/prospects/<slug>/site-media/<id>/<file>` reuses
+`resolveServableVariant` unchanged, so the checks are identical to the tenant host: stock serves only
+an approved tenant row whose `stock_photos` library row is still approved (the P3 window), owner
+serves only approved under a non-revoked grant of the tenant, both tenant-scoped so a foreign or
+unknown id is a 404; bytes are magic-byte checked. The route checks `checkOperatorSession` first,
+before any read (INV-28 clause 3), is GET only and writes nothing (clause 5), answers every refusal
+with the same 404 and never a redirect, and carries `no-store, private`, noindex, nosniff and
+same-origin CORP; the served page keeps its sandbox CSP (INV-10). The `/_media` refusal on the
+control host is untouched, so this is a distinct gated path, not a reopening of it. Conditions, both
+standing: (1) this route and the tenant host resolve through the one `resolveServableVariant`, never
+a forked copy, so a future tightening of approval, grant or P3 reaches both; (2) the site-view
+rewrite re-roots only `/_media/<id>/<W>.<fmt>` tokens in `src` and `srcset` to the viewed slug's
+path, byte-identical otherwise, and the media resolve stays scoped to the viewed slug, so one
+tenant's view can never serve another's bytes. Both hold in the reviewed tree.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;

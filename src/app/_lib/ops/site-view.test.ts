@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isGenerating, readFailure, readStoredSite } from "@/app/_lib/sites/store";
 import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "./testing";
-import { loadOpsSitePage, opsSiteHref, rewriteInternalLinks } from "./site-view";
+import { loadOpsSitePage, opsSiteHref, opsSiteMediaHref, rewriteInternalLinks, rewriteMediaReferences } from "./site-view";
 
 /**
  * The operator's stored-site view, loader side. The route's gate and headers
@@ -66,6 +66,61 @@ describe("rewriteInternalLinks", () => {
   it("maps home to the base with no trailing slash", () => {
     expect(opsSiteHref("acme-roofing", "/")).toBe("/ops/prospects/acme-roofing/site");
     expect(opsSiteHref("acme-roofing", "/about")).toBe("/ops/prospects/acme-roofing/site/about");
+  });
+});
+
+describe("rewriteMediaReferences", () => {
+  const ID = "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+  const src = (fmt: string) => `/_media/${ID}/640.${fmt} 640w, /_media/${ID}/1280.${fmt} 1280w, /_media/${ID}/1920.${fmt} 1920w`;
+  const BAND = [
+    '<figure class="atmos" data-stock-position="hero">',
+    "<picture>",
+    `<source type="image/avif" srcset="${src("avif")}" sizes="100vw">`,
+    `<source type="image/webp" srcset="${src("webp")}" sizes="100vw">`,
+    `<img src="/_media/${ID}/1280.webp" width="3000" height="2000" alt="Clouds lit by a sunrise." loading="lazy" decoding="async">`,
+    "</picture>",
+    "</figure>",
+    // Things that are not a media reference and must not move.
+    '<link rel="canonical" href="https://acme-roofing.northlight.site">',
+    '<meta property="og:image" content="https://acme-roofing.northlight.site/og.png">',
+    '<img src="/logo.png" alt="Acme">',
+    `<img src="https://images.pexels.com/photos/${ID}/x.jpeg" alt="off origin">`,
+  ].join("");
+
+  const out = rewriteMediaReferences(BAND, "acme-roofing");
+  const base = "/ops/prospects/acme-roofing/site-media";
+
+  it("re-roots a src to the gated route", () => {
+    expect(out).toContain(`<img src="${base}/${ID}/1280.webp"`);
+  });
+
+  it("re-roots every /_media url in a srcset, keeping the width descriptors and commas", () => {
+    for (const fmt of ["avif", "webp"]) {
+      expect(out).toContain(`srcset="${base}/${ID}/640.${fmt} 640w, ${base}/${ID}/1280.${fmt} 1280w, ${base}/${ID}/1920.${fmt} 1920w"`);
+    }
+  });
+
+  it("leaves every non-media byte untouched", () => {
+    for (const untouched of [
+      '<link rel="canonical" href="https://acme-roofing.northlight.site">',
+      '<meta property="og:image" content="https://acme-roofing.northlight.site/og.png">',
+      '<img src="/logo.png" alt="Acme">',
+      `<img src="https://images.pexels.com/photos/${ID}/x.jpeg" alt="off origin">`,
+      'data-stock-position="hero"',
+    ]) {
+      expect(out).toContain(untouched);
+    }
+    // Undo the re-root and the document is byte-identical to what was stored.
+    expect(out.replaceAll("/ops/prospects/acme-roofing/site-media", "/_media")).toBe(BAND);
+  });
+
+  it("maps a media href to the sibling of the site base", () => {
+    expect(opsSiteMediaHref("acme-roofing", ID, "1280.webp")).toBe(`${base}/${ID}/1280.webp`);
+  });
+
+  it("does not touch a page with no media", () => {
+    const plain = '<!doctype html><html><body><a href="/">Home</a></body></html>';
+    expect(rewriteMediaReferences(plain, "acme-roofing")).toBe(plain);
   });
 });
 

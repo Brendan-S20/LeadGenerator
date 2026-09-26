@@ -2242,3 +2242,30 @@ incl. the documented qa_failed clear, then customer lifecycle last). Could not r
 Bash is disabled this session; grep-checked the file for em dashes and AI tells and fixed one
 ("unlock" in prose). Next: compliance-officer reviews the proposed amendment; platform builds
 stage 1 (dashboard) which needs no amendment.
+
+**2026-09-26-v, platform-engineer, back-office site view serves media.**
+The ops site viewer (/ops/prospects/<slug>/site) rendered stored sites whose photos are
+/_media/<id>/<W>.<fmt> URLs, which the middleware refuses on the control host, so every stock
+and owner photo was a broken image. Added an operator-gated read-only serve route,
+src/app/control/ops/prospects/[slug]/site-media/[mediaId]/[file]/route.ts: checkOperatorSession
+first (INV-28 clause 3, GET only, no write path), zod-parse via the tenant route's MediaPath,
+and it reuses serve.ts's resolveServableVariant (tenant-scoped listBySlug/getById, approved +
+still-approved-library P3 window for stock, approved + live-grant for owner, magic-byte check),
+so the bytes and rules match the tenant host exactly; only the gate differs (operator session,
+not the preview cookie). Headers: no-store private, noindex, nosniff, CORP same-origin, 503 on
+storage failure, one 404 for every refusal, never a redirect. New serve helper
+src/app/_lib/ops/site-media.ts (deps wiring + resolve, its own test hook). site-view.ts gained
+rewriteMediaReferences (src and srcset, only /_media/<id>/<W>.<fmt> tokens re-rooted, srcset
+descriptors and every other byte identical); loadOpsSitePage applies it after the href rewrite,
+sandbox CSP unchanged. Verified: style hook clean on all 5 files, tsc clean, full files-mode
+suite 1963 passed 0 failed 99 skipped (pg), build clean with the new route present and the
+middleware bundle. INV-28 and fence tests green. No screenshot of real bytes: vandenberg v6 and
+its stock live in the postgres db, unreachable here (files mode, no service-role key); instead a
+loadOpsSitePage walkthrough over the real band markup re-rooted all 7 /_media URLs to the gated
+path with canonical/og:image untouched, and the route test asserts the happy path returns the
+exact stored bytes and content-type. Untouched: middleware's /_media refusal, pipeline, design.
+Next agent: the screenshot of the sky band loading needs a postgres-mode run against the live
+store (or the queen with the service-role key).
+
+**2026-09-26, compliance-officer, rule 6 review: the back-office site-media serve route (control host, operator-gated). PASS WITH CONDITIONS.**
+Serving owner photos and stock on the admin origin behind checkOperatorSession is within scope: it is the operator review view the INV-14 consent ruling already placed inside "keep copies, internal handling, never shown outside The North", and matches the ops thumbnail precedent. Read the route, site-media.ts and site-view.ts: resolveServableVariant reused unchanged (approval, non-revoked grant, P3 library check, tenant scope, magic bytes all identical to the tenant host); session checked first (INV-28 c), GET-only (clause 5), 404/503, no redirect, no-store/noindex/nosniff/CORP, sandbox CSP kept, /_media middleware refusal untouched. Conditions, standing: (1) one shared resolver, never forked; (2) the rewrite and resolve stay scoped to the viewed slug. Both hold now. Status line for docs/03 (under the INV-14 ruling) handed to the queen.

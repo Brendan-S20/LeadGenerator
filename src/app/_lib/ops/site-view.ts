@@ -29,6 +29,16 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  * touched, keeping its fragment and query. Canonical links (absolute), the
  * claim link (absolute), `tel:`, `sms:`, `mailto:`, fragments and every other
  * byte of the document are the stored artifact as-is.
+ *
+ * Media. The stored document's stock and owner photos are `/_media/<id>/<W>.<fmt>`
+ * URLs (ADR-0020 decision 5), which the middleware refuses on the control host
+ * by construction, so they would show as broken images in the back office.
+ * `rewriteMediaReferences` re-roots them to the operator-gated serve route,
+ * `/ops/prospects/<slug>/site-media/<id>/<W>.<fmt>` (`site-media/.../route.ts`),
+ * the same narrow way the hrefs are re-rooted: only `src` and `srcset`
+ * attributes are touched, and inside them only `/_media/<id>/<W>.<fmt>` tokens,
+ * so a srcset's width descriptors, its commas and every other byte stay as
+ * stored. Nothing else in the document changes.
  */
 
 /** Same rule the DISCOVER store and the prospect detail page apply. A slug is
@@ -73,6 +83,41 @@ export function rewriteInternalLinks(html: string, slug: string, pagePaths: Read
   });
 }
 
+/**
+ * The operator-gated serve path for one media variant, the back-office
+ * counterpart of the tenant host's `/_media/<id>/<file>`. `file` is
+ * `<W>.<fmt>`, kept whole as one path segment.
+ */
+export function opsSiteMediaHref(slug: string, mediaId: string, file: string): string {
+  return `${opsSiteBase(slug)}-media/${mediaId}/${file}`;
+}
+
+/**
+ * `/_media/<mediaId>/<W>.<fmt>`, the exact shape the stock and owner bands
+ * emit (ADR-0020 decision 5, `src/lib/photos/owner.ts`): a lowercase uuid,
+ * then `640|1280|1920`, then `avif|webp`. A `src` holds one; a `srcset` holds
+ * several, each followed by a width descriptor.
+ */
+const MEDIA_URL = /\/_media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(640|1280|1920)\.(avif|webp)/g;
+
+/** `src="..."` or `srcset="..."`, the two attributes that carry a media URL. */
+const SRC_OR_SRCSET = /(\s(?:src|srcset)=)(["'])([^"']*)\2/g;
+
+/**
+ * Rewrites the stored HTML's image references to the operator-gated media
+ * route so photos load in the back office; see the module comment. Only `src`
+ * and `srcset` attribute values change, and inside them only
+ * `/_media/<id>/<W>.<fmt>` tokens. Everything else is byte-identical.
+ */
+export function rewriteMediaReferences(html: string, slug: string): string {
+  return html.replace(SRC_OR_SRCSET, (whole, attr: string, quote: string, value: string) => {
+    const rewritten = value.replace(MEDIA_URL, (_m, mediaId: string, width: string, format: string) =>
+      opsSiteMediaHref(slug, mediaId, `${width}.${format}`),
+    );
+    return rewritten === value ? whole : `${attr}${quote}${rewritten}${quote}`;
+  });
+}
+
 export async function loadOpsSitePage(
   slug: string,
   segments: readonly string[],
@@ -88,5 +133,6 @@ export async function loadOpsSitePage(
   const html = Object.prototype.hasOwnProperty.call(site.pages, path) ? site.pages[path] : undefined;
   if (html === undefined) return { status: "no_page", slug, path };
 
-  return { status: "page", slug, path, html: rewriteInternalLinks(html, slug, new Set(Object.keys(site.pages))) };
+  const relinked = rewriteInternalLinks(html, slug, new Set(Object.keys(site.pages)));
+  return { status: "page", slug, path, html: rewriteMediaReferences(relinked, slug) };
 }
