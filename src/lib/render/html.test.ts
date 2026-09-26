@@ -3,7 +3,7 @@ import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site
 import type { StockImage } from "@/lib/photos/stock";
 import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
-import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, renderSite } from "./html";
+import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, formatHours, headingIsSerif, renderSite, wrappedLines } from "./html";
 
 /**
  * Provenance discipline in the template.
@@ -466,13 +466,19 @@ describe("the stock atmosphere band", () => {
     expect(fig).toContain('alt="White clouds in a blue sky."');
   });
 
-  it("carries the S6 credit as one link to the photo's Pexels page, and no other words", () => {
-    const fig = figure(renderHome(fullHome, true))!;
-    expect(fig).toContain(
-      '<a href="https://www.pexels.com/photo/fixture-0000000/">Photo by Fixture Photographer on Pexels</a>',
-    );
-    const text = fig.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    expect(text).toBe("Photo by Fixture Photographer on Pexels");
+  it("carries no visible credit and no words at all (INV-29 bound 6 amendment, 2026-09-26)", () => {
+    /* The "Photo by {photographer} on Pexels" line was retired on Brendan's
+       written instruction. The band is the photograph and nothing else. */
+    for (const withBanner of [true, false]) {
+      const html = renderHome(fullHome, true, withBanner);
+      const fig = figure(html)!;
+      expect(fig).not.toContain("<figcaption");
+      expect(fig).not.toContain("<a ");
+      expect(fig.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("");
+      expect(html).not.toContain("Photo by");
+      expect(html).not.toContain("pexels.com");
+      expect(html).not.toContain("atmos-credit");
+    }
   });
 
   it("keeps stock out of the structured data and the head", () => {
@@ -799,5 +805,184 @@ describe("owner photos in owner slots", () => {
     const live = at("/", full, false);
     expect(imgs(live)).toHaveLength(4);
     expect(live).not.toContain("These frames are waiting on your photos");
+  });
+});
+
+/**
+ * Brendan's audit rulings of 2026-09-26, the designer's share: items 10, 11,
+ * 12, 14 and 15. docs/05 records each one. Screenshot proof is in
+ * out/screenshots/sprint-u/; these pin the markup and the rules so the next
+ * audit cannot undo a ruling by accident.
+ */
+describe("the 2026-09-26 audit rulings", () => {
+  const withMethod = BusinessFacts.parse({
+    ...facts,
+    street: "19340 Mack Ave",
+    postalCode: "48236",
+    methodology: {
+      name: "The Deck Check",
+      promise: "You see photos of what is under your shingles before anything comes off.",
+      steps: [{ title: "We come look" }, { title: "You see the photos" }, { title: "You get a price" }],
+    },
+    hours: { mon: "7:00-17:00", fri: "07:30-16:30", sat: "by appointment", sun: "closed" },
+  });
+  const onePage = (theme: string, sections: Array<Record<string, unknown>>, f = withMethod, proof?: ProofFeed) =>
+    renderSite({
+      facts: f,
+      plan: SitePlan.parse({
+        tone: "plainspoken",
+        theme,
+        pack: "trades_replacement",
+        pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Home", sections: sections.map((s) => s.kind) }],
+      }),
+      pages: [
+        SitePage.parse({
+          path: "/",
+          title: "Home",
+          metaDescription: "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew.",
+          sections,
+        }),
+      ],
+      activePath: "/",
+      siteUrl: "https://example.test",
+      ...(proof ? { proof } : {}),
+    });
+
+  it("item 10: sets the method badge under the band's lead, not above it", () => {
+    const html = onePage("foundry", [
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "process", heading: "How a job goes", body: "We call it the Deck Check.", items: [{ title: "We come look" }] },
+    ]);
+    const band = html.slice(html.indexOf('id="process"'));
+    const lead = band.indexOf('class="band-lead"');
+    const badge = band.indexOf('class="methodname"');
+    const list = band.indexOf('class="items');
+    expect(lead).toBeGreaterThan(0);
+    expect(badge).toBeGreaterThan(lead);
+    expect(list).toBeGreaterThan(badge);
+    /* The badge hands the list the space the lead used to. */
+    expect(html).toContain(".methodname+*{margin-top:var(--gap)}");
+  });
+
+  it("item 11: fades the phone nav's right edge with a mask, and drops it once there is width", () => {
+    const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+    expect(css).toContain("@property --nav-fade");
+    expect(css).toMatch(/nav\{-webkit-mask-image:linear-gradient\(to right,#000 calc\(100% - var\(--nav-fade\)\),transparent\);mask-image:/);
+    /* Scroll driven where supported, a static fade and a trailing spacer elsewhere. */
+    expect(css).toContain("animation-timeline:scroll(self inline)");
+    expect(css).toMatch(/@supports not \(animation-timeline:scroll\(\)\)\{\s*nav\{--nav-fade:32px\}\s*nav::after\{content:"";flex:0 0 14px\}/);
+    const wide = css.slice(css.indexOf("@media (min-width:760px)"));
+    expect(wide).toContain("nav{overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}");
+    expect(wide).toContain("nav::after{display:none}");
+    /* No overlay element: the markup of the header is unchanged. */
+    expect(html).toMatch(/<nav aria-label="Main"><a href="\/" aria-current="page">Home<\/a><\/nav>/);
+  });
+
+  it("item 12: prints hours the way a US reader says them, and leaves every other shape as stored", () => {
+    const cases: Array<[string, string]> = [
+      ["7:00-17:00", "7 am to 5 pm"],
+      ["07:00-17:00", "7 am to 5 pm"],
+      ["07:30-16:30", "7:30 am to 4:30 pm"],
+      ["7:00 - 17:00", "7 am to 5 pm"],
+      ["7:00–17:00", "7 am to 5 pm"],
+      ["07:00 to 17:00", "7 am to 5 pm"],
+      ["8:00-12:00", "8 am to noon"],
+      ["12:30-13:15", "12:30 pm to 1:15 pm"],
+      ["00:30-06:00", "12:30 am to 6 am"],
+      ["18:00-24:00", "6 pm to midnight"],
+      ["22:00-02:00", "10 pm to 2 am"],
+      ["7:00-12:00, 13:00-17:00", "7 am to noon, 1 pm to 5 pm"],
+      ["00:00-24:00", "Open 24 hours"],
+      ["00:00-23:59", "Open 24 hours"],
+      /* Not rewritten: no minutes is ambiguous, and the rest are words. */
+      ["closed", "Closed"],
+      ["Closed", "Closed"],
+      ["by appointment", "By appointment"],
+      ["9-5", "9-5"],
+      ["7am-5pm", "7am-5pm"],
+      ["25:00-26:00", "25:00-26:00"],
+      ["7:75-17:00", "7:75-17:00"],
+      ["24:30-01:00", "24:30-01:00"],
+      ["7:00-7:00", "7:00-7:00"],
+      ["7:00-17:00, call ahead", "7:00-17:00, call ahead"],
+      ["  closed ", "Closed"],
+    ];
+    for (const [stored, shown] of cases) expect(formatHours(stored), stored).toBe(shown);
+  });
+
+  it("item 12: renders the formatted hours in the contact table and never touches the stored fact", () => {
+    const before = JSON.stringify(withMethod.hours);
+    const html = onePage("ironwood", [
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "contact", heading: "Office" },
+    ]);
+    expect(html).toContain('<tr><th scope="row">Monday</th><td>7 am to 5 pm</td></tr>');
+    expect(html).toContain('<tr><th scope="row">Friday</th><td>7:30 am to 4:30 pm</td></tr>');
+    expect(html).toContain('<tr><th scope="row">Saturday</th><td>By appointment</td></tr>');
+    expect(html).toContain('<tr><th scope="row">Sunday</th><td>Closed</td></tr>');
+    expect(html).not.toContain("17:00");
+    expect(JSON.stringify(withMethod.hours)).toBe(before);
+  });
+
+  it("item 14: sets person names in the heading face in the serif themes only", () => {
+    const sections = [
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "team", heading: "Who shows up", people: [{ name: "Pete Vandenberg", role: "Owner" }] },
+    ];
+    const rule = ".review figcaption strong,.person figcaption strong{font-family:";
+    for (const theme of ["heritage", "harbor"]) {
+      const html = onePage(theme, sections);
+      const t = html.slice(html.indexOf(rule));
+      expect(html, theme).toContain(rule);
+      expect(t).toMatch(/^[^}]*font-size:var\(--f-h3\)/);
+      expect(t).toMatch(/^[^}]*font-family:(Lora|"Source Serif 4")/);
+    }
+    for (const theme of ["ironwood", "foundry", "dispatch"]) {
+      expect(onePage(theme, sections), theme).not.toContain(rule);
+    }
+  });
+
+  it("item 14: the serif test reads the generic family that closes the stack", () => {
+    const f = (heading: string) => headingIsSerif({ font: { heading } } as Parameters<typeof headingIsSerif>[0]);
+    expect(f(`Lora, Georgia, serif`)).toBe(true);
+    expect(f(`"Source Serif 4", Georgia, serif`)).toBe(true);
+    expect(f(`Archivo, -apple-system, Helvetica, Arial, sans-serif`)).toBe(false);
+    expect(f(`"IBM Plex Sans Condensed", sans-serif`)).toBe(false);
+  });
+
+  it("item 15: marks a chip whose label would stack past two lines, and only that chip", () => {
+    const html = onePage(
+      "foundry",
+      [{ kind: "hero", heading: "Roofing on the east side" }],
+      withMethod,
+      ProofFeed.parse({ averageRating: 4.7, reviewCount: 87, aggregateProvenance: "owner_supplied", reviews: [] }),
+    );
+    const cells = html.match(/<span class="ps-item"[^>]*>[\s\S]*?<span class="ps-l">[^<]*<\/span><\/span>/g) ?? [];
+    expect(cells).toHaveLength(3);
+    const marked = cells.filter((c) => c.includes('data-span="row"'));
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain("Michigan Residential Builder");
+    /* Only the chip theme styles the mark: full row on a phone, after the chips that pair. */
+    expect(html).toContain('.ps-item[data-span="row"]{order:1}');
+    expect(html).toContain('@media (max-width:759px){.ps-item[data-span="row"]{flex-basis:100%}}');
+    expect(onePage("harbor", [{ kind: "hero", heading: "Roofing on the east side" }])).not.toContain('.ps-item[data-span="row"]');
+  });
+
+  it("item 15: marks a value too long for one line, and leaves short plates alone", () => {
+    const longNumber = BusinessFacts.parse({ ...withMethod, licenses: [{ kind: "Builder", number: "RB-2102214887-A" }] });
+    const html = onePage("foundry", [{ kind: "hero", heading: "Roofing on the east side" }], longNumber);
+    expect(html).toMatch(/<span class="ps-item" data-span="row"><span class="ps-v">#RB-2102214887-A/);
+    const short = BusinessFacts.parse({ ...withMethod, licenses: [{ kind: "Master Electrician", number: "6101" }] });
+    expect(onePage("foundry", [{ kind: "hero", heading: "Roofing on the east side" }], short)).not.toMatch(/<span class="ps-item" data-span/);
+  });
+
+  it("item 15: counts wrapped lines the way the browser wraps words", () => {
+    expect(wrappedLines("Established", 16)).toBe(1);
+    expect(wrappedLines("87 reviews, owner reported", 16)).toBe(2);
+    expect(wrappedLines("Michigan Residential Builder", 16)).toBe(3);
+    expect(wrappedLines("Master Electrician", 16)).toBe(2);
+    expect(wrappedLines("Supercalifragilisticexpialidocious", 16)).toBe(3);
+    expect(wrappedLines("", 16)).toBe(1);
   });
 });

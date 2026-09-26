@@ -14,7 +14,9 @@ import type { SlotKind } from "./slots";
  * hand, and S5 would rest on each of them remembering to).
  *
  * The one live kind is `atmosphere`: a full-bleed photograph between two
- * sections with no text on it, whose only words are the credit line under it.
+ * sections with no text on it and no words of its own (the visible credit
+ * line was retired 2026-09-26 by the INV-29 bound 6 amendment; the credit
+ * lives in the variants' XMP and the export credits file).
  * `backdrop` (text over a photo) is named here and deferred: it needs a
  * contrast proof per theme over an image nobody has seen, and the sections
  * that carry text are the ones that carry claims.

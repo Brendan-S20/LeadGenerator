@@ -18,7 +18,7 @@ import {
 } from "@/lib/design/variation";
 import { pack } from "@/lib/industry/packs";
 import { slotsFor } from "@/lib/photos/slots";
-import { stockCreditText, type StockImage } from "@/lib/photos/stock";
+import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
 import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
@@ -167,6 +167,57 @@ const DAY_LABEL: Record<string, string> = {
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
+/**
+ * One clock time from a stored 24 hour value, the way a US reader says it:
+ * "7 am", "7:30 am", "5 pm", "noon", "midnight". Noon and midnight are words
+ * because "12 pm" and "12 am" are the two times US readers most often misread.
+ * Returns null for anything that is not a real time, so the caller can fall
+ * back to the stored text rather than print a guess.
+ */
+function clockTime(h: number, m: number): string | null {
+  if (h > 24 || m > 59 || (h === 24 && m > 0)) return null;
+  if (m === 0 && (h === 0 || h === 24)) return "midnight";
+  if (m === 0 && h === 12) return "noon";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  const suffix = h < 12 || h === 24 ? "am" : "pm";
+  return `${hour}${m === 0 ? "" : `:${String(m).padStart(2, "0")}`} ${suffix}`;
+}
+
+/**
+ * Opening hours for display, "7 am to 5 pm" (Brendan's ruling 2026-09-26,
+ * audit item 12). Display only: the stored fact is not touched, and the
+ * structured data and the export read the stored value.
+ *
+ * Only an unambiguous shape is rewritten: one or more `H:MM-H:MM` ranges on
+ * the 24 hour clock, separated by commas, with a hyphen, an en dash or "to"
+ * between the two times. Minutes are required on both sides, because "9-5"
+ * read as 24 hour time is nine in the morning to five in the morning and we
+ * would be printing a guess. `00:00-24:00` (or to 23:59) is "Open 24 hours".
+ * Anything else, "closed", "by appointment", an owner's own wording, a value
+ * already in am and pm, renders as stored with only its first letter raised,
+ * so a word the owner gave us is never dropped or reworded.
+ */
+export function formatHours(value: string): string {
+  const stored = value.trim();
+  const asStored = stored.charAt(0).toUpperCase() + stored.slice(1);
+  const range = /^(\d{1,2}):(\d{2})\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})$/i;
+  const parts = stored.split(/\s*,\s*/);
+  const out: string[] = [];
+  for (const part of parts) {
+    const m = range.exec(part);
+    if (!m) return asStored;
+    const [oh, om, ch, cm] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number];
+    if (parts.length === 1 && oh === 0 && om === 0 && ((ch === 24 && cm === 0) || (ch === 23 && cm === 59))) {
+      return "Open 24 hours";
+    }
+    const opens = clockTime(oh, om);
+    const closes = clockTime(ch, cm);
+    if (!opens || !closes || (oh === ch && om === cm)) return asStored;
+    out.push(`${opens} to ${closes}`);
+  }
+  return out.join(", ");
+}
+
 /* -------------------------------------------------------------------------- */
 /* Small parts                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -241,24 +292,61 @@ function reviewAttribution(proof?: ProofFeed): { label: string; summary: string 
  * close up rather than leaving a hole. A shorter honest plate is the correct
  * output when the only thing we could have added is a repeat.
  */
+/**
+ * The phone measure of one proof chip, in characters, for the chip themes
+ * (foundry's `lift`), where two chips share a row at 390. Measured on the
+ * rendered page: a chip there has 138px of content, which holds about 16
+ * characters of the 11px uppercase letterspaced label, and 12 of the 19px
+ * value. The estimate errs short on purpose: a false positive costs one chip
+ * a row of its own, a false negative is a label stacked a word to a line.
+ */
+const CHIP_LABEL_CHARS = 16;
+const CHIP_VALUE_CHARS = 12;
+
+/** Lines a label takes at `width` characters, wrapping on spaces the way the browser does. */
+export function wrappedLines(text: string, width: number): number {
+  let lines = 0;
+  let used = Infinity;
+  for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+    if (used + 1 + word.length <= width) {
+      used += 1 + word.length;
+      continue;
+    }
+    /* A new line; a word longer than the measure breaks across lines of its own. */
+    lines += Math.ceil(word.length / width);
+    used = ((word.length - 1) % width) + 1;
+  }
+  return Math.max(1, lines);
+}
+
+/**
+ * One proof cell. A cell whose label would wrap past two lines in a chip, or
+ * whose value would not fit one line, is marked to take a full row (Brendan's
+ * ruling 2026-09-26, audit item 15): "Michigan Residential Builder" set a
+ * word to a line beside "1998" read as a column of fragments. The mark is an
+ * attribute rather than a class, so the markup stays identical across themes;
+ * only the chip theme styles it, because the other four already give every
+ * cell a full row on a phone and size cells to content once there is width.
+ */
+function proofCell(valueHtml: string, valueText: string, label: string): string {
+  const long = wrappedLines(label, CHIP_LABEL_CHARS) > 2 || valueText.length > CHIP_VALUE_CHARS;
+  return `<span class="ps-item"${long ? ' data-span="row"' : ""}><span class="ps-v">${valueHtml}</span><span class="ps-l">${esc(label)}</span></span>`;
+}
+
 function proofStrip(facts: BusinessFacts, proof?: ProofFeed): string {
   const cells: string[] = [];
   const attribution = reviewAttribution(proof);
   if (attribution && proof?.averageRating) {
-    cells.push(
-      `<span class="ps-item"><span class="ps-v">${proof.averageRating.toFixed(1)} ${stars(proof.averageRating)}</span><span class="ps-l">${attribution.label}</span></span>`,
-    );
+    const n = proof.averageRating.toFixed(1);
+    /* The five stars sit beside the number and are counted with it. */
+    cells.push(proofCell(`${n} ${stars(proof.averageRating)}`, `${n} *****`, attribution.label));
   }
   const licence = facts.licenses.find((l) => l.number);
   if (licence) {
-    cells.push(
-      `<span class="ps-item"><span class="ps-v">#${esc(licence.number!)}</span><span class="ps-l">${esc(licence.kind)}</span></span>`,
-    );
+    cells.push(proofCell(`#${esc(licence.number!)}`, `#${licence.number!}`, licence.kind));
   }
   if (facts.yearFounded) {
-    cells.push(
-      `<span class="ps-item"><span class="ps-v">${facts.yearFounded}</span><span class="ps-l">Established</span></span>`,
-    );
+    cells.push(proofCell(String(facts.yearFounded), String(facts.yearFounded), "Established"));
   }
   if (cells.length === 0) return "";
   return `<div class="proofstrip">${cells.join("")}</div>`;
@@ -339,8 +427,8 @@ interface Ctx {
  * before a byte arrives, and the record's alt verbatim.
  *
  * No credit line, and none belongs here: an owner photo is the owner's own,
- * so it names no photographer and links nowhere. The credit under the stock
- * band is stock-only (INV-29 bound 6) and never reaches an owner slot.
+ * so it names no photographer and links nowhere. Since 2026-09-26 the stock
+ * band carries no visible credit either (INV-29 bound 6 amendment).
  *
  * The hero is eager with `fetchpriority="high"` (ADR-0019 decision 7): at
  * desktop widths it is in the first viewport and is the largest paint.
@@ -639,6 +727,11 @@ function takeawaysBlock(section: Section): string {
  *
  * A name that appears once is a slogan. The QA gate requires it on the home page
  * and on every service page, which is the defect this component prevents.
+ *
+ * It sits under the band's lead paragraph, not above it (Brendan's ruling
+ * 2026-09-26, audit item 10). The lead introduces the method in a sentence;
+ * above it, the badge named the thing before the page had said what it was,
+ * and read as a second heading. Under it, the badge labels the steps it sits on.
  */
 function methodologyBadge(facts: BusinessFacts): string {
   const m = facts.methodology;
@@ -672,7 +765,7 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
     : "";
   const hours = facts.hours
     ? `<table class="hours"><tbody>${Object.entries(facts.hours)
-        .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d] ?? d)}</th><td>${esc(v)}</td></tr>`)
+        .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d] ?? d)}</th><td>${esc(formatHours(v))}</td></tr>`)
         .join("")}</tbody></table>`
     : "";
   return `<div class="contact-grid"><div>${phone}${addr}${place}</div><div>${hours}</div></div>`;
@@ -765,8 +858,8 @@ function band(
     <div class="wrap">
       ${rule}${eyebrow(t, section.eyebrow)}
       <h2>${esc(section.heading)}</h2>
-      ${method}
       ${body}
+      ${method}
       ${takeaways}
       ${inner}
       ${actionsHtml(section)}
@@ -841,9 +934,14 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
  * The stock atmosphere band. ADR-0020 decisions 1, 2 and 5; INV-29 bounds 4
  * and 6; docs/05-design-system.md section 12.
  *
- * A full-bleed photograph between two sections, with no text on it. Its only
- * words are the credit line under it, on the page surface, as one link to the
- * photo's Pexels page. Lazy, async decode, width and height set, never eager
+ * A full-bleed photograph between two sections, with no text on it and no
+ * words under it. The visible "Photo by {photographer} on Pexels" line that
+ * used to sit under it was retired 2026-09-26 by the INV-29 bound 6 amendment
+ * (docs/03, Brendan in writing): the Pexels Terms ask for no credit, and the
+ * duties it stood beside stay elsewhere, in the author and source embedded in
+ * every variant (S8), the row provenance, and the export credits file (P2).
+ * Do not add a credit back here without a compliance ruling that asks for
+ * one. Lazy, async decode, width and height set, never eager
  * and never `fetchpriority`: `resolveStockBand` keeps it out of the first three
  * sections, so it is never the LCP element and never in the first viewport.
  *
@@ -862,7 +960,6 @@ function atmosphereBand(band: ResolvedStockBand): string {
     <source type="image/webp" srcset="${srcset(image.variants.webp)}" sizes="100vw">
     <img src="${esc(image.variants.webp[1280])}" width="${Math.round(image.width)}" height="${Math.round(image.height)}" alt="${esc(image.alt)}" loading="lazy" decoding="async">
   </picture>
-  <figcaption class="atmos-credit"><div class="wrap"><a href="${esc(image.credit.pageUrl)}">${esc(stockCreditText(image.credit))}</a></div></figcaption>
 </figure>`;
 }
 
@@ -870,34 +967,25 @@ function atmosphereBand(band: ResolvedStockBand): string {
  * The band's rules, emitted only on a page that draws one, so a page without
  * a band is byte for byte what it was before stock existed.
  *
- * The credit is `ink-muted` on `surface`, a pair `checkPresentation` holds to
- * 4.5:1 in every presentation, named there as the credit line. The figure
- * paints its own `surface` so the pair holds whichever band tone sits above
- * or below it. What varies per theme is the frame, not the colour: the same
- * signature that sets the proof plate sets the credit.
+ * No colour pair: nothing is set on or under the photograph, so
+ * `checkPresentation` carries no row for the band since the credit line was
+ * retired. The one per theme move left is heritage's double rule, which is a
+ * frame on the band, not text.
  */
 function atmosphereCss(t: Theme): string {
-  const sig = {
-    stencil: `.atmos-credit a{padding-left:11px;border-left:var(--bw) solid var(--accent)}`,
-    keyline: `.atmos-credit .wrap{text-align:right}`,
-    lift: `.atmos-credit a{padding:4px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;box-shadow:var(--sh-plate)}`,
-    crest: `.atmos{border-bottom:3px double var(--line)}
-.atmos picture{border-top:3px double var(--line)}
-.atmos-credit .wrap{text-align:center}
-.atmos-credit a{letter-spacing:.04em}`,
-    ticket: `.atmos-credit{border-top:1px dashed var(--line)}
-.atmos-credit a{font-variant-numeric:tabular-nums;letter-spacing:.02em}`,
-  }[t.shape.signature];
+  const frame =
+    t.shape.signature === "crest"
+      ? `.atmos{border-bottom:3px double var(--line)}
+.atmos picture{border-top:3px double var(--line)}`
+      : "";
   return `
-/* The stock atmosphere band. No text on the photograph; the credit sits under
-   it on the page surface. */
+/* The stock atmosphere band. A photograph and nothing else: no text on it and
+   no line under it. */
 .atmos{margin:0;background:var(--surface);border-bottom:1px solid var(--line)}
 .atmos picture{display:block}
 .atmos img{display:block;width:100%;height:auto;aspect-ratio:12/5;object-fit:cover;object-position:50% 50%;background:var(--surface-alt)}
-.atmos-credit{font-size:12px;line-height:1.4;padding:6px 0}
-.atmos-credit a{display:inline-block;padding:5px 0;color:var(--ink-muted);text-decoration:underline;text-decoration-color:color-mix(in srgb, var(--ink-muted) 55%, transparent);text-underline-offset:2px}
-${sig}
-@media (min-width:760px){.atmos img{aspect-ratio:3/1}.atmos-credit{font-size:13px}}
+${frame}
+@media (min-width:760px){.atmos img{aspect-ratio:3/1}}
 @media (min-width:1040px){.atmos img{aspect-ratio:4/1;max-height:480px}}
 `;
 }
@@ -944,6 +1032,15 @@ function ownerPhotoCss(): string {
 /* -------------------------------------------------------------------------- */
 /* Stylesheet                                                                  */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Whether a theme's heading face is a serif, read from the generic family that
+ * closes its stack. Derived rather than declared, so a sixth theme cannot be
+ * a serif and forget to say so. Today: harbor and heritage.
+ */
+export function headingIsSerif(t: Theme): boolean {
+  return /(^|,)\s*serif\s*$/.test(t.font.heading);
+}
 
 /**
  * The stylesheet.
@@ -999,10 +1096,21 @@ function stylesheet(p: Presentation): string {
     keyline: `.proofstrip{border-top:1px solid var(--line)}
 .ps-item{padding:13px 0}
 .ps-item+.ps-item{border-top:1px solid var(--line)}`,
-    lift: `.proofstrip{gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.ps-item{border:1px solid var(--line);border-radius:calc(var(--radius) + 4px);padding:11px 16px;box-shadow:${depth.plate};background:var(--surface)}
+    /* Chips are sized by their content and grow to close the row, so a row
+       never keeps a hole. A chip whose label would stack past two lines is
+       marked by the markup: its label drops the 22ch cap, so it asks for its
+       one line measure, and it goes after the chips that pair. On a phone that
+       measure does not fit beside another chip, so it wraps onto a full row of
+       its own; with desktop width it shares the row on one line, which is the
+       same promise, no label stacked a word to a line. Order is visual only;
+       the chips are independent facts with nothing focusable in them. */
+    lift: `.proofstrip{display:flex;flex-wrap:wrap;gap:10px}
+.ps-item{flex:1 1 auto;border:1px solid var(--line);border-radius:calc(var(--radius) + 4px);padding:11px 16px;box-shadow:${depth.plate};background:var(--surface)}
 .band.alt .ps-item{background:var(--surface)}
-.ps-l{max-width:22ch}`,
+.ps-l{max-width:22ch}
+.ps-item[data-span="row"]{order:1}
+.ps-item[data-span="row"] .ps-l{max-width:none}
+@media (max-width:759px){.ps-item[data-span="row"]{flex-basis:100%}}`,
     crest: `.proofstrip{box-shadow:0 0 0 1px var(--line), 0 0 0 3px transparent, 0 0 0 4px var(--line)}
 .ps-item{padding:12px 18px;text-align:center;align-items:center}
 .ps-item+.ps-item{border-top:1px solid var(--line)}`,
@@ -1116,6 +1224,31 @@ header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3p
 .hcall{grid-area:call}
 nav{grid-area:nav;min-width:0;display:flex;gap:18px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
+/* The scroll signal (Brendan's ruling 2026-09-26, audit item 11). The scroller
+   hides its scrollbar, so a link cut at the edge was the only hint there was
+   more, and it read as a clipping fault. The nav's own right edge now fades
+   out over 32px. It is a mask, not an overlay, so it fades to whatever the
+   header paints underneath, the page surface or the rail's ink, and it takes
+   no colour pair. Nothing here has height, so the header's two rows and the
+   fold guarantee (docs/05 6.1) do not move.
+   Where scroll driven animation exists, the fade is tied to the nav's own
+   scroll: full at the start, gone at the end so the last link reads whole,
+   and absent when the links fit, because a nav that does not scroll has an
+   inactive timeline and the animation never applies. Elsewhere the fade is
+   always on, and a trailing spacer, 14px plus the 18px gap, lets the last
+   link scroll clear of it; the cost there is a nav that fits sitting 16px
+   off a centred header's axis. Scroll padding keeps a link that takes
+   keyboard focus clear of the fade in both. No JavaScript in either. */
+@property --nav-fade{syntax:"<length>";inherits:false;initial-value:0px}
+nav{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--nav-fade)),transparent);mask-image:linear-gradient(to right,#000 calc(100% - var(--nav-fade)),transparent);scroll-padding-inline-end:32px}
+@supports (animation-timeline:scroll()){
+  nav{animation:nav-fade linear both;animation-timeline:scroll(self inline)}
+  @keyframes nav-fade{0%,85%{--nav-fade:32px}100%{--nav-fade:0px}}
+}
+@supports not (animation-timeline:scroll()){
+  nav{--nav-fade:32px}
+  nav::after{content:"";flex:0 0 14px}
+}
 nav a{white-space:nowrap;text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 /* The brand is a mark, not a text node: a monogram plate, the name, and the
@@ -1150,6 +1283,9 @@ body[data-header="stacked"] .hcall{justify-self:center}
 /* Centered when the links fit, flush left when they overflow, which keeps the
    first link reachable in the scroller. The plain flex-start declaration is the
    fallback where the safe keyword is not understood. */
+/* No leading spacer to match the trailing one. It would re-centre a nav that
+   fits, which sits 16px left of the axis, but it indents the first link 32px
+   on every nav that overflows, and the overflowing nav is the common case. */
 body[data-header="stacked"] nav{width:100%;max-width:100%;min-width:0;justify-content:flex-start;justify-content:safe center}
 body[data-header="split"] nav{border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
 /* The rail inverts the whole header onto ink. The call button goes to the page
@@ -1445,7 +1581,11 @@ ul{list-style:none;margin:0;padding:0}
 .takeaways li{position:relative;padding-left:20px;color:var(--ink);font-weight:500}
 .takeaways li::before{content:"";position:absolute;left:0;top:9px;width:9px;height:9px;background:var(--accent);border-radius:${soft ? "50%" : "1px"}}
 .hero .takeaways{max-width:56ch}
+/* The badge follows the lead, so it takes the space the lead used to hand to
+   the list, and hands the same space on to whatever follows it. */
 .methodname{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.band-lead+.methodname{margin-top:18px}
+.methodname+*{margin-top:var(--gap)}
 .methodname strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--accent);font-size:var(--f-h3);text-transform:${t.font.headingTransform}}
 .methodname span{color:var(--ink-muted);font-size:15px}
 .band.invert .methodname strong{color:var(--surface)}
@@ -1520,6 +1660,18 @@ ul{list-style:none;margin:0;padding:0}
 .person figcaption span{color:var(--ink-muted)}
 .person .cred{color:var(--accent);font-weight:600}
 .person p{margin-top:8px;font-size:15px}
+${
+  headingIsSerif(t)
+    ? `/* A serif theme sets a person's name in its heading face at the card
+   heading role, h3 (Brendan's ruling 2026-09-26, audit item 14). In the body
+   sans at 14px the name was the one line on a review card that looked like
+   metadata, and a name is the proof. The town, job and date under it stay a
+   caption. The sans themes keep the body face: their heading face is the same
+   family or a condensed cut that reads as a label at this size. */
+.review figcaption strong,.person figcaption strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:var(--f-h3);line-height:${TYPE.h3.lh};letter-spacing:${TYPE.h3.ls}}
+.review figcaption{gap:4px}`
+    : ""
+}
 
 /* contact */
 .contact-grid{display:grid;gap:26px}
@@ -1670,7 +1822,8 @@ body[data-pack="medical_dental"] .callbar{order:99}
   .callbar{display:none}
   .hero{min-height:0}
   .hbar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand nav call";gap:0 28px;padding:11px 20px}
-  nav{overflow:visible;flex-wrap:wrap}
+  nav{overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}
+  nav::after{display:none}
   .bname{font-size:19px}
   .bmark{width:42px;height:42px;font-size:17px}
   .bsub{font-size:11px}

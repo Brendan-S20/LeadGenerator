@@ -98,7 +98,26 @@ layout, and it cannot pass raw HTML.
 | `cta` | heading, one line, primary action | last on a page |
 
 Rhythm rules: a page alternates `surface` and `surfaceAlt` bands so the eye can find the joins, a
-page ends with `cta` or `contact`, and no two adjacent sections use the same background.
+page ends with `cta`, and no two adjacent sections use the same background. (It read "`cta` or
+`contact`" until 2026-09-26, when the pipeline's compose step began appending the standard close to
+any page without one, so the contact page now runs contact, service area, close.)
+
+**Rule: the method badge sits under the process band's lead paragraph. [I], Brendan's ruling
+2026-09-26, audit item 10.** The named method (`methodname`, required on the home page and every
+service page by the QA gate) used to sit between the heading and the lead. The lead already
+introduces the method in a sentence ("We call it the Deck Check. Five steps..."), so the badge above
+it named the thing before the page had said what it was, and read as a second heading. Under the
+lead it labels the steps it sits on. It takes 18px from the lead and hands `--gap` on to the list.
+
+**Rule: opening hours read the way a US customer says them. [I], Brendan's ruling 2026-09-26, audit
+item 12.** "7 am to 5 pm", "7:30 am to 4:30 pm", "8 am to noon", "6 pm to midnight". Display only:
+`formatHours` in the renderer rewrites the text in the contact table, and the stored fact, the
+structured data and the export keep the stored value. Only an unambiguous shape is rewritten, one or
+more `H:MM-H:MM` ranges on the 24 hour clock (hyphen, en dash or "to", comma separated). Minutes
+are required, because "9-5" read as 24 hour time is a guess. `00:00-24:00` is "Open 24 hours".
+Noon and midnight are words because "12 pm" and "12 am" are the two times US readers most often
+misread. Everything else, "closed", "by appointment", an owner's own wording, renders as stored
+with only its first letter raised. Pinned case by case in `html.test.ts`.
 
 ### 4.1 Band tone, and why alternation was not enough
 
@@ -216,6 +235,35 @@ not fit to the next line instead of shrinking it, so a brand lockup and a ten di
 could not share a row: the header became three rows and 150px of an 844px screen. A two area grid
 with a `minmax(0,1fr)` brand column forces the name to reflow and fixes the header at two rows.
 
+**Rule: the serif themes set a person's name in the heading face. [I], Brendan's ruling
+2026-09-26, audit item 14.** In `heritage` and `harbor`, the reviewer's name on a review card and a
+person's name in a team block take the heading family and weight at the h3 card heading role
+(19 to 22px). In the body sans at 14px the name was the one line on a review card that looked like
+metadata, and the name is the proof. The town, job and date under it stay a caption. Which themes
+qualify is read from the generic family that closes the heading stack (`headingIsSerif`), so a
+sixth serif theme inherits the rule. The sans themes keep the body face: `foundry`'s heading face is
+its body face, and `ironwood` and `dispatch` head in a display or condensed cut that reads as a label
+at this size.
+
+**Rule: a proof chip that would stack its label past two lines takes a row of its own. [I],
+Brendan's ruling 2026-09-26, audit item 15.** In `foundry`'s chip plate at 390, "Michigan
+Residential Builder" set a word to a line beside "1998" and read as a column of fragments. The
+renderer estimates each cell's label at the phone chip measure (16 characters, measured) and its
+value at 12, and marks a cell that exceeds either with `data-span="row"`. An attribute, not a class,
+so the markup is identical across themes; only the chip theme styles it. The chips became a
+flex row sized by content: they grow to close each row, so no row keeps a hole, and a marked chip
+drops the 22ch label cap and goes after the chips that pair. Below 760px it takes the full row;
+with desktop width it shares the row on one line, which keeps the same promise. The other four
+signatures already give every cell a full row on a phone and size cells to content at width.
+
+**Accepted: the licence appears in both the hero proof plate and the trust bar. Brendan's ruling
+2026-09-26, audit item 9.** The audit recommended dropping one of the two on the home page's first
+two screens. Brendan kept both, against that recommendation: the licence is the fact a homeowner
+checks before letting a stranger on the roof, and he would rather it be seen twice than missed.
+This is a decision, not an oversight, so future audits should not flag the repeat. The plate still
+never promotes a repeat into an empty cell (the `proofStrip` comment in `html.ts`); the
+licence repeat is the one accepted exception, by ruling.
+
 ### 5.2.2 Header overflow
 
 **Rule: a column header never wraps. [M]** Measured on the rendered page. `heritage` is the only
@@ -229,6 +277,22 @@ first link out of reach on a phone.
 
 Check it the same way: render, then read `document.documentElement.scrollWidth` at 390, or read the
 PNG width from `npm run shots`, which is 780 at the 2x device scale factor.
+
+**Rule: the phone nav scroller shows that it scrolls. [I], Brendan's ruling 2026-09-26, audit item
+11.** The scroller hides its scrollbar, so the only hint of more links was a link cut at the edge,
+and on Vandenberg "Gutters" happened to end exactly at the edge and read as the whole nav. The nav's
+right edge now fades over 32px. It is a CSS mask on the nav itself, not an overlay, so it fades to
+whatever the header paints (the page surface, or the rail's ink) and adds no colour pair. Where
+scroll driven animation is supported the fade is tied to the nav's own scroll timeline: full at the
+start, gone at the end so the last link reads whole, and absent when the links fit, because a nav
+that does not scroll has an inactive timeline. Elsewhere the fade is always on and a 14px trailing
+spacer (32px with the gap) lets the last link scroll clear of it; the price there is a nav that fits
+sitting 16px off a centred header's axis. A leading spacer to re-centre it was tried and removed: it
+indented the first link 32px on every nav that overflows, which is the common case. Scroll padding
+keeps a focused link clear of the fade. The mask, the spacer and the animation all drop from 760px,
+where the nav wraps. Nothing here has height: the header measured the same before and after on all
+72 renders (103 to 145px by theme), and the call bar still starts below the 844px fold. No
+JavaScript.
 
 ### 5.3 The variant vocabulary
 
@@ -483,7 +547,8 @@ page moves. [I]** Held by `src/lib/render/html.test.ts`.
   which paints its own `surface` plate with a `line` border, the pair the empty frame already
   used. No colour pair is added, so `checkPresentation` needs no new row.
 - **No credit, and not proof.** An owner photo is the owner's own, so it names no photographer
-  and links nowhere; the credit under the stock band is stock-only (INV-29 bound 6). Nothing
+  and links nowhere. Since 2026-09-26 the stock band carries no visible credit either (section
+  12). Nothing
   from an owner photo reaches the head, `og:image` or the JSON-LD (test-pinned, and the promote's
   owner image rule checks it again on the rebuilt site).
 
@@ -842,17 +907,25 @@ the neighbours.** Held by `src/lib/design/stock-positions.test.ts` and `src/lib/
   themes. `<picture>` with AVIF then WebP, 640/1280/1920 `srcset`, `sizes="100vw"`, width and height
   set, `loading="lazy"`, `decoding="async"`, never `fetchpriority`. Measured picks: the 1280 variant
   at 390@2x, the 1920 at 1280@2x.
-- **The credit (INV-29 bound 6, S6).** Under the photo, never on it: "Photo by {photographerName}
-  on Pexels", one link to the photo's Pexels page, 12px on a phone and 13px from 760, at least 24px
-  tall as a target. `ink-muted` on `surface`, and the figure paints its own `surface`, so the pair
-  holds whatever tone the neighbouring bands carry; `checkPresentation` names it as its own row and
-  holds it to 4.5:1 in every presentation. Measured on the rendered page: 9.28 ironwood, 6.34 harbor,
-  6.18 foundry, 7.45 heritage, 7.14 dispatch. The frame is the theme's signature, not a colour: an
-  accent tab (stencil), right aligned (keyline), a chip (lift), centred between double rules
-  (crest), a dashed tear line (ticket).
+- **No visible credit (retired 2026-09-26).** Until that date the band carried a credit line under
+  the photo, "Photo by {photographerName} on Pexels", one link to the photo's Pexels page, `ink-muted`
+  on `surface` with its own `checkPresentation` row, framed per theme signature. It was removed on
+  Brendan's written instruction ("No credit is needed on the images; I'm not reselling them and it
+  adds too much bloat to the website"), accepted by compliance as the INV-29 bound 6 amendment
+  (`docs/03-compliance.md`, commit 96d56dc). The line was this office's choice, not a licence term:
+  the Pexels Terms say no credit is needed, and the Guidelines only request one. What it stood beside
+  still carries the duties: the photographer's name and Pexels URL written into every stock variant
+  (S8), full provenance on the `media` and `stock_photos` rows, the provider link on back-house and
+  CLI surfaces, and the export credits file (P2), now the only place the customer is told which
+  photos are stock. The band is the photograph and nothing else: no `figcaption`, no link, no text,
+  and `checkPresentation` dropped the credit row, since the band sets no colour pair. `heritage`
+  keeps its double rules above and below the photo, which are a frame on the band, not text. S6 is
+  retired; the rendered gate keeps its band, placement and row match checks. Do not put a visible
+  credit back without a compliance ruling that asks for one.
 - **The renderer picks nothing.** Placed images arrive as `RenderInput.stock` from the pipeline.
   The renderer refuses to draw any variant that is not a root-relative path on our origin, a credit
-  that does not link `www.pexels.com`, or an empty alt (`stockImageProblem`). The loud check for a
+  record that does not link `www.pexels.com` (the record still feeds S8 and the export file, though
+  nothing renders it), or an empty alt (`stockImageProblem`). The loud check for a
   third-party host is the QA gate's (S2).
-- **Not proof.** Nothing from the band reaches the JSON-LD, the head or `og:image`; the credit sits
-  outside `SitePage.sections`, so it is outside the word budget and the reading grade by construction.
+- **Not proof.** Nothing from the band reaches the JSON-LD, the head or `og:image`, and the band
+  carries no words, so it is outside the word budget and the reading grade by construction.

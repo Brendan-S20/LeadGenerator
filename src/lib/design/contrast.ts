@@ -34,10 +34,9 @@ export function checkPresentation(p: Presentation): Finding[] {
     [c.inverse, c.ink, `${id}: prose on the inverted band`],
     /* The closing band and the call bar put page-surface buttons on the accent. */
     [c.ink, c.surface, `${id}: the closing band's solid button`],
-    /* The stock credit line, INV-29 bound 6. Small type, so it gets its own
-       named row rather than riding on "secondary text": the atmosphere band
-       paints `surface` under it whatever tone the neighbouring bands carry. */
-    [c.inkMuted, c.surface, `${id}: the stock credit line`],
+    /* No row for the stock band. It had one, the credit line in `ink-muted`
+       on `surface`, until the INV-29 bound 6 amendment of 2026-09-26 retired
+       the visible credit. The band now sets no text, so it adds no pair. */
   ];
   const findings: Finding[] = [];
   for (const [fg, bg, label] of pairs) {

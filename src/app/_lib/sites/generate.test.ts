@@ -338,8 +338,9 @@ describe("requestSite, stock wiring (INV-29, wave 2c)", () => {
     for (const file of ["640.avif", "1280.avif", "1920.avif", "640.webp", "1280.webp", "1920.webp"]) {
       expect(home).toContain(`/_media/${media!.id}/${file}`);
     }
-    expect(home).toContain(`Photo by ${photo.photographerName} on Pexels`);
-    expect(home).toContain(`href="${photo.providerPageUrl}"`);
+    // No visible credit since the INV-29 bound 6 amendment (2026-09-26); the
+    // credit lives in the variants' XMP and the export credits file.
+    expect(home).not.toContain("on Pexels");
     const everything = JSON.stringify(outcome.pages);
     expect(everything).not.toContain(libraryId);
     expect(everything).not.toContain("stock-photos");
