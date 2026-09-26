@@ -26,29 +26,32 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-z open: Phase 2 slice 4, owner-photo write controls (ADR-0022 decision 6
-stage b, backlog item 4). Approve, reject and withdraw an uploaded owner photo from /ops, and
-mint an upload link, replacing npm run photo-link and npm run photos. Approve fires the
-ADR-0019 decision 6 re-dress and promote unchanged; withdraw is the customer-property takedown.
-Returns to compliance under rule 6. The load-bearing gate stands: requireWriteOperator first
-on every handler, a read-only session mutation-proven unable to reach any of them.
-
-Same clause 5 contract as slice 3, PLUS what makes owner photos different from stock: these
-are the customer's OWN photos on the customer's OWN live site, so (a) a typed-slug confirm now
-binds on the destructive verbs (withdraw, and reject of an approved photo if that path exists),
-per the compliance ruling that typed-slug is the friction for a write on one customer's live
-property; (b) an approve or withdraw that changes the served site still writes the action_log
-row with its consent_grant_id (INV-1, the site_photos amendment) AND an ops_audit row; (c)
-the B3 to B5 and U2/U7 owner-photo conditions still gate the first REAL owner promote, so this
-slice wires the console controls over the existing photo pipeline without loosening them, and
-the mint control still refuses in postgres mode without a transactional sender (no_email_sender).
+Sprint 2026-09-26-aa open: Phase 2 slice 5, generation controls (ADR-0022 decision 6 stage c,
+backlog item 5). From /ops: regenerate a tenant's site, and clear a stuck qa_failed generation
+(the documented replacement for today's hand-run SQL, the known runbook gap). Returns to
+compliance under rule 6. Same clause 5 contract: requireWriteOperator first on every handler,
+mutation-proven a read-only session cannot reach any; one ops_audit row per write; CSRF.
+Friction: site regeneration is a takedown-grade change to the customer's own live site, so it
+takes the TYPED-SLUG confirm (the compliance officer named site regeneration as a typed-slug
+case). Clearing a qa_failed generation touches no served site (the served version is untouched
+by a failure), so a plain confirm suffices; say so. Regenerate reuses the existing generation
+path unchanged (generate-on-request / the promote), and in postgres mode a pre-inputs site still
+refuses no_inputs; do not loosen that.
 
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
-| Owner-photo approve/reject/withdraw and link-mint write controls in /ops/uploads: write-capable handlers (requireWriteOperator first), reusing the existing photo review/promote/mint logic unchanged; approve fires the re-dress and promote; a typed-slug confirm on the customer-property destructive verbs; the action_log-plus-ops_audit dual write; CSRF; the C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them; the mint control keeps its no_email_sender refusal | platform-engineer | src/app/control/ops/uploads/**, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance |
+| Regenerate-site and clear-qa_failed write controls in /ops: write-capable handlers (requireWriteOperator first), reusing the existing generation and failure-clear logic; typed-slug confirm on regenerate, plain confirm on clear-failure; one ops_audit row per write; CSRF; the C4 scan allowlist for exactly these handlers; mutation-prove a read-only session cannot reach any of them; document the clear-qa_failed runbook step it replaces in docs/11 | platform-engineer | src/app/control/ops/** generation controls, src/app/_lib/ops/** write handlers, src/app/_lib/ops/inv28 allowance, docs/11 runbook line |
 
-After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 5
-(generation controls: regenerate, clear a stuck qa_failed).
+After it lands: compliance reviews under rule 6, then queen verifies, commits, opens slice 6
+(customer lifecycle: pause/cancel a subscription, resend a sign-in link, the highest-risk, last).
+
+Prior: Sprint 2026-09-26-z closed 2026-09-26: Phase 2 slice 4, owner-photo write controls,
+shipped. Approve/reject/withdraw an uploaded owner photo and mint an upload link from
+/ops/uploads under requireWriteOperator, mutation-proven; the dual ledger (consent action_log
+row plus ops_audit row); typed-slug confirm on withdraw; mint keeps its no_email_sender refusal.
+Compliance clause 5 review: PASS, no conditions. An owner withdraw carries its removal notice in
+band, so the stock W2 gap does not recur. A flaky test was fixed test-only (ledger code
+unchanged).
 
 Prior: Sprint 2026-09-26-y closed 2026-09-26: Phase 2 slice 3, stock write controls, the first
 console write control, shipped. Approve/reject/withdraw from /ops/stock under requireWriteOperator,

@@ -155,6 +155,12 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- Ops owner-photo approve should surface the promote outcome (platform, non-blocking, from the
+  slice 4 compliance review). In postgres mode without a live sender, approve records the approval
+  and its ops_audit row but the promote returns no_email_sender, so no photo goes up and the
+  redirect still reads as success; the mint path already surfaces ?mint=no_email_sender, so approve
+  should surface the promote outcome the same way. No customer is misled; it is an operator-truth
+  fix.
 - Compliance ruling owed before a real owner withdraws half a before/after pair: the
   renderer never shows half a pair, so finishing the takedown would also remove the partner
   photo the owner did not ask about, which B1's unrequested_removal guard rightly refuses.
