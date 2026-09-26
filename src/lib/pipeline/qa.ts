@@ -137,9 +137,17 @@ function budgetText(section: Section): string {
     .join("\n");
 }
 
-/** Pages that sell a service, as opposed to the home, about and contact pages. */
+/**
+ * A page that sells a service, as opposed to the home, about and contact
+ * pages. One definition, shared with DRESS, so the gate and the reviews
+ * heading rule never disagree about which pages these are.
+ */
+export function isServicePagePath(path: string): boolean {
+  return path !== "/" && !/^\/(about|contact|privacy|terms)/.test(path);
+}
+
 function servicePages(pages: SitePage[]): SitePage[] {
-  return pages.filter((p) => p.path !== "/" && !/^\/(about|contact|privacy|terms)/.test(p.path));
+  return pages.filter((p) => isServicePagePath(p.path));
 }
 
 function populatedFields(facts: BusinessFacts): Set<string> {

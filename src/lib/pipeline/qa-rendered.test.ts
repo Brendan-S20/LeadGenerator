@@ -18,7 +18,9 @@ import { libraryPhoto, memoryStockPort } from "./stock-testing";
 /**
  * The rendered gate. INV-29 S2 (no third-party image host, proven with a
  * planted images.pexels.com URL in the fixture's own rendered page) and the
- * ADR-0020 credit integrity check (S6).
+ * band integrity checks. S6, the visible credit line, was retired by the
+ * INV-29 bound 6 amendment of 2026-09-26: these tests hold that the gate no
+ * longer requires it, whether or not the renderer still draws one.
  */
 
 const ROOFING = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
@@ -78,12 +80,13 @@ describe("S2: no third-party image URL reaches a page", () => {
     expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
-  it("does not read head metadata or links as image sources: canonical, fonts, the claim link, the credit anchor", () => {
+  it("does not read head metadata or links as image sources: canonical, fonts, the claim link, an anchor to Pexels", () => {
     const home = render("/");
     expect(home).toContain('rel="canonical"');
     expect(home).toContain("fonts.googleapis.com");
-    expect(home).toContain('href="https://www.pexels.com/photo/');
-    expect(blockers(gateRenderedSite([{ path: "/", html: home }], { siteUrl: SITE, stock, media }))).toEqual([]);
+    // An anchor is a link, not an image source, wherever it points.
+    const linked = home.replace("</main>", `<p><a href="${stock[0]!.credit.pageUrl}">a link</a></p></main>`);
+    expect(blockers(gateRenderedSite([{ path: "/", html: linked }], { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
   it.each([
@@ -133,32 +136,34 @@ describe("S2: no third-party image URL reaches a page", () => {
   });
 });
 
-describe("credit integrity (ADR-0020 decision 5, S6)", () => {
+describe("band integrity (S6 retired 2026-09-26; placement, row match and count stand)", () => {
   const home = () => site().find((p) => p.path === "/")!;
   const swapHome = (fn: (html: string) => string) => site().map((p) => (p.path === "/" ? { ...p, html: fn(p.html) } : p));
 
-  it("passes a band carrying its credit line, matching the media row", () => {
+  it("passes a band matching its placement and media row", () => {
     expect(home().html).toContain('class="atmos"');
     expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
-  it("fails a band whose credit line is missing", () => {
-    expect(home().html).toMatch(/<figcaption class="atmos-credit">/);
-    const pages2 = swapHome((h) => h.replace(/<figcaption class="atmos-credit">[\s\S]*?<\/figcaption>/, ""));
-    expect(rules(gateRenderedSite(pages2, { siteUrl: SITE, stock, media }))).toContain("INV-29 S6 stock-credit-missing");
+  it("passes a band with no credit line at all: S6 is retired", () => {
+    // A no-op once the renderer stops drawing the figcaption; until then it
+    // strips it, so the gate is proven not to require it either way.
+    const bare = swapHome((h) => h.replace(/<figcaption class="atmos-credit">[\s\S]*?<\/figcaption>/, ""));
+    expect(bare.find((p) => p.path === "/")!.html).not.toMatch(/Photo by [^<]* on Pexels/);
+    const findings = gateRenderedSite(bare, { siteUrl: SITE, stock, media });
+    expect(blockers(findings)).toEqual([]);
+    expect(findings.map((f) => f.rule)).not.toContain("INV-29 S6 stock-credit-missing");
   });
 
-  it("fails a credit that links elsewhere or reads differently", () => {
-    const moved = swapHome((h) => h.replace(stock[0]!.credit.pageUrl, "https://www.pexels.com/photo/another-9/"));
-    expect(rules(gateRenderedSite(moved, { siteUrl: SITE, stock, media }))).toContain("INV-29 S6 stock-credit-missing");
-    const renamed = swapHome((h) => h.replace(`Photo by ${stock[0]!.credit.photographerName} on Pexels`, "Photo on Pexels"));
-    expect(rules(gateRenderedSite(renamed, { siteUrl: SITE, stock, media }))).toContain("INV-29 S6 stock-credit-missing");
-  });
-
-  it("fails a credit that does not match the tenant media row", () => {
-    const wrongRow = [{ ...media[0]!, photographerName: "Someone Else" }];
-    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: wrongRow }))).toContain("INV-29 stock-credit-unmatched");
+  it("holds the band to its media row on id and alt, and no longer on the credit fields", () => {
     expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: [] }))).toContain("INV-29 stock-credit-unmatched");
+    const otherId = [{ ...media[0]!, id: "00000000-0000-4000-8000-000000000000" }];
+    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: otherId }))).toContain("INV-29 stock-credit-unmatched");
+    const wrongAlt = [{ ...media[0]!, altText: "A different sky" }];
+    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: wrongAlt }))).toContain("INV-29 stock-credit-unmatched");
+    // The name and link are no longer on the page, so they are not compared.
+    const otherCredit = [{ ...media[0]!, photographerName: "Someone Else", providerPageUrl: "https://www.pexels.com/photo/another-9/" }];
+    expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media: otherCredit }))).toEqual([]);
   });
 
   it("fails a band with no placement record, a second band on a page, and a band loading another photo", () => {
@@ -176,15 +181,14 @@ describe("credit integrity (ADR-0020 decision 5, S6)", () => {
     expect(rules(gateRenderedSite(cta, { siteUrl: SITE, stock, media }))).toContain("INV-29 stock-count");
   });
 
-  it("keeps the credit out of the word budget and reading grade", async () => {
+  it("keeps the band out of the word budget and reading grade", async () => {
     const port = memoryStockPort([libraryPhoto(1, { pack: "trades_replacement", subjectId: CUMULUS.id, altText: CUMULUS.alt })]);
     const withStock = await generateSite(facts(), { proof: proof(), siteUrl: SITE, stock: { port, slug: "vandenberg-roofing" } });
     const without = await generateSite(facts(), { proof: proof(), siteUrl: SITE });
     expect(withStock.stock).toHaveLength(1);
     expect(withStock.qa.passed).toBe(true);
-    // The band and its credit render, and not one counted word or grade point moves.
-    const credit = `Photo by ${withStock.stock[0]!.credit.photographerName} on Pexels`;
-    expect(render("/", withStock.stock)).toContain(credit);
+    // The band renders, and not one counted word or grade point moves.
+    expect(render("/", withStock.stock)).toContain('class="atmos"');
     expect(withStock.qa.metrics).toEqual(without.qa.metrics);
     expect(runQaGate(withStock.pages, facts(), plan.pack, proof()).metrics).toEqual(without.qa.metrics);
     expect(JSON.stringify(withStock.pages)).not.toContain("Pexels");

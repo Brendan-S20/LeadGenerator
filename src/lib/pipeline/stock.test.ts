@@ -294,7 +294,7 @@ describe("generateSite with stock", () => {
       stock: result.stock,
     });
     expect(html).toContain(`data-stock-position="tr-home-faq"`);
-    expect(html).toContain(`>Photo by ${rows[0]!.photographerName} on Pexels</a>`);
+    expect(html).toContain(result.stock[0]!.variants.webp[1280]);
     expect(html).not.toContain("images.pexels.com");
   });
 });

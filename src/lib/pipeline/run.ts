@@ -7,6 +7,7 @@ import type { StockImage } from "@/lib/photos/stock";
 import { placeStock, type StockLibraryPort, type StockPlacement, type StockSkip } from "./stock";
 import { checkPlacedStock } from "./qa-stock";
 import { gateRenderedSite } from "./qa-rendered";
+import { composePages } from "./dress";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -82,18 +83,23 @@ export async function generateSite(
 
   // Pages share a cached prompt prefix. That caching is the difference between
   // roughly eighteen cents and sixty cents per site.
-  const pages: SitePage[] = [];
+  const written: SitePage[] = [];
   for (const spec of planned.value.pages) {
-    const written = await models.structured({
+    const page = await models.structured({
       stage: "write",
       system: WRITE_SYSTEM,
       user: writeUser(facts, planned.value, spec),
       parse: (raw) => SitePage.parse(raw),
       cachePrefix: WRITE_SYSTEM,
     });
-    costUsd += written.costUsd;
-    pages.push(written.value);
+    costUsd += page.costUsd;
+    written.push(page.value);
   }
+
+  // DRESS: page composition. The standard close on a page WRITE left without
+  // one, and the neutral reviews heading on service pages. No model is asked;
+  // the gate below judges, and the caller stores, exactly these pages.
+  const pages = composePages(written, facts, planned.value);
 
   // DRESS: stock placement. Design data and the tenant's identity pick; no
   // model is asked anything. INV-29, ADR-0020 decision 3.
@@ -117,8 +123,8 @@ export async function generateSite(
 
   // QA over what will be served: every page rendered with its stock and
   // gated for image hosts (S2), stock placement in the markup (S5) and the
-  // credit line (S6). The caller renders again to store; the inputs that
-  // decide an image URL or a credit are the same ones passed here.
+  // band's placement and media row. The caller renders again to store; the
+  // inputs that decide an image URL are the same ones passed here.
   const rendered = pages.map((page) => ({
     path: page.path,
     html: renderSite({

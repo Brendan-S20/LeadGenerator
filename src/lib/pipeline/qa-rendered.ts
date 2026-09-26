@@ -1,24 +1,18 @@
 import type { Finding } from "./qa";
 import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
-import {
-  STOCK_VARIANT_WIDTHS,
-  isStockSafeNeighbor,
-  stockCreditText,
-  type StockImage,
-} from "@/lib/photos/stock";
+import { STOCK_VARIANT_WIDTHS, isStockSafeNeighbor, type StockImage } from "@/lib/photos/stock";
 import type { SectionKind } from "@/lib/schemas/site";
 import type { StockPlacedMedia } from "@/lib/schemas/stock";
 import { MEDIA_ROUTE } from "./stock";
 
 /**
- * The QA gate over rendered pages. INV-29 conditions S2, S5 and S6; ADR-0020
- * decision 5's credit integrity check.
+ * The QA gate over rendered pages. INV-29 conditions S2 and S5, and the band
+ * integrity checks that outlived S6.
  *
  * `runQaGate` judges the structured pages a model wrote. This judges the HTML
- * that will actually be served, because the three things checked here exist
- * only after render: which URLs an image loads from, where a stock photo sits
- * in the markup, and whether its credit line is on the page. Every finding is
- * a blocker. Nothing here warns.
+ * that will actually be served, because the things checked here exist only
+ * after render: which URLs an image loads from and where a stock photo sits in
+ * the markup. Every finding is a blocker. Nothing here warns.
  *
  * S2. Any `img` src or srcset, `picture` or other `source` src or srcset, CSS
  * `url()` (in a style element or a style attribute), and the other places a
@@ -30,20 +24,27 @@ import { MEDIA_ROUTE } from "./stock";
  * scheme (`data:`, `blob:`), because neither is a path we serve. What the
  * renderer emits absolute today is head metadata and links, never an image:
  * the canonical link, JSON-LD `url`, the Google Fonts stylesheet and
- * preconnects, the claim link and the Pexels credit anchor. None of those is
- * an image source and none is scanned as one.
+ * preconnects, and the claim link. None of those is an image source and none
+ * is scanned as one; an anchor is never read as an image, wherever it points.
  *
  * S5, rendered. No stock URL in JSON-LD `image` or `logo` (or any image-shaped
  * key) or in `og:image`; no stock image inside a `section` element (so never
  * inside a review, a testimonial, or any component with a claim), and never
  * outside its own band.
  *
- * Credit integrity. Every stock band on a page carries its credit line: one
- * anchor to the photo's Pexels page reading "Photo by {name} on Pexels",
- * matching the placement record and, where given, the tenant media row it was
- * minted from. The band's image loads only its own placed variants and its alt
- * is the recorded alt. At most one band per page, on at most two pages, never
- * the same photo twice. Its neighbours, as rendered, are safe section kinds.
+ * Band integrity. Every stock band has a placement record for its position
+ * and, where the tenant media rows are given, a row matching on id and alt.
+ * The band's image loads only its own placed variants and its alt is the
+ * recorded alt. At most one band per page, on at most two pages, never the
+ * same photo twice. Its neighbours, as rendered, are safe section kinds.
+ *
+ * S6, the visible credit line, was retired by the INV-29 bound 6 amendment of
+ * 2026-09-26 (docs/03-compliance.md): no customer page carries "Photo by
+ * {name} on Pexels" any more, so this gate neither requires the anchor nor
+ * compares its name and link to the row. The duties the line stood beside
+ * stay elsewhere: S8 writes the author and source into every variant, and the
+ * export credits file (P2) tells the customer which photos are stock. Copy
+ * that names Pexels still blocks, in `qa-stock.ts` (`stock-credit-in-copy`).
  */
 
 export interface RenderedPage {
@@ -56,8 +57,8 @@ export interface RenderedGateContext {
   readonly siteUrl?: string;
   /** The stock placed for this site, as handed to the renderer. */
   readonly stock?: readonly StockImage[];
-  /** The tenant media rows the placements were minted as. When given, credits are held to them. */
-  readonly media?: readonly Pick<StockPlacedMedia, "id" | "photographerName" | "providerPageUrl" | "altText">[];
+  /** The tenant media rows the placements were minted as. When given, every band is held to its row's id and alt. */
+  readonly media?: readonly Pick<StockPlacedMedia, "id" | "altText">[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -379,10 +380,6 @@ function sectionKindOf(tag: Tag): string {
   return tag.attrs.get("id") ?? "unknown";
 }
 
-function textOf(html: string, from: number, to: number): string {
-  return decodeEntities(html.slice(from, to).replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
-}
-
 /* -------------------------------------------------------------------------- */
 /* The gate                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -478,7 +475,7 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
       const where = `${page.path} stock band ${positionId || "(no position)"}`;
       const image = byPosition.get(positionId);
       if (!image) {
-        block("INV-29 stock-unrecorded", where, "A stock band renders with no placement record for its position, so its photo and credit cannot be checked.");
+        block("INV-29 stock-unrecorded", where, "A stock band renders with no placement record for its position, so its photo cannot be checked.");
         continue;
       }
       const first = mediaSeen.get(image.mediaId);
@@ -500,30 +497,14 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
         }
       }
 
-      // Credit integrity (S6, ADR-0020 decision 5).
-      const caption = els.find((e) => e.tag.name === "figcaption" && inside(band, e.tag.start));
-      const anchors = caption ? els.filter((e) => e.tag.name === "a" && inside(caption, e.tag.start)) : [];
-      const expected = stockCreditText(image.credit);
-      const match = anchors.filter(
-        (a) => a.tag.attrs.get("href") === image.credit.pageUrl && textOf(page.html, a.tag.end, a.closeStart) === expected,
-      );
-      if (!caption || match.length !== 1) {
-        block(
-          "INV-29 S6 stock-credit-missing",
-          where,
-          `The band does not carry its credit line: one link to ${image.credit.pageUrl} reading "${expected}" (bound 6).`,
-        );
-      }
+      // The media row match, on id and alt. The row's credit fields are not
+      // compared: nothing on the page shows them since S6 was retired.
       if (ctx.media) {
         const row = mediaById.get(image.mediaId);
         if (!row) {
           block("INV-29 stock-credit-unmatched", where, `No tenant media row ${image.mediaId} backs this band.`);
-        } else if (
-          row.photographerName !== image.credit.photographerName ||
-          row.providerPageUrl !== image.credit.pageUrl ||
-          row.altText !== image.alt
-        ) {
-          block("INV-29 stock-credit-unmatched", where, "The band's credit or alt does not match the tenant media row it was minted from.");
+        } else if (row.altText !== image.alt) {
+          block("INV-29 stock-credit-unmatched", where, "The band's alt does not match the tenant media row it was minted from.");
         }
       }
 

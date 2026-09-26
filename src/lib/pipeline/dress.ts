@@ -1,5 +1,7 @@
-import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
+import { Section, type BusinessFacts, type SitePage, type SitePlan } from "@/lib/schemas/site";
 import { theme } from "@/lib/design/themes";
+import type { PackId } from "@/lib/industry/packs";
+import { isServicePagePath } from "./qa";
 
 /**
  * Stage 5, DRESS. Everything that is not words: structured data, image slots,
@@ -11,6 +13,103 @@ import { theme } from "@/lib/design/themes";
  * worse than no photo: the visitor is trying to work out whether these are real
  * people who will show up.
  */
+
+/* -------------------------------------------------------------------------- */
+/* Page composition: the parts of a page no model decides                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The standard close, for a page WRITE left without one. Ruling 5 of the
+ * 2026-09-26 audit decisions: the contact page ends with a closing call to
+ * action like every other page.
+ *
+ * Composed here from the confirmed record, never asked of a model, so it works
+ * on every stored WRITE output with no re-record, and it states nothing the
+ * record does not: the heading promises nothing about who answers or when, and
+ * the one action dials `business_facts.phone`, the same number the QA gate
+ * holds every tel: link to. Without a phone there is no honest action to close
+ * on, so nothing is appended and the page renders as written.
+ */
+export const STANDARD_CLOSE_HEADING = "Call when you are ready";
+
+function telHref(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `tel:+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `tel:+${digits}`;
+  return null;
+}
+
+export function standardClose(facts: BusinessFacts): Section | null {
+  if (!facts.phone) return null;
+  const href = telHref(facts.phone);
+  if (!href) return null;
+  const label = `Call ${facts.phone.trim()}`;
+  return Section.parse({
+    kind: "cta",
+    heading: STANDARD_CLOSE_HEADING,
+    actions: [{ label: label.length <= 40 ? label : "Call us", href, kind: "call" }],
+  });
+}
+
+/**
+ * Every page ends on a close. A page whose WRITE output carries no `cta`
+ * section gets the standard close appended; a page that has one keeps the
+ * model's, untouched. Nothing is reordered.
+ */
+export function closeEveryPage(pages: SitePage[], facts: BusinessFacts): SitePage[] {
+  const close = standardClose(facts);
+  if (!close) return pages;
+  return pages.map((page) => {
+    if (page.sections.some((s) => s.kind === "cta")) return page;
+    if (page.sections.length >= 14) return page;
+    return { ...page, sections: [...page.sections, { ...close, actions: close.actions.map((a) => ({ ...a })) }] };
+  });
+}
+
+/**
+ * The reviews band heading on a service page. Ruling 8 of the 2026-09-26
+ * audit decisions.
+ *
+ * A reviews band is filled from the site-wide proof feed at render time
+ * (ruling 2026-09-21b, 10l), and WRITE never sees that feed. So a heading
+ * WRITE gives the band is a claim about reviews it has not read, and on a
+ * service page it is scoped to that service ("Repairs we did") over reviews
+ * that are about gutters and replacements too. The heading is therefore set
+ * here to one that is true of any mix: the section's content was never the
+ * model's, and neither is its label. The eyebrow, where WRITE gave one, is set
+ * to "Reviews" for the same reason. Home, about and contact keep what WRITE
+ * wrote; ruling 8 names service pages.
+ *
+ * This overrides model-written text in exactly two fields of exactly one
+ * section kind, and adds none: no fact, no number, no review content.
+ */
+export function neutralReviewsHeading(packId: PackId): string {
+  if (packId === "medical_dental") return "What patients say";
+  if (packId === "professional_b2b") return "What clients say";
+  return "What customers say";
+}
+
+export function neutralServiceReviews(pages: SitePage[], packId: PackId): SitePage[] {
+  const heading = neutralReviewsHeading(packId);
+  return pages.map((page) => {
+    if (!isServicePagePath(page.path)) return page;
+    if (!page.sections.some((s) => s.kind === "reviews")) return page;
+    return {
+      ...page,
+      sections: page.sections.map((s) =>
+        s.kind === "reviews" ? { ...s, heading, ...(s.eyebrow !== undefined ? { eyebrow: "Reviews" } : {}) } : s,
+      ),
+    };
+  });
+}
+
+/**
+ * DRESS's page composition, applied to WRITE's output before the QA gate
+ * sees it, so the gate judges and the store keeps exactly what renders.
+ */
+export function composePages(pages: SitePage[], facts: BusinessFacts, plan: SitePlan): SitePage[] {
+  return closeEveryPage(neutralServiceReviews(pages, plan.pack), facts);
+}
 
 export interface ImageSlot {
   id: string;
