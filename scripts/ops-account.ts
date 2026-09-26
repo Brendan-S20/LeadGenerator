@@ -14,24 +14,23 @@
  * the postgres accounts backend. The passphrase is typed by a human, never
  * generated into a file and never printed back.
  *
- * JOIN POINT (queen / integrations-engineer): `opsAccountsBackend` must return a
- * postgres `OpsAccounts` over migration 0014's three tables. The interface and
- * the reference behavior are in src/app/_lib/ops/accounts-db.ts. This mirrors
- * scripts/stock.ts's `stockTablesFrom(sharedPostgresDb())` join point: the db
- * provider is integrations-engineer territory, so the platform slice defines the
- * interface, ships the in-memory backing for tests, and leaves this one
- * construction for the db provider addition. Until it is wired, the CLI reports
- * the backend is unavailable and changes nothing.
+ * JOIN POINT (WIRED, sprint 2026-09-26-x): `opsAccountsBackend` returns the
+ * postgres `OpsAccounts` over migration 0014's three tables,
+ * `postgresOpsAccountsBacking()` from src/app/_lib/ops/accounts-db.ts, which
+ * builds the db provider's `postgresOpsAccounts` adapter (service-role client
+ * from the environment) and wraps its conflict semantics for this CLI. This
+ * mirrors scripts/stock.ts's `stockTablesFrom(sharedPostgresDb())` join point:
+ * the db provider is integrations-engineer territory. When the environment has
+ * no service-role key, construction throws `DbError` kind `not_configured`,
+ * caught below, and the CLI reports the backend is unavailable and changes
+ * nothing.
  */
 import { createInterface, type Interface } from "node:readline";
 import { runOpsAccountCli } from "../src/app/_lib/ops/ops-account-cli";
-import { OpsAccountUnavailableError, type OpsAccounts } from "../src/app/_lib/ops/accounts-db";
+import { postgresOpsAccountsBacking, type OpsAccounts } from "../src/app/_lib/ops/accounts-db";
 
 function opsAccountsBackend(): OpsAccounts {
-  throw new OpsAccountUnavailableError(
-    "postgres OpsAccounts is not wired: implement the JOIN POINT in src/app/_lib/ops/accounts-db.ts " +
-      "(a postgres OpsAccounts over the three tables of migration 0014) and return it from opsAccountsBackend in scripts/ops-account.ts",
-  );
+  return postgresOpsAccountsBacking();
 }
 
 /** Reads one line with the echo suppressed, so a typed passphrase never lands on

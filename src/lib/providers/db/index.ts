@@ -18,6 +18,13 @@ export { SERVER_ONLY_MESSAGE, URL_ENV, KEY_ENV } from "./guard";
 export { OPS_SIGNIN_FAILURE_WINDOW_MS, OWNER_PHOTOS_PER_SLOT, OWNER_PHOTOS_LIVE_PER_TENANT, PHOTO_REQUEST_MAX_PHOTOS } from "./rules";
 export { postgresDb, INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, STOCK_PHOTOS_TABLE, type PostgresDbOptions } from "./postgres";
 export { PHOTO_REQUESTS_TABLE } from "./photos-postgres";
+export {
+  postgresOpsAccounts,
+  OPS_OPERATORS_TABLE,
+  OPS_SESSIONS_TABLE,
+  OPS_AUDIT_TABLE,
+  type PostgresOpsAccountsOptions,
+} from "./ops-accounts-postgres";
 export { fakeDb, FAKE_NORTH_ORG_ID, NORTH_ORG_NAME, type FakeDb, type FakeDbOptions, type FakeDbSeed } from "./fake";
 
 import type { Db } from "./types";

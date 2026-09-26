@@ -104,6 +104,10 @@ create table public.leads (id uuid primary key);
 export interface ScratchStack {
   /** The real adapter, over PostgREST, as the service role. */
   db: Db;
+  /** The service-role env `db` is built from, so a suite can build a non-`Db`
+   * provider adapter (e.g. the postgres `OpsAccounts`) against the same
+   * cluster, the same wire path, the same service role. */
+  restEnv: { SUPABASE_URL: string; SUPABASE_SERVICE_ROLE_KEY: string };
   /** Runs SQL as the superuser; returns the rows of the last statement as JSON. */
   sql: <T = Record<string, unknown>>(query: string) => Promise<T[]>;
   /** Runs SQL as a given role (e.g. service_role), to prove a grant or a trigger. */
@@ -230,11 +234,8 @@ export async function startScratchStack(config: ScratchConfig): Promise<ScratchS
   await waitForPostgrest(restPort, child, () => output);
   const proxy = await startRestProxy(restPort);
 
-  const db = postgresDb({
-    env: { SUPABASE_URL: `http://127.0.0.1:${proxy.port}`, SUPABASE_SERVICE_ROLE_KEY: mintServiceRoleJwt(jwtSecret) },
-    logger: silentDbLogger,
-    maxAttempts: 1,
-  });
+  const restEnv = { SUPABASE_URL: `http://127.0.0.1:${proxy.port}`, SUPABASE_SERVICE_ROLE_KEY: mintServiceRoleJwt(jwtSecret) };
+  const db = postgresDb({ env: restEnv, logger: silentDbLogger, maxAttempts: 1 });
 
   const sql = async <T>(query: string): Promise<T[]> => {
     const out = await psql(dbUrl, `select coalesce(json_agg(t), '[]'::json) from (${query.trim().replace(/;$/, "")}) t;`);
@@ -243,6 +244,7 @@ export async function startScratchStack(config: ScratchConfig): Promise<ScratchS
 
   return {
     db,
+    restEnv,
     database,
     sql,
     sqlAs: async (role, query) => {

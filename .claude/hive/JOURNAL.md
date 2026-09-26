@@ -2328,3 +2328,23 @@ widening. FLAGGED for queen/integrations: the postgres OpsAccounts over 0014's t
 JOIN POINT in accounts-db.ts and scripts/ops-account.ts); the in-memory backing is the reference.
 Proof: typecheck clean, style hook exit 0 on every changed file, full files-mode suite 2016 passed
 0 failed 99 skipped, build OK (Middleware present). Not committed; queen commits and applies 0014.
+
+**2026-09-26, integrations-engineer, sprint 2026-09-26-x: postgres OpsAccounts wired at both JOIN POINTs.**
+Built src/lib/providers/db/ops-accounts-postgres.ts (`postgresOpsAccounts`): a standalone service-role
+adapter over 0014's ops_operators/ops_sessions/ops_audit, shaped like postgresDb (own resilient client,
+DbError mapping, zod row parse, structured logging, no secret or PII in a log line). Matches the
+in-memory reference: createOperator conflicts on the case-folded unique index (23505), setOperator
+Secret/disableOperator not_found on a missing operator, disable idempotent, findOperatorByDisplayName
+case-folded. getLiveSession FAILS CLOSED on all three: revoked_at, expiry, and disabled operator (INV-28
+clause 5, write capability is a property of the ops_sessions row). appendAudit is insert-only. Exported
+from db/index.ts. Wired JOIN POINT 1 in accounts-db.ts: opsAccounts() now auto-selects the postgres
+backing when DATA_BACKEND=postgres (postgresOpsAccountsBacking wraps it, translating conflict/not_found
+to OpsAccountConflictError for the CLI); files mode still returns null so named sign-in stays cleanly
+unavailable and shared read-only sign-in is untouched (adapter type-imported only, no runtime cycle,
+clause-f edge via the permitted db/index entry). JOIN POINT 2: scripts/ops-account.ts constructs the
+same backing, unavailable when unconfigured. Proof: ops-accounts.pg.test.ts (5 cases: create, sign-in
+lookup+dup conflict, mint+resolve+revoke, expired+disabled fail-closed, audit append + trigger refuses
+update/delete) skips loudly without a cluster; tsc clean; full files-mode suite 2016 passed 0 failed;
+build OK (Middleware present); style hook exit 0 on every changed file; INV-28 scan, fence, separation
+GREEN. Scope note: added an additive test-only `restEnv` accessor to scratch-postgres.ts so a non-Db
+adapter can be scratch-tested against the same cluster (no behavior change). Not committed.

@@ -146,7 +146,7 @@ describe("ADR-0005: supabase-js lives in providers/db/client.ts and nowhere else
   });
 
   it("the interface files name no vendor type", () => {
-    for (const name of ["types.ts", "index.ts", "fake.ts", "errors.ts", "rules.ts", "log.ts", "guard.ts", "postgres.ts", "photos-postgres.ts", "photos-fake.ts"]) {
+    for (const name of ["types.ts", "index.ts", "fake.ts", "errors.ts", "rules.ts", "log.ts", "guard.ts", "postgres.ts", "photos-postgres.ts", "photos-fake.ts", "ops-accounts-postgres.ts"]) {
       const source = readFileSync(join(DB_DIR, name), "utf8");
       expect(source, name).not.toMatch(/\bSupabaseClient\b|\bPostgrestError\b|\bPostgrestResponse\b|\bPostgrestSingleResponse\b/);
     }

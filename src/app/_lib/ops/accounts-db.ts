@@ -12,19 +12,28 @@
  * platform slice defines the interface it needs, ships an in-memory backing for
  * tests and files mode, and FLAGS the postgres backing for the queen:
  *
- *   JOIN POINT (queen / integrations-engineer): a postgres `OpsAccounts` over
- *   the three tables of migration 0014, installed via `installOpsAccounts` from
- *   the composition root in postgres mode, and constructed for the CLI in
- *   scripts/ops-account.ts. Every method below maps one-to-one onto the schema;
- *   `inMemoryOpsAccounts` is the reference behavior it must match.
+ *   JOIN POINT (WIRED, sprint 2026-09-26-x): the postgres `OpsAccounts` over
+ *   the three tables of migration 0014 is `postgresOpsAccounts` in
+ *   `src/lib/providers/db/ops-accounts-postgres.ts`. `opsAccounts()` selects it
+ *   automatically in postgres mode (`postgresOpsAccountsBacking`), and the CLI
+ *   constructs the same backing in scripts/ops-account.ts. Every method there
+ *   maps one-to-one onto the schema; `inMemoryOpsAccounts` below is the
+ *   reference behavior it matches.
  *
  * INV-28 clause f. This module is reached from the sign-in path
- * (`enter/named-signin.ts`), so it imports no provider and names no `Db` table:
- * it is pure TypeScript with an injected backing. The postgres backing is
- * installed at runtime, never statically imported into the sign-in closure. The
- * method names are deliberately not `sessions`, `accounts` or any other `Db`
- * table name, so the C4 scan's table-reach check has nothing to match.
+ * (`enter/named-signin.ts`). Its one provider import goes through the db
+ * provider's public entry (`@/lib/providers/db`, the entry the C4 scan permits
+ * the sign-in path to reach), and it names no `Db` table: the postgres backing
+ * is constructed here, never inside the sign-in closure's own modules, and the
+ * adapter itself lives in the provider directory the scan does not descend
+ * into. The method names are deliberately not `sessions`, `accounts` or any
+ * other `Db` table name, so the C4 scan's table-reach check has nothing to
+ * match. The adapter imports only this module's TYPES (erased at compile time),
+ * so there is no runtime import cycle.
  */
+
+import { isDbError, postgresOpsAccounts } from "@/lib/providers/db";
+import { selectDataBackend } from "@/app/_lib/data-backend";
 
 // -------------------------------------------------------------------- records
 
@@ -110,21 +119,65 @@ export class OpsAccountConflictError extends Error {
 // ------------------------------------------------------- injectable selection
 
 let installed: OpsAccounts | null = null;
+let autoBacking: OpsAccounts | null | undefined;
 
 /**
- * Install the backing (the queen's postgres adapter in postgres mode, or a fake
- * in a test). Passing null returns to the default, which is "unavailable": in
- * files mode, and in postgres mode until the join point above is wired, named
- * sign-in is cleanly unavailable and the shared read-only passphrase still works.
+ * Install the backing (a fake in a test, or an explicit adapter from a
+ * composition root). Passing null returns to the default selection, which is
+ * the postgres backing in postgres mode and "unavailable" in files mode.
+ * Also clears any memoized auto-selection so a test can switch modes.
  */
 export function installOpsAccounts(accounts: OpsAccounts | null): void {
   installed = accounts;
+  autoBacking = undefined;
 }
 
-/** The installed backing, or null when none is (files mode, or postgres before
- * the join point is wired). Callers treat null as "named accounts unavailable". */
+/**
+ * The backing to use, in order: one a test or composition root installed; else
+ * the postgres backing when `DATA_BACKEND=postgres`; else null. Files mode (and
+ * a misconfigured backend) is null: named sign-in is cleanly unavailable and
+ * the shared read-only passphrase still works. Resolved lazily and memoized so
+ * a files-mode process, a build or the test suite never constructs a client.
+ */
 export function opsAccounts(): OpsAccounts | null {
-  return installed;
+  if (installed) return installed;
+  if (autoBacking !== undefined) return autoBacking;
+  autoBacking = selectPostgresBackingIfConfigured();
+  return autoBacking;
+}
+
+function selectPostgresBackingIfConfigured(): OpsAccounts | null {
+  let backend: string;
+  try {
+    backend = selectDataBackend();
+  } catch {
+    // A misconfigured backend is not a place to guess a write capability from.
+    return null;
+  }
+  return backend === "postgres" ? postgresOpsAccountsBacking() : null;
+}
+
+/**
+ * The postgres `OpsAccounts` over migration 0014, wrapped so the `conflict` and
+ * `not_found` kinds its mutating methods raise become `OpsAccountConflictError`,
+ * matching the in-memory reference's semantics for the CLI's instanceof checks.
+ * Used by `opsAccounts()` in postgres mode and by scripts/ops-account.ts.
+ */
+export function postgresOpsAccountsBacking(): OpsAccounts {
+  const backing = postgresOpsAccounts();
+  const asConflict = (message: string) => (error: unknown): never => {
+    if (isDbError(error) && (error.kind === "conflict" || error.kind === "not_found")) {
+      throw new OpsAccountConflictError(message);
+    }
+    throw error;
+  };
+  return {
+    ...backing,
+    createOperator: (input) => backing.createOperator(input).catch(asConflict(`operator "${input.displayName}" already exists`)),
+    setOperatorSecret: (id, secretScrypt) => backing.setOperatorSecret(id, secretScrypt).catch(asConflict(`no operator ${id}`)),
+    disableOperator: (id) => backing.disableOperator(id).catch(asConflict(`no operator ${id}`)),
+    insertWriteSession: (input) => backing.insertWriteSession(input).catch(asConflict(`no operator ${input.operatorId}`)),
+  };
 }
 
 /**
