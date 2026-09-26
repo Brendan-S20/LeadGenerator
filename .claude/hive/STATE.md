@@ -26,17 +26,22 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-v open: the back-office site viewer shows broken images. Brendan,
-2026-09-26, viewing /ops/prospects/vandenberg-roofing/site on the live deployment:
-"I can not see the images. I want it to look and feel like a completed website." Root
-cause: the viewer renders stored HTML whose photos are /_media/<id>/<file> URLs, and
-the control host refuses /_media by construction (middleware), so every photo 404s. With
-no product domain wired, this viewer is the only way to see a generated site today.
-Platform builds an operator-gated media route under /ops/prospects/<slug>/ and rewrites
-the stored HTML's src and srcset to it, mirroring serve.ts (approval and P3 checks) and
-the uploads thumbnail route (operator gate first, INV-28). Compliance reviews before
-merge (rule 6: third-party Pexels media on a new surface). One track, platform owns
-src/app/control/ops/prospects/**, src/app/_lib/ops/site-view.ts and a serve helper.
+Sprint 2026-09-26-w open: Phase 2 slice 1, the read-only dashboard (ADR-0022, backlog Phase 2
+item 1). Brendan approved the six-slice console program 2026-09-26, build in full, in order, one
+sprint at a time. This slice adds NO write posture: all GETs, stays inside INV-28 as written.
+Platform rebuilds Overview with live KPIs (prospects, previews, subscriptions, revenue, outbound
+sent vs suppressed, photos pending review), a recent-activity feed, a needs-attention queue
+(pending photo reviews, qa_failed generations, INV-2 36-hour-unnotified action_log rows, which
+is also B3's surface), and a per-tenant detail page pulling one business's facts, site status
+with a link to the now-working site viewer, photos, subscription and action log together. One
+track, platform owns src/app/control/ops/** and src/app/_lib/ops/** read helpers.
+
+Prior: Sprint 2026-09-26-v closed 2026-09-26: the back-office site viewer's broken images fixed.
+An operator-gated GET route (a2af377) serves stock and owner photos on the control host reusing
+serve.ts's resolveServableVariant unchanged; site-view re-roots /_media src and srcset to it.
+Compliance rule 6 PASS WITH CONDITIONS (docs/03 INV-14, both conditions hold in tree). Proven
+against the live store: 7 media URLs re-rooted, real bytes returned, unknown id 404s; full suite
+1963 passed, INV-28 and fence green. Vercel redeploys from the branch to show it live.
 
 Prior: Sprint 2026-09-26-u closed 2026-09-26: Brendan's eight audit rulings
 and the INV-29 credit retirement, three tracks (4b798cc, c506b69, 72bbb99), full suite
