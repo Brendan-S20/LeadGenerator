@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   checkOperatorSession,
   digestEquals,
+  hashOperatorSecret,
   mintOperatorSession,
+  mintWriteSession,
   operatorToken,
   OPS_SESSION_KEY_SALT,
   OPS_SESSION_MAX_AGE_SECONDS,
+  OPS_SESSION_SIGNING_SECRET_ENV,
   OPS_TOKEN_MIN_LENGTH,
   verifyOperatorPassphrase,
+  verifyOperatorSecret,
   WEAK_OPS_TOKEN_WARNING,
   type OpsEnv,
 } from "./gate";
@@ -193,5 +197,104 @@ describe("digestEquals", () => {
     expect(digestEquals("abc", "abc")).toBe(true);
     expect(digestEquals("abc", "abcd")).toBe(false);
     expect(digestEquals("", "x".repeat(1000))).toBe(false);
+  });
+});
+
+// -------------------------------------------------- write sessions and capability
+
+const SECRET = "s".repeat(40);
+const wenv: OpsEnv = { OPS_SESSION_SIGNING_SECRET: SECRET };
+const SID = "11111111-1111-4111-8111-111111111111";
+
+describe("mintWriteSession and the write capability", () => {
+  it("mints nothing when the signing secret is unset or too short", () => {
+    const exp = new Date(NOW.getTime() + HOUR);
+    expect(mintWriteSession({ sessionId: SID, expiresAt: exp, env: {} })).toBeNull();
+    expect(mintWriteSession({ sessionId: SID, expiresAt: exp, env: { OPS_SESSION_SIGNING_SECRET: "short" } })).toBeNull();
+  });
+
+  it("round-trips a write session carrying the session id and capability write", () => {
+    const exp = new Date(NOW.getTime() + HOUR);
+    const minted = mintWriteSession({ sessionId: SID, expiresAt: exp, env: wenv });
+    expect(minted).not.toBeNull();
+    const value = (minted as { value: string }).value;
+    expect(value.startsWith("w1.")).toBe(true);
+    expect(checkOperatorSession(value, { now: NOW, env: wenv })).toEqual({
+      ok: true,
+      capability: "write",
+      expiresAt: exp,
+      sessionId: SID,
+    });
+  });
+
+  it("refuses a tampered signature, an expired write session, and an over-long one", () => {
+    const exp = new Date(NOW.getTime() + HOUR);
+    const value = (mintWriteSession({ sessionId: SID, expiresAt: exp, env: wenv }) as { value: string }).value;
+    const parts = value.split(".") as [string, string, string, string];
+    const flipped = `w1.${parts[1]}.${parts[2]}.${parts[3].slice(0, -1)}${parts[3].endsWith("A") ? "B" : "A"}`;
+    expect(checkOperatorSession(flipped, { now: NOW, env: wenv })).toEqual({ ok: false, reason: "bad_signature" });
+
+    expect(checkOperatorSession(value, { now: new Date(NOW.getTime() + 2 * HOUR), env: wenv })).toEqual({
+      ok: false,
+      reason: "expired",
+    });
+
+    const tooLong = (mintWriteSession({ sessionId: SID, expiresAt: new Date(NOW.getTime() + 13 * HOUR), env: wenv }) as {
+      value: string;
+    }).value;
+    expect(checkOperatorSession(tooLong, { now: NOW, env: wenv })).toEqual({ ok: false, reason: "expired" });
+  });
+
+  it("fails closed when the signing secret is unset, so a write cookie admits nothing", () => {
+    const value = (mintWriteSession({ sessionId: SID, expiresAt: new Date(NOW.getTime() + HOUR), env: wenv }) as {
+      value: string;
+    }).value;
+    expect(checkOperatorSession(value, { now: NOW, env: {} })).toEqual({ ok: false, reason: "not_configured" });
+  });
+
+  it("a read (shared) session reports capability read and no session id", () => {
+    const v = checkOperatorSession(mint(), { now: NOW, env });
+    expect(v).toEqual({ ok: true, capability: "read", expiresAt: new Date(NOW.getTime() + 12 * HOUR), sessionId: null });
+    // The shared passphrase's cookie is never a write cookie: it carries no
+    // session id and its capability is read, whatever else is configured.
+    const both: OpsEnv = { ...env, ...wenv };
+    expect(checkOperatorSession(mint(NOW, both), { now: NOW, env: both })).toMatchObject({ capability: "read" });
+  });
+});
+
+describe("operator secret hashing", () => {
+  it("hashes with the pinned scrypt params and a random salt, never storing plaintext", () => {
+    const stored = hashOperatorSecret("river maple, nine sharp");
+    expect(stored).toMatch(/^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
+    expect(stored).not.toContain("river maple");
+    // Random salt: the same passphrase hashes to two different stored values.
+    expect(hashOperatorSecret("river maple, nine sharp")).not.toBe(stored);
+  });
+
+  it("verifies constant-time against the stored hash, tolerating a paste's whitespace", () => {
+    const stored = hashOperatorSecret("river maple, nine sharp");
+    expect(verifyOperatorSecret("river maple, nine sharp", stored)).toBe(true);
+    expect(verifyOperatorSecret("  river maple, nine sharp\n", stored)).toBe(true);
+    expect(verifyOperatorSecret("river maple, nine sharp!", stored)).toBe(false);
+    expect(verifyOperatorSecret("River maple, nine sharp", stored)).toBe(false);
+  });
+
+  it("matches a composed and a decomposed accent as the same letter", () => {
+    const composed = hashOperatorSecret("café at nine sharp");
+    expect(verifyOperatorSecret("café at nine sharp", composed)).toBe(true);
+  });
+
+  it("returns false, never throws, for a non-string or a malformed stored value", () => {
+    const stored = hashOperatorSecret("anything at all here");
+    expect(verifyOperatorSecret(123, stored)).toBe(false);
+    expect(verifyOperatorSecret(null, stored)).toBe(false);
+    expect(verifyOperatorSecret("x", "not-a-hash")).toBe(false);
+    expect(verifyOperatorSecret("x", "scrypt$16384$8$1$onlyfour")).toBe(false);
+    expect(verifyOperatorSecret("x", "bcrypt$16384$8$1$aaaa$bbbb")).toBe(false);
+  });
+
+  it("names the env var but never a VERCEL_ prefix", () => {
+    expect(OPS_SESSION_SIGNING_SECRET_ENV).toBe("OPS_SESSION_SIGNING_SECRET");
+    expect(OPS_SESSION_SIGNING_SECRET_ENV.startsWith("VERCEL_")).toBe(false);
   });
 });

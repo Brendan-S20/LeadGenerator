@@ -1,4 +1,4 @@
-import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 /**
  * The operator gate for the back house at `/ops`. Phase 1, and honest about it.
@@ -149,17 +149,41 @@ export function mintOperatorSession(
   return { value: `${expiresAtMs}.${sign(sessionKey(key), expiresAtMs)}`, expiresAt: new Date(expiresAtMs) };
 }
 
+/**
+ * Two session capabilities (ADR-0022 decision 3). `read` is the shared
+ * passphrase's session: today's stateless cookie, no write authority ever.
+ * `write` is a named operator's session: a signed pointer at an `ops_sessions`
+ * row, so it carries an operator identity and can be revoked per session. The
+ * shared passphrase can never mint a `write` session; see `mintWriteSession`,
+ * which only this module's named sign-in path calls with a real operator.
+ */
+export type OpsCapability = "read" | "write";
+
 export type OpsVerdict =
-  | { ok: true; expiresAt: Date }
+  | { ok: true; capability: OpsCapability; expiresAt: Date; sessionId: string | null }
   | { ok: false; reason: "not_configured" | "missing" | "malformed" | "bad_signature" | "expired" };
 
 /** `<13 digit ms timestamp>.<43 char base64url HMAC-SHA256>`, nothing else. */
 const SESSION_SHAPE = /^(\d{13})\.([A-Za-z0-9_-]{43})$/;
 
 /**
- * The whole enforcement decision, made on every request by the layout, every
- * page and the stored-site route handler. `presented` is the cookie value,
- * untrusted and possibly absent.
+ * A write session cookie: `w1.<session uuid>.<expiry ms>.<43 char sig>`. The
+ * uuid points at an `ops_sessions` row; the signature (a dedicated key, not one
+ * derived from `OPS_TOKEN`) is only to keep a browser from inventing a session
+ * id. Revocation and the operator identity are read from the row, not the
+ * cookie, in `require-operator.ts`. Distinct leading tag so this can never be
+ * confused with the read shape above, which has no letters before the first dot.
+ */
+const WRITE_SESSION_SHAPE = /^w1\.([0-9a-f-]{36})\.(\d{13})\.([A-Za-z0-9_-]{43})$/;
+
+/**
+ * The whole cookie-side enforcement decision (signature and lifetime), made on
+ * every request by the layout, every page and the stored-site route handler.
+ * `presented` is the cookie value, untrusted and possibly absent. This function
+ * stays pure: it reads no database and imports no provider, which is what keeps
+ * the sign-out path free of provider reach (INV-28 clause f). Per-session
+ * revocation of a write session is a database read that lives in
+ * `require-operator.ts`, layered on top of an `ok` verdict here.
  *
  * The reason is for a server log, never for the response: see property 2.
  */
@@ -167,9 +191,15 @@ export function checkOperatorSession(
   presented: string | null | undefined,
   opts: { now?: Date; env?: OpsEnv } = {},
 ): OpsVerdict {
+  if (typeof presented !== "string" || presented.length === 0) return { ok: false, reason: "missing" };
+  if (presented.startsWith("w1.")) return checkWriteSession(presented, opts);
+  return checkReadSession(presented, opts);
+}
+
+/** The shared-passphrase read session: unchanged from ADR-0018, capability read. */
+function checkReadSession(presented: string, opts: { now?: Date; env?: OpsEnv }): OpsVerdict {
   const key = operatorToken(opts.env ?? process.env);
   if (key === null) return { ok: false, reason: "not_configured" };
-  if (typeof presented !== "string" || presented.length === 0) return { ok: false, reason: "missing" };
 
   const match = SESSION_SHAPE.exec(presented);
   if (match === null) return { ok: false, reason: "malformed" };
@@ -178,14 +208,40 @@ export function checkOperatorSession(
 
   if (!digestEquals(sign(sessionKey(key), expiresAtMs), presentedSig)) return { ok: false, reason: "bad_signature" };
 
-  const nowMs = (opts.now ?? new Date()).getTime();
+  const lifetime = lifetimeVerdict(expiresAtMs, opts.now);
+  if (lifetime) return lifetime;
+  return { ok: true, capability: "read", expiresAt: new Date(expiresAtMs), sessionId: null };
+}
+
+/** The named-operator write session: signature over the session id and expiry. */
+function checkWriteSession(presented: string, opts: { now?: Date; env?: OpsEnv }): OpsVerdict {
+  const key = writeSessionKey(opts.env ?? process.env);
+  if (key === null) return { ok: false, reason: "not_configured" };
+
+  const match = WRITE_SESSION_SHAPE.exec(presented);
+  if (match === null) return { ok: false, reason: "malformed" };
+  const sessionId = match[1] as string;
+  const expiresAtMs = Number(match[2]);
+  const presentedSig = match[3] as string;
+
+  if (!digestEquals(signWrite(key, sessionId, expiresAtMs), presentedSig)) return { ok: false, reason: "bad_signature" };
+
+  const lifetime = lifetimeVerdict(expiresAtMs, opts.now);
+  if (lifetime) return lifetime;
+  return { ok: true, capability: "write", expiresAt: new Date(expiresAtMs), sessionId };
+}
+
+/** Expiry and the "never longer than a session is minted with" guard, shared by
+ * both cookie shapes. Returns a failure verdict, or null when the lifetime is
+ * fine. */
+function lifetimeVerdict(expiresAtMs: number, now: Date | undefined): OpsVerdict | null {
+  const nowMs = (now ?? new Date()).getTime();
   if (expiresAtMs <= nowMs) return { ok: false, reason: "expired" };
   // A validly signed session claiming more life than a session is ever minted
   // with can only come from a changed constant or a leaked key. Either way it
   // is not one this code issued, so it does not admit.
   if (expiresAtMs - nowMs > OPS_SESSION_MAX_AGE_SECONDS * 1000) return { ok: false, reason: "expired" };
-
-  return { ok: true, expiresAt: new Date(expiresAtMs) };
+  return null;
 }
 
 /**
@@ -238,4 +294,118 @@ export function digestEquals(a: string, b: string): boolean {
   const da = createHash("sha256").update(a, "utf8").digest();
   const db = createHash("sha256").update(b, "utf8").digest();
   return timingSafeEqual(da, db);
+}
+
+// ------------------------------------------------------- write session signing
+//
+// A write session (a named operator) is a signed pointer at an `ops_sessions`
+// row. ADR-0022 decision 3: the signing key is a dedicated server secret, not a
+// derivation of `OPS_TOKEN`, because the key can no longer be one operator's
+// passphrase. This is a postgres-mode feature; in files mode there are no write
+// sessions, so the secret is only required where the console can write.
+
+/** The dedicated write-session signing secret. Never `VERCEL_`-prefixed. */
+export const OPS_SESSION_SIGNING_SECRET_ENV = "OPS_SESSION_SIGNING_SECRET";
+
+/** Below this the configured secret is treated as absent, so a placeholder
+ * cannot mint a session. A generated 32+ character value is expected. */
+export const OPS_SESSION_SIGNING_SECRET_MIN_LENGTH = 32;
+
+export const OPS_WRITE_SESSION_KEY_SALT = "northlight-ops-write-session-v1";
+const WRITE_SESSION_MESSAGE_VERSION = "v1";
+
+let cachedWriteKey: { source: string; key: Buffer } | null = null;
+
+/** scrypt of the dedicated secret, or null when it is unset or too short (so a
+ * caller fails closed). Kept distinct from the read-session key by its own salt,
+ * so the two can never collide. */
+function writeSessionKey(env: OpsEnv): Buffer | null {
+  const raw = env[OPS_SESSION_SIGNING_SECRET_ENV];
+  if (typeof raw !== "string") return null;
+  const secret = raw.trim();
+  if (secret.length < OPS_SESSION_SIGNING_SECRET_MIN_LENGTH) return null;
+  if (cachedWriteKey !== null && cachedWriteKey.source === secret) return cachedWriteKey.key;
+  const key = scryptSync(secret, OPS_WRITE_SESSION_KEY_SALT, SESSION_KEY_BYTES, SCRYPT_PARAMS);
+  cachedWriteKey = { source: secret, key };
+  return key;
+}
+
+/** Domain separated from the read-session HMAC and from any other use of the
+ * key. Binds the session id and its expiry so neither can be changed. */
+function signWrite(key: Buffer, sessionId: string, expiresAtMs: number): string {
+  return createHmac("sha256", key)
+    .update(`nl-ops-write-session/${WRITE_SESSION_MESSAGE_VERSION}/${sessionId}/${expiresAtMs}`)
+    .digest("base64url");
+}
+
+/**
+ * Mints the cookie value for an already-inserted `ops_sessions` row, or null
+ * when the signing secret is unset (so a misconfigured deployment cannot mint a
+ * write session by accident). The caller owns the row insert and passes its id
+ * and expiry; this function only signs. The shared passphrase never reaches
+ * here: only the named sign-in path, holding a real operator, calls it.
+ */
+export function mintWriteSession(
+  opts: { sessionId: string; expiresAt: Date; env?: OpsEnv },
+): { value: string } | null {
+  const key = writeSessionKey(opts.env ?? process.env);
+  if (key === null) return null;
+  const expiresAtMs = opts.expiresAt.getTime();
+  return { value: `w1.${opts.sessionId}.${expiresAtMs}.${signWrite(key, opts.sessionId, expiresAtMs)}` };
+}
+
+// ------------------------------------------------------- operator secret hashing
+//
+// A named operator's own passphrase, stored as a scrypt hash in
+// `ops_operators.secret_scrypt`. Distinct from both session keys: this is a
+// password hash with a per-operator random salt, not a deterministic key
+// derivation. Format: `scrypt$<N>$<r>$<p>$<salt base64url>$<hash base64url>`.
+
+const OPERATOR_SECRET_HASH_BYTES = 32;
+const OPERATOR_SECRET_SALT_BYTES = 16;
+
+/**
+ * Hashes an operator's typed passphrase for storage. The passphrase is
+ * normalized the same way `OPS_TOKEN` is (trim, NFC), so a phone and a laptop
+ * hash the same words alike. Never stores or returns the plaintext.
+ */
+export function hashOperatorSecret(passphrase: string): string {
+  const secret = normalizePassphrase(passphrase);
+  const salt = randomBytes(OPERATOR_SECRET_SALT_BYTES);
+  const hash = scryptSync(secret, salt, OPERATOR_SECRET_HASH_BYTES, SCRYPT_PARAMS);
+  return [
+    "scrypt",
+    SCRYPT_PARAMS.N,
+    SCRYPT_PARAMS.r,
+    SCRYPT_PARAMS.p,
+    salt.toString("base64url"),
+    hash.toString("base64url"),
+  ].join("$");
+}
+
+/**
+ * Verifies a presented passphrase against a stored `secret_scrypt`, in constant
+ * time over the derived hashes (`timingSafeEqual`, equal-length buffers). A
+ * malformed stored value or a non-string input is a false, never a throw, so
+ * every caller fails closed. The same NFC normalization as `hashOperatorSecret`.
+ */
+export function verifyOperatorSecret(presented: unknown, stored: string): boolean {
+  if (typeof presented !== "string") return false;
+  const parts = stored.split("$");
+  if (parts.length !== 6 || parts[0] !== "scrypt") return false;
+  const N = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  if (!Number.isInteger(N) || !Number.isInteger(r) || !Number.isInteger(p)) return false;
+  let salt: Buffer;
+  let expected: Buffer;
+  try {
+    salt = Buffer.from(parts[4] as string, "base64url");
+    expected = Buffer.from(parts[5] as string, "base64url");
+  } catch {
+    return false;
+  }
+  if (salt.length === 0 || expected.length === 0) return false;
+  const derived = scryptSync(normalizePassphrase(presented), salt, expected.length, { N, r, p });
+  return timingSafeEqual(derived, expected);
 }

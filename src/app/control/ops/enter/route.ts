@@ -7,7 +7,9 @@ import {
   setOperatorSessionCookie,
 } from "@/app/_lib/ops/session-cookie";
 import { admitSignIn } from "./gate-state";
+import { namedSignIn } from "./named-signin";
 import {
+  OPERATOR_FIELD,
   PASSPHRASE_FIELD,
   SIGN_IN_FAILURE_DELAY_MS,
   SIGN_IN_MAX_BODY_BYTES,
@@ -65,25 +67,42 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // Reserve-then-recount, before the body is read: at or over the cap, or
   // with the counter unreadable or unwritable, refuse with no guess tested.
   // An admitted request has already written its row; nothing below writes
-  // gate state again, on failure or on success.
+  // gate state again, on failure or on success. Both sign-in shapes reserve
+  // one row here, so a named attempt counts toward the cap like a shared one.
   if ((await admitSignIn()) !== "open") return refuse(req);
 
-  const passphrase = await readPassphrase(req);
-  if (passphrase === null || !verifyOperatorPassphrase(passphrase)) return refuse(req);
+  const creds = await readCredentials(req);
+  if (creds === null) return refuse(req);
 
+  // Named operator sign-in (write-capable). A postgres-mode feature: with no
+  // accounts backing, `namedSignIn` returns null and this refuses, so named
+  // sign-in is cleanly unavailable rather than half-working. The shared
+  // passphrase can never take this branch.
+  if (creds.operator.length > 0) {
+    const named = await namedSignIn(creds.operator, creds.passphrase);
+    if (named === null) return refuse(req);
+    return signedIn(req, named.value);
+  }
+
+  // Shared passphrase (read-only), today's behavior.
+  if (creds.passphrase.length === 0 || !verifyOperatorPassphrase(creds.passphrase)) return refuse(req);
   const session = mintOperatorSession();
   // Unreachable while verification passed, since both read the same
   // configured token; kept so a future edit cannot turn it into a 303 with no
   // cookie.
   if (session === null) return form(req, true);
+  return signedIn(req, session.value);
+}
 
+/** The success response: a 303 to `/ops` carrying the session cookie. */
+function signedIn(req: NextRequest, cookieValue: string): NextResponse {
   // The browser-facing path is `/ops`: the middleware rewrites the control
   // host's `/ops/*` onto `/control/ops/*`, so redirecting to the rewritten
   // path would send the operator to `/control/control/ops`.
   const origin = originOf(req);
   const secure = isSecureOrigin(origin);
   const res = NextResponse.redirect(new URL("/ops", origin), 303);
-  setOperatorSessionCookie(res, session.value, secure);
+  setOperatorSessionCookie(res, cookieValue, secure);
   purgeLegacyCookie(req, res, secure);
   res.headers.set("cache-control", "no-store, private");
   res.headers.set("x-robots-tag", "noindex, nofollow");
@@ -104,11 +123,14 @@ function form(req: NextRequest, failed: boolean): NextResponse {
 }
 
 /**
- * The passphrase field from an urlencoded form body, or null for anything
- * else. The body is read with a byte cap rather than through `formData()`,
- * which would buffer whatever size a client chose to send.
+ * The operator name and passphrase from an urlencoded form body, or null for
+ * anything else (a non-form or oversized body, which refuses like a wrong
+ * passphrase). Both fields default to empty when absent, so a body missing the
+ * passphrase is a clean failure, not a crash. The body is read with a byte cap
+ * rather than through `formData()`, which would buffer whatever size a client
+ * chose to send. The URL is never read: only the request body.
  */
-async function readPassphrase(req: NextRequest): Promise<string | null> {
+async function readCredentials(req: NextRequest): Promise<{ operator: string; passphrase: string } | null> {
   const type = req.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) return null;
   const declared = Number(req.headers.get("content-length") ?? "0");
@@ -133,7 +155,9 @@ async function readPassphrase(req: NextRequest): Promise<string | null> {
     return null;
   }
 
-  const body = new TextDecoder().decode(Buffer.concat(chunks));
-  const value = new URLSearchParams(body).get(PASSPHRASE_FIELD);
-  return typeof value === "string" ? value : null;
+  const body = new URLSearchParams(new TextDecoder().decode(Buffer.concat(chunks)));
+  return {
+    operator: (body.get(OPERATOR_FIELD) ?? "").trim(),
+    passphrase: body.get(PASSPHRASE_FIELD) ?? "",
+  };
 }

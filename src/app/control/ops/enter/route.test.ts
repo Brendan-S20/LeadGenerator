@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { checkOperatorSession, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { checkOperatorSession, hashOperatorSecret, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
+import { inMemoryOpsAccounts, installOpsAccounts } from "@/app/_lib/ops/accounts-db";
 import { fakeDb } from "@/lib/providers/db";
 import { setGateStateForTests } from "./gate-state";
 import { GET, POST } from "./route";
-import { SIGN_IN_FAILED_LINE, SIGN_IN_MAX_BODY_BYTES } from "./sign-in-form";
+import { OPERATOR_FIELD, PASSPHRASE_FIELD, SIGN_IN_FAILED_LINE, SIGN_IN_MAX_BODY_BYTES } from "./sign-in-form";
 
 /**
  * The way into the back house, called the way Next calls it. These are gate
@@ -185,5 +186,55 @@ describe("POST /ops/enter, every failure", () => {
   it("refuses a body that is not the urlencoded form, or is oversized", async () => {
     await expectFailure(postReq(JSON.stringify({ passphrase: PASSPHRASE }), { type: "application/json" }));
     await expectFailure(postReq(`${form(PASSPHRASE)}&pad=${"x".repeat(SIGN_IN_MAX_BODY_BYTES)}`));
+  });
+});
+
+describe("POST /ops/enter, named operator sign-in", () => {
+  const NAMED = "river maple, nine sharp here";
+  const savedSecret = process.env.OPS_SESSION_SIGNING_SECRET;
+
+  afterEach(() => {
+    installOpsAccounts(null);
+    if (savedSecret === undefined) delete process.env.OPS_SESSION_SIGNING_SECRET;
+    else process.env.OPS_SESSION_SIGNING_SECRET = savedSecret;
+  });
+
+  function namedReq(operator: string, passphrase: string): NextRequest {
+    return postReq(new URLSearchParams({ [OPERATOR_FIELD]: operator, [PASSPHRASE_FIELD]: passphrase }).toString());
+  }
+
+  it("is cleanly unavailable with no accounts backing: a named attempt fails like any other", async () => {
+    // No installOpsAccounts: files-mode default. The shared passphrase still works.
+    const res = await POST(namedReq("Bren North", NAMED));
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res)).toBeUndefined();
+    expect(await res.text()).toContain(SIGN_IN_FAILED_LINE);
+  });
+
+  it("mints a write-capable session for a correct name and passphrase", async () => {
+    process.env.OPS_SESSION_SIGNING_SECRET = "s".repeat(40);
+    const accounts = inMemoryOpsAccounts();
+    await accounts.createOperator({ displayName: "Bren North", secretScrypt: hashOperatorSecret(NAMED) });
+    installOpsAccounts(accounts);
+
+    const res = await POST(namedReq("Bren North", NAMED));
+    expect(res.status).toBe(303);
+    const cookie = sessionCookie(res);
+    expect(cookie).toBeDefined();
+    const value = decodeURIComponent((cookie as string).slice(`${OPS_SESSION_COOKIE}=`.length).split(";")[0] as string);
+    expect(value.startsWith("w1.")).toBe(true);
+    const verdict = checkOperatorSession(value);
+    expect(verdict.ok && verdict.capability).toBe("write");
+  });
+
+  it("refuses a wrong passphrase for a real operator", async () => {
+    process.env.OPS_SESSION_SIGNING_SECRET = "s".repeat(40);
+    const accounts = inMemoryOpsAccounts();
+    await accounts.createOperator({ displayName: "Bren North", secretScrypt: hashOperatorSecret(NAMED) });
+    installOpsAccounts(accounts);
+
+    const res = await POST(namedReq("Bren North", "not the passphrase at all"));
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res)).toBeUndefined();
   });
 });

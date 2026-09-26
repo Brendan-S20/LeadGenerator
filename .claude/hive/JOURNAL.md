@@ -2308,3 +2308,23 @@ consent_grant_id wherever INV-1 requires one, outbox B2 redaction, CSRF plus typ
 destructive actions, and the C4 scan widened to an allowlist that still fails on an ungated route, a
 URL-borne credential, or any write reachable under a read-only session. No specific write control
 approved; slices a-d each return under rule 6. Style hook green (exit 0). Not committed; queen commits.
+
+**2026-09-26, platform-engineer, sprint 2026-09-26-x: operator-account FOUNDATION built (no write controls).**
+Migration 0014_ops_operator_accounts.sql authored (NOT applied): ops_operators, ops_sessions,
+ops_audit; RLS on with no policies, 0007/0009 revoke-then-grant-service_role-only, ops_audit
+append-only via the existing forbid_mutation trigger; preconditions in the header. gate.ts gained
+the two capabilities: a read (shared OPS_TOKEN) session keeps today's exact stateless cookie, a
+write (named operator) session is a signed pointer (`w1.<id>.<exp>.<sig>`) at an ops_sessions row
+keyed by a dedicated OPS_SESSION_SIGNING_SECRET (not derived from OPS_TOKEN); checkOperatorSession
+stays pure and returns the capability; plus hashOperatorSecret/verifyOperatorSecret (per-operator
+scrypt, constant-time). require-operator honors revoked_at/expiry/disabled by reading the row for
+write sessions (requireWriteOperator returns the acting operator for slices 3-6). enter/ accepts an
+optional operator name (named write sign-in) beside the shared passphrase; files mode keeps named
+sign-in cleanly unavailable. CLI: npm run ops-account (create/rotate/disable/revoke-session/list),
+passphrase typed no-echo, never printed. INV-28 scan and fence stayed GREEN with NO change: the DB
+access sits behind a new OpsAccounts interface in src/app/_lib/ops (method names chosen not to
+collide with Db table names, no provider import in the sign-in closure), so the scan needed no
+widening. FLAGGED for queen/integrations: the postgres OpsAccounts over 0014's three tables (the
+JOIN POINT in accounts-db.ts and scripts/ops-account.ts); the in-memory backing is the reference.
+Proof: typecheck clean, style hook exit 0 on every changed file, full files-mode suite 2016 passed
+0 failed 99 skipped, build OK (Middleware present). Not committed; queen commits and applies 0014.
