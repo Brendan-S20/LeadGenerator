@@ -1,9 +1,12 @@
 import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
+import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
+import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadProspectDetail } from "@/app/_lib/ops/candidates";
 import { loadTenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteHref } from "@/app/_lib/ops/site-view";
 import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } from "./sections";
+import { GenerationControls } from "./generation-controls";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -31,12 +34,27 @@ import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } 
 
 export const dynamic = "force-dynamic";
 
-export default async function OpsProspectDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function OpsProspectDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ gen?: string }>;
+}) {
   await requireOperator();
   const { slug } = await params;
   const detail = await loadProspectDetail(slug);
   if (detail.status === "not_found") notFound();
   const extras = await loadTenantExtras(detail.slug);
+
+  // A write-capable named session draws the generation controls; a read-only
+  // session (the shared passphrase) sees the read-only note. The CSRF token is
+  // derived server-side from the operator's own session cookie, never from a URL,
+  // and the write handler recomputes it from the same cookie.
+  const write = await currentWriteSession();
+  const cookieValue = write ? await opsSessionCookieValue() : null;
+  const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
+  const { gen } = await searchParams;
 
   return (
     <main>
@@ -47,7 +65,7 @@ export default async function OpsProspectDetailPage({ params }: { params: Promis
       <div className="ops-head">
         <h1 className="ops-mono ops-slug">{detail.slug}</h1>
         <span className="ops-note" style={{ margin: 0 }}>
-          Read only.
+          {write ? "Write-capable operator." : "Read only."}
         </span>
       </div>
       <p className="ops-note">
@@ -57,6 +75,12 @@ export default async function OpsProspectDetailPage({ params }: { params: Promis
           "No ready site is stored for this prospect."
         )}
       </p>
+      <GenerationControls
+        slug={detail.slug}
+        row={detail.prospect}
+        write={csrf ? { csrf } : null}
+        banner={typeof gen === "string" ? gen : null}
+      />
       <ProspectSummary row={detail.prospect} />
       <TenantExtrasSection slug={detail.slug} extras={extras} />
       <CandidatesSection view={detail.candidates} />

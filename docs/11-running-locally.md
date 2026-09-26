@@ -206,13 +206,29 @@ Operator acts that change in postgres mode:
 ### Clearing a qa_failed generation (operator runbook)
 
 A failed generation is bounded, not retried: the request path serves the failure (the preview's
-503 page) until an operator clears it. The ops console is read only, so clearing is a manual act.
+503 page) until an operator clears it.
 
-- **Files mode:** delete `data/sites/<slug>/failure.json`. The next request generates again.
+**Console control (files mode), the audited replacement for the by-hand step below.** A
+write-capable named operator now has a "Clear failed generation" button on the prospect detail
+page (`/ops/prospects/<slug>`), shown when the generation state is `failed` (ADR-0022 decision 6c,
+slice 5). It carries a plain confirm, not a typed slug, because a failure never replaced the served
+version, so clearing it touches no live site. It does exactly what deleting `failure.json` did, and
+records one `ops_audit` row (`generation.clear_failed`) naming the operator. The same page carries a
+"Regenerate site" button (typed-slug confirm, `ops_audit` action `site.regenerate`) that supersedes
+the served version and runs a fresh generation. Both are read-only-refused: a shared-passphrase
+session sees no buttons and the write handler 404s it.
+
+The manual steps remain valid, and are still the postgres path (see the note after them):
+
+- **Files mode:** delete `data/sites/<slug>/failure.json`. The next request generates again. The
+  console "Clear failed generation" button does this for you, audited.
 - **Postgres mode:** supersede the tenant's `qa_failed` rows with operator SQL, the step used at
   the cutover. Fix the cause first (for the INV-22 `reviews-no-proof-feed` failure, add
   `proof.json` to the prospect directory and re-run `scripts/import-prospect.ts <slug>`), or the
-  next request fails the same way.
+  next request fails the same way. The console control is not yet wired for postgres: the status
+  move a clear or a regeneration needs (a `qa_failed` or `ready` row to `superseded`) has no
+  `db.sites` primitive yet, so the console refuses cleanly (`?gen=not_wired`) and this SQL is still
+  the postgres path until that primitive lands.
 
   ```sql
   -- 1. Look first: the slug's generations, newest first.

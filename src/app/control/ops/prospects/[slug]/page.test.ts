@@ -88,7 +88,10 @@ afterEach(() => {
 });
 
 async function render(slug: string): Promise<string> {
-  const element = await OpsProspectDetailPage({ params: Promise.resolve({ slug }) });
+  const element = await OpsProspectDetailPage({
+    params: Promise.resolve({ slug }),
+    searchParams: Promise.resolve({}),
+  });
   return renderToStaticMarkup(element);
 }
 

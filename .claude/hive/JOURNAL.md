@@ -2420,3 +2420,21 @@ green, full suite 2055 passed 0 failed, tsc clean, style exit 0, inv28+fence 33 
 
 **2026-09-26, compliance-officer, clause 5 review: owner-photo write controls (ADR-0022 slice 6b, approve/reject/withdraw/mint). PASS.**
 Read the act route, photo-write.ts, the typed-slug confirm page, and confirmed reuse of approvePhotos/rejectPhotos/promoteOwnerPhotos/mintPhotoLink unchanged. Ran act/route, photo-write and inv28 tests: 41 passed, including the four-verb read-only mutation proof, CSRF, and withdraw wrong/absent typed-slug bounce-and-no-mutation. All six conditions met. Dual ledger present (action_log on the grant via the promote, plus ops_audit); typed-slug server-enforced on withdraw (customer's own live property); reject is pending-only so plain confirm is right; mint keeps the no_email_sender refusal and never prints the token. Stock's W2 gap does not recur: owner withdraw runs the B4 promote in-request, sending the removal email and writing the action_log row together (still gated by U2/U7 and a live sender). Clean pass, no conditions; two non-blocking notes (approve's silent no_email_sender redirect; the test-only flake). Status line for docs/03 handed to the queen.
+
+**2026-09-26, platform-engineer, Phase 2 slice 5: generation console controls (ADR-0022 6c, INV-28 clause 5).**
+Shipped regenerate (typed-slug confirm) and clear_failed (plain confirm) on the prospect detail page, POSTing to the new
+`/ops/generation/act` (requireWriteOperator first, CSRF origin+token, one ops_audit row per write: `site.regenerate` /
+`generation.clear_failed`, no consent_grant_id since neither acts on customer property under a grant). Files:
+`src/app/_lib/ops/generation-write.ts`, `control/ops/generation/act/route.ts`, `.../generation/confirm/page.tsx`,
+`prospects/[slug]/generation-controls.tsx` + page.tsx wiring; inv28 allowlist widened by exactly this route and
+`/ops/generation/act`, new bites added. Regenerate reuses `requestSite` UNCHANGED (a fresh gen, not the promote): a
+pre-inputs served site is fixed into an inputs-carrying one, and the promote's own no_inputs refusal is left intact
+(test-pinned both ways). Verified: tsc clean, full files-mode suite 2070 passed, build compiled (new routes present), style
+hook exit 0 on every changed file, inv28 25 tests green, mutation proof done (planted bypass → all 3 read-only cases red →
+reverted), the gen+stock+uploads+inv28 combo run 3x with no flake (audit asserts scoped by action, temp roots per test).
+Screenshots at 1280 in `out/screenshots/ops-generation/` (write, read-only, typed-slug confirm). docs/11 updated.
+NEXT AGENT / CHALLENGE: postgres is NOT wired for these two writes. The status move they need (a `qa_failed` or `ready`
+row to `superseded`) has no `db.sites` primitive, and providers + sites internals were out of this sprint's granted paths,
+so postgres refuses cleanly (`?gen=not_wired`) and docs/11 keeps the runbook SQL as the postgres path. Since production runs
+DATA_BACKEND=postgres, a follow-up is needed: a `db.sites.supersedeFailed`/`supersedeReady` primitive (integrations) plus a
+thin store facade (sites) to make these controls work in prod. Raised for the queen's call under rule 7.

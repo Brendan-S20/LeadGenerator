@@ -65,10 +65,13 @@ const SIGN_OUT_ROUTE = join(OPS_ROUTES, "sign-out/route.ts");
  * Sprint 2026-09-26-y, slice 3: stock approve/reject/withdraw, one route.
  * Sprint 2026-09-26-z, slice 4: owner-photo approve/reject/withdraw and
  * link-mint, one route (`uploads/act/route.ts`).
+ * Sprint 2026-09-26-aa, slice 5: generation regenerate and clear_failed, one
+ * route (`generation/act/route.ts`).
  */
 const STOCK_ACT_ROUTE = join(OPS_ROUTES, "stock/act/route.ts");
 const UPLOADS_ACT_ROUTE = join(OPS_ROUTES, "uploads/act/route.ts");
-const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE, UPLOADS_ACT_ROUTE]);
+const GENERATION_ACT_ROUTE = join(OPS_ROUTES, "generation/act/route.ts");
+const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE, UPLOADS_ACT_ROUTE, GENERATION_ACT_ROUTE]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
 const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
@@ -80,7 +83,7 @@ const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "ind
 const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE, ...NAMED_WRITE_ROUTES]);
 const WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const HTTP_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
-const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out", "/ops/stock/act", "/ops/uploads/act"]);
+const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out", "/ops/stock/act", "/ops/uploads/act", "/ops/generation/act"]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
 const GATE_STATE = "opsSigninFailures";
@@ -530,11 +533,14 @@ describe("the scan covers what it claims, so a pass is not vacuous", () => {
     expect(routes).toContain("src/app/control/ops/stock/act/route.ts");
     // Slice 4's owner-photo write handler (sprint 2026-09-26-z): the second.
     expect(routes).toContain("src/app/control/ops/uploads/act/route.ts");
+    // Slice 5's generation write handler (sprint 2026-09-26-aa): the third.
+    expect(routes).toContain("src/app/control/ops/generation/act/route.ts");
     const pages = pageFiles().map(rel);
     expect(pages).toContain("src/app/control/ops/layout.tsx");
     expect(pages).toContain("src/app/control/ops/prospects/[slug]/page.tsx");
     expect(pages).toContain("src/app/control/ops/stock/confirm/page.tsx");
     expect(pages).toContain("src/app/control/ops/uploads/confirm/page.tsx");
+    expect(pages).toContain("src/app/control/ops/generation/confirm/page.tsx");
     expect(pages.length).toBeGreaterThanOrEqual(8);
   });
 
@@ -681,6 +687,30 @@ describe("each clause bites: planted sources fail", () => {
     // A write route NOT on the allowlist still fails clause (a): the allowlist is exact.
     const otherWrite = join(OPS_ROUTES, "uploads/other/route.ts");
     expect(writeHandlerViolations(otherWrite, "export async function POST() {}\n")).toHaveLength(1);
+  });
+
+  it("(a,c) the named generation write route is allowed a POST but must gate on write capability first", () => {
+    // Allowed the write export, being on the allowlist...
+    expect(writeHandlerViolations(GENERATION_ACT_ROUTE, read(GENERATION_ACT_ROUTE))).toEqual([]);
+    // ...and the real route passes clause (c) with requireWriteOperator first.
+    expect(ungatedHandlerViolations(GENERATION_ACT_ROUTE, read(GENERATION_ACT_ROUTE))).toEqual([]);
+    // A session check that is not the write-capability check fails for a named write route.
+    const sessionOnly =
+      'import { checkOperatorSession } from "@/app/_lib/ops/gate";\nexport async function POST() { checkOperatorSession(null); }\n';
+    expect(ungatedHandlerViolations(GENERATION_ACT_ROUTE, sessionOnly).length).toBeGreaterThan(0);
+    // A handler that reads before it asserts write capability fails.
+    const readsFirst =
+      'import { requireWriteOperator } from "@/app/_lib/ops/require-operator";\nexport async function POST() { await Promise.resolve(0); await requireWriteOperator(); }\n';
+    expect(ungatedHandlerViolations(GENERATION_ACT_ROUTE, readsFirst)).toHaveLength(1);
+    // A write route NOT on the allowlist still fails clause (a): the allowlist is exact.
+    const otherWrite = join(OPS_ROUTES, "generation/other/route.ts");
+    expect(writeHandlerViolations(otherWrite, "export async function POST() {}\n")).toHaveLength(1);
+  });
+
+  it("(b) a stray form target on a generation surface still fails; /ops/generation/act is allowed", () => {
+    const controls = join(OPS_ROUTES, "prospects/[slug]/generation-controls.tsx");
+    expect(serverActionViolations(controls, 'export default function P() { return <form action="/ops/generation/wipe" method="post" />; }')).toHaveLength(1);
+    expect(serverActionViolations(controls, 'export default function P() { return <form action="/ops/generation/act" method="post" />; }')).toEqual([]);
   });
 
   it("(d) a page that loads before it gates, or never gates", () => {
