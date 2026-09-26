@@ -26,7 +26,20 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-w open: Phase 2 slice 1, the read-only dashboard (ADR-0022, backlog Phase 2
+None open. Prior: Sprint 2026-09-26-w closed 2026-09-26: Phase 2 slice 1, the read-only
+dashboard, shipped (69cb11d). Overview KPI tiles, a four-group needs-attention queue
+(stock and owner photos pending, qa_failed, INV-2 36-hour-unnotified rows) and an activity
+feed with the outbox redaction; per-tenant detail extended. All GETs, INV-28 and fence
+green, full suite 1972 passed, screenshot-proven at 390 and 1280. Revenue labeled not yet
+modeled (billing is test money); stock-pending null in files mode.
+
+GATE ON SLICE 2: Phase 2 slice 2 (operator accounts) as ADR-0022 drafts it signs operators
+in via magic link, which needs the transactional email provider Brendan parked for last, and
+slices 3 to 6 (the write controls) all depend on named accounts. Raised to Brendan 2026-09-26:
+wait for the email provider, or choose a non-email operator sign-in so the write controls can
+proceed now. Awaiting his call before opening the slice 2 sprint.
+
+Was: Sprint 2026-09-26-w open: Phase 2 slice 1, the read-only dashboard (ADR-0022, backlog Phase 2
 item 1). Brendan approved the six-slice console program 2026-09-26, build in full, in order, one
 sprint at a time. This slice adds NO write posture: all GETs, stays inside INV-28 as written.
 Platform rebuilds Overview with live KPIs (prospects, previews, subscriptions, revenue, outbound
