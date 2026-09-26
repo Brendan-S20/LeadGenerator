@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
-import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { requestSite } from "@/app/_lib/sites/generate";
 import { defaultRoots, type StoreRoots } from "@/app/_lib/sites/store";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -173,20 +173,48 @@ export function filesGenerationAdmin(roots: StoreRoots = defaultRoots()): Genera
 }
 
 /**
- * Postgres backend. The status move a `qa_failed` clear and a regeneration need
- * (an existing `qa_failed` or `ready` row to `superseded`) has no primitive in
- * the `db.sites` interface today, and that interface lives in the providers tree
- * this slice does not touch. Until that primitive lands (a follow-up for the
- * integrations engineer), postgres keeps the hand-run runbook SQL documented in
- * docs/11, and the console control refuses cleanly rather than pretending to act.
+ * Postgres backend. The status move both verbs need (an existing `qa_failed` or
+ * `ready` row to `superseded`) now has a primitive on `db.sites`
+ * (`supersedeFailed` / `supersedeReady`, sprint 2026-09-26-aa), the audited
+ * replacement for the hand-run runbook SQL. Reached directly through
+ * `storeDb().sites`, the way the other ops writers reach the provider db; no
+ * `sites` facade function is added, because these are one-line status moves the
+ * store facade would only pass through, and the store's own regenerate path is
+ * `requestSite`, which is already the facade for a fresh generation.
+ *
+ *   clear_failed  supersedes the tenant's `qa_failed` row(s) so
+ *                 `getLatestFailure` returns null and the tenant is eligible to
+ *                 generate again, the same end state files mode reaches by
+ *                 deleting `failure.json`. A no-op reports `cleared: false`.
+ *
+ *   regenerate    supersedes the served (`ready`) row so a fresh
+ *                 `requestSite` produces a new version at the next version
+ *                 number (0008 never sees two ready rows: the old one leaves the
+ *                 partial index before the new one turns ready). It also clears
+ *                 any stuck `qa_failed` row first, so the generate is eligible
+ *                 exactly as files-mode regenerate removes `failure.json` beside
+ *                 the served files. `superseded` reports whether a served
+ *                 version was archived, matching the files-mode `superseded`.
+ *                 This is a fresh generation, NOT the promote: it never reads
+ *                 stored inputs, so the promote's own `no_inputs` refusal is
+ *                 untouched and the pre-inputs `no_inputs` promote guard stands.
  */
 export function postgresGenerationAdmin(): GenerationAdmin {
-  const refuse = (): never => {
-    throw new GenerationAdminUnavailableError(
-      "generation controls are not wired for the postgres backend yet; use the docs/11 runbook SQL",
-    );
+  return {
+    async clearFailed(slug) {
+      const { superseded } = await storeDb().sites.supersedeFailed(slug);
+      return { cleared: superseded };
+    },
+    async regenerate(slug) {
+      const { superseded } = await storeDb().sites.supersedeReady(slug);
+      // Clear any recorded failure too, so the fresh generation is eligible,
+      // as files-mode regenerate removes `failure.json`. Not reported: only the
+      // served-version archive is the regenerate's `superseded`.
+      await storeDb().sites.supersedeFailed(slug);
+      const result = await requestSite(slug);
+      return { superseded, outcome: result.status };
+    },
   };
-  return { clearFailed: async () => refuse(), regenerate: async () => refuse() };
 }
 
 /** The admin for the current backend. Resolved per request, like the other

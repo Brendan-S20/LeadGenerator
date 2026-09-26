@@ -930,6 +930,30 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     }
   }
 
+  /**
+   * Supersede the tenant's rows of one current status (types.ts,
+   * `supersedeFailed` / `supersedeReady`): the audited status move behind the
+   * generation console's controls. Filtered on `(tenant_id, status = from)` and
+   * returning the ids it moved, so a row a concurrent call already moved out of
+   * `from` no longer matches and only one caller counts the supersede. An
+   * unknown slug is a no-op, never a throw. Never a delete.
+   */
+  async function supersedeCurrent(op: string, slug: string, from: "qa_failed" | "ready"): Promise<{ superseded: boolean }> {
+    const idRow = await one(op, IdRow, client.from("tenants").select("id").eq("slug", slug).maybeSingle());
+    if (!idRow) return { superseded: false };
+    const moved = await rows(
+      op,
+      IdRow,
+      client
+        .from("sites")
+        .update({ status: "superseded" })
+        .eq("tenant_id", idRow.id)
+        .eq("status", from)
+        .select("id"),
+    );
+    return { superseded: moved.length > 0 };
+  }
+
   // ---- subscriptions helpers
 
   const LedgerRaw = z.object({
@@ -1236,6 +1260,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           const latest = pickLatestFailure(raws);
           return latest ? toSite(latest, slug) : null;
         }),
+
+      supersedeFailed: (slug) => run("sites.supersedeFailed", () => supersedeCurrent("sites.supersedeFailed", slug, "qa_failed")),
+
+      supersedeReady: (slug) => run("sites.supersedeReady", () => supersedeCurrent("sites.supersedeReady", slug, "ready")),
     },
 
     subscriptions: {

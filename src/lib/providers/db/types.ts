@@ -383,6 +383,39 @@ export interface SitesTable extends SitePromoteTable {
   getLatest(slug: string): Promise<SiteRow | null>;
   /** The newest `qa_failed` row, or null. A ready site does not hide it. */
   getLatestFailure(slug: string): Promise<SiteRow | null>;
+  /**
+   * REGENERATION SUPPORT (sprint 2026-09-26-aa, ADR-0022 decision 6c). The two
+   * status moves the generation console's controls need: the audited
+   * replacement for the hand-run runbook SQL an operator ran to clear a stuck
+   * generation or force a regenerate. Each supersedes the tenant's blocking row
+   * of one current status so a fresh generate-on-request is eligible again.
+   *
+   * Both are status moves in the spirit of the ones above, not the promote:
+   * neither deletes a row (the paragraph on deletes stands), and neither reads
+   * or rebuilds from stored inputs (that is the promote, which regeneration is
+   * NOT: regeneration runs a fresh generation through the store's generate path,
+   * so the promote's own `no_inputs` refusal is untouched). Concurrency rests on
+   * scoping the update to `(tenant_id, status = from)`, the same compare-and-set
+   * the stock review moves use: a row already moved out of `from` by a
+   * concurrent call no longer matches, so two callers cannot both supersede the
+   * same row. `superseded` is whether a row moved; false is a clean no-op
+   * (nothing was in that status), never an error, and an unknown slug is a
+   * no-op too (`{ superseded: false }`), the same tolerance `getReady` shows.
+   */
+  /**
+   * Marks the tenant's `qa_failed` row(s) `superseded`, clearing a stuck
+   * generation so `getLatestFailure` returns null and the tenant may generate
+   * again. A no-op (`superseded: false`) when nothing is failed.
+   */
+  supersedeFailed(slug: string): Promise<{ superseded: boolean }>;
+  /**
+   * Marks the tenant's `ready` (served) row `superseded` so a fresh
+   * generate-on-request produces a new version. 0008's one-ready-row invariant
+   * then never sees two ready rows: the old one is out of the partial index
+   * before the new one turns ready. A no-op (`superseded: false`) when nothing
+   * is served.
+   */
+  supersedeReady(slug: string): Promise<{ superseded: boolean }>;
 }
 
 // ------------------------------------------------------------ subscriptions

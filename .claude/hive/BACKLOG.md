@@ -155,6 +155,18 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- G1 (compliance, slice 5 review 2026-09-26), before the first operator regeneration of a
+  claimed customer's live served site in production: send the customer a transactional notice to
+  the account address that their site was rebuilt, with the site link, on success. Does not reach
+  an unclaimed prospect, a speculative preview, or a tenant with nothing served. Binds before the
+  production milestone (product domain plus publish path), same posture as P3 and U7. Needs the
+  transactional sender.
+- Regenerate should generate-then-swap, not supersede-then-generate (architect, availability, from
+  the slice 5 review). Today the postgres regenerate supersedes the served row before requestSite,
+  so a fresh generation that fails the QA gate leaves a claimed customer with no ready row and the
+  live site down until a later success. The slice B promote does compare-and-set (served site
+  untouched on failure). Rework regenerate to generate into a new version and swap only on a clean
+  gate, with the G1 notice firing on the swap. Fix before the same production milestone.
 - Ops owner-photo approve should surface the promote outcome (platform, non-blocking, from the
   slice 4 compliance review). In postgres mode without a live sender, approve records the approval
   and its ops_audit row but the promote returns no_email_sender, so no photo goes up and the

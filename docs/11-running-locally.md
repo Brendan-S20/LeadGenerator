@@ -218,17 +218,18 @@ records one `ops_audit` row (`generation.clear_failed`) naming the operator. The
 the served version and runs a fresh generation. Both are read-only-refused: a shared-passphrase
 session sees no buttons and the write handler 404s it.
 
-The manual steps remain valid, and are still the postgres path (see the note after them):
+The console control now works in postgres too (the `db.sites.supersedeFailed` and `supersedeReady`
+primitives landed with slice 5): the "Clear failed generation" and "Regenerate site" buttons
+supersede the row and re-enable generation exactly as they do in files mode, each audited. The
+manual SQL below stays valid as a fallback and for reading the failure before you clear it:
 
 - **Files mode:** delete `data/sites/<slug>/failure.json`. The next request generates again. The
   console "Clear failed generation" button does this for you, audited.
-- **Postgres mode:** supersede the tenant's `qa_failed` rows with operator SQL, the step used at
-  the cutover. Fix the cause first (for the INV-22 `reviews-no-proof-feed` failure, add
-  `proof.json` to the prospect directory and re-run `scripts/import-prospect.ts <slug>`), or the
-  next request fails the same way. The console control is not yet wired for postgres: the status
-  move a clear or a regeneration needs (a `qa_failed` or `ready` row to `superseded`) has no
-  `db.sites` primitive yet, so the console refuses cleanly (`?gen=not_wired`) and this SQL is still
-  the postgres path until that primitive lands.
+- **Postgres mode:** the console control supersedes the tenant's `qa_failed` rows for you, audited,
+  and is the normal path now. Fix the cause first regardless (for the INV-22 `reviews-no-proof-feed`
+  failure, add `proof.json` to the prospect directory and re-run `scripts/import-prospect.ts <slug>`),
+  or the next request fails the same way. The equivalent SQL, for reading the failure or as a
+  fallback:
 
   ```sql
   -- 1. Look first: the slug's generations, newest first.

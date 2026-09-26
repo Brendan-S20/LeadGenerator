@@ -2438,3 +2438,23 @@ row to `superseded`) has no `db.sites` primitive, and providers + sites internal
 so postgres refuses cleanly (`?gen=not_wired`) and docs/11 keeps the runbook SQL as the postgres path. Since production runs
 DATA_BACKEND=postgres, a follow-up is needed: a `db.sites.supersedeFailed`/`supersedeReady` primitive (integrations) plus a
 thin store facade (sites) to make these controls work in prod. Raised for the queen's call under rule 7.
+
+**2026-09-26, integrations-engineer, Phase 2 slice 5 postgres path: the regeneration primitives.**
+Filled the `postgresGenerationAdmin` join point off its `not_wired` refusal so regenerate and clear_failed work under
+DATA_BACKEND=postgres. Added two typed status moves to `Db.sites`: `supersedeFailed(slug): Promise<{superseded:boolean}>`
+(marks the tenant's qa_failed row(s) superseded so `getLatestFailure` is null and it may generate again) and
+`supersedeReady(slug): Promise<{superseded:boolean}>` (marks the served ready row superseded so a fresh generate lands the
+next version; 0008 never sees two ready). Both are UPDATEs filtered on `(tenant_id, status=from)` returning ids, so a row a
+concurrent call already moved no longer matches: two supersede-ready calls, exactly one wins. No delete added (delete-list
+pin still two sweeps); unknown slug is a `{superseded:false}` no-op. Mirrored in the fake with the same semantics. Files:
+`src/lib/providers/db/{types,postgres,fake}.ts`, new `regenerate.pg.test.ts`, `src/app/_lib/ops/generation-write.ts`.
+No `sites` facade was needed: the admin reaches `storeDb().sites` directly as the other ops writers reach the provider db,
+and regenerate reuses `requestSite` UNCHANGED (a fresh gen, not the promote; it also supersedes any stuck failure first, as
+files-mode regenerate deletes failure.json). Pre-inputs `no_inputs` promote guard untouched. Verified: tsc clean; full
+suite 2180 passed WITH scratch Postgres (fake-db parity, INV-28 scan, fence all green); build compiled; style hook exit 0 on
+every changed file; the new `regenerate.pg.test.ts` (6 tests) exercises the real PostgREST adapter: supersede-ready +
+re-generate yields v2 ready with v1 superseded, clear supersedes the failed row and re-enables, no-op clears, unknown-slug
+no-op, and the concurrency race. Files mode is byte-for-byte unchanged (act route files-mode test still 13 green).
+
+**2026-09-26, compliance-officer, clause 5 review: generation controls (ADR-0022 slice 6c, regenerate/clear_failed, postgres part). PASS WITH CONDITIONS.**
+Read the act route, generation-write.ts (files + postgres admin), the confirm page path. Ran act/route and inv28: 38 passed, incl. the two-verb read-only mutation proof and the scan bites. Six conditions met; INV-9 held (reuses requestSite + QA gate, own confirmed facts); typed-slug server-enforced on regenerate; clear_failed plain confirm, touches nothing served; no consent row owed. Condition G1 (standing, before the first regeneration of a claimed customer's live site in production): the customer gets a transactional notice their site was rebuilt, extending INV-2's principle to a full-site replacement; unclaimed/preview regenerate owes none; not a merge blocker since no live claimed-customer production site exists yet. Observation for architect: postgres regenerate supersedes-then-generates, so a failed rebuild takes the live site down; it should generate-then-swap like the slice B promote, with G1 firing on the swap. Status line for docs/03 handed to the queen.

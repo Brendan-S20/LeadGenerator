@@ -2077,6 +2077,34 @@ email and writes the `action_log` row together, so the takedown carries its noti
 remains subject to U2 and U7 and a live transactional sender, which still gate the first real owner
 promote, exactly as slice B set.
 
+**Status 2026-09-26, generation controls reviewed before merge (clause 5, ADR-0022 slice 6c,
+regenerate and clear_failed; the postgres part that makes regenerate replace a live site): PASS WITH
+CONDITIONS.** The six conditions are met, verified in the tree and by the tests
+(`act/route.test.ts`, `inv28.test.ts`, 38 passing): `requireWriteOperator` is the first statement on
+`/ops/generation/act`, a read-only, revoked, expired or disabled session gets the clause 3 404 and
+mutates nothing, and the planted bypass bites both verbs (condition 1); one `ops_audit` row per
+completed write, and a no-op clear writes none (condition 2); no `consent_grant_id`, correctly, because
+a regeneration rebuilds the tenant's own site from its own confirmed facts and a `qa_failed` clear
+touches nothing served (condition 3); regenerate takes the typed-slug confirm, server-enforced
+(`typedSlug !== slug` writes nothing), and clear_failed a plain confirm, since a failed row never
+replaced the served version (condition 5); CSRF is origin plus the per-session token, and the C4 scan
+widened by exactly this one route and its form target (conditions 5 and 6). INV-9 holds: regenerate
+reuses `requestSite` unchanged, so every claim on the rebuilt site still traces to a confirmed fact or
+the build fails. clear_failed is clean and touches no live site.
+
+**Condition G1, before the first operator regeneration of a claimed customer's live served site in
+production: the customer is notified.** A regeneration takes the customer's own live site down and
+rebuilds it in place, a change to their online presence made by us without their asking. INV-2's
+letter is scoped to `action_log` rows and does not reach a rebuild, but its principle, that the client
+learns of changes to their presence, does. A full-site replacement is exactly the change that
+principle exists to surface, and the product's trust wedge rests on no silent changes. So a
+regeneration of a claimed customer's served site sends that customer a transactional notice to the
+account address that their site was rebuilt, with the site link, on success. This does not reach an
+unclaimed prospect or a speculative preview (no customer, INV-10) or a tenant with nothing served;
+those regenerate freely. It is not a merge blocker, because no claimed customer has a live production
+site yet (the product domain and the publish path are unshipped), the same posture as P3 and U7. It
+binds before the first such regeneration.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.

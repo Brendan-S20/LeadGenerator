@@ -475,6 +475,25 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     return { outcome: "promoted", site: siteRow(record) };
   }
 
+  /**
+   * Supersede the tenant's rows of one current status (types.ts,
+   * `supersedeFailed` / `supersedeReady`). Synchronous over the map, so there
+   * is no interleaving to guard: a row is moved out of `from` at most once, the
+   * fake's mirror of the adapter's `(tenant_id, status = from)` compare-and-set.
+   * An unknown slug is a no-op. Never a delete.
+   */
+  function supersedeCurrent(slug: string, from: "qa_failed" | "ready"): { superseded: boolean } {
+    const tenant = tenants.get(slug);
+    if (!tenant) return { superseded: false };
+    let superseded = false;
+    for (const site of sitesOf(tenant.id)) {
+      if (site.status !== from) continue;
+      site.status = "superseded";
+      superseded = true;
+    }
+    return { superseded };
+  }
+
   /** The marked row (types.ts `recordPromoteFailure`): born superseded, channel `promote_failed`, no pages. */
   function recordPromoteFailure(slug: string, failure: GenerationFailure): void {
     const op = "sites.recordPromoteFailure";
@@ -954,6 +973,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const latest = pickLatestFailure(sitesOf(tenant.id));
         return latest ? siteRow(latest) : null;
       },
+      supersedeFailed: async (slug) => supersedeCurrent(slug, "qa_failed"),
+      supersedeReady: async (slug) => supersedeCurrent(slug, "ready"),
     },
 
     subscriptions: {
