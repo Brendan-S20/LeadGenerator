@@ -42,6 +42,9 @@ does not change under a visitor's feet because we redeployed, retried, or a nond
 call landed differently the second time. It is also the load-bearing cost decision, see Consequences
 below: because generation is paid once per slug regardless of traffic, cost tracks prospect count,
 not visits.
+*Amended 2026-09-27 by ADR-0023: regeneration no longer deletes a served site; it builds a candidate
+beside it and swaps through `promote_site` only on a clean gate, and only an unserved slug still
+clears and regenerates on the next request.*
 
 **3. The generation record.** Every on-demand build stores channel, cost and duration alongside the
 site. Two readers: Brendan, who gets load-per-request visibility with no separate instrumentation

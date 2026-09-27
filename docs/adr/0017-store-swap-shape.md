@@ -123,6 +123,8 @@ Records what shipped. Adapter decision 1 stands for every other writer.
    else supersedes a ready row. The promote rebuilds from the inputs stored beside the pages
    (`src/app/_lib/sites/inputs.ts`) with no model call, so a site stored before slice B refuses
    `no_inputs` until regenerated.
+   *Amended 2026-09-27 by ADR-0023: regenerate is `promote_site`'s second caller and
+   `sites.supersedeReady` is removed, so "nothing else" now reads "nothing but `promote_site`".*
 2. **Postgres mode has no transactional sender yet.** `transactionalEmailFromEnv`
    (`src/lib/providers/email/select.ts`) returns null under `DATA_BACKEND=postgres`: the only
    adapter is the outbox fake, and an outbox file resolves like a delivery, which would stamp INV-2's
@@ -148,3 +150,16 @@ Records what shipped. Adapter decision 1 stands for every other writer.
 Zero operator minutes and no marginal cost per tenant: the promote makes no model call, and a
 failed one writes one pageless row. Reversible: 0013 is one function, dropped to undo. The one-way
 door is the first real owner's photo on a served site, which waits on U2, U7 and B3 to B5.
+
+## Addendum, 2026-09-27: the SMTP sender (updates the amendment's item 2)
+Item 2's premise, "the only adapter is the outbox fake", stopped being true in sprint 2026-09-26-bb;
+its rule stands. `transactionalEmailFromEnv` (`src/lib/providers/email/select.ts`) now answers:
+a complete `NORTHLIGHT_SMTP_*` env selects the SMTP adapter (`smtp.ts`) in either backend; a partial
+or malformed one returns null; with none set, postgres returns null and files returns the outbox
+fake, byte for byte as before. So postgres mode has a transactional sender exactly when SMTP on the
+transactional domain is fully configured (docs/03 INV-8, amendment 2026-09-27), and the
+`no_email_sender` refusals (link mint, promote, ADR-0023's G1 preflight) lift on configuration, not
+on a code change. Unchanged and still forbidden to reverse: the fake is never selected in postgres
+mode, and a half-set config never falls back to it. A sender alone flips neither U2 nor U7: both
+are code constants (`REAL_OWNER_LINK_CONDITIONS`) that change only after a delivery is seen and
+Brendan's written journal line that `NORTHLIGHT_REPLY_TO` is read.

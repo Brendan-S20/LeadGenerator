@@ -1,7 +1,16 @@
 # ADR-0023: Regenerate builds a candidate beside the served site and swaps only on a clean gate
 
-- Status: proposed. From the slice 6c compliance review (docs/03, INV-28 clause 5, condition G1)
-  and the backlog item "Regenerate should generate-then-swap".
+- Status: accepted 2026-09-27. Built in c071803 and b173f73 (sprint 2026-09-27-ff waves 2 and 3);
+  compliance rule 6 review PASS WITH CONDITIONS on both, nothing blocking, and condition G2 (a failed
+  `site_rebuilt` lists in needs-attention and re-sends without regenerating) met in wave 3 (docs/03,
+  INV-28 status of waves 2 and 3). Pointer lines added to ADR-0012 decision 2 and the ADR-0017
+  amendment item 1. Decision 7 is accepted as a rule, not as a mechanism: a regenerate never swaps
+  in a site that drops an owner photo the owner did not ask to remove (ruling B1). The
+  `owner_photos_served` refusal is its interim form; the carry-forward the decision owes (the
+  promote's re-dress plus its B1 check) is its final form and retires the refusal with no further
+  change to this ADR. Either one in the tree satisfies decision 7.
+- Origin: the slice 6c compliance review (docs/03, INV-28 clause 5, condition G1) and the backlog
+  item "Regenerate should generate-then-swap".
 - Date: 2026-09-27
 - Related: ADR-0012 (amends decision 2), ADR-0017 (amends the 2026-09-25 amendment, item 1),
   ADR-0019 decision 6, ADR-0022 decision 6c, INV-2, INV-8, INV-20, migration 0013

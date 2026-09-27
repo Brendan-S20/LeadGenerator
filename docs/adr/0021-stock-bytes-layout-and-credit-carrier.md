@@ -1,7 +1,13 @@
 # ADR-0021: Stock bytes live under the library id as width.format files, carry their credit in XMP, and are never overwritten
 
-- Status: proposed (integrations-engineer, sprint 2026-09-25-q wave 2b). Records choices the built
-  store makes that a later agent could reverse by accident.
+- Status: accepted 2026-09-27 (architect, sprint 2026-09-27-gg). Proposed by the integrations-engineer,
+  sprint 2026-09-25-q wave 2b, to record choices the built store makes that a later agent could
+  reverse by accident. Accepted because it is built and serving: both private buckets were created
+  2026-09-25; 0011 to 0013 were applied and stock photos fetched, reviewed, placed and served on a
+  live site 2026-09-26; the library filled across every pack with a position 2026-09-27, and the owner layout
+  in the addendum shipped with ADR-0019 slice B (4a549f8). The consequence "Untested live" is closed
+  by that. The orphan-variant consequence stands until the storage hygiene track lands; either way a
+  sweep deletes only bytes that no approved or pending row references, and never rewrites any.
 - Date: 2026-09-25
 - Related: ADR-0005, ADR-0019 decision 3, ADR-0020 decisions 1, 3 and 5, INV-29 S8, migration 0011,
   `src/lib/providers/storage/`
