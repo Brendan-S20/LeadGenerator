@@ -498,7 +498,8 @@ page moves. [I]** Held by `src/lib/render/html.test.ts`.
   photo on about, never both on one scroll.
 - **Plates stay for empty slots.** No map, an empty map, a kind with no position, or a refused
   photo leaves the page byte for byte what it was before owner photos existed, pinned over home,
-  about and contact. `ownerPhotoProblem` refuses a variant path that is not
+  about and contact. A photo under its position's floor counts as refused (7.2).
+  `ownerPhotoProblem` refuses a variant path that is not
   `/_media/<mediaId>/<width>.<format>`, AVIF and WebP sets carrying different widths, a missing
   640, an unknown width, an empty alt, a missing intrinsic size, and a photo keyed under a kind it
   was not asked for, so a crew photo can never draw as a before shot. The refusal is quiet on
@@ -618,17 +619,27 @@ order, or to the one already served, because the map holds one photo per kind (A
 item 4). The cost is sharpest in `professional_b2b` and `medical_dental`, where the person is the
 photo the pack's own coaching calls the most important, and it has nowhere to go.
 
-**Floors: one is enforced, three are not. Read from the code 2026-09-27.** The upload refuses a
-short edge under 720px (`OWNER_MIN_SHORT_EDGE`, `src/lib/providers/storage/owner-reencode.ts`,
-ADR-0019 decision 3), which is why the 640 variant always exists. ADR-0019 decision 7's per-slot
-floors are not checked by the upload, the approval, `buildOwnerMap`, `OwnerPhotoPage` or
-`ownerPhotoProblem`, although the re-encoder's comment says they apply at placement: hero 1600px
-long edge and 1.2 to 2.0 wide over high, each pair half 1000px long edge with both halves in the same
-orientation, people 720px short edge and portrait or square. Operator review is the only check
-today. The render cannot distort (every box is `object-fit: cover`), but it can waste: by
-arithmetic, a 720 by 1400 portrait approved as `crew` becomes the trades hero and keeps about a
-third of its height in the 3:2 phone box, a quarter in the 2:1 stacked box from 760. The people
-floor is moot until `person` has a position. Recorded as a follow-up in section 11.
+**Rule: a photo under its position's floor is refused, exactly like a broken one. [I], ADR-0019
+decision 7.** Checked on the master's intrinsic size in `OwnerPhotoPage`
+(`src/lib/design/owner-positions.ts`, `OWNER_FLOORS`) since 2026-09-27; before that, operator
+review was the only check.
+
+| Position | Floor | Why |
+|---|---|---|
+| hero | long edge at least 1600px, width over height 1.2 to 2.0 inclusive | every hero box is landscape, 3:2 to 5:2; by arithmetic a 720 by 1400 portrait keeps a third of its height in the 3:2 phone box |
+| gallery pair | each half long edge at least 1000px, both halves the same orientation | both halves crop into the same 4:3 box, so a landscape before and a portrait after stop matching |
+| team, place | none past the upload's 720px short edge | the upload refuses anything under it (`OWNER_MIN_SHORT_EDGE`, ADR-0019 decision 3) |
+| people | short edge at least 720px, portrait or square | `peopleFloorProblem`, for the first `person` position; none exists yet |
+
+A hero under its floor does what a refused photo does: the position tries the pack's next hero
+kind, and if none qualifies it draws the plate, which in preview still names the photo it asked for.
+The kind stays unused, so a crew photo too small for the hero still draws over the people grid in
+the team band on the same page. A pair where either half fails renders neither, and every frame
+keeps its plate and caption. The people floor is not the team band's: that box is 3:2 or 2:1 and a
+crew photo is a wide shot. Held by `src/lib/design/owner-positions.test.ts` on synthetic dimensions
+only (U6), five mutations caught. Looked at: `out/screenshots/vandenberg-roofing-ironwood-herofloor-fail/`
+(a 1400 by 900 crew photo: plate in the hero, the photo in the team band, 390 and 1280) beside
+`-herofloor-pass/` (2400 by 1600: the photo in the hero, none in the team band, once per page).
 
 **Rule: an owner photo and a stock photo never share a position, in either direction. [I], INV-29
 bound 1 and section 12.** They arrive on two inputs (`RenderInput.ownerPhotos`, `RenderInput.stock`),
@@ -920,7 +931,8 @@ on the four-fact listing, not only on the one with material.
 - Real photography at volume, still the single largest remaining gap in how these sites look.
   Owner photos render (7.1), but `person` and `product` have no position, one job pair is the
   ceiling, there is no focal point, generation does not yet read approved photos, only the
-  promote does, and ADR-0019's per-slot size and aspect floors are not enforced (7.2)
+  promote does, and the promote's map does not yet read the floors, so a second photo of a kind
+  that would qualify waits behind a first that does not (7.2)
 - A logo slot, for businesses that have one
 - Review and testimonial components, which need the Google integration first
 - Logo and photo derived accent selection. Extraction will pick the nearest member of the
