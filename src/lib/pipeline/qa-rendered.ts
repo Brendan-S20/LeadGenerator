@@ -1,5 +1,9 @@
 import type { Finding } from "./qa";
+import { OWNER_POSITIONS } from "@/lib/design/owner-positions";
 import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
+import type { PackId } from "@/lib/industry/packs";
+import { OWNER_VARIANT_FORMATS, ownerPhotoProblem, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
+import type { SlotKind } from "@/lib/photos/slots";
 import { STOCK_VARIANT_WIDTHS, isStockSafeNeighbor, type StockImage } from "@/lib/photos/stock";
 import type { SectionKind } from "@/lib/schemas/site";
 import type { StockPlacedMedia } from "@/lib/schemas/stock";
@@ -45,6 +49,25 @@ import { MEDIA_ROUTE } from "./stock";
  * stay elsewhere: S8 writes the author and source into every variant, and the
  * export credits file (P2) tells the customer which photos are stock. Copy
  * that names Pexels still blocks, in `qa-stock.ts` (`stock-credit-in-copy`).
+ *
+ * Media references, ADR-0019 decision 6 ("the QA gate fails any image not
+ * resolving to an approved, licensed media row of the same tenant"). Every
+ * `_media/<id>` a page names, anywhere a browser or a crawler could read it,
+ * resolves to a stock photo placed for this site or an owner photo in
+ * `ownerPhotos`, or the page fails. The ids are read from every image
+ * position the S2 scanner knows, from every other attribute value, from style
+ * elements, from script bodies, from JSON-LD as parsed (so `\/` and
+ * `\u002f` escapes decode first), and from comment text. Comments and
+ * raw-text bodies are blanked before tags are read, so nothing inside one is
+ * taken for a tag. A bare relative `_media/...` counts wherever it resolves.
+ *
+ * An owner photo appears only as the picture the renderer draws at its own
+ * kind's position (decision 7's fixed map, `OWNER_POSITIONS`): the hero panel,
+ * the before or the after shot of a pair, the team photo in a team or bios
+ * band, the place photo in a contact, showroom or office band. It loads only
+ * variants its approval made, its alt is its media row's alt, it renders once
+ * per page, half a pair never renders, and it is never a share image, never
+ * structured data, and never anywhere else (the consent's "nowhere else").
  */
 
 export interface RenderedPage {
@@ -59,6 +82,15 @@ export interface RenderedGateContext {
   readonly stock?: readonly StockImage[];
   /** The tenant media rows the placements were minted as. When given, every band is held to its row's id and alt. */
   readonly media?: readonly Pick<StockPlacedMedia, "id" | "altText">[];
+  /**
+   * The owner photos approved and placed for this site, keyed by slot kind
+   * (ADR-0019 decision 6). Omitted, none: any `/_media` reference that is not
+   * placed stock fails. The gate trusts this map, so a caller builds it from
+   * approved rows with unrevoked grants, never from a stored version.
+   */
+  readonly ownerPhotos?: OwnerPhotoMap;
+  /** The pack, for decision 7's position map. Required when `ownerPhotos` is not empty. */
+  readonly pack?: PackId;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -216,6 +248,17 @@ interface ImageRef {
 }
 
 const IMAGE_META = new Set(["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]);
+const ITEMPROP_IMAGE = new Set(["image", "logo", "photo", "thumbnailurl", "contenturl", "primaryimageofpage"]);
+
+/** The share-image key a meta tag carries, reading `property`, `name` and microdata `itemprop` alike, or null. */
+function shareImageKey(tag: Tag): string | null {
+  for (const attr of ["property", "name"]) {
+    const key = (tag.attrs.get(attr) ?? "").toLowerCase().trim();
+    if (IMAGE_META.has(key)) return key;
+  }
+  const itemprop = (tag.attrs.get("itemprop") ?? "").toLowerCase().trim();
+  return ITEMPROP_IMAGE.has(itemprop) ? `itemprop ${itemprop}` : null;
+}
 
 function imageRefs(tags: readonly Tag[], raw: readonly RawText[]): ImageRef[] {
   const refs: ImageRef[] = [];
@@ -265,8 +308,8 @@ function imageRefs(tags: readonly Tag[], raw: readonly RawText[]): ImageRef[] {
         break;
       }
       case "meta": {
-        const key = (a.get("property") ?? a.get("name") ?? "").toLowerCase();
-        if (IMAGE_META.has(key)) add(a.get("content"), `<meta ${key}>`, tag);
+        const key = shareImageKey(tag);
+        if (key) add(a.get("content"), `<meta ${key}>`, tag);
         break;
       }
       default:
@@ -381,6 +424,305 @@ function sectionKindOf(tag: Tag): string {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Media references: stock or an approved owner photo, nothing else            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Text as a browser, a server or a JSON parser would read a path in it: JSON's
+ * `\uXXXX` escapes, backslashes as slashes (so `\/` is `//`, which the id
+ * pattern allows), and single-byte percent escapes, so `%5Fmedia` and
+ * `_media%2F` are not a way around the match.
+ */
+function pathText(text: string): string {
+  return text
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\/g, "/")
+    .replace(/%([0-9a-fA-F]{2})/g, (m, hex: string) => {
+      const c = parseInt(hex, 16);
+      return c < 0x80 ? String.fromCharCode(c) : m;
+    });
+}
+
+/**
+ * A `_media` path segment and the id after it, anywhere in a string: root
+ * relative, absolute, protocol relative or bare relative (`_media/<id>/...`,
+ * `./_media`, `../_media`), which is stricter than resolving against the page,
+ * because a bare path resolves to `/_media` on a top-level page. Case folded.
+ */
+const MEDIA_SEGMENT = /(?<![A-Za-z0-9])_media\/+([^/?#\s"'(),<>]*)/gi;
+
+export function mediaIdsInText(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of pathText(text).matchAll(MEDIA_SEGMENT)) out.add(m[1] ?? "");
+  return [...out];
+}
+
+type MediaHitKind = "picture" | "share" | "jsonld" | "other";
+
+interface MediaHit {
+  readonly id: string;
+  readonly kind: MediaHitKind;
+  readonly where: string;
+  /** For a picture hit: the URL as written, and its tag. */
+  readonly url?: string;
+  readonly tag?: Tag;
+}
+
+/**
+ * Every media id a page names. The S2 scanner's image positions first, so a
+ * finding names the position it came from; then every other attribute value,
+ * style elements and script bodies, so a position the scanner does not name
+ * still cannot carry an id past the gate. JSON-LD is parsed, never read raw.
+ *
+ * A hit is a `picture` hit only when it is an `img` src or srcset, or a
+ * `source` srcset: the only places the renderer draws an owner photo.
+ */
+function mediaHits(html: string, tags: readonly Tag[], raw: readonly RawText[], refs: readonly ImageRef[]): MediaHit[] {
+  const hits: MediaHit[] = [];
+  const seen = new Set<string>();
+  const add = (hit: MediaHit) => {
+    const key = `${hit.id}\u0000${hit.kind}\u0000${hit.where}\u0000${hit.url ?? ""}\u0000${hit.tag?.start ?? -1}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    hits.push(hit);
+  };
+  const isPictureAttr = (tag: Tag, attr: string) =>
+    (tag.name === "img" && (attr === "src" || attr === "srcset")) || (tag.name === "source" && attr === "srcset");
+
+  // The S2 scanner's image positions.
+  for (const ref of refs) {
+    const tag = ref.tag;
+    const attr = /^<[^\s>]+ ([^\s>]+)>$/.exec(ref.where)?.[1] ?? "";
+    for (const id of mediaIdsInText(ref.url)) {
+      if (tag && isPictureAttr(tag, attr)) add({ id, kind: "picture", where: ref.where, url: ref.url, tag });
+      else add({ id, kind: tag?.name === "meta" ? "share" : "other", where: ref.where, ...(tag ? { tag } : {}) });
+    }
+  }
+
+  // Everything any tag carries, so a position the scanner does not name
+  // cannot carry an id past the gate. A picture hit found twice is one hit.
+  for (const tag of tags) {
+    if (tag.closing) continue;
+    const share = tag.name === "meta" ? shareImageKey(tag) : null;
+    for (const [attr, value] of tag.attrs) {
+      const where = `<${tag.name} ${attr}>`;
+      const pictureIds = new Set<string>();
+      if (isPictureAttr(tag, attr)) {
+        for (const url of attr === "src" ? [value] : srcsetUrls(value)) {
+          for (const id of mediaIdsInText(url)) {
+            pictureIds.add(id);
+            add({ id, kind: "picture", where, url, tag });
+          }
+        }
+      }
+      const found = new Set(mediaIdsInText(value));
+      if (attr === "style") for (const u of cssUrls(value)) for (const id of mediaIdsInText(u)) found.add(id);
+      for (const id of found) {
+        if (pictureIds.has(id)) continue;
+        if (share && attr === "content") add({ id, kind: "share", where: `<meta ${share}>`, tag });
+        else add({ id, kind: "other", where, tag });
+      }
+    }
+  }
+
+  // Comments: not loaded, but shipped, so a withdrawn id never rides along in one.
+  for (const m of html.matchAll(/<!--[\s\S]*?-->/g)) for (const id of mediaIdsInText(m[0])) add({ id, kind: "other", where: "<!-- comment -->" });
+
+  // Style elements and scripts. JSON-LD parsed.
+  for (const r of raw) {
+    if (r.name === "style") {
+      const found = new Set(mediaIdsInText(r.body));
+      for (const u of cssUrls(r.body)) for (const id of mediaIdsInText(u)) found.add(id);
+      for (const id of found) add({ id, kind: "other", where: "<style>" });
+      continue;
+    }
+    if ((r.attrs.get("type") ?? "").toLowerCase().trim() === "application/ld+json") {
+      let values: string[];
+      try {
+        const parsed: unknown = JSON.parse(r.body);
+        const keys = (v: unknown): string[] =>
+          Array.isArray(v) ? v.flatMap(keys) : v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => [k, ...keys(x)]) : [];
+        values = [...strings(parsed), ...keys(parsed)];
+      } catch {
+        // Already a blocker (`jsonld unparseable`); its ids are still named.
+        values = [r.body];
+      }
+      for (const v of values) for (const id of mediaIdsInText(v)) add({ id, kind: "jsonld", where: "<script type=application/ld+json>" });
+      continue;
+    }
+    for (const id of mediaIdsInText(r.body)) add({ id, kind: "other", where: "<script>" });
+  }
+  return hits;
+}
+
+type OwnerPositionName = "hero" | "before" | "after" | "team" | "place";
+
+/** Decision 7's position a container element is, from the renderer's own markup, or null. */
+function ownerPositionOf(tag: Tag): OwnerPositionName | null {
+  const cls = new Set((tag.attrs.get("class") ?? "").split(/\s+/).filter(Boolean));
+  if (tag.name === "div" && cls.has("visual") && cls.has("photo")) return "hero";
+  if (tag.name === "div" && cls.has("shot") && cls.has("photo")) {
+    if (cls.has("before") && !cls.has("after")) return "before";
+    if (cls.has("after") && !cls.has("before")) return "after";
+    return null;
+  }
+  if (tag.name === "figure" && cls.has("ownershot")) {
+    if (cls.has("crewshot") && !cls.has("placeshot")) return "team";
+    if (cls.has("placeshot") && !cls.has("crewshot")) return "place";
+  }
+  return null;
+}
+
+/** The kinds a position takes, and the section kinds it may sit in, for this pack. */
+function positionRule(pack: PackId, position: OwnerPositionName): { kinds: readonly SlotKind[]; sections: readonly string[] } {
+  const p = OWNER_POSITIONS[pack];
+  switch (position) {
+    case "hero":
+      return { kinds: p.hero, sections: ["hero"] };
+    case "before":
+      return { kinds: ["job_before"], sections: ["gallery"] };
+    case "after":
+      return { kinds: ["job_after"], sections: ["gallery"] };
+    case "team":
+      return { kinds: p.team.kinds, sections: p.team.in };
+    case "place":
+      return { kinds: p.place.kinds, sections: p.place.in };
+  }
+}
+
+interface OwnerEntry {
+  readonly kind: SlotKind;
+  readonly photo: OwnerPhotoRender;
+  /** Why the renderer would refuse it, or null. A refused photo is never drawn. */
+  readonly problem: string | null;
+  readonly listed: ReadonlySet<string>;
+}
+
+function ownerEntries(map: OwnerPhotoMap): Map<string, OwnerEntry> {
+  const out = new Map<string, OwnerEntry>();
+  for (const [kind, photo] of Object.entries(map) as [SlotKind, OwnerPhotoRender][]) {
+    if (!photo) continue;
+    const listed = new Set<string>();
+    for (const format of OWNER_VARIANT_FORMATS) for (const path of Object.values(photo.variants?.[format] ?? {})) if (typeof path === "string") listed.add(path);
+    const entry: OwnerEntry = { kind, photo, problem: ownerPhotoProblem(photo, kind), listed };
+    // One photo under two kinds: keep the one the renderer would draw.
+    const prior = out.get(photo.mediaId);
+    if (!prior || (prior.problem !== null && entry.problem === null)) out.set(photo.mediaId, entry);
+  }
+  return out;
+}
+
+/** The pathname a URL in a page at `pagePath` loads, bare relative paths resolved against the page. */
+function resolvedPath(url: string, pagePath: string): string {
+  const base = `https://gate.invalid${pagePath.startsWith("/") ? pagePath : `/${pagePath}`}`;
+  try {
+    return new URL(url.trim(), base).pathname;
+  } catch {
+    return url;
+  }
+}
+
+function mediaFindings(
+  page: RenderedPage,
+  tags: readonly Tag[],
+  raw: readonly RawText[],
+  els: readonly Element[],
+  refs: readonly ImageRef[],
+  stockIds: ReadonlySet<string>,
+  owners: ReadonlyMap<string, OwnerEntry>,
+  pack: PackId | undefined,
+  block: (rule: string, where: string, detail: string) => void,
+): void {
+  const inside = (outer: Element, at: number) => outer.tag.end <= at && at < outer.closeStart;
+  const innermost = (at: number, test: (e: Element) => boolean) =>
+    els.filter((e) => test(e) && inside(e, at)).sort((a, b) => b.tag.start - a.tag.start)[0];
+  const drawnAt = new Map<string, Set<number>>();
+  const pairs = new Map<number, Set<"before" | "after">>();
+
+  for (const hit of mediaHits(page.html, tags, raw, refs)) {
+    const at = `${page.path} ${hit.where}`;
+    if (stockIds.has(hit.id)) continue;
+    const owner = owners.get(hit.id);
+    if (!owner) {
+      block(
+        "ADR-0019 image-unresolved",
+        at,
+        `Names /_media/${hit.id.slice(0, 64)}/, which is neither placed stock nor an approved owner photo of this tenant. Nothing renders that an approved, licensed media row does not back.`,
+      );
+      continue;
+    }
+    if (hit.kind === "share") {
+      block("INV-14 owner-photo-share-image", at, "An owner photo is the page's share image. The consent covers the site and its preview, nowhere else.");
+      continue;
+    }
+    if (hit.kind === "jsonld") {
+      block("INV-14 owner-photo-in-jsonld", at, "An owner photo is in structured data, which search engines copy elsewhere. The consent covers the site and its preview.");
+      continue;
+    }
+    if (hit.kind !== "picture" || !hit.tag || hit.url === undefined) {
+      block("ADR-0019 owner-photo-position", at, "An owner photo is named outside the picture the renderer draws at its position. It appears there and nowhere else.");
+      continue;
+    }
+    const tag = hit.tag;
+    if (owner.problem) {
+      block("ADR-0019 owner-photo-refused", at, `An owner photo the renderer refuses is drawn: ${owner.problem}.`);
+    }
+    if (!owner.listed.has(resolvedPath(hit.url, page.path))) {
+      block("ADR-0019 owner-variant-unlisted", at, `Loads ${hit.url.slice(0, 120)}, a variant this photo's approval did not make.`);
+    }
+    if (tag.name === "img" && tag.attrs.get("alt") !== owner.photo.alt) {
+      block("ADR-0019 owner-alt-mismatch", at, "An owner photo's alt is not its media row's alt text (template plus display name, never a model).");
+    }
+    if (tag.name === "source") {
+      const picture = innermost(tag.start, (e) => e.tag.name === "picture");
+      const img = picture ? tags.find((t) => !t.closing && t.name === "img" && inside(picture, t.start)) : undefined;
+      if (!img || !mediaIdsInText(img.attrs.get("src") ?? "").includes(hit.id)) {
+        block("ADR-0019 owner-photo-position", at, "An owner photo's source sits in no picture whose img is the same photo, so its alt is not the photo's.");
+      }
+    }
+    const container = innermost(tag.start, (e) => ownerPositionOf(e.tag) !== null);
+    if (!container) {
+      block("ADR-0019 owner-photo-position", at, "An owner photo is drawn outside every owner position (hero, before, after, team, place).");
+      continue;
+    }
+    const position = ownerPositionOf(container.tag)!;
+    if (!pack) {
+      block("ADR-0019 owner-photo-position", at, "No pack was given, so decision 7's position map cannot place this owner photo.");
+    } else {
+      const rule = positionRule(pack, position);
+      const section = innermost(tag.start, (e) => e.tag.name === "section");
+      const sectionKind = section ? sectionKindOf(section.tag) : "nothing";
+      if (!rule.kinds.includes(owner.kind)) {
+        block(
+          "ADR-0019 owner-photo-wrong-position",
+          at,
+          `A ${owner.kind} photo is drawn at the ${position} position, which takes ${rule.kinds.join(", ")} for this pack. A photo is shown as what it was asked for.`,
+        );
+      } else if (!rule.sections.includes(sectionKind)) {
+        block("ADR-0019 owner-photo-wrong-position", at, `The ${position} position sits in a ${sectionKind} section, where decision 7's map draws none.`);
+      }
+    }
+    const starts = drawnAt.get(hit.id) ?? new Set<number>();
+    starts.add(container.tag.start);
+    drawnAt.set(hit.id, starts);
+    if (position === "before" || position === "after") {
+      const pair = innermost(container.tag.start, (e) => e.tag.name === "div" && (e.tag.attrs.get("class") ?? "").split(/\s+/).includes("pair"));
+      const key = pair ? pair.tag.start : -1 - container.tag.start;
+      const halves = pairs.get(key) ?? new Set();
+      halves.add(position);
+      pairs.set(key, halves);
+    }
+  }
+
+  for (const [id, starts] of drawnAt) {
+    if (starts.size > 1) block("ADR-0019 owner-photo-twice", `${page.path} ${id}`, `One owner photo is drawn at ${starts.size} positions on one page. It renders once per page.`);
+  }
+  for (const halves of pairs.values()) {
+    if (halves.size !== 2) block("ADR-0019 owner-half-pair", `${page.path} gallery`, "Half a before and after pair renders. Half a pair is not proof, so it never renders.");
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* The gate                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -394,13 +736,22 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
   const mediaById = new Map((ctx.media ?? []).map((m) => [m.id, m]));
   const pagesWithBand: string[] = [];
   const mediaSeen = new Map<string, string>();
+  const stockIds = new Set(stock.map((s) => s.mediaId));
+  const owners = ownerEntries(ctx.ownerPhotos ?? {});
+  for (const [id, owner] of owners) {
+    if (stockIds.has(id)) block("ADR-0019 owner-stock-collision", owner.kind, `Media id ${id} is both placed stock and an owner photo; stock rules would hide the owner rules.`);
+  }
 
   for (const page of pages) {
     const { tags, raw } = scan(page.html);
     const els = elements(tags);
+    const refs = imageRefs(tags, raw);
+
+    // ADR-0019 decision 6: every media reference is placed stock or an approved owner photo at its own position.
+    mediaFindings(page, tags, raw, els, refs, stockIds, owners, ctx.pack, block);
 
     // S2: every image source on our own origin.
-    for (const ref of imageRefs(tags, raw)) {
+    for (const ref of refs) {
       const reason = offOriginReason(ref.url, ownOrigin);
       if (reason) {
         block(
@@ -431,9 +782,9 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
     // S5: stock never the og:image.
     for (const tag of tags) {
       if (tag.name !== "meta" || tag.closing) continue;
-      const key = (tag.attrs.get("property") ?? tag.attrs.get("name") ?? "").toLowerCase();
+      const key = shareImageKey(tag);
       const content = tag.attrs.get("content") ?? "";
-      if (IMAGE_META.has(key) && isStockReference(content, paths, stock)) {
+      if (key && isStockReference(content, paths, stock)) {
         block("INV-29 S5 stock-in-og-image", `${page.path} <meta ${key}>`, "A stock photo is never the page's share image.");
       }
     }

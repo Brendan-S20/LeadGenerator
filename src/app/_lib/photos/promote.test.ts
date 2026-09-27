@@ -43,7 +43,7 @@ const { requestSite } = await import("@/app/_lib/sites/generate");
 const store = await import("@/app/_lib/sites/store");
 const { renderFromInputs } = await import("@/app/_lib/sites/render");
 const { photosUpEmail } = await import("./copy");
-const { promoteOwnerPhotos, buildOwnerMap, mediaIdsIn, ownerImageFindings } = await import("./promote");
+const { promoteOwnerPhotos, buildOwnerMap, mediaIdsIn } = await import("./promote");
 const { approvePhotos } = await import("./review");
 const { photoWorld, sendOwnerPhotos } = await import("./testing");
 type PromoteDeps = import("./promote").PromoteDeps;
@@ -578,7 +578,7 @@ describe("ruling B1: a served photo comes down only when the owner asked", () =>
 });
 
 describe("item 6: the promote's gate is the shared served-bytes gate, with the owner photos placed", () => {
-  it("a promote runs gateServedBytes once over the exact bytes, owners placed beside the stock, and stores its report plus the owner-image rule", async () => {
+  it("a promote runs gateServedBytes once over the exact bytes, owners placed beside the stock and the approved map handed to the rendered gate, and stores its report", async () => {
     const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
     await approve([ids.crew!]);
     sharedGate.calls.length = 0;
@@ -591,9 +591,11 @@ describe("item 6: the promote's gate is the shared served-bytes gate, with the o
     expect(input.pages).toEqual(served?.pages);
     expect(input.placed?.filter((p) => p.source === "owner").map((p) => p.mediaId)).toEqual([ids.crew]);
     expect(input.placed?.filter((p) => p.source !== "owner")).toEqual(served?.inputs?.stock);
-    // The stored report is the shared gate's, then the owner-image rule, in that order.
-    const owner = ownerImageFindings(served?.pages ?? {}, served?.inputs?.ownerPhotos ?? {}, new Set((served?.inputs?.stock ?? []).map((x) => x.mediaId)));
-    expect(served?.generation.qa.findings).toEqual([...result.qa.findings, ...owner]);
+    // The owner image rule runs inside the shared gate, on the map the promote built.
+    expect(input.ownerPhotos).toEqual(served?.inputs?.ownerPhotos);
+    expect(Object.values(input.ownerPhotos ?? {}).map((p) => p?.mediaId)).toEqual([ids.crew]);
+    // The stored report is the shared gate's, exactly.
+    expect(served?.generation.qa.findings).toEqual(result.qa.findings);
     expect(served?.generation.qa.metrics).toEqual(result.qa.metrics);
   });
 

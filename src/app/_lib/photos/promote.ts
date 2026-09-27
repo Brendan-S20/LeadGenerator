@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Finding } from "@/lib/pipeline/qa";
-import { decodeEntities, srcsetUrls, type RenderedGateContext } from "@/lib/pipeline/qa-rendered";
+import type { RenderedGateContext } from "@/lib/pipeline/qa-rendered";
 import { slotsFor, type PhotoSlot, type SlotKind } from "@/lib/photos/slots";
 import { OWNER_VARIANT_FORMATS, ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
@@ -10,7 +10,7 @@ import type { PackId } from "@/lib/industry/packs";
 import { heroFloorProblem, OWNER_FLOORS, OWNER_POSITIONS, pairFloorProblem } from "@/lib/design/owner-positions";
 import { factsDigest, ownerMapOf, proofDigest, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
 import { renderFromInputs, type RenderContext } from "@/app/_lib/sites/render";
-import { gateServedBytes, passedOf } from "@/app/_lib/sites/served-gate";
+import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import type {
   GenerationRecord,
   PromoteFailureRecord,
@@ -287,80 +287,6 @@ export async function ownerVariantReadable(row: OwnerMediaRow, bytes: Pick<Provi
 
 // ------------------------------------------------------------ the gate
 
-const TAG = /<(img|source|meta)\b([^>]*)>/gi;
-const ATTR = /([^\s"'>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
-
-function attrsOf(source: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of source.matchAll(ATTR)) {
-    const name = (m[1] as string).toLowerCase();
-    if (!out.has(name)) out.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
-  }
-  return out;
-}
-
-const SHARE_IMAGE = new Set(["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]);
-
-/**
- * ADR-0019 decision 6's second enforcement, over the rendered pages: every
- * image under `/_media` resolves to a stock photo placed for this site or an
- * owner photo in this promote's approved map, a drawn owner variant is one
- * the map lists, an owner image carries its media row's alt, and no owner
- * photo is a share image or structured data (the consent's "nowhere else":
- * a share card shows the photo on another company's site).
- */
-export function ownerImageFindings(pages: Record<string, string>, map: OwnerPhotoMap, stockIds: ReadonlySet<string>): Finding[] {
-  const findings: Finding[] = [];
-  const block = (rule: string, where: string, detail: string) => findings.push({ severity: "blocker", rule, where, detail });
-  const owner = new Map<string, OwnerPhotoRender>();
-  for (const photo of Object.values(map) as OwnerPhotoRender[]) owner.set(photo.mediaId, photo);
-  const listed = new Set<string>();
-  for (const photo of owner.values()) {
-    for (const format of OWNER_VARIANT_FORMATS) for (const path of Object.values(photo.variants[format])) if (path) listed.add(path);
-  }
-
-  for (const [path, html] of Object.entries(pages)) {
-    for (const m of html.matchAll(TAG)) {
-      const tag = (m[1] as string).toLowerCase();
-      const attrs = attrsOf(m[2] ?? "");
-      if (tag === "meta") {
-        const key = (attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
-        const content = attrs.get("content") ?? "";
-        for (const id of owner.keys()) {
-          if (SHARE_IMAGE.has(key) && content.includes(`/_media/${id}/`)) {
-            block("INV-14 owner-photo-share-image", `${path} <meta ${key}>`, "An owner photo is the page's share image. The consent covers the site and its preview, nowhere else.");
-          }
-        }
-        continue;
-      }
-      const urls = [attrs.get("src") ?? "", ...srcsetUrls(attrs.get("srcset") ?? "")].filter((u) => u.includes("/_media/"));
-      for (const url of urls) {
-        const id = /\/_media\/([^/]+)\//.exec(url)?.[1] ?? "";
-        if (stockIds.has(id)) continue;
-        const photo = owner.get(id);
-        if (!photo) {
-          block("ADR-0019 image-unresolved", `${path} <${tag}>`, `Loads ${url.slice(0, 120)}, which is neither placed stock nor an approved owner photo of this tenant.`);
-          continue;
-        }
-        if (!listed.has(url.split(/[?#]/)[0] as string)) {
-          block("ADR-0019 owner-variant-unlisted", `${path} <${tag}>`, `Loads ${url.slice(0, 120)}, a variant this photo's approval did not make.`);
-        }
-        if (tag === "img" && attrs.get("alt") !== photo.alt) {
-          block("ADR-0019 owner-alt-mismatch", `${path} <img>`, "An owner photo's alt is not its media row's alt text (template plus display name, never a model).");
-        }
-      }
-    }
-    for (const block_ of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-      for (const id of owner.keys()) {
-        if ((block_[1] ?? "").includes(`/_media/${id}/`)) {
-          block("INV-14 owner-photo-in-jsonld", path, "An owner photo is in structured data, which search engines copy elsewhere. The consent covers the site and its preview.");
-        }
-      }
-    }
-  }
-  return findings;
-}
-
 export interface OwnerGated {
   readonly passed: boolean;
   readonly qa: GenerationRecord["qa"];
@@ -383,11 +309,13 @@ export interface OwnerGateInput {
 /**
  * The promote's gate: exactly `gateServedBytes` (the one gate a swap passes,
  * shared with the regenerate, ADR-0023 decision 2) with the owner photos
- * placed beside the stock, plus this promote's own owner-image rule appended
- * and `passed` recomputed. The findings come out in the order they always
- * have: text gate, plan fit, placed images, rendered gate, owner images.
- * Pure. Exported so the regenerate's carry-forward (ADR-0023 decision 7)
- * gates a candidate carrying owner photos with the same rules.
+ * placed beside the stock and the approved map handed to the rendered gate,
+ * which holds the owner image rule (ADR-0019 decision 6: every `/_media`
+ * reference resolves to placed stock or a photo in this map, at its own
+ * kind's position, with its recorded alt and an approved variant, and no
+ * owner photo is a share image or structured data). Pure. Exported so the
+ * regenerate's carry-forward (ADR-0023 decision 7) gates a candidate carrying
+ * owner photos with the same rules.
  */
 export function gateOwnerPhotos(input: OwnerGateInput): OwnerGated {
   const { inputs, pages, record, map, rows } = input;
@@ -399,17 +327,15 @@ export function gateOwnerPhotos(input: OwnerGateInput): OwnerGated {
     alt: photo.alt,
   }));
   const placed: PlacedImage[] = [...inputs.stock, ...owners];
-  const served = gateServedBytes({
+  return gateServedBytes({
     inputs,
     pages,
     facts: record.facts,
     ...(record.proof ? { proof: record.proof } : {}),
     placed,
+    ownerPhotos: map,
     ...(input.media ? { media: input.media } : {}),
   });
-  const findings: Finding[] = [...served.qa.findings, ...ownerImageFindings(pages, map, new Set(inputs.stock.map((s) => s.mediaId)))];
-  const passed = passedOf(findings);
-  return { passed, qa: { passed, metrics: served.qa.metrics, findings } };
 }
 
 // ------------------------------------------------------ ledger and email

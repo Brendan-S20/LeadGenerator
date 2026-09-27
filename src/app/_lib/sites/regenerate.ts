@@ -70,8 +70,9 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *        position is gone) discards the candidate with its spend
  *        (`owner_photo_unplaceable`), and the served site keeps it.
  *     5. The full gate over those bytes: the shared served-bytes gate
- *        (`./served-gate.ts`), with the promote's owner image rule when
- *        photos are carried (`gateOwnerPhotos`).
+ *        (`./served-gate.ts`), handed the carried map when photos are
+ *        carried (`gateOwnerPhotos`); with none carried its map is empty, so
+ *        any owner photo the candidate draws fails the owner image rule.
  *     6. Byte-equal to what is served: nothing to swap and nothing to tell.
  *     7. The swap, compare and set on the served ref (`promote_site`, or the
  *        files lock plus ref digest). `stale` means a photo promote or another

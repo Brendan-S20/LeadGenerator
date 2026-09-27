@@ -1,6 +1,7 @@
 import { checkPlanFit, runQaGate, type Finding } from "@/lib/pipeline/qa";
 import { checkPlacedStock } from "@/lib/pipeline/qa-stock";
 import { gateRenderedSite, type RenderedGateContext } from "@/lib/pipeline/qa-rendered";
+import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import type { PlacedImage } from "@/lib/photos/stock";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { StoredSiteInputs } from "./inputs";
@@ -23,11 +24,16 @@ import type { GenerationRecord } from "./store";
  *      not allow fails;
  *   3. placed images (`checkPlacedStock`), stock plus whatever the caller
  *      places beside it (the owner photo promote passes its owner photos);
- *   4. the rendered gate (`gateRenderedSite`) over every document.
+ *   4. the rendered gate (`gateRenderedSite`) over every document, which
+ *      holds every `/_media` reference to placed stock or an owner photo in
+ *      `ownerPhotos` at its own kind's position (ADR-0019 decisions 6 and 7).
  *
- * Pure: no model, no store, no network. A caller with its own rules (the
- * owner photo promote's image rule) appends its findings to the returned
- * report and recomputes `passed` with `passedOf`.
+ * `ownerPhotos` defaults to empty, never to the stored inputs' map: the rule
+ * trusts the map it is given, so only a caller that built it from approved
+ * rows with unrevoked grants (the promote, the regenerate's carry-forward)
+ * passes one, and any owner photo drawn without one fails.
+ *
+ * Pure: no model, no store, no network.
  */
 
 export interface ServedGateInput {
@@ -40,6 +46,8 @@ export interface ServedGateInput {
   readonly placed?: readonly PlacedImage[];
   /** The tenant's stock media rows, for the credit check. Omitted, credits are checked against the placement alone. */
   readonly media?: RenderedGateContext["media"];
+  /** The owner photos approved and placed, built from live approved rows. Omitted, none. */
+  readonly ownerPhotos?: OwnerPhotoMap;
 }
 
 export interface ServedGateResult {
@@ -59,7 +67,13 @@ export function gateServedBytes(input: ServedGateInput): ServedGateResult {
   findings.push(
     ...gateRenderedSite(
       Object.entries(input.pages).map(([path, html]) => ({ path, html })),
-      { siteUrl: inputs.siteUrl, stock: inputs.stock, ...(input.media ? { media: input.media } : {}) },
+      {
+        siteUrl: inputs.siteUrl,
+        stock: inputs.stock,
+        pack,
+        ownerPhotos: input.ownerPhotos ?? {},
+        ...(input.media ? { media: input.media } : {}),
+      },
     ),
   );
   const passed = passedOf(findings);
