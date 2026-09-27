@@ -1,5 +1,6 @@
 import type { Tier, TierId } from "@/lib/providers/billing";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
+import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
 
 /**
  * Funnel copy for billing and checkout. Canonical source:
@@ -27,10 +28,12 @@ export const COMING_PREFIX = "Coming, not included yet:";
 export const NOTHING_MORE_YET = "Everything in Foundation. Nothing more is included yet.";
 
 /**
- * Shared by the ladder line and the account page's private-link line (item 3),
- * so the two surfaces agree word for word.
+ * Shared by the ladder line, the account page's private-link line (item 3)
+ * and the preview banner (GG-P1), so the three surfaces agree word for word.
+ * Single source: the renderer's export, re-exported here as `DISCLOSURE_GBP`
+ * is, because the renderer cannot import app code.
  */
-export const PRIVATE_LINK_ONLY = "Only people with the link can see it.";
+export { PRIVATE_LINK_ONLY };
 
 /**
  * Section 10.3's ladder line, approved as two elements. Renders once, above

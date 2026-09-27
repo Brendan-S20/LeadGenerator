@@ -1,5 +1,6 @@
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
+import { OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL, RANKINGS_NOTHING_MOVES } from "./_components/landing-copy";
 import { TierLadder } from "./_components/tier-ladder";
 // Static image imports, not `/public` URLs or `next/image`. A static import
 // resolves to a hashed, long-cacheable asset under `/_next/static/` and
@@ -87,10 +88,10 @@ export default async function ControlHome({
             </div>
             {/* The hero's second element is a designed panel, not a stock
                 photo and not a decorative glyph: the ownership wedge, stated
-                as the three things that change hands, so the first screen
-                shows the claim rather than dressing it. */}
-            <aside className="own-card" aria-label="What is yours">
-              <p className="own-title">Yours from day one</p>
+                as the three things we never own (8.2, OWN_PANEL_TITLE), so
+                the first screen shows the claim rather than dressing it. */}
+            <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
+              <p className="own-title">{OWN_PANEL_TITLE}</p>
               <dl className="own-list">
                 <div className="own-row">
                   <dt>Domain</dt>
@@ -155,8 +156,8 @@ export default async function ControlHome({
           <div className="np-container">
             <ul className="stats">
               <li className="stat-lead">
-                <p className="np-h2 stat-figure">In your name</p>
-                <p className="np-small stat-caption">The domain is registered to you, not to us.</p>
+                <p className="np-h2 stat-figure">{PROOF_OWNERSHIP_CELL.figure}</p>
+                <p className="np-small stat-caption">{PROOF_OWNERSHIP_CELL.caption}</p>
               </li>
               <li>
                 <p className="np-h2 stat-figure">No sales call</p>
@@ -264,10 +265,9 @@ export default async function ControlHome({
                   </p>
                   <p>
                     A website is different: moving a site can cost you search position, and anybody
-                    who promises you otherwise is guessing. We keep your existing pages and their
-                    addresses where we can, and point the old addresses at the new ones where we
-                    cannot. If you are mid-term with someone else, the cheapest month to switch is
-                    usually the month your term ends.
+                    who promises you otherwise is guessing. {RANKINGS_NOTHING_MOVES} If you are
+                    mid-term with someone else, the cheapest month to switch is usually the month
+                    your term ends.
                   </p>
                 </dd>
               </div>

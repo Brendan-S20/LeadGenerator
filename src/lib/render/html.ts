@@ -127,14 +127,43 @@ function slugFromSiteUrl(siteUrl: string): string {
 }
 
 /**
- * Growth's canonical wording, `docs/copy-funnel-spec.md` section 1, defined
- * once. It reaches the checkout, receipt and account surfaces the
- * platform-engineer is building this sprint too; import it from here rather
- * than retyping it, so there is one place this sentence can drift from the
- * spec instead of several.
+ * Growth's canonical wording, `docs/copy-funnel-spec.md` section 0, defined
+ * once. It reaches the checkout, receipt and account surfaces too; import it
+ * from here rather than retyping it, so there is one place this sentence can
+ * drift from the spec instead of several.
+ *
+ * Compliance condition GG-P1 (docs/03, INV-28, "Status 2026-09-27, the sprint
+ * gg copy and wave A reviewed before push"): the second sentence said "the
+ * ongoing work", which beside a card labeling profile work Coming reads as
+ * that work (PS6 by adjacency). It now names the hosting. The first sentence
+ * carries the INV-5 disclosure and is byte for byte unchanged. "The ongoing
+ * work" returns, reviewed by compliance, only in the commit that ships the
+ * first Google item off a Coming line. The receipt's pinned block carries this
+ * as its `{disclosure_gbp}` slot, not as text, so that pin does not move.
  */
 export const DISCLOSURE_GBP =
-  "A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the ongoing work, not for the profile itself.";
+  "A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the hosting, not for the profile itself.";
+
+/**
+ * The private-link sentence, one constant for the preview banner, the tier
+ * ladder line and the account page's published panel line (GG-P1, and INV-28
+ * ruling 2026-09-27, sprint gg, items 3 and 7). Single-sourced here, because
+ * the renderer cannot import app code; `src/app/_lib/billing/copy.ts`
+ * re-exports it, as it does `DISCLOSURE_GBP`. True today: a preview is the
+ * ADR-0008 share-token link, noindex, and 404 without the token.
+ */
+export const PRIVATE_LINK_ONLY = "Only people with the link can see it.";
+
+/**
+ * The preview banner's body (GG-P1, docs/copy-funnel-spec.md section 1.1). The
+ * retired body promised the site would go live on the owner's word, which is
+ * false to a paid tenant on the private link and barred on a priced surface
+ * by item 9(c); its text is kept in the spec as the record, not here, so the
+ * absence test over src/ stays exact. "Goes live" returns here, reviewed by
+ * compliance, in the commit that makes a paid site public at purchase, the
+ * same commit as the landing's 8.5 step 3.
+ */
+export const PREVIEW_BANNER_LINE = `Not public. ${PRIVATE_LINK_ONLY}`;
 
 /**
  * The export pair, docs/copy-funnel-spec.md section 0.1, single-sourced here
@@ -2083,13 +2112,13 @@ ${fontLink}
 <a class="skip" href="#main">Skip to content</a>
 ${
   input.previewBanner
-    ? /* Growth's 10i wording, adopted 2026-09-21. Attribution moves into the
-         eyebrow, the business name drops because it renders twice more within
-         200px, and the body names who holds the switch, which is the whole
-         positioning. The visible word "Preview" stays: the dot is not
-         disclosure. "CustomerReady" is hard-coded in this one string only, so a
-         rename stays cheap. */
-      `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>CustomerReady Preview</strong><span>Not live yet. It goes live when you say so.</span></div></div>`
+    ? /* Growth's 10i layout, adopted 2026-09-21: attribution in the eyebrow,
+         the business name dropped because it renders twice more within 200px.
+         The body is GG-P1's approved line, PREVIEW_BANNER_LINE, which says who
+         can see the page rather than when it goes live. The visible word
+         "Preview" stays: the dot is not disclosure. "CustomerReady" is
+         hard-coded in this one string only, so a rename stays cheap. */
+      `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>CustomerReady Preview</strong><span>${esc(PREVIEW_BANNER_LINE)}</span></div></div>`
     : ""
 }
 <header>

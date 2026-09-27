@@ -69,10 +69,11 @@ export const EMAIL_ASK_HELP = "We send one link. No password to make up or remem
 export const SEND_LINK_BUTTON = "Send My Link";
 
 /**
- * Section 6, the account page's state line. Only "claimed" has no direct row
- * in the spec (the spec's four states are active, past due, canceled,
- * published-but-not-live); it is this app's pre-subscription state, written to
- * the same register.
+ * Section 6, the account page's state line. `claimed` is compliance
+ * condition GG-P1's approved line (docs/03, INV-28, "Status 2026-09-27, the
+ * sprint gg copy and wave A reviewed before push"). The retired line asked
+ * the owner to pick a plan so his site would publish, over a ladder whose line
+ * says every plan stays at a private link (PS6).
  *
  * `canceled` and `paused` are the compliance office's (INV-28 ruling
  * 2026-09-27, "The account page lines"). The canceled line is true because a
@@ -87,7 +88,7 @@ export const SEND_LINK_BUTTON = "Send My Link";
  * `./notices.ts`.
  */
 export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_due" | "canceled", string> = {
-  claimed: "Pick a plan to publish your site.",
+  claimed: "Pick a plan below when you're ready.",
   active: "Billed in test mode. Your site is built and paid for.",
   paused: "Your plan is paused. You won't be charged for the time it's paused, and your site stays up.",
   past_due:

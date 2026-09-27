@@ -3,8 +3,17 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TIERS } from "@/lib/providers/billing";
-import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN, OFFER_EXPORT_SITE } from "@/lib/render/html";
-import { ACCOUNT_PRIVATE_LINK_LINE, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
+import {
+  DISCLOSURE_GBP,
+  DOMAIN_IF_WE_REGISTER,
+  EXPORT_PROFILE,
+  EXPORT_SITE,
+  EXPORT_SITE_NO_DOMAIN,
+  OFFER_EXPORT_SITE,
+  PREVIEW_BANNER_LINE,
+  PRIVATE_LINK_ONLY,
+} from "@/lib/render/html";
+import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
 import { RECEIPT_NOTICE } from "@/app/_lib/accounts/notices";
 import {
   COMING_PREFIX,
@@ -12,9 +21,12 @@ import {
   LADDER_LINE,
   mayRecommend,
   NOTHING_MORE_YET,
+  PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
   TIER_SUMMARIES,
   tierSummary,
 } from "@/app/_lib/billing/copy";
+import { AccountStatusLine } from "./account/status";
+import { OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL, RANKINGS_NOTHING_MOVES } from "./_components/landing-copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
 
@@ -276,6 +288,107 @@ describe("item 8: hero, hero panel, claim pitch (the owner block is pinned in ht
       "Stays yours. We work on it as your manager.",
       "The domain goes in your name, not ours.",
       "we work on it as your manager, which is how Google requires",
+    ]) {
+      expect(filesContaining(retired), retired).toEqual([]);
+    }
+  });
+});
+
+/**
+ * The sprint gg status section of docs/03 (INV-28, "Status 2026-09-27, the
+ * sprint gg copy and wave A reviewed before push"): growth's 8.2 and 8.3
+ * re-cuts and GG-P1. Each line is asserted equal to the text quoted there.
+ */
+const GG_STATUS = DOC.slice(
+  DOC.indexOf("**Status 2026-09-27, the sprint gg copy and wave A reviewed before push"),
+  DOC.indexOf("## INV-29:"),
+);
+
+describe("8.2 and 8.3, approved verbatim, option A each, in one change", () => {
+  it("the panel title and aria-label are the approved words", async () => {
+    expect(GG_STATUS.length).toBeGreaterThan(1000);
+    expect(OWN_PANEL_TITLE).toBe("What we never own");
+    expect(GG_STATUS).toContain(`Panel title and aria-label: "${OWN_PANEL_TITLE}"`);
+    const html = await landing();
+    expect(html).toContain(`<aside class="own-card" aria-label="${OWN_PANEL_TITLE}"><p class="own-title">${OWN_PANEL_TITLE}</p>`);
+  });
+
+  it("proof strip cell one is the approved figure over the approved caption", async () => {
+    expect(PROOF_OWNERSHIP_CELL).toEqual({
+      figure: "Yours, not ours",
+      caption: "The site and the writing are yours. We never ask to own your Google profile.",
+    });
+    expect(GG_STATUS).toContain(`Proof strip cell one: "${PROOF_OWNERSHIP_CELL.figure}" over "${PROOF_OWNERSHIP_CELL.caption}"`);
+    // The caption's first sentence is EXPORT_SITE_NO_DOMAIN's ownership clause (the coupling).
+    expect(EXPORT_SITE_NO_DOMAIN.startsWith(PROOF_OWNERSHIP_CELL.caption.split(". ")[0] as string)).toBe(true);
+    const html = await landing();
+    expect(html).toContain(
+      `<li class="stat-lead"><p class="np-h2 stat-figure">${PROOF_OWNERSHIP_CELL.figure}</p><p class="np-small stat-caption">${PROOF_OWNERSHIP_CELL.caption}</p></li>`,
+    );
+  });
+
+  it("the retired title, aria-label and cell are gone from the page and from src/", async () => {
+    const html = await landing();
+    for (const retired of ["Yours from day one", "What is yours", "In your name<", "The domain is registered to you, not to us."]) {
+      expect(html, retired).not.toContain(retired);
+    }
+    for (const retired of ["Yours from day one", '"What is yours"', "The domain is registered to you, not to us."]) {
+      expect(filesContaining(retired), retired).toEqual([]);
+    }
+    expect(filesContaining('stat-figure">In your name<')).toEqual([]);
+  });
+});
+
+describe("8.6 rankings answer, growth's proposal A approved verbatim", () => {
+  it("renders the approved sentences between the unchanged ones", async () => {
+    expect(RANKINGS_NOTHING_MOVES).toBe(
+      "Today, signing up moves nothing. We don't change anything on your current site, and the site we build for you stays at a private link.",
+    );
+    expect(GG_STATUS).toContain(`becomes: "${RANKINGS_NOTHING_MOVES}"`);
+    const html = await landing();
+    expect(html).toContain(
+      `<p>A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing. ${RANKINGS_NOTHING_MOVES} If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.</p>`,
+    );
+  });
+
+  it("the retired sentence is gone from the page and from src/", async () => {
+    const retired = "We keep your existing pages and their addresses where we can, and point the old addresses at the new ones where we cannot.";
+    expect(await landing()).not.toContain("We keep your existing pages");
+    expect(filesContaining(retired)).toEqual([]);
+    expect(filesContaining("point the old addresses at the new ones")).toEqual([]);
+  });
+});
+
+describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (the banner is rendered in html.test.ts)", () => {
+  it("the claimed state line is the approved line, rendered", () => {
+    expect(ACCOUNT_STATE_COPY.claimed).toBe("Pick a plan below when you're ready.");
+    expect(GG_STATUS).toContain(`Approved: "${ACCOUNT_STATE_COPY.claimed}"`);
+    const html = text(
+      renderToStaticMarkup(AccountStatusLine({ view: { state: "claimed", canceledSiteLine: null, exportProfile: null, exportSite: null } })),
+    );
+    expect(html).toContain(ACCOUNT_STATE_COPY.claimed);
+  });
+
+  it("PRIVATE_LINK_ONLY is one constant: the renderer's, re-exported by billing copy", () => {
+    expect(BILLING_PRIVATE_LINK_ONLY).toBe(PRIVATE_LINK_ONLY);
+    expect(PREVIEW_BANNER_LINE).toBe(`Not public. ${PRIVATE_LINK_ONLY}`);
+    expect(GG_STATUS).toContain(`Approved: "${PREVIEW_BANNER_LINE}"`);
+    const billing = readFileSync(join(process.cwd(), "src/app/_lib/billing/copy.ts"), "utf8");
+    expect(billing).not.toMatch(/const PRIVATE_LINK_ONLY\b/);
+    expect(filesContaining('PRIVATE_LINK_ONLY = "')).toEqual(["src/lib/render/html.ts"].map((f) => join(process.cwd(), f)));
+  });
+
+  it("the landing disclosure is the approved DISCLOSURE_GBP", async () => {
+    expect(DISCLOSURE_GBP.endsWith(" This fee is for the site, the writing, and the hosting, not for the profile itself.")).toBe(true);
+    expect(await landing()).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+  });
+
+  it("the three retired lines are gone from src/", () => {
+    for (const retired of [
+      "Not live yet. It goes live when you say so.",
+      "It goes live when you say so.",
+      "Pick a plan to publish your site.",
+      "This fee is for the site, the writing, and the ongoing work, not for the profile itself.",
     ]) {
       expect(filesContaining(retired), retired).toEqual([]);
     }
