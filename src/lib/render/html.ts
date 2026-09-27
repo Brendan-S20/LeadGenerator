@@ -165,6 +165,27 @@ const DAY_LABEL: Record<string, string> = {
   sun: "Sunday",
 };
 
+/** Display order for the contact hours: the working week, Monday first. */
+const WEEK = Object.keys(DAY_LABEL);
+
+/**
+ * The stored hours in weekday order, Monday through Sunday. Display only: the
+ * stored object is not touched. Postgres jsonb keeps object keys sorted, so a
+ * fact read back from the database arrives alphabetical, Friday before Monday.
+ * A key that is not one of the seven day codes keeps its stored position
+ * relative to other such keys and sorts after Sunday, so nothing is dropped.
+ */
+export function hoursInWeekOrder(hours: Record<string, string>): Array<[string, string]> {
+  const rank = (d: string) => {
+    const i = WEEK.indexOf(d.toLowerCase());
+    return i === -1 ? WEEK.length : i;
+  };
+  return Object.entries(hours)
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => rank(a.e[0]) - rank(b.e[0]) || a.i - b.i)
+    .map(({ e }) => e);
+}
+
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 /**
@@ -764,8 +785,8 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
     ? `<p class="big-phone"><a href="${telHref(facts.phone)}">${esc(facts.phone)}</a></p>`
     : "";
   const hours = facts.hours
-    ? `<table class="hours"><tbody>${Object.entries(facts.hours)
-        .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d] ?? d)}</th><td>${esc(formatHours(v))}</td></tr>`)
+    ? `<table class="hours"><tbody>${hoursInWeekOrder(facts.hours)
+        .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d.toLowerCase()] ?? d)}</th><td>${esc(formatHours(v))}</td></tr>`)
         .join("")}</tbody></table>`
     : "";
   return `<div class="contact-grid"><div>${phone}${addr}${place}</div><div>${hours}</div></div>`;

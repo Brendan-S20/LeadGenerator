@@ -3,7 +3,16 @@ import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site
 import type { StockImage } from "@/lib/photos/stock";
 import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
-import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, formatHours, headingIsSerif, renderSite, wrappedLines } from "./html";
+import {
+  DISCLOSURE_GBP,
+  EXPORT_PROFILE,
+  EXPORT_SITE,
+  formatHours,
+  headingIsSerif,
+  hoursInWeekOrder,
+  renderSite,
+  wrappedLines,
+} from "./html";
 
 /**
  * Provenance discipline in the template.
@@ -923,6 +932,50 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toContain('<tr><th scope="row">Sunday</th><td>Closed</td></tr>');
     expect(html).not.toContain("17:00");
     expect(JSON.stringify(withMethod.hours)).toBe(before);
+  });
+
+  it("lists the contact hours Monday through Sunday even when stored alphabetically, and leaves the fact alone", () => {
+    // Postgres jsonb hands object keys back sorted, so this is the shape a
+    // fact read from the database arrives in: Friday first, Wednesday last.
+    const alphabetical = BusinessFacts.parse({
+      ...withMethod,
+      hours: {
+        fri: "7:00-16:00",
+        mon: "7:00-17:00",
+        sat: "by appointment",
+        sun: "closed",
+        thu: "7:00-17:00",
+        tue: "7:00-17:00",
+        wed: "7:00-17:00",
+      },
+    });
+    const before = JSON.stringify(alphabetical.hours);
+    const html = onePage("ironwood", [
+      { kind: "hero", heading: "Roofing on the east side" },
+      { kind: "contact", heading: "Office" },
+    ], alphabetical);
+    const table = /<table class="hours"><tbody>(.*?)<\/tbody><\/table>/.exec(html)?.[1] ?? "";
+    const rows = [...table.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>([^<]+)<\/td><\/tr>/g)].map((m) => `${m[1]}: ${m[2]}`);
+    expect(rows).toEqual([
+      "Monday: 7 am to 5 pm",
+      "Tuesday: 7 am to 5 pm",
+      "Wednesday: 7 am to 5 pm",
+      "Thursday: 7 am to 5 pm",
+      "Friday: 7 am to 4 pm",
+      "Saturday: By appointment",
+      "Sunday: Closed",
+    ]);
+    expect(JSON.stringify(alphabetical.hours)).toBe(before);
+    expect(Object.keys(alphabetical.hours ?? {})[0]).toBe("fri");
+  });
+
+  it("orders a partial week and keeps an unknown key after Sunday rather than dropping it", () => {
+    expect(hoursInWeekOrder({ sun: "closed", holidays: "closed", wed: "9:00-17:00", Mon: "8:00-12:00" }).map(([d]) => d)).toEqual([
+      "Mon",
+      "wed",
+      "sun",
+      "holidays",
+    ]);
   });
 
   it("item 14: sets person names in the heading face in the serif themes only", () => {
