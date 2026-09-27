@@ -27,7 +27,7 @@ const BANNER: Readonly<Record<string, string>> = {
   cleared: "The failed generation was cleared. The tenant is eligible to generate again.",
   nothing_to_clear: "There was no failed generation to clear.",
   not_wired: "Generation controls are not wired for this backend; use the docs/11 runbook SQL.",
-  failed: "The generation action did not complete. Nothing was changed.",
+  failed: "The generation action stopped with an error before it finished. Check the site status below; the operator audit row records what was done.",
 };
 
 export interface WriteControlsContext {

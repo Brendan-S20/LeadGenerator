@@ -33,7 +33,7 @@ export const APPROVE_BANNER: Readonly<Record<ApproveResult, string>> = {
   qa_failed: `${NOT_UP} the rebuilt site failed the QA gate. The failure is recorded beside the site, which was left as it was.`,
   stale: `${NOT_UP} another change to the site landed first, so nothing from this run went up.`,
   promote_error:
-    "Approved, but the publish step stopped with an error. The photo is not on the site, and no operator audit row was written for this approval.",
+    "Approved, but the publish step stopped with an error. The photo is not on the site, and the operator audit row records that it stopped.",
   not_found: "Nothing was approved: this tenant has no photo with that id.",
   refused_rejected: "Nothing was approved: that photo was already rejected.",
   refused_withdrawn: "Nothing was approved: that photo was withdrawn.",
@@ -62,9 +62,9 @@ export const WITHDRAW_BANNER: Readonly<Record<WithdrawResult, string>> = {
   unrequested_removal: `${FRAME_STAYS} the rebuild would also take down a photo the owner did not ask to remove.`,
   qa_failed: `${FRAME_STAYS} the rebuilt site failed the QA gate. The failure is recorded beside the site.`,
   stale: `${FRAME_STAYS} another change to the site landed first.`,
-  promote_error: `${FRAME_STAYS} the rebuild stopped with an error, and no operator audit row was written for this withdrawal.`,
+  promote_error: `${FRAME_STAYS} the rebuild stopped with an error, and the operator audit row records that it stopped.`,
   promote_error_off_site:
-    "Withdrawn. The stored photo is deleted and it was not on the site, but the site rebuild stopped with an error, and no operator audit row was written for this withdrawal.",
+    "Withdrawn. The stored photo is deleted and it was not on the site, but the site rebuild stopped with an error, and the operator audit row records that it stopped.",
   not_found: "Nothing was withdrawn: this tenant has no photo with that id.",
 };
 

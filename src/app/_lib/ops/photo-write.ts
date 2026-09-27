@@ -20,6 +20,7 @@ import { writeOpsAudit, type OpsAuditEntry, type ResolvedOpsSession } from "./ac
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
+import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 
 /**
  * Owner-photo console writes, the second write-control surface (ADR-0022
@@ -59,6 +60,15 @@ import { originOf } from "./session-cookie";
  * has. An approval recorded while the promote refused, say no_email_sender in
  * postgres mode without a live sender, is reported as recorded and not on the
  * site, never as success.
+ *
+ * EVERY RECORDED WRITE IS AUDITED (condition 2, sprint 2026-09-27-ff). Once a
+ * write is recorded (a review status moved, a stored object removed, a link row
+ * minted), its ops_audit row is written on every path, including when a later
+ * step (the promote, the served read, the link email) throws. The thrown step is
+ * named in `detail` (`promote: "threw"` and so on) with the error's class from
+ * `thrownKind`, never its message. The audit write goes through `recordOpsAudit`,
+ * which never throws: an audit failure cannot hide the outcome the redirect
+ * reports, and it adds `audit=failed` to that redirect instead.
  */
 
 export const PHOTO_WRITE_ACTIONS = ["approve", "reject", "withdraw", "mint"] as const;
@@ -227,56 +237,88 @@ async function approve(req: NextRequest, slug: string, id: string, gate: Resolve
   // leaves the served site as it was; the approval stands and is audited. The
   // redirect carries what the promote actually did, so a recorded approval is
   // never reported as a photo on the site when it is not.
+  const entry = { operatorId: gate.operator.id, action: "photo.approve", target: `${slug}/${id}` } as const;
   let outcome: PromoteOutcome;
   try {
     outcome = await promoteOwnerPhotos(slug, deps.promote);
-  } catch {
-    // The ledger here is as it was before outcome reporting: a promote that
-    // throws writes no ops_audit row. The banner says so.
-    return seeOther(req, "/ops/uploads?approve=promote_error");
+  } catch (err) {
+    // The approval is recorded, so its ops_audit row is written even though the
+    // promote threw (condition 2), naming the throw by class, never by message.
+    const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id, promote: "threw", error: thrownKind(err) } }, deps.audit);
+    return seeOther(req, withAuditFlag("/ops/uploads?approve=promote_error", audited));
   }
   const onSite = await isOnServedSite(slug, id, outcome, deps);
-  await deps.audit({ operatorId: gate.operator.id, action: "photo.approve", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
-  return seeOther(req, `/ops/uploads?approve=${approveResultOf(id, outcome, onSite)}`);
+  const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id } }, deps.audit);
+  return seeOther(req, withAuditFlag(`/ops/uploads?approve=${approveResultOf(id, outcome, onSite)}`, audited));
 }
 
 async function reject(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
   const operator = gate.operator.displayName;
+  const entry = { operatorId: gate.operator.id, action: "photo.reject", target: `${slug}/${id}` } as const;
+  // `rejectPhotos` removes the stored object BEFORE it moves the review status
+  // (decision 3). If the status move then throws, the object is already gone: a
+  // recorded, destructive write that condition 2 must audit. The tracker is how
+  // this module learns the removal landed without forking `rejectPhotos`.
+  let bytesRemoved = false;
   let rejected = false;
   try {
     const report = await rejectPhotos(slug, [id], operator, {
       tables: deps.tables,
       review: deps.review,
-      bytes: deps.bytes,
+      bytes: afterResolve(deps.bytes, "remove", () => {
+        bytesRemoved = true;
+      }),
       ...(deps.now ? { now: deps.now } : {}),
     });
     rejected = report.moved.length + report.already.length > 0;
-  } catch {
-    return seeOther(req, "/ops/uploads?photo=failed");
+  } catch (err) {
+    if (!bytesRemoved) return seeOther(req, "/ops/uploads?photo=failed");
+    const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id, bytesRemoved: true, reject: "threw", error: thrownKind(err) } }, deps.audit);
+    return seeOther(req, withAuditFlag("/ops/uploads?photo=failed", audited));
   }
   if (rejected) {
-    await deps.audit({ operatorId: gate.operator.id, action: "photo.reject", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
+    const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id } }, deps.audit);
+    return seeOther(req, withAuditFlag("/ops/uploads", audited));
   }
   return seeOther(req, "/ops/uploads");
 }
 
 async function withdraw(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
   const now = deps.now ?? (() => new Date());
-  let withdrew = false;
-  let served: Awaited<ReturnType<PromoteDeps["sites"]["readServed"]>>;
+  const entry = { operatorId: gate.operator.id, action: "photo.withdraw", target: `${slug}/${id}` } as const;
+  let row: Awaited<ReturnType<PhotoTables["ownerMedia"]["getById"]>>;
   try {
-    const row = await deps.tables.ownerMedia.getById(slug, id);
-    if (!row) return seeOther(req, "/ops/uploads?withdraw=not_found");
-    // Bytes first, as the CLI withdraw does: the takedown's substance is the
-    // object, and a re-run after a failure finishes both.
-    await deps.bytes.remove({ tenantId: row.tenantId, mediaId: row.id });
-    if (row.reviewStatus !== "withdrawn") {
-      await deps.tables.ownerMedia.markWithdrawn(slug, row.id, { withdrawnBy: gate.operator.displayName, at: now().toISOString() });
-      withdrew = true;
-    }
-    served = await deps.promote.sites.readServed(slug);
+    row = await deps.tables.ownerMedia.getById(slug, id);
   } catch {
     return seeOther(req, "/ops/uploads?photo=failed");
+  }
+  if (!row) return seeOther(req, "/ops/uploads?withdraw=not_found");
+
+  // What this request has recorded so far. A re-run on a row that is already
+  // withdrawn records nothing new (the object went the first time), so it is
+  // not audited again, as before. A first withdraw is recorded from the moment
+  // the object is removed, and from then on every path writes its ops_audit row
+  // (condition 2), whichever later step throws.
+  const firstWithdraw = row.reviewStatus !== "withdrawn";
+  let bytesRemoved = false;
+  const audit = (detail: Record<string, unknown>) => recordOpsAudit({ ...entry, detail: { slug, mediaId: id, ...detail } }, deps.audit);
+
+  // Bytes first, as the CLI withdraw does: the takedown's substance is the
+  // object, and a re-run after a failure finishes both.
+  let served: Awaited<ReturnType<PromoteDeps["sites"]["readServed"]>>;
+  let step: "markWithdrawn" | "readServed" = "markWithdrawn";
+  try {
+    await deps.bytes.remove({ tenantId: row.tenantId, mediaId: row.id });
+    bytesRemoved = true;
+    if (firstWithdraw) {
+      await deps.tables.ownerMedia.markWithdrawn(slug, row.id, { withdrawnBy: gate.operator.displayName, at: now().toISOString() });
+    }
+    step = "readServed";
+    served = await deps.promote.sites.readServed(slug);
+  } catch (err) {
+    if (!(firstWithdraw && bytesRemoved)) return seeOther(req, "/ops/uploads?photo=failed");
+    const audited = await audit({ ...(step === "markWithdrawn" ? { bytesRemoved: true } : {}), [step]: "threw", error: thrownKind(err) });
+    return seeOther(req, withAuditFlag("/ops/uploads?photo=failed", audited));
   }
   // B4: finish the takedown in this request. The media route already refuses
   // a withdrawn row; the promote drops the frame off the served version and
@@ -287,16 +329,16 @@ async function withdraw(req: NextRequest, slug: string, id: string, gate: Resolv
     const wasOnPage = mediaIdsIn(served.pages).has(id);
     try {
       result = withdrawResultOf(id, await promoteOwnerPhotos(slug, deps.promote), wasOnPage);
-    } catch {
-      // As before outcome reporting: a promote that throws writes no ops_audit
-      // row. The banner says what did happen (bytes gone, row withdrawn).
-      return seeOther(req, `/ops/uploads?withdraw=${wasOnPage ? "promote_error" : "promote_error_off_site"}`);
+    } catch (err) {
+      // Bytes gone and, on a first withdraw, the row withdrawn: recorded, so
+      // audited even though the promote threw. The banner says what happened.
+      const path = `/ops/uploads?withdraw=${wasOnPage ? "promote_error" : "promote_error_off_site"}`;
+      if (!firstWithdraw) return seeOther(req, path);
+      return seeOther(req, withAuditFlag(path, await audit({ promote: "threw", error: thrownKind(err) })));
     }
   }
-  if (withdrew) {
-    await deps.audit({ operatorId: gate.operator.id, action: "photo.withdraw", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
-  }
-  return seeOther(req, `/ops/uploads?withdraw=${result}`);
+  if (!firstWithdraw) return seeOther(req, `/ops/uploads?withdraw=${result}`);
+  return seeOther(req, withAuditFlag(`/ops/uploads?withdraw=${result}`, await audit({})));
 }
 
 async function mint(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
@@ -324,10 +366,21 @@ async function mint(req: NextRequest, slug: string, gate: ResolvedOpsSession, de
   // The link is a secret and is never returned to the operator's screen: it is
   // emailed to the claimed account's own address (U2, U7). The operator sees
   // only that it was sent.
+  //
+  // The link row is recorded by now, so the delivery can no longer skip the
+  // ops_audit row (condition 2): a throw while resolving the recipient or the
+  // business name is caught and audited as `delivery: "threw"`, not propagated.
   const url = `${originOf(req)}/u/${outcome.token}`;
-  const delivered = await deliverLinkEmail(slug, url, deps);
-  await deps.audit({ operatorId: gate.operator.id, action: "photo.mint", target: slug, detail: { slug, delivered } });
-  return seeOther(req, `/ops/uploads?mint=${delivered ? "sent" : "not_sent"}`);
+  let detail: Record<string, unknown>;
+  let delivered = false;
+  try {
+    delivered = await deliverLinkEmail(slug, url, deps);
+    detail = { slug, delivered };
+  } catch (err) {
+    detail = { slug, delivered: false, delivery: "threw", error: thrownKind(err) };
+  }
+  const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "photo.mint", target: slug, detail }, deps.audit);
+  return seeOther(req, withAuditFlag(`/ops/uploads?mint=${delivered ? "sent" : "not_sent"}`, audited));
 }
 
 // ---------------------------------------------------------- outcome report
@@ -352,7 +405,7 @@ export type ApproveResult =
   | PromoteRefusal
   | "qa_failed"
   | "stale"
-  /** The approval is saved, then the promote threw: nothing went up and no ops_audit row was written. */
+  /** The approval is saved, then the promote threw: nothing went up. The approval's ops_audit row is still written, with `promote: "threw"`. */
   | "promote_error"
   /** Nothing was approved. */
   | "not_found"
@@ -374,7 +427,7 @@ export type WithdrawResult =
   | PromoteRefusal
   | "qa_failed"
   | "stale"
-  /** Bytes gone and row withdrawn, then the promote threw: the frame stays and no ops_audit row was written. */
+  /** Bytes gone and row withdrawn, then the promote threw: the frame stays. The withdrawal's ops_audit row is still written, with `promote: "threw"`. */
   | "promote_error"
   /** As `promote_error`, for a photo the served pages did not draw: the site is unaffected. */
   | "promote_error_off_site"

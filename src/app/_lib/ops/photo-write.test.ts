@@ -197,7 +197,7 @@ describe("approve reports what the promote actually did (operator truth)", () =>
     expect(audit.map((e) => e.action)).toEqual(["photo.approve"]);
   });
 
-  it("a promote that throws after the approval reports promote_error, and the ledger is as before (no ops_audit row)", async () => {
+  it("a promote that throws after the approval reports promote_error and still writes exactly one ops_audit row, naming the throw (condition 2)", async () => {
     const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
     const base = promoteDeps();
     const res = await applyPhotoWrite(
@@ -210,7 +210,7 @@ describe("approve reports what the promote actually did (operator truth)", () =>
             sites: {
               ...base.sites,
               readServed: async () => {
-                throw new Error("store down");
+                throw new Error(`store down for ${OWNER}`);
               },
             },
           },
@@ -218,7 +218,13 @@ describe("approve reports what the promote actually did (operator truth)", () =>
     );
     expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promote_error");
     expect((await world.tables.ownerMedia.getById(SLUG, ids.crew as string))!.reviewStatus).toBe("approved");
-    expect(audit).toEqual([]);
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "photo.approve", target: `${SLUG}/${ids.crew}`, detail: { slug: SLUG, mediaId: ids.crew, promote: "threw", error: "Error" } },
+    ]);
+    // The error class, never its message: the message carried an address.
+    expect(JSON.stringify(audit)).not.toContain(OWNER);
+    // The consent ledger is untouched: only the promote writes action_log, and it threw.
+    expect(await world.review.siteActions.listBySlug(SLUG)).toEqual([]);
   });
 
   it("an id that is not this tenant's photo approves nothing and reports not_found, writing no audit row", async () => {
@@ -292,6 +298,185 @@ describe("withdraw reports what the promote actually did (operator truth)", () =
   });
 });
 
+/** Seeds an approved crew photo that is on the served site, and clears the audit. */
+async function crewOnSite(): Promise<string> {
+  const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+  await approvePhotos(SLUG, [ids.crew as string], "Seed Op", { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now });
+  const up = await promoteOwnerPhotos(SLUG, promoteDeps());
+  if (up.kind !== "promoted") throw new Error(`setup promote: ${up.kind}`);
+  audit = [];
+  return ids.crew as string;
+}
+
+/** A promote whose prospect read throws, with an address in the message. */
+function throwingPromote(): PromoteDeps {
+  return {
+    ...promoteDeps(),
+    prospect: async () => {
+      throw new Error(`prospect read failed for ${OWNER}`);
+    },
+  };
+}
+
+const failingAudit = async (): Promise<void> => {
+  throw new Error("ops_audit insert refused");
+};
+
+describe("condition 2: a recorded withdraw is audited even when a later step throws", () => {
+  it("a promote that throws after the withdraw is recorded leaves exactly one photo.withdraw row, with promote threw", async () => {
+    const id = await crewOnSite();
+    const res = await applyPhotoWrite(req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }), GATE, () => writeDeps({ promote: throwingPromote() }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?withdraw=promote_error");
+    expect((await world.tables.ownerMedia.getById(SLUG, id))!.reviewStatus).toBe("withdrawn");
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "photo.withdraw", target: `${SLUG}/${id}`, detail: { slug: SLUG, mediaId: id, promote: "threw", error: "Error" } },
+    ]);
+    expect(JSON.stringify(audit)).not.toContain(OWNER);
+  });
+
+  it("a mark that throws after the object is removed leaves exactly one row, with bytesRemoved and markWithdrawn threw", async () => {
+    const id = await crewOnSite();
+    const tables = {
+      ...world.tables,
+      ownerMedia: {
+        ...world.tables.ownerMedia,
+        markWithdrawn: async () => {
+          throw new Error("row update refused");
+        },
+      },
+    };
+    const res = await applyPhotoWrite(req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }), GATE, () => writeDeps({ tables }));
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?photo=failed");
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "photo.withdraw",
+        target: `${SLUG}/${id}`,
+        detail: { slug: SLUG, mediaId: id, bytesRemoved: true, markWithdrawn: "threw", error: "Error" },
+      },
+    ]);
+  });
+
+  it("a served read that throws after the row is withdrawn leaves exactly one row, with readServed threw", async () => {
+    const id = await crewOnSite();
+    const base = promoteDeps();
+    const res = await applyPhotoWrite(
+      req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }),
+      GATE,
+      () =>
+        writeDeps({
+          promote: {
+            ...base,
+            sites: {
+              ...base.sites,
+              readServed: async () => {
+                throw new Error("store down");
+              },
+            },
+          },
+        }),
+    );
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?photo=failed");
+    expect((await world.tables.ownerMedia.getById(SLUG, id))!.reviewStatus).toBe("withdrawn");
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "photo.withdraw", target: `${SLUG}/${id}`, detail: { slug: SLUG, mediaId: id, readServed: "threw", error: "Error" } },
+    ]);
+  });
+
+  it("a re-run on an already withdrawn row records nothing new and still writes no row when the promote throws", async () => {
+    const id = await crewOnSite();
+    await applyPhotoWrite(req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }), GATE, () => writeDeps());
+    audit = [];
+    const res = await applyPhotoWrite(req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }), GATE, () => writeDeps({ promote: throwingPromote() }));
+    expect(res.status).toBe(303);
+    expect(audit).toEqual([]);
+  });
+});
+
+describe("condition 2: a reject whose object removal landed is audited when the status move throws", () => {
+  it("leaves exactly one photo.reject row with bytesRemoved and reject threw", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const review = {
+      ...world.review,
+      ownerReview: {
+        ...world.review.ownerReview,
+        reject: async () => {
+          throw new Error("status update refused");
+        },
+      },
+    };
+    const res = await applyPhotoWrite(req({ action: "reject", slug: SLUG, id: ids.crew as string, confirm: "1" }), GATE, () => writeDeps({ review }));
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?photo=failed");
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "photo.reject",
+        target: `${SLUG}/${ids.crew}`,
+        detail: { slug: SLUG, mediaId: ids.crew, bytesRemoved: true, reject: "threw", error: "Error" },
+      },
+    ]);
+  });
+
+  it("a reject that throws before any removal writes no row", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const tables = {
+      ...world.tables,
+      ownerMedia: {
+        ...world.tables.ownerMedia,
+        getById: async () => {
+          throw new Error("read refused");
+        },
+      },
+    };
+    const res = await applyPhotoWrite(req({ action: "reject", slug: SLUG, id: ids.crew as string, confirm: "1" }), GATE, () => writeDeps({ tables }));
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?photo=failed");
+    expect(audit).toEqual([]);
+  });
+});
+
+describe("an audit-write failure never hides what the write did", () => {
+  it("approve: a promote that throws still reports promote_error, with audit=failed added, and the request does not throw", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await applyPhotoWrite(
+        req({ action: "approve", slug: SLUG, id: ids.crew as string, confirm: "1" }),
+        GATE,
+        () => writeDeps({ promote: throwingPromote(), audit: failingAudit }),
+      );
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promote_error&audit=failed");
+      // The gap is logged by action and error class, never by either message.
+      expect(logged.mock.calls).toEqual([["[ops] ops_audit row not written for photo.approve: Error"]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("withdraw: a promote that throws still reports promote_error, with audit=failed added", async () => {
+    const id = await crewOnSite();
+    const res = await applyPhotoWrite(
+      req({ action: "withdraw", slug: SLUG, id, typedSlug: SLUG }),
+      GATE,
+      () => writeDeps({ promote: throwingPromote(), audit: failingAudit }),
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?withdraw=promote_error&audit=failed");
+  });
+
+  it("approve: a promote that succeeds still reports promoted, with audit=failed added", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const res = await applyPhotoWrite(
+      req({ action: "approve", slug: SLUG, id: ids.crew as string, confirm: "1" }),
+      GATE,
+      () => writeDeps({ audit: failingAudit }),
+    );
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promoted&audit=failed");
+    expect((await store.readServedSite(SLUG, roots))!.pages["/"]).toContain(ids.crew as string);
+  });
+});
+
 describe("mint keeps the postgres-mode no_email_sender refusal", () => {
   it("refuses to mint a link when no transactional sender is configured, creating nothing", async () => {
     const res = await applyPhotoWrite(
@@ -312,6 +497,27 @@ describe("mint keeps the postgres-mode no_email_sender refusal", () => {
     expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?mint=sent");
     expect(sent.map((m) => m.template)).toContain("photo_link");
     expect(audit).toEqual([{ operatorId: "op-1", action: "photo.mint", target: SLUG, detail: { slug: SLUG, delivered: true } }]);
+  });
+
+  it("a link row minted and then a delivery lookup that throws is still audited once, delivery threw, and reports not_sent", async () => {
+    const res = await applyPhotoWrite(
+      req({ action: "mint", slug: SLUG }),
+      GATE,
+      () =>
+        writeDeps({
+          linkMail: {
+            sender: { async send(m) { sent.push(m); } },
+            replyTo: REPLY_TO,
+            recipient: async () => {
+              throw new Error(`account read failed for ${OWNER}`);
+            },
+          },
+        }),
+    );
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?mint=not_sent");
+    expect(world.state.requests).toHaveLength(1);
+    expect(audit).toEqual([{ operatorId: "op-1", action: "photo.mint", target: SLUG, detail: { slug: SLUG, delivered: false, delivery: "threw", error: "Error" } }]);
+    expect(JSON.stringify(audit)).not.toContain(OWNER);
   });
 });
 

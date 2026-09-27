@@ -8,11 +8,12 @@ import {
 } from "@/app/_lib/media/stock-store";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { writeOpsAudit, type ResolvedOpsSession } from "./accounts-db";
+import type { ResolvedOpsSession } from "./accounts-db";
 import { tenantsUsingStockPhotoForOps } from "./stock";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
+import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 
 /**
  * The stock library's console write, the first console write control (ADR-0022
@@ -32,6 +33,15 @@ import { originOf } from "./session-cookie";
  * addition to the review write the store already makes (INV-1 needs no
  * consent_grant_id: a stock approval is operator-attested, not an action on a
  * customer's behalf).
+ *
+ * EVERY RECORDED WRITE IS AUDITED (condition 2, sprint 2026-09-27-ff). A
+ * withdraw is three steps: the library row, then every tenant copy, then the
+ * tenants-using read. Once the library row is withdrawn the photo has stopped
+ * serving everywhere, so if a later step throws, that recorded write still gets
+ * its ops_audit row, with the thrown step and the error's class (never its
+ * message) in `detail`. approve and reject are one status write each, the last
+ * step, so a throw there recorded nothing. The audit write never throws
+ * (`recordOpsAudit`); a failure adds `audit=failed` to the redirect.
  */
 
 export const STOCK_WRITE_ACTIONS = ["approve", "reject", "withdraw"] as const;
@@ -105,8 +115,22 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
     return seeOther(req, "/ops/stock");
   }
 
-  const tables = stockTablesFrom(storeDb());
+  const base = stockTablesFrom(storeDb());
+  // The withdraw's first write is the library row. The tracker records that it
+  // landed, so a throw from the tenant copies or the tenants-using read after it
+  // is audited rather than dropped, without forking `withdrawStockPhotos`.
+  let libraryWithdrawn = false;
+  let tenantCopiesWithdrawn = false;
+  const tables: typeof base = {
+    stockPhotos: afterResolve(base.stockPhotos, "withdraw", () => {
+      libraryWithdrawn = true;
+    }),
+    stockMedia: afterResolve(base.stockMedia, "markWithdrawn", () => {
+      tenantCopiesWithdrawn = true;
+    }),
+  };
   const operator = gate.operator.displayName;
+  const entry = { operatorId: gate.operator.id, action: `stock.${action}`, target: id } as const;
   let result: ReviewResult | undefined;
   let pack: string | null = null;
   try {
@@ -122,21 +146,22 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
         tenantsUsing: (photoId) => tenantsUsingStockPhotoForOps(tables, photoId),
       });
     }
-  } catch {
-    // A refused name, a store fault: nothing is claimed, nothing is audited.
-    return seeOther(req, "/ops/stock");
+  } catch (err) {
+    // A refused name, a store fault before any write: nothing is claimed,
+    // nothing is audited. A withdraw whose library row already moved is a
+    // recorded write, so it is audited with the step that threw.
+    if (!libraryWithdrawn) return seeOther(req, "/ops/stock");
+    const step = tenantCopiesWithdrawn ? "tenantsUsing" : "markTenantCopies";
+    const audited = await recordOpsAudit({ ...entry, detail: { pack, [step]: "threw", error: thrownKind(err) } });
+    return seeOther(req, withAuditFlag("/ops/stock", audited));
   }
 
   // One ops_audit row per completed write, naming the operator, in addition to
   // the review write the store made. A no-op (wrong status, not found) records
   // nothing, so the audit trail carries only real state changes.
   if (result !== undefined && result.outcome === "done") {
-    await writeOpsAudit({
-      operatorId: gate.operator.id,
-      action: `stock.${action}`,
-      target: id,
-      detail: { pack },
-    });
+    const audited = await recordOpsAudit({ ...entry, detail: { pack } });
+    return seeOther(req, withAuditFlag("/ops/stock", audited));
   }
 
   return seeOther(req, "/ops/stock");

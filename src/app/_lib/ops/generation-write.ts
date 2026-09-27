@@ -5,10 +5,11 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { requestSite } from "@/app/_lib/sites/generate";
 import { defaultRoots, type StoreRoots } from "@/app/_lib/sites/store";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { writeOpsAudit, type ResolvedOpsSession } from "./accounts-db";
+import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
+import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 
 /**
  * Generation console writes, the third write-control surface (ADR-0022 decision
@@ -46,6 +47,16 @@ import { originOf } from "./session-cookie";
  * `qa_failed` clear touches nothing served, so INV-1 requires no
  * `consent_grant_id` and none is invented (condition 3). CSRF (origin plus the
  * per-session token) is checked on every write (condition 5).
+ *
+ * EVERY RECORDED WRITE IS AUDITED (condition 2, sprint 2026-09-27-ff). A
+ * regenerate supersedes the served version (the customer's live site comes down)
+ * BEFORE the fresh generation runs, and the generation can throw (a store fault,
+ * say). An admin that has changed state and then throws raises
+ * `GenerationWriteIncompleteError`, never a bare error, and the handler audits
+ * that recorded write with the thrown step and the error's class (never its
+ * message) in `detail`. A bare throw means nothing changed and nothing is
+ * audited, as before. The audit write never throws (`recordOpsAudit`); a
+ * failure adds `audit=failed` to the redirect.
  */
 
 export const GENERATION_WRITE_ACTIONS = ["regenerate", "clear_failed"] as const;
@@ -111,9 +122,11 @@ export interface RegenerateResult {
  */
 export interface GenerationAdmin {
   /** Clears a `qa_failed` generation so the tenant is eligible to generate
-   * again. `cleared` is false when there was no failure to clear. */
+   * again. `cleared` is false when there was no failure to clear. Throws
+   * `GenerationWriteIncompleteError` if it throws after clearing anything. */
   clearFailed(slug: string): Promise<{ cleared: boolean }>;
-  /** Supersedes the served version and runs a fresh generation. */
+  /** Supersedes the served version and runs a fresh generation. Throws
+   * `GenerationWriteIncompleteError` if it throws after changing anything. */
   regenerate(slug: string): Promise<RegenerateResult>;
 }
 
@@ -121,6 +134,28 @@ export class GenerationAdminUnavailableError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "GenerationAdminUnavailableError";
+  }
+}
+
+/** The step of an admin operation that threw after state had changed. */
+export type GenerationWriteStep = "cleanup" | "clear_failed" | "generate";
+
+/**
+ * An admin operation changed state (a served version superseded, a recorded
+ * failure cleared) and then a later step threw. The GenerationAdmin contract:
+ * once anything has changed, a throw is this error, so the handler can audit
+ * the recorded write (condition 2). It carries what changed and which step
+ * threw, plus the thrown step's error class from `thrownKind`, never the
+ * original error or its message.
+ */
+export class GenerationWriteIncompleteError extends Error {
+  override name = "GenerationWriteIncompleteError";
+  constructor(
+    readonly superseded: boolean,
+    readonly step: GenerationWriteStep,
+    readonly errorKind: string,
+  ) {
+    super(`generation admin changed state, then its ${step} step threw (${errorKind})`);
   }
 }
 
@@ -144,8 +179,13 @@ export function filesGenerationAdmin(roots: StoreRoots = defaultRoots()): Genera
       if (!existsSync(failure)) return { cleared: false };
       rmSync(failure, { force: true });
       // A crash can leave `generating.json` beside the failure; remove it too so
-      // the slug is not reported as generating forever.
-      rmSync(join(dir, "generating.json"), { force: true });
+      // the slug is not reported as generating forever. The failure is already
+      // cleared, so a throw here is an incomplete write, audited.
+      try {
+        rmSync(join(dir, "generating.json"), { force: true });
+      } catch (err) {
+        throw new GenerationWriteIncompleteError(false, "cleanup", thrownKind(err));
+      }
       return { cleared: true };
     },
     async regenerate(slug) {
@@ -162,12 +202,22 @@ export function filesGenerationAdmin(roots: StoreRoots = defaultRoots()): Genera
         superseded = true;
       }
       // Remove the live version and any recorded failure so `requestSite`
-      // generates rather than serving or refusing.
-      for (const name of ["inputs.json", "pages.json", "generation.json", "failure.json", "generating.json"]) {
-        rmSync(join(dir, name), { force: true });
+      // generates rather than serving or refusing. From the first removal on,
+      // state has changed whenever there was anything to remove, so a throw is
+      // an incomplete write (the served site is gone or the failure cleared).
+      const changed = superseded || existsSync(join(dir, "failure.json")) || existsSync(join(dir, "generating.json"));
+      let step: GenerationWriteStep = "cleanup";
+      try {
+        for (const name of ["inputs.json", "pages.json", "generation.json", "failure.json", "generating.json"]) {
+          rmSync(join(dir, name), { force: true });
+        }
+        step = "generate";
+        const result = await requestSite(slug, { roots });
+        return { superseded, outcome: result.status };
+      } catch (err) {
+        if (changed) throw new GenerationWriteIncompleteError(superseded, step, thrownKind(err));
+        throw err;
       }
-      const result = await requestSite(slug, { roots });
-      return { superseded, outcome: result.status };
     },
   };
 }
@@ -206,13 +256,24 @@ export function postgresGenerationAdmin(): GenerationAdmin {
       return { cleared: superseded };
     },
     async regenerate(slug) {
+      // One status move, atomic: a throw here changed nothing and propagates.
       const { superseded } = await storeDb().sites.supersedeReady(slug);
-      // Clear any recorded failure too, so the fresh generation is eligible,
-      // as files-mode regenerate removes `failure.json`. Not reported: only the
-      // served-version archive is the regenerate's `superseded`.
-      await storeDb().sites.supersedeFailed(slug);
-      const result = await requestSite(slug);
-      return { superseded, outcome: result.status };
+      // From here a throw follows a recorded change whenever either supersede
+      // moved a row, so it is raised as an incomplete write and audited.
+      let clearedFailure = false;
+      let step: GenerationWriteStep = "clear_failed";
+      try {
+        // Clear any recorded failure too, so the fresh generation is eligible,
+        // as files-mode regenerate removes `failure.json`. Not reported: only
+        // the served-version archive is the regenerate's `superseded`.
+        ({ superseded: clearedFailure } = await storeDb().sites.supersedeFailed(slug));
+        step = "generate";
+        const result = await requestSite(slug);
+        return { superseded, outcome: result.status };
+      } catch (err) {
+        if (superseded || clearedFailure) throw new GenerationWriteIncompleteError(superseded, step, thrownKind(err));
+        throw err;
+      }
     },
   };
 }
@@ -268,42 +329,49 @@ export async function applyGenerationWrite(
 // -------------------------------------------------------------------- the verbs
 
 async function regenerate(req: NextRequest, slug: string, gate: ResolvedOpsSession, admin: GenerationAdmin): Promise<Response> {
+  const entry = { operatorId: gate.operator.id, action: "site.regenerate", target: slug } as const;
   let result: RegenerateResult;
   try {
     result = await admin.regenerate(slug);
   } catch (err) {
+    if (err instanceof GenerationWriteIncompleteError) {
+      // The supersede (or the failure clear) is recorded, so the regenerate is
+      // audited even though a later step threw (condition 2).
+      const audited = await recordOpsAudit({
+        ...entry,
+        detail: { slug, superseded: err.superseded, outcome: "threw", step: err.step, error: err.errorKind },
+      });
+      return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=failed`, audited));
+    }
     if (err instanceof GenerationAdminUnavailableError) return seeOther(req, `/ops/prospects/${slug}?gen=not_wired`);
     return seeOther(req, `/ops/prospects/${slug}?gen=failed`);
   }
   // The regenerate is the operator act, whatever the fresh generation then does
   // (ready, still generating, or its own qa_failed): the supersede-and-kick-off
   // happened and is recorded once.
-  await writeOpsAudit({
-    operatorId: gate.operator.id,
-    action: "site.regenerate",
-    target: slug,
-    detail: { slug, superseded: result.superseded, outcome: result.outcome },
-  });
-  return seeOther(req, `/ops/prospects/${slug}?gen=regenerated`);
+  const audited = await recordOpsAudit({ ...entry, detail: { slug, superseded: result.superseded, outcome: result.outcome } });
+  return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=regenerated`, audited));
 }
 
 async function clearFailed(req: NextRequest, slug: string, gate: ResolvedOpsSession, admin: GenerationAdmin): Promise<Response> {
+  const entry = { operatorId: gate.operator.id, action: "generation.clear_failed", target: slug } as const;
   let cleared: boolean;
   try {
     ({ cleared } = await admin.clearFailed(slug));
   } catch (err) {
+    if (err instanceof GenerationWriteIncompleteError) {
+      // The failure is cleared, so the clear is audited though a later step threw.
+      const audited = await recordOpsAudit({ ...entry, detail: { slug, outcome: "threw", step: err.step, error: err.errorKind } });
+      return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=failed`, audited));
+    }
     if (err instanceof GenerationAdminUnavailableError) return seeOther(req, `/ops/prospects/${slug}?gen=not_wired`);
     return seeOther(req, `/ops/prospects/${slug}?gen=failed`);
   }
   // A no-op (there was no failure to clear) records nothing, so the audit trail
   // carries only real state changes.
   if (cleared) {
-    await writeOpsAudit({
-      operatorId: gate.operator.id,
-      action: "generation.clear_failed",
-      target: slug,
-      detail: { slug },
-    });
+    const audited = await recordOpsAudit({ ...entry, detail: { slug } });
+    return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=cleared`, audited));
   }
-  return seeOther(req, `/ops/prospects/${slug}?gen=${cleared ? "cleared" : "nothing_to_clear"}`);
+  return seeOther(req, `/ops/prospects/${slug}?gen=nothing_to_clear`);
 }

@@ -46,7 +46,7 @@ const MINT_MESSAGE: Readonly<Record<string, string>> = {
 
 const PHOTO_MESSAGE: Readonly<Record<string, string>> = {
   not_wired: "Nothing was changed: the owner photo store is not wired in this process.",
-  failed: "Nothing was changed: the action could not run.",
+  failed: "The action stopped with an error before it finished. Check the photo's status below; the operator audit row records what was done.",
 };
 
 const UPLOADS_CSS = `
