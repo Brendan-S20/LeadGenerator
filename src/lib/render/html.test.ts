@@ -6,7 +6,11 @@ import type { SlotKind } from "@/lib/photos/slots";
 import {
   DISCLOSURE_GBP,
   EXPORT_PROFILE,
+  DOMAIN_IF_WE_REGISTER,
   EXPORT_SITE,
+  EXPORT_SITE_NO_DOMAIN,
+  OFFER_EXPORT_SITE,
+  PURCHASE_INCLUDES_DOMAIN_FLOW,
   formatHours,
   headingIsSerif,
   hoursInWeekOrder,
@@ -315,9 +319,22 @@ describe("the owner block, the claim path entrance", () => {
   it("carries the registrant line, not the retired fallback", () => {
     const html = renderPage("/");
     expect(html).toContain(
-      "The domain goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.",
+      "If we register a domain for you, it goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.",
     );
     expect(html).not.toContain("The site and its content are yours, and we export them when you ask.");
+  });
+
+  /**
+   * INV-28 ruling 2026-09-27 (sprint gg) item 8: the owner block is a priced
+   * surface, and the tier ladder labels "your own domain" Coming, so the
+   * present-tense domain line is retired for the approved conditional, which
+   * is the shared constant, never retyped.
+   */
+  it("says the domain sentence conditionally, from the shared constant, and never the retired present tense", () => {
+    const html = renderPage("/");
+    expect(DOMAIN_IF_WE_REGISTER).toBe("If we register a domain for you, it goes in your name, not ours.");
+    expect(html).toContain(`<p class="ob-own">${DOMAIN_IF_WE_REGISTER} `);
+    expect(html).not.toContain("The domain goes in your name, not ours.");
   });
 
   /**
@@ -342,9 +359,13 @@ describe("the owner block, the claim path entrance", () => {
    * export policy. Rule 2: no time window is ever attached to the site
    * sentence. Both are compliance assertions, not style.
    */
-  it("runs EXPORT_SITE alone, never EXPORT_PROFILE, and attaches no time window to it", () => {
+  it("runs the offer site sentence alone, never EXPORT_PROFILE, and attaches no time window to it", () => {
     const html = renderPage("/");
-    expect(html).toContain(EXPORT_SITE);
+    // INV-26 amendment, sprint gg: the offer switch, no domain word until a purchase includes the domain flow.
+    expect(PURCHASE_INCLUDES_DOMAIN_FLOW).toBe(false);
+    expect(OFFER_EXPORT_SITE).toBe(EXPORT_SITE_NO_DOMAIN);
+    expect(html).toContain(`<p>${EXPORT_SITE_NO_DOMAIN}</p>`);
+    expect(html).not.toContain(EXPORT_SITE);
     expect(html).not.toContain(EXPORT_PROFILE);
     expect(html).not.toContain("7 business days");
     expect(html).not.toContain("business days");

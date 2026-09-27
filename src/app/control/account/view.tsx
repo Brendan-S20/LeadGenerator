@@ -1,6 +1,6 @@
 import { tierById } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import { cancelConfirmation } from "@/app/_lib/accounts/copy";
+import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { AccountStatusLine, type AccountStatusView } from "./status";
@@ -123,10 +123,10 @@ function PublishedPanel({
   const tier = subscription.tier ? tierById(subscription.tier) : null;
   return (
     <div className="published">
-      <p className="np-body">
-        It goes live at your own domain once we finish connecting domains, no action needed from
-        you; until then it&apos;s reachable at the preview link below.
-      </p>
+      {/* INV-28 ruling 2026-09-27 (sprint gg) item 3: only with a link to
+          point at. `safePreviewLink` is null when PREVIEW_SHARE_SECRET is
+          unset, and "the link below" would then name nothing. */}
+      {previewLink ? <p className="np-body">{ACCOUNT_PRIVATE_LINK_LINE}</p> : null}
       {tier ? <p className="np-disclosure">{disclosureFee(tier)}</p> : null}
       {/* No renewal date while paused (collection is paused with behavior
           void, so the page does not announce a charge that will not happen),

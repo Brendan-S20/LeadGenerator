@@ -6,9 +6,11 @@ export type MagicLinkMessage = Extract<EmailMessage, { readonly template: "magic
 
 /**
  * The one way a sign-in email is built: mint the token, build the link on the
- * caller's origin, compose the approved `magic_link` wording (INV-28 ruling
- * 2026-09-27 item 4) around it. Used by the claim flow and by the console's
- * resend (slice 6d, L8), so both send the same approved words.
+ * caller's origin, compose the approved `magic_link` wording around it:
+ * version 2, "It works once and expires in ..." (INV-28 ruling 2026-09-27,
+ * sprint gg, item 4; pinned 6ba41739...). Used by the claim flow and by the
+ * console's resend (slice 6d, L8), so both send the same approved words, and
+ * the claim page's sent state says the same works-once sentence.
  *
  * The link is a credential: this returns it inside the message for the
  * provider and nowhere else. Never log the result, never write it to

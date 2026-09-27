@@ -13,9 +13,9 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 /**
  * /account. The owner's site, subscription state, tier, next renewal
  * (synthetic), a cancel button, and receipts. Publish semantics are stated
- * honestly, per the sprint brief: published and billed in test; this goes
- * live on the owner's own domain once domains are wired, and the site
- * stays noindex behind a share token until then. No stronger claim than
+ * honestly: a paid site stays at the private share-token link, noindex, and
+ * the published panel says exactly that (INV-28 ruling 2026-09-27, sprint gg,
+ * item 3), only when there is a link to point at. No stronger claim than
  * that appears anywhere on this page.
  */
 export default async function AccountPage({

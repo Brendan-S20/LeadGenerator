@@ -1,18 +1,28 @@
-import { TIERS, type Tier } from "@/lib/providers/billing";
-import { DISCLOSURE_GBP, GROWTH_RECOMMENDATION_LABEL, TIER_SUMMARIES, tierButtonLabel } from "@/app/_lib/billing/copy";
+import { billingGateOf, TIERS, type Tier } from "@/lib/providers/billing";
+import {
+  DISCLOSURE_GBP,
+  GROWTH_RECOMMENDATION_LABEL,
+  LADDER_LINE,
+  mayRecommend,
+  tierButtonLabel,
+  tierSummary,
+} from "@/app/_lib/billing/copy";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
 /**
- * The tier ladder, a designed object: three cards, one highlighted, on the
- * CustomerReady product palette (`docs/05-design-system.md` "10. The product
- * surface"). Full ladder, Growth highlighted, per the STATE.md contract and
- * business case 4.3; numbers and the highlight flag come from
- * `@/lib/providers/billing`'s `TIERS`, the one place a price may drift.
- * Growth's DOM-order note: Foundation first in source order (desktop reading
- * order), Growth reordered first at phone width by CSS `order`, not by
- * moving it in the markup, so the highlighted card is what a phone visitor
- * meets first without changing what a wider screen reads as the natural
- * left-to-right order.
+ * The tier ladder, a designed object: three cards on the CustomerReady
+ * product palette (`docs/05-design-system.md` "10. The product surface").
+ * Numbers and the highlight flag come from `@/lib/providers/billing`'s
+ * `TIERS`, the one place a price may drift.
+ *
+ * The priced-surface rule (docs/03 INV-28, ruling 2026-09-27, sprint gg,
+ * items 7 and 9): the two-element ladder line renders once, above the cards;
+ * each card carries its ship line and, as a separate and visibly secondary
+ * element, its "Coming, not included yet:" line, never merged. No tier is
+ * singled out (badge, accent border, or phone-first reordering) unless
+ * `mayRecommend` allows it (PS5), and it allows none while Growth's ship line
+ * is PS4's "Nothing more is included yet." The highlighted card's phone-first
+ * reordering by CSS `order` rides on the same class, so it goes with it.
  *
  * Three ways a card's button can end up on the page, never more than one at
  * once:
@@ -39,37 +49,47 @@ export function TierLadder({
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
 }) {
+  const billingLive = billingGateOf() === "live";
+  const anyRecommended = TIERS.some(mayRecommend);
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
+      <div className="ladder-line">
+        <p className="np-body ladder-ship">{LADDER_LINE.ship}</p>
+        <p className="np-small ladder-coming">{LADDER_LINE.coming}</p>
+      </div>
       <ul className="tiers">
-        {TIERS.map((tier) => (
-          <li key={tier.id} className={tier.highlighted ? "tier tier-highlight" : "tier"} data-tier={tier.id}>
-            {/* The unhighlighted cards carry the same badge, hidden. A
-                spacer with a hand-picked height drifts the moment the badge
-                does; the badge itself cannot. Hidden from the accessibility
-                tree and from any screen reader, and dropped entirely at
-                phone width where the cards stack and nothing has to line
-                up. */}
-            {tier.highlighted ? (
-              <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p>
-            ) : (
-              <p className="np-badge badge badge-spacer" aria-hidden="true">
-                {GROWTH_RECOMMENDATION_LABEL}
-              </p>
-            )}
-            <h3 className="np-h3">{tier.name}</h3>
-            <p className="price">${tier.priceUsd}/mo</p>
-            <p className="np-small summary">{TIER_SUMMARIES[tier.id]}</p>
-            {anchorTo ? (
-              <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
-                {tierButtonLabel(tier.name)}
-              </a>
-            ) : onAction ? (
-              <TierChooseForm tier={tier} onAction={onAction} />
-            ) : null}
-          </li>
-        ))}
+        {TIERS.map((tier) => {
+          const recommended = mayRecommend(tier);
+          const summary = tierSummary(tier.id, { billingLive });
+          return (
+            <li key={tier.id} className={recommended ? "tier tier-highlight" : "tier"} data-tier={tier.id}>
+              {/* When a tier may be recommended, the other cards carry the
+                  same badge, hidden, so the rows line up. When none may, no
+                  badge renders at all, visible or hidden. */}
+              {recommended ? (
+                <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p>
+              ) : anyRecommended ? (
+                <p className="np-badge badge badge-spacer" aria-hidden="true">
+                  {GROWTH_RECOMMENDATION_LABEL}
+                </p>
+              ) : null}
+              <h3 className="np-h3">{tier.name}</h3>
+              <p className="price">${tier.priceUsd}/mo</p>
+              <div className="terms">
+                <p className="np-small summary">{summary.ship}</p>
+                {summary.coming ? <p className="np-small coming">{summary.coming}</p> : null}
+              </div>
+              {anchorTo ? (
+                <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
+                  {tierButtonLabel(tier.name)}
+                </a>
+              ) : onAction ? (
+                <TierChooseForm tier={tier} onAction={onAction} />
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <p className="np-small footer">{LADDER_FOOTER}</p>
       {/* Each card itemizes its own fee (the "$X/mo" line above). The
@@ -100,13 +120,21 @@ function TierChooseForm({
 
 const CSS = `
 .tier-ladder{margin:8px 0}
+/* The ladder line: the ship element at body weight, the Coming element under
+   it, smaller and muted, so the two read as separate and the second as
+   secondary (PS2). */
+.ladder-line{margin:0 0 18px;max-width:66ch}
+.ladder-line .ladder-ship{margin:0;font-weight:700;color:var(--np-ink)}
+.ladder-line .ladder-coming{margin:4px 0 0;color:var(--np-ink-muted)}
 .tiers{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
 .tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface)}
 .tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
 .tier .badge{align-self:flex-start}
 .tier .badge-spacer{visibility:hidden}
 .tier .price{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
-.tier .summary{flex:1}
+.tier .terms{flex:1;display:flex;flex-direction:column;gap:10px}
+.tier .summary{margin:0;color:var(--np-ink)}
+.tier .coming{margin:0;padding-top:10px;border-top:1px solid var(--np-line);color:var(--np-ink-muted);font-size:13px;line-height:1.5}
 .tier form{margin-top:10px}
 .tier a.np-btn,.tier form{margin-top:10px}
 .footer{margin:16px 0 0;font-weight:700;color:var(--np-ink)}

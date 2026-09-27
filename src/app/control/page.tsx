@@ -1,6 +1,5 @@
 import { tierById } from "@/lib/providers/billing";
-import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
-import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
+import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "./_components/tier-ladder";
 // Static image imports, not `/public` URLs or `next/image`. A static import
 // resolves to a hashed, long-cacheable asset under `/_next/static/` and
@@ -27,6 +26,13 @@ import productPhone from "../../../public/marketing/product-phone.webp";
  *
  * `?sent=1` renders the confirmation state in place of the form; see
  * `src/app/api/interest/route.ts`, the narrow route that sets it.
+ *
+ * The priced-surface rule binds this page (docs/03 INV-28, ruling 2026-09-27,
+ * sprint gg, items 2, 5, 7 and 8): the tier ladder labels "your own domain"
+ * and the profile work Coming, so no line here states either as present. Each
+ * domain clause is the conditional `DOMAIN_IF_WE_REGISTER`, imported, and the
+ * export pair's site sentence is the offer switch `OFFER_EXPORT_SITE`.
+ * `page.test.ts` pins every approved line and asserts the retired ones gone.
  */
 export default async function ControlHome({
   searchParams,
@@ -61,14 +67,15 @@ export default async function ControlHome({
       </header>
 
       <main>
-        {/* 8.2 Hero. Headline A and subhead A, the primary gated lines:
-            ADR-0013 decided the customer is the registrant, so the retired
-            safe-now fallbacks do not appear anywhere on this page. */}
+        {/* 8.2 Hero. The headline is the compliance office's (INV-28 ruling,
+            sprint gg, item 8): ownership of the site and the profile, which
+            are true today, and only the work that ships. Subhead A as
+            growth wrote it. */}
         <section className="np-section hero">
           <div className="np-container hero-grid">
             <div className="hero-words">
               <h1 className="np-display">
-                You own the domain, the site and the Google profile. We do the work.
+                The site is yours, and so is your Google profile. We build the site and host it.
               </h1>
               <p className="np-lead">
                 No sales call. What this page says is the deal. Month to month, and you can leave
@@ -87,7 +94,7 @@ export default async function ControlHome({
               <dl className="own-list">
                 <div className="own-row">
                   <dt>Domain</dt>
-                  <dd>Registered in your name, not ours.</dd>
+                  <dd>{DOMAIN_IF_WE_REGISTER}</dd>
                 </div>
                 <div className="own-row">
                   <dt>Site</dt>
@@ -95,7 +102,7 @@ export default async function ControlHome({
                 </div>
                 <div className="own-row">
                   <dt>Google profile</dt>
-                  <dd>Stays yours. We work on it as your manager.</dd>
+                  <dd>Stays yours. We never ask to own it.</dd>
                 </div>
               </dl>
             </aside>
@@ -203,10 +210,13 @@ export default async function ControlHome({
               <li className="np-step">
                 <span className="np-step-num">3</span>
                 <div>
-                  <h3 className="np-h3">It goes live when you say so.</h3>
+                  {/* INV-28 ruling, sprint gg, item 5: "goes live" returns to
+                      this step only in the commit that makes a paid site
+                      public at purchase. */}
+                  <h3 className="np-h3">It&apos;s yours when you say so.</h3>
                   <p className="np-body">
-                    Like it, pick a plan, and it goes live under your name on a domain registered to
-                    you. Don&apos;t like it, close the tab. Nothing happens either way.
+                    Like it, pick a plan, and it&apos;s yours. {DOMAIN_IF_WE_REGISTER} Don&apos;t like
+                    it, close the tab. Nothing happens either way.
                   </p>
                 </div>
               </li>
@@ -227,20 +237,21 @@ export default async function ControlHome({
               <div>
                 <dt>Who owns the domain?</dt>
                 <dd>
-                  You do. It is registered in your name from the day your site goes live, and you
-                  can check that at the registrar yourself. The site and the writing are yours too,
-                  and every photo you send us stays yours.
+                  {DOMAIN_IF_WE_REGISTER} You can check that at the registrar yourself. If you bring
+                  your own, it stays where it is. We never hold it. The site and the writing are
+                  yours too, and every photo you send us stays yours.
                 </dd>
               </div>
               <div>
                 <dt>What if I cancel?</dt>
                 <dd>
-                  <p>
-                    You keep the domain, the Google Business Profile, and everything on the site as
-                    it stands that day. No fee, no notice period.
-                  </p>
+                  {/* INV-28 ruling, sprint gg, item 2, proposal A: the
+                      withdrawn "you keep ... everything on the site" sweep
+                      does not come back until INV-29 P2 and the export flow
+                      exist and the office reviews it again. */}
+                  <p>Cancel from your account. No fee, no notice period.</p>
                   <p className="qa-exit">{EXPORT_PROFILE}</p>
-                  <p className="qa-exit">{EXPORT_SITE}</p>
+                  <p className="qa-exit">{OFFER_EXPORT_SITE}</p>
                 </dd>
               </div>
               <div>

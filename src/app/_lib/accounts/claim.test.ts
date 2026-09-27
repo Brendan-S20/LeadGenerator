@@ -11,7 +11,7 @@ import { useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { findAccountByEmail } from "./store";
 import { requestMagicLink } from "./claim";
-import { composeMagicLinkEmail } from "./notices";
+import { composeMagicLinkEmail, magicLinkWorksOnceLine } from "./notices";
 
 const FIXTURE = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
 const ENV: Record<string, string> = { ACCOUNT_MAGIC_LINK_SECRET: "a".repeat(32) };
@@ -97,15 +97,16 @@ describe("requestMagicLink", () => {
     expect(sent.to).toBe("owner@example.com");
     expect(sent.data.linkUrl).toContain("http://localhost:3000/account/verify?token=");
     expect(sent.marker).toBe("TEST");
-    // The approved magic_link wording (INV-28 ruling 2026-09-27 item 4), the
-    // business name from the prospect's facts, the link inside the body.
+    // The approved magic_link wording, version 2 (INV-28 ruling 2026-09-27,
+    // sprint gg, item 4), the business name from the prospect's facts, the
+    // link inside the body, and the works-once sentence the claim page says.
     expect(sent.data.subject).toBe("Your CustomerReady sign-in link");
     expect(sent.data.text).toBe(
       composeMagicLinkEmail({ businessName: sent.data.businessName, linkUrl: sent.data.linkUrl }).text,
     );
     expect(sent.data.text).toContain(`Tap this link to sign in to ${sent.data.businessName}'s CustomerReady account:`);
     expect(sent.data.text).toContain(sent.data.linkUrl);
-    expect(sent.data.text).not.toMatch(/works once/i);
+    expect(sent.data.text).toContain(magicLinkWorksOnceLine());
     expect(sent.replyTo).toBeNull();
   });
 

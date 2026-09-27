@@ -1,3 +1,7 @@
+import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
+import { PRIVATE_LINK_ONLY } from "@/app/_lib/billing/copy";
+import { magicLinkWorksOnceLine } from "./notices";
+
 /**
  * Funnel copy for the accounts flow. Canonical source:
  * `docs/copy-funnel-spec.md` (growth, sprint 2026-09-21-e), wired verbatim
@@ -14,10 +18,15 @@ export function claimHeadline(businessName: string): string {
 }
 
 /**
- * Section 2's pitch, re-cut 2026-09-22 to three paragraphs in wedge order:
- * ownership, then no-sales-call as integrity, then terms. The domain word is
- * the primary gated line, unlocked 2026-09-23 by ADR-0013 (the customer is
- * the registrant); the retired safe-now fallback must not come back.
+ * Section 2's pitch, three paragraphs in wedge order: ownership, then
+ * no-sales-call as integrity, then terms.
+ *
+ * The first paragraph is the compliance office's (INV-28 ruling 2026-09-27,
+ * sprint gg, item 8): the claim page shows the tier ladder, whose ladder line
+ * labels "your own domain" Coming, so the domain clause is the conditional
+ * `DOMAIN_IF_WE_REGISTER` (imported, never typed), and the profile clause
+ * says what is true today (INV-5: manager, never owner) without stating
+ * profile work as present.
  *
  * Three strings, not one joined string, because the spec's shape is three
  * paragraphs and the claim page renders one `<p>` each. The export pair does
@@ -25,10 +34,29 @@ export function claimHeadline(businessName: string): string {
  * rendered after the pitch, profile sentence first, never merged (INV-26).
  */
 export const CLAIM_PITCH: readonly string[] = [
-  "The domain goes in your name. The site and the writing are yours, and every photo you send us stays yours. Your Google Business Profile stays yours the whole time, and we work on it as your manager, which is how Google requires anyone who works on your profile to do it.",
+  `${DOMAIN_IF_WE_REGISTER} The site and the writing are yours, and every photo you send us stays yours. Your Google Business Profile stays yours the whole time. Any work we do on it, we do as your manager and never as its owner, which is how Google requires anyone who works on your profile to do it.`,
   "There is no sales call. What this page says is the deal. There is no rep whose promises land somewhere different from the agreement, because there is no rep.",
   "No contract. No setup fee. Cancel from your account any time, no notice period.",
 ];
+
+/**
+ * The claim page's sent state, INV-28 ruling 2026-09-27 (sprint gg) item 4,
+ * under the heading "Check your email". Its middle sentence is the wired
+ * `magic_link` version 2's "It works once and expires in {ttl_minutes}
+ * minutes.", with the minutes from `MAGIC_LINK_TTL_SECONDS` through the
+ * composer's own helper, so the page and the email never disagree.
+ */
+export function claimSentLine(ttlSeconds?: number): string {
+  return `We sent you a link to sign in. ${magicLinkWorksOnceLine(ttlSeconds)} No link yet? Check spam, or ask again below.`;
+}
+
+/**
+ * The account page's published panel, INV-28 ruling 2026-09-27 (sprint gg)
+ * item 3. Renders only when the preview link is non-null: without it, "the
+ * private link below" points at nothing. Its second sentence is the ladder
+ * line's, shared, so the two surfaces agree.
+ */
+export const ACCOUNT_PRIVATE_LINK_LINE = `For now your site is at the private link below. ${PRIVATE_LINK_ONLY}`;
 
 /** Verbatim, section 2. */
 export const LADDER_FOOTER = "$0 setup, month to month, cancel anytime, all three tiers.";

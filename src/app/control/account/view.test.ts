@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ACCOUNT_STATE_COPY } from "@/app/_lib/accounts/copy";
+import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY } from "@/app/_lib/accounts/copy";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { AccountDisplayState } from "./status";
 import { AccountView } from "./view";
@@ -25,13 +25,15 @@ const active: SubscriptionRecord = {
 
 const noop = async () => undefined;
 
-function render(state: AccountDisplayState, hideRenewal: boolean): string {
+const LINK = "https://vandenberg-roofing.customerready.app/?k=token";
+
+function render(state: AccountDisplayState, hideRenewal: boolean, previewLink: string | null = LINK): string {
   const html = renderToStaticMarkup(
     createElement(AccountView, {
       businessName: "Vandenberg Roofing",
       email: "owner@vandenberg.example",
       subscription: active,
-      previewLink: "https://vandenberg-roofing.customerready.app/?k=token",
+      previewLink,
       hideRenewal,
       statusView: { state, canceledSiteLine: null, exportProfile: null, exportSite: null },
       query: {},
@@ -67,5 +69,32 @@ describe("the account page for an active plan", () => {
     expect(html).not.toContain("Next renewal");
     expect(html).toContain("Cancel subscription");
     expect(html).toContain("Your site:");
+  });
+});
+
+/**
+ * INV-28 ruling 2026-09-27 (sprint gg) item 3: the published panel's line is
+ * the approved text, and renders only when there is a link below it to point
+ * at. The retired "goes live at your own domain" line is gone.
+ */
+describe("the published panel's private-link line", () => {
+  it("is the approved text, above the link, when the preview link exists", () => {
+    expect(ACCOUNT_PRIVATE_LINK_LINE).toBe("For now your site is at the private link below. Only people with the link can see it.");
+    const html = render("active", false);
+    expect(html).toContain(`<p class="np-body">${ACCOUNT_PRIVATE_LINK_LINE}</p>`);
+    expect(html.indexOf(ACCOUNT_PRIVATE_LINK_LINE)).toBeLessThan(html.indexOf("Your site:"));
+  });
+
+  it("does not render when the preview link is null", () => {
+    const html = render("active", false, null);
+    expect(html).not.toContain(ACCOUNT_PRIVATE_LINK_LINE);
+    expect(html).not.toContain("private link below");
+    expect(html).not.toContain("Your site:");
+  });
+
+  it("the retired line is gone", () => {
+    const html = render("active", false);
+    expect(html).not.toContain("goes live at your own domain");
+    expect(html).not.toContain("once we finish connecting domains");
   });
 });

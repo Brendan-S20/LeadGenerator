@@ -143,7 +143,8 @@ export const REFUSAL_LINES = {
   too_many_pixels: "That image is too large for us to use. Try a regular photo from your phone.",
   slot_full: `That spot already has ${PHOTOS_PER_SLOT} photos, the most it takes.`,
   link_full: `That's ${PHOTO_LINK_MAX_PHOTOS} photos, the most one link takes. Tap I'm done, and ask us for a new link if you have more.`,
-  business_full: `Your site already has ${LIVE_OWNER_PHOTOS_PER_TENANT} photos, the most we hold. Tell us which ones to take down and we'll make room.`,
+  /** INV-28 ruling 2026-09-27 (sprint gg) item 6: `countLive` counts pending rows too, so not "your site already has", and not "take down". */
+  business_full: `We already have ${LIVE_OWNER_PHOTOS_PER_TENANT} photos for your site, the most we hold. Tell us which ones to remove and we'll make room.`,
   duplicate: "You already sent this one. It's in.",
   our_side: "Something went wrong on our end. Try again in a minute.",
   /** Not in the spec's table: a post with no file picked. Platform wording, plain; flagged for growth. */

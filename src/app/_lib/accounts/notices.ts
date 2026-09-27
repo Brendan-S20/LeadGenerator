@@ -1,5 +1,5 @@
 import type { Tier } from "@/lib/providers/billing";
-import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
+import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { disclosureFee } from "@/app/_lib/billing/copy";
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import { MAGIC_LINK_TTL_SECONDS } from "./magic-link";
@@ -38,7 +38,11 @@ export interface PinnedNotice {
   readonly optional: readonly string[];
 }
 
-/** INV-28 ruling 2026-09-27, item 4: approved as drafted. No "works once" line: that returns only as a new approved version. */
+/**
+ * INV-28 ruling 2026-09-27, item 4: approved as drafted. Version 1 stays here
+ * as the record of what it approved (the ruling keeps it approved and true);
+ * nothing composes from it now. The sign-in email sends version 2 below.
+ */
 export const MAGIC_LINK_NOTICE: PinnedNotice = {
   template: "magic_link",
   version: 1,
@@ -53,6 +57,31 @@ export const MAGIC_LINK_NOTICE: PinnedNotice = {
   ],
   optional: [],
 };
+
+/**
+ * INV-28 ruling 2026-09-27 (sprint gg), "It works once" approved as
+ * `magic_link` version 2: version 1 with "works once and " added to body.4,
+ * and nothing else. Wired in the same change as the claim page's sent state,
+ * whose middle sentence is `magicLinkWorksOnceLine`, cut from this block's
+ * body.4, so the page and the email never disagree about it.
+ */
+export const MAGIC_LINK_NOTICE_V2: PinnedNotice = {
+  template: "magic_link",
+  version: 2,
+  sha256: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
+  entries: [
+    ["subject", "Your CustomerReady sign-in link"],
+    ["body.1", "Hi,"],
+    ["body.2", "Tap this link to sign in to {business_name}'s CustomerReady account:"],
+    ["body.3", "{link_url}"],
+    ["body.4", "It works once and expires in {ttl_minutes} minutes. If you didn't ask for this, ignore it. Nothing happens."],
+    ["body.5", "CustomerReady, a product of The North."],
+  ],
+  optional: [],
+};
+
+/** The `magic_link` version the sign-in email composes from. */
+export const MAGIC_LINK_NOTICE_WIRED: PinnedNotice = MAGIC_LINK_NOTICE_V2;
 
 /** Item 5: approved with changes. */
 export const RECEIPT_NOTICE: PinnedNotice = {
@@ -78,7 +107,8 @@ export const RECEIPT_NOTICE: PinnedNotice = {
     ["next_charge_line.scheduled", "Next charge: {next_charge_on}."],
     ["domain_line.registered", "The domain is in your name. It stays that way whether you stay or not."],
     ["domain_line.brought", "The domain you brought stays where it is. We never hold it."],
-    ["domain_line.none", "If we register a domain for you, it goes in your name, not ours."],
+    // The shared constant the checkout line and the offer surfaces read (INV-28 ruling, sprint gg, item 1); the pin test proves it byte-equal.
+    ["domain_line.none", DOMAIN_IF_WE_REGISTER],
   ],
   optional: ["next_charge_line"],
 };
@@ -112,7 +142,7 @@ export const SUBSCRIPTION_CANCELED_NOTICE: PinnedNotice = {
   optional: ["export_profile", "test_line"],
 };
 
-export const PINNED_NOTICES: readonly PinnedNotice[] = [MAGIC_LINK_NOTICE, RECEIPT_NOTICE, SUBSCRIPTION_CANCELED_NOTICE];
+export const PINNED_NOTICES: readonly PinnedNotice[] = [MAGIC_LINK_NOTICE, MAGIC_LINK_NOTICE_V2, RECEIPT_NOTICE, SUBSCRIPTION_CANCELED_NOTICE];
 
 /** The block as docs/03 prints it: `key = value` lines joined by one newline. */
 export function noticeBlockText(notice: PinnedNotice): string {
@@ -263,19 +293,44 @@ function siteLink(value: string, template: PinnedNotice["template"]): string {
 
 // ---------------------------------------------------------------- composers
 
-/** The sign-in email. `{ttl_minutes}` is the TTL over 60, and a TTL that is not whole minutes throws rather than rounding. */
+/**
+ * `{ttl_minutes}`: the TTL over 60, as the email and the claim page both say
+ * it. A TTL that is not a whole number of minutes throws rather than rounding.
+ */
+export function magicLinkTtlMinutes(ttlSeconds: number = MAGIC_LINK_TTL_SECONDS): string {
+  if (!Number.isInteger(ttlSeconds / 60) || ttlSeconds <= 0) {
+    throw new NoticeCompositionError("magic_link", "ttl_minutes", "is not a whole number of minutes");
+  }
+  return String(ttlSeconds / 60);
+}
+
+/**
+ * The claim page's middle sentence, "It works once and expires in
+ * {ttl_minutes} minutes.", cut from the wired block's body.4 and filled
+ * through the same helper, never typed (INV-28 ruling, sprint gg, item 4).
+ */
+export function magicLinkWorksOnceLine(ttlSeconds: number = MAGIC_LINK_TTL_SECONDS): string {
+  const body4 = new Map(MAGIC_LINK_NOTICE_WIRED.entries).get("body.4") ?? "";
+  const end = body4.indexOf(" minutes.") + " minutes.".length;
+  const sentence = body4.slice(0, end);
+  if (!sentence.startsWith("It works once and expires in {ttl_minutes}")) {
+    throw new NoticeCompositionError("magic_link", "ttl_minutes", "is not in the wired block's works-once sentence");
+  }
+  return sentence.replace("{ttl_minutes}", magicLinkTtlMinutes(ttlSeconds));
+}
+
+/** The sign-in email, `magic_link` version 2. */
 export function composeMagicLinkEmail(args: {
   readonly businessName: string;
   readonly linkUrl: string;
   readonly ttlSeconds?: number;
 }): NoticeCopy {
-  const ttl = args.ttlSeconds ?? MAGIC_LINK_TTL_SECONDS;
-  if (!Number.isInteger(ttl / 60) || ttl <= 0) throw new NoticeCompositionError("magic_link", "ttl_minutes", "is not a whole number of minutes");
-  return composeNotice(MAGIC_LINK_NOTICE, {
+  const ttlMinutes = magicLinkTtlMinutes(args.ttlSeconds ?? MAGIC_LINK_TTL_SECONDS);
+  return composeNotice(MAGIC_LINK_NOTICE_WIRED, {
     facts: {
       business_name: args.businessName,
       link_url: httpUrl(args.linkUrl, "link_url", "magic_link"),
-      ttl_minutes: String(ttl / 60),
+      ttl_minutes: ttlMinutes,
     },
   });
 }

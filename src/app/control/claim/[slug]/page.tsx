@@ -1,7 +1,7 @@
 import { loadProspect } from "@/app/_lib/sites/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
-import { CLAIM_PITCH, claimHeadline, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
-import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
+import { CLAIM_PITCH, claimHeadline, claimSentLine, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
+import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
 
@@ -9,8 +9,9 @@ import { requestMagicLinkAction } from "./actions";
  * /claim/<slug>. Reachable from the preview's owner block (the injection
  * point itself is the designer's, `src/lib/render/html.ts`; this page is
  * what it points to, and stands alone regardless of when that lands) and
- * directly. Shows the site's fold context, the full tier ladder with Growth
- * highlighted, the mandated disclosures, and asks for the owner's email.
+ * directly. Shows the site's fold context, the full tier ladder (no tier
+ * singled out while PS5 forbids it), the mandated disclosures, and asks for
+ * the owner's email.
  *
  * No tier is chosen here: choosing a tier calls `createCheckoutSession`
  * (STATE.md), which needs a signed-in account to attach the subscription to,
@@ -65,10 +66,12 @@ export default async function ClaimPage({
         </div>
         {/* The export pair, imported from the renderer where it is
             single-sourced. Two sentences, profile first, never merged, and
-            no time window anywhere near the site sentence (INV-26). */}
+            no time window anywhere near the site sentence (INV-26). The site
+            sentence is the offer-surface switch (INV-26 amendment, sprint
+            gg): no domain word until a purchase includes the domain flow. */}
         <div className="exit np-card">
           <p className="np-disclosure">{EXPORT_PROFILE}</p>
-          <p className="np-disclosure">{EXPORT_SITE}</p>
+          <p className="np-disclosure">{OFFER_EXPORT_SITE}</p>
         </div>
       </header>
 
@@ -102,10 +105,10 @@ export default async function ClaimPage({
       {q.sent ? (
         <section className="sent" aria-live="polite">
           <h2 className="np-h3">Check your email</h2>
-          <p className="np-body">
-            We sent a one-time link to sign in. It works once and expires in 15 minutes. No link
-            yet? Check spam, or ask again below.
-          </p>
+          {/* INV-28 ruling, sprint gg, item 4: the minutes come from
+              MAGIC_LINK_TTL_SECONDS through the composer's helper, and "It
+              works once" from the wired magic_link version 2. */}
+          <p className="np-body">{claimSentLine()}</p>
         </section>
       ) : null}
 

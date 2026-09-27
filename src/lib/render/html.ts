@@ -159,10 +159,35 @@ export const EXPORT_SITE =
  * notices) the domain word appears only when this tenant's domain was
  * registered through us with the customer as registrant of record. Every
  * other tenant gets this: `EXPORT_SITE` with the domain clause removed and
- * nothing else changed. Offer surfaces keep `EXPORT_SITE`. The choice is
- * `exportSiteSentence` in `src/app/_lib/accounts/notices.ts`.
+ * nothing else changed. The tenant choice is `exportSiteSentence` in
+ * `src/app/_lib/accounts/notices.ts`; the offer choice is `OFFER_EXPORT_SITE`
+ * below.
  */
 export const EXPORT_SITE_NO_DOMAIN = "The site and the writing are yours. Ask and we export them to you.";
+
+/**
+ * INV-26 amendment 2026-09-27 (sprint gg) and INV-28 ruling 2026-09-27 (sprint
+ * gg) item 8: offer surfaces (the landing page, the claim page, the preview
+ * owner block) render `EXPORT_SITE_NO_DOMAIN` until a buyer's purchase
+ * includes the domain flow: ADR-0013 built, a registrar selected under the
+ * INV-26 revenue-share ruling, and INV-27 items 1 to 4. This flag is the one
+ * switch, read here and nowhere else. Flip it to true only in the commit that
+ * ships that flow, which also re-rules the tier ladder's domain line and
+ * every conditional domain sentence with it.
+ */
+export const PURCHASE_INCLUDES_DOMAIN_FLOW = false as boolean;
+/** The site sentence of the export pair on every offer surface. Import this, never choose between the two sentences on a surface. */
+export const OFFER_EXPORT_SITE: string = PURCHASE_INCLUDES_DOMAIN_FLOW ? EXPORT_SITE : EXPORT_SITE_NO_DOMAIN;
+
+/**
+ * The conditional domain sentence, one constant for every surface that says
+ * it: the checkout line above the button, the receipt's `domain_line.none`
+ * (the pinned `receipt` block reads this constant, byte-equal), the landing
+ * page's 8.5 step 3, 8.6 answer 1 and hero panel Domain row, the claim pitch
+ * and the preview owner block (INV-28 ruling 2026-09-27, sprint gg, items 1,
+ * 5 and 8). Coupled the INV-26 way to ADR-0013 decisions 1, 2 and 5.
+ */
+export const DOMAIN_IF_WE_REGISTER = "If we register a domain for you, it goes in your name, not ours.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",
@@ -935,13 +960,16 @@ function band(
  * About 94 words now. The only photo claim any surface makes is that one
  * phrase (copy-funnel-spec, the photo rule).
  *
- * `EXPORT_SITE` runs alone here, which INV-26 allows and INV-26 rule 3
+ * INV-28 ruling 2026-09-27 (sprint gg) item 8: the ownership line's domain
+ * clause is the conditional `DOMAIN_IF_WE_REGISTER`, because the tier ladder
+ * labels "your own domain" Coming and this block may not state it as present.
+ *
+ * The site sentence runs alone here, which INV-26 allows and INV-26 rule 3
  * requires to be this one of the pair: `EXPORT_PROFILE` never runs alone,
  * because the seven-day number without the site sentence beside it reads as
  * the whole export policy. No time window is attached to the site sentence.
- * The wording of `EXPORT_SITE` itself is single-sourced above and is not
- * this function's to edit (INV-27 notes it changes when the export flow
- * ships).
+ * It is `OFFER_EXPORT_SITE`, the offer-surface switch above (INV-26
+ * amendment, sprint gg), never a choice made here.
  */
 function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): string {
   const claimHref = `${controlUrl}/claim/${encodeURIComponent(slug)}`;
@@ -949,10 +977,10 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
     <div class="wrap">
       <p class="ob-eyebrow">CustomerReady</p>
       <h2>This is yours the day you say yes.</h2>
-      <p class="ob-own">The domain goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.</p>
+      <p class="ob-own">${esc(DOMAIN_IF_WE_REGISTER)} The site and the writing are yours too, and every photo you send us stays yours.</p>
       <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you.</p>
       <p>Plans start at $149/mo. Month to month. Cancel from your account, no notice period.</p>
-      <p>${esc(EXPORT_SITE)}</p>
+      <p>${esc(OFFER_EXPORT_SITE)}</p>
       <p class="ob-disclosure">${esc(DISCLOSURE_GBP)}</p>
       <div class="actions"><a class="btn solid" href="${esc(claimHref)}"><span>Claim This Site</span></a></div>
       <p class="ob-report"><a href="${esc(claimHref)}#report">Something wrong above? Tell us before you claim it.</a></p>
