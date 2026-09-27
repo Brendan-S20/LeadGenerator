@@ -36,6 +36,7 @@ const store = await import("@/app/_lib/sites/store");
 const { ownerLedgerMissing, ownerLedgerUnfinished, promoteOwnerPhotos } = await import("./promote");
 const { approvePhotos } = await import("./review");
 const { photoWorld, sendOwnerPhotos } = await import("./testing");
+const { collectDashboard } = await import("@/app/_lib/ops/dashboard");
 type PromoteDeps = import("./promote").PromoteDeps;
 type PhotoEmailMessage = import("./email").PhotoEmailMessage;
 type PhotoWorld = import("./testing").PhotoWorld;
@@ -210,6 +211,79 @@ describe("finish first: the live version's missing rows are written before a new
     expect(rows[0]).toMatchObject({ payload: { siteRef: v1, added: [x], removed: [] }, performedAt: V1_AT.toISOString(), notifiedAt: V2_AT.toISOString() });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.data).toMatchObject({ added: 1, removed: 0 });
+  }, SLOW);
+});
+
+/** CF2's needs-attention group, read over this test's store and ledger. */
+async function cf2Rows() {
+  const view = await collectDashboard(
+    { ...roots, subscriptionsRoot: join(dir, "subscriptions"), interestRoot: join(dir, "interest"), outboxRoot: join(dir, "outbox") },
+    {
+      backend: "files",
+      stockLibrary: async () => ({ state: "files", providerLink: { label: "Pexels", url: "https://www.pexels.com" } }),
+      uploads: async () => ({ state: "not_wired" }),
+      siteActionsFor: (slug) => world.review.siteActions.listBySlug(slug),
+      ledger: () => null,
+      now: () => world.now,
+      env: { OPS_ALERT_TO: "alerts@thenorth.example", CRON_SECRET: "s".repeat(32) },
+      alertSender: () => ({}),
+    },
+  );
+  return view.needsAttention.ownerLedger.rows;
+}
+
+describe("CF4: the finish runs before every other refusal, because a row needs neither facts nor a sender", () => {
+  it("facts edited after V1's unlogged change: V1's row is written at V1's finish, then the promote refuses inputs_changed, and CF2 lists nothing", async () => {
+    const { x, xGrant, v1 } = await v1WithNoRow();
+    expect(await cf2Rows()).toHaveLength(1);
+    const record = await store.loadProspect(SLUG, roots);
+    await store.saveProspect({ ...record!, facts: { ...record!.facts, phone: "(616) 555-0199" } }, roots);
+    world.now = V2_AT;
+    const before = siteDigest();
+
+    const { deps, sent } = harness();
+    expect(await promoteOwnerPhotos(SLUG, deps)).toMatchObject({ kind: "refused", reason: "inputs_changed" });
+    const rows = await world.review.siteActions.listBySlug(SLUG);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      consentGrantId: xGrant,
+      target: `site:${v1}`,
+      payload: { siteRef: v1, added: [x], removed: [] },
+      performedAt: V1_AT.toISOString(),
+      notifiedAt: null,
+    });
+    // Nothing else of the run: V1 still live, untouched, no email, no failure record.
+    expect((await store.readServedSite(SLUG, roots))?.ref).toBe(v1);
+    expect(siteDigest()).toBe(before);
+    expect(existsSync(join(roots.sitesRoot, SLUG, "promote-failure.json"))).toBe(false);
+    expect(sent).toEqual([]);
+    expect(await cf2Rows()).toEqual([]);
+  }, SLOW);
+
+  it("no email sender: V1's row is written at V1's finish and left unnotified for the 36-hour alert, then the promote refuses no_email_sender", async () => {
+    const { x, v1 } = await v1WithNoRow();
+    world.now = V2_AT;
+    const before = siteDigest();
+
+    const { deps } = harness();
+    expect(await promoteOwnerPhotos(SLUG, { ...deps, email: null })).toMatchObject({ kind: "refused", reason: "no_email_sender" });
+    const rows = await world.review.siteActions.listBySlug(SLUG);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ payload: { siteRef: v1, added: [x], removed: [] }, performedAt: V1_AT.toISOString(), notifiedAt: null });
+    expect(siteDigest()).toBe(before);
+    expect(await cf2Rows()).toEqual([]);
+  }, SLOW);
+
+  it("the finish throws with facts edited: the refusal is owner_ledger_pending, not inputs_changed, and nothing is written", async () => {
+    const { v1 } = await v1WithNoRow();
+    const record = await store.loadProspect(SLUG, roots);
+    await store.saveProspect({ ...record!, facts: { ...record!.facts, phone: "(616) 555-0199" } }, roots);
+    world.now = V2_AT;
+    const failing = harness({ failInsert: true });
+    const outcome = await promoteOwnerPhotos(SLUG, { ...failing.deps, email: null });
+    expect(outcome).toMatchObject({ kind: "refused", reason: "owner_ledger_pending" });
+    if (outcome.kind === "refused") expect(outcome.detail).toContain(`(${v1})`);
+    expect(await world.review.siteActions.listBySlug(SLUG)).toEqual([]);
   }, SLOW);
 });
 

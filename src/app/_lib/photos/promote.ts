@@ -43,19 +43,25 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  * the test if it is touched.
  *
  * THE ORDER, and what each failure leaves behind.
- *   1. Preflight, nothing written: an email can be sent (sender wired, a
- *      watched reply-to, an account address, a site link), a site is served,
- *      it has stored inputs, and they were rendered against the facts and
- *      proof on record now. Any miss is a named refusal; the approval stands.
- *   1b. Finish first (docs/03 INV-14, "Ruling 2026-09-27, the promote's
- *      unfinished earlier ledger"): while the served version's own
- *      `ownerChange` has ids no action_log row naming that version carries
- *      (`ownerLedgerMissing`), write exactly those, grouped by grant, at the
- *      version's `generation.finishedAt`. If the read or a write throws, the
- *      run refuses `owner_ledger_pending` before any render or swap, because
- *      swapping in another version would leave those rows naming a version
- *      that is no longer the one CF2 reads. Otherwise the run goes on, and
- *      step 7's one email covers both changes.
+ *   1. Read the served site, then finish first (docs/03 INV-14, "Ruling
+ *      2026-09-27, the promote's unfinished earlier ledger", and its CF4):
+ *      while the served version's own `ownerChange` has ids no action_log
+ *      row naming that version carries (`ownerLedgerMissing`), write exactly
+ *      those, grouped by grant, at the version's `generation.finishedAt`.
+ *      This runs before every refusal below, because writing a row needs
+ *      neither facts nor a sender: a promote that refused first (facts
+ *      edited, no sender) could never finish the ledger, and U2 bars a hand
+ *      write. A row that cannot be told yet stays unnotified, where INV-2's
+ *      alert sees it. If the ledger read or a write throws, the run refuses
+ *      `owner_ledger_pending` before any render or swap, because swapping in
+ *      another version would leave those rows naming a version that is no
+ *      longer the one CF2 reads.
+ *   1b. Preflight, nothing else written: an email can be sent (sender wired,
+ *      a watched reply-to, an account address, a site link), a site is
+ *      served, it has stored inputs, and they were rendered against the facts
+ *      and proof on record now. Any miss is a named refusal; the approval
+ *      stands. Otherwise the run goes on, and step 7's one email covers both
+ *      changes.
  *   2. The map: approved rows only, their grants unrevoked, their 640 WebP
  *      variant readable, placed in pack order by slot kind, a before and
  *      after only as a pair of the same job. What is already served keeps
@@ -133,7 +139,7 @@ export type PromoteRefusal =
   | "owner_photo_below_floor"
   /**
    * The served version's own owner-photo change is missing action_log rows,
-   * and writing them threw (step 1b). Nothing was rendered or swapped; a
+   * and writing them threw (step 1). Nothing was rendered or swapped; a
    * re-run finishes them once the ledger answers. INV-1.
    */
   | "owner_ledger_pending";
@@ -517,7 +523,7 @@ export function ownerLedgerMissing(
  * True while the version `ref` put a photo up or took one down and some of
  * those ids are on no action_log row naming it (`ownerLedgerMissing`): the
  * swap landed and a ledger write did not. The promote finishes them first
- * (step 1b); the regenerate refuses before spending while this holds; CF2's
+ * (step 1); the regenerate refuses before spending while this holds; CF2's
  * needs-attention group lists it. One function for all three (INV-1).
  */
 export function ownerLedgerUnfinished(
@@ -530,7 +536,7 @@ export function ownerLedgerUnfinished(
 }
 
 /**
- * Step 1b: write the rows the served version's change is missing, only the
+ * Step 1: write the rows the served version's change is missing, only the
  * missing ids, grouped by grant, performed at the version's own
  * `generation.finishedAt` so INV-2's 36 hours run from when the customer's
  * site changed, never from this write (ruling 2026-09-27 item 3). Throws
@@ -651,7 +657,21 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const now = deps.now ?? (() => new Date());
   const refuse = (reason: PromoteRefusal, detail: string): PromoteOutcome => ({ kind: "refused", reason, detail });
 
-  // 1. Preflight. Nothing is written above the swap except a failure record.
+  // 1. The served site, and its own missing ledger rows before any refusal
+  // (CF4): a row needs neither facts nor a sender.
+  const served = await deps.sites.readServed(slug);
+  if (served) {
+    try {
+      await finishServedLedger(slug, served, deps, now);
+    } catch (err) {
+      return refuse(
+        "owner_ledger_pending",
+        `The live version (${served.ref}) changed owner photos and its action_log rows could not be written (${err instanceof Error ? err.name : "write failed"}); nothing was rendered or swapped. Re-run the same command when the ledger answers.`,
+      );
+    }
+  }
+
+  // 1b. Preflight. Nothing else is written above the swap except a failure record.
   if (!deps.email) return refuse("no_email_sender", "No transactional sender carries the photos-up email; no photo goes up without it.");
   if (!deps.replyTo) return refuse("no_reply_to", "NORTHLIGHT_REPLY_TO is not a watched inbox address; the takedown channel would not exist.");
   const to = await deps.recipient(slug);
@@ -663,7 +683,6 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     return refuse("no_site_link", "No link to the site can be made (the preview secret is not set).");
   }
 
-  const served = await deps.sites.readServed(slug);
   if (!served) return refuse("no_served_site", "Nothing is served yet. The approval stands; the next generation starts from it.");
   const inputs = served.inputs;
   if (!inputs) return refuse("no_inputs", "The served site was stored before its inputs were, so it cannot be rebuilt without a model. Regenerate it first.");
@@ -673,16 +692,6 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   }
   const businessName = record.facts.displayName;
   const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
-
-  // 1b. Finish first: the served version's own rows, before anything of this run.
-  try {
-    await finishServedLedger(slug, served, deps, now);
-  } catch (err) {
-    return refuse(
-      "owner_ledger_pending",
-      `The live version (${served.ref}) changed owner photos and its action_log rows could not be written (${err instanceof Error ? err.name : "write failed"}); nothing was rendered or swapped. Re-run the same command when the ledger answers.`,
-    );
-  }
 
   // 2. The map, from approved rows whose grant and variants hold.
   const servedIds = idsOf(ownerMapOf(inputs));
@@ -740,7 +749,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   }
 
   if (added.length === 0 && removed.length === 0) {
-    // Nothing new to put up. Step 1b already finished this version's ledger
+    // Nothing new to put up. Step 1 already finished this version's ledger
     // rows (at its own finishedAt); what is left is its email.
     const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
     return { kind: "unchanged", placed: [...nextIds].sort(), skipped, notify: notifyResult };
