@@ -2,6 +2,17 @@ import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 import { TierLadder } from "./_components/tier-ladder";
+// Static image imports, not `/public` URLs or `next/image`. The host-based
+// middleware (`src/middleware.ts`) rewrites every non-excluded path on the
+// control host to `/control/...`, which turns a bare `/brand/logo.webp` into a
+// 404 and makes the image optimizer's self-fetch fail the same way. A static
+// import resolves to a hashed asset under `/_next/static/`, which the
+// middleware matcher does exclude, so the browser fetches it directly. Each
+// import also carries its intrinsic width and height, so the layout reserves
+// the box before the bytes arrive.
+import logoLockup from "../../../public/brand/customerready-logo.webp";
+import productDesktop from "../../../public/marketing/product-desktop.webp";
+import productPhone from "../../../public/marketing/product-phone.webp";
 
 /**
  * The control host root, `/`. Implements `docs/copy-funnel-spec.md` section
@@ -30,8 +41,19 @@ export default async function ControlHome({
     <>
       <header className="np-header">
         <div className="np-header-row">
-          <a href="/" className="np-wordmark">
-            CustomerReady
+          <a href="/" className="np-wordmark" aria-label="CustomerReady, home">
+            {/* The staged brand lockup (the CR monogram, dark CUSTOMER, the
+                green READY pill), transparent PNG on the light surface. A
+                plain img with intrinsic width and height so the row reserves
+                its space before the file loads; CSS caps it to the header
+                height. Kept as the link to "/". */}
+            <img
+              src={logoLockup.src}
+              alt="CustomerReady"
+              width={logoLockup.width}
+              height={logoLockup.height}
+              className="np-logo"
+            />
           </a>
           <a href="/account" className="np-signin">
             Sign in
@@ -78,6 +100,44 @@ export default async function ControlHome({
                 </div>
               </dl>
             </aside>
+          </div>
+        </section>
+
+        {/* Product showcase. The strongest image for a product that builds
+            websites is the product: a real site rendered by the same pipeline
+            that builds a customer's, shown in a browser frame with the phone
+            render beside it. Not a stock photo and not a drawn mockup, so the
+            visitor judges the actual output. The only text here is the
+            browser's own address bar, which is chrome, not a claim; the
+            screenshots are optimized webp in public/marketing/. */}
+        <section className="np-section on-alt showcase">
+          <div className="np-container">
+            <div className="showcase-stage">
+              <figure className="browser">
+                <div className="browser-bar" aria-hidden="true">
+                  <span className="browser-dot" />
+                  <span className="browser-dot" />
+                  <span className="browser-dot" />
+                  <span className="browser-url">vandenberg-roofing.customerready.app</span>
+                </div>
+                <img
+                  src={productDesktop.src}
+                  alt="A finished CustomerReady site for a roofing business, shown on a laptop"
+                  width={productDesktop.width}
+                  height={productDesktop.height}
+                  className="browser-shot"
+                />
+              </figure>
+              <figure className="phone" aria-hidden="true">
+                <img
+                  src={productPhone.src}
+                  alt=""
+                  width={productPhone.width}
+                  height={productPhone.height}
+                  className="phone-shot"
+                />
+              </figure>
+            </div>
           </div>
         </section>
 
@@ -291,6 +351,36 @@ function InterestSent() {
 }
 
 const PAGE_CSS = `
+/* Header logo. Capped to the header height, aspect ratio held by the intrinsic
+   width and height on the img, never distorted. Smaller at phone width. */
+.np-wordmark{display:inline-flex;align-items:center}
+.np-logo{height:30px;width:auto;max-width:62vw;display:block}
+@media (max-width:640px){.np-logo{height:26px}}
+
+/* Product showcase. A browser frame holding the real desktop render, with the
+   phone render floated at the corner to show the same site is responsive. The
+   frame is drawn from product-surface tokens so it belongs to the brand, not a
+   generic chrome. */
+.showcase{padding-top:20px}
+.showcase-stage{position:relative;max-width:960px;margin:0 auto}
+.browser{margin:0;border:1px solid var(--np-line);border-radius:12px;overflow:hidden;
+  background:var(--np-surface);box-shadow:0 26px 64px -28px rgba(18,32,25,.4)}
+.browser-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;
+  background:var(--np-surface);border-bottom:1px solid var(--np-line)}
+.browser-dot{width:10px;height:10px;border-radius:999px;background:var(--np-line);flex:0 0 auto}
+.browser-url{margin-left:8px;flex:1;min-width:0;font-size:12px;color:var(--np-ink-muted);
+  background:var(--np-surface-alt);border-radius:999px;padding:5px 14px;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-shot{width:100%;height:auto;display:block}
+.phone{position:absolute;right:-6px;bottom:-26px;width:148px;margin:0;
+  border:6px solid var(--np-ink);border-radius:24px;overflow:hidden;background:var(--np-ink);
+  box-shadow:0 22px 44px -18px rgba(18,32,25,.55)}
+.phone-shot{width:100%;height:auto;display:block;border-radius:18px}
+@media (max-width:760px){
+  .showcase-stage{max-width:520px}
+  .phone{display:none}
+}
+
 .hero{padding-top:56px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:44px;
   align-items:center}
