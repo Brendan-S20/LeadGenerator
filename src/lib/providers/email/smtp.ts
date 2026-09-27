@@ -183,71 +183,27 @@ const BASE_BACKOFF_MS = 250;
 const MAX_BACKOFF_MS = 4_000;
 
 /**
- * Renders the wire subject and body. The two photo emails carry their words in
- * the payload (spec 9.7, U7), and so do the G1 site notice and the two
- * operator lifecycle notices (their approved wording comes from the app's copy
- * module), so those ride through verbatim and no customer-facing sentence for
- * them lives here. The lifecycle notices about a Stripe test-mode change get
- * the `[TEST]` subject marker the receipt carries, and nothing else. The three older templates
- * (`magic_link`, `receipt`, `subscription_canceled`) still carry structured
- * data rather than rendered copy, so this file renders a plain, factual body
- * from that data as the minimum a real SMTP send needs. When those templates
- * grow payload copy like the photo emails, this renderer drops to the photo
- * path for them too and holds no sentence at all.
+ * Renders the wire subject and body. Every template carries its words in the
+ * payload: the photo emails (spec 9.7, U7), the G1 site notice, the two
+ * operator lifecycle notices, and the customer's own three notices
+ * (`magic_link`, `receipt`, `subscription_canceled`, pinned by the INV-28
+ * ruling of 2026-09-27). They ride through verbatim and no customer-facing
+ * sentence lives here. A billing notice about a Stripe test-mode (or fake)
+ * change gets the `[TEST] ` subject marker, and nothing else is added.
  */
 export function renderMail(message: EmailMessage): { subject: string; text: string } {
   switch (message.template) {
+    case "magic_link":
     case "photo_link":
     case "photos_up":
     case "site_rebuilt":
       return { subject: message.data.subject, text: message.data.text };
+    case "receipt":
+    case "subscription_canceled":
     case "subscription_paused_by_operator":
     case "subscription_canceled_by_operator":
       return { subject: markTest(message.data.test, message.data.subject), text: message.data.text };
-    case "magic_link": {
-      const { linkUrl, expiresAt } = message.data;
-      return {
-        subject: "Your sign-in link",
-        text: [
-          "Use this link to sign in:",
-          "",
-          linkUrl,
-          "",
-          `This link expires ${whenUtc(expiresAt)}.`,
-          "If you did not ask to sign in, you can ignore this email.",
-        ].join("\n"),
-      };
-    }
-    case "receipt": {
-      const { tierName, amountUsd, periodStart, gbpDisclosure, test } = message.data;
-      return {
-        subject: markTest(test, `Your ${tierName} receipt`),
-        text: [
-          `Plan: ${tierName}`,
-          `Amount: $${amountUsd.toFixed(2)} USD`,
-          `Billing period starts ${whenUtc(periodStart)}.`,
-          "",
-          gbpDisclosure,
-          ...(test ? ["", "This is a test message. No payment was taken."] : []),
-        ].join("\n"),
-      };
-    }
-    case "subscription_canceled": {
-      const { tierName, effectiveAt, test } = message.data;
-      return {
-        subject: markTest(test, `Your ${tierName} subscription is canceled`),
-        text: [
-          `Your ${tierName} subscription is canceled.`,
-          `It ends ${whenUtc(effectiveAt)}.`,
-          ...(test ? ["", "This is a test message."] : []),
-        ].join("\n"),
-      };
-    }
   }
-}
-
-function whenUtc(date: Date): string {
-  return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toUTCString() : "soon";
 }
 
 function markTest(test: boolean, subject: string): string {

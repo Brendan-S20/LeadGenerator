@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyMagicLinkToken } from "@/app/_lib/accounts/magic-link";
+import { consumeMagicLink } from "@/app/_lib/accounts/magic-link-use";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
 import { ACCOUNT_SESSION_COOKIE, ACCOUNT_SESSION_MAX_AGE_SECONDS, createSession } from "@/app/_lib/accounts/session";
 import { loadSubscription } from "@/app/_lib/billing/store";
@@ -9,6 +10,12 @@ import { loadSubscription } from "@/app/_lib/billing/store";
  * page, because it has to set an httpOnly cookie and redirect before any
  * component renders, the same reason `middleware.ts` is a function and not a
  * layout.
+ *
+ * Single use (INV-28 ruling 2026-09-27): after the token's MAC, expiry and
+ * owner checks pass, its use is recorded (`magic-link-use.ts`) BEFORE a
+ * session exists. A second use of the same link finds the record and signs
+ * nobody in (`used`); with no record store for this backend it refuses
+ * (`single_use_unavailable`) rather than fall back to a replayable link.
  *
  * Every rejection redirects to `/account?error=<reason>` rather than
  * rendering here, so the failure copy lives in one place (`/account`'s own
@@ -29,6 +36,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   if (subscription.ownerEmail && subscription.ownerEmail !== verdict.email) {
     return redirectWithError(req, "email_mismatch");
   }
+
+  const use = await consumeMagicLink(token, verdict.expiresAt);
+  if (!use.ok) return redirectWithError(req, use.reason);
 
   const account = await getOrCreateAccount(verdict.email);
   const session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });

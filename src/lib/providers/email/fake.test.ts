@@ -30,8 +30,10 @@ describe("fakeTransactionalEmailProvider", () => {
         tenantSlug: "woodward-plumbing",
         tierName: "Growth",
         amountUsd: 299,
-        periodStart: new Date("2026-09-01T00:00:00.000Z"),
-        gbpDisclosure: "Your Google Business Profile is free to create and manage yourself.",
+        paidAt: new Date("2026-09-01T00:00:00.000Z"),
+        nextChargeAt: null,
+        subject: "Your CustomerReady receipt",
+        text: "Thanks. Here's your receipt.",
         test: true,
       },
     };
@@ -55,7 +57,7 @@ describe("fakeTransactionalEmailProvider", () => {
     const bad: EmailMessage = {
       to: "not-an-address",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/x", expiresAt: new Date() },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/x", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/x"}` },
     };
     await expect(email.send(bad)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
     expect(readdirSync(dir)).toHaveLength(0);
@@ -75,7 +77,7 @@ describe("fakeTransactionalEmailProvider", () => {
     const message: EmailMessage = {
       to: "owner@example.com",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-09-21T19:00:00.000Z") },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-09-21T19:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/signin?token=abc123"}` },
     };
     await email.send(message);
     const files = readdirSync(dir);
@@ -125,7 +127,7 @@ describe("fakeTransactionalEmailProvider", () => {
 
   it("a template without a reply-to records null", async () => {
     const email = fakeTransactionalEmailProvider({ outbox: { dir } });
-    await email.send({ to: "owner@example.com", template: "magic_link", data: { linkUrl: "https://app.example/a", expiresAt: new Date() } });
+    await email.send({ to: "owner@example.com", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
     const [file] = readdirSync(dir);
     expect((JSON.parse(readFileSync(join(dir, file as string), "utf8")) as OutboxRecord).replyTo).toBeNull();
   });
@@ -161,7 +163,7 @@ describe("fakeTransactionalEmailProvider", () => {
       to: "owner@example.com",
       replyTo: "photos@northlight.example",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/a", expiresAt: new Date() },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` },
     } as unknown as EmailMessage;
     await expect(email.send(smuggled)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
     expect(readdirSync(dir)).toHaveLength(0);

@@ -2,12 +2,14 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { tierById } from "@/lib/providers/billing";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { ACCOUNT_STATE_COPY, CANCELED_KEEPS, cancelConfirmation } from "@/app/_lib/accounts/copy";
+import { cancelConfirmation } from "@/app/_lib/accounts/copy";
+import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
+import { canceledSiteOf, pauseOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
-import { EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { cancelAction, chooseTierAction } from "./actions";
+import { AccountStatusLine, type AccountDisplayState, type AccountStatusView } from "./status";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -43,6 +45,9 @@ export default async function AccountPage({
   const subscription = await loadSubscription(session.slug);
   const businessName = prospect?.facts.displayName ?? session.slug;
   const previewLink = await safePreviewLink(session.slug);
+  const pause = subscription.state === "active" ? await pauseOf(session.slug) : null;
+  const displayState: AccountDisplayState = pause ? "paused" : subscription.state;
+  const statusView = await statusViewFor(session.slug, displayState);
 
   return (
     <main className="account np-container-narrow">
@@ -63,24 +68,9 @@ export default async function AccountPage({
       {errorMessage(q.error)}
 
       <section className="status np-card">
-        <p className="state-line" data-state={subscription.state}>
-          <span className={`state-dot state-${subscription.state}`} aria-hidden="true" />
-          {stateCopy(subscription.state)}
-        </p>
-        {subscription.state === "canceled" ? (
-          <div className="canceled-keeps">
-            <p className="np-body">{CANCELED_KEEPS}</p>
-            {/* Two paragraphs, profile first, never merged (INV-26). They
-                are set apart from the sentence above so the seven-day number
-                visibly governs the profile line and nothing else. */}
-            <div className="exit">
-              <p className="np-disclosure">{EXPORT_PROFILE}</p>
-              <p className="np-disclosure">{EXPORT_SITE}</p>
-            </div>
-          </div>
-        ) : null}
+        <AccountStatusLine view={statusView} />
         {subscription.state === "active" || subscription.state === "past_due" ? (
-          <PublishedPanel subscription={subscription} previewLink={previewLink} />
+          <PublishedPanel subscription={subscription} previewLink={previewLink} paused={pause !== null} />
         ) : (
           previewLink && (
             <p className="preview-link np-small">
@@ -132,9 +122,11 @@ export default async function AccountPage({
 function PublishedPanel({
   subscription,
   previewLink,
+  paused,
 }: {
   subscription: Awaited<ReturnType<typeof loadSubscription>>;
   previewLink: string | null;
+  paused: boolean;
 }) {
   const tier = subscription.tier ? tierById(subscription.tier) : null;
   return (
@@ -144,7 +136,9 @@ function PublishedPanel({
         you; until then it&apos;s reachable at the preview link below.
       </p>
       {tier ? <p className="np-disclosure">{disclosureFee(tier)}</p> : null}
-      {subscription.currentPeriodEnd ? (
+      {/* No renewal date while paused: collection is paused with behavior
+          void, so the page does not announce a charge that will not happen. */}
+      {subscription.currentPeriodEnd && !paused ? (
         <p className="np-small">Next renewal (synthetic, test mode): {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
       ) : null}
       {previewLink ? (
@@ -156,9 +150,21 @@ function PublishedPanel({
   );
 }
 
-function stateCopy(state: keyof typeof ACCOUNT_STATE_COPY | "none"): string {
-  if (state === "none") return "Not claimed.";
-  return ACCOUNT_STATE_COPY[state];
+/**
+ * What the status card says for this tenant. The canceled branch reads the
+ * tenant's own records: the site line from what the platform does to a
+ * canceled site, the profile sentence only with manager access, and the site
+ * sentence from the domain record (INV-26 ruling 2026-09-27).
+ */
+async function statusViewFor(slug: string, state: AccountDisplayState): Promise<AccountStatusView> {
+  if (state !== "canceled") return { state, canceledSiteLine: null, exportProfile: null, exportSite: null };
+  const [site, managerAccess, domain] = await Promise.all([canceledSiteOf(slug), profileManagerAccessOf(slug), tenantDomainOf(slug)]);
+  return {
+    state,
+    canceledSiteLine: canceledSiteLine(site),
+    exportProfile: exportProfileSentence(managerAccess),
+    exportSite: exportSiteSentence(domain),
+  };
 }
 
 async function safePreviewLink(slug: string): Promise<string | null> {
@@ -172,22 +178,22 @@ async function safePreviewLink(slug: string): Promise<string | null> {
   }
 }
 
+const ERROR_LINES: Readonly<Record<string, string>> = {
+  signed_out: "Sign in again using your claim link.",
+  email_mismatch: "This link no longer matches the account on file.",
+  expired: "That link expired. Ask for a new one from your claim page.",
+  used: "That link was already used. Ask for a new one from your claim page.",
+  single_use_unavailable: "Sign-in isn't working right now. Try your link again later.",
+  bad_signature: "That link isn't valid.",
+  malformed: "That link isn't valid.",
+  cannot_choose_tier: "That action isn't available for your subscription's current state.",
+  cannot_cancel: "That action isn't available for your subscription's current state.",
+  nothing_to_cancel: "There's nothing to cancel yet.",
+};
+
 function errorMessage(error: string | undefined) {
   if (!error) return null;
-  const text =
-    error === "signed_out"
-      ? "Sign in again using your claim link."
-      : error === "email_mismatch"
-        ? "This link no longer matches the account on file."
-        : error === "expired"
-          ? "That link expired. Ask for a new one from your claim page."
-          : error === "bad_signature" || error === "malformed"
-            ? "That link isn't valid."
-            : error === "cannot_choose_tier" || error === "cannot_cancel"
-              ? "That action isn't available for your subscription's current state."
-              : error === "nothing_to_cancel"
-                ? "There's nothing to cancel yet."
-                : "Something went wrong.";
+  const text = Object.hasOwn(ERROR_LINES, error) ? ERROR_LINES[error] : "Something went wrong.";
   return (
     <p className="np-error" role="alert">
       {text}
@@ -208,6 +214,7 @@ const CSS = `
 .state-dot.state-active{background:var(--np-accent)}
 .state-dot.state-past_due{background:var(--np-danger)}
 .state-dot.state-claimed{background:var(--np-ink-muted)}
+.state-dot.state-paused{background:var(--np-ink-muted)}
 .state-dot.state-canceled{background:var(--np-ink-muted)}
 .canceled-keeps{margin:0 0 12px;display:grid;gap:12px}
 .canceled-keeps .exit{display:grid;gap:8px;padding:14px 16px;background:var(--np-surface-alt);

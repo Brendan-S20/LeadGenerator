@@ -1,12 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
-import { tierById } from "@/lib/providers/billing";
+import { buildReceiptMessage } from "@/app/_lib/accounts/customer-notices";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { loadCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { loadSubscription } from "@/app/_lib/billing/store";
-import { DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
+import { originFromHeaders } from "@/app/_lib/origin";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -28,27 +29,13 @@ export async function approveCheckoutAction(sessionId: string): Promise<void> {
     redirect(publicPath(`/checkout/fake/${encodeURIComponent(sessionId)}?error=checkout_failed`));
   }
 
+  // The approved `receipt` wording (INV-28 ruling 2026-09-27 item 5), from
+  // the same record the account page reads. A missing fact (no preview
+  // secret for the site link, no receipt line) sends nothing; the checkout
+  // itself already landed and the account page lists the receipt.
   const subscription = await loadSubscription(subscriptionSlugFromReceipt(sessionId));
-  if (subscription.ownerEmail && subscription.tier) {
-    const tier = tierById(subscription.tier);
-    const receipt = subscription.receipts.at(-1);
-    await providers().email!.send({
-      to: subscription.ownerEmail,
-      template: "receipt",
-      data: {
-        tenantSlug: subscription.slug,
-        tierName: tier.name,
-        amountUsd: tier.priceUsd,
-        periodStart: new Date(receipt?.at ?? subscription.startedAt ?? new Date().toISOString()),
-        // `gbpDisclosure` (`src/lib/providers/email/templates.ts`) is the free-
-        // GBP disclosure specifically, not the fee line: a real renderer needs
-        // both `Tier`/`amountUsd` (already above, for DISCLOSURE_FEE's numbers)
-        // and this, per docs/copy-funnel-spec.md section 5's three-part body.
-        gbpDisclosure: DISCLOSURE_GBP,
-        test: true,
-      },
-    });
-  }
+  const built = await buildReceiptMessage(subscription, { origin: originFromHeaders(await headers()) });
+  if (built.ok) await providers().email!.send(built.message);
 
   redirect(publicPath("/account"));
 }

@@ -27,7 +27,7 @@ describe("transactionalEmailFromEnv", () => {
       expect(email?.kind).toBe("transactional");
     }
     const email = transactionalEmailFromEnv({ NORTHLIGHT_OUTBOX_DIR: dir });
-    await email!.send({ to: "owner@example.com", template: "magic_link", data: { linkUrl: "https://app.example/a", expiresAt: new Date() } });
+    await email!.send({ to: "owner@example.com", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
     expect(readdirSync(dir)).toHaveLength(1);
   });
 

@@ -4,7 +4,7 @@ import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_li
 import { assertTransition } from "@/app/_lib/billing/state";
 import { ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
 import { getOrCreateAccount, normalizeEmail } from "./store";
-import { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } from "./magic-link";
+import { buildMagicLinkMessage } from "./magic-link-email";
 import { claimHeadline } from "./copy";
 
 /**
@@ -65,16 +65,18 @@ export async function requestMagicLink(
     await saveSubscription(subscription);
   }
 
-  const now = opts.now ?? new Date();
-  const token = await mintMagicLinkToken(email, slug, { now });
-  const link = `${opts.origin}/account/verify?token=${encodeURIComponent(token)}`;
+  // The approved magic_link wording (INV-28 ruling 2026-09-27 item 4), with
+  // the business name from the prospect's confirmed facts.
+  const message = await buildMagicLinkMessage({
+    email,
+    slug,
+    businessName: prospect.facts.displayName,
+    origin: opts.origin,
+    now: opts.now ?? new Date(),
+  });
 
   ensureBillingAndEmailProviders();
-  await providers().email!.send({
-    to: email,
-    template: "magic_link",
-    data: { linkUrl: link, expiresAt: new Date(now.getTime() + MAGIC_LINK_TTL_SECONDS * 1000) },
-  });
+  await providers().email!.send(message);
 
   return { ok: true, email };
 }

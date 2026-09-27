@@ -2,8 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
-import { isTierId, tierById, type TierId } from "@/lib/providers/billing";
+import { isTierId } from "@/lib/providers/billing";
 import { currentSession } from "@/app/_lib/accounts/current-session";
+import { buildCanceledMessage } from "@/app/_lib/accounts/customer-notices";
+import { loadProspect } from "@/app/_lib/sites/store";
 import { currentFakeBilling, ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
 import { saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
@@ -61,21 +63,22 @@ export async function cancelAction(): Promise<void> {
   const billing = currentFakeBilling();
   await billing.cancelSubscription(subscription.activeSessionId);
 
+  // The customer's own cancel notice, the approved `subscription_canceled`
+  // wording (INV-28 ruling 2026-09-27 item 6). Sent from here and nowhere
+  // else: never from a billing webhook. The cancel stands whether or not it
+  // can be sent (no watched reply-to, a missing fact); the page itself states
+  // the canceled plan either way.
   const updated = await loadSubscription(session.slug);
-  await providers().email!.send({
-    to: session.email,
-    template: "subscription_canceled",
-    data: {
-      tenantSlug: session.slug,
-      tierName: tierNameOf(updated.tier),
-      effectiveAt: new Date(updated.canceledAt ?? new Date().toISOString()),
+  const prospect = await loadProspect(session.slug);
+  if (prospect) {
+    const built = await buildCanceledMessage(updated, {
+      to: session.email,
+      businessName: prospect.facts.displayName,
+      tier: updated.tier,
       test: true,
-    },
-  });
+    });
+    if (built.ok) await providers().email!.send(built.message);
+  }
 
   redirect(publicPath("/account?canceled=1"));
-}
-
-function tierNameOf(tierId: TierId | null): string {
-  return tierId ? tierById(tierId).name : "CustomerReady";
 }

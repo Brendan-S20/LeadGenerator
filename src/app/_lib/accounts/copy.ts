@@ -1,12 +1,11 @@
 /**
  * Funnel copy for the accounts flow. Canonical source:
- * `docs/copy-funnel-spec.md` (growth, sprint 2026-09-21-e). Every string
- * below is wired verbatim against that spec where a real render surface
- * exists for it; two blocks (the magic-link and receipt email bodies) have
- * no free-text field on `providers().email`'s closed template union today
- * (`MagicLinkData`/`ReceiptData` carry structured fields only, no prose), so
- * they are kept here as the canonical text for whenever a real email
- * renderer composes one, not sent anywhere yet. Marked accordingly below.
+ * `docs/copy-funnel-spec.md` (growth, sprint 2026-09-21-e), wired verbatim
+ * where a render surface exists for it. The three customer emails
+ * (`magic_link`, `receipt`, `subscription_canceled`) are not here: their
+ * approved, pinned wording lives in `./notices.ts` (INV-28 ruling
+ * 2026-09-27); the two older email body functions that lived here are
+ * retired, and `notices.test.ts` asserts their lines gone.
  */
 
 /** Verbatim, docs/copy-funnel-spec.md section 2. */
@@ -41,88 +40,32 @@ export const EMAIL_ASK_HELP = "We send one link. No password to make up or remem
 /** Verbatim, section 2. */
 export const SEND_LINK_BUTTON = "Send My Link";
 
-/** Verbatim, section 3. */
-export const MAGIC_LINK_SUBJECT = "Here's your link";
-
 /**
- * Verbatim, section 3, canonical for the day a real email renderer exists.
- * `providers().email!`'s `magic_link` template (`MagicLinkData`) carries only
- * `linkUrl` and `expiresAt`, no prose field, so this is not sent anywhere
- * today; `claim.ts` passes the structured data and the real transactional
- * provider (Resend, unwired this sprint) would be what composes this text
- * around it.
+ * Section 6, the account page's state line. Only "claimed" has no direct row
+ * in the spec (the spec's four states are active, past due, canceled,
+ * published-but-not-live); it is this app's pre-subscription state, written to
+ * the same register.
+ *
+ * `canceled` and `paused` are the compliance office's (INV-28 ruling
+ * 2026-09-27, "The account page lines"). The canceled line is true because a
+ * cancel voids open invoices and nothing collects afterwards (L6); a line
+ * naming stopped work returns only when that work exists, reviewed first.
+ * `paused` is not a subscription state: it is an active plan whose collection
+ * is paused (behavior void, ADR-0025), shown in place of the active line.
+ *
+ * The canceled state's old second line (the "you keep" sweep) is withdrawn
+ * with no replacement (INV-26 ruling 2026-09-27). The canceled page renders
+ * this line, the site line, then the export sentences chosen per tenant in
+ * `./notices.ts`.
  */
-export function magicLinkBody(businessName: string): string {
-  return [
-    "Hi,",
-    "",
-    `Tap this to sign in to ${businessName}'s CustomerReady account.`,
-    "",
-    "[ Sign In ]",
-    "",
-    "This link works once and expires in 15 minutes. Didn't ask for this? Ignore it, nothing happens.",
-    "",
-    "CustomerReady, a product of The North.",
-  ].join("\n");
-}
-
-/** Verbatim, section 5. */
-export const RECEIPT_SUBJECT = "Your CustomerReady receipt";
-
-/**
- * Verbatim, section 5, same "no prose field yet" note as `magicLinkBody`.
- * `{day}` is the subscription's own `billingAnchorDay`.
- */
-export function receiptBody(disclosureFeeLine: string, disclosureGbpLine: string, day: number): string {
-  return [
-    "Hi,",
-    "",
-    "Thanks. Here's your receipt.",
-    "",
-    `${disclosureFeeLine} Billed today in test mode, no real card was charged. Renews on the ${day} of each month.`,
-    "",
-    disclosureGbpLine,
-    "",
-    "Cancel any time from your account page. No fee, no notice period.",
-    "",
-    // Section 5's ownership sentence, added in the 2026-09-22 re-cut and
-    // unlocked by ADR-0013. It sits after the cancel line on purpose: the
-    // receipt is the first thing a burned owner re-reads.
-    "The domain is in your name. It stays that way whether you stay or not.",
-    "",
-    "[ View Your Site ]   [ Manage Account ]",
-    "",
-    "CustomerReady, a product of The North.",
-  ].join("\n");
-}
-
-/**
- * Verbatim, section 6. Only "claimed" has no direct row in the spec (the
- * spec's four states are active, past due, canceled, published-but-not-live);
- * "claimed" is the fifth, pre-subscription state this app's machine also
- * has, so its line is the one addition, written to the same register.
- */
-export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "past_due" | "canceled", string> = {
+export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_due" | "canceled", string> = {
   claimed: "Pick a plan to publish your site.",
   active: "Billed in test mode. Your site is built and paid for.",
+  paused: "Your plan is paused. You won't be charged for the time it's paused, and your site stays up.",
   past_due:
     "Your last payment didn't go through. Update your card and we'll try again. Nothing on your site changes while we retry.",
-  canceled: "We've stopped writing, posting, and watching your profile.",
+  canceled: "Your plan is canceled. You won't be charged again.",
 };
-
-/**
- * Section 6, "Canceled" state, second line. The domain word was restored
- * 2026-09-23 on ADR-0013's decision.
- *
- * The export pair is deliberately not concatenated onto the end of this
- * string any more. It used to be, and the account page then drew all three
- * sentences as one paragraph, which is the merged reading INV-26 exists to
- * prevent: the seven-day number appeared to govern the site export too. The
- * page now renders EXPORT_PROFILE and EXPORT_SITE as their own paragraphs,
- * profile first, imported from the renderer where they are single-sourced.
- */
-export const CANCELED_KEEPS =
-  "You keep the domain, the Google Business Profile, and everything on the site as it stands today.";
 
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {

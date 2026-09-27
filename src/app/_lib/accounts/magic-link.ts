@@ -3,11 +3,16 @@ import { z } from "zod";
 /**
  * Magic-link sign-in tokens. Same HMAC pattern as
  * `src/app/_lib/preview-token.ts` (ADR-0008), with its own secret env var:
- * `ACCOUNT_MAGIC_LINK_SECRET`, documented in `.env.example`. Two things a
+ * `ACCOUNT_MAGIC_LINK_SECRET`, documented in `.env.example`. One thing a
  * preview token does not need to carry that this one does: the email is
  * inside the signed message too, because a verifier here has no other way to
- * know who clicked, and the token works once, expiring in 15 minutes, per
- * growth's copy for the email body.
+ * know who clicked. It expires in `MAGIC_LINK_TTL_SECONDS` (15 minutes).
+ *
+ * The token is stateless, so on its own it verifies every time until it
+ * expires. Single use is not a property of this module: the verify route
+ * records each token's first use (`magic-link-use.ts`) and refuses a second.
+ * Anything that verifies a token outside that route must record the use the
+ * same way, or the link is replayable there.
  *
  * Format: `1.<expiry in base36 seconds>.<email b64url>.<slug b64url>.
  * <first 16 bytes of the MAC, b64url>`. The email and slug ride in the clear,

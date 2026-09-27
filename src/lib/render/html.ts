@@ -154,6 +154,15 @@ export const EXPORT_PROFILE =
   "Exclusive control of your Google Business Profile comes back to you within 7 business days of your notice. That is Google's rule for anyone who manages a profile for a business, not a favor from us.";
 export const EXPORT_SITE =
   "The site, the writing and the domain are yours. Ask and we export them to you.";
+/**
+ * INV-26 ruling 2026-09-27: on a tenant surface (account page, receipt, cancel
+ * notices) the domain word appears only when this tenant's domain was
+ * registered through us with the customer as registrant of record. Every
+ * other tenant gets this: `EXPORT_SITE` with the domain clause removed and
+ * nothing else changed. Offer surfaces keep `EXPORT_SITE`. The choice is
+ * `exportSiteSentence` in `src/app/_lib/accounts/notices.ts`.
+ */
+export const EXPORT_SITE_NO_DOMAIN = "The site and the writing are yours. Ask and we export them to you.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",

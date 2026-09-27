@@ -25,7 +25,7 @@ describe("listOutbox", () => {
       {
         to: "owner@testbed.example",
         template: "magic_link",
-        data: { linkUrl: "https://app.example/account/verify?token=abc", expiresAt: new Date("2026-09-22T11:00:00.000Z") },
+        data: { businessName: "Alpha", linkUrl: "https://app.example/account/verify?token=abc", expiresAt: new Date("2026-09-22T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/account/verify?token=abc"}` },
       },
       "2026-09-22T10:00:00.000Z",
       "aaaaaaaa",
@@ -39,8 +39,10 @@ describe("listOutbox", () => {
           tenantSlug: "testbed-roofing",
           tierName: "Growth",
           amountUsd: 299,
-          periodStart: new Date("2026-09-22T10:00:01.000Z"),
-          gbpDisclosure: "A Google Business Profile is free to create and manage yourself.",
+          paidAt: new Date("2026-09-22T10:00:01.000Z"),
+          nextChargeAt: null,
+          subject: "Your CustomerReady receipt",
+          text: "Thanks. Here's your receipt.",
           test: true,
         },
       },
@@ -61,7 +63,7 @@ describe("listOutbox", () => {
       {
         to: "owner@testbed.example",
         template: "magic_link",
-        data: { linkUrl: "https://app.example/account/verify?token=abc123", expiresAt: new Date("2026-09-22T11:00:00.000Z") },
+        data: { businessName: "Alpha", linkUrl: "https://app.example/account/verify?token=abc123", expiresAt: new Date("2026-09-22T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/account/verify?token=abc123"}` },
       },
       "2026-09-22T10:00:00.000Z",
       "cccccccc",
@@ -105,7 +107,7 @@ describe("listOutbox", () => {
     );
     writeOutboxMessage(
       fixture.roots,
-      { to: "owner@testbed.example", template: "magic_link", data: { linkUrl: magic, expiresAt: new Date("2026-09-25T11:00:00.000Z") } },
+      { to: "owner@testbed.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: magic, expiresAt: new Date("2026-09-25T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${magic}` } },
       "2026-09-25T10:00:01.000Z",
       "dddddddd",
     );

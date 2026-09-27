@@ -1,0 +1,44 @@
+import type { EmailMessage } from "@/lib/providers/email";
+import { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } from "./magic-link";
+import { composeMagicLinkEmail } from "./notices";
+
+export type MagicLinkMessage = Extract<EmailMessage, { readonly template: "magic_link" }>;
+
+/**
+ * The one way a sign-in email is built: mint the token, build the link on the
+ * caller's origin, compose the approved `magic_link` wording (INV-28 ruling
+ * 2026-09-27 item 4) around it. Used by the claim flow and by the console's
+ * resend (slice 6d, L8), so both send the same approved words.
+ *
+ * The link is a credential: this returns it inside the message for the
+ * provider and nowhere else. Never log the result, never write it to
+ * `ops_audit`, never show it to an operator.
+ *
+ * Throws when the magic link secret is missing (`mintMagicLinkToken`) or a
+ * fact is missing (`NoticeCompositionError`); either way nothing is sent.
+ */
+export async function buildMagicLinkMessage(args: {
+  readonly email: string;
+  readonly slug: string;
+  /** From confirmed business facts, never typed. */
+  readonly businessName: string;
+  /** The origin the link is built against, e.g. the request's own. */
+  readonly origin: string;
+  readonly now?: Date;
+}): Promise<MagicLinkMessage> {
+  const now = args.now ?? new Date();
+  const token = await mintMagicLinkToken(args.email, args.slug, { now });
+  const linkUrl = `${args.origin}/account/verify?token=${encodeURIComponent(token)}`;
+  const copy = composeMagicLinkEmail({ businessName: args.businessName, linkUrl });
+  return {
+    to: args.email,
+    template: "magic_link",
+    data: {
+      businessName: args.businessName,
+      linkUrl,
+      expiresAt: new Date(now.getTime() + MAGIC_LINK_TTL_SECONDS * 1000),
+      subject: copy.subject,
+      text: copy.text,
+    },
+  };
+}

@@ -107,17 +107,17 @@ describe("renderMail", () => {
     expect(renderMail(photoLink())).toEqual({ subject: PHOTO_SUBJECT, text: PHOTO_TEXT });
   });
 
-  it("renders a magic link body carrying the link", () => {
+  it("passes a magic link's payload copy through verbatim, the link inside it", () => {
     const rendered = renderMail({
       to: "owner@example.com",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-10-01T00:00:00.000Z") },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-10-01T00:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/signin?token=abc123"}` },
     });
-    expect(rendered.text).toContain("https://app.example/auth/signin?token=abc123");
-    expect(rendered.subject).toBe("Your sign-in link");
+    expect(rendered.text).toBe("Sign in:\n\nhttps://app.example/auth/signin?token=abc123");
+    expect(rendered.subject).toBe("Your CustomerReady sign-in link");
   });
 
-  it("marks a test receipt", () => {
+  it("marks a test receipt and otherwise passes its payload copy through", () => {
     const rendered = renderMail({
       to: "owner@example.com",
       template: "receipt",
@@ -125,13 +125,15 @@ describe("renderMail", () => {
         tenantSlug: "alpha",
         tierName: "Growth",
         amountUsd: 299,
-        periodStart: new Date("2026-09-01T00:00:00.000Z"),
-        gbpDisclosure: "Your Google Business Profile is free to create and manage yourself.",
+        paidAt: new Date("2026-09-01T00:00:00.000Z"),
+        nextChargeAt: null,
+        subject: "Your CustomerReady receipt",
+        text: "Thanks. Here's your receipt.",
         test: true,
       },
     });
-    expect(rendered.subject).toBe("[TEST] Your Growth receipt");
-    expect(rendered.text).toContain("$299.00 USD");
+    expect(rendered.subject).toBe("[TEST] Your CustomerReady receipt");
+    expect(rendered.text).toBe("Thanks. Here's your receipt.");
   });
 });
 
@@ -157,7 +159,7 @@ describe("smtpTransactionalEmailProvider send", () => {
     await email.send({
       to: "owner@example.com",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/x?token=zzz", expiresAt: new Date("2026-10-01T00:00:00.000Z") },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/x?token=zzz", expiresAt: new Date("2026-10-01T00:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/x?token=zzz"}` },
     });
     expect(mails[0]?.replyTo).toBeUndefined();
     expect((sent[0] as { replyTo?: unknown }).replyTo).toBeUndefined();
@@ -182,7 +184,7 @@ describe("smtpTransactionalEmailProvider send", () => {
       to: "owner@example.com",
       replyTo: "photos@northlight.example",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/a", expiresAt: new Date() },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` },
     } as unknown as EmailMessage;
     await expect(email.send(smuggled)).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
     expect(mails).toHaveLength(0);
@@ -195,7 +197,7 @@ describe("smtpTransactionalEmailProvider send", () => {
       email.send({ to: "owner@example.com", template: "cold_outreach", data: {} } as unknown as EmailMessage),
     ).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "unknown_template");
     await expect(
-      email.send({ to: "no-at-sign", template: "magic_link", data: { linkUrl: "https://a/b", expiresAt: new Date() } }),
+      email.send({ to: "no-at-sign", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://a/b", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://a/b"}` } }),
     ).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
     expect(mails).toHaveLength(0);
   });

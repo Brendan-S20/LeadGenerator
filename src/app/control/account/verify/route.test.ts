@@ -1,0 +1,119 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Single-use magic links through the real verify route (INV-28 ruling
+ * 2026-09-27: "a test that a second use of the same link is refused and signs
+ * nobody in"). Files backend, pinned before any store loads; the postgres
+ * path's fail-closed refusal is proven in `magic-link-use.test.ts`.
+ */
+
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
+
+const { GET } = await import("./route");
+const { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } = await import("@/app/_lib/accounts/magic-link");
+const { ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
+
+const SECRET = "v".repeat(40);
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "customerready-verify-"));
+  process.env.ACCOUNT_MAGIC_LINK_SECRET = SECRET;
+  process.env.NORTHLIGHT_ACCOUNTS_DIR = join(dir, "accounts");
+  process.env.NORTHLIGHT_SESSIONS_DIR = join(dir, "accounts", "sessions");
+  process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  delete process.env.ACCOUNT_MAGIC_LINK_SECRET;
+  delete process.env.NORTHLIGHT_ACCOUNTS_DIR;
+  delete process.env.NORTHLIGHT_SESSIONS_DIR;
+  delete process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR;
+});
+
+function visit(token: string): Promise<Response> {
+  return GET(new NextRequest(`http://localhost:3000/account/verify?token=${encodeURIComponent(token)}`));
+}
+
+function sessionFiles(): string[] {
+  try {
+    return readdirSync(join(dir, "accounts", "sessions"));
+  } catch {
+    return [];
+  }
+}
+
+function outcome(res: Response): { location: string; setsSession: boolean } {
+  const location = res.headers.get("location") ?? "";
+  const cookie = res.headers.get("set-cookie") ?? "";
+  return { location, setsSession: cookie.includes(`${ACCOUNT_SESSION_COOKIE}=`) };
+}
+
+describe("GET /account/verify: a magic link signs in once", () => {
+  it("the first use signs in; a second use of the same link is refused and signs nobody in", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+
+    const first = outcome(await visit(token));
+    expect(first.location).toBe("http://localhost:3000/account");
+    expect(first.setsSession).toBe(true);
+    expect(sessionFiles()).toHaveLength(1);
+
+    const second = outcome(await visit(token));
+    expect(second.location).toBe("http://localhost:3000/account?error=used");
+    expect(second.setsSession).toBe(false);
+    expect(sessionFiles()).toHaveLength(1);
+
+    // And a third, for good measure: still refused, still one session.
+    expect(outcome(await visit(token)).location).toBe("http://localhost:3000/account?error=used");
+    expect(sessionFiles()).toHaveLength(1);
+  });
+
+  it("two clicks racing on one link: exactly one signs in", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    const results = (await Promise.all([visit(token), visit(token), visit(token)])).map(outcome);
+    expect(results.filter((r) => r.setsSession)).toHaveLength(1);
+    expect(results.filter((r) => r.location.endsWith("?error=used"))).toHaveLength(2);
+    expect(sessionFiles()).toHaveLength(1);
+  });
+
+  it("an expired link is refused, signs nobody in, and records no use", async () => {
+    const minted = new Date(Date.now() - (MAGIC_LINK_TTL_SECONDS + 60) * 1000);
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: minted });
+    const res = outcome(await visit(token));
+    expect(res.location).toBe("http://localhost:3000/account?error=expired");
+    expect(res.setsSession).toBe(false);
+    expect(sessionFiles()).toHaveLength(0);
+    expect(() => readdirSync(join(dir, "accounts", "used-links"))).toThrow();
+  });
+
+  it("a second, separately minted link for the same owner still works once", async () => {
+    const one = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: new Date(Date.now() - 5000) });
+    const two = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    expect(one).not.toBe(two);
+    expect(outcome(await visit(one)).setsSession).toBe(true);
+    expect(outcome(await visit(two)).setsSession).toBe(true);
+    expect(outcome(await visit(one)).location).toContain("error=used");
+    expect(outcome(await visit(two)).location).toContain("error=used");
+  });
+
+  it("a tampered link is refused before any use is recorded", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    const tampered = token.slice(0, -2) + (token.endsWith("AA") ? "BB" : "AA");
+    expect(outcome(await visit(tampered)).location).toBe("http://localhost:3000/account?error=bad_signature");
+    // The genuine link was not burned by the forgery.
+    expect(outcome(await visit(token)).setsSession).toBe(true);
+  });
+});

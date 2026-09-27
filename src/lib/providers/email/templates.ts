@@ -17,32 +17,53 @@
  * rather than a convention someone has to remember.
  */
 
+/**
+ * The customer's own three notices carry their words in the payload, like the
+ * photo emails: `subject` and `text` are the approved, pinned wording
+ * composed by the app's copy module (`src/app/_lib/accounts/notices.ts`, the
+ * INV-28 ruling of 2026-09-27, items 4 to 6) and ride through verbatim. This
+ * file holds no sentence of them. The structured fields are the facts the
+ * copy module composed from, kept for the outbox record; nothing renders them.
+ */
 export interface MagicLinkData {
-  /** The full sign-in URL, already signed. Never logged; see `../email/log.ts`. */
+  readonly businessName: string;
+  /** The full sign-in URL, already signed. A credential: never logged (see `../email/log.ts`), redacted in the outbox view. */
   readonly linkUrl: string;
   readonly expiresAt: Date;
+  readonly subject: string;
+  readonly text: string;
 }
 
 export interface ReceiptData {
   readonly tenantSlug: string;
   readonly tierName: string;
+  /** What was paid, from the paid invoice, never the tier price. */
   readonly amountUsd: number;
-  readonly periodStart: Date;
-  /**
-   * The mandated disclosure (docs/03-compliance.md, business case item 7):
-   * a Google Business Profile is free to create and manage, and this charge
-   * is for management of it. Composed and worded by the caller, who owns the
-   * exact copy; carried as data rather than hardcoded here so a copy change
-   * is not a provider change and this file is not where legal text lives.
-   */
-  readonly gbpDisclosure: string;
+  readonly paidAt: Date;
+  /** The provider's next scheduled charge, or null when none is scheduled. */
+  readonly nextChargeAt: Date | null;
+  readonly subject: string;
+  readonly text: string;
+  /** A Stripe test-mode (or fake) charge: the adapter prefixes the subject with `[TEST] `. */
   readonly test: boolean;
 }
 
+/**
+ * The customer's own cancel ("You canceled"). Sent only from the account
+ * page's cancel, never from a billing webhook (INV-28 ruling item 6), and it
+ * names the watched reply-to because it tells the reader to reply.
+ */
 export interface SubscriptionCanceledData {
+  readonly businessName: string;
   readonly tenantSlug: string;
   readonly tierName: string;
-  readonly effectiveAt: Date;
+  readonly canceledAt: Date;
+  /** Mirrors `SubscriptionCancelTiming` in `../billing/lifecycle`. */
+  readonly timing: "at_period_end" | "immediately";
+  /** When the plan ends: `canceledAt` for `immediately`, the paid period's end for `at_period_end`. */
+  readonly endsAt: Date;
+  readonly subject: string;
+  readonly text: string;
   readonly test: boolean;
 }
 
@@ -123,15 +144,43 @@ export interface SiteRebuiltEmailData {
  */
 
 /**
- * Why an operator changed a customer's plan. A CLOSED list, never free text:
- * an operator's own words would go straight to a customer. Each code has one
- * reviewed reason line in the copy module; adding a code means adding its
- * wording and a compliance review, then one entry here.
+ * Why an operator changed a customer's plan. CLOSED lists, never free text:
+ * an operator's own words would go straight to a customer. The lists are the
+ * compliance office's (docs/03, INV-28 ruling 2026-09-27, "The closed operator
+ * reasons"): pause `customer_request`, `billing_question`; cancel
+ * `customer_request`, `payment_failed`. Each code is exactly one approved
+ * `reason_line.<code>` branch in its notice's pinned block, and
+ * `templates.test.ts` reads both blocks and proves the lists and the
+ * branches are the same set. A new reason is a new approved line and a new
+ * pin there first, then one entry here.
+ *
+ * `payment_failed` is a cancel reason only, offered only when the provider's
+ * record shows the subscription `past_due` at preflight and only with timing
+ * `immediately`; that condition is the console's preflight to enforce, not
+ * this type's.
  */
-export type OperatorPlanChangeReason = "customer_request";
+export type OperatorPauseReason = "customer_request" | "billing_question";
+export type OperatorCancelReason = "customer_request" | "payment_failed";
+/** Either list. Kept for callers that record a reason without knowing which act it was. */
+export type OperatorPlanChangeReason = OperatorPauseReason | OperatorCancelReason;
 
-export const OPERATOR_PLAN_CHANGE_REASONS: readonly OperatorPlanChangeReason[] = Object.freeze(["customer_request"]);
+export const OPERATOR_PAUSE_REASONS: readonly OperatorPauseReason[] = Object.freeze(["customer_request", "billing_question"]);
+export const OPERATOR_CANCEL_REASONS: readonly OperatorCancelReason[] = Object.freeze(["customer_request", "payment_failed"]);
+export const OPERATOR_PLAN_CHANGE_REASONS: readonly OperatorPlanChangeReason[] = Object.freeze([
+  "customer_request",
+  "billing_question",
+  "payment_failed",
+]);
 
+export function isOperatorPauseReason(value: unknown): value is OperatorPauseReason {
+  return typeof value === "string" && (OPERATOR_PAUSE_REASONS as readonly string[]).includes(value);
+}
+
+export function isOperatorCancelReason(value: unknown): value is OperatorCancelReason {
+  return typeof value === "string" && (OPERATOR_CANCEL_REASONS as readonly string[]).includes(value);
+}
+
+/** In either list. A pause or cancel payload is checked against its own list (`isOperatorPauseReason`, `isOperatorCancelReason`). */
 export function isOperatorPlanChangeReason(value: unknown): value is OperatorPlanChangeReason {
   return typeof value === "string" && (OPERATOR_PLAN_CHANGE_REASONS as readonly string[]).includes(value);
 }
@@ -139,7 +188,7 @@ export function isOperatorPlanChangeReason(value: unknown): value is OperatorPla
 export interface SubscriptionPausedByOperatorEmailData {
   readonly businessName: string;
   readonly tierName: string;
-  readonly reason: OperatorPlanChangeReason;
+  readonly reason: OperatorPauseReason;
   /** The provider's pause confirmation time. */
   readonly pausedAt: Date;
   /** When collection resumes by itself, or null when paused until an operator resumes it. */
@@ -154,7 +203,7 @@ export interface SubscriptionPausedByOperatorEmailData {
 export interface SubscriptionCanceledByOperatorEmailData {
   readonly businessName: string;
   readonly tierName: string;
-  readonly reason: OperatorPlanChangeReason;
+  readonly reason: OperatorCancelReason;
   /** The provider's cancel confirmation time. */
   readonly canceledAt: Date;
   /** Mirrors `SubscriptionCancelTiming` in `../billing/lifecycle`. */
@@ -169,8 +218,10 @@ export interface SubscriptionCanceledByOperatorEmailData {
 }
 
 /**
- * `replyTo` is REQUIRED on the photo emails, the G1 site notice and the two
- * operator lifecycle notices, and absent from the rest. U2: until the account
+ * `replyTo` is REQUIRED on the photo emails, the G1 site notice, the two
+ * operator lifecycle notices and the customer's own cancel notice (INV-28
+ * ruling 2026-09-27 item 6: it tells the reader to reply), and absent from
+ * `magic_link` and `receipt`. Every template carries payload copy. U2: until the account
  * page has a withdraw control, a reply to a photo email is the takedown
  * channel, so every one of them names the watched inbox
  * (`NORTHLIGHT_REPLY_TO`, INV-14 ruling U2). ADR-0023 decision 5 makes a
@@ -182,7 +233,7 @@ export interface SubscriptionCanceledByOperatorEmailData {
 export type EmailMessage =
   | { readonly to: string; readonly template: "magic_link"; readonly data: MagicLinkData }
   | { readonly to: string; readonly template: "receipt"; readonly data: ReceiptData }
-  | { readonly to: string; readonly template: "subscription_canceled"; readonly data: SubscriptionCanceledData }
+  | { readonly to: string; readonly replyTo: string; readonly template: "subscription_canceled"; readonly data: SubscriptionCanceledData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "site_rebuilt"; readonly data: SiteRebuiltEmailData }
@@ -216,6 +267,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
 ]);
 
 const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["template"]>([
+  "subscription_canceled",
   "photo_link",
   "photos_up",
   "site_rebuilt",

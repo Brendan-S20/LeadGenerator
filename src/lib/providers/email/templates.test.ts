@@ -12,7 +12,7 @@ describe("EmailMessage template union", () => {
     const magicLink: EmailMessage = {
       to: "owner@example.com",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/abc", expiresAt: new Date() },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/abc", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/abc"}` },
     };
     const receipt: EmailMessage = {
       to: "owner@example.com",
@@ -21,15 +21,28 @@ describe("EmailMessage template union", () => {
         tenantSlug: "woodward-plumbing",
         tierName: "Growth",
         amountUsd: 299,
-        periodStart: new Date(),
-        gbpDisclosure: "Your Google Business Profile is free to create and manage yourself.",
+        paidAt: new Date(),
+        nextChargeAt: null,
+        subject: "Your CustomerReady receipt",
+        text: "Thanks. Here's your receipt.",
         test: true,
       },
     };
     const canceled: EmailMessage = {
       to: "owner@example.com",
+      replyTo: "help@customerready.example",
       template: "subscription_canceled",
-      data: { tenantSlug: "woodward-plumbing", tierName: "Growth", effectiveAt: new Date(), test: true },
+      data: {
+        businessName: "Woodward Plumbing",
+        tenantSlug: "woodward-plumbing",
+        tierName: "Growth",
+        canceledAt: new Date(),
+        timing: "immediately",
+        endsAt: new Date(),
+        subject: "Your CustomerReady plan is canceled",
+        text: "Hi,",
+        test: true,
+      },
     };
     expect([magicLink, receipt, canceled].map((m) => m.template)).toEqual([
       "magic_link",
@@ -54,7 +67,7 @@ describe("EmailMessage template union", () => {
     // @ts-expect-error a photo_link without replyTo does not typecheck (U2).
     const noReplyTo: EmailMessage = { to: "owner@example.com", template: "photo_link", data: link.data };
     // @ts-expect-error a magic link carries no replyTo.
-    const stray: EmailMessage = { to: "owner@example.com", replyTo: "x@y.example", template: "magic_link", data: { linkUrl: "u", expiresAt: new Date() } };
+    const stray: EmailMessage = { to: "owner@example.com", replyTo: "x@y.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "u", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"u"}` } };
     // @ts-expect-error no photo, media id or storage path rides in a photo email's data.
     const withPhoto: EmailMessage = { ...up, data: { ...up.data, mediaId: "m" } };
     expect([link, up, noReplyTo, stray, withPhoto]).toHaveLength(5);
@@ -62,7 +75,8 @@ describe("EmailMessage template union", () => {
     expect(requiresReplyTo("photos_up")).toBe(true);
     expect(requiresReplyTo("magic_link")).toBe(false);
     expect(requiresReplyTo("receipt")).toBe(false);
-    expect(requiresReplyTo("subscription_canceled")).toBe(false);
+    // The customer's own cancel notice tells him to reply (INV-28 ruling 2026-09-27 item 6).
+    expect(requiresReplyTo("subscription_canceled")).toBe(true);
   });
 
   it("the G1 site notice and the two operator lifecycle notices require a reply-to and carry payload copy", () => {

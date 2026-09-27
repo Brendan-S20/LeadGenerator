@@ -2,14 +2,13 @@ import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, EXPORT_PROFILE, EXPORT_SITE } from "@/lib/render/html";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 import { TierLadder } from "./_components/tier-ladder";
-// Static image imports, not `/public` URLs or `next/image`. The host-based
-// middleware (`src/middleware.ts`) rewrites every non-excluded path on the
-// control host to `/control/...`, which turns a bare `/brand/logo.webp` into a
-// 404 and makes the image optimizer's self-fetch fail the same way. A static
-// import resolves to a hashed asset under `/_next/static/`, which the
-// middleware matcher does exclude, so the browser fetches it directly. Each
-// import also carries its intrinsic width and height, so the layout reserves
-// the box before the bytes arrive.
+// Static image imports, not `/public` URLs or `next/image`. A static import
+// resolves to a hashed, long-cacheable asset under `/_next/static/` and
+// carries its intrinsic width and height, so the layout reserves the box
+// before the bytes arrive. (The control host's middleware now passes files in
+// `public/brand` and `public/marketing` through unrewritten,
+// `isControlPublicAsset`, so a bare `/brand/...` URL would also load; the
+// static import is kept for the hash and the intrinsic size.)
 import logoLockup from "../../../public/brand/customerready-logo.webp";
 import productDesktop from "../../../public/marketing/product-desktop.webp";
 import productPhone from "../../../public/marketing/product-phone.webp";

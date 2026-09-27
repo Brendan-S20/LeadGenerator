@@ -20,7 +20,7 @@ describe("writeOutbox", () => {
     const message: EmailMessage = {
       to: "owner@example.com",
       template: "magic_link",
-      data: { linkUrl: "https://app.example/auth/abc123", expiresAt: new Date("2026-09-21T18:00:00.000Z") },
+      data: { businessName: "Alpha", linkUrl: "https://app.example/auth/abc123", expiresAt: new Date("2026-09-21T18:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/abc123"}` },
     };
 
     const path = writeOutbox(message, { dir, now: () => new Date("2026-09-21T18:04:00.000Z"), idFactory: () => "fixed" });
@@ -46,8 +46,19 @@ describe("writeOutbox", () => {
     const nested = join(dir, "does", "not", "exist", "yet");
     const message: EmailMessage = {
       to: "owner@example.com",
+      replyTo: "help@customerready.example",
       template: "subscription_canceled",
-      data: { tenantSlug: "x", tierName: "Growth", effectiveAt: new Date(), test: true },
+      data: {
+        businessName: "Alpha",
+        tenantSlug: "x",
+        tierName: "Growth",
+        canceledAt: new Date(),
+        timing: "immediately",
+        endsAt: new Date(),
+        subject: "Your CustomerReady plan is canceled",
+        text: "Hi,",
+        test: true,
+      },
     };
     const path = writeOutbox(message, { dir: nested });
     expect(readdirSync(nested)).toHaveLength(1);
@@ -62,8 +73,10 @@ describe("writeOutbox", () => {
         tenantSlug: "x",
         tierName: "Growth",
         amountUsd: 299,
-        periodStart: new Date(),
-        gbpDisclosure: "disclosure",
+        paidAt: new Date(),
+        nextChargeAt: null,
+        subject: "Your CustomerReady receipt",
+        text: "Thanks. Here's your receipt.",
         test: true,
       },
     };
