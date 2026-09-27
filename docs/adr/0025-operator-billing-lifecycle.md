@@ -69,3 +69,55 @@ finalizes and charges; until a test-mode run settles it, a pause should also ref
   surface in needs-attention; expected well under 0.1 operator minute per tenant per month.
 - **One-way:** an immediate cancel (Stripe cannot reactivate it) and a void (final). Pause, resume,
   the flag and the version pin are reversible.
+
+## Addendum 2026-09-27 (sprint hh): the card update portal and the next charge date
+Built by integrations in `portal.ts`, `stripe.ts`, `fake.ts` and `select.ts` (uncommitted at
+writing) for L10-gg5 and the INV-28 sprint hh ruling's portal conditions. Each point is a check a
+later agent could drop as redundant; each drop lets a customer act around an approved notice.
+
+8. **The portal configuration is read and checked before every session, as an allowlist.** Payment
+   method update must be on; read-only invoice history is the only other feature tolerated. Any
+   other feature on, named or not (cancel, plan or quantity switch, customer information update, a
+   pause feature, a feature Stripe adds later), refuses `not_configured` code `portal_misconfigured`
+   and creates no session. So do an inactive or missing configuration and a failed read; an answer
+   missing a checked feature is `malformed_response`, never read as off. Never cache the result or
+   turn the allowlist into a denylist: the Dashboard toggle is the setting, this check is the
+   control. A portal cancel would skip our confirmation, L6 and `subscription_canceled`.
+9. **The checked configuration id is always sent** on the session create:
+   `STRIPE_PORTAL_CONFIGURATION_ID` (must match `bpc_`) when set, else the default just read.
+   Omitted, Stripe opens under whatever default is current, not the one checked. An answer naming a
+   different configuration is not handed out.
+10. **The return URL is ours:** https on `CONTROL_DOMAIN`, default port, no credentials, at most 2048
+    characters. Localhost only under a test key or the fake; refused under a live key even with live
+    billing on.
+11. **The portal sits behind decision 5's gate, unchanged.** A live key, a `cs_live_` id, or a
+    live-mode session, configuration or portal answer refuses `live_disabled` unless
+    `BILLING_LIVE_ENABLED` is exactly `true`. It moves no money itself but is where a live card is
+    replaced and a past-due invoice retried.
+12. **The portal URL never reaches a log line or an error** (nor the customer id or return URL). It
+    is a bearer credential to the customer's billing page: one redirect, never stored.
+13. **Inspect's next charge date is Stripe's, never computed from the period end.** It is
+    `next_payment_attempt` on `POST /v1/invoices/create_preview`, which creates no invoice and is
+    inspect's only POST; null when ended, paused, `amount_due` is 0, or `invoice_upcoming_none`, and
+    any other failure throws. A period end is not a charge date once retries, pauses or pending items
+    apply, and the account line is byte-equal to the receipt's. The past-due retry date is the
+    earliest open invoice's `next_payment_attempt`.
+
+**Pinned by:** `portal.test.ts` (the allowlist cases including "a feature Stripe adds later, on",
+the failed and malformed reads, "POSTs exactly customer, return_url and the checked configuration",
+the pinned id test, "opened under another configuration", "localhost is accepted under a test key
+and refused under a live key ...", the live-mode refusals, and "no key, no portal URL ... reaches a
+log line or an error"); `stripe.test.ts` inspect tests "the preview is the only POST", "charge dates
+come from the provider ...", "no upcoming invoice, nothing due ..." and the live preview refusal.
+
+**Owed: the gg5 test-mode proof (ruling condition 4),** so the portal path and the preview field are
+unexercised against Stripe until it runs: fail a renewal, update the card in the portal, advance a
+test clock to the retry, see the new card charged and the record go active; screenshot the portal at
+390 with no cancel or plan control. It also settles whether a card update itself charges (the ruling
+then pre-approves "by {next_try_on}") and whether a preview carries `next_payment_attempt` (until
+then a null drops the line). gg5 stays open until then.
+
+**Consequences.** $0 infrastructure at 100 and 1000 tenants; a session is 3 Stripe calls, inspect
+gains 1. The portal configuration is one per Stripe account, so a misconfiguration is a single
+Dashboard fix, not a per-tenant step, and self-serve card updates take past-due off the operator.
+Nothing here is one-way.

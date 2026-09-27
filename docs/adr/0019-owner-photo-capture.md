@@ -131,3 +131,28 @@ every tenant and custom host. (5) A served site is immutable and a later ready v
   floors, variants and the CLI, is cheap to change.
 - **Counsel,** per docs/09: the licence grant's wording, and whether an employee's or
   subcontractor's photo is the business's to license.
+
+## Addendum 2026-09-27 (sprint hh): the owner image rule lives in the rendered gate
+Decision 6's second enforcement ("the QA gate fails any image not resolving to an approved, licensed
+media row of the same tenant") now lives in one place, `gateRenderedSite` in
+`src/lib/pipeline/qa-rendered.ts`, through `RenderedGateContext.ownerPhotos` (and `pack`, for
+decision 7's position map). The app copy in `promote.ts` (`ownerImageFindings`) is deleted; do not
+reintroduce a second scanner beside it, since the ten sprint gg bypasses were gaps between two.
+
+- **The map defaults to empty, never to the stored inputs' map.** `served-gate.ts` passes
+  `input.ownerPhotos ?? {}`. The gate trusts the map it is handed, and a stored version still holds
+  a photo withdrawn or a grant revoked since, so defaulting to it would pass that photo. Callers
+  build the map from live approved rows with unrevoked grants: the promote (`gateOwnerPhotos`) and
+  regenerate's carry-forward. Regenerate with nothing carried passes no map, so any drawn owner photo
+  fails.
+- **Findings:** `ADR-0019 image-unresolved` (a `_media` id neither placed stock nor in the map),
+  `owner-photo-position`, `owner-photo-wrong-position`, `owner-photo-refused`,
+  `owner-variant-unlisted`, `owner-alt-mismatch`, `owner-photo-twice`, `owner-half-pair`,
+  `owner-stock-collision` (all prefixed `ADR-0019`), plus `INV-14 owner-photo-share-image` and
+  `INV-14 owner-photo-in-jsonld`. Ids are read from every attribute, style and script body, parsed
+  JSON-LD, comments and bare relative paths, with escapes decoded.
+- **Pinned by:** `src/lib/pipeline/qa-rendered-owner.test.ts` (45 tests, the ten gg bypasses and
+  their neighbours, positions, variants and alt) and `src/app/_lib/sites/served-gate.test.ts` ("fails
+  a drawn owner photo unless the caller hands the gate its approved map").
+- **Consequences:** no cost or operator minutes; reversible, but a regression here serves a photo
+  the owner withdrew, which INV-14 and the consent's "nowhere else" forbid.

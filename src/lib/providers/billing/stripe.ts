@@ -69,8 +69,9 @@
  *           GET  /v1/billing_portal/configurations/:bpc   when
  *                STRIPE_PORTAL_CONFIGURATION_ID is set, else
  *           GET  /v1/billing_portal/configurations?is_default=true&limit=1
- *             (refuse `portal_misconfigured` unless active, payment method
- *             update on, and cancel, plan switch and customer update off)
+ *             (an allowlist: refuse `portal_misconfigured` unless active,
+ *             payment method update on, and every other feature off except
+ *             read-only invoice history, including features Stripe adds later)
  *           POST /v1/billing_portal/sessions  customer=:cus&return_url=:url
  *                                             &configuration=:bpc
  *             (the configuration just checked, always sent, so the session
