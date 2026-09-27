@@ -111,6 +111,80 @@ Evidence: NN/g's eyetracking finds purely decorative images "completely ignored"
 attention, with no conversion measure. Nothing found measures texture or atmosphere imagery, so the
 mood fit is **[I]**. The allowlist bounds what may appear. It is not a reason to fill a position.
 
+### Frame nouns (INV-29 bound 7, ruling 2026-09-25, the T1 filter)
+
+Every subject carries `frameNouns`: single lowercase words naming what is, or honestly could be, in
+an approved photo's frame. They are never search terms. They exist because pack approval attests "no
+finished result of the trade the site sells" only for the pack's example trades, while the planner
+places tenants whose trade is not among them. A neighbor trade breaks the attestation silently: wet
+asphalt is neutral for a transmission shop and a finished driveway for a paver filed under
+`auto_marine`. The question is representation. A frame that shows what this tenant sells reads as
+the tenant's own result, which is INV-9's harm. Frame nouns are the mechanical cover for trades the
+reviewer never attested.
+
+This is a separate guard from the neighbor rule in `src/lib/photos/stock.ts`
+(`STOCK_SAFE_NEIGHBORS`), which governs which sections a band may sit between, so a photo never
+appears to illustrate a claim. That rule is about what the band sits next to. Frame nouns are about
+what the band shows, measured against this tenant's trade.
+
+How they are used, as built. DRESS (`src/lib/pipeline/stock.ts`, `t1Conflict`) splits each confirmed
+service name in `business_facts` on anything that is not a letter, lowercases it, and skips the
+library photo when any word equals a frame noun. There is no stemming, so plurals and compounds are
+listed literally: "sky" does not reach "skylight", "wood" does not reach "hardwood", and "Board-Up"
+matches "board". T1 filters the candidates before the rendezvous pick, so a refused photo is never
+picked, and the position renders without stock when none clears. A subject with no frame nouns is
+refused outright: an unknown frame is not a clear one. The test fails any query or alt word missing
+from the subject's nouns, apart from articles, colors and other adjectives, times of day, and
+framing words.
+
+How they were chosen: every thing the query and alt name, in the forms a service name uses; what
+could honestly be in frame even if the query does not say it; and the results each pack's rejected
+list already reasoned about, carried across packs. Not times or framing words ("night", "texture").
+Inclusive on purpose: a noun too many costs one band, a noun too few is INV-9's harm. Examples as
+implemented:
+
+| Pack | Subject | Nouns beyond the query, and why |
+|---|---|---|
+| `trades_emergency` | storm-clouds | roof, roofing, siding, tarp: a storm sky is a roofer's before (`trades_replacement` rejected it) |
+| `trades_emergency` | rain-on-glass | window, glazing, windshield: glass reads as a window install or a windshield |
+| `trades_emergency` | night-sky-clouds | moon, stars; "night" left out, since it is this pack's own availability word |
+| `trades_replacement` | cumulus-sky | skylight, a compound whole-word "sky" misses |
+| `trades_replacement` | kraft-paper | wallpaper, packing, shipping: a paperhanger's or mover's own material |
+| `showroom_retail` | golden-hour-sky | water, lake: golden hour is often shot over water, which reads as a marina |
+| `showroom_retail` | leaves-sunlight | plant, nursery, landscaping: a garden center's merchandise |
+| `auto_marine` | wet-asphalt | driveway, paving, sealcoating, pothole: a paver's result and before |
+| `auto_marine` | calm-lake | pool, pond, marina: a pool service's finished result |
+| `auto_marine` | hex-nuts | bolt, washer, fastener: a fastener supplier's product |
+| `professional_b2b` | white-marble | countertop, vanity, monument: showroom's rejected marble reasoning |
+| `professional_b2b` | brown-leather | upholstery, sofa, bag, shoe: showroom's rejected linen reasoning |
+| `medical_dental` | oak-wood | the shared wood set: floor, flooring, deck, cabinet, furniture |
+| `medical_dental` | white-linen | sheet, towel, curtain, laundry: a laundry's clean result |
+
+Known accepted costs: "water" skips rain on glass for a plumber selling water heaters, "cloud" skips
+a sky for an IT firm selling cloud backup, "light" skips a sky for a lighting showroom.
+
+### Reviewer guidance from the first library review
+
+**[I], one review, not measured.** The queen's live library review of 2026-09-27 viewed every
+fetched candidate at 1400 px, rejected 9, and left 32 approved across the five packs with a
+position. One reviewer, one session, and no count of how often each pattern recurs. Hold these as
+things to look for, not as rates. The patterns, as the journal records them:
+
+- **Stamped lettering on hex nuts (2).** Nut faces carry grade and maker stamps. `hex-nuts` names
+  them on bolt heads only; look at every nut face.
+- **A building or its reflection (2).** Sky and water results often carry a building at the
+  horizon, and calm water and polished metal reflect one. A reflected facade is still a building.
+- **A person or product with a logo or lettering (2),** including logos on leather goods. A leather
+  close-up is often a bag, wallet or shoe with a maker's mark.
+- **Painted brushstrokes presented as artwork (1).** No query may say "painting" or "abstract"
+  (both universally barred), and results still return paint on canvas. A work of art is barred
+  whatever the query said.
+- **A seasonal light shape (1),** a lit holiday tree. Light subjects resolve into decorations,
+  which read as somebody's home or storefront in season. `warm-bokeh` names decorations on a house;
+  a free-standing tree is the same refusal.
+- **Flooring as a finished product (1).** A wood-grain result shot as laid laminate is a flooring
+  installer's result, not a surface. The frame nouns cover the trade; the reviewer covers the photo.
+
 ---
 
 ## Adding a pack
