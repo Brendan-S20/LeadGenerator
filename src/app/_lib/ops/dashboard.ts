@@ -215,7 +215,7 @@ async function unnotifiedGroup(
     secondary: `${r.actionClass} action ${r.id}, unnotified since ${r.performedAt}`,
     at: r.performedAt,
     href: `/ops/prospects/${r.slug}`,
-    cli: "INV-2: the owner must be told within 48 hours; the 6-hourly alert lists it too (B3)",
+    cli: "INV-2: the owner's notice email must go within 48 hours of the action; the 6-hourly alert lists it too (B3)",
   }));
   return { modeled: true, rows, problem: alertGap };
 }

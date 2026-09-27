@@ -220,6 +220,9 @@ template is approved on these conditions, each by test in the commit that adds i
 A dashboard entry alone is not an alternative: B3's point is that the operator is reached without
 looking. The union is now nine templates, eight customer-facing and one internal.
 
+**Verified 2026-09-27 at b173f73:** O1 to O6 hold as built, and O5 is met without an `ops_audit` row.
+See INV-28, status of wave 3, conditions W2 and W3.
+
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
@@ -2726,6 +2729,67 @@ refusal in both adapters (the platform's `ops_audit` check misses a cancel set a
 `pauseOf` reads a real pause record, so the account page shows the paused line as L4 requires (it is
 a stub returning null); the `ops_audit` postgres reader for the ledger; and `lifecycleNeedsAttention`
 on the dashboard, not only on `/ops/subscriptions`.
+
+**Status 2026-09-27, wave 3 reviewed before push (rule 6, sprint ff): dacf6a5 PASS, b173f73 PASS WITH
+CONDITIONS, ad8c571 PASS. Nothing blocks the push.** Reviewed from `git show` of each commit. Proof: 32
+test files, 421 tests, 0 failed, run at ad8c571 (G2, cron, alert, dashboard, customer-write, account
+view, pauseOf, promote, regenerate, rebuilt-notice, `inv28`, CSRF, all of `providers/email` and
+`providers/billing`, `separation`). No em dash in any added line.
+
+- **G2, PASS.** `resend_notice` sits behind `requireWriteOperator` and the shared origin plus token
+  CSRF check, bounces to a plain confirm without `confirm=1`, composes from the pinned `site_rebuilt`
+  composer with the stored `rebuiltAt`, and makes no model call and no store write. A refusal writes
+  nothing; each attempted send writes one `site.rebuilt_notice` row naming the ref and the outcome
+  by class. `not_served` refuses unless the served ref equals the recorded one. The G1 preflight
+  checks run again. G2 is met. Two notes, not conditions: a regenerate whose own audit insert failed
+  leaves its failed notice unlisted (the ADR-0024 gap already accepted under L8; `audit=failed`
+  shows). A "tell the customer by hand" row goes from the watched `NORTHLIGHT_REPLY_TO` inbox, as
+  Brendan's own mail, and states nothing beyond the approved block's facts.
+- **Slice 6d preflight on `inspect`, PASS.** `past_due` comes from the provider now. `cancel_pending`,
+  `open_invoice`, `draft_invoice` (L4a) and `pending_charges` (L6) refuse by name, and both adapters
+  refuse again at write time. A failed read refuses. Nothing posts `/pay` or `/finalize`. With this
+  commit, all five items this office added to L10's list on 2026-09-27 are built: L4a, the adapter
+  cancel-scheduled refusal, a real `pauseOf`, the `ops_audit` postgres reader, and lifecycle
+  needs-attention on the dashboard. L10's earlier items are not re-ruled here.
+- **Operator cancel notice, PASS.** `site_line.up` is the only branch wired. The composer throws on
+  any other case, and the validator refuses an unapproved case even past a cast. No takedown code
+  exists, so the sentence is true.
+- **Account page `pauseOf`, PASS.** On "unknown" the page shows no state line and no renewal date.
+  The INV-5 fee disclosure and the customer's own cancel stay (L4, INV-27).
+- **Photo promote on `gateServedBytes`, PASS.** It runs the same four calls in the same order, plus
+  the owner-image rule. The `site_photos` ledger write is unchanged.
+- **B3 and O1 to O6, verified as built.** O1: `buildOpsAlert` is the only builder. The validator reads
+  `OPS_ALERT_TO` at send time and refuses any other `to`. Unset, it sends nothing and has no fallback.
+  O2: the provider renders the alert from exactly six data keys and four row keys, validated as
+  uuid, slug, class and time. It carries no reply-to, no address and no link. O3: `separation.test.ts`
+  and a scan of the caller paths. O4: `0 */6 * * *`. Nothing sets `notified_at`. O6: one fenced,
+  read-only select of id, slug, class and time.
+- **O5 is satisfied.** O5 asks for a class-only log line and a needs-attention list of every late row
+  whether or not the email went. Both are built, plus a 500 that marks the Vercel run failed and a red
+  line when `OPS_ALERT_TO`, the sender or `CRON_SECRET` is missing. Persisting to `ops_audit` was never
+  part of O5. `operator_id NOT NULL` is correct: a cron is not an operator, and that column is not
+  relaxed to make room for one. Recommended, not required: a stored last-run outcome, so the dashboard
+  can say "the last alert failed".
+- **The dashboard line "INV-2: the owner must be told within 48 hours" is faithful in substance but
+  looser than INV-2.** INV-2's implementation reads "a real email to the business owner". Only the
+  owner's notice email stamps `notified_at`. A phone call neither meets INV-2 nor clears the row, and
+  "told" invites one. Condition W1 below.
+
+**Conditions (none blocks this push):**
+
+- **W1, by the next change to `dashboard.ts`.** The `cli` text reads "INV-2: the owner's notice email
+  must go within 48 hours of the action; the 6-hourly alert lists it too (B3)".
+- **W2, before any `action_log` writer of a class other than `site_photos` exists.** `listForOps`
+  filters on `site_photos`. INV-2 and O6 cover every `action_log` row. Today the only insert is the
+  `site_photos` one in `photos-postgres.ts`, so nothing is missed yet. A Phase 3 Google-class writer
+  would be missed silently. Before that writer lands, widen the read in the same commit, with a
+  contract test that every class the schema admits is listed.
+- **W3, before the first real owner photo promote (joins U2/U7).** Production has `OPS_ALERT_TO` and
+  `CRON_SECRET` set, and one scheduled run is seen returning 200 in the Vercel cron log. Vercel Hobby
+  runs crons at most once a day and fails a deployment with a more frequent schedule
+  (vercel.com/docs/cron-jobs/usage-and-pricing, read 2026-09-27). If the project is on Hobby, the fix
+  is Pro or another scheduler calling the same route at least every 6 hours. A daily schedule breaks
+  O4 and is never the fix.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
