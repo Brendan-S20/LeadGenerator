@@ -312,3 +312,8 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - /ops/stock write view: the approve attestation sits in an overflow-x table cell and is cut off at
   1280; an operator must scroll inside the table to read it before ticking the box (designer).
 - screenshot-stock.tsx and screenshot-uploads.tsx shoot 1280 only; add 390 (qa tooling).
+- /ops/uploads has the same in-cell confirm text pattern the stock attestation had; move it to the
+  shared ops-follow row (designer, from sprint gg).
+- Done in sprint gg, remove when next pruning: ADR-0017 amendment, ADR-0021 addendum, docs/05 owner
+  slots, docs/07 frame nouns, storage hygiene, normalizeEmail dedupe (already done in sprint o),
+  copy spec reconcile, owner-photo carry-forward, /ops/stock attestation layout.
