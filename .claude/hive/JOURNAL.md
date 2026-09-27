@@ -2691,3 +2691,16 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Deviation: the vandenberg pack has one single placeable kind, so "2 up" is tested as 3 up (crew X plus a job pair Y), same by-id counting.
 - Verified: tsc and npm run typecheck exit 0; full vitest twice, 2663 passed, 136 skipped, 0 failed; fence, inv28, photo closure, db and outbound separation 66/66; mutations red then restored (finish removed 7 red, per-ref check 4 red, performedAt at write time 4 red); npm run build exit 0; style hook exit 0 on 8 files. Not staged, not committed.
 - Next: compliance to close CF2 against this diff; docs/11 could name the promote's new refusal (not my path).
+
+### 2026-09-27, sprint gg, compliance-officer: rule 6 review of 2a7c355 (promote ledger finish-first)
+- PASS WITH ONE CONDITION, nothing blocks the push. Status under docs/03 INV-14, "Status 2026-09-27, the promote ledger fix reviewed before push". Clean worktree at 2a7c355: the 5 named files 70/70; photos, dashboard, regenerate, uploads 256 passed, 8 skipped. No em dash.
+- Items 2 to 4 of the ruling met as written; the "3 of your photos are up" fixture deviation is true by id and accepted; the two banner lines are operator-only and fine.
+- CF4 (joins CF2, before the first real owner photo promote): step 1b runs after the preflight, so inputs_changed and the sender refusals skip the finish; with changed facts the promote and the regenerate both refuse and the ledger can never finish. Move 1b to directly after the served read, plus the test named in docs/03. CF2 stays open on CF4 alone.
+- docs/03 edited by script (no Edit tool). Not staged, not committed.
+
+### 2026-09-27, sprint gg, platform-engineer: CF4, the promote's ledger finish runs before every refusal
+- promote.ts: the served read is now step 1 and the finish runs directly after it, before no_email_sender, no_reply_to, no_recipient, no_site_link, no_served_site, no_inputs and inputs_changed; a throw still refuses owner_ledger_pending naming the ref. Preflight is now 1b. A row written without a sender stays unnotified for B3.
+- promote-ledger-finish.test.ts: three CF4 tests (facts edited: V1 row at V1 finish then inputs_changed, CF2 empty; no sender: row written unnotified then no_email_sender; finish throws with facts edited: owner_ledger_pending). Mutant (finish moved back after preflight) turns exactly those 3 red, restored.
+- Verified: tsc --noEmit exit 0; photos, ops, sites 612 passed, 24 skipped; full vitest 2666 passed, 136 skipped, 0 failed; style hook exit 0 on touched files. Not staged, not committed. Next: compliance to close CF4 and CF2.
+- compliance-officer, rule 6 on e034323 (CF4): PASS. The served read and ledger finish now run before every other refusal; promote-ledger-finish and promote ran 37 of 37; no em dash added.
+- CF4 closed and CF2 closed; status recorded under INV-14 in docs/03. U2, U7 and W3 still gate the first real owner photo promote. docs/03 edited, nothing staged or committed.
