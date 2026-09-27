@@ -8,7 +8,8 @@
   in a site that drops an owner photo the owner did not ask to remove (ruling B1). The
   `owner_photos_served` refusal is its interim form; the carry-forward the decision owes (the
   promote's re-dress plus its B1 check) is its final form and retires the refusal with no further
-  change to this ADR. Either one in the tree satisfies decision 7.
+  change to this ADR. Either one in the tree satisfies decision 7. Amended 2026-09-27 (sprint gg):
+  decision 7 built as carry-forward, decision 5's `action_log` sentence narrowed; see the end.
 - Origin: the slice 6c compliance review (docs/03, INV-28 clause 5, condition G1) and the backlog
   item "Regenerate should generate-then-swap".
 - Date: 2026-09-27
@@ -91,3 +92,27 @@ ready row", and when G1 fires.
 - **Reversible.** No migration, one channel string, one retired method. The one-way door is the
   first G1 notice to a real customer, which waits on SMTP, U2 and approved wording. The change
   sends customer email, so the compliance officer reviews it before merge (rule 6).
+
+## Amendment, 2026-09-27 (sprint gg): carry-forward built, decision 5 narrowed
+Built in 5856f0e (`src/app/_lib/sites/regenerate.ts`); compliance review under rule 6 is owed
+before merge because it now sends the removal email.
+
+- **Decision 7 is the carry-forward.** Each served owner photo is read from its live row and grant,
+  never from `served.inputs.ownerPhotos`: that map still lists a photo withdrawn after the last
+  promote, and the owner image rule trusts whatever map it is given. Approved under an unrevoked
+  grant is carried through the promote's own pieces (`buildOwnerMap`, `placedOwnerMap`); withdrawn
+  or revoked is a takedown the owner asked for. Only served photos are carried; an approved photo
+  never served waits for the photo promote. Refusals before spend: `variants_unreadable`,
+  `owner_ledger_pending`, `owner_photo_below_floor`, `unrequested_removal`, plus the promote's
+  email-sendable checks when a takedown is pending. After the build, ruling B1 over the exact bytes
+  discards with spend as `owner_photo_unplaceable` or `owner_photo_below_floor` (a decision 4 marked
+  row, stored under discard reason `qa_failed` with the detail naming it until the db list carries
+  both). The `owner_photos_served` refusal is retired.
+- **Decision 5 narrowed.** A regenerate writes no `action_log` row for itself; it still acts under no
+  consent grant. When its swap completes a takedown the owner asked for, it runs `finishOwnerChange`:
+  the promote's `site_photos` row on that photo's own grant, and the removal email. INV-1 and ruling
+  B4 require both for any removal of an owner photo, with the wording B5 approved. `ownerChange` on
+  the new version lets a promote re-run finish a row write that failed.
+- **Do not reverse:** reading the stored map instead of live rows (it would re-serve a withdrawn
+  photo), and dropping the ledger row or the email on a requested takedown because "regenerate
+  writes no action_log row". That sentence now means the regenerate's own act only.
