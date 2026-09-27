@@ -3451,6 +3451,20 @@ tests (a) to (c) and screenshots of live, test and missing at 390 and 1280 revie
 checkout screenshots joining it. gg5 closes on the portal conditions and proof above and the recorded
 retry setting. gg6 is untouched. Growth moves the markers in 4.1, 6.1 and 6.2.
 
+**Status 2026-09-27 (sprint hh), rule 6 on da70dcc, the portal session: PASS WITH CONDITIONS.** Portal
+conditions 1 and 2 are met in code: the configuration is read before every session (pinned by
+`STRIPE_PORTAL_CONFIGURATION_ID` or the account default), held to an allowlist (payment method update
+on, invoice history the only other feature tolerated, cancel, plan switch, customer update and any
+other enabled feature refuse `portal_misconfigured`), a failed or incomplete read refuses, the checked
+id is always sent on the create and a session opened under another is not handed out. Condition 3 is
+met: `gatedSecretKey` and `liveBillingEnabled`, the lifecycle's own gate, checked on the id, the
+session, the configuration and the answer, and the return URL is https on `CONTROL_DOMAIN` only, with
+localhost refused under a live key. Carried to platform's wave B, not blocking this push: the
+`sessionId` comes from the signed-in account's own record, never from the request; every refusal,
+`live_disabled` included, renders Portal failure A; no "card updated" line on return. Condition 4, the
+test-clock proof and the 390 screenshot, is still owed and gg5 stays open. a88ca3c (owner image rule
+in `gateRenderedSite`): PASS, recorded under INV-14's standing slice B conditions, which it strengthens.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
