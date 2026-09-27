@@ -2,7 +2,17 @@ import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
-import { CLEAR_FAILED_WHAT, REGENERATE_CASES, REGENERATE_COST_AND_UPTIME, REGENERATE_WHAT } from "./copy";
+import { defaultRebuiltResendDeps } from "@/app/_lib/ops/generation-write";
+import { rebuiltResendPreflight } from "@/app/_lib/ops/rebuilt-notice-resend";
+import { noticeDate } from "@/app/_lib/sites/rebuilt-notice";
+import {
+  CLEAR_FAILED_WHAT,
+  REGENERATE_CASES,
+  REGENERATE_COST_AND_UPTIME,
+  REGENERATE_WHAT,
+  RESEND_NOTICE_WHAT,
+  RESEND_REFUSAL_TEXT,
+} from "./copy";
 
 /**
  * /ops/generation/confirm. The confirm step for the two generation writes
@@ -19,6 +29,11 @@ import { CLEAR_FAILED_WHAT, REGENERATE_CASES, REGENERATE_COST_AND_UPTIME, REGENE
  *                 again. A failure never replaces the served version, so this
  *                 touches no live site: a PLAIN confirm suffices, and the copy
  *                 says so.
+ *   resend_notice Compliance condition G2: sends again a `site_rebuilt` notice
+ *                 that failed after a swap, from the pinned composer, without
+ *                 regenerating. No site change and no spend: a PLAIN confirm.
+ *                 The page runs the re-send's preflight (reads only) and shows
+ *                 the version and the failure it is about, or the refusal.
  *
  * A GET page, gated by `requireOperator()` first like every ops page (INV-28
  * clause 3). The action and slug ride in the URL as plain identifiers, not
@@ -47,12 +62,41 @@ const CONFIRM_CSS = `
 .ops-confirm .ops-blast{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--np-danger);line-height:1.45}
 .ops-confirm ul.ops-cases{margin:0 0 10px;padding-left:20px}
 .ops-confirm ul.ops-cases li{margin:0 0 6px;line-height:1.45}
+.ops-confirm .ops-refused{margin:0 0 12px;padding:10px 12px;border:2px solid var(--np-danger);border-radius:var(--np-radius-s);font-weight:700}
 `;
 
-const WHAT: Readonly<Record<"regenerate" | "clear_failed", string>> = {
+type ConfirmAction = "regenerate" | "clear_failed" | "resend_notice";
+
+const WHAT: Readonly<Record<ConfirmAction, string>> = {
   regenerate: REGENERATE_WHAT,
   clear_failed: CLEAR_FAILED_WHAT,
+  resend_notice: RESEND_NOTICE_WHAT,
 };
+
+const TITLE: Readonly<Record<ConfirmAction, string>> = {
+  regenerate: "Confirm regenerate",
+  clear_failed: "Confirm clear failed generation",
+  resend_notice: "Confirm re-send of the rebuild notice",
+};
+
+const BUTTON: Readonly<Record<ConfirmAction, string>> = {
+  regenerate: "Yes, regenerate",
+  clear_failed: "Yes, clear the failed generation",
+  resend_notice: "Yes, send the rebuild notice again",
+};
+
+/** What the re-send would do now: the owed version and failure, or the refusal. Reads only. */
+async function resendStatus(slug: string): Promise<{ readonly line: string; readonly refused: boolean }> {
+  let pre;
+  try {
+    pre = await rebuiltResendPreflight(slug, defaultRebuiltResendDeps());
+  } catch {
+    return { line: `Refused now (read_failed). ${RESEND_REFUSAL_TEXT.read_failed}`, refused: true };
+  }
+  if (typeof pre === "string") return { line: `Refused now (${pre}). ${RESEND_REFUSAL_TEXT[pre]}`, refused: true };
+  const since = noticeDate(new Date(pre.owed.rebuiltAt));
+  return { line: `Owed: the notice for the version live since ${since} did not send (${pre.owed.notice}).`, refused: false };
+}
 
 export default async function OpsGenerationConfirmPage({
   searchParams,
@@ -61,7 +105,8 @@ export default async function OpsGenerationConfirmPage({
 }) {
   await requireOperator();
   const q = await searchParams;
-  const action = q.action === "regenerate" || q.action === "clear_failed" ? q.action : null;
+  const action: ConfirmAction | null =
+    q.action === "regenerate" || q.action === "clear_failed" || q.action === "resend_notice" ? q.action : null;
   const slug = typeof q.slug === "string" ? q.slug : "";
   if (action === null || !SLUG.test(slug)) notFound();
 
@@ -69,13 +114,13 @@ export default async function OpsGenerationConfirmPage({
   const cookieValue = write ? await opsSessionCookieValue() : null;
   const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
   const typed = action === "regenerate";
-  const label = action === "regenerate" ? "regenerate" : "clear the failed generation";
+  const resend = action === "resend_notice" ? await resendStatus(slug) : null;
 
   return (
     <main className={`ops-confirm${typed ? "" : " ops-plain"}`}>
       <style>{CONFIRM_CSS}</style>
       <div className="ops-head">
-        <h1>Confirm {typed ? "regenerate" : "clear failed generation"}</h1>
+        <h1>{TITLE[action]}</h1>
       </div>
 
       <div className="ops-confirm-box">
@@ -97,6 +142,11 @@ export default async function OpsGenerationConfirmPage({
             This is not a change to any live site, so a plain confirm is enough (no typed slug).
           </p>
         )}
+        {resend ? (
+          <p className={resend.refused ? "ops-refused" : "ops-note"} role={resend.refused ? "alert" : undefined} style={{ margin: "0 0 8px" }}>
+            {resend.line}
+          </p>
+        ) : null}
 
         <p className="ops-note" style={{ margin: 0 }}>
           Tenant <code>{slug}</code>
@@ -116,7 +166,7 @@ export default async function OpsGenerationConfirmPage({
                 <input id="typedSlug" type="text" name="typedSlug" autoComplete="off" spellCheck={false} required />
               </>
             ) : null}
-            <button type="submit">Yes, {label}</button>
+            <button type="submit">{BUTTON[action]}</button>
             <a className="ops-cancel" href={`/ops/prospects/${slug}`}>
               Cancel
             </a>

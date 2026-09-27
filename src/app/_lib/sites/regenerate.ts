@@ -94,6 +94,8 @@ export type RegenerateOutcome =
   | {
       readonly kind: "promoted";
       readonly ref: string;
+      /** The promoted version's `created_at`: the notice's `{rebuilt_on}`, kept so a failed notice can be re-sent (G2). */
+      readonly createdAt: string;
       readonly claimed: boolean;
       readonly costUsd: number;
       readonly ms: number;
@@ -294,7 +296,7 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
 
   // 6. The notice. From here nothing throws: the swap stands whatever happens.
   const noticeOutcome = await sendNotice(record, result.createdAt, notice, now);
-  return { kind: "promoted", ref: result.ref, claimed, costUsd: candidate.costUsd, ms: candidate.ms, notice: noticeOutcome };
+  return { kind: "promoted", ref: result.ref, createdAt: result.createdAt, claimed, costUsd: candidate.costUsd, ms: candidate.ms, notice: noticeOutcome };
 }
 
 async function sendNotice(record: ProspectRecord, createdAt: string, notice: NoticeReady | null, now: () => Date): Promise<NoticeOutcome> {

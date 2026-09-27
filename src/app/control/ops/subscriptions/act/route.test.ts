@@ -221,13 +221,16 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
     expect(String(message?.data.text)).toContain("This is a test. No real card was ever charged.");
   });
 
-  it("cancel refuses notice_not_wired by default (the provider cannot yet record a site that is up) and changes nothing", async () => {
+  it("cancels through the default wiring: the site record is up, one row, the approved notice says the site is still up", async () => {
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, cancelFields(opsCsrfToken(writeCookie) as string)));
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/subscriptions?life=refused&code=notice_not_wired&slug=${SLUG}`);
-    expect((await loadSubscription(SLUG)).state).toBe("active");
-    expect(rows).toEqual([]);
-    expect(outboxFiles()).toEqual([]);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/subscriptions?life=canceled&notice=sent&slug=${SLUG}`);
+    expect((await currentFakeBilling().subscriptions.inspect({ sessionId })).status).toBe("canceled");
+    expect(rows.map((r) => r.action)).toEqual(["subscription.cancel"]);
+    const [message] = outboxMessages();
+    expect(message).toMatchObject({ to: OWNER, template: "subscription_canceled_by_operator" });
+    expect(message?.data.site).toEqual({ case: "up" });
+    expect(String(message?.data.text)).toContain("Your site is still up. If that changes, we'll email you first.");
   });
 
   it("resends the sign-in link to the stored address, and the ops_audit row carries no link or address", async () => {

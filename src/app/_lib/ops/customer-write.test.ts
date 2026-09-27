@@ -3,7 +3,8 @@ import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionLifecycle } from "@/lib/providers/billing";
+import { createHash } from "node:crypto";
+import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionControls } from "@/lib/providers/billing";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
@@ -15,6 +16,10 @@ import { hashOperatorSecret, OPS_SESSION_COOKIE } from "./gate";
 import {
   applyCustomerWrite,
   billingPreflight,
+  defaultCustomerWriteDeps,
+  defaultLedgerForBackend,
+  installLifecycleLedger,
+  lifecycleLedger,
   lifecycleConfirmView,
   lifecycleNeedsAttention,
   recordingLedger,
@@ -31,9 +36,9 @@ import {
  * `src/app/control/ops/subscriptions/act/route.test.ts`. These are gate tests
  * and do not get skipped.
  *
- * The billing provider is the real fake (`fakeBillingProvider`), or a scripted
- * lifecycle where a case needs a provider answer the fake cannot give
- * (`invoices_not_voided`). The ops_audit rows are read back through the
+ * The billing provider is the real fake (`fakeBillingProvider`), lifecycle and
+ * read (`inspect`) both, or a scripted one where a case needs a provider answer
+ * the fake cannot give (`invoices_not_voided`, a failed read). The ops_audit rows are read back through the
  * reference ledger (`recordingLedger`), the same one the handler reads.
  */
 
@@ -69,9 +74,13 @@ function activeRecord(sessionId: string): SubscriptionRecord {
   };
 }
 
-/** Wraps a lifecycle so the test sees each call in order, alongside the sends. */
-function spied(inner: SubscriptionLifecycle): SubscriptionLifecycle {
+/** Wraps the controls so the test sees each call in order, the read included, alongside the sends. */
+function spied(inner: SubscriptionControls): SubscriptionControls {
   return {
+    inspect: async (a) => {
+      calls.push("inspect");
+      return inner.inspect(a);
+    },
     pause: async (a) => {
       calls.push("pause");
       return inner.pause(a);
@@ -104,7 +113,7 @@ function deps(over: Partial<CustomerWriteDeps> = {}): CustomerWriteDeps {
   return {
     env: { DATA_BACKEND: "files", NORTHLIGHT_REPLY_TO: REPLY_TO },
     now: () => clock,
-    lifecycle: () => ({ lifecycle: spied(billing.subscriptions), fake: true }),
+    lifecycle: () => spied(billing.subscriptions),
     sender: () => capturingSender,
     ledger: () => ledger,
     loadRecord: async () => record,
@@ -112,11 +121,8 @@ function deps(over: Partial<CustomerWriteDeps> = {}): CustomerWriteDeps {
     approvals: { pause: true, cancel: true, magicLink: true },
     exportSite: () => EXPORT_SITE_NO_DOMAIN,
     exportProfile: () => null,
-    // TEST STAND-IN. The provider's cancel email type has no `up` case yet (the
-    // default returns null and refuses notice_not_wired); these tests need a
-    // non-null record to drive the cancel path. The composed text, which is what
-    // the customer reads, says the site is still up.
-    cancelSiteRecord: () => ({ case: "stays_up_until", until: new Date("2099-01-01T00:00:00.000Z") }),
+    // The production record, not a stand-in: every tenant's site is up.
+    cancelSiteRecord: defaultCustomerWriteDeps().cancelSiteRecord,
     buildSignInMessage: buildMagicLinkMessage,
     ...over,
   };
@@ -278,21 +284,131 @@ describe("L3: the preflight refuses by name before any billing call", () => {
     expect(billingPreflight({})).toBe("ok");
   });
 
-  it("the cancel notice fails closed while the provider cannot record a site that is up (the default)", async () => {
-    const res = await applyCustomerWrite(req(cancel()), gate, deps({ cancelSiteRecord: () => null }));
-    expect(location(res)).toContain("code=notice_not_wired");
-    expect(calls).toEqual([]);
+  it("no local refusal reads the provider: every L3 miss above left the read uncalled", async () => {
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ sender: () => null }));
+    expect(location(res)).toContain("code=no_email_sender");
+    expect(calls).not.toContain("inspect");
+  });
+
+  it("a failed provider read refuses by name, and nothing is written or sent", async () => {
+    const broken: SubscriptionControls = {
+      ...spied(billing.subscriptions),
+      inspect: async () => {
+        calls.push("inspect");
+        throw new BillingError("upstream", "invoice list failed");
+      },
+    };
+    for (const fields of [pause(), cancel(), cancel({ timing: "at_period_end" })]) {
+      const res = await applyCustomerWrite(req(fields), gate, deps({ lifecycle: () => broken }));
+      expect(location(res)).toContain("code=billing_error");
+    }
+    expect(calls).toEqual(["inspect", "inspect", "inspect"]);
+    expect(rows).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+});
+
+/**
+ * The operator cancel notice as the customer receives it, rebuilt here from the
+ * docs/03 block itself (read by its marker, hashed against the pin table), not
+ * from the code's own entries: the sent text is byte-equal to the approved
+ * block filled with this cancel's facts, and its site line is `site_line.up`.
+ */
+describe("item 3: the cancel notice carries the site record `up` and is the pinned block, byte for byte", () => {
+  const PIN = "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc";
+
+  function pinnedBlock(): Map<string, string> {
+    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 1**";
+    const start = doc.indexOf(marker);
+    expect(start).toBeGreaterThan(0);
+    const open = doc.indexOf("```text\n", start) + "```text\n".length;
+    const block = doc.slice(open, doc.indexOf("\n```", open));
+    expect(createHash("sha256").update(block, "utf8").digest("hex")).toBe(PIN);
+    expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 1 | \`${PIN}\` |`);
+    return new Map(block.split("\n").map((line) => [line.slice(0, line.indexOf(" = ")), line.slice(line.indexOf(" = ") + 3)] as [string, string]));
+  }
+
+  it("the default record is up, and the sent text equals the block filled for this cancel", async () => {
+    expect(defaultCustomerWriteDeps().cancelSiteRecord()).toEqual({ case: "up" });
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ cancelSiteRecord: defaultCustomerWriteDeps().cancelSiteRecord }));
+    expect(location(res)).toContain("life=canceled&notice=sent");
+    const message = sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>;
+    expect(message.data.site).toEqual({ case: "up" });
+
+    const b = pinnedBlock();
+    const at = (key: string) => {
+      const v = b.get(key);
+      expect(v, key).toBeDefined();
+      return v as string;
+    };
+    const expected = [
+      at("body.1"),
+      at("reason_line.customer_request")
+        .replace("{business_name}", "Vandenberg Roofing")
+        .replace("{tier_name}", "Growth")
+        .replace("{canceled_on}", "Sunday, September 27"),
+      at("ends_line.immediately"),
+      at("site_line.up"),
+      EXPORT_SITE_NO_DOMAIN,
+      at("body.7"),
+      at("test_line.test"),
+      at("body.9"),
+    ].join("\n\n");
+    expect(message.data.text).toBe(expected);
+    expect(message.data.subject).toBe(at("subject"));
+    expect(message.data.text).toContain("Your site is still up. If that changes, we'll email you first.");
+    expect(message.data.text).not.toMatch(/stays up until|offline now/);
+  });
+
+  it("a record other than up is refused as a missing fact before any billing call, never sent with a false line", async () => {
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ cancelSiteRecord: () => ({ case: "offline_now" }) }));
+    expect(location(res)).toContain("code=notice_facts_missing");
+    expect(calls).not.toContain("cancel:immediately");
+    expect(sent).toEqual([]);
+    expect(rows).toEqual([]);
   });
 });
 
 describe("L4: pause preconditions; the site keeps serving", () => {
-  it("an open invoice is refused open_invoice by the provider, and nothing is written or sent", async () => {
+  it("an open invoice is refused open_invoice from the provider's read, before the pause is called; nothing written or sent", async () => {
     await billing.failPayment(record.activeSessionId as string);
     const res = await applyCustomerWrite(req(pause()), gate, deps());
     expect(location(res)).toContain("code=open_invoice");
-    expect(calls).toEqual(["pause"]);
+    expect(calls).toEqual(["inspect"]);
     expect(rows).toEqual([]);
     expect(sent).toEqual([]);
+  });
+
+  it("L4a: a draft invoice is refused draft_invoice from the read, and the adapter refuses it too if the read is bypassed", async () => {
+    billing.stageInvoices(record.activeSessionId as string, { draftInvoices: 1 });
+    const res = await applyCustomerWrite(req(pause()), gate, deps());
+    expect(location(res)).toContain("code=draft_invoice");
+    expect(calls).toEqual(["inspect"]);
+    // A read that saw nothing (a race) still meets the adapter's own refusal, mapped by name.
+    const blind: SubscriptionControls = {
+      ...spied(billing.subscriptions),
+      inspect: async (a) => ({ ...(await billing.subscriptions.inspect(a)), hasDraftInvoice: false }),
+    };
+    const raced = await applyCustomerWrite(req(pause()), gate, deps({ lifecycle: () => blind }));
+    expect(location(raced)).toContain("code=draft_invoice");
+    expect(rows).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("a cancel scheduled at the provider, not through this console, is refused cancel_pending from the read", async () => {
+    await billing.subscriptions.cancel({ sessionId: record.activeSessionId as string, timing: "at_period_end" });
+    const res = await applyCustomerWrite(req(pause()), gate, deps());
+    expect(location(res)).toContain("code=cancel_pending");
+    expect(calls).toEqual(["inspect"]);
+    expect(rows).toEqual([]);
+  });
+
+  it("a held pause notice is still sent by the repeat when a draft appears after the pause (the pause is already in place)", async () => {
+    await applyCustomerWrite(req(pause()), gate, deps({ sender: () => failingSender }));
+    billing.stageInvoices(record.activeSessionId as string, { draftInvoices: 1 });
+    const again = await applyCustomerWrite(req(pause()), gate, deps());
+    expect(location(again)).toContain("life=notice_sent&notice=sent");
   });
 
   it("a canceled subscription is refused before the provider is called", async () => {
@@ -348,7 +464,7 @@ describe("L4: pause preconditions; the site keeps serving", () => {
 describe("L5: the notice follows the confirmation, and a failed send stays visible until one succeeds", () => {
   it("sends only after the provider confirmed", async () => {
     await applyCustomerWrite(req(pause()), gate, deps());
-    expect(calls).toEqual(["pause", "send:subscription_paused_by_operator"]);
+    expect(calls).toEqual(["inspect", "pause", "send:subscription_paused_by_operator"]);
   });
 
   it("a failed send leaves the pause, records the failure by class, lists it, and a repeat sends it", async () => {
@@ -371,10 +487,23 @@ describe("L5: the notice follows the confirmation, and a failed send stays visib
   });
 });
 
-/** A lifecycle whose immediate cancel lands but cannot void, once, then returns clean. */
-function voidFailsOnce(): SubscriptionLifecycle {
+/** A lifecycle whose immediate cancel lands but cannot void, once, then returns clean. Its read says canceled after the first call. */
+function voidFailsOnce(): SubscriptionControls {
   let canceled = false;
   return {
+    inspect: async ({ sessionId }) => ({
+      sessionId,
+      status: canceled ? "canceled" : "active",
+      paused: false,
+      resumesAt: null,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      cancelScheduled: false,
+      hasOpenInvoice: !canceled,
+      hasDraftInvoice: false,
+      hasPendingItems: false,
+      test: true,
+    }),
     pause: async () => {
       throw new Error("not used");
     },
@@ -402,7 +531,7 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
   it("immediately: the provider is called with that timing, the notice says it ended, the row records the void count", async () => {
     const res = await applyCustomerWrite(req(cancel()), gate, deps());
     expect(location(res)).toContain("life=canceled&notice=sent");
-    expect(calls).toEqual(["cancel:immediately", "send:subscription_canceled_by_operator"]);
+    expect(calls).toEqual(["inspect", "cancel:immediately", "send:subscription_canceled_by_operator"]);
     const data = (sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data;
     expect(data.text).toContain("Your plan has ended. You won't be charged again.");
     expect(data.text).toContain("Your site is still up. If that changes, we'll email you first.");
@@ -413,7 +542,7 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
 
   it("invoices_not_voided: the landed cancel is audited with the notice held, nothing sends, and a clean repeat sends it", async () => {
     const lifecycle = voidFailsOnce();
-    const first = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => ({ lifecycle, fake: false }) }));
+    const first = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => lifecycle }));
     expect(location(first)).toContain("life=held");
     expect(sent).toEqual([]);
     expect(auditRows("subscription.cancel")).toHaveLength(1);
@@ -421,10 +550,10 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
     expect(await lifecycleNeedsAttention(ledger)).toMatchObject([{ slug: SLUG, kind: "cancel", notice: "held_invoices_not_voided" }]);
 
     // A different act while the notice is owed is refused: the held one is finished first.
-    const other = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ lifecycle: () => ({ lifecycle, fake: true }) }));
+    const other = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ lifecycle: () => lifecycle }));
     expect(location(other)).toContain("code=outstanding_notice");
 
-    const repeat = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => ({ lifecycle, fake: false }) }));
+    const repeat = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => lifecycle }));
     expect(location(repeat)).toContain("life=notice_sent&notice=sent");
     expect(sent).toHaveLength(1);
     expect((sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data.text).toContain("You won't be charged again.");
@@ -433,19 +562,29 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
     expect(await lifecycleNeedsAttention(ledger)).toEqual([]);
   });
 
-  it("at period end refuses pending_charges_unchecked unless the provider is the fake, which has no invoice items", async () => {
-    const real = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ lifecycle: () => ({ lifecycle: spied(billing.subscriptions), fake: false }) }));
-    expect(location(real)).toContain("code=pending_charges_unchecked");
-    expect(calls).toEqual([]);
+  it("at period end refuses pending_charges while the provider reports pending items, and proceeds once there are none", async () => {
+    billing.stageInvoices(record.activeSessionId as string, { pendingItems: 2 });
+    const pending = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
+    expect(location(pending)).toContain("code=pending_charges");
+    expect(calls).toEqual(["inspect"]);
+    expect(rows).toEqual([]);
+    // An immediate cancel is not blocked by pending items: nothing is collected after it.
+    billing.stageInvoices(record.activeSessionId as string, { pendingItems: 0 });
     const fake = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
     expect(location(fake)).toContain("life=canceled&notice=sent");
     expect((sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data.text).toMatch(/Your plan ends on \w+day, \w+ \d+\. You won't be charged after that\./);
   });
 
-  it("payment_failed is refused unless past due, and only with timing immediately", async () => {
+  it("payment_failed is refused unless the PROVIDER shows past due, and only with timing immediately", async () => {
     const active = await applyCustomerWrite(req(cancel({ reason: "payment_failed" })), gate, deps());
     expect(location(active)).toContain("code=reason_unavailable");
+    // Our own record saying past_due is not enough: the ruling reads the provider's.
     record = { ...record, state: "past_due" };
+    const recordOnly = await applyCustomerWrite(req(cancel({ reason: "payment_failed" })), gate, deps());
+    expect(location(recordOnly)).toContain("code=reason_unavailable");
+    expect(calls).toEqual(["inspect", "inspect"]);
+    await billing.failPayment(record.activeSessionId as string);
+    calls = [];
     const later = await applyCustomerWrite(req(cancel({ reason: "payment_failed", timing: "at_period_end" })), gate, deps());
     expect(location(later)).toContain("refused=payment_failed_needs_immediately");
     expect(calls).toEqual([]);
@@ -534,11 +673,53 @@ describe("the confirm view shows the preflight and any held notice before anythi
     const view = await lifecycleConfirmView("pause", SLUG, deps({ sender: () => null }));
     expect(view.preflight).toBe("no_email_sender");
     record = { ...record, state: "past_due" };
+    expect((await lifecycleConfirmView("cancel", SLUG, deps())).pastDue).toBe(false);
+    await billing.failPayment(record.activeSessionId as string);
     expect((await lifecycleConfirmView("cancel", SLUG, deps())).pastDue).toBe(true);
+    expect((await lifecycleConfirmView("pause", SLUG, deps())).preflight).toBe("open_invoice");
+    record = { ...record, state: "active" };
     const lifecycle = voidFailsOnce();
-    await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => ({ lifecycle, fake: false }) }));
-    const held = await lifecycleConfirmView("cancel", SLUG, deps({ lifecycle: () => ({ lifecycle, fake: false }) }));
+    await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => lifecycle }));
+    const held = await lifecycleConfirmView("cancel", SLUG, deps({ lifecycle: () => lifecycle }));
     expect(held.held).toMatchObject({ kind: "cancel", reason: "customer_request", timing: "immediately", notice: "held_invoices_not_voided" });
     expect(held.preflight).toBeNull();
+  });
+});
+
+describe("item 1: the ledger in postgres mode is the ops_audit reader, installed on first use", () => {
+  it("postgres selects the provider's reader; files, a bad backend and an unbuildable client select none", () => {
+    const reader: LifecycleLedger = { list: async () => [] };
+    let built = 0;
+    const make = () => {
+      built += 1;
+      return reader;
+    };
+    expect(defaultLedgerForBackend({ DATA_BACKEND: "postgres" }, make)).toBe(reader);
+    expect(defaultLedgerForBackend({ DATA_BACKEND: "files" }, make)).toBeNull();
+    expect(defaultLedgerForBackend({ DATA_BACKEND: "mongo" }, make)).toBeNull();
+    expect(built).toBe(1);
+    const failing = () => {
+      throw new Error("SUPABASE_URL is not set");
+    };
+    expect(defaultLedgerForBackend({ DATA_BACKEND: "postgres" }, failing)).toBeNull();
+  });
+
+  it("the real postgres reader is what the default builds (unconfigured here, so it fails closed to null)", () => {
+    const saved = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    try {
+      expect(defaultLedgerForBackend({ DATA_BACKEND: "postgres" })).toBeNull();
+    } finally {
+      if (saved.url !== undefined) process.env.SUPABASE_URL = saved.url;
+      if (saved.key !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = saved.key;
+    }
+  });
+
+  it("an installed ledger wins, and installing null returns to the backend's default (files here: none)", () => {
+    installLifecycleLedger(ledger);
+    expect(lifecycleLedger()).toBe(ledger);
+    installLifecycleLedger(null);
+    expect(lifecycleLedger()).toBeNull();
   });
 });

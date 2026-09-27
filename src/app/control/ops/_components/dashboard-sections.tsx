@@ -10,8 +10,10 @@ import { TableRegion } from "./table-region";
  * screenshot script) can render them with `renderToStaticMarkup`.
  *
  * Nothing here renders a form, a button or an action (INV-28 clause 5). A row
- * that needs an operator to act names the CLI verb as text; a link is a plain
- * GET to a read-only view.
+ * that needs an operator to act names what acts on it as text; a link is a
+ * plain GET, to a read-only view or to a confirm page whose own form posts
+ * (the G2 re-send). A group's `problem` (a failed check, an alert that cannot
+ * send) renders as an alert beside it, never hidden behind a zero (O5).
  */
 
 export const DASHBOARD_CSS = `
@@ -22,7 +24,8 @@ export const DASHBOARD_CSS = `
 .ops-attn-count{font-weight:800;font-variant-numeric:tabular-nums}
 .ops-attn-count.zero{color:var(--np-ink-muted)}
 .ops-attn-count.hot{color:var(--np-danger)}
-.ops-cli{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--np-ink-muted);white-space:normal;word-break:break-word}
+.ops-attn-problem{margin:0 0 10px;padding:10px 12px;border-left:4px solid var(--np-danger);font-weight:700;line-height:1.45}
+.ops-cli,.ops-table td.ops-cli{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--np-ink-muted);white-space:normal;word-break:break-word;min-width:24ch}
 .ops-feed{margin:0;padding:0;list-style:none;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden}
 .ops-feed li{display:grid;grid-template-columns:150px 90px 1fr;gap:12px;padding:10px 14px;border-bottom:1px solid var(--np-line);font-size:13px;align-items:baseline}
 .ops-feed li:last-child{border-bottom:none}
@@ -91,6 +94,14 @@ export function KpiTiles({ view }: { view: DashboardView }) {
   );
 }
 
+function Problem({ group }: { group: AttentionGroup }) {
+  return group.problem ? (
+    <p className="ops-attn-problem" role="alert">
+      {group.problem}
+    </p>
+  ) : null;
+}
+
 function AttentionTable({ id, title, group, note }: { id: string; title: string; group: AttentionGroup; note: string }) {
   if (!group.modeled) {
     return (
@@ -108,7 +119,8 @@ function AttentionTable({ id, title, group, note }: { id: string; title: string;
         <h3 className="np-h3" style={{ fontSize: 15, margin: "18px 0 8px" }}>
           {title} <span className="ops-none">(0)</span>
         </h3>
-        <p className="ops-empty">Nothing waiting.</p>
+        <Problem group={group} />
+        {group.problem ? null : <p className="ops-empty">Nothing waiting.</p>}
       </>
     );
   }
@@ -117,6 +129,7 @@ function AttentionTable({ id, title, group, note }: { id: string; title: string;
       <h3 className="np-h3" style={{ fontSize: 15, margin: "18px 0 8px" }}>
         {title} <span className="ops-attn-count hot">({group.rows.length})</span>
       </h3>
+      <Problem group={group} />
       <TableRegion id={id} note={note}>
         <table className="ops-table">
           <thead>
@@ -125,7 +138,7 @@ function AttentionTable({ id, title, group, note }: { id: string; title: string;
               <th scope="col">Detail</th>
               <th scope="col">When</th>
               <th scope="col">Look</th>
-              <th scope="col">Act (CLI)</th>
+              <th scope="col">Act</th>
             </tr>
           </thead>
           <tbody>
@@ -145,7 +158,7 @@ function AttentionTr({ row }: { row: AttentionRow }) {
       <td className="ops-wrap">{row.primary}</td>
       <td className="ops-wrap">{row.secondary}</td>
       <td className="ops-num">{row.at ? row.at.slice(0, 10) : <span className="ops-none">n/a</span>}</td>
-      <td>{row.href ? <a href={row.href}>open</a> : <span className="ops-none">none</span>}</td>
+      <td>{row.href ? <a href={row.href}>{row.hrefLabel ?? "open"}</a> : <span className="ops-none">none</span>}</td>
       <td className="ops-cli">{row.cli}</td>
     </tr>
   );
@@ -160,9 +173,9 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         <span className={`ops-attn-count ${needsAttention.total === 0 ? "zero" : "hot"}`}>{needsAttention.total} open</span>
       </div>
       <p className="ops-note">
-        Read only. Each row names where to look and the CLI verb to act; write controls arrive in a later slice
-        (ADR-0022). The 36-hour unnotified rows are INV-2 obligations, surfaced for B3 whose alert delivery is a later
-        task.
+        Each row names where to look and what acts on it. Links open a view or a confirm page; nothing here changes
+        anything by itself. The 36-hour unnotified rows are INV-2 obligations; a check every 6 hours also emails them
+        to OPS_ALERT_TO (B3), and they are listed here whether or not that email went.
       </p>
       <AttentionTable
         id="attn-stock"
@@ -181,6 +194,18 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         title="Generations in qa_failed"
         group={needsAttention.qaFailed}
         note="A generation whose QA gate (or another fault) failed. The served site, if any, is untouched."
+      />
+      <AttentionTable
+        id="attn-lifecycle"
+        title="Plan notices owed (pause, cancel)"
+        group={needsAttention.lifecycle ?? { modeled: false, rows: [] }}
+        note="A pause or cancel landed and its customer notice did not send, or is held until an invoice void is confirmed (L5, L6). Not modeled without the ops_audit ledger (files mode)."
+      />
+      <AttentionTable
+        id="attn-rebuilt"
+        title="Rebuild notices owed"
+        group={needsAttention.rebuiltNotices ?? { modeled: false, rows: [] }}
+        note="A regenerate replaced a claimed customer's live site and the site_rebuilt email did not send (G2). Re-send opens a plain confirm; it never regenerates. Not modeled without the ops_audit ledger (files mode)."
       />
       <AttentionTable
         id="attn-inv2"

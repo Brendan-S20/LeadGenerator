@@ -1,4 +1,6 @@
 import { REGENERATE_REFUSALS, type RegenerateRefusal } from "@/app/_lib/sites/regenerate";
+import { REBUILT_RESEND_REFUSALS, type RebuiltResendRefusal } from "@/app/_lib/ops/rebuilt-notice-resend";
+import { RESEND_REFUSAL_TEXT } from "@/app/control/ops/generation/confirm/copy";
 import type { RegenerateDiscardView } from "@/app/_lib/sites/store";
 
 /**
@@ -59,7 +61,12 @@ const NOTICE: Readonly<Record<string, string>> = {
   sent: "The customer was emailed that the site was rebuilt.",
   not_claimed: "This tenant is not claimed, so there was no customer to tell.",
   failed:
-    "The rebuild notice to the customer did NOT send. The new version stays live. The operator audit row records the failure; tell the customer by hand.",
+    "The rebuild notice to the customer did NOT send. The new version stays live. The operator audit row records the failure, and it is listed under needs attention on the dashboard, where it can be sent again without regenerating.",
+};
+
+const RESENT: Readonly<Record<string, string>> = {
+  sent: "The rebuild notice was sent again to the customer. Nothing was regenerated and nothing was spent.",
+  failed: "The rebuild notice did NOT send again. The attempt is recorded, and it stays under needs attention.",
 };
 
 export interface GenerationQuery {
@@ -88,6 +95,14 @@ export function generationBanner(q: GenerationQuery): string | null {
   }
   if (gen === "discarded_unchanged") {
     return `The new version came out identical to the live site, so nothing was swapped and no one was told. ${spendLine(q.spent)}`;
+  }
+  if (gen === "notice_resent") {
+    return (typeof q.notice === "string" ? RESENT[q.notice] : undefined) ?? "The re-send outcome was not reported.";
+  }
+  if (gen.startsWith("notice_refused_")) {
+    const reason = gen.slice("notice_refused_".length);
+    if (!(REBUILT_RESEND_REFUSALS as readonly string[]).includes(reason)) return null;
+    return `The rebuild notice was not sent again: ${RESEND_REFUSAL_TEXT[reason as RebuiltResendRefusal]} Nothing was sent and nothing was recorded.`;
   }
   if (gen.startsWith("refused_")) {
     const reason = gen.slice("refused_".length);

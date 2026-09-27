@@ -20,20 +20,18 @@ import { defaultAccountsRoot } from "./store";
  *     the exclusive flag (`wx`, O_CREAT|O_EXCL), so the second create fails
  *     with EEXIST. Node only, one machine, like every files store.
  *   - postgres: the `magic_link_uses` table (migration 0015, service role
- *     only, NOT YET APPLIED), through the db provider's `magicLinkUses.consume`
- *     (an insert with on-conflict-do-nothing that reports whether it
- *     inserted). That provider method does not exist yet: it is the
- *     integrations-engineer's to add in `src/lib/providers/db/`, with the
- *     shape `MagicLinkUsesTable` below. Until both land, postgres mode FAILS
- *     CLOSED: every sign-in refuses `single_use_unavailable`. A link that
- *     works twice is the failure this file exists to end, so it does not
- *     fall back to the replayable behavior.
+ *     insert and select only, applied 2026-09-27), through the db provider's
+ *     `magicLinkUses.consume` (an insert that ignores duplicates and reports
+ *     whether it inserted; sprint ff wave 3). It is picked off `Db` by name,
+ *     and a `Db` without it still FAILS CLOSED: every sign-in refuses
+ *     `single_use_unavailable`. A link that works twice is the failure this
+ *     file exists to end, so it never falls back to the replayable behavior.
  */
 
 /** Read once, at module load, like every store module (ADR-0017). */
 const BACKEND = selectDataBackend();
 
-/** The db provider method this file needs, for the integrations-engineer to add to `Db` as `magicLinkUses`. */
+/** The db provider method this file reads off `Db` as `magicLinkUses` (the provider's shape, restated for the name check). */
 export interface MagicLinkUsesTable {
   /**
    * Inserts `(token_hash, expires_at)` into `magic_link_uses`, on conflict do
@@ -78,7 +76,7 @@ export function filesMagicLinkUseStore(dir: string = defaultUsedLinksDir()): Mag
   };
 }
 
-/** The postgres store, or null while the db provider has no `magicLinkUses` (the fail-closed case above). */
+/** The postgres store, or null for a `Db` without `magicLinkUses` (the fail-closed case above). */
 export function postgresMagicLinkUseStore(db: object = storeDb()): MagicLinkUseStore | null {
   const table = (db as { magicLinkUses?: Partial<MagicLinkUsesTable> }).magicLinkUses;
   if (!table || typeof table.consume !== "function") return null;

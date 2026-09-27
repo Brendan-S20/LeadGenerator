@@ -14,8 +14,10 @@ import {
   subscriptionLifecycleFromEnv,
   tierById,
   type SubscriptionCancelTiming,
-  type SubscriptionLifecycle,
+  type SubscriptionControls,
+  type SubscriptionInspection,
 } from "@/lib/providers/billing";
+import { postgresLifecycleLedger } from "@/lib/providers/db";
 import {
   isOperatorCancelReason,
   isOperatorPauseReason,
@@ -60,16 +62,16 @@ import {
  *       text), through `recordOpsAudit`. A refusal, or a provider answer of
  *       `changed: false` with no held notice, writes no row and sends nothing.
  *   L3  `preflight` runs before any billing call and refuses by name.
- *   L4  pause refuses a canceled or cancel-scheduled subscription here, and an
- *       open invoice at the provider (`open_invoice`). The site keeps serving:
- *       nothing here touches it.
+ *   L4  pause refuses a canceled or cancel-scheduled subscription, an open
+ *       invoice (`open_invoice`) and a draft one (`draft_invoice`, L4a), read
+ *       from the provider. The site keeps serving: nothing here touches it.
  *   L5  the notice composes from the provider's confirmation and sends after
  *       it; a failed send leaves the change, is recorded on the row, and is
  *       listed in needs-attention until a repeat of the same act sends it.
  *   L6  cancel timing is an explicit choice with no default. On
  *       `invoices_not_voided` the cancel landed, so it is audited with the
  *       notice held; a repeat that returns clean sends it. At period end
- *       refuses unless pending charges can be ruled out (below).
+ *       refuses `pending_charges` while the provider reports pending items.
  *   L7  no action_log row: nothing here is an act on the customer's Google
  *       presence or owner photos, so no consent grant applies or is invented.
  *   L8  resend goes only to the stored account address, from the approved
@@ -79,23 +81,26 @@ import {
  *   L10 is the provider's (`BILLING_LIVE_ENABLED`, read at call time); the
  *       preflight's `billing_not_live` sits in front of it.
  *
- * PROVIDER GAPS, failing closed here until integrations closes them
- * (ADR-0025 "Owed, not built"):
- *   - Neither billing adapter refuses a pause on a cancel-scheduled
- *     subscription, so the platform refuses `cancel_pending` from its own
- *     record: a completed at-period-end cancel in ops_audit since the
- *     subscription's latest activation.
- *   - Neither adapter reports pending invoice items, so a cancel at period end
- *     refuses `pending_charges_unchecked` except against the fake, which has
- *     no invoice items at all.
- *   - `past_due` is read from the platform's subscription record, which the
- *     provider's `payment.failed` event sets; no direct provider status read
- *     exists.
- *   - The operator cancel email's structured `site` field has no `up` case, so
- *     a true record of the site cannot be built: the cancel refuses
- *     `notice_not_wired` until the provider type carries it.
- *   - ops_audit has no read in the postgres backing, so the ledger reader is
- *     unavailable there and every act refuses `ledger_unavailable`.
+ * THE PROVIDER'S READ (`subscriptions.inspect`, sprint ff wave 3). After the
+ * local checks and before any write, the preflight reads the subscription at
+ * the provider and refuses by name on what it says, so the operator sees the
+ * reason before anything moves: `subscription_canceled`, `cancel_pending` (a
+ * cancel scheduled anywhere, not only through this console; the ops_audit
+ * check stays beside it), `open_invoice` (L4), `draft_invoice` (L4a) and, for a
+ * cancel at period end, `pending_charges` (L6). `payment_failed` is offered
+ * only while the provider says `past_due`. The adapters refuse the same codes
+ * again at write time, so a change between the read and the write still
+ * refuses. A failed read refuses: it never reads as "nothing found".
+ *
+ * THE CANCEL NOTICE'S SITE RECORD is `{ case: "up" }`: no code path takes a
+ * canceled tenant's site down or schedules it (INV-28 ruling item 3), so the
+ * notice carries `site_line.up`, "Your site is still up. If that changes,
+ * we'll email you first."
+ *
+ * THE LEDGER. In postgres mode `lifecycleLedger()` installs the ops_audit
+ * reader (`postgresLifecycleLedger`) on first use; files mode has no ops_audit
+ * (no named operators exist there), so the ledger stays null and every act
+ * refuses `ledger_unavailable`, as before.
  */
 
 export const CUSTOMER_WRITE_ACTIONS = ["pause", "cancel", "resend"] as const;
@@ -122,15 +127,15 @@ export type LifecycleRefusal =
   | "no_reply_to"
   | "billing_not_live"
   | "notice_unapproved"
-  | "notice_not_wired"
   | "notice_facts_missing"
   | "subscription_canceled"
   | "cancel_pending"
   | "reason_unavailable"
-  | "pending_charges_unchecked"
+  | "pending_charges"
   | "outstanding_notice"
   | "rate_limited"
   | "open_invoice"
+  | "draft_invoice"
   | "no_subscription_at_provider"
   | "billing_error";
 
@@ -162,11 +167,10 @@ export interface LedgerRow {
 
 /**
  * The read half of ops_audit this slice needs: the rate limit (L8), the held
- * or failed notices (L5, L6) and the cancel-scheduled check (L4). Declared here
- * because `OpsAccounts` has no read; the postgres implementation is owed by
- * integrations (a select on `ops_audit`, which migration 0014 already grants
- * `service_role`). Until one is installed, `lifecycleLedger()` is null and
- * every lifecycle act refuses `ledger_unavailable`.
+ * or failed notices (L5, L6), the cancel-scheduled check (L4) and the owed
+ * site_rebuilt notices (G2). Declared here because `OpsAccounts` has no read;
+ * the postgres implementation is `postgresLifecycleLedger` in the db provider
+ * (a select on `ops_audit`, granted by migration 0014).
  */
 export interface LifecycleLedger {
   /** Rows with one of `actions`, optionally for one target, at or after `since`, oldest first. */
@@ -174,13 +178,55 @@ export interface LifecycleLedger {
 }
 
 let installedLedger: LifecycleLedger | null = null;
+let autoLedger: LifecycleLedger | null | undefined;
 
+/**
+ * Install a ledger (a test's reference ledger, or a composition root's), or
+ * null to return to the default selection. Clears the memoized default so a
+ * test can switch backends.
+ */
 export function installLifecycleLedger(ledger: LifecycleLedger | null): void {
   installedLedger = ledger;
+  autoLedger = undefined;
 }
 
+/**
+ * The ledger in use: an installed one, else the default for the backend. Under
+ * `DATA_BACKEND=postgres` that is `postgresLifecycleLedger()` over ops_audit,
+ * installed through `installLifecycleLedger` on first use and memoized; files
+ * mode, a misconfigured backend, or a client that cannot be built is null, and
+ * every lifecycle act refuses `ledger_unavailable`. Resolved lazily so a build
+ * or a files-mode process never constructs a database client.
+ */
 export function lifecycleLedger(): LifecycleLedger | null {
-  return installedLedger;
+  if (installedLedger) return installedLedger;
+  if (autoLedger !== undefined) return autoLedger;
+  autoLedger = defaultLedgerForBackend();
+  if (autoLedger !== null) {
+    installLifecycleLedger(autoLedger);
+    return installedLedger;
+  }
+  return autoLedger;
+}
+
+/** The default ledger for a backend; exported so the selection is tested without a database. */
+export function defaultLedgerForBackend(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  make: () => LifecycleLedger = () => postgresLifecycleLedger(),
+): LifecycleLedger | null {
+  let backend: string;
+  try {
+    backend = selectDataBackend(env);
+  } catch {
+    return null;
+  }
+  if (backend !== "postgres") return null;
+  try {
+    return make();
+  } catch (err) {
+    console.error(`[ops] ops_audit ledger reader unavailable: ${thrownKind(err)}`);
+    return null;
+  }
 }
 
 /**
@@ -287,8 +333,8 @@ export async function lifecycleNeedsAttention(ledger: LifecycleLedger | null = l
 export interface CustomerWriteDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly now: () => Date;
-  /** The lifecycle the env selects, and whether it is the dev fake (files mode, no key). */
-  readonly lifecycle: (env: Readonly<Record<string, string | undefined>>) => { lifecycle: SubscriptionLifecycle; fake: boolean };
+  /** The lifecycle and its read (`inspect`) the env selects: Stripe, or the dev fake in files mode with no key. */
+  readonly lifecycle: (env: Readonly<Record<string, string | undefined>>) => SubscriptionControls;
   readonly sender: (env: Readonly<Record<string, string | undefined>>) => TransactionalEmail | null;
   readonly ledger: () => LifecycleLedger | null;
   readonly loadRecord: (slug: string) => Promise<SubscriptionRecord>;
@@ -300,11 +346,12 @@ export interface CustomerWriteDeps {
   /** The profile sentence, only with manager access to his Google Business Profile. */
   readonly exportProfile: (slug: string) => string | null;
   /**
-   * The provider's structured record of the site for the operator cancel email,
-   * for a site that is still up, or null when the provider type cannot say so.
-   * Null today (PROVIDER GAPS above).
+   * The platform's record of the site for the operator cancel email. `up` for
+   * every tenant today: nothing takes a canceled tenant's site down or
+   * schedules it (INV-28 ruling item 3). Another case needs its own approved
+   * `site_line` wiring first; the composer refuses it.
    */
-  readonly cancelSiteRecord: () => SubscriptionCanceledByOperatorEmailData["site"] | null;
+  readonly cancelSiteRecord: () => SubscriptionCanceledByOperatorEmailData["site"];
   readonly buildSignInMessage: typeof buildMagicLinkMessage;
   /** The ops_audit writer handed to `recordOpsAudit`; its default when absent. */
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
@@ -315,14 +362,7 @@ export function defaultCustomerWriteDeps(): CustomerWriteDeps {
   return {
     env: process.env,
     now: () => new Date(),
-    lifecycle: (env) => {
-      let fake = false;
-      const lifecycle = subscriptionLifecycleFromEnv(env, () => {
-        fake = true;
-        return currentFakeBilling().subscriptions;
-      });
-      return { lifecycle, fake };
-    },
+    lifecycle: (env) => subscriptionLifecycleFromEnv(env, () => currentFakeBilling().subscriptions),
     sender: (env) => transactionalEmailFromEnv(env),
     ledger: () => lifecycleLedger(),
     loadRecord: (slug) => loadSubscription(slug),
@@ -333,7 +373,7 @@ export function defaultCustomerWriteDeps(): CustomerWriteDeps {
     exportSite: () => exportSiteSentence({ kind: "none" }),
     // No tenant has a Google Business Profile we hold manager access to (Phase 3).
     exportProfile: () => exportProfileSentence(false),
-    cancelSiteRecord: () => null,
+    cancelSiteRecord: () => ({ case: "up" }),
     buildSignInMessage: buildMagicLinkMessage,
   };
 }
@@ -429,6 +469,8 @@ interface PreflightOk {
   readonly tierName: string | null;
   readonly replyTo: string | null;
   readonly outstanding: LedgerRow | null;
+  /** What the provider said about the subscription at preflight. Null for a resend, which reads no billing. */
+  readonly inspection: SubscriptionInspection | null;
 }
 
 /** Whether the billing gate lets this deployment move a subscription at all (L3, L10). */
@@ -454,16 +496,48 @@ function activatedAt(record: SubscriptionRecord): number {
   return record.startedAt ? Date.parse(record.startedAt) : 0;
 }
 
+const sameResume = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
 /**
- * Everything checked before any billing call or send, each miss refused by
- * name with nothing written (L3). Also composes the notice once from
- * placeholder confirmation facts, so a missing fact refuses before money moves.
+ * What the provider's read refuses, for the act and choices asked (L4, L4a,
+ * L6), mirroring the adapters' own order: a canceled or cancel-scheduled
+ * subscription refuses before the no-change answer; a pause that repeats the
+ * pause already in place (a held notice's follow-up) is the adapter's
+ * `changed: false`, so open and draft invoices do not block it; pending
+ * charges refuse a cancel at period end whenever they exist.
+ */
+export function inspectionRefusal(fields: Fields, inspection: SubscriptionInspection, held: NoticeRecordFacts | null): LifecycleRefusal | null {
+  if (fields.action === "resend") return null;
+  const ended = inspection.status === "canceled" || inspection.status === "incomplete_expired";
+  if (fields.action === "pause") {
+    if (ended) return "subscription_canceled";
+    if (inspection.cancelScheduled) return "cancel_pending";
+    if (inspection.paused && sameResume(inspection.resumesAt, fields.resumesAt)) return null;
+    if (inspection.hasOpenInvoice) return "open_invoice";
+    if (inspection.hasDraftInvoice) return "draft_invoice";
+    return null;
+  }
+  if (fields.timing === "at_period_end" && ended) return "subscription_canceled";
+  if (fields.reason === "payment_failed" && inspection.status !== "past_due" && !(held && held.reason === "payment_failed")) {
+    return "reason_unavailable";
+  }
+  if (fields.timing === "at_period_end" && inspection.hasPendingItems) return "pending_charges";
+  return null;
+}
+
+/**
+ * Everything checked before any billing write or send, each miss refused by
+ * name with nothing written (L3). The local checks run first and call no
+ * provider, including one composition of the notice from placeholder
+ * confirmation facts, so a missing fact refuses before money moves; then the
+ * provider's read (`inspect`), whose answer refuses by name
+ * (`inspectionRefusal`).
  */
 export async function lifecyclePreflight(
   fields: Fields,
   slug: string,
   deps: CustomerWriteDeps,
-  fake: boolean,
+  controls: SubscriptionControls | null,
 ): Promise<PreflightOk | LifecycleRefusal> {
   const ledger = deps.ledger();
   if (ledger === null) return "ledger_unavailable";
@@ -480,7 +554,7 @@ export async function lifecyclePreflight(
     const recent = await ledger.list({ actions: [LIFECYCLE_AUDIT_ACTIONS.resend], target: slug, since: new Date(now.getTime() - DAY_MS) });
     const lastTen = recent.filter((r) => Date.parse(r.at) > now.getTime() - TEN_MINUTES_MS);
     if (recent.length >= RESEND_PER_24_H || lastTen.length >= RESEND_PER_10_MIN) return "rate_limited";
-    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null };
+    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, inspection: null };
   }
 
   if (record.state === "none" || record.state === "claimed" || !record.activeSessionId) return "no_subscription";
@@ -491,24 +565,23 @@ export async function lifecyclePreflight(
   if (replyTo === null) return "no_reply_to";
   if (billingPreflight(deps.env) !== "ok") return "billing_not_live";
   if (fields.action === "pause" ? !deps.approvals.pause : !deps.approvals.cancel) return "notice_unapproved";
-  if (fields.action === "pause" ? !isOperatorPauseReason(fields.reason) : !isOperatorCancelReason(fields.reason)) return "notice_not_wired";
-  if (fields.action === "cancel" && deps.cancelSiteRecord() === null) return "notice_not_wired";
+  // The provider's closed lists, which the form's lists are tested equal to.
+  if (fields.action === "pause" ? !isOperatorPauseReason(fields.reason) : !isOperatorCancelReason(fields.reason)) return "reason_required";
+  if (controls === null) return "billing_error";
 
   const outstanding = await outstandingNotice(ledger, slug);
   const held = outstanding ? noticeFactsOf(outstanding) : null;
 
   if (fields.action === "pause") {
     if (record.state === "canceled") return "subscription_canceled";
+    // Our own record of an at-period-end cancel since the latest activation.
+    // The provider's read below catches one scheduled anywhere else.
     const cancels = await ledger.list({ actions: [LIFECYCLE_AUDIT_ACTIONS.cancel], target: slug, since: new Date(activatedAt(record)) });
     if (cancels.some((r) => r.detail?.timing === "at_period_end")) return "cancel_pending";
     if (held && held.kind === "cancel") return "outstanding_notice";
   } else {
     if (held && (held.kind !== "cancel" || held.reason !== fields.reason || held.timing !== fields.timing)) return "outstanding_notice";
     if (fields.timing === "at_period_end" && record.state === "canceled") return "subscription_canceled";
-    if (fields.reason === "payment_failed" && record.state !== "past_due" && !(held && held.reason === "payment_failed")) {
-      return "reason_unavailable";
-    }
-    if (fields.timing === "at_period_end" && !fake) return "pending_charges_unchecked";
   }
 
   const businessName = await deps.businessName(slug);
@@ -524,7 +597,7 @@ export async function lifecyclePreflight(
         timing: fields.timing,
         canceledAt: now,
         endsAt: now,
-        site: "up",
+        site: cancelSiteLine(deps.cancelSiteRecord()),
         exportSite: deps.exportSite(slug),
         exportProfile: deps.exportProfile(slug),
         test: true,
@@ -534,7 +607,29 @@ export async function lifecyclePreflight(
   } catch {
     return "notice_facts_missing";
   }
-  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding };
+
+  // The provider's read. A failed read refuses by name; it never reads as
+  // "nothing there".
+  let inspection: SubscriptionInspection;
+  try {
+    inspection = await controls.inspect({ sessionId: record.activeSessionId });
+  } catch (err) {
+    return billingRefusal(err);
+  }
+  const refused = inspectionRefusal(fields, inspection, held);
+  if (refused !== null) return refused;
+  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, inspection };
+}
+
+/**
+ * The approved `site_line` branch for the platform's record of the site. Only
+ * `up` is wired: the other two branches name a takedown, and none exists
+ * (INV-28 ruling item 3). Any other record throws, so the notice is refused as
+ * a missing fact rather than sent with a line that is not true.
+ */
+function cancelSiteLine(site: SubscriptionCanceledByOperatorEmailData["site"]): "up" {
+  if (site.case === "up") return "up";
+  throw new Error("site_line branch not wired");
 }
 
 // ------------------------------------------------------------ confirm view
@@ -543,15 +638,19 @@ export async function lifecyclePreflight(
 export interface LifecycleConfirmView {
   readonly state: SubscriptionRecord["state"];
   readonly tierName: string | null;
-  /** From the platform's record, set by the provider's payment.failed event. */
+  /**
+   * The provider's status is `past_due`, read at preflight: what makes the
+   * `payment_failed` reason offerable. False when the preflight refused before
+   * the read, or the read failed (the refusal says which).
+   */
   readonly pastDue: boolean;
   /** A notice still owed for this tenant: a repeat must carry its reason and timing. */
   readonly held: { readonly kind: "pause" | "cancel"; readonly reason: string; readonly timing: SubscriptionCancelTiming | null; readonly notice: string } | null;
   /**
    * The preflight as it stands for the act's most permissive choices (for a
    * cancel, a held act's own choices when one is owed). A refusal here refuses
-   * on submit too; a choice-dependent refusal (`pending_charges_unchecked`,
-   * `reason_unavailable`) can still arrive on submit.
+   * on submit too; a choice-dependent refusal (`pending_charges` for a cancel
+   * at period end, `reason_unavailable`) can still arrive on submit.
    */
   readonly preflight: LifecycleRefusal | null;
 }
@@ -583,14 +682,16 @@ export async function lifecycleConfirmView(
           ? { action, reason: held.reason, timing: held.timing }
           : { action, reason: "customer_request", timing: "immediately" };
   let preflight: LifecycleRefusal | null;
+  let pastDue = false;
   try {
-    const selected = fields.action === "resend" ? null : deps.lifecycle(deps.env);
-    const pre = await lifecyclePreflight(fields, slug, deps, selected?.fake ?? false);
+    const controls = fields.action === "resend" ? null : deps.lifecycle(deps.env);
+    const pre = await lifecyclePreflight(fields, slug, deps, controls);
     preflight = typeof pre === "string" ? pre : null;
+    pastDue = typeof pre !== "string" && pre.inspection?.status === "past_due";
   } catch {
     preflight = "billing_error";
   }
-  return { state: record.state, tierName, pastDue: record.state === "past_due", held, preflight };
+  return { state: record.state, tierName, pastDue, held, preflight };
 }
 
 // ----------------------------------------------------------------- notices
@@ -624,7 +725,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
   const reason = facts.reason;
   const timing = facts.timing;
   const site = deps.cancelSiteRecord();
-  if (!isCancelReason(reason) || !isOperatorCancelReason(reason) || timing === undefined || site === null || !facts.effectiveAt) {
+  if (!isCancelReason(reason) || !isOperatorCancelReason(reason) || timing === undefined || !facts.effectiveAt) {
     throw new Error("cancel notice facts incomplete");
   }
   const endsAt = new Date(facts.effectiveAt);
@@ -636,7 +737,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
     timing,
     canceledAt,
     endsAt,
-    site: "up",
+    site: cancelSiteLine(site),
     exportSite: deps.exportSite(slug),
     exportProfile: deps.exportProfile(slug),
     test,
@@ -710,8 +811,8 @@ export async function applyCustomerWrite(
   const fields = parseLifecycleFields(action, body, now);
   if (typeof fields === "string") return seeOther(req, confirmPath(action, slug, { refused: fields }));
 
-  const selected = fields.action === "resend" ? null : deps.lifecycle(deps.env);
-  const pre = await lifecyclePreflight(fields, slug, deps, selected?.fake ?? false);
+  const controls = fields.action === "resend" ? null : deps.lifecycle(deps.env);
+  const pre = await lifecyclePreflight(fields, slug, deps, controls);
   if (typeof pre === "string") return seeOther(req, refusedPath(slug, pre));
 
   const operatorId = gate.operator.id;
@@ -720,7 +821,7 @@ export async function applyCustomerWrite(
 
   if (fields.action === "resend") return resend(req, slug, pre, deps, audit);
 
-  const lifecycle = (selected as { lifecycle: SubscriptionLifecycle }).lifecycle;
+  const lifecycle = controls as SubscriptionControls;
   const sessionId = pre.record.activeSessionId as string;
 
   if (fields.action === "pause") {
@@ -848,6 +949,9 @@ function billingRefusal(err: unknown): LifecycleRefusal {
     return "billing_error";
   }
   if (err.code === "open_invoice") return "open_invoice";
+  if (err.code === "draft_invoice") return "draft_invoice";
+  if (err.code === "cancel_pending") return "cancel_pending";
+  if (err.code === "pending_charges") return "pending_charges";
   if (err.code === "subscription_canceled") return "subscription_canceled";
   if (err.code === "no_subscription") return "no_subscription_at_provider";
   if (err.kind === "live_disabled" || err.kind === "not_configured") return "billing_not_live";

@@ -21,7 +21,9 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
+import { lifecycleLedger } from "./customer-write";
 import { OPS_SESSION_COOKIE } from "./gate";
+import { REBUILT_NOTICE_AUDIT, resendRebuiltNotice, type RebuiltResendDeps } from "./rebuilt-notice-resend";
 import { originOf } from "./session-cookie";
 import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 
@@ -34,7 +36,7 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  * `OPS_TOKEN` session is refused at the route before it reaches here, and
  * mutates nothing (the load-bearing gate, mutation-proven in `act/route.test.ts`).
  *
- * Two verbs, replacing two hand-run operator acts:
+ * Three verbs, the first two replacing hand-run operator acts:
  *
  *   regenerate    ADR-0023: builds a candidate BESIDE the served site and swaps
  *                 it in only on a clean gate (`src/app/_lib/sites/regenerate.ts`),
@@ -53,6 +55,13 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  *                 this touches no live site and a PLAIN confirm suffices (the
  *                 confirm copy says so). Files mode deletes `failure.json`;
  *                 postgres supersedes the failed row (`db.sites.supersedeFailed`).
+ *
+ *   resend_notice Compliance condition G2: re-sends a `site_rebuilt` notice that
+ *                 failed after a swap, from the pinned composer and the stored
+ *                 `created_at`, WITHOUT regenerating, only while that version is
+ *                 still served (`./rebuilt-notice-resend.ts`). No model call and
+ *                 no site change, so a PLAIN confirm; one `site.rebuilt_notice`
+ *                 row per attempted send, like slice 6d's follow-up.
  *
  * One `ops_audit` row per completed write, naming the operator (condition 2): a
  * swap, a discard (a built candidate recorded with its spend), a first
@@ -76,7 +85,7 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  * failure adds `audit=failed` to the redirect.
  */
 
-export const GENERATION_WRITE_ACTIONS = ["regenerate", "clear_failed"] as const;
+export const GENERATION_WRITE_ACTIONS = ["regenerate", "clear_failed", "resend_notice"] as const;
 export type GenerationWriteAction = (typeof GENERATION_WRITE_ACTIONS)[number];
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -299,10 +308,25 @@ export function defaultGenerationAdmin(backend: DataBackend = selectDataBackend(
 
 // ------------------------------------------------------------------ the handler
 
+/** The re-send's dependencies for this process: the ops_audit ledger, the served ref, the G1 notice's sender and facts. */
+export function defaultRebuiltResendDeps(env: Env = process.env): RebuiltResendDeps {
+  return {
+    ledger: () => lifecycleLedger(),
+    servedRef: async (slug) => (await readServedSite(slug))?.ref ?? null,
+    businessName: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
+    recipient: accountAddress,
+    siteLink: siteLinkFor,
+    email: transactionalEmailFromEnv(env),
+    replyTo: watchedReplyTo(env),
+    now: () => new Date(),
+  };
+}
+
 export async function applyGenerationWrite(
   req: NextRequest,
   gate: ResolvedOpsSession,
   resolveAdmin: () => GenerationAdmin = defaultGenerationAdmin,
+  resendDeps: () => RebuiltResendDeps = defaultRebuiltResendDeps,
 ): Promise<Response> {
   // CSRF, both halves: origin first, then the per-session token over the cookie
   // value on this request. SameSite=Lax already blocks the cookie cross-site.
@@ -315,6 +339,14 @@ export async function applyGenerationWrite(
   const action = body.get("action") ?? "";
   const slug = body.get("slug") ?? "";
   if (!isGenerationWriteAction(action) || !SLUG.test(slug)) return generationWriteRefusal();
+
+  if (action === "resend_notice") {
+    // G2: no model call and no change to any site, so a plain confirm.
+    if (body.get("confirm") !== "1") {
+      return seeOther(req, `/ops/generation/confirm?action=resend_notice&slug=${slug}`);
+    }
+    return resendNotice(req, slug, gate, resendDeps());
+  }
 
   let admin: GenerationAdmin;
   try {
@@ -362,7 +394,18 @@ function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: str
       const notice = outcome.notice.status === "failed" ? `failed:${outcome.notice.error}` : outcome.notice.status;
       return {
         path: `${base}?gen=promoted&spent=${spent(outcome.costUsd)}&notice=${outcome.notice.status}`,
-        detail: { slug, outcome: "promoted", claimed: outcome.claimed, costUsd: outcome.costUsd, ms: outcome.ms, notice },
+        // `ref` and `rebuiltAt` let a failed notice be re-sent for exactly
+        // this version while it is served (G2); both are identifiers.
+        detail: {
+          slug,
+          outcome: "promoted",
+          claimed: outcome.claimed,
+          costUsd: outcome.costUsd,
+          ms: outcome.ms,
+          notice,
+          ref: outcome.ref,
+          rebuiltAt: outcome.createdAt,
+        },
       };
     }
     case "discarded":
@@ -419,4 +462,22 @@ async function clearFailed(req: NextRequest, slug: string, gate: ResolvedOpsSess
     return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=cleared`, audited));
   }
   return seeOther(req, `/ops/prospects/${slug}?gen=nothing_to_clear`);
+}
+
+/**
+ * G2. One `site.rebuilt_notice` row per attempted send (sent, or the failure by
+ * class), naming the version's ref so the owed notice clears only for the
+ * version it described. A refusal sends nothing and writes nothing.
+ */
+async function resendNotice(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: RebuiltResendDeps): Promise<Response> {
+  const outcome = await resendRebuiltNotice(slug, deps);
+  if (outcome.kind === "refused") return seeOther(req, `/ops/prospects/${slug}?gen=notice_refused_${outcome.reason}`);
+  const notice = outcome.kind === "sent" ? "sent" : `failed:${outcome.error}`;
+  const audited = await recordOpsAudit({
+    operatorId: gate.operator.id,
+    action: REBUILT_NOTICE_AUDIT.resend,
+    target: slug,
+    detail: { slug, ref: outcome.ref, rebuiltAt: outcome.rebuiltAt, notice, resend: true },
+  });
+  return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=notice_resent&notice=${outcome.kind === "sent" ? "sent" : "failed"}`, audited));
 }

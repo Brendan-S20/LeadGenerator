@@ -9,6 +9,11 @@ import { collectOutboundStats, type OutboundStats, type OutboundStatsDeps } from
 import { loadStockLibraryForOps, type StockLibraryView } from "./stock";
 import { loadUploadsForOps, type PendingUploadsView } from "./uploads";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
+import { lifecycleLedger, lifecycleNeedsAttention, type LifecycleLedger } from "./customer-write";
+import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
+import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
+import { unnotifiedAlertReadiness } from "./unnotified-alert";
+import { readServedSite } from "@/app/_lib/sites/store";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -22,13 +27,17 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  * and the tile says so while still showing the committed test figure.
  *
  * The needs-attention queue is a surface, not an actuator (INV-28 clause 5,
- * ADR-0022 decision 2): each row names where an operator would look and the CLI
- * verb they would run, as text. The 36-hour unnotified `action_log` rows are
- * INV-2's obligation and B3's read surface; the alert delivery is a later task.
+ * ADR-0022 decision 2): each row names where an operator would look and what
+ * would act on it, as text or a plain GET link to a confirm page; nothing here
+ * posts. Six groups: stock and owner photos pending review, generations in
+ * qa_failed, lifecycle notices owed (slice 6d, L5 and L6; the L10 list),
+ * site_rebuilt notices owed (compliance condition G2), and the 36-hour
+ * unnotified `action_log` rows (INV-2, B3). The last reads the same loader as
+ * the 6-hourly alert (`./unnotified.ts`), lists every late row whether or not
+ * the alert went (O5), and says when the alert cannot send or the check failed.
  */
 
-/** INV-2: an operator must be reached about an unnotified action_log row within this window. */
-export const UNNOTIFIED_ALERT_HOURS = 36;
+export { UNNOTIFIED_ALERT_HOURS };
 
 const ACTIVITY_LIMIT = 15;
 
@@ -46,9 +55,11 @@ export interface AttentionRow {
   readonly primary: string;
   readonly secondary: string;
   readonly at: string | null;
-  /** A read-only view an operator can open, or null when there is none to link. */
+  /** A read-only view or a confirm page an operator can open (a GET), or null when there is none to link. */
   readonly href: string | null;
-  /** The CLI verb that would act on this, shown as text (write controls are a later slice). */
+  /** The link's words; "open" when absent. */
+  readonly hrefLabel?: string;
+  /** What acts on this, shown as text: a CLI verb or the console place. */
   readonly cli: string;
 }
 
@@ -56,14 +67,25 @@ export interface AttentionGroup {
   /** False when the backing store models nothing here in this backend (e.g. no stock library in files mode). */
   readonly modeled: boolean;
   readonly rows: readonly AttentionRow[];
+  /** A failure or a gap the operator must see beside the rows (O5): a failed read, an alert that cannot send. */
+  readonly problem?: string | null;
 }
 
 export interface NeedsAttentionView {
   readonly stockPending: AttentionGroup;
   readonly ownerPending: AttentionGroup;
   readonly qaFailed: AttentionGroup;
+  /**
+   * Pause and cancel notices still owed to a customer (L5, L6). Always set by
+   * `collectDashboard`; optional only because the fixture in
+   * scripts/screenshot-ops.tsx (outside this owner's paths) predates it, and
+   * the component renders an absent group as not modeled.
+   */
+  readonly lifecycle?: AttentionGroup;
+  /** site_rebuilt notices that failed after a swap (G2). Optional for the same reason. */
+  readonly rebuiltNotices?: AttentionGroup;
   readonly unnotified: AttentionGroup;
-  /** The sum of the four groups' row counts, for the tile and heading. */
+  /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
 }
 
@@ -98,6 +120,15 @@ export interface DashboardDeps {
   readonly uploads?: () => Promise<PendingUploadsView>;
   readonly outbound?: OutboundStatsDeps;
   readonly now?: () => Date;
+  /** The ops_audit ledger. Defaults to `lifecycleLedger()` (postgres: the ops_audit reader; files: none). */
+  readonly ledger?: () => LifecycleLedger | null;
+  /** The served version's ref, for G2's "still served" check. */
+  readonly servedRef?: (slug: string) => Promise<string | null>;
+  /** The 36-hour check's read. Defaults to the fenced cross-tenant read in postgres, the per-slug read otherwise. */
+  readonly unnotified?: UnnotifiedReader;
+  /** Where the alert's readiness is read (OPS_ALERT_TO, the sender, CRON_SECRET). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly alertSender?: (env: Readonly<Record<string, string | undefined>>) => unknown | null;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -159,34 +190,83 @@ function qaFailedRows(prospects: readonly ProspectRow[]): AttentionGroup {
   return { modeled: true, rows };
 }
 
-async function unnotifiedRows(
-  prospects: readonly ProspectRow[],
-  siteActionsFor: (slug: string) => Promise<SitePhotoActionRow[]>,
+async function unnotifiedGroup(
   now: Date,
+  read: UnnotifiedReader,
+  readiness: { readonly recipient: boolean; readonly sender: boolean; readonly cronSecret: boolean },
 ): Promise<AttentionGroup> {
-  const cutoff = now.getTime() - UNNOTIFIED_ALERT_HOURS * 60 * 60 * 1000;
-  const rows: AttentionRow[] = [];
-  for (const prospect of prospects) {
-    let actions: SitePhotoActionRow[];
-    try {
-      actions = await siteActionsFor(prospect.slug);
-    } catch {
-      continue;
-    }
-    for (const action of actions) {
-      if (action.notifiedAt !== null) continue;
-      if (Date.parse(action.performedAt) > cutoff) continue;
-      rows.push({
-        slug: action.slug,
-        primary: action.slug,
-        secondary: `${action.action}, unnotified since ${action.performedAt}`,
-        at: action.performedAt,
-        href: `/ops/prospects/${action.slug}`,
-        cli: "INV-2 obligation: alert delivery is B3, a later task; surfaced here for now",
-      });
-    }
+  const check = await loadUnnotifiedForOps(now, read);
+  const gaps = [
+    readiness.cronSecret ? null : "CRON_SECRET is not set, so the 6-hourly check does not run",
+    readiness.recipient ? null : "OPS_ALERT_TO is not set",
+    readiness.sender ? null : "no transactional sender is configured",
+  ].filter((g): g is string => g !== null);
+  const alertGap = gaps.length === 0 ? null : `The alert email cannot reach you: ${gaps.join("; ")}. Late rows reach you only here.`;
+  if (!check.ok) {
+    return {
+      modeled: true,
+      rows: [],
+      problem: `The unnotified check failed (${check.error}), so late rows cannot be listed. Nothing here means none are late.${alertGap ? ` ${alertGap}` : ""}`,
+    };
   }
-  rows.sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
+  const rows: AttentionRow[] = check.rows.map((r) => ({
+    slug: r.slug,
+    primary: r.slug,
+    secondary: `${r.actionClass} action ${r.id}, unnotified since ${r.performedAt}`,
+    at: r.performedAt,
+    href: `/ops/prospects/${r.slug}`,
+    cli: "INV-2: the owner must be told within 48 hours; the 6-hourly alert lists it too (B3)",
+  }));
+  return { modeled: true, rows, problem: alertGap };
+}
+
+async function lifecycleGroup(ledger: LifecycleLedger | null): Promise<AttentionGroup> {
+  const items = await lifecycleNeedsAttention(ledger);
+  if (items === null) return { modeled: false, rows: [] };
+  return {
+    modeled: true,
+    rows: items.map((item) => ({
+      slug: item.slug,
+      primary: item.slug,
+      secondary: `${item.kind} notice owed (${item.notice})`,
+      at: item.at,
+      href: "/ops/subscriptions",
+      cli: `repeat the same ${item.kind} from /ops/subscriptions; it sends the owed notice`,
+    })),
+  };
+}
+
+async function rebuiltGroup(ledger: LifecycleLedger | null, servedRef: (slug: string) => Promise<string | null>): Promise<AttentionGroup> {
+  const owed = await rebuiltNoticesOwed(ledger);
+  if (owed === null) return { modeled: false, rows: [] };
+  const rows: AttentionRow[] = [];
+  for (const o of owed) {
+    let served: string | null | undefined;
+    try {
+      served = await servedRef(o.slug);
+    } catch {
+      served = undefined;
+    }
+    const since = o.rebuiltAt ? `version live since ${o.rebuiltAt.slice(0, 10)}` : "version not recorded";
+    const resendable = o.ref !== null && served === o.ref;
+    const state =
+      served === undefined
+        ? "the live version could not be read"
+        : o.ref === null
+          ? "recorded before refs were kept: tell the customer by hand"
+          : served === o.ref
+            ? "still live: can be sent again"
+            : "no longer live: tell the customer by hand";
+    rows.push({
+      slug: o.slug,
+      primary: o.slug,
+      secondary: `site_rebuilt notice ${o.notice}, ${since}; ${state}`,
+      at: o.at,
+      href: resendable ? `/ops/generation/confirm?action=resend_notice&slug=${o.slug}` : `/ops/prospects/${o.slug}`,
+      hrefLabel: resendable ? "re-send" : "open",
+      cli: resendable ? "plain confirm; no regenerate, no spend" : "no console re-send: the notice would describe a site that is not live",
+    });
+  }
   return { modeled: true, rows };
 }
 
@@ -262,15 +342,17 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
 
   // Gather site_photos action_log rows once, across every listed slug, for both
   // the activity feed and the unnotified queue. Composed from the per-slug
-  // tenant read (there is no cross-tenant listForOps for action_log; see the
-  // handback note). A per-slug read error skips that slug rather than blanking
-  // the page.
+  // tenant read, for the activity feed (and for the 36-hour check off
+  // postgres). A per-slug read error leaves that slug out of the feed rather
+  // than blanking the page, and fails the 36-hour check, visibly.
   const actionsBySlug = new Map<string, SitePhotoActionRow[]>();
+  const failedSlugs = new Set<string>();
   for (const p of prospects) {
     try {
       actionsBySlug.set(p.slug, await siteActionsFor(p.slug));
     } catch {
       actionsBySlug.set(p.slug, []);
+      failedSlugs.add(p.slug);
     }
   }
   const allActions = [...actionsBySlug.values()].flat();
@@ -281,15 +363,37 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
   const stockPendingGroup = stockRows(stockLibrary);
   const ownerPendingGroup = ownerRows(uploads);
   const qaGroup = qaFailedRows(prospects);
-  const unnotifiedGroup = await unnotifiedRows(prospects, (slug) => Promise.resolve(actionsBySlug.get(slug) ?? []), now);
 
+  // The 36-hour check reads what the 6-hourly alert reads: the fenced
+  // cross-tenant read in postgres; the per-slug rows gathered above otherwise
+  // (a slug whose read failed fails the check, visibly, rather than dropping out).
+  const read =
+    deps.unnotified ??
+    (backend === "postgres" && !deps.siteActionsFor
+      ? postgresUnnotifiedReader()
+      : perSlugUnnotifiedReader(
+          async () => prospects.map((p) => p.slug),
+          async (slug) => {
+            if (failedSlugs.has(slug)) throw new Error("per-tenant action_log read failed");
+            return actionsBySlug.get(slug) ?? [];
+          },
+        ));
+  const env = deps.env ?? process.env;
+  const unnotified = await unnotifiedGroup(now, read, unnotifiedAlertReadiness(env, deps.alertSender));
+
+  const ledger = (deps.ledger ?? lifecycleLedger)();
+  const lifecycle = await lifecycleGroup(ledger);
+  const rebuiltNotices = await rebuiltGroup(ledger, deps.servedRef ?? (async (slug) => (await readServedSite(slug))?.ref ?? null));
+
+  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, unnotified];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
     qaFailed: qaGroup,
-    unnotified: unnotifiedGroup,
-    total:
-      stockPendingGroup.rows.length + ownerPendingGroup.rows.length + qaGroup.rows.length + unnotifiedGroup.rows.length,
+    lifecycle,
+    rebuiltNotices,
+    unnotified,
+    total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };
 
   return {

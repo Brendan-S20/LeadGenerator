@@ -31,16 +31,18 @@ export const REFUSAL_TEXT: Readonly<Record<LifecycleRefusal, string>> = {
   billing_not_live:
     "Live billing is not on for this deployment. Test billing runs only locally and in tests; under the database only live billing is accepted.",
   notice_unapproved: "The notice for this act is not approved, so the act is refused.",
-  notice_not_wired: "The approved notice cannot be sent truthfully yet: the email provider cannot record this case.",
   notice_facts_missing: "A fact the notice needs is missing (the business name or the plan).",
   subscription_canceled: "The subscription is already canceled.",
-  cancel_pending: "The subscription is set to cancel at period end, so a pause is refused.",
-  reason_unavailable: "Payment failed is offered only while the subscription is past due.",
-  pending_charges_unchecked:
-    "Cancel at period end is refused until the billing provider can report pending charges, which Stripe would collect at period end.",
+  cancel_pending:
+    "The billing provider shows a cancel already scheduled for this subscription (at period end or on a date), so a pause is refused.",
+  reason_unavailable: "Payment failed is offered only while the billing provider shows the subscription past due.",
+  pending_charges:
+    "The customer has pending charges that are not on an invoice yet, which Stripe would collect at period end, so \"You won't be charged after that\" would be false. Nothing here removes them.",
   outstanding_notice: "A notice is still owed to this customer. Repeat the act that is held to send it first.",
   rate_limited: "Sign-in link limit reached for this account: 1 per 10 minutes and 3 per 24 hours. There is no override.",
   open_invoice: "The subscription has an open invoice, which Stripe keeps retrying through a pause, so the pause notice would be false.",
+  draft_invoice:
+    "The subscription has a draft invoice made before the pause, which can still finalize and charge for the paused time, so the pause notice would be false. Nothing here deletes or voids it.",
   no_subscription_at_provider: "The billing provider has no subscription for this tenant's checkout.",
   billing_error:
     "The billing provider refused or failed, so nothing was recorded here. Check the subscription at the provider before repeating.",

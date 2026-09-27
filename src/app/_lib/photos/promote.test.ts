@@ -23,11 +23,27 @@ afterAll(() => {
   else process.env.DATA_BACKEND = pinnedBackend;
 });
 
+// Item 6, sprint ff wave 3: the promote's gate IS `gateServedBytes`. A
+// pass-through recorder around the real function, so every call's input and
+// result can be compared with what the promote stored or refused.
+const sharedGate = vi.hoisted(() => ({ calls: [] as { input: import("@/app/_lib/sites/served-gate").ServedGateInput; result: import("@/app/_lib/sites/served-gate").ServedGateResult }[] }));
+vi.mock("@/app/_lib/sites/served-gate", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/sites/served-gate")>();
+  return {
+    ...real,
+    gateServedBytes: (input: import("@/app/_lib/sites/served-gate").ServedGateInput) => {
+      const result = real.gateServedBytes(input);
+      sharedGate.calls.push({ input, result });
+      return result;
+    },
+  };
+});
+
 const { requestSite } = await import("@/app/_lib/sites/generate");
 const store = await import("@/app/_lib/sites/store");
 const { renderFromInputs } = await import("@/app/_lib/sites/render");
 const { photosUpEmail } = await import("./copy");
-const { promoteOwnerPhotos, buildOwnerMap, mediaIdsIn } = await import("./promote");
+const { promoteOwnerPhotos, buildOwnerMap, mediaIdsIn, ownerImageFindings } = await import("./promote");
 const { approvePhotos } = await import("./review");
 const { photoWorld, sendOwnerPhotos } = await import("./testing");
 type PromoteDeps = import("./promote").PromoteDeps;
@@ -502,6 +518,43 @@ describe("ruling B1: a served photo comes down only when the owner asked", () =>
     ];
     expect(buildOwnerMap("trades_replacement", pairs).job_before?.mediaId).toBe("b1");
     expect(buildOwnerMap("trades_replacement", pairs, new Set(["b2", "a2"])).job_before?.mediaId).toBe("b2");
+  });
+});
+
+describe("item 6: the promote's gate is the shared served-bytes gate, with the owner photos placed", () => {
+  it("a promote runs gateServedBytes once over the exact bytes, owners placed beside the stock, and stores its report plus the owner-image rule", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    await approve([ids.crew!]);
+    sharedGate.calls.length = 0;
+    const outcome = await promoteOwnerPhotos(SLUG, harness().deps);
+    expect(outcome.kind).toBe("promoted");
+    expect(sharedGate.calls).toHaveLength(1);
+    const [{ input, result }] = sharedGate.calls as [(typeof sharedGate.calls)[number]];
+    const served = await store.readServedSite(SLUG, roots);
+    // Exactly what is now served, and the owner photo placed with the stock.
+    expect(input.pages).toEqual(served?.pages);
+    expect(input.placed?.filter((p) => p.source === "owner").map((p) => p.mediaId)).toEqual([ids.crew]);
+    expect(input.placed?.filter((p) => p.source !== "owner")).toEqual(served?.inputs?.stock);
+    // The stored report is the shared gate's, then the owner-image rule, in that order.
+    const owner = ownerImageFindings(served?.pages ?? {}, served?.inputs?.ownerPhotos ?? {}, new Set((served?.inputs?.stock ?? []).map((x) => x.mediaId)));
+    expect(served?.generation.qa.findings).toEqual([...result.qa.findings, ...owner]);
+    expect(served?.generation.qa.metrics).toEqual(result.qa.metrics);
+  });
+
+  it("a blocker the shared gate finds is the promote's refusal (behavior unchanged: qa_failed, nothing swapped)", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    await approve([ids.crew!]);
+    const inputsFile = join(siteDir(), "inputs.json");
+    const inputs = JSON.parse(readFileSync(inputsFile, "utf8")) as { pages: { sections: { heading?: string }[] }[] };
+    inputs.pages[0]!.sections[0]!.heading = `Planted ${String.fromCharCode(0x2014)} blocker`;
+    writeFileSync(inputsFile, JSON.stringify(inputs), "utf8");
+    sharedGate.calls.length = 0;
+    const outcome = await promoteOwnerPhotos(SLUG, harness().deps);
+    expect(outcome.kind).toBe("qa_failed");
+    expect(sharedGate.calls).toHaveLength(1);
+    const blockers = sharedGate.calls[0]!.result.qa.findings.filter((f) => f.severity === "blocker");
+    expect(blockers.length).toBeGreaterThan(0);
+    expect(outcome.kind === "qa_failed" ? outcome.findings : []).toEqual(blockers);
   });
 });
 

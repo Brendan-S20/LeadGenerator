@@ -1,4 +1,7 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
+import { subscriptionLifecycleFromEnv, type SubscriptionReader } from "@/lib/providers/billing";
 import type { CanceledSite, TenantDomain } from "./notices";
 
 /**
@@ -52,17 +55,61 @@ export interface PauseFact {
   readonly resumesAt: Date | null;
 }
 
+/** The provider could not be read, so whether the plan is paused is not known. */
+export const PAUSE_UNKNOWN = "unknown" as const;
+
+export type PauseRead = PauseFact | null | typeof PAUSE_UNKNOWN;
+
+export interface PauseDeps {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly loadRecord: (slug: string) => Promise<SubscriptionRecord>;
+  /** The lifecycle and its read the env selects, as the console's writer selects them. */
+  readonly controls: (env: Readonly<Record<string, string | undefined>>) => SubscriptionReader;
+}
+
+export function defaultPauseDeps(): PauseDeps {
+  return {
+    env: process.env,
+    loadRecord: (slug) => loadSubscription(slug),
+    controls: (env) => subscriptionLifecycleFromEnv(env, () => currentFakeBilling().subscriptions),
+  };
+}
+
 /**
- * STUB, owed. Whether the tenant's plan is paused. The pause is made on the
- * billing provider by the console (slice 6d), and today nothing in the app
- * records it or can read it back: `SubscriptionRecord` has no pause field
- * and `BillingProvider.subscriptions` has cancel, pause and resume but no
- * read. Until one exists this answers null and the account page shows the
- * unpaused state. The interface the page needs is this function's
- * signature; the owner of the answer is the queen's call (a recorded pause
- * on the subscription record written by the console after the provider
- * confirms, or a provider read such as `subscriptions.status(sessionId)`).
+ * Whether the tenant's plan is paused, from the billing provider's own read
+ * (`subscriptions.inspect`, sprint ff wave 3): the pause is made at the
+ * provider by the console (slice 6d), so the provider is the record. Three
+ * answers, and the page says something only on the first two:
+ *   PauseFact  collection is paused: the page shows the approved paused line.
+ *   null       the provider says it is not paused: the ordinary state line.
+ *   "unknown"  there is no subscription session to read, or the read failed
+ *              or was refused (no key, live billing off, a network fault).
+ *              The page then shows NEITHER the paused line NOR the active
+ *              line, and no renewal date. Both lines are claims about money
+ *              ("You won't be charged for the time it's paused", "paid for"),
+ *              and a failed read cannot tell them apart, so the page claims
+ *              neither rather than guess; the site link and the customer's own
+ *              cancel stay (INV-27, L4). A line for the unknown case would be
+ *              new customer copy, which compliance approves first.
+ * Never throws. Logs the failure by class only (ADR-0024 decision 2).
  */
-export async function pauseOf(_slug: string): Promise<PauseFact | null> {
-  return null;
+export async function pauseOf(slug: string, deps: PauseDeps = defaultPauseDeps()): Promise<PauseRead> {
+  try {
+    const record = await deps.loadRecord(slug);
+    if (!record.activeSessionId) return PAUSE_UNKNOWN;
+    const inspection = await deps.controls(deps.env).inspect({ sessionId: record.activeSessionId });
+    if (!inspection.paused) return null;
+    return { paused: true, resumesAt: inspection.resumesAt ? new Date(inspection.resumesAt.getTime()) : null };
+  } catch (err) {
+    console.error(`[account] pause read failed: ${errorLabel(err)}`);
+    return PAUSE_UNKNOWN;
+  }
+}
+
+/** A thrown value as a class label (plus a BillingError kind), never a message. */
+function errorLabel(err: unknown): string {
+  if (!(err instanceof Error)) return "non_error";
+  const name = /^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(err.name) ? err.name : "Error";
+  const kind = (err as { kind?: unknown }).kind;
+  return typeof kind === "string" && /^[a-z_]{1,40}$/.test(kind) ? `${name}.${kind}` : name;
 }

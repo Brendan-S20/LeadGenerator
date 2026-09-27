@@ -48,7 +48,7 @@ export const OPS_CSS = `
 .ops-table tbody tr:last-child td{border-bottom:none}
 .ops-num{font-variant-numeric:tabular-nums;text-align:right}
 .ops-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
-.ops-wrap{white-space:normal;max-width:52ch}
+.ops-wrap,.ops-table td.ops-wrap{white-space:normal;max-width:52ch}
 
 /* Status */
 .ops-state{display:inline-flex;align-items:center;gap:6px;font-weight:700}

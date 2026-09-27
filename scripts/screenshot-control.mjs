@@ -30,8 +30,26 @@ mkdirSync(OUT, { recursive: true });
 const RUN_ROOT = "out/tmp-control-run";
 rmSync(RUN_ROOT, { recursive: true, force: true });
 
+// Files mode, always, whatever .env.local says: a screenshot run must never
+// read or write the live database, reach Stripe, or send real mail. Next does
+// not override a variable already set in the environment, so an empty value
+// here wins over .env.local and reads as unset. With no Stripe key the
+// account page's pause read (`pauseOf`) goes to the in-process billing fake,
+// which knows the session this run's fake checkout creates.
 const env = {
   ...process.env,
+  DATA_BACKEND: "files",
+  SUPABASE_URL: "",
+  SUPABASE_SERVICE_ROLE_KEY: "",
+  NEXT_PUBLIC_SUPABASE_URL: "",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
+  STRIPE_SECRET_KEY: "",
+  BILLING_LIVE_ENABLED: "",
+  NORTHLIGHT_SMTP_HOST: "",
+  NORTHLIGHT_SMTP_USER: "",
+  NORTHLIGHT_SMTP_PASS: "",
+  NORTHLIGHT_SMTP_FROM: "",
+  NORTHLIGHT_REPLY_TO: "help@customerready.example",
   PORT: String(PORT),
   ACCOUNT_MAGIC_LINK_SECRET: "screenshot-run-account-magic-link-secret-0000",
   PREVIEW_SHARE_SECRET: "screenshot-run-preview-share-secret-0000000000",
@@ -66,9 +84,10 @@ async function launch() {
 }
 
 async function latestOutboxLink(template) {
+  // The claim flow's registry fake writes the dev outbox, data/outbox/.
   const dir = "data/outbox";
   for (let i = 0; i < 20; i++) {
-    const files = readdirSync(dir)
+    const files = (existsSync(dir) ? readdirSync(dir) : [])
       .filter((f) => f.includes(template))
       .sort();
     const last = files.at(-1);
@@ -168,7 +187,7 @@ try {
   // domain sentence (spec 6, canceled state), so it gets looked at.
   await page.click("form button.cancel-btn");
   await page.waitForURL(/canceled=1/);
-  await page.waitForSelector("text=stopped writing");
+  await page.waitForSelector("text=Your plan is canceled");
   await shoot(page, "05-account-canceled");
 
   // 6. CONFIRM step 1. Nothing in the funnel re-cut touches this screen; it

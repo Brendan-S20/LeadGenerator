@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { checkPlanFit, runQaGate, type Finding } from "@/lib/pipeline/qa";
-import { checkPlacedStock } from "@/lib/pipeline/qa-stock";
-import { decodeEntities, gateRenderedSite, srcsetUrls, type RenderedGateContext } from "@/lib/pipeline/qa-rendered";
+import type { Finding } from "@/lib/pipeline/qa";
+import { decodeEntities, srcsetUrls, type RenderedGateContext } from "@/lib/pipeline/qa-rendered";
 import { slotsFor, type PhotoSlot, type SlotKind } from "@/lib/photos/slots";
 import { OWNER_VARIANT_FORMATS, ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
@@ -10,6 +9,7 @@ import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers
 import type { PackId } from "@/lib/industry/packs";
 import { factsDigest, ownerMapOf, proofDigest, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
 import { renderFromInputs } from "@/app/_lib/sites/render";
+import { gateServedBytes, passedOf } from "@/app/_lib/sites/served-gate";
 import type {
   GenerationRecord,
   PromoteFailureRecord,
@@ -295,6 +295,13 @@ interface Gated {
   readonly qa: GenerationRecord["qa"];
 }
 
+/**
+ * The promote's gate: exactly `gateServedBytes` (the one gate a swap passes,
+ * shared with the regenerate, ADR-0023 decision 2) with the owner photos
+ * placed beside the stock, plus this promote's own owner-image rule appended
+ * and `passed` recomputed. The findings come out in the order they always
+ * have: text gate, plan fit, placed images, rendered gate, owner images.
+ */
 async function gate(
   slug: string,
   inputs: StoredSiteInputs,
@@ -304,10 +311,6 @@ async function gate(
   rows: ReadonlyMap<string, OwnerMediaRow>,
   deps: PromoteDeps,
 ): Promise<Gated> {
-  const pack = inputs.plan.pack;
-  const report = runQaGate(inputs.pages, record.facts, pack, record.proof, inputs.surface);
-  const findings: Finding[] = [...report.findings];
-  findings.push(...checkPlanFit(inputs.plan));
   const owners: OwnerImage[] = (Object.entries(map) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
     source: "owner",
     slotKind: kind,
@@ -316,17 +319,18 @@ async function gate(
     alt: photo.alt,
   }));
   const placed: PlacedImage[] = [...inputs.stock, ...owners];
-  findings.push(...checkPlacedStock(placed, inputs.pages, record.facts, pack));
   const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
-  findings.push(
-    ...gateRenderedSite(
-      Object.entries(pages).map(([path, html]) => ({ path, html })),
-      { siteUrl: inputs.siteUrl, stock: inputs.stock, ...(media ? { media } : {}) },
-    ),
-  );
-  findings.push(...ownerImageFindings(pages, map, new Set(inputs.stock.map((s) => s.mediaId))));
-  const passed = findings.every((f) => f.severity !== "blocker");
-  return { passed, qa: { passed, metrics: report.metrics, findings } };
+  const served = gateServedBytes({
+    inputs,
+    pages,
+    facts: record.facts,
+    ...(record.proof ? { proof: record.proof } : {}),
+    placed,
+    ...(media ? { media } : {}),
+  });
+  const findings: Finding[] = [...served.qa.findings, ...ownerImageFindings(pages, map, new Set(inputs.stock.map((s) => s.mediaId)))];
+  const passed = passedOf(findings);
+  return { passed, qa: { passed, metrics: served.qa.metrics, findings } };
 }
 
 // ------------------------------------------------------ ledger and email

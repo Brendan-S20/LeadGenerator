@@ -8,7 +8,12 @@ import { ACCOUNT_STATE_COPY } from "@/app/_lib/accounts/copy";
  * store or a request.
  */
 
-export type AccountDisplayState = "none" | "claimed" | "active" | "paused" | "past_due" | "canceled";
+/**
+ * `unknown` is an active plan whose pause read failed (`pauseOf`): the card
+ * shows no state line at all, because the active line and the paused line
+ * each make a claim about money and a failed read cannot choose between them.
+ */
+export type AccountDisplayState = "none" | "claimed" | "active" | "paused" | "past_due" | "canceled" | "unknown";
 
 export interface AccountStatusView {
   readonly state: AccountDisplayState;
@@ -20,12 +25,15 @@ export interface AccountStatusView {
   readonly exportSite: string | null;
 }
 
-export function stateLine(state: AccountDisplayState): string {
+/** The state line, or null for `unknown`, which says nothing. */
+export function stateLine(state: AccountDisplayState): string | null {
   if (state === "none") return "Not claimed.";
+  if (state === "unknown") return null;
   return ACCOUNT_STATE_COPY[state];
 }
 
 export function AccountStatusLine({ view }: { view: AccountStatusView }) {
+  if (view.state === "unknown") return null;
   return (
     <>
       <p className="state-line" data-state={view.state}>

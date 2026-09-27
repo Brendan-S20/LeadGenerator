@@ -57,6 +57,8 @@ import {
 } from "@/app/_lib/ops/gate";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAccounts, type OpsAuditEntry } from "@/app/_lib/ops/accounts-db";
+import { installLifecycleLedger, recordingLedger } from "@/app/_lib/ops/customer-write";
+import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { BusinessFacts } from "@/lib/schemas/site";
@@ -282,7 +284,16 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
         operatorId,
         action: "site.regenerate",
         target: slug,
-        detail: { slug, outcome: "promoted", claimed: false, costUsd: 0, ms: expect.any(Number), notice: "not_claimed" },
+        detail: {
+          slug,
+          outcome: "promoted",
+          claimed: false,
+          costUsd: 0,
+          ms: expect.any(Number),
+          notice: "not_claimed",
+          ref: after?.ref,
+          rebuiltAt: expect.any(String),
+        },
       },
     ]);
   });
@@ -431,5 +442,120 @@ describe("regenerate rebuilds from the facts, not the stored inputs: a pre-input
     } satisfies PromoteDeps;
     const outcome = await promoteOwnerPhotos("preinputs-roofing", deps);
     expect(outcome).toEqual({ kind: "refused", reason: "no_inputs", detail: expect.any(String) });
+  });
+});
+
+/**
+ * Compliance condition G2 through the real route: a `site_rebuilt` notice that
+ * failed after a swap is re-sent from the pinned composer and the stored
+ * `rebuiltAt`, without regenerating, only while that version is served. The
+ * ledger is the reference ledger over the same in-memory accounts the route
+ * audits to, seeded with the regenerate's own promoted row.
+ */
+describe("G2: re-send a failed site_rebuilt notice (resend_notice)", () => {
+  const REBUILT_AT = "2026-09-20T15:00:00.000Z";
+  const saved: Record<string, string | undefined> = {};
+  const KEYS = ["NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_OUTBOX_DIR", "NORTHLIGHT_REPLY_TO", "PREVIEW_SHARE_SECRET"] as const;
+  let outbox: string;
+
+  beforeEach(() => {
+    for (const k of KEYS) saved[k] = process.env[k];
+    outbox = join(dir, "outbox");
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+    process.env.NORTHLIGHT_OUTBOX_DIR = outbox;
+    process.env.NORTHLIGHT_REPLY_TO = "help@customerready.example";
+    process.env.PREVIEW_SHARE_SECRET = "p".repeat(40);
+  });
+
+  afterEach(() => {
+    installLifecycleLedger(null);
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  /** A served, claimed tenant whose regenerate swapped `ref` in and failed its notice. */
+  async function owedTenant(slug: string, ref?: string): Promise<{ servedRef: string }> {
+    await seedProspect(slug);
+    await requestSite(slug, { roots });
+    const served = await readServedSite(slug, roots);
+    await saveSubscription({ ...emptySubscription(slug), state: "active", ownerEmail: `owner@${slug}.example`, activeSessionId: "cs_test_fake_g2" });
+    const recording = recordingLedger(accounts);
+    installOpsAccounts(recording.accounts);
+    installLifecycleLedger(recording.ledger);
+    await recording.accounts.appendAudit({
+      operatorId,
+      action: "site.regenerate",
+      target: slug,
+      detail: { slug, outcome: "promoted", claimed: true, costUsd: 0.45, ms: 1, notice: "failed:SmtpError", ref: ref ?? served?.ref, rebuiltAt: REBUILT_AT },
+    });
+    auditRows.length = 0;
+    return { servedRef: served?.ref as string };
+  }
+
+  const outboxMessages = () =>
+    existsSync(outbox)
+      ? readdirSync(outbox)
+          .filter((f) => f.endsWith(".json"))
+          .map((f) => JSON.parse(readFileSync(join(outbox, f), "utf8")) as { to: string; template: string; data: Record<string, unknown> })
+      : [];
+
+  it("MUTATION PROOF: a read-only session cannot re-send, and nothing is sent or recorded", async () => {
+    const slug = "readonly-notice-roofing";
+    await owedTenant(slug);
+    const readCookie = readCookieValue();
+    shared.cookie = readCookie;
+    const csrf = opsCsrfToken(readCookie) as string;
+    await expect(POST(actReq(readCookie, { action: "resend_notice", slug, confirm: "1", csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(outboxMessages()).toEqual([]);
+    expect(auditRows).toEqual([]);
+  });
+
+  it("without the plain confirm it bounces to the confirm page and sends nothing", async () => {
+    const slug = "bounce-notice-roofing";
+    await owedTenant(slug);
+    shared.cookie = writeCookie;
+    const res = await POST(actReq(writeCookie, { action: "resend_notice", slug, csrf: opsCsrfToken(writeCookie) as string }));
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/generation/confirm?action=resend_notice&slug=${slug}`);
+    expect(outboxMessages()).toEqual([]);
+    expect(auditRows).toEqual([]);
+  });
+
+  it("re-sends the pinned notice dated from the stored rebuiltAt, writes one row, regenerates nothing, and the debt clears", async () => {
+    const slug = "resend-notice-roofing";
+    const { servedRef } = await owedTenant(slug);
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const res = await POST(actReq(writeCookie, { action: "resend_notice", slug, confirm: "1", csrf }));
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=notice_resent&notice=sent`);
+    const messages = outboxMessages();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ to: `owner@${slug}.example`, template: "site_rebuilt" });
+    expect(String(messages[0]?.data.text)).toContain("website on Sunday, September 20.");
+    // No regenerate: the served version is the one the notice describes.
+    expect((await readServedSite(slug, roots))?.ref).toBe(servedRef);
+    expect(existsSync(join(roots.sitesRoot, slug, "superseded"))).toBe(false);
+    expect(auditRows).toEqual([
+      {
+        operatorId,
+        action: "site.rebuilt_notice",
+        target: slug,
+        detail: { slug, ref: servedRef, rebuiltAt: REBUILT_AT, notice: "sent", resend: true },
+      },
+    ]);
+    const again = await POST(actReq(writeCookie, { action: "resend_notice", slug, confirm: "1", csrf }));
+    expect(again.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=notice_refused_nothing_owed`);
+    expect(outboxMessages()).toHaveLength(1);
+  });
+
+  it("refuses not_served when the version the notice describes is no longer served, and sends nothing", async () => {
+    const slug = "stale-notice-roofing";
+    await owedTenant(slug, "a-version-since-replaced");
+    shared.cookie = writeCookie;
+    const res = await POST(actReq(writeCookie, { action: "resend_notice", slug, confirm: "1", csrf: opsCsrfToken(writeCookie) as string }));
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=notice_refused_not_served`);
+    expect(outboxMessages()).toEqual([]);
+    expect(auditRows).toEqual([]);
   });
 });

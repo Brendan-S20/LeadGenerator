@@ -1,0 +1,42 @@
+import type { NextRequest } from "next/server";
+import { cronAuthorized, defaultUnnotifiedAlertDeps, runUnnotifiedAlert, statusOf } from "@/app/_lib/ops/unnotified-alert";
+import { refusalBody } from "@/app/_lib/preview-gate";
+
+/**
+ * `GET /api/cron/unnotified`, the scheduled B3 check (INV-14 B3, INV-2; INV-8
+ * amendment 2026-09-27c, O1 to O6). Vercel's cron calls it every 6 hours
+ * (`vercel.json`) with `Authorization: Bearer ${CRON_SECRET}`.
+ *
+ * Not a console write: it acts for no operator, writes nothing, and never sets
+ * `notified_at`. It reads the late `action_log` rows through the ops loader and
+ * sends at most one internal `ops_alert` to `OPS_ALERT_TO`. The FIRST thing it
+ * does is check the bearer secret; CRON_SECRET unset refuses every call (fail
+ * closed), with the same 404 every other gate answers, before any read.
+ *
+ * `/api/` is outside the middleware matcher (`src/middleware.ts`), so this
+ * path is reached as itself on any host and is never rewritten into a tenant
+ * or the control plane; the secret is its only gate. The body is counts and a
+ * status word, never a slug, an id or an address.
+ */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function refused(): Response {
+  return new Response(refusalBody(), {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store, private",
+      "x-robots-tag": "noindex, nofollow",
+    },
+  });
+}
+
+export async function GET(req: NextRequest): Promise<Response> {
+  const deps = defaultUnnotifiedAlertDeps();
+  if (!cronAuthorized(req.headers.get("authorization"), deps.env)) return refused();
+  const outcome = await runUnnotifiedAlert(deps);
+  const body = { status: outcome.status, ...("count" in outcome ? { count: outcome.count } : {}) };
+  return Response.json(body, { status: statusOf(outcome), headers: { "cache-control": "no-store, private" } });
+}

@@ -163,7 +163,7 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
     const res = await applyGenerationWrite(
       regenerateReq(),
       GATE,
-      () => answering({ kind: "promoted", ref: "r2", claimed: true, costUsd: 0.4512, ms: 61000, notice: { status: "sent" } }),
+      () => answering({ kind: "promoted", ref: "r2", createdAt: "2026-09-27T15:00:00.000Z", claimed: true, costUsd: 0.4512, ms: 61000, notice: { status: "sent" } }),
     );
     expect(res.status).toBe(303);
     expect(location(res)).toBe(at("gen=promoted&spent=0.4512&notice=sent"));
@@ -172,7 +172,16 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
         operatorId: "op-1",
         action: "site.regenerate",
         target: SLUG,
-        detail: { slug: SLUG, outcome: "promoted", claimed: true, costUsd: 0.4512, ms: 61000, notice: "sent" },
+        detail: {
+          slug: SLUG,
+          outcome: "promoted",
+          claimed: true,
+          costUsd: 0.4512,
+          ms: 61000,
+          notice: "sent",
+          ref: "r2",
+          rebuiltAt: "2026-09-27T15:00:00.000Z",
+        },
       },
     ]);
   });
@@ -181,7 +190,7 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
     const res = await applyGenerationWrite(
       regenerateReq(),
       GATE,
-      () => answering({ kind: "promoted", ref: "r2", claimed: true, costUsd: 0.45, ms: 1, notice: { status: "failed", error: "TypeError" } }),
+      () => answering({ kind: "promoted", ref: "r2", createdAt: "2026-09-27T15:00:00.000Z", claimed: true, costUsd: 0.45, ms: 1, notice: { status: "failed", error: "TypeError" } }),
     );
     expect(location(res)).toBe(at("gen=promoted&spent=0.4500&notice=failed"));
     expect(audit[0]?.detail).toMatchObject({ notice: "failed:TypeError" });
@@ -353,7 +362,7 @@ describe("an audit-write failure never hides what the write did", () => {
       const res = await applyGenerationWrite(
         regenerateReq(),
         GATE,
-        () => answering({ kind: "promoted", ref: "r2", claimed: false, costUsd: 0.45, ms: 1, notice: { status: "not_claimed" } }),
+        () => answering({ kind: "promoted", ref: "r2", createdAt: "2026-09-27T15:00:00.000Z", claimed: false, costUsd: 0.45, ms: 1, notice: { status: "not_claimed" } }),
       );
       expect(location(res)).toBe(at("gen=promoted&spent=0.4500&notice=not_claimed&audit=failed"));
     } finally {
