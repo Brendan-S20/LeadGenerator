@@ -26,35 +26,21 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-bb open: the transactional email adapter, Workspace SMTP. Brendan asked
-about Gmail/Google for email and chose 2026-09-26 to scope Workspace SMTP now, so it is
-drop-in when he has a Workspace account on the product domain. This is the parked
-transactional sender: it unblocks slice 6 (customer lifecycle), the owner-photo delivery
-gates U2 and U7, B3's 36-hour alert, the G1 regenerate notice, and every promote's
-no_email_sender refusal. Two parallel tracks, disjoint paths. The adapter stays inert
-(transactionalEmailFromEnv returns null) until the SMTP env is set, so nothing changes in
-production until Brendan supplies credentials.
+Sprint 2026-09-26-cc open: the CustomerReady rename. Brendan chose the name 2026-09-26,
+CustomerReady, domain customerready.app; The North stays the parent; sign-off becomes
+"CustomerReady, a product of The North." Scope: customer-facing brand strings, the domain
+defaults, and the product/spec docs. Internal identifiers stay: the NORTHLIGHT_* env var
+names, the Supabase project north-leads, and internal code symbols do NOT change (invisible
+to customers, deployment-coupled). Compliance reviews the customer-copy change (approved
+email strings).
 
 | Task | Owner agent | Owns for this sprint |
 |---|---|---|
-| Rule on Google Workspace SMTP for TRANSACTIONAL email under INV-8, and write the conditions into docs/03: transactional-only (never a cold-outreach send, the templates tree already enforces this), cold prospecting on entirely separate infrastructure and domain, a branded from-domain with SPF/DKIM/DMARC (not a personal gmail.com), the watched NORTHLIGHT_REPLY_TO inbox, no credential or domain shared with cold. Say plainly whether Workspace SMTP transactional is acceptable and under what standing conditions | compliance-officer | docs/03-compliance.md (INV-8) |
-| Build the SMTP transactional adapter in providers/email implementing the TransactionalEmail interface, configured from env (SMTP host/port/user/pass or an app password, the from-domain, NORTHLIGHT_REPLY_TO), wired into transactionalEmailFromEnv so it returns the adapter when the SMTP env is present and null otherwise (files/outbox path unchanged when absent); transactional templates only (INV-8); tested against a mock or local SMTP transport, no live credentials needed; the SMTP client library imported only inside providers (hard rule 1). It stays inert without config | integrations-engineer | src/lib/providers/email/**, .env.example |
+| Rename Northlight to CustomerReady in customer-facing strings (email sign-offs to "CustomerReady, a product of The North.", the preview banner, page titles/metadata brand, any prospect-facing copy), the domain defaults (northlight.site to customerready.app, app.northlight.io to app.customerready.app in the middleware defaults and every test fixture and doc that hardcodes them), and the product/spec docs (CLAUDE.md and docs/01, 02, 04 to 10 where Northlight is the product name; keep The North). Do NOT touch: NORTHLIGHT_* env var names, the north-leads Supabase project, internal code symbols and variable names, docs/03-compliance.md, .claude/hive/ history, or any dated ruling/journal block (preserve the record). Update the tests that assert the renamed strings and domains. tsc, full suite, build, style all green | platform-engineer | src/**, docs/ (excluding docs/03), CLAUDE.md, test fixtures |
 
-NAME DECIDED 2026-09-26: the product is CustomerReady, domain customerready.app (Northlight was
-the working name). This also resolves the long-parked product-domain decision, which unblocks the
-Vercel custom-domain import and gives the Workspace email its from-domain (customerready.app). The
-rename is QUEUED as its own sprint behind the two email tracks (which are editing docs/03 and
-providers/email now, so renaming those files mid-flight would collide). Scope, per Brendan
-2026-09-26: customer-facing brand strings, the domain defaults (northlight.site to
-customerready.app, app.northlight.io to app.customerready.app), and docs. Sign-off becomes
-"CustomerReady, a product of The North." (The North stays the parent). NOT in scope: internal
-identifiers, the NORTHLIGHT_* env var names, the Supabase project name north-leads, and internal
-code symbols stay as-is (invisible to customers, risky churn tied to deployment config).
-Compliance reviews the customer-facing copy change (approved email strings).
-
-After both land: queen verifies, commits. Brendan supplies a Workspace account and the SMTP
-env to make it live; then U2/U7 flip with his written journal confirmation the reply-to is a
-read inbox, and slice 6 plus the owner-photo delivery unblock.
+After it lands: compliance reviews the customer-facing copy diff, then queen verifies, commits.
+The Vercel custom domain (customerready.app) and the Workspace email from-domain follow from
+Brendan once he has the domain and the account.
 
 Prior: Phase 2 operator console is 5 of 6 slices shipped: dashboard, operator accounts,
 stock write controls, owner-photo write controls, generation controls. Slice 6 (customer
