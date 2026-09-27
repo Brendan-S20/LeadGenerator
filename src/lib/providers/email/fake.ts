@@ -8,7 +8,8 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import { isEmailTemplateName, isSingleAddress, requiresReplyTo, type EmailMessage } from "./templates";
+import { type EmailMessage } from "./templates";
+import { sendProblemOf } from "./validate";
 import { writeOutbox, type OutboxOptions } from "./outbox";
 
 export interface FakeEmailOptions {
@@ -26,33 +27,12 @@ export function fakeTransactionalEmailProvider(options: FakeEmailOptions = {}): 
       const to = message.to.trim();
       const toDomain = domainOf(to);
 
-      if (to.length === 0 || !to.includes("@")) {
-        log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: "invalid_request" });
-        throw new EmailError("invalid_request", "send needs an email address with an @");
-      }
-
-      // A defensive runtime check, not a redundant one: `message` can arrive
-      // here after crossing an untyped boundary and being cast to
-      // `EmailMessage`, and TypeScript's closed union only protects a value
-      // the compiler actually saw constructed.
-      if (!isEmailTemplateName(message.template)) {
-        log({
-          template: message.template,
-          toDomain,
-          at: new Date().toISOString(),
-          outcome: "failed",
-          errorKind: "unknown_template",
-        });
-        throw new EmailError("unknown_template", `Unknown transactional template: ${String(message.template)}`);
-      }
-
-      // The reply-to rule (U2), checked at the same runtime boundary: the two
-      // photo emails must name one plain address, and no other template may
-      // carry one. The written body is the caller's, so it must be present.
-      const replyToProblem = replyToProblemOf(message);
-      if (replyToProblem) {
-        log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: "invalid_request" });
-        throw new EmailError("invalid_request", replyToProblem);
+      // The same gate the SMTP adapter runs (`./validate`): a message the fake
+      // writes must be one the live sender would also have delivered.
+      const problem = sendProblemOf(message);
+      if (problem) {
+        log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: problem.kind });
+        throw new EmailError(problem.kind, problem.message);
       }
 
       try {
@@ -65,18 +45,4 @@ export function fakeTransactionalEmailProvider(options: FakeEmailOptions = {}): 
       log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "sent" });
     },
   };
-}
-
-/** Why this message breaks the reply-to rule or the photo emails' payload, or null. Never quotes a value. */
-function replyToProblemOf(message: EmailMessage): string | null {
-  const replyTo = (message as { replyTo?: unknown }).replyTo;
-  if (!requiresReplyTo(message.template)) {
-    return replyTo === undefined ? null : `The ${message.template} template carries no reply-to.`;
-  }
-  if (!isSingleAddress(replyTo)) return `The ${message.template} template needs a reply-to that is one plain address.`;
-  const data = message.data as { subject?: unknown; text?: unknown };
-  if (typeof data.subject !== "string" || data.subject.trim() === "" || typeof data.text !== "string" || data.text.trim() === "") {
-    return `The ${message.template} template needs its subject and text from the copy module.`;
-  }
-  return null;
 }

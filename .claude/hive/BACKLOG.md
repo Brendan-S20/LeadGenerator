@@ -155,6 +155,10 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- Migrate magic_link, receipt and subscription_canceled templates to payload-carried copy
+  (integrations flagged in the SMTP adapter sprint; compliance owns the wording). Those three
+  still render from structured data rather than approved payload copy, unlike the photo emails.
+  Compliance reviews the exact wording before real delivery.
 - G1 (compliance, slice 5 review 2026-09-26), before the first operator regeneration of a
   claimed customer's live served site in production: send the customer a transactional notice to
   the account address that their site was rebuilt, with the site link, on success. Does not reach

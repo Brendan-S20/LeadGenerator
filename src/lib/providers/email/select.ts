@@ -18,10 +18,30 @@
  *                           when set (the directory `/ops/outbox` reads),
  *                           else `data/outbox/`.
  *
- * When a live adapter lands (Resend, on the transactional sending domain,
- * never the outbound one), it is selected here for postgres, behind its own
- * key, and this comment changes with it. Resolved per call, never at import,
- * so a build needs no key.
+ * The live adapter that lands here is the SMTP one (`./smtp`, nodemailer,
+ * Google Workspace app-password SMTP on the transactional sending domain,
+ * never the outbound one). It is selected the moment the `NORTHLIGHT_SMTP_*`
+ * env is fully present, in any backend, so it is drop-in the day Brendan has a
+ * Workspace mailbox. Until then the SMTP env is absent and nothing changes:
+ *
+ *   SMTP env complete       the SMTP adapter, sending real mail.
+ *   SMTP env partial or     null. A half-set or malformed SMTP config fails
+ *     malformed             closed rather than swap silently to the fake's
+ *                           file "delivery", which would resolve like a real
+ *                           send and stamp INV-2's notified_at on an owner who
+ *                           was never told. `readSmtpConfig` never throws, so a
+ *                           build with a partial env still builds.
+ *   SMTP env absent:
+ *     DATA_BACKEND=postgres null. The database backend is where real customers
+ *                           live (ADR-0017), and until SMTP is set no adapter
+ *                           can reach them. Callers treat null as "no email can
+ *                           be sent", never as "skip it".
+ *     anything else (files) the outbox fake, writing to NORTHLIGHT_OUTBOX_DIR
+ *                           when set (the directory `/ops/outbox` reads), else
+ *                           `data/outbox/`.
+ *
+ * With the SMTP env unset this is byte-for-byte the prior behavior. Resolved
+ * per call, never at import, so a build needs no key.
  *
  * Deliberately not `providers().email`: the owner photo emails are composed
  * inside the promote, whose import closure must not reach the provider
@@ -30,6 +50,7 @@
 
 import type { TransactionalEmail } from "../types";
 import { fakeTransactionalEmailProvider } from "./fake";
+import { readSmtpConfig, smtpTransactionalEmailProvider } from "./smtp";
 import type { EmailLogger } from "./log";
 
 export type EmailEnv = Readonly<Record<string, string | undefined>>;
@@ -41,6 +62,17 @@ export interface TransactionalEmailFromEnvOptions {
 }
 
 export function transactionalEmailFromEnv(env: EmailEnv = process.env, options: TransactionalEmailFromEnvOptions = {}): TransactionalEmail | null {
+  const smtp = readSmtpConfig(env);
+  if (smtp.status === "complete") {
+    return smtpTransactionalEmailProvider({
+      config: smtp.config,
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
+  }
+  // A partial or malformed SMTP config fails closed: never the fake, never a
+  // throw. Only a fully absent SMTP env falls through to today's behavior.
+  if (smtp.status === "invalid") return null;
+
   if ((env["DATA_BACKEND"] ?? "").trim() === "postgres") return null;
   const dir = env[OUTBOX_DIR_ENV]?.trim();
   return fakeTransactionalEmailProvider({

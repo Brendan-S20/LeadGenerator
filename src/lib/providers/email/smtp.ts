@@ -1,0 +1,381 @@
+/**
+ * The live transactional email adapter: SMTP, over nodemailer. ADR-0005,
+ * INV-8, INV-2.
+ *
+ * This is the drop-in sender for when Brendan has a Google Workspace account on
+ * the product domain (app-password SMTP: host `smtp.gmail.com`, port 465
+ * implicit TLS or 587 STARTTLS, the mailbox user, a 16-character app password).
+ * It implements the same `TransactionalEmail` interface the fake and the outbox
+ * implement, and it sends transactional mail ONLY. There is no cold-outreach
+ * path here and there never will be: `sendProblemOf` (`./validate`) admits only
+ * the closed template union in `./templates`, outbound prospecting is a
+ * different type (`OutboundEmailProvider`, `../outbound/`) on a different
+ * provider and a different sending domain, and the INV-8 separation test proves
+ * this tree never imports that one.
+ *
+ * It stays INERT until configured. `readSmtpConfig` returns `absent` when no
+ * `NORTHLIGHT_SMTP_*` variable is set, and `transactionalEmailFromEnv`
+ * (`./select`) only ever constructs this adapter for a `complete` config. A
+ * partial or malformed config yields null there, never a silent swap to the
+ * fake's file "delivery", which would resolve like a real send and stamp
+ * INV-2's `notified_at` on an owner who was never told.
+ *
+ * nodemailer is loaded through a dynamic import inside the send path, so the
+ * synchronous module graph (and any bundle that walks it) never pulls the SMTP
+ * client in, and `./select` stays a synchronous selector that needs no key to
+ * build. nodemailer is the one SMTP client in the codebase and it lives here,
+ * inside `src/lib/providers/` (hard rule 1).
+ *
+ * Every send: an explicit per-attempt deadline, retry with full jitter on a
+ * transient failure (a 4xx SMTP reply, a timeout, a transport fault), and
+ * structured logging that carries the template, the outcome, our own timing and
+ * the recipient's domain, never the address, never the body, never the app
+ * password. The password goes to the SMTP host only and is never logged, never
+ * put in an error, never echoed.
+ */
+
+import type { TransactionalEmail } from "../types";
+import { EmailError, type EmailErrorKind } from "./errors";
+import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
+import type { EmailMessage } from "./templates";
+import { sendProblemOf } from "./validate";
+
+export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
+export const SMTP_PORT_ENV = "NORTHLIGHT_SMTP_PORT";
+export const SMTP_SECURE_ENV = "NORTHLIGHT_SMTP_SECURE";
+export const SMTP_USER_ENV = "NORTHLIGHT_SMTP_USER";
+export const SMTP_PASS_ENV = "NORTHLIGHT_SMTP_PASS";
+export const SMTP_FROM_ENV = "NORTHLIGHT_SMTP_FROM";
+
+/** The variables that decide whether SMTP is configured at all. `NORTHLIGHT_SMTP_SECURE` is auxiliary (it has a default). */
+export const SMTP_ENV_NAMES = [SMTP_HOST_ENV, SMTP_PORT_ENV, SMTP_SECURE_ENV, SMTP_USER_ENV, SMTP_PASS_ENV, SMTP_FROM_ENV] as const;
+
+export interface SmtpConfig {
+  readonly host: string;
+  readonly port: number;
+  /** Implicit TLS (true, port 465) or STARTTLS (false, port 587). */
+  readonly secure: boolean;
+  readonly user: string;
+  /** The app password. Held in the adapter closure only; never logged, never in an error. */
+  readonly pass: string;
+  /** The envelope and header From. Every send uses it. */
+  readonly from: string;
+}
+
+/**
+ * The result of reading `NORTHLIGHT_SMTP_*`:
+ *   absent    no SMTP variable is set. The caller keeps today's behavior.
+ *   invalid   some are set but the config is not usable (a missing required
+ *             field, a bad port, a from-address that is not one plain address,
+ *             an unrecognized secure flag). The caller returns null and fails
+ *             closed; it never falls back to a fake "delivery".
+ *   complete  every required field is present and valid.
+ */
+export type SmtpConfigResult =
+  | { readonly status: "absent" }
+  | { readonly status: "invalid"; readonly reason: string }
+  | { readonly status: "complete"; readonly config: SmtpConfig };
+
+export type EmailEnv = Readonly<Record<string, string | undefined>>;
+
+const SINGLE_ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+
+function readBooleanFlag(raw: string | undefined, fallback: boolean): boolean | null {
+  const value = raw?.trim().toLowerCase();
+  if (value === undefined || value === "") return fallback;
+  if (value === "true" || value === "1" || value === "yes") return true;
+  if (value === "false" || value === "0" || value === "no") return false;
+  return null;
+}
+
+/**
+ * Reads the SMTP configuration from the environment. Pure and throw-free: a
+ * misconfiguration is a returned `invalid`, never an exception at import, so a
+ * build with a half-set env still builds.
+ */
+export function readSmtpConfig(env: EmailEnv = process.env): SmtpConfigResult {
+  const raw = {
+    host: env[SMTP_HOST_ENV]?.trim() ?? "",
+    port: env[SMTP_PORT_ENV]?.trim() ?? "",
+    secure: env[SMTP_SECURE_ENV]?.trim() ?? "",
+    user: env[SMTP_USER_ENV]?.trim() ?? "",
+    pass: env[SMTP_PASS_ENV]?.trim() ?? "",
+    from: env[SMTP_FROM_ENV]?.trim() ?? "",
+  };
+
+  const anySet = Object.values(raw).some((value) => value !== "");
+  if (!anySet) return { status: "absent" };
+
+  const missing = (["host", "port", "user", "pass", "from"] as const).filter((key) => raw[key] === "");
+  if (missing.length > 0) {
+    return { status: "invalid", reason: `SMTP is partly configured: ${missing.map((k) => smtpNameOf(k)).join(", ")} unset` };
+  }
+
+  const port = Number(raw.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    return { status: "invalid", reason: `${SMTP_PORT_ENV} is not a port number between 1 and 65535` };
+  }
+
+  const secure = readBooleanFlag(raw.secure, port === 465);
+  if (secure === null) {
+    return { status: "invalid", reason: `${SMTP_SECURE_ENV} must be true or false` };
+  }
+
+  if (raw.from.length > 254 || !SINGLE_ADDRESS.test(raw.from)) {
+    return { status: "invalid", reason: `${SMTP_FROM_ENV} is not one plain email address` };
+  }
+
+  return { status: "complete", config: { host: raw.host, port, secure, user: raw.user, pass: raw.pass, from: raw.from } };
+}
+
+function smtpNameOf(key: "host" | "port" | "user" | "pass" | "from"): string {
+  switch (key) {
+    case "host":
+      return SMTP_HOST_ENV;
+    case "port":
+      return SMTP_PORT_ENV;
+    case "user":
+      return SMTP_USER_ENV;
+    case "pass":
+      return SMTP_PASS_ENV;
+    case "from":
+      return SMTP_FROM_ENV;
+  }
+}
+
+/** The mail one send hands the transport. Deliberately minimal, so a test transport needs no nodemailer type to satisfy it. */
+export interface SmtpMail {
+  readonly from: string;
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly replyTo?: string;
+}
+
+/** The structural surface the adapter uses. nodemailer's `Transporter` satisfies it; a test recorder can too. */
+export interface SmtpTransport {
+  sendMail(mail: SmtpMail): Promise<unknown>;
+}
+
+export interface SmtpEmailOptions {
+  readonly config: SmtpConfig;
+  readonly logger?: EmailLogger;
+  /**
+   * Test seam. Production leaves it unset and the adapter builds a transporter
+   * from `config` through a lazy `import("nodemailer")`. A test passes a
+   * recorder or a real nodemailer stream/json transport so no socket opens.
+   */
+  readonly transport?: SmtpTransport | (() => SmtpTransport | Promise<SmtpTransport>);
+  /** Per-attempt deadline. Defaults to 20 s. */
+  readonly timeoutMs?: number;
+  /** Total attempts per send, 1 to 5. Defaults to 3. */
+  readonly maxAttempts?: number;
+  /** Injected so a retry test runs without real waiting. */
+  readonly sleep?: (ms: number) => Promise<void>;
+  /** Returns [0, 1). Injected so jitter is deterministic in tests. */
+  readonly random?: () => number;
+}
+
+const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS_CEILING = 5;
+const BASE_BACKOFF_MS = 250;
+const MAX_BACKOFF_MS = 4_000;
+
+/**
+ * Renders the wire subject and body. The two photo emails carry their words in
+ * the payload (spec 9.7, U7), so those ride through verbatim and no
+ * customer-facing sentence for them lives here. The three older templates
+ * (`magic_link`, `receipt`, `subscription_canceled`) still carry structured
+ * data rather than rendered copy, so this file renders a plain, factual body
+ * from that data as the minimum a real SMTP send needs. When those templates
+ * grow payload copy like the photo emails, this renderer drops to the photo
+ * path for them too and holds no sentence at all.
+ */
+export function renderMail(message: EmailMessage): { subject: string; text: string } {
+  switch (message.template) {
+    case "photo_link":
+    case "photos_up":
+      return { subject: message.data.subject, text: message.data.text };
+    case "magic_link": {
+      const { linkUrl, expiresAt } = message.data;
+      return {
+        subject: "Your sign-in link",
+        text: [
+          "Use this link to sign in:",
+          "",
+          linkUrl,
+          "",
+          `This link expires ${whenUtc(expiresAt)}.`,
+          "If you did not ask to sign in, you can ignore this email.",
+        ].join("\n"),
+      };
+    }
+    case "receipt": {
+      const { tierName, amountUsd, periodStart, gbpDisclosure, test } = message.data;
+      return {
+        subject: markTest(test, `Your ${tierName} receipt`),
+        text: [
+          `Plan: ${tierName}`,
+          `Amount: $${amountUsd.toFixed(2)} USD`,
+          `Billing period starts ${whenUtc(periodStart)}.`,
+          "",
+          gbpDisclosure,
+          ...(test ? ["", "This is a test message. No payment was taken."] : []),
+        ].join("\n"),
+      };
+    }
+    case "subscription_canceled": {
+      const { tierName, effectiveAt, test } = message.data;
+      return {
+        subject: markTest(test, `Your ${tierName} subscription is canceled`),
+        text: [
+          `Your ${tierName} subscription is canceled.`,
+          `It ends ${whenUtc(effectiveAt)}.`,
+          ...(test ? ["", "This is a test message."] : []),
+        ].join("\n"),
+      };
+    }
+  }
+}
+
+function whenUtc(date: Date): string {
+  return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toUTCString() : "soon";
+}
+
+function markTest(test: boolean, subject: string): string {
+  return test ? `[TEST] ${subject}` : subject;
+}
+
+/** Maps a nodemailer or transport failure to our kind, and whether it is worth another attempt. */
+export function classifyTransportError(raw: unknown): { kind: EmailErrorKind; retryable: boolean } {
+  if (raw instanceof EmailError) return { kind: raw.kind, retryable: retryableKind(raw.kind) };
+  const err = (raw ?? {}) as { name?: unknown; code?: unknown; responseCode?: unknown };
+  const name = typeof err.name === "string" ? err.name : "";
+  const code = typeof err.code === "string" ? err.code : "";
+  const responseCode = typeof err.responseCode === "number" ? err.responseCode : null;
+
+  if (name === "TimeoutError" || name === "AbortError" || code === "ETIMEDOUT" || code === "ETIME") {
+    return { kind: "timeout", retryable: true };
+  }
+  if (code === "EAUTH" || responseCode === 530 || responseCode === 535 || responseCode === 534 || responseCode === 538) {
+    return { kind: "unauthorized", retryable: false };
+  }
+  if (responseCode !== null) {
+    // A 4xx SMTP reply is transient (greylisting, a busy mailbox); a 5xx that
+    // rejects the envelope or content is permanent and not worth a retry.
+    if (responseCode >= 400 && responseCode < 500) return { kind: "upstream", retryable: true };
+    if (responseCode === 550 || responseCode === 551 || responseCode === 553 || responseCode === 554 || code === "EENVELOPE") {
+      return { kind: "invalid_request", retryable: false };
+    }
+    if (responseCode >= 500) return { kind: "upstream", retryable: false };
+  }
+  if (code === "EENVELOPE" || code === "EMESSAGE") return { kind: "invalid_request", retryable: false };
+  // ECONNECTION, ECONNREFUSED, ESOCKET, EDNS, ENOTFOUND, or anything unnamed.
+  return { kind: "transport", retryable: true };
+}
+
+function retryableKind(kind: EmailErrorKind): boolean {
+  return kind === "rate_limited" || kind === "upstream" || kind === "timeout" || kind === "transport";
+}
+
+function messageForKind(kind: EmailErrorKind): string {
+  switch (kind) {
+    case "unauthorized":
+      return `The SMTP host refused the credentials. Check ${SMTP_USER_ENV} and ${SMTP_PASS_ENV}; the password is never shown.`;
+    case "timeout":
+      return "The SMTP send exceeded its deadline.";
+    case "upstream":
+      return "The SMTP host returned a temporary failure.";
+    case "invalid_request":
+      return "The SMTP host rejected the message envelope.";
+    default:
+      return "The SMTP send could not complete its request.";
+  }
+}
+
+export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): TransactionalEmail {
+  const { config } = options;
+  const log = options.logger ?? defaultEmailLogger;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxAttempts = Math.min(MAX_ATTEMPTS_CEILING, Math.max(1, Math.floor(options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS)));
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const random = options.random ?? Math.random;
+
+  let transportPromise: Promise<SmtpTransport> | null = null;
+  async function transport(): Promise<SmtpTransport> {
+    if (transportPromise) return transportPromise;
+    transportPromise = buildTransport(options.transport, config);
+    return transportPromise;
+  }
+
+  async function attemptOnce(mail: SmtpMail): Promise<void> {
+    const sender = await transport();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new EmailError("timeout", messageForKind("timeout"))), timeoutMs);
+    });
+    try {
+      await Promise.race([sender.sendMail(mail), deadline]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  return {
+    kind: "transactional",
+
+    async send(message: EmailMessage): Promise<void> {
+      const to = message.to.trim();
+      const toDomain = domainOf(to);
+
+      // The same gate the fake runs (`./validate`): a message SMTP delivers is
+      // one the fake would also have written, and vice versa.
+      const problem = sendProblemOf(message);
+      if (problem) {
+        log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: problem.kind });
+        throw new EmailError(problem.kind, problem.message);
+      }
+
+      const { subject, text } = renderMail(message);
+      const replyTo = "replyTo" in message ? message.replyTo : undefined;
+      const mail: SmtpMail = { from: config.from, to, subject, text, ...(replyTo ? { replyTo } : {}) };
+
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await attemptOnce(mail);
+          log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "sent" });
+          return;
+        } catch (raw) {
+          const { kind, retryable } = classifyTransportError(raw);
+          const willRetry = retryable && attempt < maxAttempts;
+          log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: kind });
+          if (!willRetry) {
+            throw new EmailError(kind, messageForKind(kind), { attempts: attempt, cause: raw });
+          }
+          const delay = Math.round(random() * Math.min(BASE_BACKOFF_MS * 2 ** (attempt - 1), MAX_BACKOFF_MS));
+          await sleep(delay);
+        }
+      }
+    },
+  };
+}
+
+async function buildTransport(
+  override: SmtpEmailOptions["transport"],
+  config: SmtpConfig,
+): Promise<SmtpTransport> {
+  if (typeof override === "function") return override();
+  if (override) return override;
+  const nodemailer = await import("nodemailer");
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    auth: { user: config.user, pass: config.pass },
+    connectionTimeout: DEFAULT_TIMEOUT_MS,
+    greetingTimeout: DEFAULT_TIMEOUT_MS,
+    socketTimeout: DEFAULT_TIMEOUT_MS,
+  });
+  return transporter as unknown as SmtpTransport;
+}

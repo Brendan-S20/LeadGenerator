@@ -38,4 +38,25 @@ export { DEFAULT_OUTBOX_DIR, writeOutbox, type OutboxOptions, type OutboxRecord 
 
 export { fakeTransactionalEmailProvider, type FakeEmailOptions } from "./fake";
 
+export { sendProblemOf, replyToProblemOf, type SendProblem } from "./validate";
+
+export {
+  smtpTransactionalEmailProvider,
+  readSmtpConfig,
+  renderMail,
+  classifyTransportError,
+  SMTP_HOST_ENV,
+  SMTP_PORT_ENV,
+  SMTP_SECURE_ENV,
+  SMTP_USER_ENV,
+  SMTP_PASS_ENV,
+  SMTP_FROM_ENV,
+  SMTP_ENV_NAMES,
+  type SmtpConfig,
+  type SmtpConfigResult,
+  type SmtpEmailOptions,
+  type SmtpMail,
+  type SmtpTransport,
+} from "./smtp";
+
 export { transactionalEmailFromEnv, OUTBOX_DIR_ENV, type EmailEnv, type TransactionalEmailFromEnvOptions } from "./select";

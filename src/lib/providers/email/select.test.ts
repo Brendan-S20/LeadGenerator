@@ -30,4 +30,36 @@ describe("transactionalEmailFromEnv", () => {
     await email!.send({ to: "owner@example.com", template: "magic_link", data: { linkUrl: "https://app.example/a", expiresAt: new Date() } });
     expect(readdirSync(dir)).toHaveLength(1);
   });
+
+  const SMTP_ENV = {
+    NORTHLIGHT_SMTP_HOST: "smtp.gmail.com",
+    NORTHLIGHT_SMTP_PORT: "465",
+    NORTHLIGHT_SMTP_SECURE: "true",
+    NORTHLIGHT_SMTP_USER: "sender@northlight.example",
+    NORTHLIGHT_SMTP_PASS: "app-password-1234",
+    NORTHLIGHT_SMTP_FROM: "sender@northlight.example",
+  } as const;
+
+  it("returns the SMTP adapter when the SMTP env is fully present, in any backend, and writes no outbox file", async () => {
+    for (const backend of [undefined, "files", "postgres"]) {
+      const email = transactionalEmailFromEnv({ ...SMTP_ENV, DATA_BACKEND: backend, NORTHLIGHT_OUTBOX_DIR: dir });
+      expect(email?.kind).toBe("transactional");
+    }
+    // It is the SMTP adapter, not the fake: a send would open a socket, so we
+    // only assert it wrote nothing to the outbox directory.
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it("is null for a partial or malformed SMTP env, in files mode too, rather than swapping to the fake", () => {
+    const partial = [
+      { NORTHLIGHT_SMTP_HOST: "smtp.gmail.com" },
+      { ...SMTP_ENV, NORTHLIGHT_SMTP_PASS: undefined },
+      { ...SMTP_ENV, NORTHLIGHT_SMTP_PORT: "notaport" },
+      { ...SMTP_ENV, NORTHLIGHT_SMTP_FROM: "not-an-address" },
+    ];
+    for (const env of partial) {
+      expect(transactionalEmailFromEnv({ ...env, DATA_BACKEND: "files", NORTHLIGHT_OUTBOX_DIR: dir }), JSON.stringify(env)).toBeNull();
+      expect(transactionalEmailFromEnv({ ...env, DATA_BACKEND: "postgres" }), JSON.stringify(env)).toBeNull();
+    }
+  });
 });
