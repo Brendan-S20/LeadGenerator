@@ -285,3 +285,14 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Monthly report generation
 - AI search visibility tracking
 - SMS, multi-location, white label, expansion beyond Metro Detroit
+
+- From sprint ff (2026-09-27): W2 (compliance) widen `sitePhotoActions.listForOps` to every
+  action_log class, with a test over every class the schema allows, in the same commit as the first
+  non-site_photos action_log writer. W3 (compliance, Brendan): OPS_ALERT_TO and CRON_SECRET in
+  production and one scheduled run seen returning 200, before the first real owner photo promote.
+  Owner-photo carry-forward in regenerate (ADR-0023 decision 7): carry the approved owner map into
+  the candidate with the promote's B1 check, before the first real owner photo. Optional: persist the
+  cron's last outcome so the dashboard can say the last alert failed (needs a small migration).
+  scripts/screenshot-ops.tsx fixture should add the lifecycle and rebuiltNotices groups, then make
+  them required on NeedsAttentionView. An approved neutral account line for a pause-unknown read
+  (growth then compliance), optional.

@@ -26,31 +26,25 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-27-ff, open.** Brendan, 2026-09-27, in writing: "Apply consent v2", "Build now,
-gated" (console slice 6), and "continue and finish what's next to make this a finalized product".
-Domain customerready.app is registered on Vercel (DNS lives in Vercel). Scope: consent v2 applied;
-slice 6 customer lifecycle built and refusing until live Stripe and the SMTP sender exist; ADR-0023
-regenerate built; the G1 and lifecycle notice wording; the audit=failed display; the middleware
-static-asset exclusion; B3 36-hour alert; hours weekday order. Wave 1 runs in parallel, wave 2
-starts when the wave 1 pieces it depends on hand back.
+None open. Prior: Sprint 2026-09-27-ff closed 2026-09-27, three waves, all pushed. Landed: owner
+photo consent wording v2 (Brendan, in writing, "Apply consent v2"); ADR-0023 regenerate builds a
+gated candidate and swaps through promote_site, never taking a live site down, with the G1
+site_rebuilt notice (pinned, G1_NOTICE_APPROVED true on compliance's four tests) and the G2 console
+re-send; slice 6d customer lifecycle (pause, cancel, resend sign-in link) under L1 to L10 and L4a,
+refusing until live billing and a sender exist, reading state from Stripe inspect; single-use
+sign-in links (0015 applied, proven live); approved payload copy for magic_link, receipt,
+subscription_canceled and the operator notices; EXPORT_SITE_NO_DOMAIN on customer surfaces; B3 the
+36-hour unnotified alert (ops_alert template, Vercel cron every 6 hours, Brendan confirmed Pro); the
+audit=failed banners; control-host public assets; hours in weekday order; ADR-0024 (audit never
+throws) and ADR-0025 (billing lifecycle); stock library across all five packs with a position (32
+approved) after 0016 fixed the pack CHECK that refused digits. Compliance reviewed every wave:
+PASS, nothing blocking. Go-live steps for Brendan are in docs/12-go-live.md.
 
-| Work | Owner | Paths (one writer each) | Wave |
-|---|---|---|---|
-| Consent v2 (W1 to W4), photos.pg.test.ts:312, handler.test.ts comment; audit=failed banners on /ops/uploads and /ops/stock; control-host static-asset exclusion (never /_media) | platform-engineer A | `src/app/_lib/photos/**`, `src/app/control/ops/uploads/**`, `src/app/control/ops/stock/**`, `src/middleware.ts` and its test | 1 |
-| PL1 pinTheme: a generateSite option applied after PLAN so WRITE and plan fit see the pinned theme and presentation | pipeline-engineer | `src/lib/pipeline/**` | 1 |
-| I1 regenerate_discarded mark plus cost fields; I3 site_rebuilt transactional template (payload copy); billing cancel and pause on the provider (fake plus Stripe, test mode) plus an operator_canceled / operator_paused notice template; supersedeReady marked deprecated (removed in wave 2) | integrations-engineer | `src/lib/providers/**` | 1 |
-| Wording: G1 site_rebuilt notice, operator pause and cancel notices, payload copy for magic_link, receipt, subscription_canceled | growth | `docs/copy/transactional-notices.md` (new) | 1 |
-| Contact hours in weekday order starting Monday | designer | `src/lib/render/**` hours only, `src/lib/design/**` | 1 |
-| ADR-0024 an audit write never throws | architect | `docs/adr/0024-*.md` | 1 |
-| ADR-0023 P1 to P11: buildCandidate, shared gate, regenerate, maxDuration 300, confirm page, G1 preflight and composer, files discard, read views, tests, docs/11 | platform-engineer B | `src/app/_lib/sites/**`, `src/app/_lib/ops/generation-write*`, `src/app/control/ops/prospects/**`, `src/app/control/ops/generation/**`, `src/app/api/ops/**` regenerate route, docs/11 regenerate section | 2 |
-| Slice 6 customer lifecycle (pause, cancel, resend sign-in), gated; B3 36-hour unnotified alert route | platform-engineer A | `src/app/_lib/ops/customer-write*`, `src/app/control/ops/subscriptions/**`, `src/app/api/cron/**`, `vercel.json` crons | 2 |
-| WAVE 2 REASSIGNMENT (queen, after wave 1 landed): platform-engineer A splits in two. A1 owns slice 6d (L1 to L10) and the ADR-0024 recordOpsAudit scan | platform-engineer A1 | `src/app/_lib/ops/customer-write*`, `src/app/_lib/ops/inv28.test.ts`, `src/app/control/ops/subscriptions/**`, `src/app/api/ops/**` lifecycle route only | 2 |
-| A2 owns the customer surfaces: single-use magic link (migration 0015 if needed), magic_link, receipt and subscription_canceled payload copy with their callers, the reason codes, account copy lines and EXPORT_SITE_NO_DOMAIN, B3 36-hour alert | platform-engineer A2 | `src/app/_lib/accounts/**`, `src/app/control/account/**`, `src/app/control/checkout/**`, `src/app/control/claim/**`, `src/lib/providers/email/**` (reassigned from integrations for this wave), `src/lib/providers/billing/lifecycle.ts` reason type only, `src/app/api/cron/**`, `vercel.json`, `supabase/migrations/0015_*` | 2 |
-| ADR-0025 billing lifecycle choices (pause voids, pause refuses on open invoice, immediate cancel voids open invoices, live-key flag) | architect | `docs/adr/0025-*.md` | 2 |
-| WAVE 3 (queen): provider gaps from wave 2. db.magicLinkUses.consume (0015 applied 2026-09-27, push held until this lands), the ops_audit LifecycleLedger reader, a billing subscription inspect read (paused, resumes_at, cancel_at_period_end, status, pending items, draft invoice) with the L4/L6 refusals, operator cancel site "up" branch and no "offline" pause branch, supersedeReady removed, action_log unnotified reader for B3 | integrations-engineer | `src/lib/providers/**` | 3 |
-| Wave 3 wiring after integrations: install the ledger, pauseOf from inspect, cancel site-up wiring, dashboard needs-attention (lifecycle and failed G1 notices), photo promote on gateServedBytes, screenshot-control.mjs files-mode fix, B3 if compliance rules | platform-engineer | `src/app/**`, `scripts/screenshot-control.mjs` | 3 |
-| Review of every wave, veto | compliance-officer | `docs/03-compliance.md` | 1, 2 |
-| Stock libraries for trades_emergency and auto_marine | queen | live `stock_photos` rows only | 1 |
+Open compliance conditions carried: G2-adjacent gap (a failed regenerate audit insert hides a
+failed notice, accepted); W2 widen listForOps past site_photos before any other action_log class is
+written; W3 OPS_ALERT_TO and CRON_SECRET set and one 200 cron run seen before the first real owner
+photo promote (joins U2, U7); L10 preconditions before BILLING_LIVE_ENABLED; owner-photo
+carry-forward in regenerate (owner_photos_served refuses today) before the first real owner photo.
 
 Prior: Sprint 2026-09-27-ee closed 2026-09-27. Landed: the copy spec and business
 case reconciled to CustomerReady; compliance approved photo consent wording version 2 and the
