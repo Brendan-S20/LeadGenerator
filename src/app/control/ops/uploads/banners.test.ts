@@ -7,7 +7,7 @@ import {
   type WithdrawResult,
 } from "@/app/_lib/ops/photo-write";
 import type { PromoteOutcome, PromoteRefusal, SkippedPhoto } from "@/app/_lib/photos/promote";
-import { APPROVE_BANNER, WITHDRAW_BANNER, approveBanner, withdrawBanner } from "./banners";
+import { APPROVE_BANNER, AUDIT_FAILED_BANNER, WITHDRAW_BANNER, approveBanner, auditFailedBanner, withdrawBanner } from "./banners";
 
 /**
  * Operator truth on /ops/uploads (slice 4 compliance review follow-up): every
@@ -181,5 +181,26 @@ describe("the banner tables", () => {
       expect(approveBanner(k)).toBeNull();
       expect(withdrawBanner(k)).toBeNull();
     }
+  });
+});
+
+describe("the audit=failed banner (withAuditFlag, INV-28 clause 5 amendment condition 2)", () => {
+  it("shows for failed, also when the parameter repeats", () => {
+    expect(auditFailedBanner("failed")).toBe(AUDIT_FAILED_BANNER);
+    expect(auditFailedBanner(["failed", "failed"])).toBe(AUDIT_FAILED_BANNER);
+    expect(auditFailedBanner(["ok", "failed"])).toBe(AUDIT_FAILED_BANNER);
+  });
+
+  it("shows nothing for absent or any other value", () => {
+    for (const v of [undefined, null, "", "ok", "FAILED", "failed ", "toString", ["ok"], []]) {
+      expect(auditFailedBanner(v), String(v)).toBeNull();
+    }
+  });
+
+  it("is plain and factual: the change stands, the row is missing, what to do, and no em dash", () => {
+    expect(AUDIT_FAILED_BANNER).toContain("A change was made");
+    expect(AUDIT_FAILED_BANNER).toContain("operator audit row did not save");
+    expect(AUDIT_FAILED_BANNER).toContain("Record what you did in the journal.");
+    expect(AUDIT_FAILED_BANNER.includes(String.fromCharCode(0x2014))).toBe(false);
   });
 });

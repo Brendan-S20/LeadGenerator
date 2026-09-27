@@ -7,6 +7,7 @@ import type { StockPhotoRow } from "@/app/_lib/media/stock-tables";
 import type { PackId } from "@/lib/industry/packs";
 import type { ReactNode } from "react";
 import { TableRegion } from "../_components/table-region";
+import { auditFailedBanner } from "../uploads/banners";
 
 /**
  * /ops/stock. The stock library. ADR-0020 decision 3, ADR-0022 decision 6a,
@@ -40,6 +41,7 @@ interface WriteControls {
 
 /** Additions local to this page: the provider link, pack spacing, and the write controls. */
 const STOCK_CSS = `
+.ops-banner{border:1px solid var(--np-line);border-left:4px solid var(--np-danger);border-radius:var(--np-radius-s);padding:12px 14px;margin:0 0 20px;max-width:640px}
 .ops-stock-provider{margin:0 0 16px}
 .ops-stock-provider a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);
   border-radius:var(--np-radius-s);font-size:16px;font-weight:800;text-decoration:none}
@@ -180,8 +182,11 @@ function PhotoTable({
   );
 }
 
-export default async function OpsStockPage() {
+export default async function OpsStockPage({ searchParams }: { searchParams: Promise<{ audit?: string | string[] }> }) {
   await requireOperator();
+  // `stock-write.ts` redirects to /ops/stock, with `audit=failed` when the write
+  // landed but its ops_audit row did not (`withAuditFlag`).
+  const auditNote = auditFailedBanner((await searchParams).audit);
   const view = await loadStockLibraryForOps();
   const session = await currentWriteSession();
   const cookieValue = session ? await opsSessionCookieValue() : null;
@@ -200,6 +205,12 @@ export default async function OpsStockPage() {
           </span>
         ) : null}
       </div>
+
+      {auditNote ? (
+        <p className="ops-banner" role="alert">
+          {auditNote}
+        </p>
+      ) : null}
 
       <p className="ops-stock-provider">
         <a href={view.providerLink.url} rel="noreferrer">

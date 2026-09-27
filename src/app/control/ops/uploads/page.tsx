@@ -4,7 +4,7 @@ import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadUploadsForOps, type PendingUploadsView } from "@/app/_lib/ops/uploads";
 import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail";
 import { TableRegion } from "../_components/table-region";
-import { approveBanner, withdrawBanner } from "./banners";
+import { approveBanner, auditFailedBanner, withdrawBanner } from "./banners";
 
 /**
  * /ops/uploads. Owner photos waiting for review, and the approved ones, with the
@@ -67,6 +67,7 @@ const UPLOADS_CSS = `
 .ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .ops-act .ops-danger{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--np-danger);border-radius:var(--np-radius-s);color:var(--np-danger);font-size:13px;font-weight:700;text-decoration:none}
 .ops-banner{border:1px solid var(--np-line);border-left:4px solid var(--np-accent);border-radius:var(--np-radius-s);padding:12px 14px;margin:0 0 20px;max-width:640px}
+.ops-banner.ops-banner-audit{border-left-color:var(--np-danger)}
 `;
 
 function when(iso: string): string {
@@ -182,7 +183,7 @@ function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsVie
 export default async function OpsUploadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mint?: string; photo?: string; approve?: string; withdraw?: string }>;
+  searchParams: Promise<{ mint?: string; photo?: string; approve?: string; withdraw?: string; audit?: string | string[] }>;
 }) {
   await requireOperator();
   const q = await searchParams;
@@ -193,6 +194,9 @@ export default async function OpsUploadsPage({
   // reads as success.
   const approveNote = approveBanner(q.approve);
   const withdrawNote = withdrawBanner(q.withdraw);
+  // The write landed but its ops_audit row did not (`withAuditFlag`). Shown
+  // after the outcome banner, never instead of it.
+  const auditNote = auditFailedBanner(q.audit);
 
   const [pending, approved] = await Promise.all([loadUploadsForOps("pending"), loadUploadsForOps("approved")]);
   const session = await currentWriteSession();
@@ -233,6 +237,11 @@ export default async function OpsUploadsPage({
       {withdrawNote ? (
         <p className="ops-banner" role="status">
           {withdrawNote}
+        </p>
+      ) : null}
+      {auditNote ? (
+        <p className="ops-banner ops-banner-audit" role="alert">
+          {auditNote}
         </p>
       ) : null}
 

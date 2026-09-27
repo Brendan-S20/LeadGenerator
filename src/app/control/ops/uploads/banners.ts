@@ -82,3 +82,29 @@ export function approveBanner(key: unknown): string | null {
 export function withdrawBanner(key: unknown): string | null {
   return lookup(WITHDRAW_BANNER, key);
 }
+
+/**
+ * The operator's warning that a console write landed without its ops_audit row
+ * (INV-28 clause 5 amendment, condition 2; `withAuditFlag` in
+ * `src/app/_lib/ops/write-audit.ts` appends `audit=failed` to the redirect).
+ * The writers add the flag only after a write was recorded, so the first clause
+ * is true whenever it shows. It sits beside the outcome banner, never in place
+ * of it: the operator sees what happened to the site AND that nobody's name is
+ * on it in the audit trail. Some outcome lines on /ops/uploads (a promote that
+ * threw, `photo=failed`) say the audit row records the stop; this one overrides
+ * them when the row did not land, and says so. Shared by /ops/uploads and
+ * /ops/stock.
+ */
+export const AUDIT_FAILED_BANNER =
+  "A change was made, but its operator audit row did not save. The audit trail does not show this change or who made it, whatever any other line on this page says. Record what you did in the journal.";
+
+/**
+ * The audit banner for an `?audit=` value, or null. Shows for `failed`, also
+ * when the parameter repeats, because a missing accountability row is the one
+ * case where a false alarm costs less than a silent miss. Anything else renders
+ * nothing.
+ */
+export function auditFailedBanner(value: unknown): string | null {
+  const values: readonly unknown[] = Array.isArray(value) ? value : [value];
+  return values.includes("failed") ? AUDIT_FAILED_BANNER : null;
+}

@@ -26,6 +26,10 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 // same preview gate as the pages it decorates, so it goes through
 // `gatedPreview` and the same rewrite to `/site`. Excluding it would skip the
 // gate; the route re-checks the cookie on its own for exactly that reason.
+// The same reason keeps static file extensions OUT of this matcher: a pattern
+// here applies to every host, and `/_media/<id>/640.webp` is a `.webp`. The
+// `public/` pass-through is decided in code, on the control host only
+// (`isControlPublicAsset`).
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };
@@ -37,6 +41,46 @@ function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
 }
 
+/** The file extensions a control-host `public/` asset may carry. */
+const STATIC_ASSET_EXTENSION = /\.(?:png|jpe?g|webp|avif|svg|ico|gif|txt|xml|woff2?)$/i;
+
+/**
+ * The top-level directories of `public/` that hold product assets. A new one
+ * is added here, and `middleware.test.ts` reads `public/` and fails until it is,
+ * so a new asset folder never quietly 404s.
+ */
+export const PUBLIC_ASSET_DIRS: readonly string[] = ["brand", "marketing"];
+
+/** A plain file or directory name: no encoding, no dot segment. */
+const PLAIN_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+
+/**
+ * Whether a control-host path is a `public/` file that must serve as it is,
+ * not be rewritten into `/control` (where it would 404). Two conditions, both
+ * needed:
+ *
+ *   1. a static asset extension; and
+ *   2. a `public/` location: one root-level file (`/robots.txt`), or a file
+ *      under a directory in `PUBLIC_ASSET_DIRS` (`/brand/customerready-logo.webp`),
+ *      every segment a plain name.
+ *
+ * An extension alone is not enough, for two reasons. The operator's site-media
+ * route (`/ops/prospects/<slug>/site-media/<id>/640.webp`) is a control route
+ * whose last segment carries an extension, and it must still be rewritten to
+ * `/control` to be reached at all, behind its own operator gate. And a path the
+ * middleware does not rewrite reaches the app root as it is, so `/site/x.png`
+ * passed through here would put the tenant renderer on the control host
+ * without the preview gate. Neither is a `public/` location, so both are still
+ * rewritten. `/_media` never passes: it is refused before this is asked.
+ */
+export function isControlPublicAsset(pathname: string): boolean {
+  if (!STATIC_ASSET_EXTENSION.test(pathname) || isMediaPath(pathname)) return false;
+  const segments = pathname.slice(1).split("/");
+  if (!segments.every((s) => PLAIN_SEGMENT.test(s))) return false;
+  if (segments.length === 1) return true;
+  return segments.length >= 2 && PUBLIC_ASSET_DIRS.includes(segments[0] as string);
+}
+
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
@@ -45,6 +89,14 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     // Stock bytes serve on a tenant host only, behind that tenant's gate.
     // Refused here by construction, not by the absence of a control route.
     if (isMediaPath(url.pathname)) return refuse(false);
+    if (isControlPublicAsset(url.pathname)) {
+      // A `public/` file (the logo, the marketing shots, icons): served as it
+      // is. Control host only; a tenant host never reaches this branch, so its
+      // pages and its `/_media` stay behind the preview gate.
+      const res = NextResponse.next();
+      if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    }
     url.pathname = `/control${url.pathname}`;
     const res = NextResponse.rewrite(url);
     // The deployment address is a viewing convenience, never the canonical

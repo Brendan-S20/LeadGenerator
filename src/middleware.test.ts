@@ -1,6 +1,8 @@
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { describe, it, expect, beforeAll } from "vitest";
 import { NextRequest } from "next/server";
-import { config, isControlHost, middleware, tenantSlugFromHost } from "./middleware";
+import { config, isControlHost, isControlPublicAsset, middleware, tenantSlugFromHost } from "./middleware";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
@@ -273,5 +275,134 @@ describe("/_media behind the preview gate", () => {
     );
     expect(res.status).toBe(404);
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});
+
+/**
+ * `public/` files on the control host (sprint 2026-09-27-ff). The rewrite into
+ * `/control` used to swallow `/brand/*.webp`, `/marketing/*.webp` and icons, so
+ * they 404ed. They now pass through, on the control host only, and only from a
+ * `public/` location. Everything the gate protected stays protected: `/_media`
+ * is refused on the control host, tenant pages still need the share token, a
+ * tenant host `/_media` still goes through its own gate, and an extension alone
+ * never lets a control-host request skip the rewrite.
+ */
+describe("control host public assets", () => {
+  const CONTROL_HOSTS = ["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
+  const tenant = "vandenberg-roofing.customerready.app";
+  const passedThrough = (res: Response) =>
+    res.status === 200 && res.headers.get("x-middleware-rewrite") === null && res.headers.get("x-middleware-next") === "1";
+
+  it.each(CONTROL_HOSTS)("serves /brand/customerready-logo.webp on %s as it is, never rewritten into /control", async (control) => {
+    const res = await middleware(request(control, "/brand/customerready-logo.webp"));
+    expect(passedThrough(res)).toBe(true);
+    expect(res.headers.get("x-northlight-slug")).toBeNull();
+  });
+
+  it("every file in public/ passes through on the control host, so a new asset folder cannot quietly 404", () => {
+    const root = join(process.cwd(), "public");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else files.push(`/${relative(root, full).split(sep).join("/")}`);
+      }
+    };
+    walk(root);
+    expect(files).toContain("/brand/customerready-logo.webp");
+    for (const f of files) expect(isControlPublicAsset(f), f).toBe(true);
+  });
+
+  it("passes the listed extensions, root-level files and the marketing shots", async () => {
+    for (const p of [
+      "/marketing/product-desktop.webp",
+      "/brand/customerready-mark.png",
+      "/brand/a.jpg",
+      "/brand/a.JPEG",
+      "/brand/a.avif",
+      "/brand/a.svg",
+      "/brand/a.gif",
+      "/brand/a.woff",
+      "/brand/a.woff2",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/apple-touch-icon.png",
+      "/icon.ico",
+    ]) {
+      expect(passedThrough(await middleware(request("app.customerready.app", p))), p).toBe(true);
+    }
+  });
+
+  it("marks a pass-through on a vercel.app deployment host noindex, as its pages are", async () => {
+    const res = await middleware(request(CONTROL_HOSTS[2] as string, "/marketing/product-phone.webp"));
+    expect(passedThrough(res)).toBe(true);
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("still rewrites control routes whose last segment carries an extension: the operator site-media route", async () => {
+    const p = "/ops/prospects/vandenberg-roofing/site-media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/640.webp";
+    const res = await middleware(request("app.customerready.app", p));
+    expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname).toBe(`/control${p}`);
+  });
+
+  it("never lets a control-host request reach the tenant renderer or any non-public path by its extension", async () => {
+    for (const p of [
+      "/site/logo.png",
+      "/site/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/640.webp",
+      "/control/x.png",
+      "/ops/x.png",
+      "/claim/x.svg",
+      "/brand",
+      "/brand/",
+      "/brand/logo.webp.html",
+      "/brand/logo.php",
+      "/brand/%2E%2E/site/x.png",
+      "/brand/..%2Fsite%2Fx.png",
+      "//brand/x.png",
+      "/.hidden.png",
+    ]) {
+      const res = await middleware(request("app.customerready.app", p, { headers: { "x-northlight-slug": "vandenberg-roofing" } }));
+      expect(passedThrough(res), p).toBe(false);
+      expect(res.headers.get("x-middleware-rewrite") ?? "", p).toContain("/control/");
+    }
+  });
+
+  it.each(CONTROL_HOSTS)("still refuses /_media on %s, whatever its extension", async (control) => {
+    for (const p of ["/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/640.webp", "/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/1280.avif", "/_media/x.png"]) {
+      expect(isControlPublicAsset(p), p).toBe(false);
+      const res = await middleware(request(control, p));
+      expect(res.status, p).toBe(404);
+      expect(res.headers.get("x-middleware-rewrite"), p).toBeNull();
+      expect(res.headers.get("x-middleware-next"), p).toBeNull();
+      expect(res.headers.get("Cache-Control"), p).toBe("no-store, private");
+    }
+  });
+
+  it("a tenant host page, or a tenant host public-looking asset, without a token is still the 404", async () => {
+    for (const p of ["/", "/roof-repair", "/brand/customerready-logo.webp", "/marketing/product-desktop.webp", "/robots.txt", "/logo.png"]) {
+      const res = await middleware(request(tenant, p));
+      expect(res.status, p).toBe(404);
+      expect(res.headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+      expect(res.headers.get("x-middleware-rewrite"), p).toBeNull();
+      expect(res.headers.get("x-middleware-next"), p).toBeNull();
+    }
+  });
+
+  it("a tenant host /_media path still goes through its own gate: refused without the cookie, rewritten into /site with it", async () => {
+    const p = "/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/640.webp";
+    const refused = await middleware(request(tenant, p));
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get("x-middleware-next")).toBeNull();
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const admitted = await middleware(request(tenant, p, { cookie: `${PREVIEW_COOKIE}=${token}` }));
+    expect(new URL(admitted.headers.get("x-middleware-rewrite") ?? "").pathname).toBe(`/site${p}`);
+    expect(admitted.headers.get("Cache-Control")).toBe("no-store, private");
+  });
+
+  it("an unknown host gets no pass-through for a public-looking path", async () => {
+    const res = await middleware(request("vandenbergroofing.com", "/brand/customerready-logo.webp"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-next")).toBeNull();
   });
 });
