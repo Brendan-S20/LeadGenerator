@@ -129,3 +129,104 @@ describe("fakeBillingProvider", () => {
     expect(second.events).toHaveLength(1);
   });
 });
+
+describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6)", () => {
+  const NOW = new Date("2026-09-27T12:00:00.000Z");
+
+  async function subscribed(now: () => Date = () => NOW) {
+    const billing = fakeBillingProvider({ now, logger: () => {} });
+    const { events, handler } = collector();
+    billing.onEvent(handler);
+    const session = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" });
+    await billing.completeCheckout(session.sessionId);
+    events.length = 0;
+    return { billing, events, sessionId: session.sessionId };
+  }
+
+  async function refusal(run: () => Promise<unknown>) {
+    const error = await run().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(isBillingError(error)).toBe(true);
+    return error as import("./errors").BillingError;
+  }
+
+  it("cancel immediately ends it now, delivers subscription.canceled like Stripe's webhook, and a repeat changes nothing", async () => {
+    const { billing, events, sessionId } = await subscribed();
+    const result = await billing.subscriptions.cancel({ sessionId, timing: "immediately" });
+    expect(result).toEqual({ sessionId, timing: "immediately", effectiveAt: NOW, voidedInvoices: 0, changed: true, test: true });
+    expect(events.map((e) => e.type)).toEqual(["subscription.canceled"]);
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "immediately" })).toMatchObject({ changed: false, effectiveAt: NOW });
+    expect(events).toHaveLength(1);
+  });
+
+  it("cancel at period end keeps the paid month, delivers nothing until reachPeriodEnd, and is idempotent", async () => {
+    const { billing, events, sessionId } = await subscribed();
+    const periodEnd = new Date("2026-10-27T12:00:00.000Z");
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "at_period_end" })).toEqual({
+      sessionId,
+      timing: "at_period_end",
+      effectiveAt: periodEnd,
+      voidedInvoices: 0,
+      changed: true,
+      test: true,
+    });
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "at_period_end" })).toMatchObject({ changed: false, effectiveAt: periodEnd });
+    expect(events).toEqual([]);
+    await billing.reachPeriodEnd(sessionId);
+    expect(events.map((e) => e.type)).toEqual(["subscription.canceled"]);
+    expect((await refusal(() => billing.subscriptions.cancel({ sessionId, timing: "at_period_end" }))).code).toBe("subscription_canceled");
+  });
+
+  it("an immediate cancel voids the open invoices a failed payment left, so none can be collected", async () => {
+    const { billing, sessionId } = await subscribed();
+    await billing.failPayment(sessionId);
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "immediately" })).toMatchObject({ voidedInvoices: 1, changed: true });
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "immediately" })).toMatchObject({ voidedInvoices: 0, changed: false });
+  });
+
+  it("pause and resume: void collection with an explicit resume date or none, idempotent both ways", async () => {
+    const { billing, sessionId } = await subscribed();
+    const resumesAt = new Date("2026-11-01T00:00:00.000Z");
+    expect(await billing.subscriptions.pause({ sessionId, resumesAt })).toEqual({ sessionId, resumesAt, changed: true, test: true });
+    expect(await billing.subscriptions.pause({ sessionId, resumesAt })).toMatchObject({ changed: false });
+    expect(await billing.subscriptions.pause({ sessionId, resumesAt: null })).toMatchObject({ resumesAt: null, changed: true });
+    expect(await billing.subscriptions.resume({ sessionId })).toEqual({ sessionId, changed: true, test: true });
+    expect(await billing.subscriptions.resume({ sessionId })).toMatchObject({ changed: false });
+  });
+
+  it("a pause whose resume date has passed reads as resumed, as Stripe resumes it by itself", async () => {
+    let now = NOW;
+    const { billing, sessionId } = await subscribed(() => now);
+    await billing.subscriptions.pause({ sessionId, resumesAt: new Date("2026-10-01T00:00:00.000Z") });
+    now = new Date("2026-10-02T00:00:00.000Z");
+    expect(await billing.subscriptions.resume({ sessionId })).toMatchObject({ changed: false });
+  });
+
+  it("refusals: an open invoice blocks a pause, a canceled plan cannot pause or resume, an unsettled session has no subscription", async () => {
+    const { billing, sessionId } = await subscribed();
+    await billing.failPayment(sessionId);
+    expect(await refusal(() => billing.subscriptions.pause({ sessionId, resumesAt: null }))).toMatchObject({ kind: "invalid_request", code: "open_invoice" });
+    await billing.subscriptions.cancel({ sessionId, timing: "immediately" });
+    expect((await refusal(() => billing.subscriptions.pause({ sessionId, resumesAt: null }))).code).toBe("subscription_canceled");
+    expect((await refusal(() => billing.subscriptions.resume({ sessionId }))).code).toBe("subscription_canceled");
+
+    const open = await billing.createCheckoutSession({ tenantSlug: "bravo-heating", tier: "growth" });
+    expect((await refusal(() => billing.subscriptions.cancel({ sessionId: open.sessionId, timing: "immediately" }))).code).toBe("no_subscription");
+    expect((await refusal(() => billing.subscriptions.resume({ sessionId: "cs_test_never_minted" }))).kind).toBe("unknown_session");
+  });
+
+  it("the same argument checks as Stripe: explicit timing, a future or null resume date, a checkout session id", async () => {
+    const { billing, sessionId } = await subscribed();
+    for (const call of [
+      () => billing.subscriptions.cancel({ sessionId } as never),
+      () => billing.subscriptions.cancel({ sessionId, timing: "later" } as never),
+      () => billing.subscriptions.pause({ sessionId } as never),
+      () => billing.subscriptions.pause({ sessionId, resumesAt: new Date("2026-09-01T00:00:00Z") }),
+      () => billing.subscriptions.resume({ sessionId: "sub_123" }),
+    ]) {
+      expect((await refusal(call)).kind).toBe("invalid_request");
+    }
+  });
+});

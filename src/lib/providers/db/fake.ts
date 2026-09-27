@@ -62,6 +62,8 @@ import {
   pickReady,
   previewProofPasses,
   promoteOutputProblem,
+  regenerateDiscardError,
+  regenerateDiscardProblem,
   stockActorProblem,
   stockFloorsPass,
   stockStorageUnderOwnId,
@@ -69,6 +71,7 @@ import {
 } from "./rules";
 import {
   PROMOTE_FAILURE_CHANNEL,
+  REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
   type AccountInsert,
   type AccountRow,
@@ -80,6 +83,7 @@ import {
   type InterestRow,
   type Jsonb,
   type ReceiptRow,
+  type RegenerateDiscard,
   type ServedSiteRow,
   type SessionRow,
   type SitePromoteResult,
@@ -494,18 +498,35 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     return { superseded };
   }
 
-  /** The marked row (types.ts `recordPromoteFailure`): born superseded, channel `promote_failed`, no pages. */
-  function recordPromoteFailure(slug: string, failure: GenerationFailure): void {
-    const op = "sites.recordPromoteFailure";
-    const at = stamp(op, failure.at);
-    const tenant = tenantOrThrow(op, slug);
+  /**
+   * A marked row: born `superseded` at the tenant's next version, no pages,
+   * never served, never read as a failure, never generating. The one
+   * mechanism behind both marks, `promote_failed` and `regenerate_discarded`.
+   */
+  function insertMarkedRow(
+    tenant: TenantRow,
+    row: Pick<SiteRecord, "planJson" | "channel" | "costUsd" | "ms" | "startedAt" | "finishedAt" | "qaReport" | "lastError">,
+  ): SiteRecord {
     const record: SiteRecord = {
       id: randomUUID(),
       tenantId: tenant.id,
       version: sitesOf(tenant.id).reduce((max, s) => Math.max(max, s.version), 0) + 1,
       status: "superseded",
-      planJson: clone(failure.planJson ?? {}),
       theme: {},
+      createdAt: now().toISOString(),
+      ...row,
+    };
+    sites.set(record.id, record);
+    return record;
+  }
+
+  /** The marked row (types.ts `recordPromoteFailure`): born superseded, channel `promote_failed`, no pages. */
+  function recordPromoteFailure(slug: string, failure: GenerationFailure): void {
+    const op = "sites.recordPromoteFailure";
+    const at = stamp(op, failure.at);
+    const tenant = tenantOrThrow(op, slug);
+    insertMarkedRow(tenant, {
+      planJson: clone(failure.planJson ?? {}),
       channel: PROMOTE_FAILURE_CHANNEL,
       costUsd: null,
       ms: null,
@@ -513,9 +534,31 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       finishedAt: at,
       qaReport: clone(failure.qaReport ?? null),
       lastError: failure.error,
-      createdAt: now().toISOString(),
-    };
-    sites.set(record.id, record);
+    });
+  }
+
+  /**
+   * The second mark (types.ts `recordRegenerateDiscard`, ADR-0023 decision 4):
+   * channel `regenerate_discarded`, the reason in `last_error`, the spend in
+   * cost and ms. The same refusals in the same order as the adapter: unknown
+   * slug, then the payload (22023).
+   */
+  function recordRegenerateDiscard(slug: string, discard: RegenerateDiscard): SiteRow {
+    const op = "sites.recordRegenerateDiscard";
+    const tenant = tenantOrThrow(op, slug);
+    const problem = regenerateDiscardProblem(discard);
+    if (problem) throw new DbError("invalid_request", op, { code: "22023" }, problem);
+    const record = insertMarkedRow(tenant, {
+      planJson: clone(discard.planJson ?? {}),
+      channel: REGENERATE_DISCARD_CHANNEL,
+      costUsd: discard.costUsd,
+      ms: Math.round(discard.ms),
+      startedAt: stamp(op, discard.startedAt),
+      finishedAt: stamp(op, discard.finishedAt),
+      qaReport: clone(discard.qaReport ?? null),
+      lastError: regenerateDiscardError(discard),
+    });
+    return siteRow(record);
   }
 
   function fail(op: string, tenant: TenantRow, siteId: string, failure: GenerationFailure): SiteRow {
@@ -960,6 +1003,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       },
       promote: async (slug, input) => promoteSite(slug, input.replaces, input.output),
       recordPromoteFailure: async (slug, failure) => recordPromoteFailure(slug, failure),
+      recordRegenerateDiscard: async (slug, discard) => recordRegenerateDiscard(slug, discard),
       getLatest: async (slug) => {
         const tenant = tenants.get(slug);
         if (!tenant) return null;
@@ -974,6 +1018,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         return latest ? siteRow(latest) : null;
       },
       supersedeFailed: async (slug) => supersedeCurrent(slug, "qa_failed"),
+      // Deprecated, ADR-0023 decision 8; removed in wave 2 with its last caller.
       supersedeReady: async (slug) => supersedeCurrent(slug, "ready"),
     },
 

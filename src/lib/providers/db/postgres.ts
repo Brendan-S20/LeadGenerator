@@ -41,10 +41,13 @@ import {
   opsSigninFailureHorizon,
   pickLatestFailure,
   pickReady,
+  regenerateDiscardError,
+  regenerateDiscardProblem,
   stockActorProblem,
 } from "./rules";
 import {
   PROMOTE_FAILURE_CHANNEL,
+  REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
   type AccountRow,
   type Db,
@@ -53,6 +56,7 @@ import {
   type GenerationStart,
   type InterestRow,
   type ReceiptRow,
+  type RegenerateDiscard,
   type ServedSiteRow,
   type SitePageInput,
   type SitePromoteResult,
@@ -887,14 +891,12 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   }
 
   /**
-   * A promote failure as a marked row (types.ts, `recordPromoteFailure`):
-   * one insert, born `superseded`, so it is never served, never read as the
-   * tenant's generation failure and never seen as generating.
+   * A marked row: one insert, born `superseded` at the tenant's next version,
+   * no pages, so it is never served, never read as the tenant's generation
+   * failure and never seen as generating. The one mechanism behind both marks,
+   * `promote_failed` and `regenerate_discarded`. Returns the new row's id.
    */
-  async function recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void> {
-    const op = "sites.recordPromoteFailure";
-    if (Number.isNaN(new Date(failure.at).getTime())) throw new DbError("constraint", op, { code: "22007" }, "Not a timestamp.");
-    const tenantId = await tenantIdFor(op, slug);
+  async function insertMarkedRow(op: string, tenantId: string, columns: Record<string, unknown>): Promise<string> {
     for (let attempt = 1; ; attempt += 1) {
       const latest = await one(
         op,
@@ -906,28 +908,58 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         await exec(
           op,
           client.from("sites").upsert(
-            {
-              id,
-              tenant_id: tenantId,
-              version: (latest?.version ?? 0) + 1,
-              status: "superseded",
-              plan_json: failure.planJson ?? {},
-              channel: PROMOTE_FAILURE_CHANNEL,
-              started_at: failure.startedAt ?? failure.at,
-              finished_at: failure.at,
-              qa_report: failure.qaReport ?? null,
-              last_error: failure.error,
-            },
+            { ...columns, id, tenant_id: tenantId, version: (latest?.version ?? 0) + 1, status: "superseded" },
             { onConflict: "id", ignoreDuplicates: true },
           ),
         );
-        return;
+        return id;
       } catch (error) {
         // Another writer took the same next version; take the one after it.
         const versionRace = error instanceof DbError && error.kind === "conflict" && attempt < VERSION_ATTEMPTS;
         if (!versionRace) throw error;
       }
     }
+  }
+
+  /** A promote failure as a marked row (types.ts, `recordPromoteFailure`). */
+  async function recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void> {
+    const op = "sites.recordPromoteFailure";
+    if (Number.isNaN(new Date(failure.at).getTime())) throw new DbError("constraint", op, { code: "22007" }, "Not a timestamp.");
+    const tenantId = await tenantIdFor(op, slug);
+    await insertMarkedRow(op, tenantId, {
+      plan_json: failure.planJson ?? {},
+      channel: PROMOTE_FAILURE_CHANNEL,
+      started_at: failure.startedAt ?? failure.at,
+      finished_at: failure.at,
+      qa_report: failure.qaReport ?? null,
+      last_error: failure.error,
+    });
+  }
+
+  /**
+   * A discarded regenerate candidate as the second mark (types.ts,
+   * `recordRegenerateDiscard`, ADR-0023 decision 4): the same insert, channel
+   * `regenerate_discarded`, the reason in `last_error`, the spend in
+   * `gen_cost_usd` and `gen_ms`. Nothing served is read or written.
+   */
+  async function recordRegenerateDiscard(slug: string, discard: RegenerateDiscard): Promise<SiteRow> {
+    const op = "sites.recordRegenerateDiscard";
+    const tenantId = await tenantIdFor(op, slug);
+    const problem = regenerateDiscardProblem(discard);
+    if (problem) throw new DbError("invalid_request", op, { code: "22023" }, problem);
+    const id = await insertMarkedRow(op, tenantId, {
+      plan_json: discard.planJson ?? {},
+      channel: REGENERATE_DISCARD_CHANNEL,
+      gen_cost_usd: discard.costUsd,
+      gen_ms: Math.round(discard.ms),
+      started_at: discard.startedAt,
+      finished_at: discard.finishedAt,
+      qa_report: discard.qaReport ?? null,
+      last_error: regenerateDiscardError(discard),
+    });
+    const row = await siteById(op, tenantId, id, slug);
+    if (!row) throw new DbError("malformed_response", op, {}, "The discard row was not returned.");
+    return row;
   }
 
   /**
@@ -1243,6 +1275,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
       promote: (slug, input) => run("sites.promote", () => promote(slug, input.replaces, input.output)),
 
       recordPromoteFailure: (slug, failure) => run("sites.recordPromoteFailure", () => recordPromoteFailure(slug, failure)),
+      recordRegenerateDiscard: (slug, discard) => run("sites.recordRegenerateDiscard", () => recordRegenerateDiscard(slug, discard)),
 
       getLatestFailure: (slug) =>
         run("sites.getLatestFailure", async () => {
@@ -1263,6 +1296,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
       supersedeFailed: (slug) => run("sites.supersedeFailed", () => supersedeCurrent("sites.supersedeFailed", slug, "qa_failed")),
 
+      // Deprecated, ADR-0023 decision 8; removed in wave 2 with its last caller.
       supersedeReady: (slug) => run("sites.supersedeReady", () => supersedeCurrent("sites.supersedeReady", slug, "ready")),
     },
 

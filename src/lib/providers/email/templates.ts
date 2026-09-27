@@ -82,18 +82,122 @@ export interface PhotosUpEmailData {
 }
 
 /**
- * `replyTo` is REQUIRED on the two photo emails and absent from the rest. U2:
- * until the account page has a withdraw control, a reply to these emails is
- * the takedown channel, so every one of them names the watched inbox
- * (`NORTHLIGHT_REPLY_TO`, INV-14 ruling U2). The fake records it in the
- * outbox file; a live adapter sends it as the Reply-To header.
+ * The G1 notice (ADR-0023 decision 5; docs/03 INV-28, condition G1): a
+ * claimed customer's live site was rebuilt by an operator regenerate and the
+ * new version is now served. Sent only on `promoted`, to the claimed
+ * account's own address, so it is transactional (INV-8): a person with an
+ * active relationship with the product, told about a change to his own site.
+ *
+ * Payload copy, like the photo emails: `subject` and `text` are the approved
+ * wording from the app's copy module (growth's `docs/copy/transactional-notices.md`,
+ * approved by compliance before the first send, preflight `notice_unapproved`)
+ * and ride through verbatim. This file holds no sentence of it.
+ */
+export interface SiteRebuiltEmailData {
+  readonly businessName: string;
+  /** Where the owner sees his rebuilt site. A link, never page content. */
+  readonly siteUrl: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
+/**
+ * The two operator lifecycle notices (ADR-0022 decision 6d; docs/03 INV-28
+ * clause 5 amendment, condition 5: "A subscription cancel also sends the
+ * customer the notification the change warrants"). Wording: growth's
+ * `docs/copy/transactional-notices.md` sections 2 and 3, pending compliance.
+ * Each goes to the claimed account's own address after the billing provider
+ * confirmed the change, so both are transactional (INV-8).
+ *
+ * New templates, not a `reason` on `subscription_canceled`: that one is the
+ * customer's own cancel ("You canceled"), which an operator's cancel is not.
+ * These carry the approved wording in the payload (`subject`, `text`), like
+ * the photo emails, and name the watched reply-to, because a customer whose
+ * plan an operator changed must have somewhere to answer. The structured
+ * fields are the facts the copy module composed from, kept for the outbox
+ * record and the operator's audit; nothing here renders them.
+ *
+ * `test` marks a notice about a Stripe test-mode change: the adapter prefixes
+ * the subject with `[TEST]`, the receipt's marker, so a test notice can never
+ * read as a real change to money.
+ */
+
+/**
+ * Why an operator changed a customer's plan. A CLOSED list, never free text:
+ * an operator's own words would go straight to a customer. Each code has one
+ * reviewed reason line in the copy module; adding a code means adding its
+ * wording and a compliance review, then one entry here.
+ */
+export type OperatorPlanChangeReason = "customer_request";
+
+export const OPERATOR_PLAN_CHANGE_REASONS: readonly OperatorPlanChangeReason[] = Object.freeze(["customer_request"]);
+
+export function isOperatorPlanChangeReason(value: unknown): value is OperatorPlanChangeReason {
+  return typeof value === "string" && (OPERATOR_PLAN_CHANGE_REASONS as readonly string[]).includes(value);
+}
+
+export interface SubscriptionPausedByOperatorEmailData {
+  readonly businessName: string;
+  readonly tierName: string;
+  readonly reason: OperatorPlanChangeReason;
+  /** The provider's pause confirmation time. */
+  readonly pausedAt: Date;
+  /** When collection resumes by itself, or null when paused until an operator resumes it. */
+  readonly resumesAt: Date | null;
+  /** What the platform does to the site while the plan is paused (growth's open item 1). */
+  readonly site: "stays_up" | "offline";
+  readonly subject: string;
+  readonly text: string;
+  readonly test: boolean;
+}
+
+export interface SubscriptionCanceledByOperatorEmailData {
+  readonly businessName: string;
+  readonly tierName: string;
+  readonly reason: OperatorPlanChangeReason;
+  /** The provider's cancel confirmation time. */
+  readonly canceledAt: Date;
+  /** Mirrors `SubscriptionCancelTiming` in `../billing/lifecycle`. */
+  readonly timing: "at_period_end" | "immediately";
+  /** When the plan ends: `canceledAt` for `immediately`, the paid period's end for `at_period_end`. */
+  readonly endsAt: Date;
+  /** What happens to the site: served until a date, or offline now. */
+  readonly site: { readonly case: "stays_up_until"; readonly until: Date } | { readonly case: "offline_now" };
+  readonly subject: string;
+  readonly text: string;
+  readonly test: boolean;
+}
+
+/**
+ * `replyTo` is REQUIRED on the photo emails, the G1 site notice and the two
+ * operator lifecycle notices, and absent from the rest. U2: until the account
+ * page has a withdraw control, a reply to a photo email is the takedown
+ * channel, so every one of them names the watched inbox
+ * (`NORTHLIGHT_REPLY_TO`, INV-14 ruling U2). ADR-0023 decision 5 makes a
+ * watched reply-to part of the G1 preflight (`no_reply_to`) for the same
+ * reason, and an operator's change to a customer's plan owes the customer the
+ * same way to answer. The fake records it in the outbox file; a live adapter
+ * sends it as the Reply-To header.
  */
 export type EmailMessage =
   | { readonly to: string; readonly template: "magic_link"; readonly data: MagicLinkData }
   | { readonly to: string; readonly template: "receipt"; readonly data: ReceiptData }
   | { readonly to: string; readonly template: "subscription_canceled"; readonly data: SubscriptionCanceledData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData }
-  | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData };
+  | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData }
+  | { readonly to: string; readonly replyTo: string; readonly template: "site_rebuilt"; readonly data: SiteRebuiltEmailData }
+  | {
+      readonly to: string;
+      readonly replyTo: string;
+      readonly template: "subscription_paused_by_operator";
+      readonly data: SubscriptionPausedByOperatorEmailData;
+    }
+  | {
+      readonly to: string;
+      readonly replyTo: string;
+      readonly template: "subscription_canceled_by_operator";
+      readonly data: SubscriptionCanceledByOperatorEmailData;
+    };
 
 export type EmailTemplateName = EmailMessage["template"];
 
@@ -106,9 +210,18 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "subscription_canceled",
   "photo_link",
   "photos_up",
+  "site_rebuilt",
+  "subscription_paused_by_operator",
+  "subscription_canceled_by_operator",
 ]);
 
-const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["template"]>(["photo_link", "photos_up"]);
+const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["template"]>([
+  "photo_link",
+  "photos_up",
+  "site_rebuilt",
+  "subscription_paused_by_operator",
+  "subscription_canceled_by_operator",
+]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */
 export function requiresReplyTo(template: string): template is ReplyToEmailMessage["template"] {

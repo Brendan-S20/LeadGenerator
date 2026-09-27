@@ -16,19 +16,55 @@
  * live-adapter equivalent (a real integration reacts to Stripe's webhook,
  * it does not simulate one), so they live on the fake's own type rather than
  * on the interface every provider must implement.
+ *
+ * `subscriptions` is the operator lifecycle every provider implements
+ * (`./lifecycle`): cancel with an explicit timing, pause collection, resume.
+ * The fake keeps Stripe's states in memory with the same argument checks and
+ * the same answers as the Stripe adapter: an immediate cancel delivers
+ * `subscription.canceled` to a registered handler, as Stripe's
+ * `customer.subscription.deleted` webhook would (synchronously here, so a
+ * handler error surfaces from the call); a cancel at period end delivers
+ * nothing until `reachPeriodEnd`. Everything it answers is `test: true`. The
+ * fake does not read the environment and never refuses on the live-money gate;
+ * choosing the fake or Stripe is `subscriptionLifecycleFromEnv`'s job
+ * (`./select`), which never hands out the fake under DATA_BACKEND=postgres.
  */
 
 import type { BillingProvider, CheckoutSessionResult } from "../types";
 import { BillingError } from "./errors";
 import type { BillingEvent, BillingEventHandler } from "./events";
+import {
+  assertCancelTiming,
+  assertResumesAt,
+  assertSessionId,
+  type SubscriptionCancelResult,
+  type SubscriptionLifecycle,
+  type SubscriptionPauseResult,
+  type SubscriptionResumeResult,
+} from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { isTierId, type TierId } from "./tiers";
+
+/** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
+interface StoredSubscription {
+  state: "active" | "canceling" | "canceled";
+  /** When a `canceling` subscription ends. */
+  cancelAt: Date | null;
+  /** When a `canceled` subscription ended. */
+  endedAt: Date | null;
+  /** Collection paused (`pause_collection`), with its resume date or null for indefinite. */
+  paused: { resumesAt: Date | null } | null;
+  /** Finalized, unpaid invoices (`failPayment` opens one). An immediate cancel voids them; a pause refuses while any exist. */
+  openInvoices: number;
+}
 
 interface StoredSession {
   readonly sessionId: string;
   readonly tenantSlug: string;
   readonly tier: TierId;
   status: "open" | "complete";
+  completedAt: Date | null;
+  subscription: StoredSubscription | null;
 }
 
 export interface FakeBillingOptions {
@@ -39,12 +75,19 @@ export interface FakeBillingOptions {
 }
 
 export interface FakeBillingProvider extends BillingProvider {
+  readonly subscriptions: SubscriptionLifecycle;
   /** Settles a TEST session, as a real Stripe test-mode checkout would settle once a test card is submitted. Delivers `checkout.completed`. */
   completeCheckout(sessionId: string): Promise<void>;
   /** Test-only: simulates the subscription lifecycle event Stripe would send when a completed session's subscription is canceled. */
   cancelSubscription(sessionId: string): Promise<void>;
   /** Test-only: simulates the event Stripe would send when a completed session's next invoice fails to charge. */
   failPayment(sessionId: string): Promise<void>;
+  /**
+   * Test-only: the paid period ends for a subscription `subscriptions.cancel`
+   * set to end `at_period_end`. It becomes canceled and `subscription.canceled`
+   * is delivered, as Stripe's webhook would at that moment.
+   */
+  reachPeriodEnd(sessionId: string): Promise<void>;
 }
 
 let counter = 0;
@@ -108,6 +151,108 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     });
   }
 
+  function canceledEvent(session: StoredSession): BillingEvent {
+    return {
+      type: "subscription.canceled",
+      sessionId: session.sessionId,
+      tenantSlug: session.tenantSlug,
+      tier: session.tier,
+      occurredAt: now(),
+      test: true,
+    };
+  }
+
+  /** The end of the paid period: the next monthly anniversary of the checkout after now. */
+  function periodEnd(session: StoredSession): Date {
+    const start = session.completedAt ?? now();
+    const at = now().getTime();
+    for (let months = 1; ; months += 1) {
+      const end = new Date(start.getTime());
+      end.setUTCMonth(end.getUTCMonth() + months);
+      if (end.getTime() > at) return end;
+    }
+  }
+
+  /** The session's live subscription, with a pause whose resume date has passed read as resumed, as Stripe does. */
+  function requireSubscription(sessionId: string, op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription"): { session: StoredSession; sub: StoredSubscription } {
+    const session = requireSession(assertSessionId(sessionId));
+    const sub = session.subscription;
+    if (session.status !== "complete" || !sub) {
+      log({ event: "billing.error", op, attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+      throw new BillingError("invalid_request", `TEST session ${sessionId} started no subscription`, { sessionId, code: "no_subscription" });
+    }
+    if (sub.paused?.resumesAt && sub.paused.resumesAt.getTime() <= now().getTime()) sub.paused = null;
+    return { session, sub };
+  }
+
+  function refuseCanceled(sessionId: string, op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription", what: string): never {
+    log({ event: "billing.error", op, attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+    throw new BillingError("invalid_request", `The subscription is already canceled, so it cannot ${what}.`, { sessionId, code: "subscription_canceled" });
+  }
+
+  const lifecycle: SubscriptionLifecycle = {
+    async cancel(args): Promise<SubscriptionCancelResult> {
+      const timing = assertCancelTiming(args.timing);
+      const { session, sub } = requireSubscription(args.sessionId, "cancelSubscription");
+      const sessionId = session.sessionId;
+      // The void runs on every immediate cancel, a repeated one included, so a
+      // cancel whose voiding was interrupted finishes on the next click.
+      const voidOpen = (): number => {
+        const voided = sub.openInvoices;
+        sub.openInvoices = 0;
+        return voided;
+      };
+      if (sub.state === "canceled") {
+        if (timing === "at_period_end") refuseCanceled(sessionId, "cancelSubscription", "be set to cancel at period end");
+        return { sessionId, timing, effectiveAt: new Date(sub.endedAt!.getTime()), voidedInvoices: voidOpen(), changed: false, test: true };
+      }
+      if (timing === "at_period_end") {
+        if (sub.state === "canceling") return { sessionId, timing, effectiveAt: new Date(sub.cancelAt!.getTime()), voidedInvoices: 0, changed: false, test: true };
+        sub.state = "canceling";
+        sub.cancelAt = periodEnd(session);
+        log({ event: "billing.ok", op: "cancelSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
+        return { sessionId, timing, effectiveAt: new Date(sub.cancelAt.getTime()), voidedInvoices: 0, changed: true, test: true };
+      }
+      const endedAt = now();
+      sub.state = "canceled";
+      sub.endedAt = endedAt;
+      sub.cancelAt = null;
+      sub.paused = null;
+      const voidedInvoices = voidOpen();
+      log({ event: "billing.ok", op: "cancelSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
+      if (handler) await deliver(canceledEvent(session));
+      return { sessionId, timing, effectiveAt: new Date(endedAt.getTime()), voidedInvoices, changed: true, test: true };
+    },
+
+    async pause(args): Promise<SubscriptionPauseResult> {
+      const resumesAt = assertResumesAt(args.resumesAt, now());
+      const { session, sub } = requireSubscription(args.sessionId, "pauseSubscription");
+      const sessionId = session.sessionId;
+      if (sub.state === "canceled") refuseCanceled(sessionId, "pauseSubscription", "be paused");
+      if (sub.openInvoices > 0) {
+        log({ event: "billing.error", op: "pauseSubscription", attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+        throw new BillingError("invalid_request", "The subscription has an unpaid invoice that would keep being retried during a pause. Nothing was changed.", {
+          sessionId,
+          code: "open_invoice",
+        });
+      }
+      const same = sub.paused !== null && (sub.paused.resumesAt?.getTime() ?? null) === (resumesAt?.getTime() ?? null);
+      if (!same) sub.paused = { resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null };
+      log({ event: "billing.ok", op: "pauseSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
+      return { sessionId, resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null, changed: !same, test: true };
+    },
+
+    async resume(args): Promise<SubscriptionResumeResult> {
+      const { session, sub } = requireSubscription(args.sessionId, "resumeSubscription");
+      const sessionId = session.sessionId;
+      if (sub.state === "canceled") refuseCanceled(sessionId, "resumeSubscription", "be resumed");
+      const changed = sub.paused !== null;
+      sub.paused = null;
+      log({ event: "billing.ok", op: "resumeSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
+      return { sessionId, changed, test: true };
+    },
+  };
+
   return {
     async createCheckoutSession({ tenantSlug, tier }): Promise<CheckoutSessionResult> {
       const started = Date.now();
@@ -120,7 +265,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         throw new BillingError("unknown_tier", `Unknown tier: ${String(tier)}`);
       }
       const sessionId = nextId();
-      sessions.set(sessionId, { sessionId, tenantSlug: trimmedSlug, tier, status: "open" });
+      sessions.set(sessionId, { sessionId, tenantSlug: trimmedSlug, tier, status: "open", completedAt: null, subscription: null });
       log({
         event: "billing.ok",
         op: "createCheckoutSession",
@@ -145,6 +290,8 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         });
       }
       session.status = "complete";
+      session.completedAt = now();
+      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0 };
       await deliver({
         type: "checkout.completed",
         sessionId: session.sessionId,
@@ -162,6 +309,12 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
           sessionId,
         });
       }
+      if (session.subscription) {
+        session.subscription.state = "canceled";
+        session.subscription.endedAt = now();
+        session.subscription.cancelAt = null;
+        session.subscription.paused = null;
+      }
       await deliver({
         type: "subscription.canceled",
         sessionId: session.sessionId,
@@ -172,6 +325,21 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       });
     },
 
+    async reachPeriodEnd(sessionId: string): Promise<void> {
+      const session = requireSession(sessionId);
+      const sub = session.subscription;
+      if (!sub || sub.state !== "canceling") {
+        throw new BillingError("invalid_request", `TEST session ${sessionId} has no subscription set to cancel at period end`, { sessionId });
+      }
+      sub.state = "canceled";
+      sub.endedAt = sub.cancelAt ?? now();
+      sub.cancelAt = null;
+      sub.paused = null;
+      await deliver(canceledEvent(session));
+    },
+
+    subscriptions: lifecycle,
+
     async failPayment(sessionId: string): Promise<void> {
       const session = requireSession(sessionId);
       if (session.status !== "complete") {
@@ -181,6 +349,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
           { sessionId },
         );
       }
+      if (session.subscription) session.subscription.openInvoices += 1;
       await deliver({
         type: "payment.failed",
         sessionId: session.sessionId,

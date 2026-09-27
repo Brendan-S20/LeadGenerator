@@ -129,6 +129,18 @@ describe("sites.promote: the request", () => {
     expect(requests.filter((r) => r.method !== "GET" && r.path !== "rpc/promote_site")).toEqual([]);
   });
 
+  it("carries the generation's own channel (api, handoff) and its real cost and ms into p_site (ADR-0023 decision 3)", async () => {
+    for (const [channel, costUsd, ms, genMs] of [
+      ["api", 0.4712, 91234.6, 91235],
+      ["handoff", 0, 0, 0],
+    ] as const) {
+      const { db, requests } = harness(world(() => json(NEW_ID)));
+      await db.sites.promote("alpha-roofing", { replaces: OLD_ID, output: { ...output, channel, costUsd, ms } });
+      const body = requests.find((r) => r.path === "rpc/promote_site")!.body as { p_site: Record<string, unknown> };
+      expect(body.p_site, channel).toMatchObject({ channel, gen_cost_usd: costUsd, gen_ms: genMs });
+    }
+  });
+
   it("theme is omitted when the output has none, as generationColumns does", async () => {
     const { db, requests } = harness(world(() => json(NEW_ID)));
     const { theme: _theme, ...noTheme } = output;
@@ -273,5 +285,67 @@ describe("sites.getServed and recordPromoteFailure", () => {
       plan_json: {},
     });
     expect(requests.filter((r) => r.method === "PATCH")).toEqual([]);
+  });
+});
+
+describe("sites.recordRegenerateDiscard (ADR-0023 decision 4)", () => {
+  const DISCARD_ID_ROW = (id: string) => ({
+    ...siteRow(id, 3, "superseded"),
+    channel: "regenerate_discarded",
+    gen_cost_usd: 0.4512,
+    gen_ms: 88123,
+    last_error: "stale: a photo promote swapped first",
+  });
+
+  it("is one insert of a row born superseded, channel regenerate_discarded, the reason in last_error and the spend in gen_cost_usd and gen_ms; nothing served is touched", async () => {
+    let inserted: string | null = null;
+    const { db, requests } = harness((req) => {
+      if (req.path === "tenants") return json({ id: TENANT_ID });
+      if (req.method === "POST" && req.path === "sites") {
+        inserted = (req.body as { id: string }).id;
+        return json(null, 201);
+      }
+      if (req.method === "GET" && req.params.get("id")) return json(DISCARD_ID_ROW(inserted!));
+      if (req.method === "GET") return json({ version: 2 });
+      return json(null, 404);
+    });
+    const row = await db.sites.recordRegenerateDiscard("alpha-roofing", {
+      reason: "stale",
+      detail: "a photo promote swapped first",
+      costUsd: 0.4512,
+      ms: 88123.4,
+      startedAt: "2026-09-27T10:00:00.000Z",
+      finishedAt: "2026-09-27T10:01:28.123Z",
+    });
+    expect(row).toMatchObject({ id: inserted, status: "superseded", channel: "regenerate_discarded", costUsd: 0.4512, ms: 88123, slug: "alpha-roofing" });
+
+    const posts = requests.filter((r) => r.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.path).toBe("sites");
+    expect(posts[0]!.headers.get("prefer")).toContain("resolution=ignore-duplicates");
+    expect(posts[0]!.body).toEqual({
+      id: inserted,
+      tenant_id: TENANT_ID,
+      version: 3,
+      status: "superseded",
+      plan_json: {},
+      channel: "regenerate_discarded",
+      gen_cost_usd: 0.4512,
+      gen_ms: 88123,
+      started_at: "2026-09-27T10:00:00.000Z",
+      finished_at: "2026-09-27T10:01:28.123Z",
+      qa_report: null,
+      last_error: "stale: a photo promote swapped first",
+    });
+    // No PATCH (nothing superseded), no RPC (no swap), no page write.
+    expect(requests.filter((r) => r.method === "PATCH" || r.path.startsWith("rpc/") || r.path === "site_pages")).toEqual([]);
+  });
+
+  it("a discard it cannot record is refused as invalid_request 22023 before any write", async () => {
+    const { db, requests } = harness((req) => (req.path === "tenants" ? json({ id: TENANT_ID }) : json({ version: 1 })));
+    await expect(
+      db.sites.recordRegenerateDiscard("alpha-roofing", { reason: "unchanged", costUsd: -1, ms: 0, startedAt: "2026-09-27T10:00:00.000Z", finishedAt: "2026-09-27T10:00:00.000Z" }),
+    ).rejects.toMatchObject({ kind: "invalid_request", code: "22023" });
+    expect(requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 });

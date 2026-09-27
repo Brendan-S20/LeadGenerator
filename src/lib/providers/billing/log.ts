@@ -13,7 +13,14 @@ export type BillingLogEvent = "billing.ok" | "billing.retry" | "billing.error";
 
 export interface BillingLogRecord {
   readonly event: BillingLogEvent;
-  readonly op: "createCheckoutSession" | "deliverEvent";
+  readonly op:
+    | "createCheckoutSession"
+    | "deliverEvent"
+    | "retrieveSession"
+    | "retrieveSubscription"
+    | "cancelSubscription"
+    | "pauseSubscription"
+    | "resumeSubscription";
   readonly attempt: number;
   readonly ms: number;
   readonly status?: number;
@@ -21,6 +28,10 @@ export interface BillingLogRecord {
   readonly tenantSlug?: string;
   readonly tier?: TierId;
   readonly errorKind?: BillingErrorKind;
+  /** Stripe's own error code (`resource_missing` and kin), an identifier, never its message. */
+  readonly stripeCode?: string;
+  /** Which key mode the call ran under. Never the key. */
+  readonly mode?: "test" | "live";
 }
 
 export type BillingLogger = (record: BillingLogRecord) => void;

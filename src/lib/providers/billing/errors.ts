@@ -10,6 +10,12 @@
 export type BillingErrorKind =
   /** No secret key in the environment. A configuration fault, not a runtime one. */
   | "not_configured"
+  /**
+   * A live-mode key or object while BILLING_LIVE_ENABLED is not `true`
+   * (`./lifecycle`). Deliberate, not a fault: nothing moves real money until
+   * Brendan turns it on.
+   */
+  | "live_disabled"
   /** Our request was malformed, or the caller passed something unusable. */
   | "invalid_request"
   /** A tier id outside `TIERS`. */
@@ -31,8 +37,26 @@ export type BillingErrorKind =
   /** A 200 whose body does not match the shape we asked for. */
   | "malformed_response";
 
+/**
+ * Which lifecycle refusal this is, for a caller that must tell them apart
+ * (the console names each one). Identifiers only.
+ *   no_subscription        the session started no subscription;
+ *   subscription_canceled  the subscription already ended, so it cannot be
+ *                          paused, resumed or set to cancel at period end;
+ *   open_invoice           a pause was refused because an unpaid invoice from
+ *                          before the pause would keep being retried (Stripe
+ *                          retries invoices created before a pause), so
+ *                          "you won't be charged while it's paused" would be
+ *                          false;
+ *   invoices_not_voided    an immediate cancel LANDED, but at least one open
+ *                          invoice could not be voided. Repeat the same call:
+ *                          it answers `changed: false` and voids the rest.
+ */
+export type BillingRefusalCode = "no_subscription" | "subscription_canceled" | "open_invoice" | "invoices_not_voided";
+
 export interface BillingErrorOptions {
   status?: number;
+  code?: BillingRefusalCode;
   /** Safe to carry and safe to log: an opaque session id, never a card or a customer name. */
   sessionId?: string;
   attempts?: number;
@@ -45,10 +69,12 @@ export class BillingError extends Error {
   readonly status: number | null;
   readonly sessionId: string | null;
   readonly attempts: number;
+  readonly code: BillingRefusalCode | null;
 
   constructor(kind: BillingErrorKind, message: string, options: BillingErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.kind = kind;
+    this.code = options.code ?? null;
     this.status = options.status ?? null;
     this.sessionId = options.sessionId ?? null;
     this.attempts = options.attempts ?? 1;

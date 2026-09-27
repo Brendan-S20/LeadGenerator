@@ -62,6 +62,67 @@ describe("EmailMessage template union", () => {
     expect(requiresReplyTo("photos_up")).toBe(true);
     expect(requiresReplyTo("magic_link")).toBe(false);
     expect(requiresReplyTo("receipt")).toBe(false);
+    expect(requiresReplyTo("subscription_canceled")).toBe(false);
+  });
+
+  it("the G1 site notice and the two operator lifecycle notices require a reply-to and carry payload copy", () => {
+    const rebuilt: EmailMessage = {
+      to: "owner@example.com",
+      replyTo: "help@customerready.example",
+      template: "site_rebuilt",
+      data: { businessName: "Alpha", siteUrl: "https://alpha.customerready.app/", subject: "S", text: "T" },
+    };
+    const paused: EmailMessage = {
+      to: "owner@example.com",
+      replyTo: "help@customerready.example",
+      template: "subscription_paused_by_operator",
+      data: {
+        businessName: "Alpha",
+        tierName: "Growth",
+        reason: "customer_request",
+        pausedAt: new Date(),
+        resumesAt: null,
+        site: "stays_up",
+        subject: "S",
+        text: "T",
+        test: true,
+      },
+    };
+    const canceled: EmailMessage = {
+      to: "owner@example.com",
+      replyTo: "help@customerready.example",
+      template: "subscription_canceled_by_operator",
+      data: {
+        businessName: "Alpha",
+        tierName: "Growth",
+        reason: "customer_request",
+        canceledAt: new Date(),
+        timing: "at_period_end",
+        endsAt: new Date(),
+        site: { case: "stays_up_until", until: new Date() },
+        subject: "S",
+        text: "T",
+        test: true,
+      },
+    };
+    // @ts-expect-error the G1 notice without a reply-to does not typecheck (ADR-0023 decision 5).
+    const noReplyTo: EmailMessage = { to: "owner@example.com", template: "site_rebuilt", data: rebuilt.data };
+    const pausedData = (paused as Extract<EmailMessage, { template: "subscription_paused_by_operator" }>).data;
+    const canceledData = (canceled as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data;
+    const noCopy: EmailMessage = {
+      ...paused,
+      template: "subscription_paused_by_operator",
+      // @ts-expect-error a lifecycle notice carries its words; it cannot be sent without them.
+      data: { ...pausedData, subject: undefined },
+    };
+    // @ts-expect-error a cancel timing is one of the two the billing provider knows.
+    const badTiming: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, timing: "whenever" } };
+    // @ts-expect-error an operator's reason is a code from the closed list, never free text.
+    const freeText: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, reason: "they asked nicely" } };
+    // @ts-expect-error a site that stays up says until when.
+    const noUntil: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, site: { case: "stays_up_until" } } };
+    expect([rebuilt, paused, canceled, noReplyTo, noCopy, badTiming, freeText, noUntil]).toHaveLength(8);
+    for (const name of ["site_rebuilt", "subscription_paused_by_operator", "subscription_canceled_by_operator"]) expect(requiresReplyTo(name), name).toBe(true);
   });
 
   it("isSingleAddress takes one plain address and nothing a header could be built from", () => {
@@ -71,12 +132,21 @@ describe("EmailMessage template union", () => {
     }
   });
 
-  it("isEmailTemplateName recognizes the five names and rejects everything else at runtime", () => {
-    expect(isEmailTemplateName("magic_link")).toBe(true);
-    expect(isEmailTemplateName("receipt")).toBe(true);
-    expect(isEmailTemplateName("subscription_canceled")).toBe(true);
-    expect(isEmailTemplateName("photo_link")).toBe(true);
-    expect(isEmailTemplateName("photos_up")).toBe(true);
+  it("isEmailTemplateName recognizes the eight names and rejects everything else at runtime", () => {
+    for (const name of [
+      "magic_link",
+      "receipt",
+      "subscription_canceled",
+      "photo_link",
+      "photos_up",
+      "site_rebuilt",
+      "subscription_paused_by_operator",
+      "subscription_canceled_by_operator",
+    ]) {
+      expect(isEmailTemplateName(name), name).toBe(true);
+    }
+    expect(isEmailTemplateName("subscription_resumed")).toBe(false);
+    expect(isEmailTemplateName("subscription_paused")).toBe(false);
     expect(isEmailTemplateName("preview_invite")).toBe(false);
     expect(isEmailTemplateName("cold_outreach")).toBe(false);
     expect(isEmailTemplateName("")).toBe(false);

@@ -16,7 +16,34 @@ export {
   type PaymentFailedEvent,
 } from "./events";
 
-export { BillingError, isBillingError, isRetryable, type BillingErrorKind, type BillingErrorOptions } from "./errors";
+export {
+  BillingError,
+  isBillingError,
+  isRetryable,
+  type BillingErrorKind,
+  type BillingErrorOptions,
+  type BillingRefusalCode,
+} from "./errors";
+
+export {
+  BILLING_LIVE_ENABLED_ENV,
+  STRIPE_SECRET_KEY_ENV,
+  SUBSCRIPTION_CANCEL_TIMINGS,
+  billingGateOf,
+  liveBillingEnabled,
+  type BillingEnv,
+  type BillingGate,
+  type CancelSubscriptionArgs,
+  type PauseSubscriptionArgs,
+  type ResumeSubscriptionArgs,
+  type SubscriptionCancelResult,
+  type SubscriptionCancelTiming,
+  type SubscriptionLifecycle,
+  type SubscriptionPauseResult,
+  type SubscriptionResumeResult,
+} from "./lifecycle";
+
+export { subscriptionLifecycleFromEnv } from "./select";
 
 export {
   defaultBillingLogger,
@@ -28,4 +55,4 @@ export {
 
 export { fakeBillingProvider, type FakeBillingProvider, type FakeBillingOptions } from "./fake";
 
-export { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
+export { STRIPE_API_VERSION, stripeBillingProvider, type StripeBillingOptions, type StripeBillingProvider } from "./stripe";

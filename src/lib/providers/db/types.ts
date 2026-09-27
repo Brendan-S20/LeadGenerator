@@ -336,6 +336,22 @@ export interface SitePromoteTable {
    * tenant's next version, pages none. `not_found` for an unknown slug.
    */
   recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void>;
+  /**
+   * A regenerate candidate that was built and then not swapped in (ADR-0023
+   * decision 4), recorded without touching what is served. The same marked
+   * row mechanism as `recordPromoteFailure`, with the second mark: status
+   * `superseded` (never served, never a failure `getLatestFailure` returns,
+   * never `generating`), channel `REGENERATE_DISCARD_CHANNEL`, no pages, at
+   * the tenant's next version. `last_error` names the reason first
+   * (`qa_failed`, `stale`, `unchanged`, then `: detail` when one is given),
+   * and the spend lands in `gen_cost_usd` and `gen_ms` (ADR-0012 decision 3:
+   * every build records its cost), because a discarded candidate still paid
+   * for its model call. Never `qa_failed`: that row is what generate-on-request
+   * serves in place of the site. Returns the row written. `not_found` for an
+   * unknown slug; `invalid_request` (code 22023) for a discard
+   * `regenerateDiscardProblem` refuses, with nothing written.
+   */
+  recordRegenerateDiscard(slug: string, discard: RegenerateDiscard): Promise<SiteRow>;
 }
 
 /**
@@ -344,6 +360,61 @@ export interface SitePromoteTable {
  * carries (the platform's `generation.channel`).
  */
 export const PROMOTE_FAILURE_CHANNEL = "promote_failed";
+
+/**
+ * The channel a discarded regenerate candidate carries (ADR-0023 decision 4),
+ * the second mark with `superseded` and a `lastError`. Not the generation's
+ * own channel (`api`, `handoff`): a row carrying that and `superseded` would
+ * read as a served version that was later replaced, and a discard was never
+ * served. A caller that wants the generation's channel on the record puts it
+ * in `qaReport`.
+ */
+export const REGENERATE_DISCARD_CHANNEL = "regenerate_discarded";
+
+/**
+ * Why a regenerate candidate was discarded (ADR-0023 decision 4):
+ *   qa_failed  the candidate failed the promote's full gate;
+ *   stale      a photo promote or another regenerate swapped first
+ *              (`promote` answered `stale`); never retried;
+ *   unchanged  the candidate is byte-equal to what is served, so there was
+ *              nothing to swap and no notice to send.
+ */
+export type RegenerateDiscardReason = "qa_failed" | "stale" | "unchanged";
+
+export const REGENERATE_DISCARD_REASONS: readonly RegenerateDiscardReason[] = Object.freeze(["qa_failed", "stale", "unchanged"]);
+
+/** What `recordRegenerateDiscard` writes. Every field but the two optional JSON ones is required: a discard always has a cost. */
+export interface RegenerateDiscard {
+  readonly reason: RegenerateDiscardReason;
+  /**
+   * Optional, operator-facing, at most 500 characters, one line. Appended to
+   * `last_error` after the reason. Never page HTML, a customer's address or
+   * any other personal data: the ops console displays it.
+   */
+  readonly detail?: string;
+  /** The candidate's model spend, stored in `gen_cost_usd`. At least 0. */
+  readonly costUsd: number;
+  /** The candidate's build time, stored in `gen_ms` (rounded). At least 0. */
+  readonly ms: number;
+  /** ISO 8601. */
+  readonly startedAt: string;
+  /** ISO 8601. */
+  readonly finishedAt: string;
+  /** The gate's report for `qa_failed`, or anything the caller wants kept. An object when given. */
+  readonly qaReport?: Jsonb;
+  /** The candidate's plan, when the caller wants it kept. An object when given; `{}` otherwise. */
+  readonly planJson?: Jsonb;
+}
+
+/**
+ * The discard reason a row carries, or null when the row is not a discard.
+ * For the read views: `last_error` starts with the reason by construction.
+ */
+export function regenerateDiscardReasonOf(row: Pick<SiteRow, "channel" | "lastError">): RegenerateDiscardReason | null {
+  if (row.channel !== REGENERATE_DISCARD_CHANNEL || row.lastError === null) return null;
+  const head = row.lastError.split(":", 1)[0]!.trim();
+  return (REGENERATE_DISCARD_REASONS as readonly string[]).includes(head) ? (head as RegenerateDiscardReason) : null;
+}
 
 /**
  * A served site is immutable (ADR-0012 decision 2, INV-20): a tenant has at
@@ -414,6 +485,14 @@ export interface SitesTable extends SitePromoteTable {
    * then never sees two ready rows: the old one is out of the partial index
    * before the new one turns ready. A no-op (`superseded: false`) when nothing
    * is served.
+   *
+   * @deprecated Retired by ADR-0023 decision 8: it is exactly the primitive
+   * that takes a live site down (the tenant has no ready row until a fresh
+   * version passes QA). A regenerate builds a candidate beside the served site
+   * and swaps it in through `promote` (`promote_site`), which is the only
+   * sanctioned supersede of a ready row. Kept only until
+   * `src/app/_lib/ops/generation-write.ts` stops calling it (sprint
+   * 2026-09-27-ff, wave 2), then removed. Add no new caller.
    */
   supersedeReady(slug: string): Promise<{ superseded: boolean }>;
 }

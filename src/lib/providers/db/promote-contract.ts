@@ -1,6 +1,7 @@
 /**
  * One behavioural contract for the site promote (`sites.getServed`,
- * `sites.promote`, `sites.recordPromoteFailure`; migration 0013), run
+ * `sites.promote`, `sites.recordPromoteFailure`,
+ * `sites.recordRegenerateDiscard`; migration 0013, ADR-0023), run
  * against both implementations: `promote-fake.test.ts` over `fakeDb`, and
  * `promote.pg.test.ts` over the real `postgresDb` on scratch Postgres with
  * 0013 applied. A case that passes on one and fails on the other is a parity
@@ -10,7 +11,14 @@
 
 import { expect, it } from "vitest";
 import { DbError } from "./errors";
-import { PROMOTE_FAILURE_CHANNEL, type Db, type GenerationOutput } from "./types";
+import {
+  PROMOTE_FAILURE_CHANNEL,
+  REGENERATE_DISCARD_CHANNEL,
+  regenerateDiscardReasonOf,
+  type Db,
+  type GenerationOutput,
+  type RegenerateDiscard,
+} from "./types";
 
 export interface PromoteContractSetup {
   /** A fresh, empty database for one case. */
@@ -208,5 +216,105 @@ export function promoteContract(setup: PromoteContractSetup): void {
     const next = await db.sites.promote(A, { replaces: v1.id, output: output("v3") });
     expect(next.outcome === "promoted" && next.site.version).toBe(3);
     await refusal(() => db.sites.recordPromoteFailure("nobody-here", { error: "e", at: "2026-09-25T13:00:00.000Z" }), "not_found");
+  });
+
+  it("promote carries the generation's own channel and its real cost and ms (ADR-0023 decision 3)", async () => {
+    const db = await fresh();
+    const v1 = await served(db);
+    const api = await db.sites.promote(A, { replaces: v1.id, output: output("api", { channel: "api", costUsd: 0.4712, ms: 91234.6 }) });
+    expect(api.outcome).toBe("promoted");
+    const apiRow = (api as { site: { id: string } }).site;
+    expect(apiRow).toMatchObject({ version: 2, status: "ready", channel: "api", costUsd: 0.4712, ms: 91235 });
+    expect(await db.sites.getServed(A)).toMatchObject({ id: apiRow.id, channel: "api", costUsd: 0.4712, ms: 91235 });
+
+    const handoff = await db.sites.promote(A, { replaces: apiRow.id, output: output("handoff", { channel: "handoff", costUsd: 0, ms: 0 }) });
+    expect(handoff.outcome === "promoted" && handoff.site).toMatchObject({ version: 3, status: "ready", channel: "handoff", costUsd: 0, ms: 0 });
+    expect(await statuses(db, A)).toBe("3/3:ready");
+  });
+
+  const discard = (overrides: Partial<RegenerateDiscard> = {}): RegenerateDiscard => ({
+    reason: "qa_failed",
+    costUsd: 0.4512,
+    ms: 88123.4,
+    startedAt: "2026-09-27T10:00:00.000Z",
+    finishedAt: "2026-09-27T10:01:28.123Z",
+    ...overrides,
+  });
+
+  it("recordRegenerateDiscard writes the second mark for each reason, with the spend, and the served ready row is untouched", async () => {
+    const db = await fresh();
+    await served(db);
+    const before = await db.sites.getServed(A);
+    expect(before).not.toBeNull();
+
+    const cases: Array<[RegenerateDiscard, string]> = [
+      [discard({ qaReport: { passed: false, findings: [{ rule: "reading_grade" }] }, planJson: { schema: 1, marker: "candidate" } }), "qa_failed"],
+      [discard({ reason: "stale", detail: "a photo promote swapped first" }), "stale: a photo promote swapped first"],
+      [discard({ reason: "unchanged", costUsd: 0, ms: 0 }), "unchanged"],
+    ];
+    let version = 1;
+    for (const [input, lastError] of cases) {
+      version += 1;
+      const row = await db.sites.recordRegenerateDiscard(A, input);
+      expect(row, input.reason).toMatchObject({
+        slug: A,
+        version,
+        status: "superseded",
+        channel: REGENERATE_DISCARD_CHANNEL,
+        lastError,
+        costUsd: input.costUsd,
+        ms: Math.round(input.ms),
+        startedAt: input.startedAt,
+        finishedAt: input.finishedAt,
+        qaReport: input.qaReport ?? null,
+      });
+      expect(regenerateDiscardReasonOf(row)).toBe(input.reason);
+      expect(await db.sites.getLatest(A)).toEqual(row);
+
+      // The served row, its plan and its page bytes are exactly as they were.
+      expect(await db.sites.getServed(A)).toEqual(before);
+      expect(await db.sites.getLatestFailure(A)).toBeNull();
+      const [ops] = (await db.tenants.listForOps()).filter((t) => t.slug === A);
+      expect(ops).toMatchObject({ generation: "ready", latestFailure: null });
+      expect(ops!.readySite!.id).toBe(before!.id);
+    }
+
+    // A discard is never a promote failure and a promote failure is never a discard.
+    await db.sites.recordPromoteFailure(A, { error: "qa_failed", at: "2026-09-27T11:00:00.000Z" });
+    const failure = await db.sites.getLatest(A);
+    expect(failure).toMatchObject({ channel: PROMOTE_FAILURE_CHANNEL, costUsd: null, ms: null });
+    expect(regenerateDiscardReasonOf(failure!)).toBeNull();
+
+    // The next swap still builds on what is served.
+    const next = await db.sites.promote(A, { replaces: before!.id, output: output("after", { channel: "api", costUsd: 0.3, ms: 5 }) });
+    expect(next.outcome === "promoted" && next.site.version).toBe(version + 2);
+    expect(await db.sites.getServed(B)).toBeNull();
+  });
+
+  it("recordRegenerateDiscard refuses an unknown slug (not_found) and a discard it cannot record (invalid_request, 22023), writing nothing", async () => {
+    const db = await fresh();
+    const v1 = await served(db);
+    await refusal(() => db.sites.recordRegenerateDiscard("nobody-here", discard()), "not_found");
+    const bad: Partial<RegenerateDiscard>[] = [
+      { reason: "promote_failed" as RegenerateDiscard["reason"] },
+      { reason: "" as RegenerateDiscard["reason"] },
+      { costUsd: -0.01 },
+      { costUsd: Number.NaN },
+      { ms: -5 },
+      { ms: Number.POSITIVE_INFINITY },
+      { startedAt: "yesterday" },
+      { finishedAt: "" },
+      { qaReport: [] },
+      { planJson: "plan" },
+      { detail: "" },
+      { detail: "two\nlines" },
+      { detail: "x".repeat(501) },
+    ];
+    for (const overrides of bad) {
+      const error = await refusal(() => db.sites.recordRegenerateDiscard(A, discard(overrides)), "invalid_request");
+      expect(error.code, JSON.stringify(overrides)).toBe("22023");
+    }
+    expect(await statuses(db, A)).toBe("1/1:ready");
+    expect((await db.sites.getServed(A))!.id).toBe(v1.id);
   });
 }

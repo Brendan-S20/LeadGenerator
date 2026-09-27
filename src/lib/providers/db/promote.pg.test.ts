@@ -53,5 +53,20 @@ describe.skipIf(!config)("the site promote on scratch Postgres with 0013", () =>
       `select version, status, channel, last_error, plan_json, (select count(*)::int from site_pages p where p.site_id = s.id) as pages from sites s where version = 3`,
     );
     expect(marked).toEqual({ version: 3, status: "superseded", channel: "promote_failed", last_error: "promote: gate", plan_json: {}, pages: 0 });
+
+    // ADR-0023 decision 4: the second mark, with the spend in the columns 0001 gave it, and v2 still served.
+    await s.db.sites.recordRegenerateDiscard("alpha-roofing", {
+      reason: "unchanged",
+      costUsd: 0.4512,
+      ms: 88123.4,
+      startedAt: "2026-09-27T10:00:00.000Z",
+      finishedAt: "2026-09-27T10:01:28.123Z",
+    });
+    const [discarded] = await s.sql<Record<string, unknown>>(
+      `select version, status, channel, last_error, gen_cost_usd::text as cost, gen_ms, (select count(*)::int from site_pages p where p.site_id = s.id) as pages from sites s where version = 4`,
+    );
+    expect(discarded).toEqual({ version: 4, status: "superseded", channel: "regenerate_discarded", last_error: "unchanged", cost: "0.4512", gen_ms: 88123, pages: 0 });
+    const ready = await s.sql<{ version: number }>(`select version from sites where status = 'ready'`);
+    expect(ready).toEqual([{ version: 2 }]);
   });
 });

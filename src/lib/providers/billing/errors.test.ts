@@ -28,6 +28,7 @@ describe("BillingError", () => {
     const retryable: Array<BillingError["kind"]> = ["rate_limited", "upstream", "timeout", "transport"];
     const notRetryable: Array<BillingError["kind"]> = [
       "not_configured",
+      "live_disabled",
       "invalid_request",
       "unknown_tier",
       "unknown_session",

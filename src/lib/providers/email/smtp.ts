@@ -184,8 +184,11 @@ const MAX_BACKOFF_MS = 4_000;
 
 /**
  * Renders the wire subject and body. The two photo emails carry their words in
- * the payload (spec 9.7, U7), so those ride through verbatim and no
- * customer-facing sentence for them lives here. The three older templates
+ * the payload (spec 9.7, U7), and so do the G1 site notice and the two
+ * operator lifecycle notices (their approved wording comes from the app's copy
+ * module), so those ride through verbatim and no customer-facing sentence for
+ * them lives here. The lifecycle notices about a Stripe test-mode change get
+ * the `[TEST]` subject marker the receipt carries, and nothing else. The three older templates
  * (`magic_link`, `receipt`, `subscription_canceled`) still carry structured
  * data rather than rendered copy, so this file renders a plain, factual body
  * from that data as the minimum a real SMTP send needs. When those templates
@@ -196,7 +199,11 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
   switch (message.template) {
     case "photo_link":
     case "photos_up":
+    case "site_rebuilt":
       return { subject: message.data.subject, text: message.data.text };
+    case "subscription_paused_by_operator":
+    case "subscription_canceled_by_operator":
+      return { subject: markTest(message.data.test, message.data.subject), text: message.data.text };
     case "magic_link": {
       const { linkUrl, expiresAt } = message.data;
       return {

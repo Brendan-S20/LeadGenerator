@@ -1,0 +1,224 @@
+/**
+ * Subscription lifecycle controls: cancel, pause and resume a subscription on
+ * the billing provider (ADR-0022 decision 6d, console slice 6, "build now,
+ * gated"). Types, the argument checks both adapters run, and the gate that
+ * decides whether a live-money call may be made at all.
+ *
+ * The vocabulary is ours, not Stripe's (ADR-0005): a timing, a resume date, a
+ * checkout session id. The Stripe adapter maps these onto
+ * `cancel_at_period_end`, `DELETE /v1/subscriptions/:id` and
+ * `pause_collection`; the fake keeps the same states in memory.
+ *
+ * THE GATE. Nothing here charges, cancels or pauses real money until Brendan
+ * turns it on. A lifecycle call on the live adapter refuses:
+ *   not_configured  STRIPE_SECRET_KEY unset, empty, or not a Stripe secret or
+ *                   restricted key (a publishable key is refused here too);
+ *   live_disabled   a live-mode key (`sk_live_`, `rk_live_`), or a live-mode
+ *                   session id or object, while BILLING_LIVE_ENABLED is not
+ *                   exactly `true`.
+ * Test-mode keys (`sk_test_`, `rk_test_`) are allowed: they move no money.
+ * The gate is read at call time, so flipping the flag needs no redeploy of
+ * this code, only of the environment.
+ */
+
+import { BillingError } from "./errors";
+
+/**
+ * When a cancel takes effect. There is no default on purpose: an operator
+ * choosing between "the customer keeps what they paid for" and "service stops
+ * now" must say which.
+ *   at_period_end  service continues to the end of the paid period, then the
+ *                  subscription ends. Nothing is refunded or prorated, because
+ *                  nothing unused is taken away.
+ *   immediately    the subscription ends now. Stripe's defaults apply and are
+ *                  relied on by name: no proration credit and no final invoice
+ *                  (`prorate` and `invoice_now` both default to false per
+ *                  docs.stripe.com/api/subscriptions/cancel, read 2026-09-27).
+ *                  A refund is a separate act this interface does not offer.
+ */
+export type SubscriptionCancelTiming = "at_period_end" | "immediately";
+
+export const SUBSCRIPTION_CANCEL_TIMINGS: readonly SubscriptionCancelTiming[] = Object.freeze(["at_period_end", "immediately"]);
+
+export interface CancelSubscriptionArgs {
+  /** The tenant's `activeSessionId`: the Checkout Session that started the subscription. */
+  readonly sessionId: string;
+  readonly timing: SubscriptionCancelTiming;
+}
+
+export interface SubscriptionCancelResult {
+  readonly sessionId: string;
+  readonly timing: SubscriptionCancelTiming;
+  /** When service ends: the moment of cancel for `immediately`, the paid period's end for `at_period_end`. */
+  readonly effectiveAt: Date;
+  /**
+   * `immediately` only: the subscription's open (finalized, unpaid) invoices
+   * voided after the cancel, so none can ever be collected, by retry or by
+   * hand. Stripe already stops automatic collection on a cancel
+   * (`auto_advance` false on open and draft invoices), but an open invoice
+   * can still be paid manually; voiding makes "You won't be charged again"
+   * true without a condition. Always 0 for `at_period_end`, where the paid
+   * period continues and an overdue invoice for it is still owed until the
+   * end. Drafts are not voided (Stripe cannot void a draft) and are never
+   * finalized once the subscription is canceled.
+   */
+  readonly voidedInvoices: number;
+  /** False when the subscription was already in the requested state and nothing changed (a repeated click). */
+  readonly changed: boolean;
+  /** True for a Stripe test-mode (or fake) subscription: no real money moved. */
+  readonly test: boolean;
+}
+
+/**
+ * Pause pauses COLLECTION, not service: Stripe's `pause_collection`, with
+ * behavior `void`, fixed. While paused, invoices the subscription generates are
+ * voided, so the customer owes nothing for the paused time, now or later.
+ * `keep_as_draft` (bill the paused time later) and `mark_uncollectible` are
+ * not offered: a pause that quietly builds a debt is not month to month. The
+ * subscription stays `active` at Stripe; whether the site keeps serving while
+ * paused is the platform's decision, not the billing provider's.
+ *
+ * A pause is REFUSED (`invalid_request`, code `open_invoice`) while the
+ * subscription has an open invoice: Stripe keeps retrying invoices created
+ * before a pause (docs.stripe.com/billing/subscriptions/pause-payment, read
+ * 2026-09-27), so the customer could be charged during the pause. Forgiving
+ * that invoice is a money decision this interface does not make.
+ */
+export interface PauseSubscriptionArgs {
+  readonly sessionId: string;
+  /**
+   * When collection resumes by itself, strictly in the future, or null to stay
+   * paused until `resume` is called. Required, never defaulted: an open-ended
+   * pause is a choice, not an omission.
+   */
+  readonly resumesAt: Date | null;
+}
+
+export interface SubscriptionPauseResult {
+  readonly sessionId: string;
+  readonly resumesAt: Date | null;
+  /** False when it was already paused with the same resume date. */
+  readonly changed: boolean;
+  readonly test: boolean;
+}
+
+export interface ResumeSubscriptionArgs {
+  readonly sessionId: string;
+}
+
+export interface SubscriptionResumeResult {
+  readonly sessionId: string;
+  /** False when collection was not paused, so there was nothing to resume. */
+  readonly changed: boolean;
+  readonly test: boolean;
+}
+
+/**
+ * The lifecycle half of `BillingProvider`. A namespace rather than three
+ * top-level methods because `FakeBillingProvider` already has a test-only
+ * `cancelSubscription(sessionId)` that simulates Stripe's webhook, called by
+ * the customer's own cancel (`src/app/control/account/actions.ts`); a second,
+ * real `cancelSubscription` with a different shape on the same object would
+ * not typecheck and would be one letter from the wrong call.
+ *
+ * Refusals, all `BillingError`: `not_configured` and `live_disabled` (the
+ * gate, above); `invalid_request` (a malformed argument, a session with no
+ * subscription, a canceled subscription asked to pause, resume or cancel at
+ * period end); `unknown_session`; `unauthorized`; and after retries
+ * `rate_limited`, `upstream`, `timeout`, `transport`.
+ */
+export interface SubscriptionLifecycle {
+  cancel(args: CancelSubscriptionArgs): Promise<SubscriptionCancelResult>;
+  pause(args: PauseSubscriptionArgs): Promise<SubscriptionPauseResult>;
+  resume(args: ResumeSubscriptionArgs): Promise<SubscriptionResumeResult>;
+}
+
+// ------------------------------------------------------------------- checks
+
+/** A Checkout Session id as Stripe mints them (`cs_test_...`, `cs_live_...`), and the fake's (`cs_test_fake_...`). Goes into a URL path, so nothing else is accepted. */
+const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9_]{1,200}$/;
+
+export function assertSessionId(sessionId: unknown): string {
+  if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) {
+    throw new BillingError("invalid_request", "A subscription lifecycle call needs a Checkout Session id (cs_test_ or cs_live_).");
+  }
+  return sessionId;
+}
+
+export function assertCancelTiming(timing: unknown): SubscriptionCancelTiming {
+  if (typeof timing !== "string" || !(SUBSCRIPTION_CANCEL_TIMINGS as readonly string[]).includes(timing)) {
+    throw new BillingError("invalid_request", "A cancel needs an explicit timing: at_period_end or immediately.");
+  }
+  return timing as SubscriptionCancelTiming;
+}
+
+/** Null, or a valid Date strictly after `now`. Undefined is refused: the caller must say which. */
+export function assertResumesAt(resumesAt: unknown, now: Date): Date | null {
+  if (resumesAt === null) return null;
+  if (!(resumesAt instanceof Date) || Number.isNaN(resumesAt.getTime())) {
+    throw new BillingError("invalid_request", "A pause needs resumesAt: a Date, or null to pause until resumed.");
+  }
+  if (resumesAt.getTime() <= now.getTime()) {
+    throw new BillingError("invalid_request", "A pause's resumesAt must be in the future.");
+  }
+  return resumesAt;
+}
+
+// --------------------------------------------------------------------- gate
+
+export const STRIPE_SECRET_KEY_ENV = "STRIPE_SECRET_KEY";
+export const BILLING_LIVE_ENABLED_ENV = "BILLING_LIVE_ENABLED";
+
+export type BillingEnv = Readonly<Record<string, string | undefined>>;
+
+/**
+ * What a lifecycle call would meet, without making one: for a console
+ * preflight that refuses by name before the confirm page. Never carries the
+ * key.
+ *   unconfigured   no usable secret key;
+ *   test           a test-mode key: calls go to Stripe's test mode;
+ *   live_disabled  a live key while BILLING_LIVE_ENABLED is not `true`;
+ *   live           a live key and the flag: calls move real money.
+ */
+export type BillingGate = "unconfigured" | "test" | "live_disabled" | "live";
+
+export function liveBillingEnabled(env: BillingEnv): boolean {
+  return env[BILLING_LIVE_ENABLED_ENV]?.trim() === "true";
+}
+
+function keyMode(key: string): "test" | "live" | null {
+  if (/^(sk|rk)_test_[A-Za-z0-9]+/.test(key)) return "test";
+  if (/^(sk|rk)_live_[A-Za-z0-9]+/.test(key)) return "live";
+  return null;
+}
+
+export function billingGateOf(env: BillingEnv = process.env, secretKey?: string): BillingGate {
+  const key = (secretKey ?? env[STRIPE_SECRET_KEY_ENV] ?? "").trim();
+  const mode = key === "" ? null : keyMode(key);
+  if (mode === null) return "unconfigured";
+  if (mode === "test") return "test";
+  return liveBillingEnabled(env) ? "live" : "live_disabled";
+}
+
+/** The key a lifecycle call may use, or the gate's refusal. The message names the variable, never the value. */
+export function gatedSecretKey(env: BillingEnv, secretKey?: string): { key: string; mode: "test" | "live" } {
+  const key = (secretKey ?? env[STRIPE_SECRET_KEY_ENV] ?? "").trim();
+  const gate = billingGateOf(env, key);
+  if (gate === "unconfigured") {
+    throw new BillingError(
+      "not_configured",
+      key === ""
+        ? `${STRIPE_SECRET_KEY_ENV} is not set, so no subscription can be changed.`
+        : `${STRIPE_SECRET_KEY_ENV} is not a Stripe secret or restricted key (sk_ or rk_), so no subscription can be changed.`,
+    );
+  }
+  if (gate === "live_disabled") throw liveDisabled();
+  return { key, mode: gate === "test" ? "test" : "live" };
+}
+
+export function liveDisabled(): BillingError {
+  return new BillingError(
+    "live_disabled",
+    `Live billing is off: a live-mode Stripe key or object is refused until ${BILLING_LIVE_ENABLED_ENV}=true is set. Nothing was changed.`,
+  );
+}

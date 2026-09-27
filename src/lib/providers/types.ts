@@ -11,6 +11,7 @@
 
 import type { PlaceSuggestion } from "./places/suggestion";
 import type { BillingEventHandler } from "./billing/events";
+import type { SubscriptionLifecycle } from "./billing/lifecycle";
 import type { TierId } from "./billing/tiers";
 import type { EmailMessage } from "./email/templates";
 
@@ -105,14 +106,29 @@ export interface CheckoutSessionResult {
  * amount, so a price can't drift between what Checkout charges and what the
  * ladder advertises.
  *
- * There is no `cancelSubscription` or `refund` method here: this sprint
- * (2026-09-21-e) is the money loop's first cut, checkout and the events a
- * subscription's lifecycle produces. Cancellation is something a customer or
- * Stripe's dashboard initiates, which is why it arrives as an event
- * (`subscription.canceled`) rather than as a call this interface makes.
+ * There is no `refund` method here. A cancellation Stripe or a customer
+ * initiates still arrives as an event (`subscription.canceled`); an operator
+ * initiated cancel, pause or resume (console slice 6, ADR-0022 decision 6d)
+ * is a call, through `subscriptions` (`./billing/lifecycle`), gated so that
+ * nothing moves real money until BILLING_LIVE_ENABLED is `true`.
  */
 export interface BillingProvider {
   createCheckoutSession(args: { tenantSlug: string; tier: TierId }): Promise<CheckoutSessionResult>;
+  /**
+   * Cancel (with an explicit timing), pause collection, and resume collection
+   * of the subscription a Checkout Session started. See `SubscriptionLifecycle`
+   * for the gate and the refusals.
+   *
+   * Optional on this interface for one wave only: a sentinel test double in
+   * `src/app/_lib/billing/bootstrap.test.ts` (not this directory's path)
+   * builds a `BillingProvider` without it. Both adapters always set it, and
+   * their own types (`FakeBillingProvider`, `StripeBillingProvider`) declare it
+   * required. Callers should not reach it through `providers().billing`
+   * anyway: `subscriptionLifecycleFromEnv` (`./billing/select`) is the entry
+   * point, because it never hands out the fake under DATA_BACKEND=postgres.
+   * Make this required once that double carries it.
+   */
+  readonly subscriptions?: SubscriptionLifecycle;
   /**
    * Registers the handler the app uses to react to billing events. Replaces
    * any handler registered before it: there is one webhook endpoint per

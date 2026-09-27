@@ -11,15 +11,17 @@
  * and the queen's live run exercise.
  */
 
-import type {
-  GenerationOutput,
-  GenerationStatus,
-  SiteRow,
-  SiteSummary,
-  StockMediaOpsRow,
-  SuppressionReason,
-  TenantStatus,
-  SubscriptionState,
+import {
+  REGENERATE_DISCARD_REASONS,
+  type GenerationOutput,
+  type GenerationStatus,
+  type RegenerateDiscard,
+  type SiteRow,
+  type SiteSummary,
+  type StockMediaOpsRow,
+  type SuppressionReason,
+  type TenantStatus,
+  type SubscriptionState,
 } from "./types";
 import type { TierId } from "../billing/tiers";
 
@@ -277,4 +279,33 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, v: unknown) =>
     isObject(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
   );
+}
+
+/** The longest `detail` a discard carries: one operator-facing line, never a page. */
+export const REGENERATE_DISCARD_DETAIL_MAX = 500;
+
+/**
+ * `recordRegenerateDiscard`'s refusals (ADR-0023 decision 4), shared so the
+ * fake and postgres refuse the same discards with the same code (22023)
+ * before anything is written. Returns a fixed description, never a value.
+ */
+export function regenerateDiscardProblem(discard: RegenerateDiscard): string | null {
+  if (!(REGENERATE_DISCARD_REASONS as readonly string[]).includes(discard.reason)) return "reason must be qa_failed, stale or unchanged.";
+  if (discard.detail !== undefined) {
+    if (typeof discard.detail !== "string" || discard.detail.trim() === "") return "detail, when given, is a non-empty string.";
+    if (discard.detail.length > REGENERATE_DISCARD_DETAIL_MAX || /[\r\n]/.test(discard.detail)) return "detail is one line of at most 500 characters.";
+  }
+  if (typeof discard.costUsd !== "number" || !Number.isFinite(discard.costUsd) || discard.costUsd < 0) return "costUsd must be a number at least 0.";
+  if (typeof discard.ms !== "number" || !Number.isFinite(discard.ms) || Math.round(discard.ms) < 0) return "ms must be a number at least 0.";
+  for (const at of [discard.startedAt, discard.finishedAt]) {
+    if (typeof at !== "string" || !ISO_PREFIX.test(at) || Number.isNaN(new Date(at).getTime())) return "startedAt and finishedAt must be ISO 8601.";
+  }
+  if (discard.qaReport !== undefined && !isObject(discard.qaReport)) return "qaReport, when given, must be an object.";
+  if (discard.planJson !== undefined && !isObject(discard.planJson)) return "planJson, when given, must be an object.";
+  return null;
+}
+
+/** The `last_error` a discard row carries: the reason first, so `regenerateDiscardReasonOf` can read it back. */
+export function regenerateDiscardError(discard: RegenerateDiscard): string {
+  return discard.detail === undefined ? discard.reason : `${discard.reason}: ${discard.detail.trim()}`;
 }
