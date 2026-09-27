@@ -180,6 +180,57 @@ describe("CF2: an owner-photo change on the live version with no action_log row 
     expect((await dashboard()).needsAttention.ownerLedger.rows).toEqual([]);
   }, SLOW);
 
+  it("two grants, one row written: listed per photo id, and the re-run writes only the missing grant's row, at the version's finish time", async () => {
+    // One promote puts up photos sent under two grants: the crew photo, then a job pair sent later.
+    const first = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const second = await sendOwnerPhotos(world, SLUG, ["job1_before", "job1_after"]);
+    const all = [first.ids.crew as string, second.ids.job1_before as string, second.ids.job1_after as string];
+    await approvePhotos(SLUG, all, OPERATOR, { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now });
+    const promoted = await promoteOwnerPhotos(SLUG, promoteDeps());
+    expect(promoted).toMatchObject({ kind: "promoted", added: [...all].sort() });
+    const served = await store.readServedSite(SLUG, roots);
+    const written = await world.review.siteActions.listBySlug(SLUG);
+    expect(written.map((a) => a.consentGrantId).sort()).toEqual([first.grantId, second.grantId].sort());
+    // The second grant's insert is the one that failed: keep only the first grant's row.
+    world.state.actions = (world.state.actions ?? []).filter((a) => a.consentGrantId === first.grantId);
+
+    const rows = (await dashboard()).needsAttention.ownerLedger.rows;
+    expect(rows).toHaveLength(1);
+    // The version's ownerChange lists ids sorted; the missing ones keep that order.
+    const missing = [second.ids.job1_before as string, second.ids.job1_after as string].sort();
+    expect(rows[0]?.secondary).toBe(
+      `The live version (${served?.ref}) put 3 owner photos up; no action_log row names 2 of those 3 photos (${missing.join(", ")}), so the ledger is unfinished (INV-1).`,
+    );
+
+    // The re-run, a day later, writes only the missing grant's row, dated when the version went live.
+    world.now = new Date(world.now.getTime() + 24 * 3600 * 1000);
+    expect(await photoLink([SLUG, "--approve", ...all, "--operator", OPERATOR])).toBe(0);
+    const after = await world.review.siteActions.listBySlug(SLUG);
+    expect(after).toHaveLength(2);
+    const added = after.find((a) => a.consentGrantId === second.grantId);
+    expect(added).toMatchObject({ payload: { siteRef: served?.ref, added: missing, removed: [] }, performedAt: served?.generation.finishedAt });
+    expect(after.filter((a) => a.consentGrantId === first.grantId)).toHaveLength(1);
+    expect((await store.readServedSite(SLUG, roots))?.ref).toBe(served?.ref);
+    expect((await dashboard()).needsAttention.ownerLedger.rows).toEqual([]);
+  }, SLOW);
+
+  it("the promote that finishes an unlogged version while swapping in a new one leaves CF2 with nothing to list", async () => {
+    const crew = await servedCrew();
+    // The live version's ledger write is lost, then another photo is approved.
+    world.state.actions = [];
+    const second = await sendOwnerPhotos(world, SLUG, ["job1_before", "job1_after"]);
+    await approvePhotos(SLUG, Object.values(second.ids), OPERATOR, { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now });
+    expect((await dashboard()).needsAttention.ownerLedger.rows).toHaveLength(1);
+    const v1 = (await store.readServedSite(SLUG, roots))?.ref;
+
+    const outcome = await promoteOwnerPhotos(SLUG, promoteDeps());
+    expect(outcome).toMatchObject({ kind: "promoted" });
+    const payloads = (await world.review.siteActions.listBySlug(SLUG)).map((a) => a.payload as { siteRef?: string; added?: string[] });
+    expect(payloads.filter((p) => p.siteRef === v1)).toEqual([{ siteRef: v1, added: [crew], removed: [] }]);
+    expect(payloads).toHaveLength(2);
+    expect((await dashboard()).needsAttention.ownerLedger).toEqual({ modeled: true, rows: [], problem: null });
+  }, SLOW);
+
   it("a row that names an older version does not finish the live one", async () => {
     await servedCrew();
     const served = await store.readServedSite(SLUG, roots);

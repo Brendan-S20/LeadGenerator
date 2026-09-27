@@ -47,6 +47,15 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  *      watched reply-to, an account address, a site link), a site is served,
  *      it has stored inputs, and they were rendered against the facts and
  *      proof on record now. Any miss is a named refusal; the approval stands.
+ *   1b. Finish first (docs/03 INV-14, "Ruling 2026-09-27, the promote's
+ *      unfinished earlier ledger"): while the served version's own
+ *      `ownerChange` has ids no action_log row naming that version carries
+ *      (`ownerLedgerMissing`), write exactly those, grouped by grant, at the
+ *      version's `generation.finishedAt`. If the read or a write throws, the
+ *      run refuses `owner_ledger_pending` before any render or swap, because
+ *      swapping in another version would leave those rows naming a version
+ *      that is no longer the one CF2 reads. Otherwise the run goes on, and
+ *      step 7's one email covers both changes.
  *   2. The map: approved rows only, their grants unrevoked, their 640 WebP
  *      variant readable, placed in pack order by slot kind, a before and
  *      after only as a pair of the same job. What is already served keeps
@@ -121,7 +130,13 @@ export type PromoteRefusal =
    * it. Ruling B1 still holds: nothing is written, and the operator is told
    * which photo and which floor, rather than a silent drop.
    */
-  | "owner_photo_below_floor";
+  | "owner_photo_below_floor"
+  /**
+   * The served version's own owner-photo change is missing action_log rows,
+   * and writing them threw (step 1b). Nothing was rendered or swapped; a
+   * re-run finishes them once the ledger answers. INV-1.
+   */
+  | "owner_ledger_pending";
 
 export interface NotifyResult {
   readonly rows: number;
@@ -471,24 +486,63 @@ async function writeActions(
 
 const refOfRow = (row: SitePhotoActionRow) => (row.payload as { siteRef?: unknown } | null)?.siteRef;
 
+const idList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+
 /**
- * True when the version `ref` was written by a promote that put a photo up or
- * took one down and no action_log row names it yet: the swap landed and the
- * ledger write did not. A re-run of the promote writes them from
- * `inputs.ownerChange` (step 3's unchanged branch); the regenerate refuses
- * before spending while this holds, because swapping in a new version would
- * leave those rows with no version to name (INV-1).
+ * The ids of the version `ref`'s owner-photo change that no action_log row
+ * carries yet: an added id is logged only by a row whose `payload.siteRef`
+ * is `ref` and whose `added` names it, a removed id likewise on `removed`.
+ * Per photo, never per ref (docs/03 INV-14, ruling 2026-09-27 item 2): a
+ * two-grant promote whose second row failed has one row naming the ref, and
+ * the second grant's photos are still missing.
+ */
+export function ownerLedgerMissing(
+  ref: string,
+  change: StoredSiteInputs["ownerChange"],
+  rows: readonly SitePhotoActionRow[],
+): { added: string[]; removed: string[] } {
+  if (!change) return { added: [], removed: [] };
+  const added = new Set<string>();
+  const removed = new Set<string>();
+  for (const row of rows) {
+    if (refOfRow(row) !== ref) continue;
+    const p = (row.payload ?? {}) as { added?: unknown; removed?: unknown };
+    for (const id of idList(p.added)) added.add(id);
+    for (const id of idList(p.removed)) removed.add(id);
+  }
+  return { added: change.added.filter((id) => !added.has(id)), removed: change.removed.filter((id) => !removed.has(id)) };
+}
+
+/**
+ * True while the version `ref` put a photo up or took one down and some of
+ * those ids are on no action_log row naming it (`ownerLedgerMissing`): the
+ * swap landed and a ledger write did not. The promote finishes them first
+ * (step 1b); the regenerate refuses before spending while this holds; CF2's
+ * needs-attention group lists it. One function for all three (INV-1).
  */
 export function ownerLedgerUnfinished(
   ref: string,
   change: StoredSiteInputs["ownerChange"],
   rows: readonly SitePhotoActionRow[],
 ): boolean {
-  if (!change || (change.added.length === 0 && change.removed.length === 0)) return false;
-  return !rows.some((r) => refOfRow(r) === ref);
+  const missing = ownerLedgerMissing(ref, change, rows);
+  return missing.added.length > 0 || missing.removed.length > 0;
 }
 
-const idList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+/**
+ * Step 1b: write the rows the served version's change is missing, only the
+ * missing ids, grouped by grant, performed at the version's own
+ * `generation.finishedAt` so INV-2's 36 hours run from when the customer's
+ * site changed, never from this write (ruling 2026-09-27 item 3). Throws
+ * when the ledger read or a write throws; the caller refuses.
+ */
+async function finishServedLedger(slug: string, served: ServedSite, deps: PromoteDeps, now: () => Date): Promise<void> {
+  const change = served.inputs?.ownerChange;
+  if (!change || (change.added.length === 0 && change.removed.length === 0)) return;
+  const missing = ownerLedgerMissing(served.ref, change, await deps.review.siteActions.listBySlug(slug));
+  if (missing.added.length === 0 && missing.removed.length === 0) return;
+  await writeActions(slug, served.ref, missing, deps, served.generation.finishedAt || now().toISOString());
+}
 
 /**
  * What the email may say, counted by id against what is served now, never by
@@ -620,6 +674,16 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const businessName = record.facts.displayName;
   const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
 
+  // 1b. Finish first: the served version's own rows, before anything of this run.
+  try {
+    await finishServedLedger(slug, served, deps, now);
+  } catch (err) {
+    return refuse(
+      "owner_ledger_pending",
+      `The live version (${served.ref}) changed owner photos and its action_log rows could not be written (${err instanceof Error ? err.name : "write failed"}); nothing was rendered or swapped. Re-run the same command when the ledger answers.`,
+    );
+  }
+
   // 2. The map, from approved rows whose grant and variants hold.
   const servedIds = idsOf(ownerMapOf(inputs));
   const approved = await deps.review.ownerReview.listByStatus(slug, "approved");
@@ -676,12 +740,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   }
 
   if (added.length === 0 && removed.length === 0) {
-    // Nothing new to put up. Finish what a previous promote of this version
-    // left undone: its ledger rows, then its email.
-    const change = inputs.ownerChange;
-    if (change && ownerLedgerUnfinished(served.ref, change, await deps.review.siteActions.listBySlug(slug))) {
-      await writeActions(slug, served.ref, change, deps, now().toISOString());
-    }
+    // Nothing new to put up. Step 1b already finished this version's ledger
+    // rows (at its own finishedAt); what is left is its email.
     const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
     return { kind: "unchanged", placed: [...nextIds].sort(), skipped, notify: notifyResult };
   }

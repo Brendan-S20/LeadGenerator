@@ -446,12 +446,15 @@ function printPromote(io: PhotoLinkCliIo, slug: string, outcome: PromoteOutcome,
         io.out(`recorded  ${outcome.detail}`);
         return 0;
       }
-      const code = outcome.reason === "no_email_sender" || outcome.reason === "no_reply_to" || outcome.reason === "variants_unreadable" ? 3 : 1;
+      const code =
+        outcome.reason === "no_email_sender" || outcome.reason === "no_reply_to" || outcome.reason === "variants_unreadable" || outcome.reason === "owner_ledger_pending"
+          ? 3
+          : 1;
       if (!withdrawing) {
         io.out(`not up    ${outcome.detail}`);
         return code;
       }
-      // The promote wrote nothing. The withdrawal and the byte removal stand,
+      // The promote swapped nothing. The withdrawal and the byte removal stand,
       // and the media route refuses the row, so the photo is not served; the
       // page keeps an empty frame, with no ledger row or email, until a re-run.
       io.out(`not done  the served site was not rebuilt: ${outcome.detail}`);

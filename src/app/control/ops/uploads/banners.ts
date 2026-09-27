@@ -31,6 +31,7 @@ export const APPROVE_BANNER: Readonly<Record<ApproveResult, string>> = {
   variants_unreadable: `${NOT_UP} a photo already on the site cannot be read from storage, so the site was left as it was.`,
   unrequested_removal: `${NOT_UP} the rebuild would take down a photo the owner did not ask to remove, so the site was left as it was.`,
   owner_photo_below_floor: `${NOT_UP} a photo already on the site is under the size floor of its position, so the rebuild would drop it without the owner asking. The site was left as it was; the CLI output names the photo and the floor.`,
+  owner_ledger_pending: `${NOT_UP} the live version's own owner photo change has action_log rows missing, and writing them failed, so the site was left as it was. Needs-attention on /ops names the photos promote re-run that finishes them.`,
   qa_failed: `${NOT_UP} the rebuilt site failed the QA gate. The failure is recorded beside the site, which was left as it was.`,
   stale: `${NOT_UP} another change to the site landed first, so nothing from this run went up.`,
   promote_error:
@@ -62,6 +63,7 @@ export const WITHDRAW_BANNER: Readonly<Record<WithdrawResult, string>> = {
   variants_unreadable: `${FRAME_STAYS} another photo on the site cannot be read from storage.`,
   unrequested_removal: `${FRAME_STAYS} the rebuild would also take down a photo the owner did not ask to remove.`,
   owner_photo_below_floor: `${FRAME_STAYS} another photo on the site is under the size floor of its position, so the rebuild would also drop it without the owner asking.`,
+  owner_ledger_pending: `${FRAME_STAYS} the live version's own owner photo change has action_log rows missing, and writing them failed. Needs-attention on /ops names the photos promote re-run that finishes them.`,
   qa_failed: `${FRAME_STAYS} the rebuilt site failed the QA gate. The failure is recorded beside the site.`,
   stale: `${FRAME_STAYS} another change to the site landed first.`,
   promote_error: `${FRAME_STAYS} the rebuild stopped with an error, and the operator audit row records that it stopped.`,

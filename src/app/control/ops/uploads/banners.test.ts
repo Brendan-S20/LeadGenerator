@@ -33,6 +33,7 @@ const REFUSALS: readonly PromoteRefusal[] = [
   "variants_unreadable",
   "unrequested_removal",
   "owner_photo_below_floor",
+  "owner_ledger_pending",
 ];
 const SKIPS: readonly SkippedPhoto["why"][] = ["grant_revoked", "variants_missing", "not_in_pack"];
 

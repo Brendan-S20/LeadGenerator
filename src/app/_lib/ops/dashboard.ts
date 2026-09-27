@@ -14,7 +14,7 @@ import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
 import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
-import { ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
+import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -285,11 +285,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * CF2: each tenant whose live version put an owner photo up or took one down
- * and has no action_log row naming that version. Only tenants with a ready
+ * and has a photo of that change on no action_log row naming that version
+ * (per photo id, `ownerLedgerUnfinished`, the function the promote's finish
+ * and the regenerate's backstop use). Only tenants with a ready
  * site are read. The row says what the version changed, where to look, and
  * what finishes it: re-running the photos promote for the slug, whose
- * unchanged branch writes the missing rows from the version's `ownerChange`
- * and then sends the photo email (`src/app/_lib/photos/promote.ts`). The
+ * first step writes the missing rows from the version's `ownerChange` (only
+ * the missing ids, at the version's finishedAt) and whose last sends the
+ * photo email (`src/app/_lib/photos/promote.ts`). The
  * command names the photos the version changed: `--withdraw` for a takedown
  * (already withdrawn, so only the stored copies are removed again) or
  * `--approve` for a photo put up (already approved, so nothing is re-recorded).
@@ -316,7 +319,11 @@ async function ownerLedgerGroup(
       unread.push(slug);
       continue;
     }
-    if (!ownerLedgerUnfinished(site.ref, change, actionsBySlug.get(slug) ?? [])) continue;
+    const actions = actionsBySlug.get(slug) ?? [];
+    if (!ownerLedgerUnfinished(site.ref, change, actions)) continue;
+    const missing = ownerLedgerMissing(site.ref, change, actions);
+    const unlogged = [...missing.added, ...missing.removed];
+    const total = change.added.length + change.removed.length;
     const what = [
       change.added.length > 0 ? `put ${plural(change.added.length, "owner photo")} up` : null,
       change.removed.length > 0 ? `took ${plural(change.removed.length, "owner photo")} down` : null,
@@ -327,7 +334,10 @@ async function ownerLedgerGroup(
     rows.push({
       slug,
       primary: slug,
-      secondary: `The live version (${site.ref}) ${what}; no action_log row names it (INV-1), so the owner has not been emailed.`,
+      secondary:
+        unlogged.length === total
+          ? `The live version (${site.ref}) ${what}; no action_log row names it (INV-1), so the owner has not been emailed.`
+          : `The live version (${site.ref}) ${what}; no action_log row names ${unlogged.length} of those ${plural(total, "photo")} (${unlogged.join(", ")}), so the ledger is unfinished (INV-1).`,
       at: site.generation.finishedAt || null,
       href: `/ops/prospects/${slug}`,
       cli: `re-run the photos promote: npm run photo-link -- ${slug} ${verb} --operator "First Last"; it writes the missing rows, then the photo email`,

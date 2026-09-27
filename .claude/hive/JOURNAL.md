@@ -2684,3 +2684,10 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - CF2 surface built but stays open until the promote fix: docs/03 INV-14, "Ruling 2026-09-27, the promote's unfinished earlier ledger". Platform builds to it now: finish the earlier version's rows before the map and refuse owner_ledger_pending only if that write fails (a refusal alone deadlocks the finishing command); unfinished is per photo id, not per ref; late rows carry the version's finishedAt; four tests named there.
 - Rankings FAQ (spec 8.6): growth's A approved verbatim, B not needed; lands in platform's next page.tsx commit with a retired-sentence-absent test (INV-28 GG-P1 list).
 - Edit tool was unavailable; docs/03 written by exact-match script. Not staged, not committed.
+
+### 2026-09-27, sprint gg, platform-engineer: promote ledger finish-first (docs/03 INV-14 ruling 2026-09-27, joins CF2)
+- promote.ts step 1b: after preflight, before the map, the served version's missing rows are written (only missing ids, by grant, performedAt = its generation.finishedAt); a throw refuses owner_ledger_pending naming the ref, nothing rendered or swapped. The unchanged branch's own write is gone (1b covers it). New ownerLedgerMissing; ownerLedgerUnfinished is per id and shared by CF2 (partial rows now listed with the missing ids) and the regenerate backstop.
+- Outside the three assigned paths, forced by the closed union: owner_ledger_pending banners in control/ops/uploads/banners.ts plus its REFUSALS list; cli.ts exits 3 on it.
+- Deviation: the vandenberg pack has one single placeable kind, so "2 up" is tested as 3 up (crew X plus a job pair Y), same by-id counting.
+- Verified: tsc and npm run typecheck exit 0; full vitest twice, 2663 passed, 136 skipped, 0 failed; fence, inv28, photo closure, db and outbound separation 66/66; mutations red then restored (finish removed 7 red, per-ref check 4 red, performedAt at write time 4 red); npm run build exit 0; style hook exit 0 on 8 files. Not staged, not committed.
+- Next: compliance to close CF2 against this diff; docs/11 could name the promote's new refusal (not my path).

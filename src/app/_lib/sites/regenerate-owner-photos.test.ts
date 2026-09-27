@@ -289,6 +289,20 @@ describe("ruling B1: a regenerate never drops a photo the owner did not ask to t
     expect(modelCalls).toBe(0);
   });
 
+  it("owner_ledger_pending is per photo: one grant's row written and the other's lost still refuses before any model call", async () => {
+    const first = await sendOwnerPhotos(world, SLUG, ["crew"]);
+    const second = await sendOwnerPhotos(world, SLUG, ["job1_before", "job1_after"]);
+    const all = [...Object.values(first.ids), ...Object.values(second.ids)];
+    await approvePhotos(SLUG, all, OPERATOR, { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now });
+    expect(await promoteOwnerPhotos(SLUG, photoDeps())).toMatchObject({ kind: "promoted", added: [...all].sort() });
+    world.state.actions = (world.state.actions ?? []).filter((a) => a.consentGrantId === first.grantId);
+    expect(world.state.actions).toHaveLength(1);
+    await changeFacts();
+    const outcome = await regenerateSite(SLUG, regenDeps());
+    expect(outcome).toEqual({ kind: "refused", reason: "owner_ledger_pending" });
+    expect(modelCalls).toBe(0);
+  });
+
   it("owner_photo_below_floor: a served pair the pair floor now refuses is named before any model call, never dropped silently", async () => {
     const { ids } = await servePhotos(["crew", "job1_before", "job1_after"]);
     const before = await store.readServedSite(SLUG, roots);
