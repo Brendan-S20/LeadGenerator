@@ -5,9 +5,14 @@ import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTO_LINK_MAX_PHOTOS, PHOTO_LINK_TTL_DAY
  * Every word the owner photo surface shows, in one module. ADR-0019
  * decisions 2 and 4; docs/copy-funnel-spec.md section 9 (growth, 179a861).
  *
- * APPROVED. The consent text is `site_photos` wording version 1, approved
+ * APPROVED. The consent text is `site_photos` wording version 2, approved
  * verbatim by the compliance office (docs/03-compliance.md, INV-14, ruling
- * 2026-09-25, commit 990324a), and the INV-1 class amendment is applied. The
+ * 2026-09-27, wording version 2: version 1 with "Northlight" replaced by
+ * "CustomerReady", once, and nothing else; applied on Brendan's written
+ * "Apply consent v2", 2026-09-27). Version 1 (ruling 2026-09-25, commit
+ * 990324a) is retired for new grants and stays pinned in `copy.test.ts` as
+ * the record of what a version 1 grant recorded. The INV-1 class amendment is
+ * applied. The
  * rest of section 9 stands as reviewed copy, with the one 9.6 line the ruling
  * changed. The consent text below is the evidence every grant records
  * (INV-1): edit it only as a new wording version, which the office approves
@@ -39,8 +44,8 @@ import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTO_LINK_MAX_PHOTOS, PHOTO_LINK_TTL_DAY
  * mints only when the link email can be sent, never printing a link.
  */
 
-/** The approved `site_photos` consent wording version. */
-export const PHOTO_CONSENT_WORDING_VERSION = 1;
+/** The approved `site_photos` consent wording version, the one every new grant records. */
+export const PHOTO_CONSENT_WORDING_VERSION = 2;
 
 /**
  * The ruling's delivery conditions. Proven mechanically (see above); flipped
@@ -83,7 +88,7 @@ export const CONSENT_HEADING = "Before you send anything";
  */
 export function consentParagraphs(business: string): readonly [string, string] {
   return [
-    `Every photo you send us stays yours. Tapping Agree gives Northlight permission to keep copies, sized and cropped to fit, and show them on ${business}'s website and its private preview. Nowhere else. Ask, and we take any photo down.`,
+    `Every photo you send us stays yours. Tapping Agree gives CustomerReady permission to keep copies, sized and cropped to fit, and show them on ${business}'s website and its private preview. Nowhere else. Ask, and we take any photo down.`,
     "Only send photos you took or have the right to share. A photo a customer or a photographer took is theirs, even when it shows your work, so ask them first. Anyone you can recognize in a photo has to be OK with being on your site. Tapping Agree tells us both are true.",
   ];
 }

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { fakeOwnerBytesStore } from "@/lib/providers/storage";
+import { PHOTO_CONSENT_WORDING_VERSION } from "./copy";
 import { handlePhotoLinkRequest } from "./handler";
 import { mintPhotoLink, type TenantFacts } from "./link";
 import { photoTablesFrom } from "./tables";
@@ -309,7 +310,8 @@ describe.skipIf(!config)("the owner photo link end to end over the real adapter"
     );
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({ class: "site_photos", method: "photo_link", granted_by: `photo_link:${minted.requestId} account:acct_pgflow00000000000000001` });
-    expect(JSON.parse(grants[0]?.evidence as string)).toMatchObject({ wordingVersion: 1 });
+    expect(JSON.parse(grants[0]?.evidence as string)).toMatchObject({ wordingVersion: PHOTO_CONSENT_WORDING_VERSION });
+    expect(PHOTO_CONSENT_WORDING_VERSION).toBe(2);
 
     expect((await send(formPost(minted.token, "crew", await gpsJpeg()))).status).toBe(200);
     expect((await send(rawPost(minted.token, "owner", await gpsJpeg(1500, 1100, 20), "pg-retry-0001"))).status).toBe(200);

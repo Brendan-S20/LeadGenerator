@@ -9,26 +9,38 @@ import { composePhotosUpEmail } from "./email";
 
 // INV-14 ruling 2026-09-25, condition U4: the grant records the rendered
 // text and the version, and the template is pinned to its version, so an
-// edit to the consent without a new version fails here.
+// edit to the consent without a new version fails here. Ruling 2026-09-27
+// (wording version 2), W2 and W3: both versions stay pinned, and both are
+// read from the ruling's own blocks. W4 (a version 1 grant does not skip the
+// consent) is proven through the handler in handler.test.ts.
 
 /**
  * One entry per approved wording version: the SHA-256 of the template with
  * `{business_name}` unfilled. Adding a version is a deliberate act done only
  * with the compliance office's approval of the new text: add its line here
- * in the same commit that bumps PHOTO_CONSENT_WORDING_VERSION.
+ * in the same commit that bumps PHOTO_CONSENT_WORDING_VERSION. An entry is
+ * never edited or removed once added: it is the record of what a grant under
+ * that version recorded (INV-14 ruling 2026-09-27, W2).
  */
 const APPROVED_TEMPLATE_SHA256: Readonly<Record<number, string>> = {
   1: "271ca12df50e9b6578b6e9d5a03730ad3cf72ec456a06d7e4a635b9430c421c5",
+  2: "ff699ea5ad2f177cbf8deb481d2099934fee7d4e2030963ddf45b10f1678a0d4",
 };
 
 const TEMPLATE = renderedConsentText("{business_name}");
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 
-/** The approved text, read from the ruling itself: the quoted block after "Approved verbatim". */
-function approvedFromRuling(): string {
+/**
+ * The approved text of one wording version, read from the ruling itself: the
+ * quoted block after the bold "Approved verbatim as `site_photos` wording
+ * version N" marker (W3).
+ */
+function approvedFromRuling(version: number): string {
   const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
-  const start = doc.indexOf("**Approved verbatim as `site_photos` wording version 1**");
-  expect(start).toBeGreaterThan(0);
+  const marker = `**Approved verbatim as \`site_photos\` wording version ${version}**`;
+  const start = doc.indexOf(marker);
+  expect(start, marker).toBeGreaterThan(0);
+  expect(doc.indexOf(marker, start + 1), `${marker} appears once`).toBe(-1);
   const lines = doc.slice(start).split("\n");
   const quote: string[] = [];
   let inQuote = false;
@@ -48,16 +60,31 @@ function approvedFromRuling(): string {
 }
 
 describe("U4: the consent template is pinned to its wording version", () => {
-  it("the current version is 1, the approved version", () => {
-    expect(copy.PHOTO_CONSENT_WORDING_VERSION).toBe(1);
+  it("the current version is 2, the version approved 2026-09-27", () => {
+    expect(copy.PHOTO_CONSENT_WORDING_VERSION).toBe(2);
   });
 
-  it("the template is word for word the text the compliance office approved", () => {
-    expect(TEMPLATE).toBe(approvedFromRuling());
+  it("the template is word for word the version 2 text the compliance office approved", () => {
+    expect(TEMPLATE).toBe(approvedFromRuling(2));
   });
 
   it("the template's hash is the one pinned for the current version", () => {
     expect(sha(TEMPLATE)).toBe(APPROVED_TEMPLATE_SHA256[copy.PHOTO_CONSENT_WORDING_VERSION]);
+    expect(sha(TEMPLATE)).toBe("ff699ea5ad2f177cbf8deb481d2099934fee7d4e2030963ddf45b10f1678a0d4");
+  });
+
+  it("W3: the version 1 block in the ruling still hashes to the version 1 pin, so the record cannot drift", () => {
+    const v1 = approvedFromRuling(1);
+    expect(sha(v1)).toBe(APPROVED_TEMPLATE_SHA256[1]);
+    expect(sha(approvedFromRuling(2))).toBe(APPROVED_TEMPLATE_SHA256[2]);
+  });
+
+  it("version 2 is version 1 with Northlight replaced by CustomerReady, once, and nothing else", () => {
+    const v1 = approvedFromRuling(1);
+    expect(v1.split("Northlight")).toHaveLength(2);
+    expect(v1.replace("Northlight", "CustomerReady")).toBe(approvedFromRuling(2));
+    expect(TEMPLATE).not.toContain("Northlight");
+    expect(TEMPLATE.split("CustomerReady")).toHaveLength(2);
   });
 
   it("the button and the small line are the approved ones", () => {
@@ -68,7 +95,7 @@ describe("U4: the consent template is pinned to its wording version", () => {
   it("a grant's evidence carries the rendered text with the name filled, and the version", () => {
     const evidence = parseConsentEvidence(consentEvidence("Alpha Roofing"));
     expect(evidence).toEqual({
-      wordingVersion: 1,
+      wordingVersion: 2,
       text: TEMPLATE.replace("{business_name}", "Alpha Roofing"),
       button: "Agree and add photos",
     });

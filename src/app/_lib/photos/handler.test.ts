@@ -290,12 +290,54 @@ describe("U5: the four re-consent rules", () => {
     const token = await agreed();
     const grant = world.state.grants[0] as NonNullable<(typeof world.state.grants)[0]>;
     const evidence = JSON.parse(grant.evidence) as { wordingVersion: number };
-    // A well-formed grant under another version (a later one here, since only
-    // version 1 exists): not the current version, so it does not cover.
+    // A well-formed grant under a version that is not the current one (a later
+    // one here): it does not cover. The earlier, real case, a version 1 grant
+    // once version 2 is current, is the W4 test below.
     world.state.grants[0] = { ...grant, evidence: JSON.stringify({ ...evidence, wordingVersion: copy.PHOTO_CONSENT_WORDING_VERSION + 1 }) };
     expect(await (await send(linkRequest(token))).text()).toContain(escapeHtml(copy.AGREE_BUTTON));
     await send(stepPost(token, "agree"));
     expect(parseConsentEvidence(world.state.grants[1]?.evidence as string)?.wordingVersion).toBe(copy.PHOTO_CONSENT_WORDING_VERSION);
+  });
+
+  it("W4 (ruling 2026-09-27): a version 1 grant does not skip the consent once version 2 is current, and its photos keep their version 1 grant", async () => {
+    expect(copy.PHOTO_CONSENT_WORDING_VERSION).toBe(2);
+    const token = await agreed();
+    // A photo sent under the link's grant while that grant was current.
+    expect((await send(formPost(token, "crew", await syntheticImage("jpeg", 1200, 900, 100)))).status).toBe(200);
+    const grant = world.state.grants[0] as NonNullable<(typeof world.state.grants)[0]>;
+    // Rewind the grant to what a version 1 Agree recorded: version 1 and the
+    // version 1 text, "Northlight" where version 2 says "CustomerReady". The
+    // world is now a version 1 grant with one photo on it, after the bump.
+    const v1Text = renderedConsentText("Alpha Roofing").replace("CustomerReady", "Northlight");
+    expect(v1Text).not.toBe(renderedConsentText("Alpha Roofing"));
+    world.state.grants[0] = { ...grant, evidence: JSON.stringify({ wordingVersion: 1, text: v1Text, button: copy.AGREE_BUTTON }) };
+    const v1Grant = structuredClone(world.state.grants[0]);
+    const v1Media = structuredClone(world.state.media[0]);
+    expect(v1Media?.consentGrantId).toBe(grant.id);
+
+    // Rule 1: the reopened link asks again, and no byte lands until Agree.
+    const html = await (await send(linkRequest(token))).text();
+    expect(html).toContain(escapeHtml(copy.AGREE_BUTTON));
+    expect(html).not.toContain(escapeHtml(copy.WELCOME_BACK));
+    const puts = world.bytes.puts;
+    expect((await send(formPost(token, "owner", await syntheticImage("jpeg", 1210, 900, 100)))).status).toBe(409);
+    expect(world.bytes.puts).toBe(puts);
+
+    // Agree writes a new version 2 grant; the version 1 grant row and the
+    // version 1 photo's grant id are never rewritten (ADR-0004, rule 3).
+    await send(stepPost(token, "agree"));
+    expect(world.state.grants).toHaveLength(2);
+    expect(world.state.grants[0]).toEqual(v1Grant);
+    expect(parseConsentEvidence(world.state.grants[1]?.evidence as string)).toEqual({
+      wordingVersion: 2,
+      text: renderedConsentText("Alpha Roofing"),
+      button: copy.AGREE_BUTTON,
+    });
+    expect(world.state.requests[0]?.consentGrantId).toBe(world.state.grants[1]?.id);
+    expect(world.state.media[0]).toEqual(v1Media);
+
+    expect((await send(formPost(token, "owner", await syntheticImage("jpeg", 1210, 900, 100)))).status).toBe(200);
+    expect(world.state.media.map((m) => m.consentGrantId)).toEqual([grant.id, world.state.grants[1]?.id]);
   });
 
   it("rule 2: a business name change alone does not ask again", async () => {
