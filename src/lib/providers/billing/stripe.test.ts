@@ -97,9 +97,12 @@ function harness(handler: Handler, options: Partial<StripeBillingOptions> = {}) 
  */
 function world(
   mutate: Handler,
-  reads: { session?: unknown; invoices?: unknown[]; drafts?: unknown[]; items?: unknown[]; subscription?: unknown } = {},
+  reads: { session?: unknown; invoices?: unknown[]; drafts?: unknown[]; items?: unknown[]; subscription?: unknown; preview?: () => Response } = {},
 ): Handler {
   return (req, n) => {
+    if (req.method === "POST" && req.path === "/v1/invoices/create_preview") {
+      return reads.preview ? reads.preview() : json({ id: "upcoming_in_1", object: "invoice", livemode: false, amount_due: 4900, next_payment_attempt: PERIOD_END, customer_email: "owner@private.example" });
+    }
     if (req.method === "GET" && req.path === `/v1/checkout/sessions/${SESSION}`) return json(reads.session ?? session());
     if (req.method === "GET" && req.path === "/v1/invoices") {
       const data = req.query.get("status") === "draft" ? (reads.drafts ?? []) : (reads.invoices ?? []);
@@ -461,10 +464,13 @@ describe("retries, timeouts and what is logged", () => {
 describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () => {
   const gets = (requests: Req[]) => requests.filter((r) => r.method === "GET");
 
-  it("inspect: the session, then open invoices, draft invoices and the customer's pending items, each limit 1; reads only", async () => {
+  it("inspect: the session, open invoices (limit 10), draft invoices and pending items (limit 1), then the next invoice preview; the preview is the only POST", async () => {
     const { billing, requests, logs } = harness(world(() => json({}, 500)));
     const result = await billing.subscriptions.inspect({ sessionId: SESSION });
     expect(result).toEqual({
+      live: false,
+      nextChargeAt: new Date(PERIOD_END * 1000),
+      nextPaymentAttemptAt: null,
       sessionId: SESSION,
       status: "active",
       paused: false,
@@ -477,16 +483,17 @@ describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () =>
       hasPendingItems: false,
       test: true,
     });
-    expect(mutations(requests)).toEqual([]);
-    expect(requests.map((r) => `${r.path}?${r.query.toString()}`)).toEqual([
-      `/v1/checkout/sessions/${SESSION}?expand%5B%5D=subscription`,
-      `/v1/invoices?subscription=${SUB}&status=open&limit=1`,
-      `/v1/invoices?subscription=${SUB}&status=draft&limit=1`,
-      "/v1/invoiceitems?customer=cus_PRIVATE&pending=true&limit=1",
+    expect(mutations(requests).map((r) => `${r.method} ${r.path} ${r.body}`)).toEqual([`POST /v1/invoices/create_preview subscription=${SUB}`]);
+    expect(requests.map((r) => `${r.method} ${r.path}?${r.query.toString()}`)).toEqual([
+      `GET /v1/checkout/sessions/${SESSION}?expand%5B%5D=subscription`,
+      `GET /v1/invoices?subscription=${SUB}&status=open&limit=10`,
+      `GET /v1/invoices?subscription=${SUB}&status=draft&limit=1`,
+      "GET /v1/invoiceitems?customer=cus_PRIVATE&pending=true&limit=1",
+      "POST /v1/invoices/create_preview?",
     ]);
     for (const r of requests) {
       expect(r.headers.get("stripe-version")).toBe(STRIPE_API_VERSION);
-      expect(r.headers.get("idempotency-key")).toBeNull();
+      expect(r.headers.get("idempotency-key")).toBe(r.method === "POST" ? "idem-1" : null);
     }
     // The customer id is an identifier Stripe hands us; it never reaches a log line.
     expect(JSON.stringify(logs)).not.toContain("cus_PRIVATE");
@@ -532,6 +539,62 @@ describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () =>
 
     const down = harness((req, n) => (req.path === "/v1/invoiceitems" ? json({ error: { type: "api_error" } }, 503) : world(() => json({}, 500))(req, n)));
     expect((await refusal(() => down.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("upstream");
+  });
+
+  it("inspect's charge dates come from the provider: the earliest open invoice retry, and the preview's next attempt; ended or paused skips the preview", async () => {
+    const retry = unix("2026-09-30T12:00:00Z");
+    const later = unix("2026-10-03T12:00:00Z");
+    const pastDue = harness(
+      world(() => json({}, 500), {
+        session: session({ subscription: subscription({ status: "past_due" }) }),
+        invoices: [
+          { id: "in_newer", status: "open", next_payment_attempt: later },
+          { id: "in_older", status: "open", next_payment_attempt: retry },
+          { id: "in_none", status: "open", next_payment_attempt: null },
+        ],
+      }),
+    );
+    expect(await pastDue.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({
+      status: "past_due",
+      live: false,
+      nextPaymentAttemptAt: new Date(retry * 1000),
+      nextChargeAt: new Date(PERIOD_END * 1000),
+    });
+
+    const noRetry = harness(world(() => json({}, 500), { invoices: [{ id: "in_open", status: "open", next_payment_attempt: null }] }));
+    expect(await noRetry.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ hasOpenInvoice: true, nextPaymentAttemptAt: null });
+
+    for (const sub of [subscription({ pause_collection: { behavior: "void", resumes_at: null } }), subscription({ status: "canceled", ended_at: PERIOD_END })]) {
+      const skipped = harness(world(() => json({}, 500), { session: session({ subscription: sub }) }));
+      expect(await skipped.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ nextChargeAt: null });
+      expect(mutations(skipped.requests)).toEqual([]);
+    }
+  });
+
+  it("inspect: no upcoming invoice, nothing due or no attempt named is no charge; any other preview failure throws, never reads as none", async () => {
+    const none = harness(world(() => json({}, 500), { preview: () => json({ error: { code: "invoice_upcoming_none", message: "no upcoming invoice" } }, 404) }));
+    expect(await none.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ nextChargeAt: null });
+
+    for (const body of [{ livemode: false, amount_due: 0, next_payment_attempt: PERIOD_END }, { livemode: false, amount_due: 4900, next_payment_attempt: null }]) {
+      const empty = harness(world(() => json({}, 500), { preview: () => json(body) }));
+      expect(await empty.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ nextChargeAt: null });
+    }
+
+    const down = harness(world(() => json({}, 500), { preview: () => json({ error: { type: "api_error" } }, 503) }));
+    expect((await refusal(() => down.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("upstream");
+    const missing = harness(world(() => json({}, 500), { preview: () => json({ error: { code: "resource_missing" } }, 404) }));
+    expect((await refusal(() => missing.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("invalid_request");
+  });
+
+  it("inspect: live is the subscription's own livemode; a live preview under a test key is refused live_disabled", async () => {
+    const liveSession = session({ livemode: true, subscription: subscription({ livemode: true }) });
+    const on = harness(world(() => json({}, 500), { session: liveSession, preview: () => json({ livemode: true, amount_due: 4900, next_payment_attempt: PERIOD_END }) }), {
+      env: { STRIPE_SECRET_KEY: LIVE_KEY, BILLING_LIVE_ENABLED: "true" },
+    });
+    expect(await on.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ live: true, test: false });
+
+    const mixed = harness(world(() => json({}, 500), { preview: () => json({ livemode: true, amount_due: 4900, next_payment_attempt: PERIOD_END }) }));
+    expect((await refusal(() => mixed.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("live_disabled");
   });
 
   it("inspect passes the same gate: a live key without BILLING_LIVE_ENABLED makes no request", async () => {

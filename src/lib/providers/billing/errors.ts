@@ -63,7 +63,14 @@ export type BillingErrorKind =
  *   pending_charges        a cancel at period end was refused because the
  *                          customer has pending invoice items, which Stripe
  *                          collects at the period end, so "You won't be
- *                          charged after that" would be false: INV-28 L6.
+ *                          charged after that" would be false: INV-28 L6;
+ *   no_customer            a portal session was refused because the checkout
+ *                          session names no customer to open a portal for;
+ *   portal_misconfigured   a portal session was refused (kind
+ *                          `not_configured`) because the portal configuration
+ *                          would let the customer do more than update a card,
+ *                          or not even that (`./portal`), or is inactive or
+ *                          missing. Nothing was created.
  */
 export type BillingRefusalCode =
   | "no_subscription"
@@ -72,7 +79,9 @@ export type BillingRefusalCode =
   | "invoices_not_voided"
   | "cancel_pending"
   | "draft_invoice"
-  | "pending_charges";
+  | "pending_charges"
+  | "no_customer"
+  | "portal_misconfigured";
 
 export interface BillingErrorOptions {
   status?: number;

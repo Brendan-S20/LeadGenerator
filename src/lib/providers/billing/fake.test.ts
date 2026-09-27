@@ -243,12 +243,16 @@ describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6
       hasDraftInvoice: false,
       hasPendingItems: false,
       test: true,
+      live: false,
+      nextChargeAt: new Date("2026-10-27T12:00:00.000Z"),
+      nextPaymentAttemptAt: null,
     };
     expect(await billing.subscriptions.inspect({ sessionId })).toEqual(base);
 
     const resumesAt = new Date("2026-11-01T00:00:00.000Z");
     await billing.subscriptions.pause({ sessionId, resumesAt });
-    expect(await billing.subscriptions.inspect({ sessionId })).toEqual({ ...base, paused: true, resumesAt });
+    // Paused collection: nothing is scheduled to charge.
+    expect(await billing.subscriptions.inspect({ sessionId })).toEqual({ ...base, paused: true, resumesAt, nextChargeAt: null });
     await billing.subscriptions.resume({ sessionId });
 
     billing.stageInvoices(sessionId, { draftInvoices: 1, pendingItems: 2 });
@@ -256,9 +260,14 @@ describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6
     billing.stageInvoices(sessionId, { draftInvoices: 0, pendingItems: 0 });
 
     await billing.failPayment(sessionId);
-    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "past_due", hasOpenInvoice: true });
+    // The fake's retry convention: three days after the failure; stageInvoices overrides it.
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "past_due", hasOpenInvoice: true, nextPaymentAttemptAt: new Date("2026-09-30T12:00:00.000Z") });
+    billing.stageInvoices(sessionId, { nextPaymentAttemptAt: null });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ nextPaymentAttemptAt: null });
+    billing.stageInvoices(sessionId, { nextPaymentAttemptAt: new Date("2026-10-01T00:00:00.000Z") });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ nextPaymentAttemptAt: new Date("2026-10-01T00:00:00.000Z") });
     await billing.subscriptions.cancel({ sessionId, timing: "immediately" });
-    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "canceled", hasOpenInvoice: false, cancelScheduled: false });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "canceled", hasOpenInvoice: false, cancelScheduled: false, nextChargeAt: null, nextPaymentAttemptAt: null });
 
     const other = await subscribed();
     await other.billing.subscriptions.cancel({ sessionId: other.sessionId, timing: "at_period_end" });
@@ -267,6 +276,7 @@ describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6
       cancelAtPeriodEnd: true,
       cancelScheduled: true,
       cancelAt: new Date("2026-10-27T12:00:00.000Z"),
+      nextChargeAt: null,
     });
     expect((await refusal(() => billing.subscriptions.inspect({ sessionId: "cs_test_never_minted" }))).kind).toBe("unknown_session");
   });

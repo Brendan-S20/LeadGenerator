@@ -21,7 +21,9 @@ export interface BillingLogRecord {
     | "cancelSubscription"
     | "pauseSubscription"
     | "resumeSubscription"
-    | "inspectSubscription";
+    | "inspectSubscription"
+    | "readPortalConfiguration"
+    | "createPortalSession";
   readonly attempt: number;
   readonly ms: number;
   readonly status?: number;

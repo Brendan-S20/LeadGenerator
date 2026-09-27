@@ -25,14 +25,35 @@
 
 import type { BillingEnv, SubscriptionControls } from "./lifecycle";
 import { STRIPE_SECRET_KEY_ENV } from "./lifecycle";
+import type { SubscriptionPortal } from "./portal";
 import { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
+
+/** The same choice as the lifecycle's, for the one call on it that needs a key. */
+function useStripe(env: BillingEnv): boolean {
+  return (env[STRIPE_SECRET_KEY_ENV]?.trim() ?? "") !== "" || env.DATA_BACKEND?.trim() === "postgres";
+}
 
 export function subscriptionLifecycleFromEnv(
   env: BillingEnv = process.env,
   devFallback: () => SubscriptionControls,
   stripeOptions: Omit<StripeBillingOptions, "env"> = {},
 ): SubscriptionControls {
-  const keySet = (env[STRIPE_SECRET_KEY_ENV]?.trim() ?? "") !== "";
-  if (keySet || env.DATA_BACKEND?.trim() === "postgres") return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
+  if (useStripe(env)) return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
+  return devFallback();
+}
+
+/**
+ * Which card update portal the account page uses (INV-28 L10-gg5), chosen
+ * exactly as `subscriptionLifecycleFromEnv` chooses: Stripe when a key is set
+ * or under DATA_BACKEND=postgres (where no key refuses `not_configured`, by
+ * name), else `devFallback()`, the registry's fake
+ * (`currentFakeBilling().subscriptions`). Synchronous and throw-free.
+ */
+export function billingPortalFromEnv(
+  env: BillingEnv = process.env,
+  devFallback: () => SubscriptionPortal,
+  stripeOptions: Omit<StripeBillingOptions, "env"> = {},
+): SubscriptionPortal {
+  if (useStripe(env)) return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
   return devFallback();
 }

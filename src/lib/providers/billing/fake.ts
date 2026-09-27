@@ -28,6 +28,10 @@
  * fake does not read the environment and never refuses on the live-money gate;
  * choosing the fake or Stripe is `subscriptionLifecycleFromEnv`'s job
  * (`./select`), which never hands out the fake under DATA_BACKEND=postgres.
+ * The one exception is CONTROL_DOMAIN, read (unless `controlDomain` is given)
+ * so `subscriptions.portalSession` checks a return URL exactly as the Stripe
+ * adapter does. Its answer is the deterministic local path
+ * `/billing/fake-portal/<session id>`, `test: true`; nothing on it can cancel.
  */
 
 import type { BillingProvider, CheckoutSessionResult } from "../types";
@@ -44,6 +48,7 @@ import {
   type SubscriptionResumeResult,
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
+import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
 import { isTierId, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
@@ -57,6 +62,8 @@ interface StoredSubscription {
   paused: { resumesAt: Date | null } | null;
   /** Finalized, unpaid invoices (`failPayment` opens one). An immediate cancel voids them; a pause refuses while any exist. */
   openInvoices: number;
+  /** When the open invoices are next retried (Stripe's `next_payment_attempt`), or null. Set by `failPayment`, overridable by `stageInvoices`. */
+  retryAt: Date | null;
   /** Draft invoices. A pause refuses while any exist (L4a); nothing here deletes or voids one. */
   draftInvoices: number;
   /** The customer's invoice items on no invoice yet. A cancel at period end refuses while any exist (L6). */
@@ -77,10 +84,12 @@ export interface FakeBillingOptions {
   now?: () => Date;
   /** Injected so a test can assert on a predictable session id. */
   idFactory?: () => string;
+  /** The control domain a portal return URL must be on. Defaults to CONTROL_DOMAIN, else `app.customerready.app`. */
+  controlDomain?: string;
 }
 
 export interface FakeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal;
   /** Settles a TEST session, as a real Stripe test-mode checkout would settle once a test card is submitted. Delivers `checkout.completed`. */
   completeCheckout(sessionId: string): Promise<void>;
   /** Test-only: simulates the subscription lifecycle event Stripe would send when a completed session's subscription is canceled. */
@@ -97,12 +106,16 @@ export interface FakeBillingProvider extends BillingProvider {
    * Test-only: sets how many draft invoices the subscription has and how many
    * pending invoice items its customer has, the two facts only Stripe's
    * invoice reads would otherwise supply (L4a, L6). Open invoices come from
-   * `failPayment`, as before.
+   * `failPayment`, as before. `nextPaymentAttemptAt` replaces the retry date
+   * `failPayment` set on the open invoices (null: no retry scheduled).
    */
-  stageInvoices(sessionId: string, state: { readonly draftInvoices?: number; readonly pendingItems?: number }): void;
+  stageInvoices(sessionId: string, state: { readonly draftInvoices?: number; readonly pendingItems?: number; readonly nextPaymentAttemptAt?: Date | null }): void;
 }
 
 let counter = 0;
+
+/** The fake's retry convention after a failed payment: three days on. Stripe's own schedule is the account's retry settings; this is only a deterministic stand-in. */
+const FAKE_RETRY_MS = 3 * 24 * 60 * 60 * 1000;
 
 function defaultIdFactory(): () => string {
   return () => {
@@ -210,7 +223,28 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     throw new BillingError("invalid_request", message, { sessionId, code });
   }
 
-  const lifecycle: SubscriptionControls = {
+  const lifecycle: SubscriptionControls & SubscriptionPortal = {
+    /**
+     * A completed session has a customer, so it gets a portal, whatever its
+     * subscription's state, as at Stripe. An open session has none and is
+     * refused `no_customer`. Localhost is always allowed: everything here is
+     * test mode.
+     */
+    async portalSession(args): Promise<PortalSessionResult> {
+      const sessionId = assertSessionId(args.sessionId);
+      assertReturnUrl(args.returnUrl, { controlDomain: options.controlDomain ?? controlDomainOf(process.env), allowLocalhost: true });
+      const session = requireSession(sessionId);
+      if (session.status !== "complete") {
+        log({ event: "billing.error", op: "createPortalSession", attempt: 1, ms: 0, sessionId: session.sessionId, errorKind: "invalid_request", mode: "test" });
+        throw new BillingError("invalid_request", "That checkout session names no customer, so there is no card to update. No portal session was created.", {
+          sessionId: session.sessionId,
+          code: "no_customer",
+        });
+      }
+      log({ event: "billing.ok", op: "createPortalSession", attempt: 1, ms: 0, sessionId: session.sessionId, mode: "test" });
+      return { url: `/billing/fake-portal/${encodeURIComponent(session.sessionId)}`, test: true };
+    },
+
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);
       const { session, sub } = requireSubscription(args.sessionId, "cancelSubscription");
@@ -220,6 +254,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       const voidOpen = (): number => {
         const voided = sub.openInvoices;
         sub.openInvoices = 0;
+        sub.retryAt = null;
         return voided;
       };
       if (sub.state === "canceled") {
@@ -296,6 +331,11 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         hasDraftInvoice: sub.draftInvoices > 0,
         hasPendingItems: sub.pendingItems > 0,
         test: true,
+        live: false,
+        // As Stripe: nothing is scheduled once ended, while set to cancel at
+        // period end (no upcoming invoice), or while collection is paused.
+        nextChargeAt: sub.state !== "active" || sub.paused !== null ? null : periodEnd(session),
+        nextPaymentAttemptAt: sub.openInvoices > 0 && sub.state !== "canceled" && sub.retryAt ? new Date(sub.retryAt.getTime()) : null,
       };
     },
 
@@ -348,7 +388,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       }
       session.status = "complete";
       session.completedAt = now();
-      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, draftInvoices: 0, pendingItems: 0 };
+      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, retryAt: null, draftInvoices: 0, pendingItems: 0 };
       await deliver({
         type: "checkout.completed",
         sessionId: session.sessionId,
@@ -407,6 +447,11 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       };
       sub.draftInvoices = count(state.draftInvoices, sub.draftInvoices);
       sub.pendingItems = count(state.pendingItems, sub.pendingItems);
+      if (state.nextPaymentAttemptAt !== undefined) {
+        const at = state.nextPaymentAttemptAt;
+        if (at !== null && (!(at instanceof Date) || Number.isNaN(at.getTime()))) throw new BillingError("invalid_request", "stageInvoices takes a Date or null for nextPaymentAttemptAt.", { sessionId });
+        sub.retryAt = at === null ? null : new Date(at.getTime());
+      }
     },
 
     async failPayment(sessionId: string): Promise<void> {
@@ -418,7 +463,10 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
           { sessionId },
         );
       }
-      if (session.subscription) session.subscription.openInvoices += 1;
+      if (session.subscription) {
+        session.subscription.openInvoices += 1;
+        session.subscription.retryAt ??= new Date(now().getTime() + FAKE_RETRY_MS);
+      }
       await deliver({
         type: "payment.failed",
         sessionId: session.sessionId,

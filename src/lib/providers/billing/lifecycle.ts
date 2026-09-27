@@ -166,6 +166,33 @@ export interface SubscriptionInspection {
   readonly hasPendingItems: boolean;
   /** True for a Stripe test-mode (or fake) subscription. */
   readonly test: boolean;
+  /*
+   * The three fields below are optional for one wave only, the same pattern
+   * as `BillingProvider.subscriptions`: test doubles in
+   * `src/app/_lib/ops/customer-write.test.ts` (not this directory's path)
+   * build an inspection without them. Both adapters always set all three.
+   * Make them required once those doubles carry them. A caller reads
+   * `undefined` as unknown, never as false or as "no charge".
+   */
+  /**
+   * The subscription's own mode at the provider (Stripe's `livemode`): the
+   * flag a live-or-test line keys on (INV-28 L10-gg4), never an environment
+   * guess. The fake is always false.
+   */
+  readonly live?: boolean;
+  /**
+   * When the provider will next charge the subscription, as the provider
+   * schedules it (Stripe: the next invoice preview's `next_payment_attempt`),
+   * never computed from the period end. Null when no charge is scheduled:
+   * ended, collection paused, nothing due, or the provider names no date.
+   */
+  readonly nextChargeAt?: Date | null;
+  /**
+   * When an open (unpaid) invoice is next retried, the earliest across open
+   * invoices (Stripe: `next_payment_attempt`). Null when none is open or no
+   * retry is scheduled.
+   */
+  readonly nextPaymentAttemptAt?: Date | null;
 }
 
 /**

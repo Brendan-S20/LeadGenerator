@@ -51,8 +51,33 @@
  *           POST /v1/subscriptions/:sub  pause_collection[behavior]=void
  *                                        [&pause_collection[resumes_at]=<unix>]
  *   resume  POST /v1/subscriptions/:sub  pause_collection=   (empty unsets it)
- *   inspect the session read, then the open invoice, draft invoice and pending
- *           invoice item reads above, each limit=1. Reads only.
+ *   inspect the session read, then the open invoice read (limit=10, for the
+ *           earliest `next_payment_attempt`), the draft invoice and pending
+ *           invoice item reads above (limit=1), then, unless the subscription
+ *           has ended or its collection is paused,
+ *           POST /v1/invoices/create_preview  subscription=:sub
+ *             (a preview: Stripe creates no invoice and nothing can be paid
+ *             from it. Its `next_payment_attempt` is the next scheduled
+ *             charge, null when it is null or `amount_due` is 0; an
+ *             `invoice_upcoming_none` answer is no charge. The only POST in
+ *             inspect, and it changes nothing at Stripe. The field on a
+ *             preview is unverified against the service: until a test-mode
+ *             run confirms it, a null here means the line drops, never a
+ *             guessed date.)
+ *   portal  (`./portal`, INV-28 L10-gg5: the customer updates their card)
+ *           GET  /v1/checkout/sessions/:cs   (`customer`, `livemode`)
+ *           GET  /v1/billing_portal/configurations/:bpc   when
+ *                STRIPE_PORTAL_CONFIGURATION_ID is set, else
+ *           GET  /v1/billing_portal/configurations?is_default=true&limit=1
+ *             (refuse `portal_misconfigured` unless active, payment method
+ *             update on, and cancel, plan switch and customer update off)
+ *           POST /v1/billing_portal/sessions  customer=:cus&return_url=:url
+ *                                             &configuration=:bpc
+ *             (the configuration just checked, always sent, so the session
+ *             cannot open under a different one; the answer's `url` is
+ *             returned and never logged, since it carries a secret)
+ *           Verified against docs.stripe.com/api/customer_portal on
+ *           2026-09-27; unexercised against Stripe.
  *
  * Invoice items have no subscription filter (docs.stripe.com/api/invoiceitems/list,
  * read 2026-09-27: `customer`, `invoice`, `pending`, `created`, paging), and a
@@ -100,6 +125,16 @@ import {
   type SubscriptionStatus,
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger, type BillingLogRecord } from "./log";
+import {
+  assertReturnUrl,
+  controlDomainOf,
+  PORTAL_CONFIGURATION_ID,
+  PORTAL_FEATURES_TOLERATED,
+  portalMisconfiguration,
+  STRIPE_PORTAL_CONFIGURATION_ID_ENV,
+  type PortalSessionResult,
+  type SubscriptionPortal,
+} from "./portal";
 
 /** The API version every request pins. Stripe's current version on 2026-09-27 (docs.stripe.com/api/versioning). */
 export const STRIPE_API_VERSION = "2026-08-26.dahlia";
@@ -134,9 +169,9 @@ export interface StripeBillingOptions {
   now?: () => Date;
 }
 
-/** The Stripe adapter's own type: `subscriptions` is always present here, with its read. */
+/** The Stripe adapter's own type: `subscriptions` is always present here, with its read and the card update portal. */
 export interface StripeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal;
 }
 
 const NOT_IMPLEMENTED =
@@ -163,16 +198,80 @@ const SubscriptionBody = z.object({
 });
 type Subscription = z.infer<typeof SubscriptionBody>;
 
+const CustomerRef = z.union([z.string().regex(/^cus_[A-Za-z0-9_]+$/), z.object({ id: z.string().regex(/^cus_[A-Za-z0-9_]+$/) })]);
+
 const SessionBody = z.object({
   id: z.string(),
   livemode: z.boolean(),
   subscription: z.union([z.string().regex(/^sub_[A-Za-z0-9_]+$/), SubscriptionBody]).nullable(),
+  /** Read only by the portal. An opaque id, never logged. */
+  customer: CustomerRef.nullable().optional(),
+});
+
+/** The portal session read needs the customer and the mode only. */
+const PortalCheckoutBody = z.object({
+  id: z.string(),
+  livemode: z.boolean(),
+  customer: CustomerRef.nullable().optional(),
+});
+
+const Enabled = z.object({ enabled: z.boolean() });
+
+/**
+ * The features the portal check reads. One of the three named ones missing
+ * fails the parse (`malformed_response`) rather than reading as off; customer
+ * update is absent only when the account has never had it. Every other key is
+ * kept (catchall), so a pause feature or one Stripe adds later is seen, and
+ * refused when on.
+ */
+const PortalConfigurationBody = z.object({
+  id: z.string().regex(PORTAL_CONFIGURATION_ID),
+  active: z.boolean(),
+  livemode: z.boolean(),
+  features: z
+    .object({
+      payment_method_update: Enabled,
+      subscription_cancel: Enabled,
+      subscription_update: Enabled,
+      customer_update: Enabled.optional(),
+    })
+    .catchall(z.unknown()),
+});
+
+const NAMED_PORTAL_FEATURES: ReadonlySet<string> = new Set(["payment_method_update", "subscription_cancel", "subscription_update", "customer_update"]);
+
+/** Every feature outside the named four and the tolerated list that reports itself enabled. */
+function otherEnabledFeatures(features: Record<string, unknown>): string[] {
+  return Object.entries(features)
+    .filter(([name]) => !NAMED_PORTAL_FEATURES.has(name) && !PORTAL_FEATURES_TOLERATED.includes(name))
+    .filter(([, value]) => typeof value === "object" && value !== null && (value as { enabled?: unknown }).enabled === true)
+    .map(([name]) => name);
+}
+type PortalConfiguration = z.infer<typeof PortalConfigurationBody>;
+
+const PortalConfigurationList = z.object({ data: z.array(PortalConfigurationBody) });
+
+/** Only the id, the mode, the URL and the configuration. `customer` and `return_url` are not kept. */
+const PortalSessionBody = z.object({
+  id: z.string().regex(/^bps_[A-Za-z0-9_]+$/),
+  livemode: z.boolean(),
+  url: z.string().min(1),
+  configuration: z.union([z.string(), z.object({ id: z.string() })]).nullable().optional(),
 });
 
 const InvoiceList = z.object({
-  data: z.array(z.object({ id: z.string().regex(/^in_[A-Za-z0-9_]+$/), status: z.string().nullable().optional() })),
+  data: z.array(z.object({ id: z.string().regex(/^in_[A-Za-z0-9_]+$/), status: z.string().nullable().optional(), next_payment_attempt: Unix.nullable().optional() })),
   has_more: z.boolean().optional(),
 });
+
+/** The preview of the subscription's next invoice: when Stripe will charge it and whether there is anything to charge. No customer field is kept. */
+const InvoicePreview = z.object({
+  livemode: z.boolean(),
+  amount_due: z.number().int(),
+  next_payment_attempt: Unix.nullable().optional(),
+});
+/** How many open invoices inspect reads for the earliest retry. A monthly plan with more is a case for a person. */
+const INSPECT_OPEN_LIMIT = 10;
 
 const InvoiceItemList = z.object({
   data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/) })),
@@ -433,7 +532,146 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return ends.length > 0 ? new Date(Math.max(...ends) * 1000) : null;
   }
 
-  const subscriptions: SubscriptionControls = {
+  function portalRefusal(sessionId: string, mode: "test" | "live", message: string): never {
+    log({ event: "billing.error", op: "createPortalSession", attempt: 1, ms: 0, sessionId, errorKind: "not_configured", mode });
+    throw new BillingError("not_configured", message, { sessionId, code: "portal_misconfigured" });
+  }
+
+  /** The configuration a portal session would open under: the pinned one, else the account default. A missing one refuses. */
+  async function portalConfiguration(key: string, mode: "test" | "live", sessionId: string, pinned: string | null): Promise<PortalConfiguration> {
+    if (pinned !== null) {
+      try {
+        return await request(
+          key,
+          mode,
+          { op: "readPortalConfiguration", method: "GET", path: `/v1/billing_portal/configurations/${pinned}`, sessionId },
+          PortalConfigurationBody,
+        );
+      } catch (error) {
+        if (error instanceof BillingError && error.status === 404) {
+          portalRefusal(sessionId, mode, `Stripe has no portal configuration named by ${STRIPE_PORTAL_CONFIGURATION_ID_ENV}. No portal session was created.`);
+        }
+        throw error;
+      }
+    }
+    const list = await request(
+      key,
+      mode,
+      {
+        op: "readPortalConfiguration",
+        method: "GET",
+        path: "/v1/billing_portal/configurations",
+        params: new URLSearchParams([
+          ["is_default", "true"],
+          ["limit", "1"],
+        ]),
+        sessionId,
+      },
+      PortalConfigurationList,
+    );
+    const found = list.data[0];
+    if (!found) {
+      portalRefusal(sessionId, mode, "Stripe has no default customer portal configuration: save the customer portal settings in the Dashboard. No portal session was created.");
+    }
+    return found;
+  }
+
+  async function portalSession(args: { readonly sessionId: string; readonly returnUrl: string }): Promise<PortalSessionResult> {
+    const sessionId = assertSessionId(args.sessionId);
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    if (sessionId.startsWith("cs_live_") && !liveOn) throw liveDisabled();
+    const returnUrl = assertReturnUrl(args.returnUrl, { controlDomain: controlDomainOf(e), allowLocalhost: mode === "test" });
+    const pinnedRaw = e[STRIPE_PORTAL_CONFIGURATION_ID_ENV]?.trim() ?? "";
+    if (pinnedRaw !== "" && !PORTAL_CONFIGURATION_ID.test(pinnedRaw)) {
+      portalRefusal(sessionId, mode, `${STRIPE_PORTAL_CONFIGURATION_ID_ENV} is not a portal configuration id (bpc_). No portal session was created.`);
+    }
+
+    const checkout = await request(
+      key,
+      mode,
+      { op: "retrieveSession", method: "GET", path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, sessionId, notFound: "unknown_session" },
+      PortalCheckoutBody,
+    );
+    if (checkout.livemode && !liveOn) throw liveDisabled();
+    const customer = typeof checkout.customer === "string" ? checkout.customer : (checkout.customer?.id ?? null);
+    if (customer === null) {
+      log({ event: "billing.error", op: "createPortalSession", attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode });
+      throw new BillingError("invalid_request", "That checkout session names no customer, so there is no card to update. No portal session was created.", { sessionId, code: "no_customer" });
+    }
+
+    const config = await portalConfiguration(key, mode, sessionId, pinnedRaw === "" ? null : pinnedRaw);
+    if (config.livemode && !liveOn) throw liveDisabled();
+    if (!config.active) portalRefusal(sessionId, mode, "The Stripe customer portal configuration is not active. No portal session was created.");
+    const wrong = portalMisconfiguration({
+      paymentMethodUpdate: config.features.payment_method_update.enabled,
+      subscriptionCancel: config.features.subscription_cancel.enabled,
+      subscriptionUpdate: config.features.subscription_update.enabled,
+      customerUpdate: config.features.customer_update?.enabled ?? false,
+      otherEnabled: otherEnabledFeatures(config.features),
+    });
+    if (wrong !== null) portalRefusal(sessionId, mode, wrong);
+
+    const portal = await request(
+      key,
+      mode,
+      {
+        op: "createPortalSession",
+        method: "POST",
+        path: "/v1/billing_portal/sessions",
+        params: new URLSearchParams([
+          ["customer", customer],
+          ["return_url", returnUrl],
+          ["configuration", config.id],
+        ]),
+        sessionId,
+      },
+      PortalSessionBody,
+    );
+    if (portal.livemode && !liveOn) throw liveDisabled();
+    const usedConfig = typeof portal.configuration === "string" ? portal.configuration : (portal.configuration?.id ?? config.id);
+    if (usedConfig !== config.id) portalRefusal(sessionId, mode, "Stripe opened the portal under a configuration other than the one checked. The session was not handed out.");
+    let url: URL;
+    try {
+      url = new URL(portal.url);
+    } catch {
+      throw new BillingError("malformed_response", "Stripe returned a portal URL that does not parse.", { sessionId });
+    }
+    if (url.protocol !== "https:") throw new BillingError("malformed_response", "Stripe returned a portal URL that is not https.", { sessionId });
+    return { url: url.href, test: mode === "test" && !portal.livemode };
+  }
+
+  /**
+   * The provider's next scheduled charge for the subscription, or null when
+   * none is scheduled: ended, collection paused (what it would bill is voided,
+   * and the first charge after a resume is not known yet), Stripe answers
+   * `invoice_upcoming_none`, the preview names no attempt, or the preview is
+   * for nothing (`amount_due` 0). Any other failure throws; it never reads as
+   * none.
+   */
+  async function nextCharge(key: string, mode: "test" | "live", sessionId: string, sub: Subscription, liveOn: boolean): Promise<Date | null> {
+    if (sub.status === "canceled" || sub.status === "incomplete_expired" || sub.pause_collection) return null;
+    let preview: z.infer<typeof InvoicePreview>;
+    try {
+      preview = await request(
+        key,
+        mode,
+        { op: "inspectSubscription", method: "POST", path: "/v1/invoices/create_preview", params: new URLSearchParams([["subscription", sub.id]]), sessionId },
+        InvoicePreview,
+      );
+    } catch (error) {
+      if (error instanceof BillingError && (error as { stripeCode?: string }).stripeCode === "invoice_upcoming_none") return null;
+      throw error;
+    }
+    if (preview.livemode && !liveOn) throw liveDisabled();
+    if (preview.amount_due <= 0) return null;
+    return dateOf(preview.next_payment_attempt);
+  }
+
+  const subscriptions: SubscriptionControls & SubscriptionPortal = {
+    portalSession,
+
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);
       const { key, mode, sessionId, sub } = await open(args.sessionId, "cancelSubscription");
@@ -539,11 +777,16 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       if (!(SUBSCRIPTION_STATUSES as readonly string[]).includes(status)) {
         throw new BillingError("malformed_response", "Stripe reported a subscription status this adapter does not know.", { sessionId });
       }
-      const unpaid = await openInvoices(key, mode, sessionId, sub.id, "inspectSubscription", 1);
+      const unpaid = await openInvoices(key, mode, sessionId, sub.id, "inspectSubscription", INSPECT_OPEN_LIMIT);
       const drafts = await invoicesIn("draft", key, mode, sessionId, sub.id, "inspectSubscription", 1);
       const pending = await hasPendingItems(key, mode, sessionId, sub, "inspectSubscription");
       const cancelScheduled = cancelScheduledOf(sub);
+      const attempts = unpaid.data.map((invoice) => invoice.next_payment_attempt).filter((v): v is number => typeof v === "number");
+      const nextChargeAt = await nextCharge(key, mode, sessionId, sub, liveBillingEnabled(env()));
       return {
+        live: sub.livemode,
+        nextChargeAt,
+        nextPaymentAttemptAt: attempts.length > 0 ? new Date(Math.min(...attempts) * 1000) : null,
         sessionId,
         status,
         paused: Boolean(sub.pause_collection),

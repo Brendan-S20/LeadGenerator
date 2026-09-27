@@ -49,7 +49,15 @@ export {
   type SubscriptionResumeResult,
 } from "./lifecycle";
 
-export { subscriptionLifecycleFromEnv } from "./select";
+export {
+  CONTROL_DOMAIN_ENV,
+  STRIPE_PORTAL_CONFIGURATION_ID_ENV,
+  type PortalSessionArgs,
+  type PortalSessionResult,
+  type SubscriptionPortal,
+} from "./portal";
+
+export { billingPortalFromEnv, subscriptionLifecycleFromEnv } from "./select";
 
 export {
   defaultBillingLogger,
