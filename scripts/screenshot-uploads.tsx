@@ -6,7 +6,8 @@
  * the approve form with its explicit confirm checkbox, the reject/withdraw
  * confirm links) and once as a read-only session (no controls, the read-only
  * note), plus the withdraw typed-slug confirm page, with the real CSS, and shoots
- * each at 1280 with Playwright.
+ * each at 390 and 1280 with Playwright. It exits nonzero if the page scrolls
+ * sideways or any approve confirm line is clipped by its table's scroll box.
  *
  *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-uploads.tsx
  *
@@ -42,8 +43,8 @@ const UPLOADS_CSS = `
 .ops-mint .ops-mint-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .ops-mint input[type=text]{flex:1 1 220px;min-height:44px;padding:0 12px;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);font:inherit}
 .ops-mint button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
-.ops-act{display:flex;flex-direction:column;gap:8px;min-width:260px;white-space:normal}
-.ops-act .ops-confirm-check{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:44ch}
+.ops-act{display:flex;flex-direction:column;gap:8px;white-space:normal}
+.ops-act .ops-confirm-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
 .ops-act .ops-confirm-check input{margin-top:3px;flex:0 0 auto}
 .ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .ops-act .ops-danger{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--np-danger);border-radius:var(--np-radius-s);color:var(--np-danger);font-size:13px;font-weight:700;text-decoration:none}
@@ -76,28 +77,32 @@ const APPROVED: Photo[] = [{ mediaId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", sl
 const when = (iso: string) => iso.replace("T", " ").replace(/\.\d+Z$/, "Z");
 const kb = (b: number) => `${Math.round(b / 1024)} KB`;
 
+function ApproveForm({ mediaId }: { mediaId: string }) {
+  return (
+    <div className="ops-follow-body">
+      <form action="/ops/uploads/act" method="post" className="ops-act">
+        <input type="hidden" name="action" value="approve" />
+        <input type="hidden" name="slug" value={SLUG} />
+        <input type="hidden" name="id" value={mediaId} />
+        <input type="hidden" name="csrf" value={CSRF} />
+        <label className="ops-confirm-check">
+          <input type="checkbox" name="confirm" value="1" required />
+          <span>I have opened this photo at full size and confirm it goes live on {SLUG}&apos;s site.</span>
+        </label>
+        <button type="submit">Approve and publish</button>
+      </form>
+      <p style={{ margin: "8px 0 0" }}>
+        <a className="ops-danger" href={`/ops/uploads/confirm?action=reject&slug=${SLUG}&id=${mediaId}`}>
+          Reject
+        </a>
+      </p>
+    </div>
+  );
+}
+
 function ActionCell({ mediaId, status }: { mediaId: string; status: "pending" | "approved" }) {
   if (status === "pending") {
-    return (
-      <>
-        <form action="/ops/uploads/act" method="post" className="ops-act">
-          <input type="hidden" name="action" value="approve" />
-          <input type="hidden" name="slug" value={SLUG} />
-          <input type="hidden" name="id" value={mediaId} />
-          <input type="hidden" name="csrf" value={CSRF} />
-          <label className="ops-confirm-check">
-            <input type="checkbox" name="confirm" value="1" required />
-            <span>I have opened this photo at full size and confirm it goes live on {SLUG}&apos;s site.</span>
-          </label>
-          <button type="submit">Approve and publish</button>
-        </form>
-        <p style={{ margin: "8px 0 0" }}>
-          <a className="ops-danger" href={`/ops/uploads/confirm?action=reject&slug=${SLUG}&id=${mediaId}`}>
-            Reject
-          </a>
-        </p>
-      </>
-    );
+    return <span className="ops-none">approve or reject below</span>;
   }
   return (
     <a className="ops-danger" href={`/ops/uploads/confirm?action=withdraw&slug=${SLUG}&id=${mediaId}`}>
@@ -129,23 +134,32 @@ function Table({ photos, status, write }: { photos: Photo[]; status: "pending" |
           </thead>
           <tbody>
             {photos.map((photo) => (
-              <tr key={photo.mediaId}>
-                <td>
-                  <span className="ops-thumb-none">No preview yet</span>
-                </td>
-                <td>{photo.slot}</td>
-                <td className="ops-num">
-                  {photo.width} x {photo.height}
-                </td>
-                <td className="ops-num">{kb(photo.bytes)}</td>
-                <td className="ops-mono">{when(photo.createdAt)}</td>
-                <td className="ops-mono">{photo.mediaId}</td>
-                {write ? (
+              <React.Fragment key={photo.mediaId}>
+                <tr className={write && status === "pending" ? "ops-lead" : undefined}>
                   <td>
-                    <ActionCell mediaId={photo.mediaId} status={status} />
+                    <span className="ops-thumb-none">No preview yet</span>
                   </td>
+                  <td>{photo.slot}</td>
+                  <td className="ops-num">
+                    {photo.width} x {photo.height}
+                  </td>
+                  <td className="ops-num">{kb(photo.bytes)}</td>
+                  <td className="ops-mono">{when(photo.createdAt)}</td>
+                  <td className="ops-mono">{photo.mediaId}</td>
+                  {write ? (
+                    <td>
+                      <ActionCell mediaId={photo.mediaId} status={status} />
+                    </td>
+                  ) : null}
+                </tr>
+                {write && status === "pending" ? (
+                  <tr>
+                    <td className="ops-follow" colSpan={7}>
+                      <ApproveForm mediaId={photo.mediaId} />
+                    </td>
+                  </tr>
                 ) : null}
-              </tr>
+              </React.Fragment>
             ))}
           </tbody>
         </table>
@@ -267,10 +281,25 @@ async function main(): Promise<void> {
   const page = await context.newPage();
   for (const name of ["write", "readonly", "confirm-withdraw"]) {
     await page.goto(`file://${join(process.cwd(), OUT, `${name}.html`)}`, { waitUntil: "load" });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.screenshot({ path: `${OUT}/${name}-1280.png`, fullPage: true });
-    const w = await page.evaluate(() => document.documentElement.scrollWidth);
-    console.log(`${name}: scrollWidth 1280=${w}`);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: `${OUT}/${name}-${width}.png`, fullPage: true });
+      // The page never scrolls sideways, and every approve confirm line sits wholly
+      // inside its table's visible scroll box at scrollLeft 0: readable in full with
+      // no sideways scroll, the same probe scripts/screenshot-stock.tsx runs.
+      const probe = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const span of document.querySelectorAll(".ops-confirm-check span")) {
+          const box = span.closest(".ops-scroll")!.getBoundingClientRect();
+          const r = span.getBoundingClientRect();
+          if (r.left < box.left || r.right > box.right) out.push(`clipped ${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(box.left)}..${Math.round(box.right)}`);
+        }
+        const tables = [...document.querySelectorAll(".ops-scroll")].map((el) => el.scrollWidth - el.clientWidth);
+        return { page: document.documentElement.scrollWidth, confirms: document.querySelectorAll(".ops-confirm-check span").length, clipped: out, tableOverflow: Math.max(0, ...tables) };
+      });
+      console.log(`${name} ${width}: page scrollWidth=${probe.page}, confirms=${probe.confirms}, clipped=${probe.clipped.length ? probe.clipped.join("; ") : "none"}, table overflow=${probe.tableOverflow}px`);
+      if (probe.page > width || probe.clipped.length > 0) process.exitCode = 1;
+    }
   }
   await browser.close();
   console.log("done");

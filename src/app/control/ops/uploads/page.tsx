@@ -3,6 +3,7 @@ import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadUploadsForOps, type PendingUploadsView } from "@/app/_lib/ops/uploads";
 import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail";
+import { Fragment } from "react";
 import { TableRegion } from "../_components/table-region";
 import { approveBanner, auditFailedBanner, withdrawBanner } from "./banners";
 
@@ -61,8 +62,8 @@ const UPLOADS_CSS = `
 .ops-mint .ops-mint-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .ops-mint input[type=text]{flex:1 1 220px;min-height:44px;padding:0 12px;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);font:inherit}
 .ops-mint button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
-.ops-act{display:flex;flex-direction:column;gap:8px;min-width:260px;white-space:normal}
-.ops-act .ops-confirm-check{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:44ch}
+.ops-act{display:flex;flex-direction:column;gap:8px;white-space:normal}
+.ops-act .ops-confirm-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
 .ops-act .ops-confirm-check input{margin-top:3px;flex:0 0 auto}
 .ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .ops-act .ops-danger{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--np-danger);border-radius:var(--np-radius-s);color:var(--np-danger);font-size:13px;font-weight:700;text-decoration:none}
@@ -78,29 +79,40 @@ function kb(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
-/** The per-photo controls, only rendered when a write-capable operator is signed in. */
-function ActionCell({ slug, mediaId, status, write }: { slug: string; mediaId: string; status: "pending" | "approved"; write: WriteControls }) {
+/**
+ * The approve form for a pending photo, with its explicit confirm line, and the
+ * reject link. Drawn in a full-width follow row under the photo's row (the
+ * shared `ops-follow` pattern from /ops/stock), not in the Actions cell: a cell
+ * in a scrolling table put the confirm line past the right edge at 390, and an
+ * operator must read all of it before ticking the box.
+ */
+function ApproveForm({ slug, mediaId, write }: { slug: string; mediaId: string; write: WriteControls }) {
+  return (
+    <div className="ops-follow-body">
+      <form action="/ops/uploads/act" method="post" className="ops-act">
+        <input type="hidden" name="action" value="approve" />
+        <input type="hidden" name="slug" value={slug} />
+        <input type="hidden" name="id" value={mediaId} />
+        <input type="hidden" name="csrf" value={write.csrf} />
+        <label className="ops-confirm-check">
+          <input type="checkbox" name="confirm" value="1" required />
+          <span>I have opened this photo at full size and confirm it goes live on {slug}&apos;s site.</span>
+        </label>
+        <button type="submit">Approve and publish</button>
+      </form>
+      <p style={{ margin: "8px 0 0" }}>
+        <a className="ops-danger" href={`/ops/uploads/confirm?action=reject&slug=${slug}&id=${mediaId}`}>
+          Reject
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** The per-photo Actions cell, only rendered when a write-capable operator is signed in. */
+function ActionCell({ slug, mediaId, status }: { slug: string; mediaId: string; status: "pending" | "approved" }) {
   if (status === "pending") {
-    return (
-      <>
-        <form action="/ops/uploads/act" method="post" className="ops-act">
-          <input type="hidden" name="action" value="approve" />
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="id" value={mediaId} />
-          <input type="hidden" name="csrf" value={write.csrf} />
-          <label className="ops-confirm-check">
-            <input type="checkbox" name="confirm" value="1" required />
-            <span>I have opened this photo at full size and confirm it goes live on {slug}&apos;s site.</span>
-          </label>
-          <button type="submit">Approve and publish</button>
-        </form>
-        <p style={{ margin: "8px 0 0" }}>
-          <a className="ops-danger" href={`/ops/uploads/confirm?action=reject&slug=${slug}&id=${mediaId}`}>
-            Reject
-          </a>
-        </p>
-      </>
-    );
+    return <span className="ops-none">approve or reject below</span>;
   }
   return (
     <a className="ops-danger" href={`/ops/uploads/confirm?action=withdraw&slug=${slug}&id=${mediaId}`}>
@@ -108,6 +120,9 @@ function ActionCell({ slug, mediaId, status, write }: { slug: string; mediaId: s
     </a>
   );
 }
+
+/** Photo, Slot, Size, Stored, Arrived, Media id, Actions. */
+const COLUMNS_WITH_ACTIONS = 7;
 
 function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsView; status: "pending" | "approved"; thumbs: boolean; write: WriteControls | null }) {
   if (view.state === "not_wired") {
@@ -141,35 +156,44 @@ function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsVie
               </thead>
               <tbody>
                 {tenant.photos.map((photo) => (
-                  <tr key={photo.mediaId}>
-                    <td>
-                      {thumbs ? (
-                        <img
-                          className="ops-thumb"
-                          src={`/ops/uploads/${tenant.slug}/${photo.mediaId}`}
-                          alt={`${photo.slot} photo from ${tenant.slug}`}
-                          width={120}
-                          height={90}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : (
-                        <span className="ops-thumb-none">No preview yet</span>
-                      )}
-                    </td>
-                    <td>{photo.slot}</td>
-                    <td className="ops-num">
-                      {photo.width} x {photo.height}
-                    </td>
-                    <td className="ops-num">{kb(photo.bytes)}</td>
-                    <td className="ops-mono">{when(photo.createdAt)}</td>
-                    <td className="ops-mono">{photo.mediaId}</td>
-                    {write ? (
+                  <Fragment key={photo.mediaId}>
+                    <tr className={write && status === "pending" ? "ops-lead" : undefined}>
                       <td>
-                        <ActionCell slug={tenant.slug} mediaId={photo.mediaId} status={status} write={write} />
+                        {thumbs ? (
+                          <img
+                            className="ops-thumb"
+                            src={`/ops/uploads/${tenant.slug}/${photo.mediaId}`}
+                            alt={`${photo.slot} photo from ${tenant.slug}`}
+                            width={120}
+                            height={90}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        ) : (
+                          <span className="ops-thumb-none">No preview yet</span>
+                        )}
                       </td>
+                      <td>{photo.slot}</td>
+                      <td className="ops-num">
+                        {photo.width} x {photo.height}
+                      </td>
+                      <td className="ops-num">{kb(photo.bytes)}</td>
+                      <td className="ops-mono">{when(photo.createdAt)}</td>
+                      <td className="ops-mono">{photo.mediaId}</td>
+                      {write ? (
+                        <td>
+                          <ActionCell slug={tenant.slug} mediaId={photo.mediaId} status={status} />
+                        </td>
+                      ) : null}
+                    </tr>
+                    {write && status === "pending" ? (
+                      <tr>
+                        <td className="ops-follow" colSpan={COLUMNS_WITH_ACTIONS}>
+                          <ApproveForm slug={tenant.slug} mediaId={photo.mediaId} write={write} />
+                        </td>
+                      </tr>
                     ) : null}
-                  </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

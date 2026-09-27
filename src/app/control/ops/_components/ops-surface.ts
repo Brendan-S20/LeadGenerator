@@ -51,7 +51,8 @@ export const OPS_CSS = `
 .ops-wrap,.ops-table td.ops-wrap{white-space:normal;max-width:52ch}
 
 /* A full-width follow-on row under a table row, for text the operator must read
-   whole before acting (the stock bound-3 attestation). A cell in a scrolling
+   whole before acting (the stock bound-3 attestation, the owner photo approve
+   confirm on /ops/uploads). A cell in a scrolling
    table is as wide as the table, so its body is capped to the viewport and held
    at the scroll box's left edge: readable at 390 and 1280 with no sideways
    scroll, wherever the table itself has been scrolled to. */
