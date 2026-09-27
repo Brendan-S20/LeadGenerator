@@ -220,6 +220,12 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Storage hygiene: delete a rejected photo's stored bytes; sweep orphan variants from a partly
   failed put.
 - docs/07 does not yet describe frame nouns (industry-analyst noted it; additive doc line).
+- Middleware asset-extension exclusion for the control host (platform, from the marketing-visuals
+  sprint). The host-routing middleware rewrites every non-excluded control-host path to /control,
+  so bare /brand/*.webp, /marketing/*.webp and app/icon.png all 404 and next/image's optimizer
+  self-fetch 400s. The marketing page works around it by static-importing images and using
+  favicon.ico. The general fix is a static-asset-extension exclusion in the matcher, so root
+  static assets and next/image serve on the control host.
 - Contact hours list renders days in stored (alphabetical) order, Friday before Monday
   (designer; seen in the sprint u proof, predates it). Render weekday order starting
   Monday, or the business's stated order; display only, the fact is untouched.

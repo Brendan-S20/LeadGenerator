@@ -26,21 +26,14 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-27-dd open: marketing-site visuals. Brendan picked the logo (option 1, the
-horizontal lockup with the green READY pill; option 4's monogram is the app icon) and wants
-photos added to the marketing site and the test site. The marketing landing (control host,
-src/app/control/page.tsx) is copy-only today with a text wordmark and zero imagery. This
-sprint, designer-owned visual work (render, screenshot, look): wire the logo, set the app
-icon, and add a real generated-site screenshot as the hero visual (show the actual product,
-honest and needs no Pexels key), copy unchanged (growth owns the words). The test-site stock
-photos are a SEPARATE track, held on Brendan re-adding PEXELS_API_KEY to the env settings so
-it persists, plus a pack change to place more atmosphere bands.
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Wire public/brand/customerready-logo.webp as the marketing header wordmark (accessible alt "CustomerReady", responsive), set the app icon from public/brand/customerready-mark.png, and add a hero product visual to src/app/control/page.tsx: generate a clean screenshot of a real generated site (vandenberg, previewBanner off) at desktop and phone, framed, so the marketing page shows the actual output. Optional: a small five-themes strip. Do not change growth's copy. Screenshot the page at 390 and 1280, no overflow, look at it | designer | src/app/control/page.tsx and _components, public/brand/**, src/app/icon.*, the marketing CSS |
-
-The test-site stock track and the three rename follow-ups stay in the backlog.
+None open. Prior: Sprint 2026-09-27-dd closed 2026-09-27: marketing-site visuals shipped. The
+CustomerReady logo (option 1) wired into the control-host landing header, a favicon from option
+4's CR monogram, and a real generated vandenberg site (previewBanner off) in a browser frame as
+the hero product shot; growth's copy unchanged. Images static-imported to dodge the control-host
+middleware's root-path rewrite. Middleware 30/30, full suite 2089 passed, screenshot-proven at
+390 and 1280. Test-site (vandenberg) stock photos remain held on Brendan re-adding
+PEXELS_API_KEY to the env settings (so it persists) plus a pack change to place more atmosphere
+bands.
 
 Prior: Sprint 2026-09-26-cc closed 2026-09-27: the CustomerReady rename shipped (74
 files: customer-facing brand, the customerready.app domain defaults, the product docs; internal
