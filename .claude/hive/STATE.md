@@ -26,7 +26,25 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Phase 2 operator console is 5 of 6 slices shipped: dashboard, operator accounts,
+Sprint 2026-09-26-bb open: the transactional email adapter, Workspace SMTP. Brendan asked
+about Gmail/Google for email and chose 2026-09-26 to scope Workspace SMTP now, so it is
+drop-in when he has a Workspace account on the product domain. This is the parked
+transactional sender: it unblocks slice 6 (customer lifecycle), the owner-photo delivery
+gates U2 and U7, B3's 36-hour alert, the G1 regenerate notice, and every promote's
+no_email_sender refusal. Two parallel tracks, disjoint paths. The adapter stays inert
+(transactionalEmailFromEnv returns null) until the SMTP env is set, so nothing changes in
+production until Brendan supplies credentials.
+
+| Task | Owner agent | Owns for this sprint |
+|---|---|---|
+| Rule on Google Workspace SMTP for TRANSACTIONAL email under INV-8, and write the conditions into docs/03: transactional-only (never a cold-outreach send, the templates tree already enforces this), cold prospecting on entirely separate infrastructure and domain, a branded from-domain with SPF/DKIM/DMARC (not a personal gmail.com), the watched NORTHLIGHT_REPLY_TO inbox, no credential or domain shared with cold. Say plainly whether Workspace SMTP transactional is acceptable and under what standing conditions | compliance-officer | docs/03-compliance.md (INV-8) |
+| Build the SMTP transactional adapter in providers/email implementing the TransactionalEmail interface, configured from env (SMTP host/port/user/pass or an app password, the from-domain, NORTHLIGHT_REPLY_TO), wired into transactionalEmailFromEnv so it returns the adapter when the SMTP env is present and null otherwise (files/outbox path unchanged when absent); transactional templates only (INV-8); tested against a mock or local SMTP transport, no live credentials needed; the SMTP client library imported only inside providers (hard rule 1). It stays inert without config | integrations-engineer | src/lib/providers/email/**, .env.example |
+
+After both land: queen verifies, commits. Brendan supplies a Workspace account and the SMTP
+env to make it live; then U2/U7 flip with his written journal confirmation the reply-to is a
+read inbox, and slice 6 plus the owner-photo delivery unblock.
+
+Prior: Phase 2 operator console is 5 of 6 slices shipped: dashboard, operator accounts,
 stock write controls, owner-photo write controls, generation controls. Slice 6 (customer
 lifecycle: pause/cancel a subscription, resend a sign-in link) is GATED and raised to Brendan
 2026-09-26: both its controls depend on the two things he sequenced last. Resend-sign-in-link
