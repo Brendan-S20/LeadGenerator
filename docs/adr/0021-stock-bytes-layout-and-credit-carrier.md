@@ -83,3 +83,27 @@ library row's `storage_path` as `stock-photos/<id>/source.<ext>`.
 5. **Not built:** DRESS reading approved owner photos at generation (ADR-0019 decision 6). Generation
    stores an empty owner map, so a photo approved before any site is served goes up only when
    approve is re-run after serving, which remakes variants and runs the promote. Recorded follow-up.
+
+## Addendum, 2026-09-27 (sprint gg): stock bytes hygiene (0854047 store, 4be6d92 reject wiring)
+Supersedes the third consequence above ("deleting them waits").
+1. **Reject deletes bytes.** `rejectStockPhotos` (`src/app/_lib/media/stock-store.ts`), after the
+   status write, calls `removeRejected`, which re-reads the library row itself and deletes the master
+   and its six variants by exact key; any status but `rejected` is `refused`, no row is `not_found`.
+   The row is never deleted, so INV-29's provenance record stays.
+2. **A failed delete never undoes the reject.** It lands in ops_audit as `bytes: "kept"` with the
+   error kind; rejecting the row again retries only the delete (`stock.reject_bytes`).
+3. **The sweep exists, nothing schedules it.** `sweepOrphanVariants` takes a directory only when its
+   name is a uuid, every entry is a variant file (no master, no folder, nothing else), every entry
+   is older than one hour, and no library row in any status has that id. Scheduling it is the
+   queen's call; until then orphans cost storage only, never correctness.
+4. **Guards that must not be loosened.** The delete capability is split: only `RejectDeps.bytes`
+   carries `removeRejected`; approve and withdraw hold no delete. The store re-reads the row rather
+   than trusting its caller. Paths come from the row, parsed and checked to sit under its own id;
+   never a prefix delete, never a listing-derived delete outside the sweep. The one-hour floor
+   (`STOCK_SWEEP_MIN_AGE_MS`) and the row-in-any-status skip stay. The fake runs the same guard
+   code as the live store (`stock-hygiene.ts`). Each is a mutation-tested guard; weakening one is an
+   ADR change.
+5. **Pending, GG-H1 (before the first stock render).** "Never deletes served bytes" rests on a tenant
+   `media` row naming its own approved library row's path, which today only the insert keeps. One
+   additive CHECK on `media` binds them: `license <> 'pexels' or storage_path like 'stock-photos/' ||
+   stock_photo_id::text || '/%'`, with a scratch test (docs/03, INV-28 status 2026-09-27).
