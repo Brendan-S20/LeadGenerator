@@ -5,7 +5,7 @@ import { loadStockLibraryForOps, type StockSubjectView } from "@/app/_lib/ops/st
 import { stockAttestation } from "@/app/_lib/media/stock-record";
 import type { StockPhotoRow } from "@/app/_lib/media/stock-tables";
 import type { PackId } from "@/lib/industry/packs";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { TableRegion } from "../_components/table-region";
 import { auditFailedBanner } from "../uploads/banners";
 import { BYTES_RETRY_LINE, bytesBanner } from "./banners";
@@ -49,8 +49,8 @@ const STOCK_CSS = `
 .ops-stock-pack{margin:0 0 32px}
 .ops-stock-pack h2{font-size:18px;margin:0 0 6px;font-weight:800}
 .ops-stock-pack .ops-scroll{margin-bottom:20px}
-.ops-act{display:flex;flex-direction:column;gap:8px;min-width:280px;white-space:normal}
-.ops-act .ops-attest{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:52ch}
+.ops-act{display:flex;flex-direction:column;gap:8px;white-space:normal}
+.ops-act .ops-attest{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
 .ops-act .ops-attest input{margin-top:3px;flex:0 0 auto}
 .ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);
   border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
@@ -71,28 +71,38 @@ function SubjectNote({ subject }: { subject: StockSubjectView }) {
   );
 }
 
-/** The per-photo controls, only rendered when a write-capable operator is signed in. */
-function ActionCell({ photo, pack, write }: { photo: StockPhotoRow; pack: PackId; write: WriteControls }) {
+/**
+ * The approve form for a pending photo, with the verbatim bound-3 attestation,
+ * and the reject link. Drawn in a full-width row under the photo's row, not in
+ * the Actions cell: a cell in a scrolling table clipped the attestation at the
+ * right edge, and an operator must read all of it before ticking the box.
+ */
+function ReviewForm({ photo, pack, write }: { photo: StockPhotoRow; pack: PackId; write: WriteControls }) {
+  return (
+    <div className="ops-follow-body">
+      <form action="/ops/stock/act" method="post" className="ops-act">
+        <input type="hidden" name="action" value="approve" />
+        <input type="hidden" name="id" value={photo.id} />
+        <input type="hidden" name="csrf" value={write.csrf} />
+        <label className="ops-attest">
+          <input type="checkbox" name="attest" value="1" required />
+          <span>{stockAttestation(pack, write.operator, photo.altText)}</span>
+        </label>
+        <button type="submit">Approve</button>
+      </form>
+      <p style={{ margin: "8px 0 0" }}>
+        <a className="ops-danger" href={`/ops/stock/confirm?action=reject&id=${photo.id}`}>
+          Reject
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** The per-photo Actions cell, only rendered when a write-capable operator is signed in. */
+function ActionCell({ photo }: { photo: StockPhotoRow }) {
   if (photo.status === "pending") {
-    return (
-      <>
-        <form action="/ops/stock/act" method="post" className="ops-act">
-          <input type="hidden" name="action" value="approve" />
-          <input type="hidden" name="id" value={photo.id} />
-          <input type="hidden" name="csrf" value={write.csrf} />
-          <label className="ops-attest">
-            <input type="checkbox" name="attest" value="1" required />
-            <span>{stockAttestation(pack, write.operator, photo.altText)}</span>
-          </label>
-          <button type="submit">Approve</button>
-        </form>
-        <p style={{ margin: "8px 0 0" }}>
-          <a className="ops-danger" href={`/ops/stock/confirm?action=reject&id=${photo.id}`}>
-            Reject
-          </a>
-        </p>
-      </>
-    );
+    return <span className="ops-none">approve or reject below</span>;
   }
   if (photo.status === "approved") {
     return (
@@ -103,6 +113,9 @@ function ActionCell({ photo, pack, write }: { photo: StockPhotoRow; pack: PackId
   }
   return <span className="ops-none">no action</span>;
 }
+
+/** Status, Pexels page, Photographer, Size, Licence, Retrieved, Reviewed, Library id, Actions. */
+const COLUMNS_WITH_ACTIONS = 9;
 
 function PhotoTable({
   id,
@@ -138,44 +151,53 @@ function PhotoTable({
         </thead>
         <tbody>
           {photos.map((photo) => (
-            <tr key={photo.id}>
-              <td>
-                <span className="ops-state">
-                  <span className={`ops-dot ${STATUS_DOT[photo.status]}`} aria-hidden="true" />
-                  {photo.status}
-                </span>
-              </td>
-              <td>
-                <a href={photo.providerPageUrl} rel="noreferrer">
-                  Photo {photo.providerPhotoId} on Pexels
-                </a>
-              </td>
-              <td>
-                <a href={photo.photographerUrl} rel="noreferrer">
-                  {photo.photographerName}
-                </a>
-              </td>
-              <td className="ops-num">
-                {photo.width} x {photo.height}
-              </td>
-              <td>{photo.licenseName}</td>
-              <td className="ops-mono">{when(photo.retrievedAt)}</td>
-              <td>
-                {photo.reviewedBy ? (
-                  <>
-                    {photo.reviewedBy} <span className="ops-mono">{when(photo.reviewedAt)}</span>
-                  </>
-                ) : (
-                  <span className="ops-none">not yet</span>
-                )}
-              </td>
-              <td className="ops-mono">{photo.id}</td>
-              {showActions ? (
+            <Fragment key={photo.id}>
+              <tr className={showActions && photo.status === "pending" ? "ops-lead" : undefined}>
                 <td>
-                  <ActionCell photo={photo} pack={pack} write={write} />
+                  <span className="ops-state">
+                    <span className={`ops-dot ${STATUS_DOT[photo.status]}`} aria-hidden="true" />
+                    {photo.status}
+                  </span>
                 </td>
+                <td>
+                  <a href={photo.providerPageUrl} rel="noreferrer">
+                    Photo {photo.providerPhotoId} on Pexels
+                  </a>
+                </td>
+                <td>
+                  <a href={photo.photographerUrl} rel="noreferrer">
+                    {photo.photographerName}
+                  </a>
+                </td>
+                <td className="ops-num">
+                  {photo.width} x {photo.height}
+                </td>
+                <td>{photo.licenseName}</td>
+                <td className="ops-mono ops-wrap">{when(photo.retrievedAt)}</td>
+                <td className="ops-wrap">
+                  {photo.reviewedBy ? (
+                    <>
+                      {photo.reviewedBy} <span className="ops-mono">{when(photo.reviewedAt)}</span>
+                    </>
+                  ) : (
+                    <span className="ops-none">not yet</span>
+                  )}
+                </td>
+                <td className="ops-mono">{photo.id}</td>
+                {showActions ? (
+                  <td>
+                    <ActionCell photo={photo} />
+                  </td>
+                ) : null}
+              </tr>
+              {showActions && photo.status === "pending" ? (
+                <tr>
+                  <td className="ops-follow" colSpan={COLUMNS_WITH_ACTIONS}>
+                    <ReviewForm photo={photo} pack={pack} write={write} />
+                  </td>
+                </tr>
               ) : null}
-            </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>

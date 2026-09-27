@@ -50,6 +50,15 @@ export const OPS_CSS = `
 .ops-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
 .ops-wrap,.ops-table td.ops-wrap{white-space:normal;max-width:52ch}
 
+/* A full-width follow-on row under a table row, for text the operator must read
+   whole before acting (the stock bound-3 attestation). A cell in a scrolling
+   table is as wide as the table, so its body is capped to the viewport and held
+   at the scroll box's left edge: readable at 390 and 1280 with no sideways
+   scroll, wherever the table itself has been scrolled to. */
+.ops-table tr.ops-lead td{border-bottom:none}
+.ops-table td.ops-follow{white-space:normal;padding-top:0;padding-bottom:14px}
+.ops-follow-body{position:sticky;left:12px;max-width:min(72ch,calc(100vw - 80px))}
+
 /* Status */
 .ops-state{display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .ops-dot{width:8px;height:8px;border-radius:999px;background:var(--np-ink-muted);flex:0 0 auto}

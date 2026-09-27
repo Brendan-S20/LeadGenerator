@@ -3,9 +3,11 @@
  * scripts/screenshot-ops.tsx, this does not stand a server up behind the operator
  * gate: it renders the same markup /ops/stock renders, against a seeded library,
  * once as a write-capable operator (the Actions column: the approve form with the
- * verbatim bound-3 attestation, and the reject/withdraw confirm links) and once as
+ * verbatim bound-3 attestation in a full-width row under the photo's row, and the
+ * reject/withdraw confirm links) and once as
  * a read-only session (no Actions column, the read-only note), with the real CSS,
- * and shoots each at 1280 with Playwright.
+ * and shoots each at 390 and 1280 with Playwright. It exits nonzero if the page
+ * scrolls sideways or any attestation is clipped by its table's scroll box.
  *
  *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-stock.tsx
  *
@@ -13,7 +15,7 @@
  * fixed placeholder string, because no session is minted here; the point of the
  * shot is the presence or absence of the controls, not a live token.
  */
-import React from "react";
+import React, { Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { chromium } from "playwright";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -35,8 +37,8 @@ const STOCK_CSS = `
 .ops-stock-pack{margin:0 0 32px}
 .ops-stock-pack h2{font-size:18px;margin:0 0 6px;font-weight:800}
 .ops-stock-pack .ops-scroll{margin-bottom:20px}
-.ops-act{display:flex;flex-direction:column;gap:8px;min-width:280px;white-space:normal}
-.ops-act .ops-attest{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;max-width:52ch}
+.ops-act{display:flex;flex-direction:column;gap:8px;white-space:normal}
+.ops-act .ops-attest{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
 .ops-act .ops-attest input{margin-top:3px;flex:0 0 auto}
 .ops-act button{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--np-accent);
   border-radius:var(--np-radius-s);background:var(--np-accent);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
@@ -85,27 +87,31 @@ function when(iso: string | null): string {
   return iso ? iso.replace("T", " ").replace(/\.\d+Z$/, "Z") : "";
 }
 
+function ReviewForm({ photo }: { photo: StockPhotoRow }) {
+  return (
+    <div className="ops-follow-body">
+      <form action="/ops/stock/act" method="post" className="ops-act">
+        <input type="hidden" name="action" value="approve" />
+        <input type="hidden" name="id" value={photo.id} />
+        <input type="hidden" name="csrf" value={CSRF} />
+        <label className="ops-attest">
+          <input type="checkbox" name="attest" value="1" required />
+          <span>{stockAttestation(PACK, OPERATOR, photo.altText)}</span>
+        </label>
+        <button type="submit">Approve</button>
+      </form>
+      <p style={{ margin: "8px 0 0" }}>
+        <a className="ops-danger" href={`/ops/stock/confirm?action=reject&id=${photo.id}`}>
+          Reject
+        </a>
+      </p>
+    </div>
+  );
+}
+
 function ActionCell({ photo }: { photo: StockPhotoRow }) {
   if (photo.status === "pending") {
-    return (
-      <>
-        <form action="/ops/stock/act" method="post" className="ops-act">
-          <input type="hidden" name="action" value="approve" />
-          <input type="hidden" name="id" value={photo.id} />
-          <input type="hidden" name="csrf" value={CSRF} />
-          <label className="ops-attest">
-            <input type="checkbox" name="attest" value="1" required />
-            <span>{stockAttestation(PACK, OPERATOR, photo.altText)}</span>
-          </label>
-          <button type="submit">Approve</button>
-        </form>
-        <p style={{ margin: "8px 0 0" }}>
-          <a className="ops-danger" href={`/ops/stock/confirm?action=reject&id=${photo.id}`}>
-            Reject
-          </a>
-        </p>
-      </>
-    );
+    return <span className="ops-none">approve or reject below</span>;
   }
   if (photo.status === "approved") {
     return (
@@ -164,6 +170,8 @@ function Body({ write }: { write: boolean }) {
                 <th scope="col" className="ops-num">
                   Size
                 </th>
+                <th scope="col">Licence</th>
+                <th scope="col">Retrieved</th>
                 <th scope="col">Reviewed</th>
                 <th scope="col">Library id</th>
                 {write ? <th scope="col">Actions</th> : null}
@@ -171,30 +179,53 @@ function Body({ write }: { write: boolean }) {
             </thead>
             <tbody>
               {photos.map((photo) => (
-                <tr key={photo.id}>
-                  <td>
-                    <span className="ops-state">
-                      <span className={`ops-dot ${STATUS_DOT[photo.status]}`} aria-hidden="true" />
-                      {photo.status}
-                    </span>
-                  </td>
-                  <td>
-                    <a href={photo.providerPageUrl} rel="noreferrer">
-                      Photo {photo.providerPhotoId} on Pexels
-                    </a>
-                  </td>
-                  <td>{photo.photographerName}</td>
-                  <td className="ops-num">
-                    {photo.width} x {photo.height}
-                  </td>
-                  <td>{photo.reviewedBy ? `${photo.reviewedBy} ${when(photo.reviewedAt)}` : "not yet"}</td>
-                  <td className="ops-mono">{photo.id}</td>
-                  {write ? (
+                <Fragment key={photo.id}>
+                  <tr className={write && photo.status === "pending" ? "ops-lead" : undefined}>
                     <td>
-                      <ActionCell photo={photo} />
+                      <span className="ops-state">
+                        <span className={`ops-dot ${STATUS_DOT[photo.status]}`} aria-hidden="true" />
+                        {photo.status}
+                      </span>
                     </td>
+                    <td>
+                      <a href={photo.providerPageUrl} rel="noreferrer">
+                        Photo {photo.providerPhotoId} on Pexels
+                      </a>
+                    </td>
+                    <td>
+                      <a href={photo.photographerUrl} rel="noreferrer">
+                        {photo.photographerName}
+                      </a>
+                    </td>
+                    <td className="ops-num">
+                      {photo.width} x {photo.height}
+                    </td>
+                    <td>{photo.licenseName}</td>
+                    <td className="ops-mono ops-wrap">{when(photo.retrievedAt)}</td>
+                    <td className="ops-wrap">
+                      {photo.reviewedBy ? (
+                        <>
+                          {photo.reviewedBy} <span className="ops-mono">{when(photo.reviewedAt)}</span>
+                        </>
+                      ) : (
+                        <span className="ops-none">not yet</span>
+                      )}
+                    </td>
+                    <td className="ops-mono">{photo.id}</td>
+                    {write ? (
+                      <td>
+                        <ActionCell photo={photo} />
+                      </td>
+                    ) : null}
+                  </tr>
+                  {write && photo.status === "pending" ? (
+                    <tr>
+                      <td className="ops-follow" colSpan={9}>
+                        <ReviewForm photo={photo} />
+                      </td>
+                    </tr>
                   ) : null}
-                </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -273,10 +304,24 @@ async function main(): Promise<void> {
   const page = await context.newPage();
   for (const name of ["write", "readonly", "confirm-withdraw"]) {
     await page.goto(`file://${join(process.cwd(), OUT, `${name}.html`)}`, { waitUntil: "load" });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.screenshot({ path: `${OUT}/${name}-1280.png`, fullPage: true });
-    const w = await page.evaluate(() => document.documentElement.scrollWidth);
-    console.log(`${name}: scrollWidth 1280=${w}`);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: `${OUT}/${name}-${width}.png`, fullPage: true });
+      // The page never scrolls sideways, and every attestation sits wholly inside
+      // its table's visible scroll box at scrollLeft 0: readable with no sideways scroll.
+      const probe = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const span of document.querySelectorAll(".ops-attest span")) {
+          const box = span.closest(".ops-scroll")!.getBoundingClientRect();
+          const r = span.getBoundingClientRect();
+          if (r.left < box.left || r.right > box.right) out.push(`clipped ${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(box.left)}..${Math.round(box.right)}`);
+        }
+        const tables = [...document.querySelectorAll(".ops-scroll")].map((el) => el.scrollWidth - el.clientWidth);
+        return { page: document.documentElement.scrollWidth, attest: document.querySelectorAll(".ops-attest span").length, clipped: out, tableOverflow: Math.max(0, ...tables) };
+      });
+      console.log(`${name} ${width}: page scrollWidth=${probe.page}, attestations=${probe.attest}, clipped=${probe.clipped.length ? probe.clipped.join("; ") : "none"}, table overflow=${probe.tableOverflow}px`);
+      if (probe.page > width || probe.clipped.length > 0) process.exitCode = 1;
+    }
   }
   await browser.close();
   console.log("done");
