@@ -26,21 +26,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-26-cc open: the CustomerReady rename. Brendan chose the name 2026-09-26,
-CustomerReady, domain customerready.app; The North stays the parent; sign-off becomes
-"CustomerReady, a product of The North." Scope: customer-facing brand strings, the domain
-defaults, and the product/spec docs. Internal identifiers stay: the NORTHLIGHT_* env var
-names, the Supabase project north-leads, and internal code symbols do NOT change (invisible
-to customers, deployment-coupled). Compliance reviews the customer-copy change (approved
-email strings).
-
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Rename Northlight to CustomerReady in customer-facing strings (email sign-offs to "CustomerReady, a product of The North.", the preview banner, page titles/metadata brand, any prospect-facing copy), the domain defaults (northlight.site to customerready.app, app.northlight.io to app.customerready.app in the middleware defaults and every test fixture and doc that hardcodes them), and the product/spec docs (CLAUDE.md and docs/01, 02, 04 to 10 where Northlight is the product name; keep The North). Do NOT touch: NORTHLIGHT_* env var names, the north-leads Supabase project, internal code symbols and variable names, docs/03-compliance.md, .claude/hive/ history, or any dated ruling/journal block (preserve the record). Update the tests that assert the renamed strings and domains. tsc, full suite, build, style all green | platform-engineer | src/**, docs/ (excluding docs/03), CLAUDE.md, test fixtures |
-
-After it lands: compliance reviews the customer-facing copy diff, then queen verifies, commits.
-The Vercel custom domain (customerready.app) and the Workspace email from-domain follow from
-Brendan once he has the domain and the account.
+None open. Prior: Sprint 2026-09-26-cc closed 2026-09-27: the CustomerReady rename shipped (74
+files: customer-facing brand, the customerready.app domain defaults, the product docs; internal
+identifiers left as-is). Middleware gating intact on the new domains (30/30), full suite 2089
+passed. Three follow-ups backlogged, none blocking: the SHA-pinned photo consent wording needs a
+compliance version bump to CustomerReady (before the first real owner), the outbound from-name
+allowlist needs customerready added (before any CustomerReady send), and the copy-funnel spec
+needs reconciling with the renamed code.
 
 Prior: Phase 2 operator console is 5 of 6 slices shipped: dashboard, operator accounts,
 stock write controls, owner-photo write controls, generation controls. Slice 6 (customer

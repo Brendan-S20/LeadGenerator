@@ -155,6 +155,20 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- Photo consent wording version 2, CustomerReady (compliance then platform, from the rename
+  sprint). The SHA-pinned photo consent (src/app/_lib/photos/copy.ts consentParagraphs) still reads
+  "gives Northlight permission ...". It is compared word-for-word and by SHA against docs/03
+  wording version 1, so a rename is a compliance act: compliance approves version 2 (the same text
+  with CustomerReady), then platform bumps PHOTO_CONSENT_WORDING_VERSION 1 to 2, updates the copy,
+  the SHA and the test. Binds before the first real owner consents (same gate as U2/U7).
+- Outbound from-name allowlist add customerready (integrations, compliance-adjacent, from the
+  rename sprint). src/lib/providers/outbound/compose.ts NAMES_US = /(northlight|the north)/i would
+  REJECT a "CustomerReady" from-name. "The North" still passes, so nothing breaks today, but add
+  customerready to the regex and update the sender fixtures before any send goes out as CustomerReady.
+- Reconcile the copy spec with the renamed code (growth, from the rename sprint). docs/copy-funnel-spec.md
+  (the canonical copy source) and docs/00-business-case.md still say Northlight, so the code copy now
+  diverges from the spec. Update the spec to CustomerReady; docs/11's northlight.zip/dir dev-instruction
+  is internal and can stay or change with the repo name.
 - Migrate magic_link, receipt and subscription_canceled templates to payload-carried copy
   (integrations flagged in the SMTP adapter sprint; compliance owns the wording). Those three
   still render from structured data rather than approved payload copy, unlike the photo emails.
