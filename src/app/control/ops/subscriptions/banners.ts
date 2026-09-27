@@ -1,0 +1,92 @@
+import type { LifecycleOutcome, LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+
+/**
+ * What /ops/subscriptions says after a lifecycle act (slice 6d). The redirect
+ * carries only identifiers (`life`, `code`, `notice`, `slug`, `audit`); every
+ * sentence is fixed here, so nothing from the URL is echoed but a slug that
+ * passed the slug pattern. Never an address, never a link.
+ */
+
+export type BannerTone = "ok" | "warn" | "bad";
+
+export interface LifecycleBanner {
+  readonly tone: BannerTone;
+  readonly text: string;
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+/** Each refusal, by name. Every one wrote no row and sent nothing. */
+export const REFUSAL_TEXT: Readonly<Record<LifecycleRefusal, string>> = {
+  reason_required: "Choose a reason from the list. There is no other reason and no free text.",
+  timing_required: "Choose when the cancel takes effect. There is no default.",
+  resume_required: "Choose until resumed, or a resume date within the next year.",
+  payment_failed_needs_immediately: "A payment failed cancel takes effect immediately, never at period end.",
+  ledger_unavailable:
+    "The operator audit ledger cannot be read on this deployment, so the rate limit and any held notice cannot be checked.",
+  no_subscription: "This tenant has no active subscription to change.",
+  no_recipient: "No account address is on file for this tenant, so no one could be told.",
+  no_email_sender: "No transactional email sender is configured, so the customer could not be told.",
+  no_reply_to: "NORTHLIGHT_REPLY_TO is not set, so the customer would have nowhere to reply.",
+  billing_not_live:
+    "Live billing is not on for this deployment. Test billing runs only locally and in tests; under the database only live billing is accepted.",
+  notice_unapproved: "The notice for this act is not approved, so the act is refused.",
+  notice_not_wired: "The approved notice cannot be sent truthfully yet: the email provider cannot record this case.",
+  notice_facts_missing: "A fact the notice needs is missing (the business name or the plan).",
+  subscription_canceled: "The subscription is already canceled.",
+  cancel_pending: "The subscription is set to cancel at period end, so a pause is refused.",
+  reason_unavailable: "Payment failed is offered only while the subscription is past due.",
+  pending_charges_unchecked:
+    "Cancel at period end is refused until the billing provider can report pending charges, which Stripe would collect at period end.",
+  outstanding_notice: "A notice is still owed to this customer. Repeat the act that is held to send it first.",
+  rate_limited: "Sign-in link limit reached for this account: 1 per 10 minutes and 3 per 24 hours. There is no override.",
+  open_invoice: "The subscription has an open invoice, which Stripe keeps retrying through a pause, so the pause notice would be false.",
+  no_subscription_at_provider: "The billing provider has no subscription for this tenant's checkout.",
+  billing_error:
+    "The billing provider refused or failed, so nothing was recorded here. Check the subscription at the provider before repeating.",
+};
+
+function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: string): LifecycleBanner {
+  const sent = notice === "sent";
+  switch (outcome) {
+    case "paused":
+      return sent
+        ? { tone: "ok", text: `Paused ${slug}. The customer was sent the pause notice.` }
+        : { tone: "warn", text: `Paused ${slug}, but the notice did not send. It is listed under needs attention; repeat the same pause to send it.` };
+    case "canceled":
+      return sent
+        ? { tone: "ok", text: `Canceled ${slug}. The customer was sent the cancel notice.` }
+        : { tone: "warn", text: `Canceled ${slug}, but the notice did not send. It is listed under needs attention; repeat the same cancel to send it.` };
+    case "held":
+      return {
+        tone: "warn",
+        text: `Canceled ${slug}, but an open invoice was not voided, so the notice is held. Repeat the same cancel; the notice sends when it returns clean.`,
+      };
+    case "notice_sent":
+      return sent
+        ? { tone: "ok", text: `The owed notice was sent to ${slug}.` }
+        : { tone: "warn", text: `The owed notice to ${slug} did not send again. It stays under needs attention.` };
+    case "unchanged":
+      return { tone: "ok", text: `Nothing changed for ${slug}: the subscription was already in that state. No notice was sent and no row was written.` };
+    case "signin_sent":
+      return sent
+        ? { tone: "ok", text: `A sign-in link was sent to ${slug}'s account address on file.` }
+        : { tone: "warn", text: `The sign-in link to ${slug} did not send. The attempt counts against the limit.` };
+  }
+}
+
+const OUTCOMES: ReadonlySet<string> = new Set<LifecycleOutcome>(["paused", "canceled", "held", "notice_sent", "unchanged", "signin_sent"]);
+
+/** The banner for the redirect's query, or null when there is nothing (or nothing valid) to say. */
+export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string }): LifecycleBanner | null {
+  const slug = typeof q.slug === "string" && SLUG.test(q.slug) ? q.slug : null;
+  if (q.life === "refused") {
+    const code = q.code ?? "";
+    if (!Object.prototype.hasOwnProperty.call(REFUSAL_TEXT, code)) return null;
+    const text = REFUSAL_TEXT[code as LifecycleRefusal];
+    const tail = code === "billing_error" ? "" : " Nothing was changed.";
+    return { tone: "bad", text: `Refused${slug ? ` for ${slug}` : ""} (${code}). ${text}${tail}` };
+  }
+  if (slug === null || typeof q.life !== "string" || !OUTCOMES.has(q.life)) return null;
+  return outcomeText(q.life as LifecycleOutcome, typeof q.notice === "string" ? q.notice : null, slug);
+}

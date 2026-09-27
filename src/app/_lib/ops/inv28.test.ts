@@ -27,7 +27,11 @@
  *       (`src/lib/providers/db/`) and tests; the sign-in path's import
  *       closure reaches no other db table and no provider but the db
  *       provider and the composition root that hands it out; and the
- *       sign-out path's closure reaches no db table and no provider at all.
+ *       sign-out path's closure reaches no db table and no provider at all;
+ *   (g) ADR-0024: nothing under `src/app/_lib/ops` but `write-audit.ts` writes
+ *       ops_audit through `writeOpsAudit` directly, and every named write
+ *       route's POST hands the write to a console writer whose local call
+ *       closure reaches `recordOpsAudit`.
  *
  * Test files are exempt from (a) to (e): Next serves none of them. The scan
  * parses with the TypeScript compiler, so comments never count, and it
@@ -67,11 +71,14 @@ const SIGN_OUT_ROUTE = join(OPS_ROUTES, "sign-out/route.ts");
  * link-mint, one route (`uploads/act/route.ts`).
  * Sprint 2026-09-26-aa, slice 5: generation regenerate and clear_failed, one
  * route (`generation/act/route.ts`).
+ * Sprint 2026-09-27-ff, slice 6d: subscription pause and cancel and the
+ * sign-in link resend, one route (`subscriptions/act/route.ts`, L9).
  */
 const STOCK_ACT_ROUTE = join(OPS_ROUTES, "stock/act/route.ts");
 const UPLOADS_ACT_ROUTE = join(OPS_ROUTES, "uploads/act/route.ts");
 const GENERATION_ACT_ROUTE = join(OPS_ROUTES, "generation/act/route.ts");
-const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE, UPLOADS_ACT_ROUTE, GENERATION_ACT_ROUTE]);
+const SUBSCRIPTIONS_ACT_ROUTE = join(OPS_ROUTES, "subscriptions/act/route.ts");
+const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE, UPLOADS_ACT_ROUTE, GENERATION_ACT_ROUTE, SUBSCRIPTIONS_ACT_ROUTE]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
 const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
@@ -83,7 +90,14 @@ const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "ind
 const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE, ...NAMED_WRITE_ROUTES]);
 const WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const HTTP_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
-const FORM_TARGETS: ReadonlySet<string> = new Set(["/ops/enter", "/ops/sign-out", "/ops/stock/act", "/ops/uploads/act", "/ops/generation/act"]);
+const FORM_TARGETS: ReadonlySet<string> = new Set([
+  "/ops/enter",
+  "/ops/sign-out",
+  "/ops/stock/act",
+  "/ops/uploads/act",
+  "/ops/generation/act",
+  "/ops/subscriptions/act",
+]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
 const GATE_STATE = "opsSigninFailures";
@@ -502,6 +516,143 @@ function signOutPathViolations(readFile: (file: string) => string = read): strin
   return out;
 }
 
+// --------------------------------------------------------------- clause g
+//
+// ADR-0024, owed before slice 6's customer writer merged: every allowlisted
+// write handler audits through `recordOpsAudit` (which never throws and flags
+// `audit=failed`), and nothing under `src/app/_lib/ops` but `write-audit.ts`
+// writes ops_audit directly. (g1) bans a direct `writeOpsAudit`; (g2) requires
+// each named write route's POST to hand the write to a console writer whose
+// local call closure reaches `recordOpsAudit`, imported from `write-audit.ts`.
+
+const WRITE_AUDIT = join(OPS_LIB, "write-audit.ts");
+const ACCOUNTS_DB = join(OPS_LIB, "accounts-db.ts");
+
+function calleeName(call: ts.CallExpression): string | null {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return null;
+}
+
+/**
+ * The one shape a `writeOpsAudit` reference may take outside `write-audit.ts`:
+ * the body of an arrow that is the value of an object property `p`, where every
+ * `.p` read in the file is passed to `recordOpsAudit` as its writer (its second
+ * argument). That is a default writer for a test seam, still audited through
+ * `recordOpsAudit`. Anything else is a direct write.
+ */
+function isRecordOnlyWriter(sf: ts.SourceFile, ref: ts.Identifier): boolean {
+  const call = ref.parent;
+  if (!ts.isCallExpression(call) || call.expression !== ref) return false;
+  const arrow = call.parent;
+  if (!ts.isArrowFunction(arrow) || arrow.body !== call) return false;
+  const prop = arrow.parent;
+  if (!ts.isPropertyAssignment(prop) || prop.initializer !== arrow || !ts.isIdentifier(prop.name)) return false;
+  const name = prop.name.text;
+  let reads = 0;
+  let fed = 0;
+  walk(sf, (n) => {
+    if (!ts.isPropertyAccessExpression(n) || n.name.text !== name) return;
+    reads += 1;
+    const parent = n.parent;
+    if (ts.isCallExpression(parent) && calleeName(parent) === "recordOpsAudit" && parent.arguments[1] === n) fed += 1;
+  });
+  return reads > 0 && reads === fed;
+}
+
+function directAuditViolations(file: string, source: string): string[] {
+  if (file === WRITE_AUDIT || file === ACCOUNTS_DB || isTest(file)) return [];
+  const sf = parse(file, source);
+  const out: string[] = [];
+  walk(sf, (n) => {
+    if (!ts.isIdentifier(n) || n.text !== "writeOpsAudit") return;
+    if (ts.isImportSpecifier(n.parent)) return;
+    if (isRecordOnlyWriter(sf, n)) return;
+    out.push(`${rel(file)}:${lineOf(sf, n)} writes ops_audit through writeOpsAudit directly; a console writer audits through recordOpsAudit (ADR-0024)`);
+  });
+  return out;
+}
+
+/** Top-level functions (declarations and const arrows or function expressions) by name. */
+function localFunctions(sf: ts.SourceFile): Map<string, ts.Node> {
+  const out = new Map<string, ts.Node>();
+  for (const statement of sf.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) out.set(statement.name.text, statement);
+    if (ts.isVariableStatement(statement)) {
+      for (const decl of statement.declarationList.declarations) {
+        const init = decl.initializer;
+        if (ts.isIdentifier(decl.name) && init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) out.set(decl.name.text, init);
+      }
+    }
+  }
+  return out;
+}
+
+/** True when `start`, or a local function it calls (transitively), calls `target`. */
+function reachesCall(sf: ts.SourceFile, start: ts.Node, target: string): boolean {
+  const locals = localFunctions(sf);
+  const seen = new Set<ts.Node>();
+  const queue: ts.Node[] = [start];
+  while (queue.length > 0) {
+    const node = queue.shift() as ts.Node;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    let hit = false;
+    walk(node, (n) => {
+      if (!ts.isCallExpression(n)) return;
+      const name = calleeName(n);
+      if (name === target) hit = true;
+      else if (name !== null && ts.isIdentifier(n.expression) && locals.has(name)) queue.push(locals.get(name) as ts.Node);
+    });
+    if (hit) return true;
+  }
+  return false;
+}
+
+/** The console-writer modules a route's source imports by value from `src/app/_lib/ops`, by imported name. */
+function opsLibImports(file: string, sf: ts.SourceFile): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of sf.statements) {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
+    const target = resolveLocal(file, s.moduleSpecifier.text);
+    if (target === null || !inside(target, OPS_LIB) || target === REQUIRE_OPERATOR) continue;
+    const bindings = s.importClause?.namedBindings;
+    if (s.importClause?.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
+    for (const e of bindings.elements) if (!e.isTypeOnly) out.set(e.name.text, target);
+  }
+  return out;
+}
+
+function unauditedWriterViolations(route: string, readFile: (file: string) => string = read): string[] {
+  const sf = parse(route, readFile(route));
+  const post = exportsOf(sf).get("POST");
+  const body = statementsOf(post?.node ?? null);
+  if (body === null) return [`${rel(route)} has no POST this scan can read`];
+  const imported = opsLibImports(route, sf);
+  const handlers: Array<{ name: string; module: string }> = [];
+  for (const statement of body) {
+    walk(statement, (n) => {
+      if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return;
+      const module = imported.get(n.expression.text);
+      if (module) handlers.push({ name: n.expression.text, module });
+    });
+  }
+  if (handlers.length === 0) return [`${rel(route)} POST hands the write to no console writer under src/app/_lib/ops`];
+  const out: string[] = [];
+  for (const { name, module } of handlers) {
+    const msf = parse(module, readFile(module));
+    const fn = localFunctions(msf).get(name);
+    if (!fn) {
+      out.push(`${rel(module)} does not define ${name} as a function this scan can read`);
+      continue;
+    }
+    if (!reachesCall(msf, fn, "recordOpsAudit")) out.push(`${rel(module)} ${name} completes a write without recordOpsAudit (ADR-0024)`);
+    if (!importsFrom(module, msf, "recordOpsAudit", WRITE_AUDIT)) out.push(`${rel(module)} does not import recordOpsAudit from ${rel(WRITE_AUDIT)}`);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------- the sets
 
 const routeFiles = () => served(OPS_ROUTES).filter((f) => ROUTE_FILE.test(basename(f)));
@@ -605,6 +756,23 @@ describe("INV-28 over the real tree", () => {
   it("(f) the sign-in path reaches no other db table and no other provider; sign-out reaches none", () => {
     const v = [...signInPathViolations(), ...signOutPathViolations()];
     expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(g) ADR-0024: no console module writes ops_audit directly, and every named write handler audits through recordOpsAudit", () => {
+    const v = [...scan(served(OPS_LIB), directAuditViolations), ...[...NAMED_WRITE_ROUTES].flatMap((r) => unauditedWriterViolations(r))];
+    expect(v, `ADR-0024 (an audit write never throws). Offending uses:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(g) covers every named write route and finds each one's console writer", () => {
+    const writers = [...NAMED_WRITE_ROUTES].map((route) => [...opsLibImports(route, parse(route, read(route))).values()].map(rel));
+    expect(writers.flat()).toEqual(
+      expect.arrayContaining([
+        "src/app/_lib/ops/stock-write.ts",
+        "src/app/_lib/ops/photo-write.ts",
+        "src/app/_lib/ops/generation-write.ts",
+        "src/app/_lib/ops/customer-write.ts",
+      ]),
+    );
   });
 });
 
@@ -711,6 +879,65 @@ describe("each clause bites: planted sources fail", () => {
     const controls = join(OPS_ROUTES, "prospects/[slug]/generation-controls.tsx");
     expect(serverActionViolations(controls, 'export default function P() { return <form action="/ops/generation/wipe" method="post" />; }')).toHaveLength(1);
     expect(serverActionViolations(controls, 'export default function P() { return <form action="/ops/generation/act" method="post" />; }')).toEqual([]);
+  });
+
+  it("(a,c) the named subscriptions write route is allowed a POST but must gate on write capability first", () => {
+    expect(writeHandlerViolations(SUBSCRIPTIONS_ACT_ROUTE, read(SUBSCRIPTIONS_ACT_ROUTE))).toEqual([]);
+    expect(ungatedHandlerViolations(SUBSCRIPTIONS_ACT_ROUTE, read(SUBSCRIPTIONS_ACT_ROUTE))).toEqual([]);
+    const sessionOnly =
+      'import { checkOperatorSession } from "@/app/_lib/ops/gate";\nexport async function POST() { checkOperatorSession(null); }\n';
+    expect(ungatedHandlerViolations(SUBSCRIPTIONS_ACT_ROUTE, sessionOnly).length).toBeGreaterThan(0);
+    const readsFirst =
+      'import { requireWriteOperator } from "@/app/_lib/ops/require-operator";\nexport async function POST() { await Promise.resolve(0); await requireWriteOperator(); }\n';
+    expect(ungatedHandlerViolations(SUBSCRIPTIONS_ACT_ROUTE, readsFirst)).toHaveLength(1);
+    // Exactly one route: a sibling write route, or the /api spelling, is not on the allowlist.
+    expect(writeHandlerViolations(join(OPS_ROUTES, "subscriptions/other/route.ts"), "export async function POST() {}\n")).toHaveLength(1);
+    expect(writeHandlerViolations(join(OPS_ROUTES, "subscriptions/confirm/route.ts"), "export async function POST() {}\n")).toHaveLength(1);
+  });
+
+  it("(b) a stray form target on the subscriptions surface still fails; /ops/subscriptions/act is allowed", () => {
+    const confirm = join(OPS_ROUTES, "subscriptions/confirm/page.tsx");
+    expect(serverActionViolations(confirm, 'export default function P() { return <form action="/ops/subscriptions/refund" method="post" />; }')).toHaveLength(1);
+    expect(serverActionViolations(confirm, 'export default function P() { return <form action="/api/ops/subscriptions" method="post" />; }')).toHaveLength(1);
+    expect(serverActionViolations(confirm, 'export default function P() { return <form action="/ops/subscriptions/act" method="post" />; }')).toEqual([]);
+    // The real confirm page and list page pass.
+    expect(serverActionViolations(confirm, read(confirm))).toEqual([]);
+  });
+
+  it("(g) a console writer that calls writeOpsAudit directly fails, however it is spelled", () => {
+    const writer = join(OPS_LIB, "customer-write.ts");
+    const direct = 'import { writeOpsAudit } from "./accounts-db";\nexport async function applyX() { await writeOpsAudit({ operatorId: "o", action: "a.b" }); }\n';
+    expect(directAuditViolations(writer, direct)).toHaveLength(1);
+    const aliased = 'import { writeOpsAudit } from "./accounts-db";\nconst w = writeOpsAudit;\nexport async function applyX() { await w({ operatorId: "o", action: "a.b" }); }\n';
+    expect(directAuditViolations(writer, aliased)).toHaveLength(1);
+    // A test-seam default is allowed only when every read of it feeds recordOpsAudit...
+    const seam =
+      'const deps = { audit: (e) => writeOpsAudit(e) };\nexport async function applyX() { await recordOpsAudit({ operatorId: "o", action: "a.b" }, deps.audit); }\n';
+    expect(directAuditViolations(writer, seam)).toEqual([]);
+    // ...and fails the moment one read calls it directly.
+    const leaked = `${seam}export async function other() { await deps.audit({ operatorId: "o", action: "a.b" }); }\n`;
+    expect(directAuditViolations(writer, leaked)).toHaveLength(1);
+    // The definer and the one sanctioned caller are exempt.
+    expect(directAuditViolations(ACCOUNTS_DB, read(ACCOUNTS_DB))).toEqual([]);
+    expect(directAuditViolations(WRITE_AUDIT, read(WRITE_AUDIT))).toEqual([]);
+  });
+
+  it("(g) a named write handler that completes a write without recordOpsAudit fails", () => {
+    const writer = join(OPS_LIB, "customer-write.ts");
+    const real = read(writer);
+    expect(unauditedWriterViolations(SUBSCRIPTIONS_ACT_ROUTE)).toEqual([]);
+    // Every recordOpsAudit call renamed away: the handler still writes, but audits nothing.
+    const stripped = real.replace(/recordOpsAudit\(/g, "Promise.resolve(");
+    expect(stripped).not.toBe(real);
+    const v = unauditedWriterViolations(SUBSCRIPTIONS_ACT_ROUTE, planted(writer, stripped));
+    expect(v.some((line) => line.includes("applyCustomerWrite completes a write without recordOpsAudit"))).toBe(true);
+    // A route whose POST hands off to nothing under _lib/ops fails too.
+    const inline = 'import { requireWriteOperator } from "@/app/_lib/ops/require-operator";\nexport async function POST() { await requireWriteOperator(); return new Response(null); }\n';
+    expect(unauditedWriterViolations(SUBSCRIPTIONS_ACT_ROUTE, planted(SUBSCRIPTIONS_ACT_ROUTE, inline))).toHaveLength(1);
+    // The same bite on an existing writer: stock's handler with its audit calls removed.
+    const stockWriter = join(OPS_LIB, "stock-write.ts");
+    const stockStripped = read(stockWriter).replace(/recordOpsAudit\(/g, "Promise.resolve(");
+    expect(unauditedWriterViolations(STOCK_ACT_ROUTE, planted(stockWriter, stockStripped)).length).toBeGreaterThan(0);
   });
 
   it("(d) a page that loads before it gates, or never gates", () => {

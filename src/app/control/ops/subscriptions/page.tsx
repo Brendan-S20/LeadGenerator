@@ -1,8 +1,13 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { listSubscriptions, type SubscriptionRow } from "@/app/_lib/ops/subscriptions";
+import { listSubscriptions } from "@/app/_lib/ops/subscriptions";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
+import { currentWriteSession } from "@/app/_lib/ops/write-session";
+import { lifecycleNeedsAttention } from "@/app/_lib/ops/customer-write";
 import { TableRegion } from "../_components/table-region";
+import { auditFailedBanner } from "../uploads/banners";
+import { lifecycleBanner } from "./banners";
+import { LIFECYCLE_CSS, LifecycleAttentionView, LifecycleBannerView, SubscriptionRowView } from "./sections";
 
 /**
  * /ops/subscriptions. Every subscription record, with its receipts.
@@ -13,14 +18,35 @@ import { TableRegion } from "../_components/table-region";
  * money that moved: no totals, no monthly recurring revenue, no projection.
  * The billing loop settles instantly against a fake (STATE.md sprint e) and a
  * total would read as revenue the moment someone screenshotted it.
+ *
+ * Slice 6d (ADR-0022 decision 6d, INV-28 ruling 2026-09-27, L1 to L10): a
+ * write-capable named operator sees a Controls column whose links open the
+ * confirm page for pause, cancel and send sign-in link; a read-only session
+ * sees none. Above the table, the outcome or refusal banner from the last act,
+ * `audit=failed` when its row did not land (ADR-0024), and the customers still
+ * owed a lifecycle notice (L5, L6). The Owner column says whether an address
+ * is on file and never shows it (L8: the operator never sees the address a
+ * sign-in link goes to).
  */
-export default async function OpsSubscriptionsPage() {
+export default async function OpsSubscriptionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ life?: string; code?: string; notice?: string; slug?: string; audit?: string | string[] }>;
+}) {
   await requireOperator();
+  const q = await searchParams;
   const rows = await listSubscriptions();
   const source = currentOpsSourceLabels();
+  const write = await currentWriteSession();
+  const attention = await lifecycleNeedsAttention();
+  const banner = lifecycleBanner(q);
+  const auditNote = auditFailedBanner(q.audit);
 
   return (
     <main>
+      <style>{LIFECYCLE_CSS}</style>
+      <LifecycleBannerView banner={banner} auditNote={auditNote} />
+      <LifecycleAttentionView items={attention} />
       <div className="ops-head">
         <h1>Subscriptions</h1>
         <span className="ops-note" style={{ margin: 0 }}>
@@ -49,6 +75,7 @@ export default async function OpsSubscriptionsPage() {
             <thead>
               <tr>
                 <th scope="col">Slug</th>
+                {write ? <th scope="col">Controls</th> : null}
                 <th scope="col">State</th>
                 <th scope="col">Tier</th>
                 <th scope="col" className="ops-num">
@@ -65,7 +92,7 @@ export default async function OpsSubscriptionsPage() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <Row key={row.slug} row={row} />
+                <SubscriptionRowView key={row.slug} row={row} write={write !== null} />
               ))}
             </tbody>
           </table>
@@ -73,68 +100,4 @@ export default async function OpsSubscriptionsPage() {
       )}
     </main>
   );
-}
-
-function Row({ row }: { row: SubscriptionRow }) {
-  return (
-    <tr>
-      <td className="ops-mono">{row.slug}</td>
-      <td>
-        <span className="ops-state">
-          <span className={`ops-dot ${dotClass(row)}`} aria-hidden="true" />
-          {row.state}
-        </span>
-        {row.test ? (
-          <div className="ops-test" title="The record says this money was not real">
-            TEST
-          </div>
-        ) : null}
-      </td>
-      <td>{row.tierName ?? (row.tier ? <span className="ops-err">unknown tier: {row.tier}</span> : dash())}</td>
-      <td className="ops-num">{row.priceUsd === null ? dash() : `$${row.priceUsd}`}</td>
-      <td className="ops-wrap">{row.ownerEmail ?? dash()}</td>
-      <td>{stamp(row.claimedAt)}</td>
-      <td>{stamp(row.startedAt)}</td>
-      <td>{stamp(row.currentPeriodEnd)}</td>
-      <td>{stamp(row.canceledAt)}</td>
-      <td>{stamp(row.publishedAt)}</td>
-      <td className="ops-wrap">
-        {row.receipts.length === 0 ? (
-          dash()
-        ) : (
-          <details className="ops-body">
-            <summary>
-              {row.receipts.length} receipt{row.receipts.length === 1 ? "" : "s"}
-            </summary>
-            <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
-              {row.receipts.map((receipt) => (
-                <li key={receipt.key}>
-                  {receipt.test ? <span className="ops-test">TEST </span> : null}
-                  {stamp(receipt.at)}, {receipt.tier}, ${receipt.priceUsd}.00, {receipt.type}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </td>
-    </tr>
-  );
-}
-
-function dotClass(row: SubscriptionRow): string {
-  if (row.state === "active") return "ok";
-  if (row.state === "past_due") return "bad";
-  return "";
-}
-
-/** ISO, not a locale format: this page is read by one operator who wants the
- * same string that is in the file, and a locale render would differ between
- * the server and anyone reading a screenshot of it. */
-function stamp(value: string | null) {
-  if (!value) return dash();
-  return <span className="ops-mono">{value.replace("T", " ").replace(/\.\d+Z$/, "Z")}</span>;
-}
-
-function dash() {
-  return <span className="ops-none">not set</span>;
 }
