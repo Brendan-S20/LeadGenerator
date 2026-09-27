@@ -296,3 +296,12 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   scripts/screenshot-ops.tsx fixture should add the lifecycle and rebuiltNotices groups, then make
   them required on NeedsAttentionView. An approved neutral account line for a pause-unknown read
   (growth then compliance), optional.
+- Move the owner image rule into the pipeline gate (pipeline-engineer, from the sprint gg review):
+  `ownerImageFindings` (src/app/_lib/photos/promote.ts) scans only img and source src/srcset, so an
+  unknown or withdrawn `/_media/<id>/` in og:image, twitter:image, JSON-LD (raw string, not parsed),
+  preload links and imagesrcset, CSS url(), video poster, SVG image, or a bare relative `_media/...`
+  passes; nothing checks a photo sits at its own kind's position. Not leaking today (the renderer
+  draws owner photos only in picture/source/img; generation places none). Fix: `ownerPhotos` on
+  RenderedGateContext, fail any `/_media/<id>/` neither placed stock nor in the map using the S2
+  imageRefs scanner and parsed JSON-LD, check position, delete the app copy. Needs one owner for
+  qa-rendered.ts and served-gate.ts in the same wave.
