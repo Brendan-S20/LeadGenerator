@@ -1,4 +1,4 @@
-# Northlight: Business Case
+# CustomerReady: Business Case
 
 **A product of The North. Prepared 2026-09-20. Working name, trademark not cleared.**
 
@@ -34,15 +34,15 @@ So the honest version of the promise is:
 
 > **Zero sales calls. Zero project management. Zero "can you send me your logo" email chains. Two consent moments, both under sixty seconds, both in the product.**
 
-Those two moments are: granting Northlight manager access on their Google profile, and approving the standing consent scope for what Northlight may publish on their behalf. Everything else is genuinely hands-off. This is still a radically better experience than any competitor, and it is the version that does not get the Google Cloud project disabled without warning.
+Those two moments are: granting CustomerReady manager access on their Google profile, and approving the standing consent scope for what CustomerReady may publish on their behalf. Everything else is genuinely hands-off. This is still a radically better experience than any competitor, and it is the version that does not get the Google Cloud project disabled without warning.
 
 ### 3.2 Review gating is illegal and must not be built
 
-Google's user contribution policy prohibits merchants from "selectively solicit[ing] positive reviews." The FTC's Rule on Consumer Reviews and Testimonials, 16 CFR Part 465, effective October 2024, carries civil penalties up to $53,088 per violation. The classic funnel that competitors still sell, where a happy customer is routed to Google and an unhappy one to a private feedback form, violates both. Northlight sends the same request, in the same words, to every customer, with the private feedback channel offered alongside the public review link for everyone. This is a compliance invariant, not a design preference. See `docs/03-compliance.md`.
+Google's user contribution policy prohibits merchants from "selectively solicit[ing] positive reviews." The FTC's Rule on Consumer Reviews and Testimonials, 16 CFR Part 465, effective October 2024, carries civil penalties up to $53,088 per violation. The classic funnel that competitors still sell, where a happy customer is routed to Google and an unhappy one to a private feedback form, violates both. CustomerReady sends the same request, in the same words, to every customer, with the private feedback channel offered alongside the public review link for everyone. This is a compliance invariant, not a design preference. See `docs/03-compliance.md`.
 
 ### 3.3 The business data you generate a site from cannot be stored
 
-Google Places API terms permit storing the place ID indefinitely and essentially nothing else. Yelp caps caching at 24 hours and forbids using its content to build your own listing database. The pattern that survives this, tightened 2026-09-21 after a live re-read of the Maps terms (ADR-0011): Places is an **identity resolver shown live to the prospect with attribution**, the prospect types or explicitly adopts their own facts on a form never pre-filled from the response, and the customer-entered record is what Northlight owns and may render forever. Previews are seeded from the prospect's own website, public registries, or operator research, never from Places output, because the terms separately forbid creating content from Google Maps Content. This remains better onboarding UX, so the constraint still costs little, and the counsel question on merchant adoption is on the pre-launch checklist.
+Google Places API terms permit storing the place ID indefinitely and essentially nothing else. Yelp caps caching at 24 hours and forbids using its content to build your own listing database. The pattern that survives this, tightened 2026-09-21 after a live re-read of the Maps terms (ADR-0011): Places is an **identity resolver shown live to the prospect with attribution**, the prospect types or explicitly adopts their own facts on a form never pre-filled from the response, and the customer-entered record is what CustomerReady owns and may render forever. Previews are seeded from the prospect's own website, public registries, or operator research, never from Places output, because the terms separately forbid creating content from Google Maps Content. This remains better onboarding UX, so the constraint still costs little, and the counsel question on merchant adoption is on the pre-launch checklist.
 
 ---
 
@@ -61,7 +61,7 @@ Google Places API terms permit storing the place ID indefinitely and essentially
 | Logging, monitoring, error tracking | | 0.10 |
 | Onboarding amortized over 24 months | $0.47 one time | 0.03 |
 | **Infrastructure and AI subtotal** | | **0.72** |
-| Domain, when Northlight registers it | ~$13/yr at Porkbun | 1.10 |
+| Domain, when CustomerReady registers it | ~$13/yr at Porkbun | 1.10 |
 | Stripe, at $249 ARPU | 2.9% + $0.30 + 0.7% Billing | 9.26 |
 | **All-in COGS at $249 ARPU** | | **11.08** |
 | **Gross margin** | | **95.5%** |
@@ -153,7 +153,7 @@ You asked for this modeled rather than assumed. Four options, evaluated against 
 - **Verdict:** The trial-end conversation reintroduces the thing the product exists to remove.
 
 ### Option C: Free instant preview, pay to publish (**recommended**)
-- **How it works:** Prospect enters a business name, or arrives via an outbound link where the preview already exists. The site is generated in under two minutes from public data they then confirm. It is live immediately at `theirname.northlight.site`, behind a `noindex` header and a share token. Everything works. The only thing they cannot do without paying is connect their own domain, go public to search engines, and switch on the Google Business Profile and review programs.
+- **How it works:** Prospect enters a business name, or arrives via an outbound link where the preview already exists. The site is generated in under two minutes from public data they then confirm. It is live immediately at `theirname.customerready.app`, behind a `noindex` header and a share token. Everything works. The only thing they cannot do without paying is connect their own domain, go public to search engines, and switch on the Google Business Profile and review programs.
 - **Cost exposure:** $0.45 per preview, and zero Google quota consumed, because nothing touches their profile until they pay.
 - **Conversion:** The asset does the selling. There is no trial-end moment, no reminder emails, no expiry. The prospect converts when they are ready, which for a small business owner is on their schedule, not yours.
 - **Compliance:** Cleanest of the four. No card rules, no trial rules, no Google consent needed pre-payment.

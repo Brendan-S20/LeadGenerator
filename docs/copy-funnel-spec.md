@@ -2,7 +2,9 @@
 
 Written by growth, sprint 2026-09-21-e. Re-cut by growth, sprint 2026-09-22-h, task #26, to the
 evidence-ranked wedge. Photo ownership lines rewritten by growth, sprint 2026-09-25-q, INV-29
-condition S7. These words are the source of truth for every money-bearing surface.
+condition S7. Product name reconciled to CustomerReady by growth, sprint 2026-09-27-ee, to match
+the 2026-09-26 rename in code; no other word moved. These words are the source of truth for every
+money-bearing surface.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
 
@@ -126,7 +128,7 @@ and the quote at `docs/05-design-system.md:541`.
 
 ## 0. Disclosure constants, verbatim everywhere money is shown
 
-- `DISCLOSURE_FEE`: "Northlight fee: ${price}/mo, {tier} plan. Month to month. Cancel anytime."
+- `DISCLOSURE_FEE`: "CustomerReady fee: ${price}/mo, {tier} plan. Month to month. Cancel anytime."
 - `DISCLOSURE_GBP`: "A Google Business Profile is free to create and manage yourself. This fee
   is for the site, the writing, and the ongoing work, not for the profile itself."
 
@@ -259,14 +261,14 @@ Subject: **Here's your link**
 
 > Hi,
 >
-> Tap this to sign in to {business_name}'s Northlight account.
+> Tap this to sign in to {business_name}'s CustomerReady account.
 >
 > [ Sign In ]
 >
 > This link works once and expires in 15 minutes. Didn't ask for this? Ignore it, nothing
 > happens.
 >
-> Northlight, a product of The North.
+> CustomerReady, a product of The North.
 
 ## 4. Fake checkout page
 
@@ -291,7 +293,7 @@ disabled in test mode."
 [changed 2026-09-22: one ownership sentence added after the cancel line. Both disclosure constants
 render verbatim and in the same order as before.]
 
-Subject: **Your Northlight receipt**
+Subject: **Your CustomerReady receipt**
 
 > Hi,
 >
@@ -308,7 +310,7 @@ Subject: **Your Northlight receipt**
 >
 > [ View Your Site ]   [ Manage Account ]
 >
-> Northlight, a product of The North.
+> CustomerReady, a product of The North.
 
 ## 6. Account page states
 
@@ -362,7 +364,7 @@ it and think "this is the opposite of the thing that burned me," before a single
 
 [unchanged 2026-09-22.]
 
-Left: wordmark "Northlight". Right: single link, **Sign in** (routes to the existing magic-link
+Left: wordmark "CustomerReady". Right: single link, **Sign in** (routes to the existing magic-link
 entry point, not a password form). No dropdown, no second nav item.
 
 ## 8.2 Hero
@@ -530,7 +532,7 @@ Post-submit register (`?sent=1`), growth sign-off, replaces "Got it. Watch your 
 
 [unchanged 2026-09-22.]
 
-One line: "Northlight, a product of The North." Nothing else.
+One line: "CustomerReady, a product of The North." Nothing else.
 
 # 9. Owner photo upload (`/u/<token>`, control host)
 
@@ -554,7 +556,7 @@ Rules for section 9, enforced in review:
    photo rule, item 5, couples every S7 line to this wording: if review widens it (an assignment,
    an exclusive licence, a right to keep a photo after the owner asks for it down), the S7 lines are
    withdrawn in the same commit.
-2. **"Nowhere else" binds us, not only the product.** No owner photo appears in Northlight's own
+2. **"Nowhere else" binds us, not only the product.** No owner photo appears in CustomerReady's own
    marketing, in outbound, in a sample on the landing page, on a Google Business Profile (that is
    INV-1's separate `media` class), or embedded in an email. The "your photos are up" email links to
    the site. It never carries the photo.
@@ -580,7 +582,7 @@ Rules for section 9, enforced in review:
 >
 > Title: **{required_count} photos for your site**
 >
-> Explainer: Northlight sent you this link so the empty photo frames on your site can show your
+> Explainer: CustomerReady sent you this link so the empty photo frames on your site can show your
 > real work. No account or password needed.
 
 `{required_count}` is the pack's required slot count (six for `trades_replacement`, three for
@@ -589,7 +591,7 @@ chore: **Photos for your site**. Send the count. It is exact, it is small, and a
 reader how long he is in for without us guessing at minutes.
 
 "The empty photo frames" points at what he already saw: the owner-slot plates on his preview say
-"These frames are waiting on your photos." The explainer answers who sent the link (Northlight) and
+"These frames are waiting on your photos." The explainer answers who sent the link (CustomerReady) and
 why (those frames), in one line. It does not name Brendan, because slice C moves minting to the
 owner's own account page and the line would go false.
 
@@ -598,9 +600,13 @@ owner's own account page and the line would go false.
 **[PENDING COMPLIANCE REVIEW, INV-1. This is the `site_photos` grant's evidence text. Recorded
 verbatim as rendered, with `{business_name}` filled, plus a wording version.]**
 
+**(wording version 2, pending compliance approval)** Version 1, approved by compliance 2026-09-25,
+named "Northlight" where version 2 names "CustomerReady." No other word differs. Until the office
+rules on version 2 and the platform applies it, the code renders version 1.
+
 > **Before you send anything**
 >
-> Every photo you send us stays yours. Tapping Agree gives Northlight permission to keep copies,
+> Every photo you send us stays yours. Tapping Agree gives CustomerReady permission to keep copies,
 > sized and cropped to fit, and show them on {business_name}'s website and its private preview.
 > Nowhere else. Ask, and we take any photo down.
 >
@@ -796,7 +802,7 @@ Recommended, 31 words:
 >
 > Brendan
 >
-> Northlight, a product of The North.
+> CustomerReady, a product of The North.
 
 Alternate, 24 words:
 
@@ -807,7 +813,7 @@ Alternate, 24 words:
 >
 > Brendan
 >
-> Northlight, a product of The North.
+> CustomerReady, a product of The North.
 
 Send the first. The question he has before he taps is what happens to his photos, and the first
 answers it in the S7 words before he reaches the consent screen, so the email and the page say the
@@ -816,7 +822,7 @@ screen to do all the reassuring. "I've looked at it" is true in Phase 1, where B
 operator who approves by CLI. When anyone else reviews, it becomes "we've." The link sits on its own
 line so a thumb can hit it. The footer line is outside the word count, as in section 3.
 
-**Held, INV-7.** The same words as a text from Brendan's own phone ("Brendan from Northlight here.
+**Held, INV-7.** The same words as a text from Brendan's own phone ("Brendan from CustomerReady here.
 Here's the link to send photos for {business_name}'s site from your phone: {link} Every photo you
 send us stays yours.") are drafted and not approved. ADR-0019 decision 1 puts a hand-sent text
 outside the product and requires a compliance ruling under INV-7 before the first one.
