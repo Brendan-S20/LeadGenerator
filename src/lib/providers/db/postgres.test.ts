@@ -483,3 +483,80 @@ describe("postgresDb: errors carry codes, never row values", () => {
     expect((await caught(db.tenants.getBySlug("acme-roofing"))).kind).toBe("timeout");
   });
 });
+
+describe("postgresDb: magicLinkUses (0015)", () => {
+  const HASH = "c".repeat(64);
+  const EXPIRES = "2026-09-23T12:15:00.000Z";
+
+  it("one POST: INSERT ... ON CONFLICT (token_hash) DO NOTHING RETURNING token_hash, and a returned row is a first use", async () => {
+    const { db, requests } = harness(() => json([{ token_hash: HASH }], 201));
+    expect(await db.magicLinkUses.consume(HASH, EXPIRES)).toBe(true);
+    expect(requests).toHaveLength(1);
+    const post = requests[0]!;
+    expect(post.method).toBe("POST");
+    expect(post.table).toBe("magic_link_uses");
+    expect(post.prefer).toContain("resolution=ignore-duplicates");
+    expect(post.prefer).toContain("return=representation");
+    expect(post.params.get("on_conflict")).toBe("token_hash");
+    expect(post.params.get("select")).toBe("token_hash");
+    // Only the digest and its expiry: used_at is the column default.
+    expect(post.body).toEqual({ token_hash: HASH, expires_at: EXPIRES });
+  });
+
+  it("no row back is a later use (the conflict did nothing)", async () => {
+    const { db } = harness(() => json([], 201));
+    expect(await db.magicLinkUses.consume(HASH, EXPIRES)).toBe(false);
+  });
+
+  it("a returned row that is not this digest, or two rows, is malformed_response, never a use", async () => {
+    await expect(harness(() => json([{ token_hash: "d".repeat(64) }], 201)).db.magicLinkUses.consume(HASH, EXPIRES)).rejects.toMatchObject({ kind: "malformed_response" });
+    await expect(harness(() => json([{ token_hash: HASH }, { token_hash: HASH }], 201)).db.magicLinkUses.consume(HASH, EXPIRES)).rejects.toMatchObject({
+      kind: "malformed_response",
+    });
+  });
+
+  it("a malformed digest or expiry sends nothing; no log line carries the digest", async () => {
+    const { db, requests, fetchLogs, opLogs } = harness(() => json([{ token_hash: HASH }], 201));
+    await expect(db.magicLinkUses.consume("C".repeat(64), EXPIRES)).rejects.toMatchObject({ kind: "invalid_request" });
+    await expect(db.magicLinkUses.consume(HASH, "later")).rejects.toMatchObject({ kind: "invalid_request" });
+    expect(requests).toHaveLength(0);
+    await db.magicLinkUses.consume(HASH, EXPIRES);
+    expect(JSON.stringify([...fetchLogs, ...opLogs])).not.toContain(HASH);
+  });
+
+  it("a 503 is retried under the ignore-duplicates POST; a retry after a landed first attempt reads as a use (fail closed)", async () => {
+    let n = 0;
+    const { db, requests } = harness(() => (++n === 1 ? json({ message: "unavailable" }, 503) : json([], 201)));
+    expect(await db.magicLinkUses.consume(HASH, EXPIRES)).toBe(false);
+    expect(requests).toHaveLength(2);
+  });
+});
+
+describe("postgresDb: sitePhotoActions.listForOps (INV-8 O6)", () => {
+  it("selects exactly id, class, performed_at and the slug, filtered to unnotified site_photos rows before the cutoff, oldest first", async () => {
+    const { db, requests } = harness(() =>
+      json([{ id: EVENT_ID, class: "site_photos", performed_at: T, tenants: { slug: "acme-roofing" } }]),
+    );
+    const rows = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "2026-09-25T00:00:00Z" });
+    expect(rows).toEqual([{ id: EVENT_ID, slug: "acme-roofing", class: "site_photos", performedAt: "2026-09-23T12:00:00.123Z" }]);
+    const get = requests[0]!;
+    expect(get.method).toBe("GET");
+    expect(get.table).toBe("action_log");
+    expect(get.params.get("select")).toBe("id,class,performed_at,tenants!inner(slug)");
+    expect(get.params.get("class")).toBe("eq.site_photos");
+    expect(get.params.get("notified_at")).toBe("is.null");
+    expect(get.params.get("performed_at")).toBe("lt.2026-09-25T00:00:00.000Z");
+    expect(get.params.get("order")).toBe("performed_at.asc,id.asc");
+    // Never the payload, the action label or the grant.
+    expect(get.params.get("select")).not.toMatch(/payload|action,|consent_grant_id|tenant_id/);
+  });
+
+  it("a malformed cutoff or filter sends nothing", async () => {
+    const { db, requests } = harness(() => json([]));
+    await expect(db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "yesterday" })).rejects.toMatchObject({ kind: "invalid_request" });
+    await expect(db.sitePhotoActions.listForOps({ unnotified: false as never, performedBefore: "2026-09-25T00:00:00Z" })).rejects.toMatchObject({
+      kind: "invalid_request",
+    });
+    expect(requests).toHaveLength(0);
+  });
+});

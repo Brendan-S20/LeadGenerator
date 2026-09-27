@@ -50,9 +50,29 @@ export type BillingErrorKind =
  *                          false;
  *   invoices_not_voided    an immediate cancel LANDED, but at least one open
  *                          invoice could not be voided. Repeat the same call:
- *                          it answers `changed: false` and voids the rest.
+ *                          it answers `changed: false` and voids the rest;
+ *   cancel_pending         a pause was refused because the subscription is
+ *                          already set to cancel (at period end, or at a
+ *                          `cancel_at` date): INV-28 L4;
+ *   draft_invoice          a pause was refused because a draft invoice exists.
+ *                          A draft made before the pause is on the "before"
+ *                          side of Stripe's pause, so `void` does not reach it
+ *                          and it can finalize and charge for the paused
+ *                          period: INV-28 L4a. Nothing deletes or voids the
+ *                          draft to get past this;
+ *   pending_charges        a cancel at period end was refused because the
+ *                          customer has pending invoice items, which Stripe
+ *                          collects at the period end, so "You won't be
+ *                          charged after that" would be false: INV-28 L6.
  */
-export type BillingRefusalCode = "no_subscription" | "subscription_canceled" | "open_invoice" | "invoices_not_voided";
+export type BillingRefusalCode =
+  | "no_subscription"
+  | "subscription_canceled"
+  | "open_invoice"
+  | "invoices_not_voided"
+  | "cancel_pending"
+  | "draft_invoice"
+  | "pending_charges";
 
 export interface BillingErrorOptions {
   status?: number;

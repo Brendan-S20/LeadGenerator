@@ -34,7 +34,9 @@ import {
   type PhotoRequestMint,
   type PhotoRequestRow,
   type PhotoRequestsTable,
+  type SitePhotoActionOpsRow,
   type SitePhotoActionRow,
+  type SitePhotoActionsOpsReads,
   type SitePhotoActionsTable,
   type SitePhotoGrantRow,
   type SitePhotoGrantsTable,
@@ -260,6 +262,16 @@ function toAction(raw: z.infer<typeof ActionRaw>, slug: string): SitePhotoAction
   };
 }
 
+/** The unnotified alert's columns (types.ts `SitePhotoActionOpsRow`, INV-8 O6): never the payload or the action label. */
+const ACTION_OPS_COLS = "id, class, performed_at, tenants!inner(slug)";
+
+const ActionOpsRaw = z.object({
+  id: z.string(),
+  class: z.literal(SITE_PHOTOS_ACTION_CLASS),
+  performed_at: Timestamp,
+  tenants: z.object({ slug: z.string() }),
+});
+
 /** Any grant's tenant and class, for the action insert's own check. */
 const AnyGrantRaw = z.object({ id: z.string(), tenant_id: z.string(), class: z.string() });
 
@@ -269,7 +281,7 @@ export function postgresPhotoTables(h: PgHelpers): {
   photoRequests: PhotoRequestsTable;
   sitePhotoGrants: SitePhotoGrantsTable;
   ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
-  sitePhotoActions: SitePhotoActionsTable;
+  sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads;
 } {
   const { client, run, exec, rows, one, pageAll, tenantIdFor } = h;
 
@@ -671,7 +683,7 @@ export function postgresPhotoTables(h: PgHelpers): {
       }),
   };
 
-  const sitePhotoActions: SitePhotoActionsTable = {
+  const sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads = {
     insert: (slug, input) =>
       run("sitePhotoActions.insert", async () => {
         const op = "sitePhotoActions.insert";
@@ -756,6 +768,31 @@ export function postgresPhotoTables(h: PgHelpers): {
             .range(from, to),
         );
         return raws.map((raw) => toAction(raw, slug));
+      }),
+
+    listForOps: (filter) =>
+      run("sitePhotoActions.listForOps", async () => {
+        const op = "sitePhotoActions.listForOps";
+        if (filter.unnotified !== true) throw new DbError("invalid_request", op, {}, "Only the unnotified list exists.");
+        if (!isInstantString(filter.performedBefore)) throw new DbError("invalid_request", op, {}, "performedBefore is not a valid instant.");
+        const before = new Date(filter.performedBefore).toISOString();
+        // Three columns and the slug, nothing else (INV-8 O6): no payload, no
+        // action label, no grant, no tenant id. The class filter keeps every
+        // other action_log row out. Read only.
+        const raws = await pageAll(op, ActionOpsRaw, (from, to) =>
+          client
+            .from("action_log")
+            .select(ACTION_OPS_COLS)
+            .eq("class", SITE_PHOTOS_ACTION_CLASS)
+            .is("notified_at", null)
+            .lt("performed_at", before)
+            .order("performed_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
+        );
+        return raws.map(
+          (raw): SitePhotoActionOpsRow => ({ id: raw.id, slug: raw.tenants.slug, class: raw.class, performedAt: iso(raw.performed_at) }),
+        );
       }),
   };
 

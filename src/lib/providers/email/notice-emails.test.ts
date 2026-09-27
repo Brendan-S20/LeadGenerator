@@ -172,6 +172,17 @@ describe("the fake and SMTP refuse the same malformed notices, and send nothing"
       { ...canceled(true), data: { ...(canceled(true).data as object), reason: "they asked nicely" } } as unknown as EmailMessage,
     ],
     ["an operator reason missing", { ...paused(true), data: { ...(paused(true).data as object), reason: undefined } } as unknown as EmailMessage],
+    // INV-28 ruling 2026-09-27 item 2: a pause keeps the site up; the offline pause branch was not approved.
+    ["a pause whose site is offline", { ...paused(true), data: { ...(paused(true).data as object), site: "offline" } } as unknown as EmailMessage],
+    ["a pause with no site", { ...paused(true), data: { ...(paused(true).data as object), site: undefined } } as unknown as EmailMessage],
+    // Item 3: a cancel's site is one of the approved branches, nothing else.
+    ["a cancel whose site case is not approved", { ...canceled(true), data: { ...(canceled(true).data as object), site: { case: "gone" } } } as unknown as EmailMessage],
+    ["a cancel whose site is the old pause string", { ...canceled(true), data: { ...(canceled(true).data as object), site: "stays_up" } } as unknown as EmailMessage],
+    [
+      "a cancel whose takedown has no date",
+      { ...canceled(true), data: { ...(canceled(true).data as object), site: { case: "stays_up_until", until: "soon" } } } as unknown as EmailMessage,
+    ],
+    ["a cancel whose up case carries anything else", { ...canceled(true), data: { ...(canceled(true).data as object), site: { case: "up", until: new Date() } } } as unknown as EmailMessage],
   ];
 
   for (const [label, message] of bad) {
@@ -189,4 +200,19 @@ describe("the fake and SMTP refuse the same malformed notices, and send nothing"
       expect(mails).toEqual([]);
     });
   }
+});
+
+describe("operator cancel site_line branches (INV-28 ruling 2026-09-27 item 3)", () => {
+  it("the up case, the one true today, goes through both adapters verbatim; so do the two approved later branches", async () => {
+    const email = fakeTransactionalEmailProvider({ logger: silentEmailLogger, outbox: { dir } });
+    const { provider, mails } = smtp();
+    const sites = [{ case: "up" }, { case: "stays_up_until", until: new Date("2026-10-27T00:00:00.000Z") }, { case: "offline_now" }] as const;
+    for (const site of sites) {
+      const message = { ...canceled(false), data: { ...(canceled(false).data as object), site } } as EmailMessage;
+      await email.send(message);
+      await provider.send(message);
+    }
+    expect(outbox().map((r) => (r.data as { site: { case: string } }).site.case).sort()).toEqual(["offline_now", "stays_up_until", "up"]);
+    expect(mails.map((m) => m.text)).toEqual([TEXT, TEXT, TEXT]);
+  });
 });

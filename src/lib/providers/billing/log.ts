@@ -20,7 +20,8 @@ export interface BillingLogRecord {
     | "retrieveSubscription"
     | "cancelSubscription"
     | "pauseSubscription"
-    | "resumeSubscription";
+    | "resumeSubscription"
+    | "inspectSubscription";
   readonly attempt: number;
   readonly ms: number;
   readonly status?: number;

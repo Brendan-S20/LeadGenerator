@@ -113,6 +113,76 @@ export interface SubscriptionResumeResult {
   readonly test: boolean;
 }
 
+export interface InspectSubscriptionArgs {
+  readonly sessionId: string;
+}
+
+/** Stripe's subscription statuses (docs.stripe.com/api/subscriptions/object, read 2026-09-27). Any other value is `malformed_response`, never a guess. */
+export type SubscriptionStatus = "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
+
+export const SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = Object.freeze([
+  "incomplete",
+  "incomplete_expired",
+  "trialing",
+  "active",
+  "past_due",
+  "canceled",
+  "unpaid",
+  "paused",
+]);
+
+/**
+ * What the provider says about a subscription right now: the one read the
+ * console's preflight and the account page's paused line rest on (INV-28 L4,
+ * L4a, L6; ADR-0025). Facts only, no personal data: no customer name, email,
+ * card, amount or invoice id.
+ *
+ * `status` is the provider's own (`past_due` included, which is what makes the
+ * `payment_failed` reason offerable). Stripe's `paused` status is NOT a pause
+ * of collection: it is a trial that ended without a payment method. Our pause
+ * is `paused` below. `cancelAtPeriodEnd` is Stripe's flag; `cancelAt` is when a
+ * scheduled cancel takes effect, set by either route (the flag, or a
+ * `cancel_at` date), and `cancelScheduled` is true for either on a subscription
+ * that has not ended. The three `has` fields are each one read, answered
+ * truthfully or not at all: a failed read throws, it never reads as false.
+ */
+export interface SubscriptionInspection {
+  readonly sessionId: string;
+  readonly status: SubscriptionStatus;
+  /** Collection is paused (`pause_collection` set). */
+  readonly paused: boolean;
+  /** When a paused collection resumes by itself, or null (not paused, or paused until resumed). */
+  readonly resumesAt: Date | null;
+  readonly cancelAtPeriodEnd: boolean;
+  /** When a scheduled cancel takes effect, or null when none is scheduled. */
+  readonly cancelAt: Date | null;
+  /** A cancel is scheduled and the subscription has not ended yet. */
+  readonly cancelScheduled: boolean;
+  /** The subscription has a finalized, unpaid invoice. */
+  readonly hasOpenInvoice: boolean;
+  /** The subscription has a draft invoice (one that can still finalize and charge). */
+  readonly hasDraftInvoice: boolean;
+  /** The customer has invoice items not yet on any invoice, which the next invoice would collect. */
+  readonly hasPendingItems: boolean;
+  /** True for a Stripe test-mode (or fake) subscription. */
+  readonly test: boolean;
+}
+
+/**
+ * The read beside the lifecycle. A separate interface so a caller that only
+ * pauses or cancels (and its test doubles) need not implement it; both
+ * adapters implement it, and `subscriptionLifecycleFromEnv` returns both
+ * together (`SubscriptionControls`). Same gate, same refusals as the lifecycle:
+ * a read against a live-mode key or object refuses `live_disabled` while live
+ * billing is off.
+ */
+export interface SubscriptionReader {
+  inspect(args: InspectSubscriptionArgs): Promise<SubscriptionInspection>;
+}
+
+/** The lifecycle and its read, as both adapters provide them. */
+export type SubscriptionControls = SubscriptionLifecycle & SubscriptionReader;
+
 /**
  * The lifecycle half of `BillingProvider`. A namespace rather than three
  * top-level methods because `FakeBillingProvider` already has a test-only
@@ -126,6 +196,13 @@ export interface SubscriptionResumeResult {
  * subscription, a canceled subscription asked to pause, resume or cancel at
  * period end); `unknown_session`; `unauthorized`; and after retries
  * `rate_limited`, `upstream`, `timeout`, `transport`.
+ *
+ * A pause refuses, by `code`, before any write: `subscription_canceled`;
+ * `cancel_pending` when a cancel is scheduled (L4); `open_invoice` (L4);
+ * `draft_invoice` when any draft invoice exists (L4a). A cancel at period end
+ * refuses `pending_charges` when the customer has pending invoice items (L6).
+ * The invoice and invoice item reads behind those refusals are made on every
+ * such call; if one fails, the call fails with it and nothing is written.
  */
 export interface SubscriptionLifecycle {
   cancel(args: CancelSubscriptionArgs): Promise<SubscriptionCancelResult>;

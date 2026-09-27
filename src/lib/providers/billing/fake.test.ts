@@ -229,4 +229,86 @@ describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6
       expect((await refusal(call)).kind).toBe("invalid_request");
     }
   });
+  it("inspect reads the facts the console's preflight rests on: status (past_due), pause, scheduled cancel, invoices, pending items", async () => {
+    const { billing, sessionId } = await subscribed();
+    const base = {
+      sessionId,
+      status: "active",
+      paused: false,
+      resumesAt: null,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      cancelScheduled: false,
+      hasOpenInvoice: false,
+      hasDraftInvoice: false,
+      hasPendingItems: false,
+      test: true,
+    };
+    expect(await billing.subscriptions.inspect({ sessionId })).toEqual(base);
+
+    const resumesAt = new Date("2026-11-01T00:00:00.000Z");
+    await billing.subscriptions.pause({ sessionId, resumesAt });
+    expect(await billing.subscriptions.inspect({ sessionId })).toEqual({ ...base, paused: true, resumesAt });
+    await billing.subscriptions.resume({ sessionId });
+
+    billing.stageInvoices(sessionId, { draftInvoices: 1, pendingItems: 2 });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ hasDraftInvoice: true, hasPendingItems: true });
+    billing.stageInvoices(sessionId, { draftInvoices: 0, pendingItems: 0 });
+
+    await billing.failPayment(sessionId);
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "past_due", hasOpenInvoice: true });
+    await billing.subscriptions.cancel({ sessionId, timing: "immediately" });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "canceled", hasOpenInvoice: false, cancelScheduled: false });
+
+    const other = await subscribed();
+    await other.billing.subscriptions.cancel({ sessionId: other.sessionId, timing: "at_period_end" });
+    expect(await other.billing.subscriptions.inspect({ sessionId: other.sessionId })).toMatchObject({
+      status: "active",
+      cancelAtPeriodEnd: true,
+      cancelScheduled: true,
+      cancelAt: new Date("2026-10-27T12:00:00.000Z"),
+    });
+    expect((await refusal(() => billing.subscriptions.inspect({ sessionId: "cs_test_never_minted" }))).kind).toBe("unknown_session");
+  });
+
+  it("L4: a pause is refused cancel_pending on a subscription set to cancel, even when already paused, and nothing changes", async () => {
+    const { billing, sessionId } = await subscribed();
+    await billing.subscriptions.pause({ sessionId, resumesAt: null });
+    await billing.subscriptions.cancel({ sessionId, timing: "at_period_end" });
+    expect(await refusal(() => billing.subscriptions.pause({ sessionId, resumesAt: null }))).toMatchObject({ kind: "invalid_request", code: "cancel_pending" });
+    const fresh = await subscribed();
+    await fresh.billing.subscriptions.cancel({ sessionId: fresh.sessionId, timing: "at_period_end" });
+    expect((await refusal(() => fresh.billing.subscriptions.pause({ sessionId: fresh.sessionId, resumesAt: new Date("2026-11-01T00:00:00Z") }))).code).toBe("cancel_pending");
+    expect(await fresh.billing.subscriptions.inspect({ sessionId: fresh.sessionId })).toMatchObject({ paused: false, cancelScheduled: true });
+  });
+
+  it("L4a: a pause is refused draft_invoice while any draft exists, and the draft is left exactly where it was", async () => {
+    const { billing, sessionId } = await subscribed();
+    billing.stageInvoices(sessionId, { draftInvoices: 1 });
+    expect(await refusal(() => billing.subscriptions.pause({ sessionId, resumesAt: null }))).toMatchObject({ kind: "invalid_request", code: "draft_invoice" });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ paused: false, hasDraftInvoice: true });
+    billing.stageInvoices(sessionId, { draftInvoices: 0 });
+    expect(await billing.subscriptions.pause({ sessionId, resumesAt: null })).toMatchObject({ changed: true });
+  });
+
+  it("L6: a cancel at period end is refused pending_charges while the customer has pending items, even on a repeat; an immediate cancel is not", async () => {
+    const { billing, sessionId } = await subscribed();
+    billing.stageInvoices(sessionId, { pendingItems: 1 });
+    expect(await refusal(() => billing.subscriptions.cancel({ sessionId, timing: "at_period_end" }))).toMatchObject({ kind: "invalid_request", code: "pending_charges" });
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ cancelScheduled: false, status: "active" });
+
+    billing.stageInvoices(sessionId, { pendingItems: 0 });
+    await billing.subscriptions.cancel({ sessionId, timing: "at_period_end" });
+    billing.stageInvoices(sessionId, { pendingItems: 1 });
+    expect((await refusal(() => billing.subscriptions.cancel({ sessionId, timing: "at_period_end" }))).code).toBe("pending_charges");
+    expect(await billing.subscriptions.cancel({ sessionId, timing: "immediately" })).toMatchObject({ changed: true });
+  });
+
+  it("stageInvoices takes whole non-negative counts for a completed session only", async () => {
+    const { billing, sessionId } = await subscribed();
+    expect(() => billing.stageInvoices(sessionId, { draftInvoices: -1 })).toThrow();
+    expect(() => billing.stageInvoices(sessionId, { pendingItems: 1.5 })).toThrow();
+    const open = await billing.createCheckoutSession({ tenantSlug: "bravo-heating", tier: "growth" });
+    expect(() => billing.stageInvoices(open.sessionId, { draftInvoices: 1 })).toThrow();
+  });
 });

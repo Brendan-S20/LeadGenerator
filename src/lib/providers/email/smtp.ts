@@ -37,7 +37,7 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import type { EmailMessage } from "./templates";
+import type { EmailMessage, OpsAlertData } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -174,6 +174,8 @@ export interface SmtpEmailOptions {
   readonly sleep?: (ms: number) => Promise<void>;
   /** Returns [0, 1). Injected so jitter is deterministic in tests. */
   readonly random?: () => number;
+  /** Where `OPS_ALERT_TO` is read, at send time (O1). Defaults to `process.env`. */
+  readonly env?: EmailEnv;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -203,7 +205,33 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "subscription_paused_by_operator":
     case "subscription_canceled_by_operator":
       return { subject: markTest(message.data.test, message.data.subject), text: message.data.text };
+    case "ops_alert":
+      return renderOpsAlert(message.data);
   }
+}
+
+/**
+ * The internal ops alert (INV-8 amendment 2026-09-27c), rendered here from
+ * identifiers alone so that no content can reach it (O2): counts, ages, and
+ * per row the action_log id, tenant slug, action class and time. No address,
+ * no link, no customer words. It goes to The North, never a customer.
+ */
+function renderOpsAlert(data: OpsAlertData): { subject: string; text: string } {
+  const rows = data.count === 1 ? "row" : "rows";
+  const subject = `CustomerReady ops alert: ${data.count} action_log ${rows} unnotified past ${data.thresholdHours} hours`;
+  const listed =
+    data.rows.length < data.count ? `The ${data.rows.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
+  const lines = [
+    `${data.count} action_log ${rows} still have no owner notice (notified_at is empty) ${data.thresholdHours} or more hours after the action. The oldest is ${data.oldestAgeHours} hours old. INV-2 requires the owner's notice within 48 hours. ${listed}`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "action_log id | tenant | class | performed at (UTC)",
+    ...data.rows.map((row) => `${row.actionId} | ${row.slug} | ${row.actionClass} | ${row.performedAt.toISOString()}`),
+    "",
+    "This alert does not notify any owner and never sets notified_at.",
+  ];
+  return { subject, text: lines.join("\n") };
 }
 
 function markTest(test: boolean, subject: string): string {
@@ -294,7 +322,7 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
 
       // The same gate the fake runs (`./validate`): a message SMTP delivers is
       // one the fake would also have written, and vice versa.
-      const problem = sendProblemOf(message);
+      const problem = sendProblemOf(message, options.env ?? process.env);
       if (problem) {
         log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: problem.kind });
         throw new EmailError(problem.kind, problem.message);

@@ -124,7 +124,13 @@ export const PEXELS_PAGE_PREFIX = "https://www.pexels.com/";
 export const PEXELS_IMAGE_PREFIX = "https://images.pexels.com/";
 export const PEXELS_TERMS_URL = "https://www.pexels.com/terms-of-service/";
 export const PEXELS_LICENSE_NAMES: ReadonlySet<string> = new Set(["Pexels License", "CC0 1.0"]);
-export const STOCK_PACK_PATTERN = /^[a-z][a-z_]{1,39}$/;
+/**
+ * A pack id: lowercase, a letter first, then letters, digits or underscores.
+ * Digits are allowed because `professional_b2b` is a real pack id; 0011's
+ * original CHECK refused them, so 0016 replaces `stock_photos_pack_check`
+ * with this pattern. The two must stay the same string.
+ */
+export const STOCK_PACK_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 export const STOCK_SUBJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 export const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;

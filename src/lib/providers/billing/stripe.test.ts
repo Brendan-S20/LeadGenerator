@@ -9,6 +9,10 @@
  * line or an error.
  */
 
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { isBillingError, type BillingError } from "./errors";
 import type { BillingLogRecord } from "./log";
@@ -86,11 +90,22 @@ function harness(handler: Handler, options: Partial<StripeBillingOptions> = {}) 
   return { billing, requests, logs, sleeps };
 }
 
-/** A Stripe that answers the reads and hands every mutation to `mutate`. */
-function world(mutate: Handler, reads: { session?: unknown; invoices?: unknown[]; subscription?: unknown } = {}): Handler {
+/**
+ * A Stripe that answers the reads and hands every mutation to `mutate`.
+ * `invoices` answers the open invoice list, `drafts` the draft list, `items`
+ * the customer's pending invoice items.
+ */
+function world(
+  mutate: Handler,
+  reads: { session?: unknown; invoices?: unknown[]; drafts?: unknown[]; items?: unknown[]; subscription?: unknown } = {},
+): Handler {
   return (req, n) => {
     if (req.method === "GET" && req.path === `/v1/checkout/sessions/${SESSION}`) return json(reads.session ?? session());
-    if (req.method === "GET" && req.path === "/v1/invoices") return json({ object: "list", data: reads.invoices ?? [], has_more: false });
+    if (req.method === "GET" && req.path === "/v1/invoices") {
+      const data = req.query.get("status") === "draft" ? (reads.drafts ?? []) : (reads.invoices ?? []);
+      return json({ object: "list", data, has_more: false });
+    }
+    if (req.method === "GET" && req.path === "/v1/invoiceitems") return json({ object: "list", data: reads.items ?? [], has_more: false });
     if (req.method === "GET" && req.path === `/v1/subscriptions/${SUB}`) return json(reads.subscription ?? subscription());
     return mutate(req, n);
   };
@@ -297,7 +312,12 @@ describe("cancel", () => {
       world((req) => (req.method === "POST" ? json(subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END })) : json({}, 404)), { session: session({ subscription: SUB }) }),
     );
     await billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" });
-    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET /v1/checkout/sessions/${SESSION}`, `GET /v1/subscriptions/${SUB}`, `POST /v1/subscriptions/${SUB}`]);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      `GET /v1/checkout/sessions/${SESSION}`,
+      `GET /v1/subscriptions/${SUB}`,
+      "GET /v1/invoiceitems",
+      `POST /v1/subscriptions/${SUB}`,
+    ]);
   });
 });
 
@@ -435,6 +455,171 @@ describe("retries, timeouts and what is logged", () => {
     for (const secret of [TEST_KEY, "private.example", "Owner Name", "cus_PRIVATE"]) expect(surfaces).not.toContain(secret);
     expect(error.message).toContain("resource_missing");
     expect(logs.at(-1)).toMatchObject({ event: "billing.error", op: "retrieveSession", errorKind: "invalid_request", status: 400, stripeCode: "resource_missing", mode: "test", sessionId: SESSION });
+  });
+});
+
+describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () => {
+  const gets = (requests: Req[]) => requests.filter((r) => r.method === "GET");
+
+  it("inspect: the session, then open invoices, draft invoices and the customer's pending items, each limit 1; reads only", async () => {
+    const { billing, requests, logs } = harness(world(() => json({}, 500)));
+    const result = await billing.subscriptions.inspect({ sessionId: SESSION });
+    expect(result).toEqual({
+      sessionId: SESSION,
+      status: "active",
+      paused: false,
+      resumesAt: null,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      cancelScheduled: false,
+      hasOpenInvoice: false,
+      hasDraftInvoice: false,
+      hasPendingItems: false,
+      test: true,
+    });
+    expect(mutations(requests)).toEqual([]);
+    expect(requests.map((r) => `${r.path}?${r.query.toString()}`)).toEqual([
+      `/v1/checkout/sessions/${SESSION}?expand%5B%5D=subscription`,
+      `/v1/invoices?subscription=${SUB}&status=open&limit=1`,
+      `/v1/invoices?subscription=${SUB}&status=draft&limit=1`,
+      "/v1/invoiceitems?customer=cus_PRIVATE&pending=true&limit=1",
+    ]);
+    for (const r of requests) {
+      expect(r.headers.get("stripe-version")).toBe(STRIPE_API_VERSION);
+      expect(r.headers.get("idempotency-key")).toBeNull();
+    }
+    // The customer id is an identifier Stripe hands us; it never reaches a log line.
+    expect(JSON.stringify(logs)).not.toContain("cus_PRIVATE");
+  });
+
+  it("inspect reports past_due, a dated pause, a scheduled cancel by either route, and every invoice fact", async () => {
+    const resumes = unix("2026-11-01T00:00:00Z");
+    const busy = harness(
+      world(() => json({}, 500), {
+        session: session({ subscription: subscription({ status: "past_due", pause_collection: { behavior: "void", resumes_at: resumes }, cancel_at_period_end: true, cancel_at: PERIOD_END }) }),
+        invoices: [{ id: "in_open", status: "open" }],
+        drafts: [{ id: "in_draft", status: "draft" }],
+        items: [{ id: "ii_pending" }],
+      }),
+    );
+    expect(await busy.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({
+      status: "past_due",
+      paused: true,
+      resumesAt: new Date(resumes * 1000),
+      cancelAtPeriodEnd: true,
+      cancelAt: new Date(PERIOD_END * 1000),
+      cancelScheduled: true,
+      hasOpenInvoice: true,
+      hasDraftInvoice: true,
+      hasPendingItems: true,
+    });
+
+    // A cancel_at date without the flag is a scheduled cancel too.
+    const dated = harness(world(() => json({}, 500), { session: session({ subscription: subscription({ cancel_at: PERIOD_END }) }) }));
+    expect(await dated.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ cancelAtPeriodEnd: false, cancelScheduled: true, cancelAt: new Date(PERIOD_END * 1000) });
+
+    // Ended: nothing is scheduled any more.
+    const ended = harness(world(() => json({}, 500), { session: session({ subscription: subscription({ status: "canceled", cancel_at_period_end: true, cancel_at: PERIOD_END, ended_at: PERIOD_END }) }) }));
+    expect(await ended.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ status: "canceled", cancelScheduled: false, cancelAt: null });
+  });
+
+  it("inspect fails closed: an unknown status or no customer is malformed_response, and a failed read throws rather than reading as none", async () => {
+    const odd = harness(world(() => json({}, 500), { session: session({ subscription: subscription({ status: "frozen" }) }) }));
+    expect((await refusal(() => odd.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("malformed_response");
+
+    const noCustomer = harness(world(() => json({}, 500), { session: session({ subscription: subscription({ customer: undefined }) }) }));
+    expect((await refusal(() => noCustomer.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("malformed_response");
+
+    const down = harness((req, n) => (req.path === "/v1/invoiceitems" ? json({ error: { type: "api_error" } }, 503) : world(() => json({}, 500))(req, n)));
+    expect((await refusal(() => down.billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("upstream");
+  });
+
+  it("inspect passes the same gate: a live key without BILLING_LIVE_ENABLED makes no request", async () => {
+    const { billing, requests } = harness(world(() => json({})), { env: { STRIPE_SECRET_KEY: LIVE_KEY } });
+    expect((await refusal(() => billing.subscriptions.inspect({ sessionId: SESSION }))).kind).toBe("live_disabled");
+    expect(requests).toEqual([]);
+  });
+
+  it("L4: a pause on a subscription set to cancel (the flag, or a cancel_at date) is refused cancel_pending before any invoice read or write, even when already paused", async () => {
+    for (const sub of [
+      subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END }),
+      subscription({ cancel_at_period_end: false, cancel_at: PERIOD_END }),
+      subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END, pause_collection: { behavior: "void", resumes_at: null } }),
+    ]) {
+      const { billing, requests } = harness(world(() => json({}, 500), { session: session({ subscription: sub }) }));
+      expect(await refusal(() => billing.subscriptions.pause({ sessionId: SESSION, resumesAt: null }))).toMatchObject({ kind: "invalid_request", code: "cancel_pending" });
+      expect(requests.map((r) => r.path)).toEqual([`/v1/checkout/sessions/${SESSION}`]);
+    }
+  });
+
+  it("L4a: any draft invoice refuses the pause draft_invoice; nothing voids, deletes, finalizes or pays it", async () => {
+    const { billing, requests } = harness(world(() => json({}, 500), { drafts: [{ id: "in_renewal", status: "draft" }] }));
+    expect(await refusal(() => billing.subscriptions.pause({ sessionId: SESSION, resumesAt: null }))).toMatchObject({ kind: "invalid_request", code: "draft_invoice" });
+    expect(mutations(requests)).toEqual([]);
+    const draftRead = gets(requests).find((r) => r.path === "/v1/invoices" && r.query.get("status") === "draft")!;
+    expect(Object.fromEntries(draftRead.query)).toEqual({ subscription: SUB, status: "draft", limit: "1" });
+  });
+
+  it("L4a: a failed draft list read refuses the pause; the POST is never sent", async () => {
+    const { billing, requests } = harness((req, n) =>
+      req.path === "/v1/invoices" && req.query.get("status") === "draft" ? json({ error: { type: "api_error" } }, 503) : world(() => json(subscription()))(req, n),
+    );
+    expect((await refusal(() => billing.subscriptions.pause({ sessionId: SESSION, resumesAt: null }))).kind).toBe("upstream");
+    expect(mutations(requests)).toEqual([]);
+  });
+
+  it("L6: pending invoice items refuse a cancel at period end pending_charges, on a repeat too, and the POST is never sent", async () => {
+    const fresh = harness(world(() => json(subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END })), { items: [{ id: "ii_proration" }] }));
+    expect(await refusal(() => fresh.billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" }))).toMatchObject({ kind: "invalid_request", code: "pending_charges" });
+    expect(mutations(fresh.requests)).toEqual([]);
+    const itemsRead = gets(fresh.requests).find((r) => r.path === "/v1/invoiceitems")!;
+    expect(Object.fromEntries(itemsRead.query)).toEqual({ customer: "cus_PRIVATE", pending: "true", limit: "1" });
+
+    const repeat = harness(world(() => json({}, 500), { session: session({ subscription: subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END }) }), items: [{ id: "ii_later" }] }));
+    expect((await refusal(() => repeat.billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" }))).code).toBe("pending_charges");
+
+    // An immediate cancel never reads them: it voids, and sends invoice_now=false.
+    const now = harness(
+      world((req) => (req.method === "DELETE" ? json(subscription({ status: "canceled", ended_at: unix("2026-09-27T12:00:00Z") })) : json({}, 404)), { items: [{ id: "ii_x" }] }),
+    );
+    await now.billing.subscriptions.cancel({ sessionId: SESSION, timing: "immediately" });
+    expect(now.requests.some((r) => r.path === "/v1/invoiceitems")).toBe(false);
+  });
+
+  it("L6: a failed pending item read refuses; it never reads as none", async () => {
+    const { billing, requests } = harness((req, n) => (req.path === "/v1/invoiceitems" ? json({ error: { type: "api_error" } }, 500) : world(() => json(subscription()))(req, n)));
+    expect((await refusal(() => billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" }))).kind).toBe("upstream");
+    expect(mutations(requests)).toEqual([]);
+  });
+});
+
+describe("ADR-0025: no billing code collects, pays or finalizes an invoice", () => {
+  it("no string in the billing sources names /pay, /finalize or auto_advance, so nothing can send them", () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const offenders: string[] = [];
+    for (const name of readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))) {
+      const source = readFileSync(join(dir, name), "utf8");
+      const sf = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+          if (/\/(pay|finalize)\b|auto_advance/.test(node.text)) offenders.push(`${name}: ${node.text}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the scan sees a planted one (it is not vacuous)", () => {
+    const sf = ts.createSourceFile("p.ts", "const p = `/v1/invoices/${id}/pay`; const q = [\"auto_advance\", \"true\"];", ts.ScriptTarget.Latest, true);
+    const hits: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if ((ts.isStringLiteralLike(node) || ts.isTemplateTail(node)) && /\/(pay|finalize)\b|auto_advance/.test(node.text)) hits.push(node.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(hits).toEqual(["/pay", "auto_advance"]);
   });
 });
 

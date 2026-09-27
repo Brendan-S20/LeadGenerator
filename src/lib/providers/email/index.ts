@@ -33,6 +33,12 @@ export {
   isEmailTemplateName,
   isSingleAddress,
   requiresReplyTo,
+  type OpsAlertData,
+  type OpsAlertRow,
+  OPS_ALERT_TO_ENV,
+  OPS_ALERT_MAX_ROWS,
+  opsAlertRecipient,
+  buildOpsAlert,
 } from "./templates";
 
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";

@@ -15,7 +15,7 @@ import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testin
 import { hashOperatorSecret } from "@/app/_lib/ops/gate";
 import type { OpsAccounts } from "@/app/_lib/ops/accounts-db";
 import { DbError } from "./errors";
-import { postgresOpsAccounts } from "./ops-accounts-postgres";
+import { postgresLifecycleLedger, postgresOpsAccounts } from "./ops-accounts-postgres";
 import { silentDbLogger } from "./log";
 
 const config = requireScratchOrAnnounceSkip("providers/db/ops-accounts.pg.test.ts");
@@ -116,5 +116,65 @@ describe.skipIf(!config)("postgresOpsAccounts on scratch Postgres with 0014", ()
     await expect(stack().sql("update ops_audit set action = 'tampered'")).rejects.toThrow();
     await expect(stack().sql("delete from ops_audit")).rejects.toThrow();
     expect(await stack().sql("select count(*)::int as n from ops_audit")).toEqual([{ n: 2 }]);
+  });
+  it("the lifecycle ledger reads ops_audit back: by action, by target, since a time, oldest first, detail as written", async () => {
+    const a = accounts();
+    const ledger = postgresLifecycleLedger({ env: stack().restEnv, logger: silentDbLogger, maxAttempts: 1 });
+    const op = await a.createOperator({ displayName: "Bren North", secretScrypt: SECRET_A });
+    // Written with explicit times so the order and the since filter are exact.
+    // `sql` wraps its query in a select, so the insert goes through sqlAs, as the superuser.
+    await stack().sqlAs(
+      "postgres",
+      `insert into ops_audit (operator_id, action, target, detail, at) values
+         ('${op.id}', 'subscription.pause',  'alpha-drains', '{"kind":"pause","notice":"sent"}',   '2026-09-27 10:00:00+00'),
+         ('${op.id}', 'account.signin_link', 'alpha-drains', null,                                   '2026-09-27 10:05:00+00'),
+         ('${op.id}', 'subscription.cancel', 'bravo-heating', '{"kind":"cancel","timing":"at_period_end"}', '2026-09-27 11:00:00+00'),
+         ('${op.id}', 'subscription.notice', 'alpha-drains', '["not","an","object"]',               '2026-09-27 12:00:00+00'),
+         ('${op.id}', 'stock.approve',       'alpha-drains', '{"x":1}',                             '2026-09-27 13:00:00+00');`,
+    );
+    const lifecycle = ["subscription.pause", "subscription.cancel", "subscription.notice"];
+
+    const all = await ledger.list({ actions: lifecycle, since: new Date(0) });
+    expect(all).toEqual([
+      { action: "subscription.pause", target: "alpha-drains", detail: { kind: "pause", notice: "sent" }, at: "2026-09-27T10:00:00.000Z" },
+      { action: "subscription.cancel", target: "bravo-heating", detail: { kind: "cancel", timing: "at_period_end" }, at: "2026-09-27T11:00:00.000Z" },
+      // A jsonb that is not an object reads as no detail.
+      { action: "subscription.notice", target: "alpha-drains", detail: null, at: "2026-09-27T12:00:00.000Z" },
+    ]);
+    // No operator id leaves the reader.
+    expect(JSON.stringify(all)).not.toContain(op.id);
+
+    expect((await ledger.list({ actions: lifecycle, target: "alpha-drains", since: new Date(0) })).map((r) => r.action)).toEqual([
+      "subscription.pause",
+      "subscription.notice",
+    ]);
+    // `since` is inclusive, the recording ledger's semantics.
+    expect((await ledger.list({ actions: lifecycle, since: new Date("2026-09-27T11:00:00.000Z") })).map((r) => r.at)).toEqual([
+      "2026-09-27T11:00:00.000Z",
+      "2026-09-27T12:00:00.000Z",
+    ]);
+    const resends = await ledger.list({ actions: ["account.signin_link"], target: "alpha-drains", since: new Date("2026-09-26T00:00:00.000Z") });
+    expect(resends).toEqual([{ action: "account.signin_link", target: "alpha-drains", detail: null, at: "2026-09-27T10:05:00.000Z" }]);
+    expect(await ledger.list({ actions: [], since: new Date(0) })).toEqual([]);
+    expect(await ledger.list({ actions: lifecycle, target: "nobody-here", since: new Date(0) })).toEqual([]);
+
+    // Read only: the reader wrote nothing.
+    expect(await stack().sql("select count(*)::int as n from ops_audit")).toEqual([{ n: 5 }]);
+  });
+
+  it("the ledger pages past PostgREST's row cap, so a count read from it is never truncated", async () => {
+    const a = accounts();
+    const ledger = postgresLifecycleLedger({ env: stack().restEnv, logger: silentDbLogger, maxAttempts: 1 });
+    const op = await a.createOperator({ displayName: "Bren North", secretScrypt: SECRET_A });
+    await stack().sqlAs(
+      "postgres",
+      `insert into ops_audit (operator_id, action, target, at)
+         select '${op.id}', 'account.signin_link', 'alpha-drains', timestamptz '2026-09-01 00:00:00+00' + (g || ' seconds')::interval
+           from generate_series(1, 1205) as g;`,
+    );
+    const rows = await ledger.list({ actions: ["account.signin_link"], target: "alpha-drains", since: new Date(0) });
+    expect(rows).toHaveLength(1205);
+    expect(rows[0]!.at).toBe("2026-09-01T00:00:01.000Z");
+    expect(rows.at(-1)!.at).toBe("2026-09-01T00:20:05.000Z");
   });
 });

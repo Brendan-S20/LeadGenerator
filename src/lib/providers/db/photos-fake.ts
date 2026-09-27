@@ -50,7 +50,9 @@ import {
   type OwnerReviewStatus,
   type PhotoRequestRow,
   type PhotoRequestsTable,
+  type SitePhotoActionOpsRow,
   type SitePhotoActionRow,
+  type SitePhotoActionsOpsReads,
   type SitePhotoActionsTable,
   type SitePhotoGrantRow,
   type SitePhotoGrantsTable,
@@ -71,7 +73,7 @@ export interface FakePhotoTables {
   readonly photoRequests: PhotoRequestsTable;
   readonly sitePhotoGrants: SitePhotoGrantsTable;
   readonly ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
-  readonly sitePhotoActions: SitePhotoActionsTable;
+  readonly sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads;
   counts(): { photoRequests: number; sitePhotoGrants: number; ownerMedia: number; sitePhotoActions: number };
 }
 
@@ -415,7 +417,7 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
    * class is unrepresentable here; `photos.pg.test.ts` proves that refusal
    * against a real Google-class grant.
    */
-  const sitePhotoActions: SitePhotoActionsTable = {
+  const sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads = {
     async insert(slug, input) {
       const op = "sitePhotoActions.insert";
       check(isUuid(input.id), op, "action_log_pkey", "22P02");
@@ -462,6 +464,17 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
         .filter((a) => a.tenantId === tenant.id)
         .sort((a, b) => byText(a.performedAt, b.performedAt) || byText(a.id, b.id))
         .map(actionRow);
+    },
+
+    async listForOps(filter) {
+      const op = "sitePhotoActions.listForOps";
+      if (filter.unnotified !== true) throw new DbError("invalid_request", op, {}, "Only the unnotified list exists.");
+      if (!isInstantString(filter.performedBefore)) throw new DbError("invalid_request", op, {}, "performedBefore is not a valid instant.");
+      const before = new Date(filter.performedBefore).getTime();
+      return [...actions.values()]
+        .filter((a) => a.notifiedAt === null && new Date(a.performedAt).getTime() < before)
+        .sort((a, b) => byText(a.performedAt, b.performedAt) || byText(a.id, b.id))
+        .map((a): SitePhotoActionOpsRow => ({ id: a.id, slug: ctx.slugOf(a.tenantId), class: a.class, performedAt: a.performedAt }));
     },
   };
 

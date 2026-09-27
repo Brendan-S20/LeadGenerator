@@ -15,6 +15,8 @@ import { writeOutbox, type OutboxOptions } from "./outbox";
 export interface FakeEmailOptions {
   logger?: EmailLogger;
   outbox?: OutboxOptions;
+  /** Where `OPS_ALERT_TO` is read, at send time (O1). Defaults to `process.env`. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export function fakeTransactionalEmailProvider(options: FakeEmailOptions = {}): TransactionalEmail {
@@ -29,7 +31,7 @@ export function fakeTransactionalEmailProvider(options: FakeEmailOptions = {}): 
 
       // The same gate the SMTP adapter runs (`./validate`): a message the fake
       // writes must be one the live sender would also have delivered.
-      const problem = sendProblemOf(message);
+      const problem = sendProblemOf(message, options.env ?? process.env);
       if (problem) {
         log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: problem.kind });
         throw new EmailError(problem.kind, problem.message);

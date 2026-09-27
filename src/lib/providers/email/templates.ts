@@ -193,8 +193,14 @@ export interface SubscriptionPausedByOperatorEmailData {
   readonly pausedAt: Date;
   /** When collection resumes by itself, or null when paused until an operator resumes it. */
   readonly resumesAt: Date | null;
-  /** What the platform does to the site while the plan is paused (growth's open item 1). */
-  readonly site: "stays_up" | "offline";
+  /**
+   * The site while the plan is paused: it stays up, the only branch the pause
+   * notice may carry (INV-28 ruling 2026-09-27, "An operator pause keeps the
+   * site up: approved"; body.4 of the pinned block). Growth's offline pause
+   * branch was not approved and is not representable: taking a paused site
+   * down would need its own reviewed notice first.
+   */
+  readonly site: "stays_up";
   readonly subject: string;
   readonly text: string;
   readonly test: boolean;
@@ -210,11 +216,87 @@ export interface SubscriptionCanceledByOperatorEmailData {
   readonly timing: "at_period_end" | "immediately";
   /** When the plan ends: `canceledAt` for `immediately`, the paid period's end for `at_period_end`. */
   readonly endsAt: Date;
-  /** What happens to the site: served until a date, or offline now. */
-  readonly site: { readonly case: "stays_up_until"; readonly until: Date } | { readonly case: "offline_now" };
+  /**
+   * The site's state from the platform's own record, never an operator's
+   * choice, one case per approved `site_line` branch of the pinned
+   * `subscription_canceled_by_operator` block (INV-28 ruling 2026-09-27 item 3):
+   *   up              `site_line.up`, "Your site is still up. If that changes,
+   *                   we'll email you first." The only true case today: no
+   *                   takedown of a canceled tenant's site exists.
+   *   stays_up_until  `site_line.takedown_scheduled`, with `until` as
+   *                   `{site_off_on}`; for when the platform builds a takedown.
+   *   offline_now     `site_line.offline`; likewise.
+   * The ruling binds the last two: no site is taken down, or has a takedown
+   * scheduled, until a reviewed notice naming the date has been sent.
+   */
+  readonly site: { readonly case: "up" } | { readonly case: "stays_up_until"; readonly until: Date } | { readonly case: "offline_now" };
   readonly subject: string;
   readonly text: string;
   readonly test: boolean;
+}
+
+// ------------------------------------------------------------- ops_alert
+//
+// INV-8 amendment 2026-09-27c, conditions O1 to O6: the one internal template.
+// It goes to The North's own inbox, never a customer, and says which
+// `action_log` rows are still unnotified past the alert threshold (INV-14 B3,
+// INV-2). Unlike every customer notice it carries no payload copy: the
+// provider renders it from identifiers alone (`renderMail`), so no sentence of
+// customer content can ride in it. `sendProblemOf` refuses any key beyond the
+// ones declared here.
+
+/** The environment variable naming the one inbox an ops alert may go to (O1). */
+export const OPS_ALERT_TO_ENV = "OPS_ALERT_TO";
+
+/** At most this many rows are listed in one alert; `count` still says how many there are. */
+export const OPS_ALERT_MAX_ROWS = 200;
+
+/** One unnotified `action_log` row, by identifiers only (O2): never an address, a payload, consent wording or facts text. */
+export interface OpsAlertRow {
+  /** The `action_log` row id. */
+  readonly actionId: string;
+  readonly slug: string;
+  /** The row's `action_class` value, e.g. `site_photos`. */
+  readonly actionClass: string;
+  /** When the action was performed (`action_log.performed_at`). */
+  readonly performedAt: Date;
+}
+
+export interface OpsAlertData {
+  /** Which check this is. One today. */
+  readonly kind: "action_log_unnotified";
+  /** The age past which a row is listed, in whole hours (36 under O4). */
+  readonly thresholdHours: number;
+  /** When the check ran. */
+  readonly checkedAt: Date;
+  /** How many rows are over the threshold, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  readonly count: number;
+  /** The oldest listed row's age at `checkedAt`, in whole hours. */
+  readonly oldestAgeHours: number;
+  /** Oldest first. */
+  readonly rows: readonly OpsAlertRow[];
+}
+
+/**
+ * The ops alert inbox, or null. Read from the environment at the moment of
+ * the call (O1), trimmed, and only when it is one plain address: no list, no
+ * display name, nothing a header could be built from. There is no fallback
+ * address; unset is null and nothing sends.
+ */
+export function opsAlertRecipient(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const value = env[OPS_ALERT_TO_ENV]?.trim() ?? "";
+  return isSingleAddress(value) ? value : null;
+}
+
+/**
+ * The only way the app should build an ops alert: the recipient comes from
+ * `OPS_ALERT_TO` and nowhere else, so no caller ever types or chooses an
+ * address. Null when the variable is unset or malformed (the caller logs and
+ * surfaces it, O5, and sends nothing).
+ */
+export function buildOpsAlert(data: OpsAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  const to = opsAlertRecipient(env);
+  return to === null ? null : { to, template: "ops_alert", data };
 }
 
 /**
@@ -248,7 +330,9 @@ export type EmailMessage =
       readonly replyTo: string;
       readonly template: "subscription_canceled_by_operator";
       readonly data: SubscriptionCanceledByOperatorEmailData;
-    };
+    }
+  /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
+  | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertData };
 
 export type EmailTemplateName = EmailMessage["template"];
 
@@ -264,6 +348,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "site_rebuilt",
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
+  "ops_alert",
 ]);
 
 const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["template"]>([

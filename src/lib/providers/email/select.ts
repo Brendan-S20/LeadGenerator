@@ -66,6 +66,7 @@ export function transactionalEmailFromEnv(env: EmailEnv = process.env, options: 
   if (smtp.status === "complete") {
     return smtpTransactionalEmailProvider({
       config: smtp.config,
+      env,
       ...(options.logger ? { logger: options.logger } : {}),
     });
   }
@@ -76,6 +77,7 @@ export function transactionalEmailFromEnv(env: EmailEnv = process.env, options: 
   if ((env["DATA_BACKEND"] ?? "").trim() === "postgres") return null;
   const dir = env[OUTBOX_DIR_ENV]?.trim();
   return fakeTransactionalEmailProvider({
+    env,
     ...(options.logger ? { logger: options.logger } : {}),
     ...(dir ? { outbox: { dir } } : {}),
   });

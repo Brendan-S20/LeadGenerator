@@ -146,6 +146,8 @@ describe("INV-8: no template crosses", () => {
 
   it("reads both template unions (a pattern drift fails here, not silently)", () => {
     expect(transactional).toContain("magic_link");
+    // The internal ops alert (INV-8 amendment 2026-09-27c, O3) is covered by both scans below.
+    expect(transactional).toContain("ops_alert");
     expect(outbound).toContain("preview_invite");
   });
 

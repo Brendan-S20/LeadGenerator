@@ -38,7 +38,8 @@ import {
   assertResumesAt,
   assertSessionId,
   type SubscriptionCancelResult,
-  type SubscriptionLifecycle,
+  type SubscriptionControls,
+  type SubscriptionInspection,
   type SubscriptionPauseResult,
   type SubscriptionResumeResult,
 } from "./lifecycle";
@@ -56,6 +57,10 @@ interface StoredSubscription {
   paused: { resumesAt: Date | null } | null;
   /** Finalized, unpaid invoices (`failPayment` opens one). An immediate cancel voids them; a pause refuses while any exist. */
   openInvoices: number;
+  /** Draft invoices. A pause refuses while any exist (L4a); nothing here deletes or voids one. */
+  draftInvoices: number;
+  /** The customer's invoice items on no invoice yet. A cancel at period end refuses while any exist (L6). */
+  pendingItems: number;
 }
 
 interface StoredSession {
@@ -75,7 +80,7 @@ export interface FakeBillingOptions {
 }
 
 export interface FakeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionLifecycle;
+  readonly subscriptions: SubscriptionControls;
   /** Settles a TEST session, as a real Stripe test-mode checkout would settle once a test card is submitted. Delivers `checkout.completed`. */
   completeCheckout(sessionId: string): Promise<void>;
   /** Test-only: simulates the subscription lifecycle event Stripe would send when a completed session's subscription is canceled. */
@@ -88,6 +93,13 @@ export interface FakeBillingProvider extends BillingProvider {
    * is delivered, as Stripe's webhook would at that moment.
    */
   reachPeriodEnd(sessionId: string): Promise<void>;
+  /**
+   * Test-only: sets how many draft invoices the subscription has and how many
+   * pending invoice items its customer has, the two facts only Stripe's
+   * invoice reads would otherwise supply (L4a, L6). Open invoices come from
+   * `failPayment`, as before.
+   */
+  stageInvoices(sessionId: string, state: { readonly draftInvoices?: number; readonly pendingItems?: number }): void;
 }
 
 let counter = 0;
@@ -174,7 +186,10 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
   }
 
   /** The session's live subscription, with a pause whose resume date has passed read as resumed, as Stripe does. */
-  function requireSubscription(sessionId: string, op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription"): { session: StoredSession; sub: StoredSubscription } {
+  function requireSubscription(
+    sessionId: string,
+    op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription" | "inspectSubscription",
+  ): { session: StoredSession; sub: StoredSubscription } {
     const session = requireSession(assertSessionId(sessionId));
     const sub = session.subscription;
     if (session.status !== "complete" || !sub) {
@@ -190,7 +205,12 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     throw new BillingError("invalid_request", `The subscription is already canceled, so it cannot ${what}.`, { sessionId, code: "subscription_canceled" });
   }
 
-  const lifecycle: SubscriptionLifecycle = {
+  function refuseWith(sessionId: string, op: "cancelSubscription" | "pauseSubscription", code: "cancel_pending" | "draft_invoice" | "pending_charges", message: string): never {
+    log({ event: "billing.error", op, attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+    throw new BillingError("invalid_request", message, { sessionId, code });
+  }
+
+  const lifecycle: SubscriptionControls = {
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);
       const { session, sub } = requireSubscription(args.sessionId, "cancelSubscription");
@@ -207,6 +227,10 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         return { sessionId, timing, effectiveAt: new Date(sub.endedAt!.getTime()), voidedInvoices: voidOpen(), changed: false, test: true };
       }
       if (timing === "at_period_end") {
+        // L6, checked before the no-change answer as in the Stripe adapter.
+        if (sub.pendingItems > 0) {
+          refuseWith(sessionId, "cancelSubscription", "pending_charges", "The customer has pending charges that Stripe would collect at the period end. Nothing was changed.");
+        }
         if (sub.state === "canceling") return { sessionId, timing, effectiveAt: new Date(sub.cancelAt!.getTime()), voidedInvoices: 0, changed: false, test: true };
         sub.state = "canceling";
         sub.cancelAt = periodEnd(session);
@@ -229,6 +253,15 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       const { session, sub } = requireSubscription(args.sessionId, "pauseSubscription");
       const sessionId = session.sessionId;
       if (sub.state === "canceled") refuseCanceled(sessionId, "pauseSubscription", "be paused");
+      // L4, before the no-change answer, as in the Stripe adapter.
+      if (sub.state === "canceling") {
+        refuseWith(sessionId, "pauseSubscription", "cancel_pending", "The subscription is already set to cancel, so it cannot be paused. Nothing was changed.");
+      }
+      const same = sub.paused !== null && (sub.paused.resumesAt?.getTime() ?? null) === (resumesAt?.getTime() ?? null);
+      if (same) {
+        log({ event: "billing.ok", op: "pauseSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
+        return { sessionId, resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null, changed: false, test: true };
+      }
       if (sub.openInvoices > 0) {
         log({ event: "billing.error", op: "pauseSubscription", attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
         throw new BillingError("invalid_request", "The subscription has an unpaid invoice that would keep being retried during a pause. Nothing was changed.", {
@@ -236,10 +269,34 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
           code: "open_invoice",
         });
       }
-      const same = sub.paused !== null && (sub.paused.resumesAt?.getTime() ?? null) === (resumesAt?.getTime() ?? null);
-      if (!same) sub.paused = { resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null };
+      // L4a. Never deletes or voids the draft to get past it.
+      if (sub.draftInvoices > 0) {
+        refuseWith(sessionId, "pauseSubscription", "draft_invoice", "The subscription has a draft invoice that could still charge for the paused time. Nothing was changed.");
+      }
+      sub.paused = { resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null };
       log({ event: "billing.ok", op: "pauseSubscription", attempt: 1, ms: 0, sessionId, mode: "test" });
-      return { sessionId, resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null, changed: !same, test: true };
+      return { sessionId, resumesAt: resumesAt ? new Date(resumesAt.getTime()) : null, changed: true, test: true };
+    },
+
+    async inspect(args): Promise<SubscriptionInspection> {
+      const { session, sub } = requireSubscription(args.sessionId, "inspectSubscription");
+      const cancelScheduled = sub.state === "canceling";
+      log({ event: "billing.ok", op: "inspectSubscription", attempt: 1, ms: 0, sessionId: session.sessionId, mode: "test" });
+      return {
+        sessionId: session.sessionId,
+        // Stripe moves a subscription whose renewal failed to past_due; the
+        // fake's open invoices come only from `failPayment`, so the same.
+        status: sub.state === "canceled" ? "canceled" : sub.openInvoices > 0 ? "past_due" : "active",
+        paused: sub.paused !== null,
+        resumesAt: sub.paused?.resumesAt ? new Date(sub.paused.resumesAt.getTime()) : null,
+        cancelAtPeriodEnd: cancelScheduled,
+        cancelAt: cancelScheduled && sub.cancelAt ? new Date(sub.cancelAt.getTime()) : null,
+        cancelScheduled,
+        hasOpenInvoice: sub.openInvoices > 0,
+        hasDraftInvoice: sub.draftInvoices > 0,
+        hasPendingItems: sub.pendingItems > 0,
+        test: true,
+      };
     },
 
     async resume(args): Promise<SubscriptionResumeResult> {
@@ -291,7 +348,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       }
       session.status = "complete";
       session.completedAt = now();
-      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0 };
+      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, draftInvoices: 0, pendingItems: 0 };
       await deliver({
         type: "checkout.completed",
         sessionId: session.sessionId,
@@ -339,6 +396,18 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     },
 
     subscriptions: lifecycle,
+
+    stageInvoices(sessionId, state) {
+      const sub = requireSession(sessionId).subscription;
+      if (!sub) throw new BillingError("invalid_request", `TEST session ${sessionId} has no subscription`, { sessionId });
+      const count = (value: number | undefined, current: number): number => {
+        if (value === undefined) return current;
+        if (!Number.isInteger(value) || value < 0) throw new BillingError("invalid_request", "stageInvoices takes whole non-negative counts.", { sessionId });
+        return value;
+      };
+      sub.draftInvoices = count(state.draftInvoices, sub.draftInvoices);
+      sub.pendingItems = count(state.pendingItems, sub.pendingItems);
+    },
 
     async failPayment(sessionId: string): Promise<void> {
       const session = requireSession(sessionId);

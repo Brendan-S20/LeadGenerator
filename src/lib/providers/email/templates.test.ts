@@ -135,7 +135,11 @@ describe("EmailMessage template union", () => {
     const freeText: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, reason: "they asked nicely" } };
     // @ts-expect-error a site that stays up says until when.
     const noUntil: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, site: { case: "stays_up_until" } } };
-    expect([rebuilt, paused, canceled, noReplyTo, noCopy, badTiming, freeText, noUntil]).toHaveLength(8);
+    // The approved branch that is true today (INV-28 ruling 2026-09-27 item 3).
+    const siteUp: EmailMessage = { ...canceled, template: "subscription_canceled_by_operator", data: { ...canceledData, site: { case: "up" } } };
+    // @ts-expect-error the offline pause branch was not approved: a pause keeps the site up (item 2).
+    const pausedOffline: EmailMessage = { ...paused, template: "subscription_paused_by_operator", data: { ...pausedData, site: "offline" } };
+    expect([rebuilt, paused, canceled, noReplyTo, noCopy, badTiming, freeText, noUntil, siteUp, pausedOffline]).toHaveLength(10);
     for (const name of ["site_rebuilt", "subscription_paused_by_operator", "subscription_canceled_by_operator"]) expect(requiresReplyTo(name), name).toBe(true);
   });
 
@@ -146,7 +150,7 @@ describe("EmailMessage template union", () => {
     }
   });
 
-  it("isEmailTemplateName recognizes the eight names and rejects everything else at runtime", () => {
+  it("isEmailTemplateName recognizes the nine names and rejects everything else at runtime", () => {
     for (const name of [
       "magic_link",
       "receipt",
@@ -156,6 +160,7 @@ describe("EmailMessage template union", () => {
       "site_rebuilt",
       "subscription_paused_by_operator",
       "subscription_canceled_by_operator",
+      "ops_alert",
     ]) {
       expect(isEmailTemplateName(name), name).toBe(true);
     }

@@ -36,6 +36,7 @@ import {
   byOpsSlug,
   canonicalJson,
   deriveGeneration,
+  isInstantString,
   isUuid,
   isValidInstant,
   opsSigninFailureHorizon,
@@ -43,6 +44,7 @@ import {
   pickReady,
   regenerateDiscardError,
   regenerateDiscardProblem,
+  SHA256_HEX,
   stockActorProblem,
 } from "./rules";
 import {
@@ -85,6 +87,11 @@ export const OPS_SIGNIN_FAILURES_TABLE = "ops_signin_failures";
 
 /** The reviewed stock library, created by 0011 (platform-engineer). */
 export const STOCK_PHOTOS_TABLE = "stock_photos";
+
+/** The record of used sign-in links, created by 0015 (platform-engineer). */
+export const MAGIC_LINK_USES_TABLE = "magic_link_uses";
+
+const MagicLinkUseRaw = z.object({ token_hash: z.string() });
 
 /** PostgREST's default `max-rows` on Supabase. Lists page at this size. */
 const PAGE = 1000;
@@ -963,14 +970,14 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   }
 
   /**
-   * Supersede the tenant's rows of one current status (types.ts,
-   * `supersedeFailed` / `supersedeReady`): the audited status move behind the
-   * generation console's controls. Filtered on `(tenant_id, status = from)` and
-   * returning the ids it moved, so a row a concurrent call already moved out of
-   * `from` no longer matches and only one caller counts the supersede. An
-   * unknown slug is a no-op, never a throw. Never a delete.
+   * Supersede the tenant's `qa_failed` rows (types.ts, `supersedeFailed`): the
+   * audited status move behind the generation console's clear-failed control.
+   * Filtered on `(tenant_id, status = 'qa_failed')` and returning the ids it
+   * moved, so a row a concurrent call already moved no longer matches and only
+   * one caller counts the supersede. An unknown slug is a no-op, never a
+   * throw. Never a delete, and never a `ready` row (ADR-0023 decision 8).
    */
-  async function supersedeCurrent(op: string, slug: string, from: "qa_failed" | "ready"): Promise<{ superseded: boolean }> {
+  async function supersedeCurrent(op: string, slug: string): Promise<{ superseded: boolean }> {
     const idRow = await one(op, IdRow, client.from("tenants").select("id").eq("slug", slug).maybeSingle());
     if (!idRow) return { superseded: false };
     const moved = await rows(
@@ -980,7 +987,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         .from("sites")
         .update({ status: "superseded" })
         .eq("tenant_id", idRow.id)
-        .eq("status", from)
+        .eq("status", "qa_failed")
         .select("id"),
     );
     return { superseded: moved.length > 0 };
@@ -1294,10 +1301,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           return latest ? toSite(latest, slug) : null;
         }),
 
-      supersedeFailed: (slug) => run("sites.supersedeFailed", () => supersedeCurrent("sites.supersedeFailed", slug, "qa_failed")),
-
-      // Deprecated, ADR-0023 decision 8; removed in wave 2 with its last caller.
-      supersedeReady: (slug) => run("sites.supersedeReady", () => supersedeCurrent("sites.supersedeReady", slug, "ready")),
+      supersedeFailed: (slug) => run("sites.supersedeFailed", () => supersedeCurrent("sites.supersedeFailed", slug)),
     },
 
     subscriptions: {
@@ -1606,6 +1610,43 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             "opsSigninFailures.deleteExpired",
             client.from(OPS_SIGNIN_FAILURES_TABLE).delete().lt("failed_at", opsSigninFailureHorizon(now()).toISOString()),
           );
+        }),
+    },
+
+    // 0015, INV-28 ruling 2026-09-27. Not tenant data: a digest and a time.
+    magicLinkUses: {
+      consume: (tokenHash, expiresAt) =>
+        run("magicLinkUses.consume", async () => {
+          const op = "magicLinkUses.consume";
+          // Never quote either value: the digest is not a credential, but it
+          // is the key of one, and a log line is forever.
+          if (typeof tokenHash !== "string" || !SHA256_HEX.test(tokenHash)) {
+            throw new DbError("invalid_request", op, {}, "tokenHash is not 64 lowercase hex characters.");
+          }
+          if (!isInstantString(expiresAt)) {
+            throw new DbError("invalid_request", op, {}, "expiresAt is not a valid instant.");
+          }
+          // INSERT ... ON CONFLICT (token_hash) DO NOTHING RETURNING token_hash,
+          // one statement, so the primary key decides a race: the row comes
+          // back only to the call that inserted it. 0015 grants service_role
+          // insert and select, which is all this needs (no update: DO NOTHING
+          // never updates). `resolution=ignore-duplicates` makes the POST
+          // repeat safe, so the client may retry a 429 or 5xx; a retry whose
+          // first attempt landed finds the row and answers false. That is the
+          // fail-closed direction: a lost answer can cost one sign-in, never
+          // grant two.
+          const inserted = await rows(
+            op,
+            MagicLinkUseRaw,
+            client
+              .from(MAGIC_LINK_USES_TABLE)
+              .upsert({ token_hash: tokenHash, expires_at: new Date(expiresAt).toISOString() }, { onConflict: "token_hash", ignoreDuplicates: true })
+              .select("token_hash"),
+          );
+          if (inserted.length > 1 || (inserted[0] !== undefined && inserted[0].token_hash !== tokenHash)) {
+            throw new DbError("malformed_response", op, {}, "The insert returned a row that is not this token's.");
+          }
+          return inserted.length === 1;
         }),
     },
 

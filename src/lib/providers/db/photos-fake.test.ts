@@ -37,6 +37,7 @@ describe("owner photo tables on the fake", () => {
       "reject",
     ]);
     // action_log is append only: no delete, and the one update is notifiedAt.
-    expect(Object.keys(db.sitePhotoActions).sort()).toEqual(["insert", "listBySlug", "markNotified"]);
+    // The one cross-tenant read is the fenced listForOps (INV-8 O6), read only.
+    expect(Object.keys(db.sitePhotoActions).sort()).toEqual(["insert", "listBySlug", "listForOps", "markNotified"]);
   });
 });

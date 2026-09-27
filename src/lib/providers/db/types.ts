@@ -455,46 +455,28 @@ export interface SitesTable extends SitePromoteTable {
   /** The newest `qa_failed` row, or null. A ready site does not hide it. */
   getLatestFailure(slug: string): Promise<SiteRow | null>;
   /**
-   * REGENERATION SUPPORT (sprint 2026-09-26-aa, ADR-0022 decision 6c). The two
-   * status moves the generation console's controls need: the audited
-   * replacement for the hand-run runbook SQL an operator ran to clear a stuck
-   * generation or force a regenerate. Each supersedes the tenant's blocking row
-   * of one current status so a fresh generate-on-request is eligible again.
+   * CLEAR A STUCK GENERATION (sprint 2026-09-26-aa, ADR-0022 decision 6c). The
+   * status move behind the generation console's clear-failed control: the
+   * audited replacement for the hand-run runbook SQL an operator ran to clear a
+   * stuck generation. It supersedes the tenant's blocking `qa_failed` row(s) so
+   * a fresh generate-on-request is eligible again.
    *
-   * Both are status moves in the spirit of the ones above, not the promote:
-   * neither deletes a row (the paragraph on deletes stands), and neither reads
-   * or rebuilds from stored inputs (that is the promote, which regeneration is
-   * NOT: regeneration runs a fresh generation through the store's generate path,
-   * so the promote's own `no_inputs` refusal is untouched). Concurrency rests on
-   * scoping the update to `(tenant_id, status = from)`, the same compare-and-set
-   * the stock review moves use: a row already moved out of `from` by a
-   * concurrent call no longer matches, so two callers cannot both supersede the
-   * same row. `superseded` is whether a row moved; false is a clean no-op
-   * (nothing was in that status), never an error, and an unknown slug is a
-   * no-op too (`{ superseded: false }`), the same tolerance `getReady` shows.
-   */
-  /**
-   * Marks the tenant's `qa_failed` row(s) `superseded`, clearing a stuck
-   * generation so `getLatestFailure` returns null and the tenant may generate
-   * again. A no-op (`superseded: false`) when nothing is failed.
+   * A status move, not the promote: it deletes no row (the paragraph on
+   * deletes stands) and never reads or rebuilds from stored inputs.
+   * Concurrency rests on scoping the update to `(tenant_id, status =
+   * 'qa_failed')`, the same compare-and-set the stock review moves use: a row
+   * a concurrent call already moved no longer matches, so two callers cannot
+   * both supersede it. `superseded` is whether a row moved; false is a clean
+   * no-op (nothing failed), never an error, and an unknown slug is a no-op too.
+   *
+   * There is deliberately no move that supersedes a `ready` row. The retired
+   * `supersedeReady` (removed sprint 2026-09-27-ff wave 3, ADR-0023 decision
+   * 8) took a live site down until a fresh version passed QA. A regenerate
+   * builds a candidate beside the served site and swaps it in through
+   * `promote` (`promote_site`), the only sanctioned supersede of a ready row.
+   * Do not add one back.
    */
   supersedeFailed(slug: string): Promise<{ superseded: boolean }>;
-  /**
-   * Marks the tenant's `ready` (served) row `superseded` so a fresh
-   * generate-on-request produces a new version. 0008's one-ready-row invariant
-   * then never sees two ready rows: the old one is out of the partial index
-   * before the new one turns ready. A no-op (`superseded: false`) when nothing
-   * is served.
-   *
-   * @deprecated Retired by ADR-0023 decision 8: it is exactly the primitive
-   * that takes a live site down (the tenant has no ready row until a fresh
-   * version passes QA). A regenerate builds a candidate beside the served site
-   * and swaps it in through `promote` (`promote_site`), which is the only
-   * sanctioned supersede of a ready row. Kept only until
-   * `src/app/_lib/ops/generation-write.ts` stops calling it (sprint
-   * 2026-09-27-ff, wave 2), then removed. Add no new caller.
-   */
-  supersedeReady(slug: string): Promise<{ superseded: boolean }>;
 }
 
 // ------------------------------------------------------------ subscriptions
@@ -1212,6 +1194,65 @@ export interface SitePhotoActionsTable {
   listBySlug(slug: string): Promise<SitePhotoActionRow[]>;
 }
 
+/**
+ * One site_photos action as the operator console's unnotified alert sees it
+ * (INV-14 B3, the 36-hour INV-2 check). Exactly the fields INV-8 amendment
+ * 2026-09-27c condition O2 lets an ops alert carry, and O6 lets this read
+ * return: the row id, the tenant slug, the action class and the time. No
+ * payload, no action label, no grant, no tenant id, never an address.
+ */
+export interface SitePhotoActionOpsRow {
+  /** The action_log row id. */
+  readonly id: string;
+  readonly slug: string;
+  readonly class: typeof SITE_PHOTOS_ACTION_CLASS;
+  /** `action_log.performed_at`, ISO. */
+  readonly performedAt: string;
+}
+
+/**
+ * The one fenced cross-tenant read of site_photos actions. Named `listForOps`
+ * so the ADR-0017 fence scan (src/app/_lib/ops/fence.test.ts, which reserves
+ * exactly that name) keeps it out of every route, page and component: a
+ * caller outside src/app/_lib/ops/ fails the scan.
+ */
+export interface SitePhotoActionsOpsReads {
+  /**
+   * OPS ONLY. Every tenant's site_photos action whose owner notice has not
+   * been stamped (`notified_at` null) and that was performed strictly before
+   * `performedBefore` (an ISO instant; anything else is `invalid_request`),
+   * oldest first, then by id. `unnotified: true` is required so the filter
+   * reads at the call site and the method cannot be widened by omission.
+   */
+  listForOps(filter: { readonly unnotified: true; readonly performedBefore: string }): Promise<SitePhotoActionOpsRow[]>;
+}
+
+// ------------------------------------------------------ magic link uses
+//
+// Migration 0015, INV-28 ruling 2026-09-27 ("The magic link made single use
+// in wave 2"). Not tenant data: a row names no customer, tenant or address,
+// only the SHA-256 of a used sign-in token. Service role holds insert and
+// select and nothing else, so a use can never be undone by the app.
+
+/**
+ * The record of used sign-in links. The shape is the app's
+ * `MagicLinkUsesTable` (src/app/_lib/accounts/magic-link-use.ts), which reads
+ * this namespace off `Db` by name.
+ */
+export interface MagicLinkUsesTable {
+  /**
+   * Inserts `(token_hash, expires_at)`, on conflict do nothing, as one
+   * statement. Resolves true when this call inserted the row (first use) and
+   * false when the hash was already there (any later use), so two racing
+   * consumes of one link cannot both be true. `tokenHash` must be 64
+   * lowercase hex characters and `expiresAt` an ISO instant; anything else is
+   * `invalid_request` and nothing is written. Fails closed: a lost answer on a
+   * retried attempt reads the first attempt's row as a use and resolves false,
+   * never true twice.
+   */
+  consume(tokenHash: string, expiresAt: string): Promise<boolean>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1243,6 +1284,8 @@ export interface Db {
    * review moves, and the one fenced cross-tenant read.
    */
   readonly ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
-  /** `action_log` rows of class `site_photos` (0001, 0012's enum value), and no other. */
-  readonly sitePhotoActions: SitePhotoActionsTable;
+  /** `action_log` rows of class `site_photos` (0001, 0012's enum value), and no other, plus the one fenced cross-tenant read. */
+  readonly sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads;
+  /** The `magic_link_uses` table (0015). Not tenant data; service role insert and select only. */
+  readonly magicLinkUses: MagicLinkUsesTable;
 }

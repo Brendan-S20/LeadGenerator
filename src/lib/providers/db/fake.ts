@@ -165,7 +165,8 @@ export interface FakeDb extends Db {
     | "photoRequests"
     | "sitePhotoGrants"
     | "ownerMedia"
-    | "sitePhotoActions",
+    | "sitePhotoActions"
+    | "magicLinkUses",
     number
   >;
 }
@@ -243,6 +244,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   // ops_signin_failures: identity id and failed_at, the two columns 0009 has.
   const opsSigninFailures: Array<{ readonly id: number; readonly failedAt: number }> = [];
   let opsSigninFailureId = 0;
+  // magic_link_uses (0015): token digest to expiry. No update, no delete.
+  const magicLinkUses = new Map<string, { readonly expiresAt: string; readonly usedAt: string }>();
   const stockPhotos = new Map<string, StockPhotoRow>(); // by id
   // Tenant media rows with license pexels (or fake, here only), by id. The
   // slug is derived on read, so a row never carries a stale one.
@@ -480,18 +483,18 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   }
 
   /**
-   * Supersede the tenant's rows of one current status (types.ts,
-   * `supersedeFailed` / `supersedeReady`). Synchronous over the map, so there
-   * is no interleaving to guard: a row is moved out of `from` at most once, the
-   * fake's mirror of the adapter's `(tenant_id, status = from)` compare-and-set.
-   * An unknown slug is a no-op. Never a delete.
+   * Supersede the tenant's `qa_failed` rows (types.ts, `supersedeFailed`).
+   * Synchronous over the map, so there is no interleaving to guard: a row is
+   * moved at most once, the fake's mirror of the adapter's `(tenant_id, status
+   * = 'qa_failed')` compare-and-set. An unknown slug is a no-op. Never a delete,
+   * and never a `ready` row (ADR-0023 decision 8).
    */
-  function supersedeCurrent(slug: string, from: "qa_failed" | "ready"): { superseded: boolean } {
+  function supersedeFailedRows(slug: string): { superseded: boolean } {
     const tenant = tenants.get(slug);
     if (!tenant) return { superseded: false };
     let superseded = false;
     for (const site of sitesOf(tenant.id)) {
-      if (site.status !== from) continue;
+      if (site.status !== "qa_failed") continue;
       site.status = "superseded";
       superseded = true;
     }
@@ -907,6 +910,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       stockPhotos: stockPhotos.size,
       stockMedia: stockMedia.size,
       ...photos.counts(),
+      magicLinkUses: magicLinkUses.size,
     }),
 
     organizations: {
@@ -1017,9 +1021,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const latest = pickLatestFailure(sitesOf(tenant.id));
         return latest ? siteRow(latest) : null;
       },
-      supersedeFailed: async (slug) => supersedeCurrent(slug, "qa_failed"),
-      // Deprecated, ADR-0023 decision 8; removed in wave 2 with its last caller.
-      supersedeReady: async (slug) => supersedeCurrent(slug, "ready"),
+      supersedeFailed: async (slug) => supersedeFailedRows(slug),
     },
 
     subscriptions: {
@@ -1130,6 +1132,22 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const horizon = opsSigninFailureHorizon(now()).getTime();
         const kept = opsSigninFailures.filter((row) => row.failedAt >= horizon);
         opsSigninFailures.splice(0, opsSigninFailures.length, ...kept);
+      },
+    },
+
+    // 0015's shape: the primary key on the digest is the whole check. The
+    // test-and-set below runs with no await between them, so two consumes
+    // racing through the event loop cannot both find the key absent.
+    magicLinkUses: {
+      consume: async (tokenHash, expiresAt) => {
+        const op = "magicLinkUses.consume";
+        if (typeof tokenHash !== "string" || !SHA256_HEX.test(tokenHash)) {
+          throw new DbError("invalid_request", op, {}, "tokenHash is not 64 lowercase hex characters.");
+        }
+        if (!isInstantString(expiresAt)) throw new DbError("invalid_request", op, {}, "expiresAt is not a valid instant.");
+        if (magicLinkUses.has(tokenHash)) return false;
+        magicLinkUses.set(tokenHash, { expiresAt: new Date(expiresAt).toISOString(), usedAt: now().toISOString() });
+        return true;
       },
     },
 

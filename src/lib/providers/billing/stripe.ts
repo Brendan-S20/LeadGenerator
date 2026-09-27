@@ -42,10 +42,27 @@
  *           effective at `cancel_at`, else the latest item `current_period_end`
  *           (the period end moved onto subscription items in the 2025 Basil
  *           release)
- *   pause   GET  /v1/invoices?subscription=:sub&status=open&limit=1 (refuse if any)
+ *           GET  /v1/invoiceitems?customer=:cus&pending=true&limit=1 first
+ *             (refuse `pending_charges` if any: Stripe collects pending items,
+ *             prorations included, at the period end)
+ *   pause   refuse `cancel_pending` when cancel_at_period_end or cancel_at is set
+ *           GET  /v1/invoices?subscription=:sub&status=open&limit=1  (refuse if any)
+ *           GET  /v1/invoices?subscription=:sub&status=draft&limit=1 (refuse if any)
  *           POST /v1/subscriptions/:sub  pause_collection[behavior]=void
  *                                        [&pause_collection[resumes_at]=<unix>]
  *   resume  POST /v1/subscriptions/:sub  pause_collection=   (empty unsets it)
+ *   inspect the session read, then the open invoice, draft invoice and pending
+ *           invoice item reads above, each limit=1. Reads only.
+ *
+ * Invoice items have no subscription filter (docs.stripe.com/api/invoiceitems/list,
+ * read 2026-09-27: `customer`, `invoice`, `pending`, `created`, paging), and a
+ * customer's pending items ride on that customer's next invoice, so the
+ * pending read is by the subscription's customer. One customer per Checkout
+ * subscription here, so that is this plan's next invoice. The customer id is
+ * an opaque identifier; it is never logged.
+ *
+ * No code here posts `/pay` or `/finalize` or sends `auto_advance=true`
+ * (ADR-0025): a scan in stripe.test.ts fails if one appears.
  *
  * Every request: `Authorization: Bearer <key>`, a pinned `Stripe-Version`
  * (`STRIPE_API_VERSION`) so the response shapes parsed here cannot drift with
@@ -73,11 +90,14 @@ import {
   gatedSecretKey,
   liveBillingEnabled,
   liveDisabled,
+  SUBSCRIPTION_STATUSES,
   type BillingEnv,
   type SubscriptionCancelResult,
-  type SubscriptionLifecycle,
+  type SubscriptionControls,
+  type SubscriptionInspection,
   type SubscriptionPauseResult,
   type SubscriptionResumeResult,
+  type SubscriptionStatus,
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger, type BillingLogRecord } from "./log";
 
@@ -114,9 +134,9 @@ export interface StripeBillingOptions {
   now?: () => Date;
 }
 
-/** The Stripe adapter's own type: `subscriptions` is always present here. */
+/** The Stripe adapter's own type: `subscriptions` is always present here, with its read. */
 export interface StripeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionLifecycle;
+  readonly subscriptions: SubscriptionControls;
 }
 
 const NOT_IMPLEMENTED =
@@ -138,6 +158,8 @@ const SubscriptionBody = z.object({
   ended_at: Unix.nullable().optional(),
   pause_collection: z.object({ behavior: z.string(), resumes_at: Unix.nullable().optional() }).nullable().optional(),
   items: z.object({ data: z.array(z.object({ current_period_end: Unix.optional() })) }).optional(),
+  /** The id, or the object when expanded. Read only for the pending invoice item read. */
+  customer: z.union([z.string().regex(/^cus_[A-Za-z0-9_]+$/), z.object({ id: z.string().regex(/^cus_[A-Za-z0-9_]+$/) })]).optional(),
 });
 type Subscription = z.infer<typeof SubscriptionBody>;
 
@@ -149,6 +171,11 @@ const SessionBody = z.object({
 
 const InvoiceList = z.object({
   data: z.array(z.object({ id: z.string().regex(/^in_[A-Za-z0-9_]+$/), status: z.string().nullable().optional() })),
+  has_more: z.boolean().optional(),
+});
+
+const InvoiceItemList = z.object({
+  data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/) })),
   has_more: z.boolean().optional(),
 });
 
@@ -317,7 +344,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return request(key, mode, { op, method: "GET", path: `/v1/subscriptions/${subId}`, sessionId }, SubscriptionBody);
   }
 
-  function openInvoices(key: string, mode: "test" | "live", sessionId: string, subId: string, op: Op, limit: number) {
+  function invoicesIn(status: "open" | "draft", key: string, mode: "test" | "live", sessionId: string, subId: string, op: Op, limit: number) {
     return request(
       key,
       mode,
@@ -327,13 +354,50 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         path: "/v1/invoices",
         params: new URLSearchParams([
           ["subscription", subId],
-          ["status", "open"],
+          ["status", status],
           ["limit", String(limit)],
         ]),
         sessionId,
       },
       InvoiceList,
     );
+  }
+
+  function openInvoices(key: string, mode: "test" | "live", sessionId: string, subId: string, op: Op, limit: number) {
+    return invoicesIn("open", key, mode, sessionId, subId, op, limit);
+  }
+
+  /** The subscription's customer id, which the pending item read needs. Absent is a malformed answer, never "no items". */
+  function customerOf(sub: Subscription, sessionId: string): string {
+    const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
+    if (!customer) throw new BillingError("malformed_response", "Stripe named no customer for the subscription.", { sessionId });
+    return customer;
+  }
+
+  /** Whether the subscription's customer has invoice items on no invoice yet. A failed read throws; it never reads as none. */
+  async function hasPendingItems(key: string, mode: "test" | "live", sessionId: string, sub: Subscription, op: Op): Promise<boolean> {
+    const list = await request(
+      key,
+      mode,
+      {
+        op,
+        method: "GET",
+        path: "/v1/invoiceitems",
+        params: new URLSearchParams([
+          ["customer", customerOf(sub, sessionId)],
+          ["pending", "true"],
+          ["limit", "1"],
+        ]),
+        sessionId,
+      },
+      InvoiceItemList,
+    );
+    return list.data.length > 0;
+  }
+
+  /** A scheduled cancel on a subscription that has not ended: the flag, or a `cancel_at` date. */
+  function cancelScheduledOf(sub: Subscription): boolean {
+    return sub.status !== "canceled" && (sub.cancel_at_period_end || typeof sub.cancel_at === "number");
   }
 
   /** Voids every open invoice of a canceled subscription. The cancel has landed, so a failure here says so by code. */
@@ -369,7 +433,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return ends.length > 0 ? new Date(Math.max(...ends) * 1000) : null;
   }
 
-  const subscriptions: SubscriptionLifecycle = {
+  const subscriptions: SubscriptionControls = {
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);
       const { key, mode, sessionId, sub } = await open(args.sessionId, "cancelSubscription");
@@ -407,6 +471,13 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       }
 
       if (sub.status === "canceled") refuse(sessionId, "subscription_canceled", "The subscription is already canceled, so it cannot be set to cancel at period end.", "cancelSubscription", mode);
+      // L6: pending items (prorations included) are collected at the period
+      // end, so "You won't be charged after that" would be false. Checked on
+      // a repeat too, before the no-change answer, so a held notice is never
+      // released over a charge still to come.
+      if (await hasPendingItems(key, mode, sessionId, sub, "cancelSubscription")) {
+        refuse(sessionId, "pending_charges", "The customer has pending charges that Stripe would collect at the period end. Nothing was changed.", "cancelSubscription", mode);
+      }
       if (sub.cancel_at_period_end) {
         const effectiveAt = periodEndOf(sub);
         if (!effectiveAt) throw new BillingError("malformed_response", "Stripe named no period end for a subscription set to cancel.", { sessionId });
@@ -432,6 +503,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       if (sub.status === "canceled" || sub.status === "incomplete_expired") {
         refuse(sessionId, "subscription_canceled", "The subscription is already canceled, so it cannot be paused.", "pauseSubscription", mode);
       }
+      // L4: a cancel-scheduled subscription is refused, before the no-change
+      // answer, so a repeat never re-confirms a pause the cancel will end.
+      if (cancelScheduledOf(sub)) {
+        refuse(sessionId, "cancel_pending", "The subscription is already set to cancel, so it cannot be paused. Nothing was changed.", "pauseSubscription", mode);
+      }
       const wanted = resumesAt ? Math.floor(resumesAt.getTime() / 1000) : null;
       const current = sub.pause_collection ?? null;
       if (current && current.behavior === "void" && (current.resumes_at ?? null) === wanted) {
@@ -441,12 +517,45 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       if (unpaid.data.length > 0) {
         refuse(sessionId, "open_invoice", "The subscription has an unpaid invoice that would keep being retried during a pause. Nothing was changed.", "pauseSubscription", mode);
       }
+      // L4a: a draft made before the pause is outside `void`'s reach and can
+      // finalize and charge for the paused time. Any draft refuses; a failed
+      // read throws above and refuses too. Nothing here deletes, voids or
+      // finalizes the draft to get past this: that is a money decision.
+      const drafts = await invoicesIn("draft", key, mode, sessionId, sub.id, "pauseSubscription", 1);
+      if (drafts.data.length > 0) {
+        refuse(sessionId, "draft_invoice", "The subscription has a draft invoice that could still charge for the paused time. Nothing was changed.", "pauseSubscription", mode);
+      }
       const params = new URLSearchParams([["pause_collection[behavior]", "void"]]);
       if (wanted !== null) params.append("pause_collection[resumes_at]", String(wanted));
       else if (current?.resumes_at != null) params.append("pause_collection[resumes_at]", "");
       const updated = await request(key, mode, { op: "pauseSubscription", method: "POST", path: `/v1/subscriptions/${sub.id}`, params, sessionId }, SubscriptionBody);
       if (updated.pause_collection?.behavior !== "void") throw new BillingError("malformed_response", "Stripe did not confirm the pause.", { sessionId });
       return { sessionId, resumesAt: dateOf(updated.pause_collection.resumes_at), changed: true, test };
+    },
+
+    async inspect(args): Promise<SubscriptionInspection> {
+      const { key, mode, sessionId, sub } = await open(args.sessionId, "inspectSubscription");
+      const status = sub.status as SubscriptionStatus;
+      if (!(SUBSCRIPTION_STATUSES as readonly string[]).includes(status)) {
+        throw new BillingError("malformed_response", "Stripe reported a subscription status this adapter does not know.", { sessionId });
+      }
+      const unpaid = await openInvoices(key, mode, sessionId, sub.id, "inspectSubscription", 1);
+      const drafts = await invoicesIn("draft", key, mode, sessionId, sub.id, "inspectSubscription", 1);
+      const pending = await hasPendingItems(key, mode, sessionId, sub, "inspectSubscription");
+      const cancelScheduled = cancelScheduledOf(sub);
+      return {
+        sessionId,
+        status,
+        paused: Boolean(sub.pause_collection),
+        resumesAt: dateOf(sub.pause_collection?.resumes_at),
+        cancelAtPeriodEnd: sub.cancel_at_period_end,
+        cancelAt: cancelScheduled ? periodEndOf(sub) : null,
+        cancelScheduled,
+        hasOpenInvoice: unpaid.data.length > 0,
+        hasDraftInvoice: drafts.data.length > 0,
+        hasPendingItems: pending,
+        test: mode === "test" && !sub.livemode,
+      };
     },
 
     async resume(args): Promise<SubscriptionResumeResult> {

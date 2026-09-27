@@ -1,12 +1,14 @@
 /**
- * The real `postgresDb().sites` regeneration primitives against the live schema
+ * The real `postgresDb().sites` clear-failed primitive against the live schema
  * on scratch Postgres, through PostgREST 12, the way the live project serves it.
- * Sprint 2026-09-26-aa (ADR-0022 decision 6c): `supersedeReady` and
- * `supersedeFailed`, the audited status moves behind the generation console's
- * regenerate and clear-failed controls. The same semantics run over the fake in
- * `fake.test.ts`; this run proves 0008's one-ready-row partial index and
- * PostgREST's filtered update answer the adapter as the fake says they do.
- * Skips loudly without a cluster (see src/app/_lib/testing/scratch-postgres.ts).
+ * Sprint 2026-09-26-aa (ADR-0022 decision 6c): `supersedeFailed`, the audited
+ * status move behind the generation console's clear-failed control. Its twin
+ * `supersedeReady` was removed in sprint 2026-09-27-ff wave 3 (ADR-0023
+ * decision 8): a regenerate swaps through `promote`, and nothing supersedes a
+ * served row any other way. The same semantics run over the fake in
+ * `fake.test.ts`; this run proves PostgREST's filtered update answers the
+ * adapter as the fake says it does. Skips loudly without a cluster (see
+ * src/app/_lib/testing/scratch-postgres.ts).
  */
 
 import { describe, expect, it } from "vitest";
@@ -25,7 +27,7 @@ const base = {
   pages: [{ path: "/", title: "Home", sections: { path: "/" }, renderedHtml: "<html>v1</html>" }],
 };
 
-describe.skipIf(!config)("the generation regeneration primitives on scratch Postgres with 0008", () => {
+describe.skipIf(!config)("the clear-failed primitive on scratch Postgres", () => {
   const stack = useScratchStack(config);
 
   async function seedTenant(slug: string): Promise<void> {
@@ -33,45 +35,6 @@ describe.skipIf(!config)("the generation regeneration primitives on scratch Post
     const orgId = (await s.db.organizations.getIdByName("The North")) as string;
     await s.db.tenants.insert({ orgId, slug });
   }
-
-  it("supersede-ready archives the served row, makes the tenant eligible, and a fresh generate yields the next version with 0008 never seeing two ready", async () => {
-    const s = stack();
-    const slug = "alpha-roofing";
-    await seedTenant(slug);
-
-    const { site: v1 } = await s.db.sites.insertGeneration(slug, base);
-    expect(v1.version).toBe(1);
-    expect((await s.db.sites.getReady(slug))?.id).toBe(v1.id);
-
-    const superseded = await s.db.sites.supersedeReady(slug);
-    expect(superseded).toEqual({ superseded: true });
-
-    // Eligible again: nothing served, no failure.
-    expect(await s.db.sites.getReady(slug)).toBeNull();
-    expect(await s.db.sites.getLatestFailure(slug)).toBeNull();
-
-    // The fresh generation (what requestSite reaches through the store) lands a
-    // new ready row at the next version; 0008 never allowed two ready at once.
-    const { inserted, site: v2 } = await s.db.sites.insertGeneration(slug, {
-      ...base,
-      pages: [{ ...base.pages[0]!, renderedHtml: "<html>v2</html>" }],
-    });
-    expect(inserted).toBe(true);
-    expect(v2.version).toBe(2);
-
-    const rows = await s.sql<{ version: number; status: string }>(`select version, status from sites order by version`);
-    expect(rows).toEqual([
-      { version: 1, status: "superseded" },
-      { version: 2, status: "ready" },
-    ]);
-  });
-
-  it("supersede-ready on a tenant with nothing served is a no-op", async () => {
-    const s = stack();
-    const slug = "no-served";
-    await seedTenant(slug);
-    expect(await s.db.sites.supersedeReady(slug)).toEqual({ superseded: false });
-  });
 
   it("supersede-failed clears a stuck qa_failed generation and makes the tenant eligible", async () => {
     const s = stack();
@@ -92,6 +55,22 @@ describe.skipIf(!config)("the generation regeneration primitives on scratch Post
     expect(row).toEqual({ status: "superseded" });
   });
 
+  it("supersede-failed never touches the served row (ADR-0023 decision 8)", async () => {
+    const s = stack();
+    const slug = "alpha-roofing";
+    await seedTenant(slug);
+    const { site: served } = await s.db.sites.insertGeneration(slug, base);
+
+    expect(await s.db.sites.supersedeFailed(slug)).toEqual({ superseded: false });
+    expect((await s.db.sites.getReady(slug))?.id).toBe(served.id);
+    expect(await s.sql<{ status: string }>(`select status from sites`)).toEqual([{ status: "ready" }]);
+  });
+
+  it("the sites namespace has no move that supersedes a ready row", () => {
+    const sites = stack().db.sites as unknown as Record<string, unknown>;
+    expect(sites.supersedeReady).toBeUndefined();
+  });
+
   it("supersede-failed on a tenant with nothing failed is a no-op", async () => {
     const s = stack();
     const slug = "clean-tenant";
@@ -101,25 +80,22 @@ describe.skipIf(!config)("the generation regeneration primitives on scratch Post
 
   it("an unknown slug is a no-op, never a throw", async () => {
     const s = stack();
-    expect(await s.db.sites.supersedeReady("nobody-here")).toEqual({ superseded: false });
     expect(await s.db.sites.supersedeFailed("nobody-here")).toEqual({ superseded: false });
   });
 
-  it("two concurrent supersede-ready calls do not both win: exactly one archives the row", async () => {
+  it("two concurrent supersede-failed calls do not both win: exactly one clears the row", async () => {
     const s = stack();
     const slug = "gamma-electric";
     await seedTenant(slug);
-    await s.db.sites.insertGeneration(slug, base);
+    await s.db.sites.recordFailure(slug, { error: "QA gate failed", at: "2026-09-26T13:00:00.000Z", qaReport: { findings: [] } });
 
-    const [a, b] = await Promise.all([s.db.sites.supersedeReady(slug), s.db.sites.supersedeReady(slug)]);
-    // The filtered update (tenant_id, status = 'ready') matches at most one row;
-    // the loser re-checks the row post-lock, finds it no longer ready, and
-    // supersedes nothing.
+    const [a, b] = await Promise.all([s.db.sites.supersedeFailed(slug), s.db.sites.supersedeFailed(slug)]);
+    // The filtered update (tenant_id, status = 'qa_failed') matches at most one
+    // row; the loser re-checks the row post-lock, finds it no longer failed,
+    // and supersedes nothing.
     expect([a.superseded, b.superseded].filter(Boolean)).toHaveLength(1);
 
-    const rows = await s.sql<{ status: string; count: number }>(
-      `select status, count(*)::int as count from sites group by status`,
-    );
+    const rows = await s.sql<{ status: string; count: number }>(`select status, count(*)::int as count from sites group by status`);
     expect(rows).toEqual([{ status: "superseded", count: 1 }]);
   });
 });

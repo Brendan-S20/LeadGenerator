@@ -50,6 +50,7 @@ import type {
   OpsSessionRecord,
   ResolvedOpsSession,
 } from "@/app/_lib/ops/accounts-db";
+import type { LedgerRow, LifecycleLedger } from "@/app/_lib/ops/customer-write";
 
 export const OPS_OPERATORS_TABLE = "ops_operators";
 export const OPS_SESSIONS_TABLE = "ops_sessions";
@@ -119,11 +120,8 @@ interface Result {
 
 const fold = (name: string) => name.trim().toLowerCase();
 
-export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): OpsAccounts {
-  const client = options.client ?? createDbClient(options);
-  const log: DbLogger = options.logger ?? defaultDbLogger;
-  const now = options.now ?? (() => new Date());
-
+/** The logging, error mapping and row parsing both factories here share, in the shape of `postgresDb`. */
+function adapterHelpers(log: DbLogger) {
   async function run<T>(op: string, fn: () => Promise<T>): Promise<T> {
     const started = Date.now();
     try {
@@ -166,6 +164,15 @@ export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): O
     const { data } = await exec(op, query);
     return data === null || data === undefined ? null : parse(op, schema, data);
   }
+
+  return { run, exec, rows, one };
+}
+
+export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): OpsAccounts {
+  const client = options.client ?? createDbClient(options);
+  const log: DbLogger = options.logger ?? defaultDbLogger;
+  const now = options.now ?? (() => new Date());
+  const { run, exec, rows, one } = adapterHelpers(log);
 
   async function operatorById(op: string, id: string): Promise<OpsOperatorRecord | null> {
     if (!isUuid(id)) return null;
@@ -306,6 +313,76 @@ export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): O
             detail: entry.detail ?? null,
           }),
         );
+      }),
+  };
+}
+
+// ------------------------------------------------------ the ledger reader
+
+/** PostgREST's default `max-rows` on Supabase. The ledger read pages at this size. */
+const LEDGER_PAGE = 1000;
+
+const LEDGER_COLS = "action, target, detail, at";
+
+const LedgerRaw = z.object({
+  action: z.string(),
+  target: z.string().nullable(),
+  detail: z.unknown(),
+  at: Timestamp,
+});
+
+/** A jsonb object is the detail; any other jsonb value (array, scalar, null) reads as no detail. */
+function detailOf(value: unknown): LedgerRow["detail"] {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/**
+ * The read half of `ops_audit` the console's customer lifecycle needs
+ * (`LifecycleLedger` in src/app/_lib/ops/customer-write.ts, ADR-0025, INV-28
+ * conditions L4, L5, L6 and L8), over migration 0014's select grant. The app
+ * installs it with `installLifecycleLedger(postgresLifecycleLedger())`.
+ *
+ * `list` returns the rows whose action is one of `actions`, for `target` when
+ * given, written at or after `since`, oldest first (then by id, so the paging
+ * is stable), every page read: the rate limit and the needs-attention list
+ * both miscount on a truncated read. No operator id leaves here; a row is the
+ * action, target, detail and time the interface names, nothing more. An empty
+ * `actions` list reads nothing and returns []. A malformed argument is
+ * `invalid_request` and nothing is read. Read only: ops_audit is append only
+ * (0014's grant and trigger), and this factory has no write.
+ */
+export function postgresLifecycleLedger(options: PostgresOpsAccountsOptions = {}): LifecycleLedger {
+  const client = options.client ?? createDbClient(options);
+  const { run, rows } = adapterHelpers(options.logger ?? defaultDbLogger);
+
+  return {
+    list: ({ actions, target, since }) =>
+      run("opsAudit.list", async () => {
+        const op = "opsAudit.list";
+        if (!Array.isArray(actions) || actions.some((a) => typeof a !== "string" || a.trim() === "")) {
+          throw new DbError("invalid_request", op, {}, "actions must be a list of non-blank action labels.");
+        }
+        if (target !== undefined && (typeof target !== "string" || target.trim() === "")) {
+          throw new DbError("invalid_request", op, {}, "target, when given, must be non-blank.");
+        }
+        if (!(since instanceof Date) || Number.isNaN(since.getTime())) throw new DbError("invalid_request", op, {}, "since is not a valid instant.");
+        if (actions.length === 0) return [];
+        const wanted = [...new Set(actions)];
+        const out: LedgerRow[] = [];
+        for (let from = 0; ; from += LEDGER_PAGE) {
+          let query = client.from(OPS_AUDIT_TABLE).select(LEDGER_COLS).in("action", wanted).gte("at", since.toISOString());
+          if (target !== undefined) query = query.eq("target", target);
+          const page = await rows(
+            op,
+            LedgerRaw,
+            query
+              .order("at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, from + LEDGER_PAGE - 1),
+          );
+          for (const raw of page) out.push({ action: raw.action, target: raw.target, detail: detailOf(raw.detail), at: iso(raw.at) });
+          if (page.length < LEDGER_PAGE) return out;
+        }
       }),
   };
 }

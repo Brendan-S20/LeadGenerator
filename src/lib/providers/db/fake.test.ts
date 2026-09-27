@@ -490,6 +490,8 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
       "ownerMedia.listForOps",
       // One tenant's site_photos action_log rows, slug first (INV-1 amendment).
       "sitePhotoActions.listBySlug",
+      // The B3 unnotified alert's read: id, slug, class and time only (INV-8 O6), fenced (ADR-0017).
+      "sitePhotoActions.listForOps",
       // The library: no tenant column, no customer row (0011), so whole-table reads cross no tenant boundary.
       "stockMedia.listBySlug",
       "stockMedia.listForOps",
@@ -518,5 +520,38 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
       "withdraw",
     ]);
     expect(Object.keys(db.stockMedia).sort()).toEqual(["insertFromLibrary", "listBySlug", "listForOps", "markWithdrawn"]);
+  });
+});
+
+describe("magicLinkUses (0015): the first consume of a digest wins, every later one loses", () => {
+  const HASH = "a".repeat(64);
+  const EXPIRES = "2026-09-23T12:15:00.000Z";
+
+  it("true once, then false, and the row is kept", async () => {
+    const db = fakeDb();
+    expect(await db.magicLinkUses.consume(HASH, EXPIRES)).toBe(true);
+    expect(await db.magicLinkUses.consume(HASH, EXPIRES)).toBe(false);
+    expect(await db.magicLinkUses.consume(HASH, "2027-01-01T00:00:00.000Z")).toBe(false);
+    expect(db.counts().magicLinkUses).toBe(1);
+    // Another digest is its own first use.
+    expect(await db.magicLinkUses.consume("b".repeat(64), EXPIRES)).toBe(true);
+  });
+
+  it("racing consumes of one digest: exactly one is true", async () => {
+    const db = fakeDb();
+    const results = await Promise.all(Array.from({ length: 25 }, () => db.magicLinkUses.consume(HASH, EXPIRES)));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(db.counts().magicLinkUses).toBe(1);
+  });
+
+  it("a malformed digest or expiry is invalid_request, stores nothing, and never echoes the value", async () => {
+    const db = fakeDb();
+    for (const bad of ["A".repeat(64), "a".repeat(63), `${"a".repeat(64)}0`, "", "not hex at all", "g".repeat(64)]) {
+      const error = await expectDbError(db.magicLinkUses.consume(bad, EXPIRES), "invalid_request");
+      if (bad !== "") expect(error.message).not.toContain(bad);
+    }
+    await expectDbError(db.magicLinkUses.consume(HASH, "soon"), "invalid_request");
+    await expectDbError(db.magicLinkUses.consume(HASH, ""), "invalid_request");
+    expect(db.counts().magicLinkUses).toBe(0);
   });
 });

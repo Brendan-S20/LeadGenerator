@@ -23,15 +23,15 @@
  * read, and the gate applied, when a call is made.
  */
 
-import type { BillingEnv, SubscriptionLifecycle } from "./lifecycle";
+import type { BillingEnv, SubscriptionControls } from "./lifecycle";
 import { STRIPE_SECRET_KEY_ENV } from "./lifecycle";
 import { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
 
 export function subscriptionLifecycleFromEnv(
   env: BillingEnv = process.env,
-  devFallback: () => SubscriptionLifecycle,
+  devFallback: () => SubscriptionControls,
   stripeOptions: Omit<StripeBillingOptions, "env"> = {},
-): SubscriptionLifecycle {
+): SubscriptionControls {
   const keySet = (env[STRIPE_SECRET_KEY_ENV]?.trim() ?? "") !== "";
   if (keySet || env.DATA_BACKEND?.trim() === "postgres") return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
   return devFallback();

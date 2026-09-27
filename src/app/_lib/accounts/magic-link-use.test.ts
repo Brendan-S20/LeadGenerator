@@ -50,9 +50,10 @@ describe("single use, files backend", () => {
 });
 
 describe("single use, postgres backend", () => {
-  it("fails closed while the db provider has no magicLinkUses: every sign-in refuses", async () => {
-    expect(postgresMagicLinkUseStore(fakeDb())).toBeNull();
-    expect(await consumeMagicLink(TOKEN, EXPIRES, postgresMagicLinkUseStore(fakeDb()))).toEqual({
+  it("fails closed when a db provider has no magicLinkUses: every sign-in refuses", async () => {
+    const withoutUses = { ...fakeDb(), magicLinkUses: undefined } as unknown as Parameters<typeof postgresMagicLinkUseStore>[0];
+    expect(postgresMagicLinkUseStore(withoutUses)).toBeNull();
+    expect(await consumeMagicLink(TOKEN, EXPIRES, postgresMagicLinkUseStore(withoutUses))).toEqual({
       ok: false,
       reason: "single_use_unavailable",
     });

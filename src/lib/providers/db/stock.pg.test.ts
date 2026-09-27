@@ -23,6 +23,7 @@ import { finishForStorage } from "../stock/provenance";
 import type { StockProvider } from "../stock/types";
 import { fakeStockBytesStore } from "../storage/memory";
 import { readStockMetadata } from "../storage/reencode";
+import { PACK_IDS } from "@/lib/industry/packs";
 import { DbError } from "./errors";
 import type { StockMediaInsert, StockPhotoInsert, StockPhotoRow } from "./types";
 
@@ -119,6 +120,27 @@ function decodablePexels(bytes: Buffer): StockProvider {
 
 describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011", () => {
   const stack = useScratchStack(config);
+
+  it("0016: every real pack id lands, professional_b2b included; a pack starting with a digit or carrying a hyphen is still refused", async () => {
+    const s = stack();
+    const ids = PACK_IDS.map((_, i) => `00000000-0000-4000-8000-0000000016${String(i).padStart(2, "0")}`);
+    for (const [i, pack] of PACK_IDS.entries()) {
+      const id = ids[i]!;
+      const { inserted } = await s.db.stockPhotos.insertPending(photo(id, { pack, providerPhotoId: `9016${i}`, storagePath: `stock-photos/${id}/source.jpg` }));
+      expect(inserted, pack).toBe(true);
+    }
+    expect(await s.sql("select count(*)::int as n from stock_photos where pack = 'professional_b2b'")).toEqual([{ n: 1 }]);
+    // The postgres adapter has no pack check of its own, so these reach the schema's CHECK itself.
+    for (const [i, pack] of ["2trades", "trades-emergency", "Trades"].entries()) {
+      const id = `00000000-0000-4000-8000-0000000017${String(i).padStart(2, "0")}`;
+      const error = await dbError(() => s.db.stockPhotos.insertPending(photo(id, { pack, providerPhotoId: `9017${i}`, storagePath: `stock-photos/${id}/source.jpg` })), "constraint");
+      expect(error.constraint, pack).toBe("stock_photos_pack_check");
+    }
+    const [def] = await s.sql<{ def: string }>(
+      "select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'public.stock_photos'::regclass and conname = 'stock_photos_pack_check'",
+    );
+    expect(def?.def).toContain("^[a-z][a-z0-9_]{1,39}$");
+  });
 
   it("insertPending lands a pending row, is idempotent by (provider, photo, pack), and reads back identically", async () => {
     const s = stack();

@@ -405,4 +405,37 @@ export function photoTablesContract(setup: PhotoContractSetup): void {
     expect(await db.sitePhotoActions.markNotified(A, row.id, "2026-09-26T00:00:00.000Z")).toEqual(notified);
     expect((await db.sitePhotoActions.listBySlug(A))[0]).toEqual(notified);
   });
+  it("listForOps (INV-8 O6, B3): every tenant's unnotified site_photos actions before a cutoff, oldest first, exactly id, slug, class and time", async () => {
+    const { db } = await fresh();
+    const a = await consentedLink(db, A, ACCOUNT_A);
+    const b = await consentedLink(db, B, ACCOUNT_B);
+    const act = (slug: string, grantId: string, performedAt: string, payload: unknown = { added: ["m1"], removed: [], note: "owner@alpha.example" }) =>
+      db.sitePhotoActions.insert(slug, { id: uuid(), consentGrantId: grantId, action: "site_photos.promote", target: "site:v2", payload: payload as never, performedAt });
+
+    const oldA = await act(A, a.grant.id, "2026-09-20T08:00:00.000Z");
+    const oldB = await act(B, b.grant.id, "2026-09-20T09:00:00.000Z");
+    const notifiedA = await act(A, a.grant.id, "2026-09-20T07:00:00.000Z");
+    await db.sitePhotoActions.markNotified(A, notifiedA.id, "2026-09-20T07:05:00.000Z");
+    const recentB = await act(B, b.grant.id, "2026-09-26T12:00:00.000Z");
+    const atCutoff = await act(A, a.grant.id, "2026-09-25T00:00:00.000Z");
+
+    const rows = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "2026-09-25T00:00:00.000Z" });
+    // Strictly before the cutoff, never a notified row, across both tenants, oldest first.
+    expect(rows).toEqual([
+      { id: oldA.id, slug: A, class: "site_photos", performedAt: "2026-09-20T08:00:00.000Z" },
+      { id: oldB.id, slug: B, class: "site_photos", performedAt: "2026-09-20T09:00:00.000Z" },
+    ]);
+    // Exactly the O2 fields: no payload, no action label, no grant, no tenant id, no address.
+    for (const row of rows) expect(Object.keys(row).sort()).toEqual(["class", "id", "performedAt", "slug"]);
+    expect(JSON.stringify(rows)).not.toContain("@");
+    expect(rows.map((r) => r.id)).not.toContain(recentB.id);
+    expect(rows.map((r) => r.id)).not.toContain(atCutoff.id);
+
+    // Read only: nothing it returned was stamped or changed.
+    expect((await db.sitePhotoActions.listBySlug(A)).find((r) => r.id === oldA.id)?.notifiedAt).toBeNull();
+    expect(await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "2026-09-01T00:00:00.000Z" })).toEqual([]);
+
+    await refusal(() => db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "soon" }), "invalid_request");
+    await refusal(() => db.sitePhotoActions.listForOps({ unnotified: false as never, performedBefore: "2026-09-25T00:00:00.000Z" }), "invalid_request");
+  });
 }

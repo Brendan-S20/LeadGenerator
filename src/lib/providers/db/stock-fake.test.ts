@@ -4,9 +4,13 @@
  * the request shapes and `stock.pg.test.ts` proves against the schema.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PACK_IDS } from "@/lib/industry/packs";
 import { DbError } from "./errors";
 import { fakeDb } from "./fake";
+import { STOCK_PACK_PATTERN } from "./rules";
 import { STOCK_MEDIA_SLOT, type StockMediaInsert, type StockPhotoInsert, type StockPhotoRow } from "./types";
 
 const T0 = new Date("2026-09-25T12:00:00.000Z");
@@ -130,6 +134,8 @@ describe("fakeDb stockPhotos: inserts are pending and idempotent by (provider, p
       [{ sourceSha256: "C".repeat(64) }, "stock_photos_source_sha256_check"],
       [{ photographerName: "  " }, "stock_photos_photographer_name_check"],
       [{ pack: "Trades" }, "stock_photos_pack_check"],
+      [{ pack: "2trades" }, "stock_photos_pack_check"],
+      [{ pack: "trades-emergency" }, "stock_photos_pack_check"],
     ];
     for (const [patch, constraint] of cases) {
       const error = await dbError(db.stockPhotos.insertPending(photo(ID_A, patch)), "constraint");
@@ -315,5 +321,35 @@ describe("fakeDb stockMedia: one tenant's copy of an approved library row", () =
     const { media } = await db.stockMedia.insertFromLibrary("alpha-drains", mediaFrom((await db.stockPhotos.getById(ID_A))!));
     (media as { reviewStatus: string }).reviewStatus = "withdrawn";
     expect((await db.stockMedia.listBySlug("alpha-drains"))[0]?.reviewStatus).toBe("approved");
+  });
+});
+
+describe("the stock pack pattern admits every real pack id (0016)", () => {
+  const MIGRATION_0016 = readFileSync(join(process.cwd(), "supabase/migrations/0016_stock_pack_pattern.sql"), "utf8");
+
+  it("every id in PACK_IDS passes STOCK_PACK_PATTERN, professional_b2b included", () => {
+    expect(PACK_IDS).toContain("professional_b2b");
+    for (const pack of PACK_IDS) expect(STOCK_PACK_PATTERN.test(pack), pack).toBe(true);
+  });
+
+  it("the fake inserts a pending row for every real pack id", async () => {
+    const { db } = seeded();
+    const ids = PACK_IDS.map((_, i) => `00000000-0000-4000-8000-0000000016${String(i).padStart(2, "0")}`);
+    for (const [i, pack] of PACK_IDS.entries()) {
+      const id = ids[i]!;
+      const { inserted, photo: row } = await db.stockPhotos.insertPending(photo(id, { pack, storagePath: `stock-photos/${id}/source.jpg` }));
+      expect(inserted, pack).toBe(true);
+      expect(row.pack).toBe(pack);
+    }
+    expect(db.counts().stockPhotos).toBe(PACK_IDS.length);
+  });
+
+  it("0016's CHECK is the same pattern as the provider's, and it names the constraint it replaces", () => {
+    // Comments stripped, so the reverse (which carries the old pattern) is not read.
+    const sql = MIGRATION_0016.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
+    const added = [...sql.matchAll(/add constraint stock_photos_pack_check check \(pack ~ '([^']+)'\)/g)];
+    expect(added).toHaveLength(1);
+    expect(added[0]![1]).toBe(STOCK_PACK_PATTERN.source);
+    expect(sql).toMatch(/drop constraint stock_photos_pack_check,/);
   });
 });
