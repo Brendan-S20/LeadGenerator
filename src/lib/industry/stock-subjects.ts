@@ -554,7 +554,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         eligibleKinds: ATMOSPHERE,
         alt: "Calm open water.",
         passes: "Open water for the marine side, with no hull, dock or shore to make it a vessel or a location.",
-        rejectIf: "A boat, a wake, a dock, a buoy with numbers, a shoreline with homes, a fuel sheen.",
+        rejectIf: "A boat, a wake, a dock, a buoy with numbers, a shoreline with homes, a reflected building or structure (a reflected facade is still a building), a fuel sheen.",
         // Clear still water is a pool or pond service's finished result, and
         // showroom's rejected "calm lake water" reads open water as a marina.
         frameNouns: [
@@ -569,7 +569,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         eligibleKinds: ATMOSPHERE,
         alt: "Steel hex nuts in close-up.",
         passes: "Loose hardware filling the frame as texture: consumables, not an assembly, a vehicle or the shop's tools.",
-        rejectIf: "Rust or grime (a before), a bolt head with grade or maker marks, a wrench or socket, a hand, a part they are threaded onto, a single nut centered in empty space.",
+        rejectIf: "Rust or grime (a before), stamped marks or lettering on any nut face or bolt head (grade, size or maker marks; check every face, not only the bolts), a wrench or socket, a hand, a part they are threaded onto, a single nut centered in empty space.",
         // Loose hardware is a fastener supplier's product and a machine shop's
         // output; nut piles usually hold washers and bolts too.
         frameNouns: [
@@ -640,7 +640,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         eligibleKinds: ATMOSPHERE,
         alt: "Dark walnut wood grain in close-up.",
         passes: "A surface too close to be a particular desk or office; no trade in this pack sells wood. The grain carries the band.",
-        rejectIf: "A desk edge with objects on it, a room, books, a nameplate.",
+        rejectIf: "A desk edge with objects on it, a room, books, a nameplate, laid flooring or planks shot as a finished floor even with no room in frame (seams in a row read as an installed product).",
         frameNouns: ["walnut", ...WOOD_SURFACE_NOUNS],
       },
       {
@@ -739,7 +739,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         eligibleKinds: ATMOSPHERE,
         alt: "Gentle ripples on calm water.",
         passes: "Calm as a texture; no trade in this pack treats water damage, so standing water is not a before here.",
-        rejectIf: "A pool with a building or person, a spa setting, a reflection with a figure, stacked stones.",
+        rejectIf: "A pool with a building or person, a spa setting, a reflection with a figure, a reflected building or structure (a reflected facade is still a building), stacked stones.",
         // Still water is a therapy pool or a med spa's own on a site that sells
         // aquatic therapy or spa services.
         frameNouns: [
@@ -754,7 +754,7 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
         eligibleKinds: ATMOSPHERE,
         alt: "Light oak wood grain in close-up.",
         passes: "A warm natural surface too close to be a reception desk or floor. The grain carries the band.",
-        rejectIf: "A desk edge, a floor with a room, furniture, anything on the surface.",
+        rejectIf: "A desk edge, a floor with a room, laid flooring or planks shot as a finished floor even with no room in frame (seams in a row read as an installed product), furniture, anything on the surface.",
         frameNouns: ["oak", ...WOOD_SURFACE_NOUNS],
       },
       {
