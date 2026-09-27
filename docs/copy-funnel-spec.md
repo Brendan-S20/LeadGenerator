@@ -11,9 +11,10 @@ lines compliance ruled. Aligned by growth, same sprint, with the compliance offi
 every line it approved is recorded here as approved, with its item number, and every line it
 retired is marked retired. Compliance's later review, "Status 2026-09-27, the sprint gg copy and
 wave A reviewed before push", approved 8.2's panel title and 8.3's first cell and ruled the GG-P1
-lines (0, 1.1, 6). Those are recorded here too. The only line still pending is 8.6's third answer
-re-cut. These words
-are the source of truth for every money-bearing surface, except that for the pinned notices
+lines (0, 1.1, 6). Those are recorded here too. 8.6's third answer re-cut is approved too (proposal
+A, same review). Sprint 2026-09-27-hh added growth's drafts of the live-mode lines (4.1, 6.1, L10-gg4)
+and the past-due card control (6.2, L10-gg5). Those three sections are the only lines pending
+compliance review. These words are the source of truth for every money-bearing surface, except that for the pinned notices
 `docs/03-compliance.md` is the source and the copies here are for reading.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
@@ -483,7 +484,8 @@ Full-width TEST MODE banner, above the fold:
 
 The banner's live version is owed before L10 (gg ruling, L10-gg4). So are live versions of the
 button label and the disabled-card line, and they come with the real checkout path. "This confirms
-your plan and starts your site" must meet PS1 on the live path, or it goes.
+your plan and starts your site" must meet PS1 on the live path, or it goes. Drafted in section 4.1,
+pending compliance review.
 
 Order summary, in this order. **[CHANGED 2026-09-27, approved, gg ruling item 7, PS7; shipped.]**
 
@@ -535,6 +537,64 @@ item set. 8.5 step 3 and 8.6 answer 1 were re-cut to the same conditional (gg ru
 Button: **Start My Site, Test Mode**
 If card fields render for visual completeness they are disabled with: "Card fields are
 disabled in test mode."
+
+## 4.1 Live-mode checkout lines (L10-gg4)
+
+**[DRAFTED 2026-09-27 by growth, sprint hh. PENDING COMPLIANCE REVIEW. Nothing here is wired.]** The
+test-mode lines above do not change. A test session keeps rendering them, byte for byte, even after
+live billing is on.
+
+**The key.** Each line below is chosen by the checkout session's own live or test flag: the
+`livemode` Stripe returns on the session it creates. The fake's sessions are always test. Never
+`BILLING_LIVE_ENABLED`, the key prefix, `NODE_ENV` or the host. A session whose flag cannot be read
+renders neither version and cannot be submitted.
+
+**The shape these lines assume.** Stripe Checkout, hosted, as `docs/01-prd.md` names it: our page
+shows the order summary and one button, and the button sends the buyer to Stripe's checkout page.
+He enters his card there and confirms there. Our page takes no card detail and charges nothing. If
+the platform builds embedded checkout instead, the banner and the button come back to growth,
+because both say where the card goes.
+
+Unchanged in live mode: the order summary in the PS7 order above, the domain line above the button,
+and the error line.
+
+**Banner.** The test banner is a warning. In live mode there is nothing to warn about, and its
+second sentence fails PS1 on the live path twice. The click on our page confirms nothing, because
+the buyer confirms on Stripe's page. Nothing starts either: the site is already built, and it stays
+at a private link (the ladder line). "Starts your site" goes.
+
+- **A (recommended).** A plain line in the banner's place, in body colors, not the warning colors:
+  "Next, you enter your card on Stripe's checkout page. Nothing is charged until you confirm there."
+- **B.** No banner in live mode. The summary and `DISCLOSURE_FEE` carry the terms.
+
+Send A. The buyer is one tap from a different web address. Telling him first where his card goes,
+and when the money moves, is the uncomfortable-thing-first rule, and ROSCA (1) wants the terms before
+any billing information anyway. B is honest, but it lets `checkout.stripe.com` in the address bar be
+his first news that Stripe exists. Both sentences of A are true only for hosted Checkout: the card
+is entered on Stripe's page, and the first charge happens when he confirms there.
+
+**Button.**
+
+- **A (recommended): Continue to Payment**
+- **B: Continue to Card Details**
+
+Not "Start My Site": nothing starts (PS1). Not "Pay" or "Subscribe": this click charges nothing, and
+the button that charges is Stripe's. Title case, like **Send My Link**.
+
+**Card-fields line.** No live version. Our page renders no card fields in either mode. (The fake page
+renders none today, so the test line does not render either.) The card goes on Stripe's page.
+
+**Back from Stripe without paying, optional.** When the buyer leaves Stripe's page without paying
+and lands back on ours (the session's cancel return), one line in the error slot:
+
+> You left the payment page. Nothing was charged.
+
+It renders only when the provider says the session is not complete, never from a URL parameter
+alone, because anyone can type one.
+
+For compliance: Stripe's own page (its button, and any consent sentence it prints under it) is
+Stripe's text, not ours. ROSCA (2), express informed consent before charging, rests on that page and
+on our summary together. Growth has not read Stripe's live page and does not rule on it here.
 
 ## 5. Receipt email
 
@@ -610,8 +670,8 @@ button were never built. `DISCLOSURE_FEE` carries the price, so nothing is lost.
 
 **Owed before L10, gg ruling L10-gg4 and L10-gg6.** Each of these lines needs a live version before
 `BILLING_LIVE_ENABLED` is first set, keyed on the billing record's own live or test flag and never
-on an environment guess. Compliance reviews each one. Growth drafts the words when the platform
-builds the branch.
+on an environment guess. Compliance reviews each one. The live words for the first three are
+drafted in section 6.1, pending compliance review.
 
 - **The active state line**, "Billed in test mode. Your site is built and paid for."
   (`src/app/_lib/accounts/copy.ts`). It needs a live version.
@@ -621,7 +681,8 @@ builds the branch.
   paid, as the receipt's `paid_line` does.
 - **"Billing stops the moment you confirm."** It is true on the first live charge only if the
   customer's own cancel, `cancelAction`, stops the subscription through the same adapter and gate
-  the live key uses, proven in Stripe test mode (L10-gg6, ROSCA's simple-stop mechanism).
+  the live key uses, proven in Stripe test mode (L10-gg6, ROSCA's simple-stop mechanism). No wording
+  change is drafted: the words are right once the proof exists.
 
 Published panel line. **[APPROVED with one condition, gg ruling item 3; shipped as
 `ACCOUNT_PRIVATE_LINK_LINE` in `src/app/_lib/accounts/copy.ts`, rendered in
@@ -652,9 +713,9 @@ Diverges from the old spec, which had "{reason if known}" and an **Update Card**
 built. The page tells the customer to update his card and gives him no control to do it with.
 **Owed before L10, gg ruling L10-gg5.** Either a working update-card control ships, proven in Stripe
 test mode, or growth re-cuts the line so it asks for nothing the page cannot do, reviewed by
-compliance. Growth drafts the re-cut when the platform says which it will be. "Nothing on your site
-changes while we retry." stays only while nothing keyed on `past_due` touches the served site
-(INV-27).
+compliance. The queen chose the control (sprint hh). Its words are drafted in section 6.2, pending
+compliance review. "Nothing on your site changes while we retry." stays only while nothing keyed on
+`past_due` touches the served site (INV-27).
 
 Canceled (state line, compliance's wording, shipped):
 > Your plan is canceled. You won't be charged again.
@@ -683,6 +744,124 @@ Retired 2026-09-27, never to return as written:
 Published but not live yet: this was a separate state in the old spec. It shipped as the active
 state line plus the published panel above. Its "It goes live at {domain}" sentence is retired, and the
 approved private-link line replaces it.
+
+## 6.1 Live-mode account lines (L10-gg4)
+
+**[DRAFTED 2026-09-27 by growth, sprint hh. PENDING COMPLIANCE REVIEW. Nothing here is wired.]** The
+test versions do not change and keep rendering for a test record.
+
+**The key.** The account lines are chosen by the subscription record's own live or test flag,
+mirroring Stripe's `livemode` on the subscription, the way `test` does in
+`src/lib/providers/billing/events.ts`. Each receipt row is chosen by that receipt's own flag, so a
+tenant with test history and a live plan sees each row truthfully. Never `BILLING_LIVE_ENABLED`, the
+key prefix, `NODE_ENV` or the host. The record carries no such flag today (`SubscriptionRecord` has
+none, and `ReceiptLine.test` is the literal `true`), so the platform adds one first. A record or
+receipt whose flag is missing renders neither version: the line is left out, as the `unknown` state
+already leaves out the state line. A test line shown to a paying customer is false, and so is a live
+line shown to a test one.
+
+**Active state line.**
+
+- Test, unchanged: "Billed in test mode. Your site is built and paid for."
+- **Live A (recommended):** "Your plan is active. Your site is built and paid for."
+- Live B: "Your plan is active, and your last payment went through."
+
+Send A. It replaces only the test sentence and keeps the one compliance already passed. "Paid for"
+rests on `active` being reached only through a paid invoice. Stripe also moves a past-due plan to
+`active` when an invoice is marked uncollectible. No path of ours does that today. If an operator
+control ever does, this line comes back here.
+
+**Renewal line.**
+
+- Test, unchanged: "Next renewal (synthetic, test mode): {date}"
+- **Live:** "Next charge: {next_charge_on}."
+
+It is the receipt's `next_charge_line.scheduled` byte for byte, with the same date source and format
+(`noticeDate`, America/Detroit), so the page and his receipt never disagree. `{next_charge_on}` is
+the provider's next scheduled charge for this subscription, read from Stripe. It is never computed
+from `billingAnchorDay` or `currentPeriodEnd`. The provider read (`inspect`) does not carry it today,
+so integrations adds it. The line drops, with nothing in its place, when no charge is scheduled,
+when collection is paused, when a cancel is scheduled, when the plan is past due (section 6.2 owns
+the date then), and when the read fails. No amount on this line: the receipt's line has none, and
+`DISCLOSURE_FEE` states the price one line above it.
+
+**Receipts list.** One row per paid invoice, renewals included, not only the first checkout. A list
+that stops at month one is not false, but it is not the list he checks against his bank.
+
+- Test, unchanged: "TEST {date}, {Tier} plan, ${price}.00"
+- **Live A (recommended):** "Paid {amount_paid} on {paid_on}, {tier_name} plan."
+- Live B: "{paid_on}: {tier_name} plan, {amount_paid}."
+
+Send A. It is the receipt email's `paid_line.live` plus the plan name, so the row and the email say
+the same thing in the same words. No marker in live. `{amount_paid}` is that invoice's amount
+actually paid, filled the way `paid_line` fills it, never `tierById(...).priceUsd`. `{paid_on}` is the
+date that invoice was paid, through `noticeDate`. The heading "Receipts" and `DISCLOSURE_GBP` under
+the list do not change. Refunds get no row because no refund path exists. If one is built, its row
+comes here first.
+
+## 6.2 Past due, with the update-card control (L10-gg5)
+
+**[DRAFTED 2026-09-27 by growth, sprint hh. PENDING COMPLIANCE REVIEW. Nothing here is wired.]** The
+control is a button under the state line, past due only. It opens the provider's card-update page, a
+Stripe billing portal session limited to updating the payment method (integrations builds it this
+sprint, behind the same live gate as the lifecycle). The words are the same in test and live mode.
+
+**State line, three branches, read from the provider:**
+
+- **A retry date is scheduled (recommended primary):** "Your last payment didn't go through. Update
+  your card and we'll try again on {next_try_on}. Nothing on your site changes while we retry."
+- **The read failed:** the shipped line, unchanged. "Your last payment didn't go through. Update your
+  card and we'll try again. Nothing on your site changes while we retry."
+- **The provider says no retry is scheduled:** "Your last payment didn't go through." Nothing after
+  it. The button still shows.
+
+**Button:** **Update your card**. Sentence case, like **Cancel subscription** on the same page.
+
+**Under the button, recommended:** "This opens a page run by Stripe, which handles our card
+payments." Same reason as the checkout line in 4.1: he learns about the new address before he
+lands on it, not after.
+
+**If the card page cannot be opened** (the session is refused, not configured, behind the live gate,
+or the provider errors or times out), the account page reloads with this alert:
+
+- **A (recommended):** "We couldn't open the card update page. Nothing was changed. Try again later."
+- B: "The card update page didn't open. Your card on file is the same. Try again later."
+
+Send A. It follows the pattern of the photo page's unavailable line ("Nothing was sent. Try this link
+again later."), and it says the one thing he needs: nothing happened to his card or his plan.
+
+**What makes each line true, for compliance:**
+
+- `{next_try_on}` is the open invoice's `next_payment_attempt` from Stripe, through `noticeDate`.
+  "Update your card and we'll try again on {date}" is right for both kinds of decline. On a soft
+  decline, Stripe retries on the date either way. On a hard decline (a lost or stolen card, for
+  example), Stripe keeps the retry scheduled but runs it only after a new payment method appears
+  (docs.stripe.com/billing/revenue-recovery/smart-retries, read 2026-09-27).
+- **No immediate retry is claimed, on purpose.** Stripe documents an immediate retry on update only
+  for the Customers API's legacy `source` parameter (docs.stripe.com/api/customers/update, read
+  2026-09-27), not for a portal card update. So the line names the scheduled date, and the page shows
+  no "card updated" message on the way back from the portal: coming back from it does not prove the
+  card was changed. The state line moves when the retry succeeds and the webhook lands.
+- The retry charges the new card only if the portal writes it where the retry reads. Stripe tries the
+  subscription's default payment method first, then the customer's (same smart-retries page). Proof,
+  in Stripe test mode: fail a renewal, update the card in the portal, advance a test clock to the
+  retry, and see the new card charged and the plan go active.
+- **The dateless fallback is true only while a retry remains.** Stripe: `past_due` "doesn't guarantee
+  another payment attempt" (docs.stripe.com/billing/subscriptions/overview, read 2026-09-27). So it
+  renders only on a failed read, never when the read says no retry is scheduled. Even then it is safe
+  only under the cancel setting recommended below, where a plan still past due always has a retry
+  left. Under "left past due" a failed read can hide an exhausted plan, and the fallback drops to the
+  one-sentence branch.
+- The portal allows the card update and nothing else. A cancel inside the portal would be a second
+  cancel path that skips our confirmation and the `subscription_canceled` email.
+
+**For Brendan, not a copy decision.** After Stripe's last retry, the plan goes where the Stripe
+dashboard's failed-payment setting sends it: canceled, unpaid, or left past due. Whichever he picks
+needs its own words, reviewed by compliance. **Cancel** lands on the canceled state and its site line.
+It also needs its own email, because `subscription_canceled` covers only the customer's own cancel.
+**Unpaid** is a state our record does not have. **Left past due** makes the no-retry branch above
+long-lived, and one sentence is too thin for that. Growth recommends cancel: no invoice keeps piling
+up on a card that stopped working, which is the surprise this buyer expects from a vendor.
 
 ## 7. Cancel confirmation
 
@@ -1051,7 +1230,10 @@ search position, and anybody who promises you otherwise is guessing. We keep you
 their addresses where we can, and point the old addresses at the new ones where we cannot. If you
 are mid-term with someone else, the cheapest month to switch is usually the month your term ends.
 
-**[Fourth sentence RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not changed.]** Compliance
+**[Fourth sentence RE-CUT 2026-09-27. APPROVED, option A verbatim, compliance 2026-09-27
+(`docs/03-compliance.md`, INV-28, "The landing FAQ rankings answer"). Shipped in
+`src/app/control/_components/landing-copy.ts`, pinned in `src/app/control/page.test.ts`. The history
+below is kept as the record.]** Compliance
 found it in the GG-P1 pass (`docs/03-compliance.md`, INV-28, "Status 2026-09-27, the sprint gg copy
 and wave A reviewed before push"). It still ships at `src/app/control/page.tsx:267-269`:
 
