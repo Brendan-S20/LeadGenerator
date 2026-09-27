@@ -183,6 +183,14 @@ it stands until counsel says otherwise.
 
 **Effect on the U2 and U7 owner-photo gates: unchanged.** Workspace SMTP can be the working sender those gates require, but it does not by itself flip them. U2 and U7 (INV-14, ruling 2026-09-25) still both require that a live transactional adapter actually delivers and that Brendan confirms in writing in the journal that `NORTHLIGHT_REPLY_TO` is an inbox he reads, before the first real owner photo is promoted. Until the SMTP env is set, `transactionalEmailFromEnv` returns null under `DATA_BACKEND=postgres` and the promote refuses `no_email_sender`, which is correct: an outbox file is not delivery. When the Workspace SMTP env is supplied and the adapter delivers for real, the "working sender" half of U2/U7 is met; the written journal confirmation is the other half and is Brendan's alone to give. Neither half is satisfied by the adapter existing inert.
 
+**Amendment 2026-09-27b, the closed union gains three templates, all transactional.** `site_rebuilt`
+(the G1 notice), `subscription_paused_by_operator` and `subscription_canceled_by_operator` join the union named
+in the first condition above, which is now eight templates with no cold template among them. Each
+goes only to the account address of a claimed customer, about a change to his own site or plan, and
+each carries the watched reply-to; their words are fixed by the INV-28 ruling of 2026-09-27 and carry
+nothing promotional. `subscription_canceled` gains the required reply-to under the same ruling. The
+conditions above bind all eight.
+
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
@@ -1732,6 +1740,59 @@ chosen for the same reason: a copy edit must not be able to drop a legal element
 signed and no domain flow merges until duty 1's written ranking exists and duty 3's arithmetic has been
 run.**
 
+**Ruling 2026-09-27, the export sentence on a tenant's own surfaces, and `CANCELED_KEEPS`.** Growth
+asked (`docs/copy/transactional-notices.md`, open item 5) what `EXPORT_SITE` says to a tenant on a
+customerready.app subdomain only. The first rule of this invariant answers it: no customer-facing
+surface states that the customer owns a domain unless the registrant of record is the customer. A
+subdomain of customerready.app is ours. A tenant with no domain of his own who is told "the domain
+... are yours" on his own account page or in his cancel email is told something false about his own
+account, on a money surface.
+
+Two kinds of surface, two rules.
+
+- **Offer surfaces** describe the deal to a prospect or buyer before purchase: the preview owner
+  block, the claim page, the landing FAQ. `EXPORT_SITE` stays verbatim there. The domain clause
+  describes ADR-0013's mechanism, the conditional amendment above governs it, and it is withdrawn
+  with the mechanism.
+- **Tenant surfaces** describe one customer's current state: the account page, the receipt, both
+  cancel notices, and any later lifecycle notice. The domain word appears there only when this
+  tenant has a domain registered through us with the customer as registrant of record, read from the
+  domain record. Every other tenant gets a new constant, single-sourced beside `EXPORT_SITE` in
+  `src/lib/render/html.ts`. That includes a tenant who brought his own domain: we do not verify who
+  its registrant is, and it may be his old web person, the ownership failure this product sells
+  against.
+
+  `EXPORT_SITE_NO_DOMAIN`: "The site and the writing are yours. Ask and we export them to you."
+
+  It is `EXPORT_SITE` with the domain clause removed and nothing else changed: the same ownership
+  scope (S7: never "content", never "the photos"), the same "Ask" flagged under INV-27, no time
+  window. It is the site sentence of the pair, so the two-sentence rule and the no-concatenation
+  test cover it, and like `EXPORT_SITE` it may run alone. Today no tenant has a registered domain,
+  so every tenant surface renders it.
+
+- **`EXPORT_PROFILE` on a tenant surface renders only when the tenant has a Google Business Profile we
+  hold manager access to.** "Exclusive control ... comes back to you" presumes we held it; told to a
+  tenant whose profile we never touched, it says we did. Offer surfaces keep it, where it describes
+  the deal. Where it does not render, the site sentence runs alone, which this invariant permits.
+- **`CANCELED_KEEPS` is withdrawn.** "You keep the domain, the Google Business Profile, and everything
+  on the site as it stands today." fails three ways for a canceled tenant today. The domain clause is
+  false for every tenant, since none has one. The profile clause presumes a profile we held. And the
+  INV-29 S7 note let "everything on the site" stand on two conditions, that the export ships the
+  stock files and that the customer may take the licence directly, and the first is not true while
+  export is "ask" with no flow and no credits file (INV-29 P2 binds from the day the flow ships). That
+  note said the line goes in the same commit if either stops being true; for a tenant today it never
+  was. No sentence replaces its sweep. The canceled account state renders the state line (INV-28
+  ruling 2026-09-27), the site line (the three `site_line` branches of the cancel notices, keyed the
+  same way), `EXPORT_PROFILE` where the rule above allows it, then `EXPORT_SITE` or
+  `EXPORT_SITE_NO_DOMAIN`. From this ruling the domain ownership claim lives behind `EXPORT_SITE` and
+  the receipt's `domain_line.registered` only, and the enforcement paragraph above reads that way.
+
+**Required before `BILLING_LIVE_ENABLED` is first set (INV-28 L10), each by test:**
+`EXPORT_SITE_NO_DOMAIN` exists and is imported, never typed; every tenant surface chooses between the
+two site sentences from the domain record; a tenant with no registered domain sees no domain word on
+any tenant surface; `EXPORT_PROFILE` renders on a tenant surface only with a manager link;
+`CANCELED_KEEPS` is gone from the code.
+
 ## INV-27: Transfer-out and export are unconditional, and only legal compulsion gates them
 
 **Sources:** ADR-0013 decision 5, accepted 2026-09-23, which asked this office to register the clause
@@ -2219,6 +2280,360 @@ those regenerate freely. It is not a merge blocker, because no claimed customer 
 site yet (the product domain and the publish path are unshipped), the same posture as P3 and U7. It
 binds before the first such regeneration.
 
+**Ruling 2026-09-27, the transactional notice wording (G1 and slice 6d) and the slice 6d merge
+conditions.** Reviewed from growth's draft `docs/copy/transactional-notices.md` (sprint
+2026-09-27-ff) against condition G1 above, clause 5 condition 5, ADR-0022 decision 6d, ADR-0023
+decisions 2 to 7, INV-2's principle, INV-8 and its Workspace SMTP amendment, INV-9, INV-26 and
+INV-27, and Stripe's own documentation read 2026-09-27. docs.stripe.com/billing/subscriptions/pause-payment:
+"Invoices created before you pause subscriptions continue to be retried unless you void them", and
+for `void`, "Invoices are voided. No record of charges is created for these periods."
+docs.stripe.com/billing/subscriptions/cancel: "When you cancel a subscription, all `open` and
+`draft` invoices for that subscription have their `auto_advance` property set to `false`. This
+pauses automatic collection for these invoices ... You can still manually attempt to collect
+payment", and "If you set the subscription to cancel at period end, any pending prorations are left
+in place and still collected at the end of the period."
+
+**The queen's four decisions, ruled.**
+
+- **An operator pause keeps the site up: approved.** It is the only site branch the pause notice may
+  carry, and it is what Stripe's pause is for ("Your customer retains access to the service during
+  this time"). Taking a paused site down would be a change to the customer's presence of the G1 kind
+  and needs its own reviewed notice first. Growth's offline pause branch is not approved.
+- **Operator reasons from a closed reviewed list, no free text: approved and binding.** Free text an
+  operator types reaches a customer under the product's name without passing this office; it is how
+  a promise, a price or an accusation lands in an inbox. The lists are below.
+- **Stripe pause with `void`: approved, and not sufficient alone.** `void` makes "You won't be
+  charged for the time it's paused" true for invoices made during the pause. It does nothing for an
+  invoice already open when the pause starts, which Stripe keeps retrying. L4 closes that.
+- **The magic link made single use in wave 2: approved.** "It works once" returns only as `magic_link`
+  version 2, approved and pinned here, in the same commit that lands single use with a test that a
+  second use of the same link is refused and signs nobody in. That commit also corrects the false
+  claim in the comment at `src/app/_lib/accounts/magic-link.ts:9`. Until then no surface says the
+  link works once, including `magicLinkBody` in `src/app/_lib/accounts/copy.ts`, which retires, with
+  `receiptBody`, when the payload copy below is wired, with a test asserting their retired lines
+  absent.
+
+**How the approved text is pinned.** Each notice is approved as the fenced block after its bold
+marker. A line is `key = value`. `subject` is the subject line. `body.N` are the paragraphs, in
+order, joined by one blank line. A `body.N` whose value is a single `{slot}` is filled by exactly one
+of that slot's branches, listed as `slot.branch = text` and chosen by the named system fact; a slot
+named optional below is dropped with its blank line when no branch applies. Every other
+`{placeholder}` is a system fact or an imported constant, never typed. The pin is the SHA-256, UTF-8,
+of the block's lines joined by one newline, no trailing newline. The copy module exports each
+notice's entries in this order; its test renders them as `key = value` lines, finds this block by
+its marker (which appears once), asserts the two byte-equal, and asserts the hash equals the pin: the
+W3 shape of the photo consent. A text change is a new version, a new block and a new pin here, and
+the old block and pin stay as the record. The provider adds nothing but the sender headers and the
+`[TEST] ` subject marker on a test-mode billing notice. Template names are the ones in
+`src/lib/providers/email/templates.ts`.
+
+Growth's rules for every notice are accepted as written, rule 9 as amended by L3: plain text; the
+footer is `EMAIL_FOOTER` with no personal sign-off (an operator's `display_name` is an internal
+handle); dates read "Sunday, September 27" in America/Detroit, the year only when not the current
+one, never "soon" and never UTC; a missing fact throws in the composer and nothing sends; the banned
+result words stay banned. A display name, where one is set, is exactly `CustomerReady`.
+
+**1. `site_rebuilt`, the G1 notice: approved with two amendments.**
+
+- "Your site's look did not change." is cut. It contradicts growth's own note beneath it: PLAN and
+  the stock placement run again, so layout and photos can change, and "look" covers both. What stays
+  is what ADR-0023 decision 6 guarantees: the theme id and `inputs.presentation` are pinned, so the
+  colors and fonts are the same.
+- "Some of the wording may read a little differently" is replaced. The system does not know the
+  change is little; WRITE can rewrite every page. And G1 exists so the customer learns what changed
+  on his presence, so a notice silent on photos while the stock placement reruns tells him less than
+  we know. The replacement makes no claim about size and names the photos.
+
+Everything else stands, for growth's reasons: "passed our checks" is true on `promoted` by
+construction and names no check; "has replaced the old version" rather than "live"; no reason for
+the rebuild is given, because none is recorded.
+
+**Approved verbatim as transactional notice `site_rebuilt`, version 1**
+
+```text
+subject = We rebuilt your website
+body.1 = Hi,
+body.2 = We rebuilt {business_name}'s website on {rebuilt_on}. It passed our checks, and it has replaced the old version:
+body.3 = {site_url}
+body.4 = The colors and fonts are the same. Other parts may be different, like the wording and the photos.
+body.5 = Your plan and your bill did not change. You don't need to do anything.
+body.6 = If something looks wrong, reply to this email and tell us what you see.
+body.7 = CustomerReady, a product of The North.
+```
+
+Pin `91a7c4a736138bb41723bde7e957720b16786fb6f2b286a423da924056fd4373`. Facts: `{business_name}` from
+confirmed `business_facts`; `{rebuilt_on}` from the promoted row's `created_at`; `{site_url}` passes
+`isSiteLinkOnly` and is the INV-14 B5 site link (the share link to the account's own address while
+unpublished, the public URL with no token once on its domain), never a sign-in or `/u/` link;
+Reply-To `NORTHLIGHT_REPLY_TO`.
+
+**`G1_NOTICE_APPROVED` flips to true only in a commit where all four hold, each by test:** (a) the
+composer's entries are byte-equal to the block above, read from this document by its marker, and
+hash to the pin; (b) the candidate's theme id and `inputs.presentation` equal the served version's
+(ADR-0023 decision 6 through PL1's `pinTheme`), because body.4 rests on it, and a claimed regenerate
+that cannot pin refuses before spending; (c) the composer throws on any missing fact and on a site
+link that fails `isSiteLinkOnly`; (d) the notice sends only on `promoted`, never on a discard, a
+stale swap, a byte-equal candidate or a first generation. The flag is the wording half of the
+ADR-0023 preflight and nothing more. The first real G1 notice also needs a sender that delivers
+(an outbox file is not delivery) and Brendan's written journal line that `NORTHLIGHT_REPLY_TO` is an
+inbox he reads; that one line serves U2, U7, G1 and the lifecycle notices together. Until the flag
+flips, `notice_unapproved` stands.
+
+**2. `subscription_paused_by_operator`: approved with changes.** The free-text `stated` reason is refused and
+the closed list replaces it. "You won't be charged while it's paused" becomes "You won't be charged
+for the time it's paused.", which is what `void` makes true, now and later, under L4. The offline
+site branch is not approved. "Billing starts again when it's back on" and "billing starts again
+then" are replaced: resuming collection charges nothing on the resume date, and the next charge falls
+on the existing billing date, which `pause_collection` does not move. `test_line` is optional,
+present only on a `test: true` billing result (L3).
+
+**Approved verbatim as transactional notice `subscription_paused_by_operator`, version 1**
+
+```text
+subject = Your CustomerReady plan is paused
+body.1 = Hi,
+body.2 = {reason_line}
+body.3 = You won't be charged for the time it's paused.
+body.4 = Your site stays up while your plan is paused.
+body.5 = {resume_line}
+body.6 = If you have a question, or this looks wrong, reply to this email.
+body.7 = {test_line}
+body.8 = CustomerReady, a product of The North.
+reason_line.customer_request = We paused {business_name}'s {tier_name} plan on {paused_on}, as you asked.
+reason_line.billing_question = We paused {business_name}'s {tier_name} plan on {paused_on} while we look into a question about your bill.
+resume_line.until_resumed = To turn your plan back on, reply to this email. Once it's back on, you're charged on your usual billing date again.
+resume_line.resumes_on = Your plan turns back on by itself on {resumes_on}. After that, you're charged on your usual billing date again. To turn it back on sooner, reply to this email.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5`. Facts: `reason_line` from the
+operator's reason code, recorded in `ops_audit`; `{tier_name}` via `tierById`; `{paused_on}` from the
+provider's confirmation; `resume_line` by whether the provider's pause carries a resume date, and
+`{resumes_on}` from it.
+
+**3. `subscription_canceled_by_operator`: approved with changes.** The free-text `stated` reason is
+refused; closed list. `site_line` gains the branch that is true today: no takedown of a canceled
+tenant's site exists in the code, so neither drafted branch is true for a cancel sent now, and
+"Your site is still up. If that changes, we'll email you first." is. That sentence binds us: **no
+canceled or offboarding tenant's served site is taken down, or has a takedown scheduled, until a
+transactional notice naming the date has been sent, and that notice is reviewed here before it
+exists.** `takedown_scheduled` and `offline` are approved for when the platform builds them, each
+keyed on the platform's own record, never an operator's choice. `export_profile` is optional and is
+`EXPORT_PROFILE` only when the tenant has a Google Business Profile we hold manager access to
+(growth's rule, accepted; today no tenant). `export_site` is `EXPORT_SITE` or `EXPORT_SITE_NO_DOMAIN`
+per the INV-26 ruling of today. Two paragraphs, profile first, never merged, both imported. "You
+won't be charged again" and "You won't be charged after that" are true under L6.
+
+**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 1**
+
+```text
+subject = Your CustomerReady plan is canceled
+body.1 = Hi,
+body.2 = {reason_line}
+body.3 = {ends_line}
+body.4 = {site_line}
+body.5 = {export_profile}
+body.6 = {export_site}
+body.7 = To get your export, or if this looks wrong, reply to this email.
+body.8 = {test_line}
+body.9 = CustomerReady, a product of The North.
+reason_line.customer_request = We canceled {business_name}'s {tier_name} plan on {canceled_on}, as you asked.
+reason_line.payment_failed = We canceled {business_name}'s {tier_name} plan on {canceled_on} because the payments for it did not go through.
+ends_line.immediately = Your plan has ended. You won't be charged again.
+ends_line.at_period_end = Your plan ends on {plan_ends_on}. You won't be charged after that.
+site_line.takedown_scheduled = Your site stays up until {site_off_on}.
+site_line.up = Your site is still up. If that changes, we'll email you first.
+site_line.offline = Your site is offline now.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc`. Facts: `reason_line` from the
+reason code; `{canceled_on}` and `{plan_ends_on}` and the `ends_line` branch from the provider's
+cancel confirmation (`timing`, `effectiveAt`); `site_line` from the platform's record; `test_line` as
+in item 2.
+
+**4. `magic_link`: approved as drafted.** The branded subject and the cut of "works once" are both
+right. `{ttl_minutes}` is `MAGIC_LINK_TTL_SECONDS / 60`, and the composer throws when that is not a
+whole number rather than rounding. `{business_name}` from confirmed `business_facts`. The link is
+never logged, never shown to an operator (B2 redacts it in the outbox view) and never written to
+`ops_audit`.
+
+**Approved verbatim as transactional notice `magic_link`, version 1**
+
+```text
+subject = Your CustomerReady sign-in link
+body.1 = Hi,
+body.2 = Tap this link to sign in to {business_name}'s CustomerReady account:
+body.3 = {link_url}
+body.4 = It expires in {ttl_minutes} minutes. If you didn't ask for this, ignore it. Nothing happens.
+body.5 = CustomerReady, a product of The North.
+```
+
+Pin `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd`.
+
+**5. `receipt`: approved with changes.** Both disclosures stay, imported, which is INV-5's invoice
+duty. The paid line and the next-charge date are right and accepted. Two changes. The next charge is
+its own optional paragraph, dropped when the provider reports no scheduled charge (a cancel set for
+period end, a pause): a receipt does not announce a charge that will not happen. And the domain line
+gains a branch and a new no-domain line. `registered` renders only when a domain registered through
+us names the customer as registrant of record, read from the domain record, which INV-27 already
+holds back until its items 1 to 4 exist. A domain the customer brought is not one we have verified as
+his; it may sit in his old web person's name, the exact failure this product sells against, so it
+gets `brought`, which claims only what ADR-0013 decision 4 makes true. Growth's no-domain line, "When
+this goes live, the domain is registered in your name.", is false for a customer who later brings
+his own domain or stays on the subdomain; the replacement is true in every case. The same checkout
+sentence in `docs/copy-funnel-spec.md` section 4 has the same defect and is growth's to re-cut; not
+blocking while no real customer can pay.
+
+**Approved verbatim as transactional notice `receipt`, version 1**
+
+```text
+subject = Your CustomerReady receipt
+body.1 = Hi,
+body.2 = Thanks. Here's your receipt.
+body.3 = {disclosure_fee}
+body.4 = {paid_line}
+body.5 = {next_charge_line}
+body.6 = {disclosure_gbp}
+body.7 = Cancel any time from your account page. No fee, no notice period.
+body.8 = {account_url}
+body.9 = {domain_line}
+body.10 = Your site:
+body.11 = {site_url}
+body.12 = CustomerReady, a product of The North.
+paid_line.live = Paid {amount_paid} on {paid_on}.
+paid_line.test = Billed {paid_on} in test mode. No real card was charged.
+next_charge_line.scheduled = Next charge: {next_charge_on}.
+domain_line.registered = The domain is in your name. It stays that way whether you stay or not.
+domain_line.brought = The domain you brought stays where it is. We never hold it.
+domain_line.none = If we register a domain for you, it goes in your name, not ours.
+```
+
+Pin `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d`. Facts as growth's source
+note, plus: `next_charge_line` from the provider's next scheduled charge, `{amount_paid}` from the
+paid invoice, never the tier price; `domain_line` from the domain record, `none` when there is none.
+
+**6. `subscription_canceled`, the customer's own cancel: approved with the same branch changes as
+item 3.** "You're welcome to come back any time" stays out of the email, for growth's reason. Two
+binding conditions: this template sends only from the customer's own cancel (`cancelAction`), never
+from a billing webhook; and it carries the `NORTHLIGHT_REPLY_TO` reply-to, because it tells the
+reader to reply. A cancel that arrives from billing (Stripe's dunning after failed retries, a
+dashboard cancel) sends no "You canceled" email; its own notice is reviewed here before
+`BILLING_LIVE_ENABLED` is first set.
+
+**Approved verbatim as transactional notice `subscription_canceled`, version 1**
+
+```text
+subject = Your CustomerReady plan is canceled
+body.1 = Hi,
+body.2 = You canceled {business_name}'s {tier_name} plan on {canceled_on}. No fee, no notice period.
+body.3 = {ends_line}
+body.4 = {site_line}
+body.5 = {export_profile}
+body.6 = {export_site}
+body.7 = To get your export, reply to this email.
+body.8 = {test_line}
+body.9 = CustomerReady, a product of The North.
+ends_line.immediately = Your plan has ended. You won't be charged again.
+ends_line.at_period_end = Your plan ends on {plan_ends_on}. You won't be charged after that.
+site_line.takedown_scheduled = Your site stays up until {site_off_on}.
+site_line.up = Your site is still up. If that changes, we'll email you first.
+site_line.offline = Your site is offline now.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862`.
+
+**The pins, for code.** One entry per approved notice and version; an entry is never edited or
+removed once added.
+
+| Template | Version | SHA-256 of the approved block |
+|---|---|---|
+| `site_rebuilt` | 1 | `91a7c4a736138bb41723bde7e957720b16786fb6f2b286a423da924056fd4373` |
+| `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |
+| `subscription_canceled_by_operator` | 1 | `8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc` |
+| `magic_link` | 1 | `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd` |
+| `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
+| `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
+
+**The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
+`customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
+other value and writes nothing; no free-text field exists in the form, the handler, the payload or
+`ops_audit`; each code maps to exactly its approved `reason_line`. `payment_failed` is offered only
+when the provider's record shows the subscription `past_due` at preflight, and only with timing
+`immediately`. A new reason is a new approved line and a new pin, reviewed here.
+
+**Slice 6d merge conditions: pause, cancel, resend sign-in link.** Clause 5 conditions 1 to 6 bind
+unchanged. In addition, each by test:
+
+- **L1, typed slug.** Pause and cancel require typing the tenant slug, enforced server-side: a
+  mismatch writes nothing, calls no provider and sends nothing. A pause is not destruction, but it
+  changes what a customer is billed, which is his own live property. Resend takes a plain confirm.
+- **L2, one `ops_audit` row per completed write**, naming the operator, the action, the tenant, the
+  reason code, the timing or resume date, the billing gate mode (`test` or `live`) and the notice
+  outcome (`sent`, or the failure code). No link, token, address or free text in it. A refused write,
+  or a provider result of `changed: false`, writes no row and sends no notice.
+- **L3, preflight before any billing call**, each miss refused by name with nothing written: under
+  `DATA_BACKEND=postgres`, `no_email_sender` unless `transactionalEmailFromEnv` returns a live
+  adapter; `no_reply_to` unless `NORTHLIGHT_REPLY_TO` is set; `no_recipient` without the account
+  address; `billing_not_live` unless `billingGateOf()` is `live` (so `unconfigured`, `test` and
+  `live_disabled` all refuse); `notice_unapproved` unless that notice's approval flag is true,
+  flipped under the rule for `G1_NOTICE_APPROVED` (byte-equal to its block, hash equal to its pin).
+  The fake and test-mode paths run in files mode and tests only; their notices carry the `[TEST] `
+  subject and `test_line`, and none can reach a real address because the database refuses them.
+- **L4, pause preconditions.** Refuses `open_invoice` when the subscription has any open invoice,
+  because Stripe retries it through a pause and the notice would be false. Refuses a canceled or
+  cancel-scheduled subscription. The paused tenant's site keeps serving and nothing keyed on the
+  paused state takes it down or withholds any customer function. The account page shows the paused
+  line below, and the customer's own cancel stays available while paused.
+- **L5, the notice follows the confirmation.** It composes from the provider's confirmation (dates,
+  test flag) and sends after it. A failed send leaves the billing change in place, is recorded on the
+  `ops_audit` row, and shows in needs-attention until a send succeeds: the customer is always told.
+- **L6, cancel.** Timing explicit, no default. `immediately` passes neither `invoice_now` nor
+  `prorate`, and voids the subscription's open invoices, as built. On `invoices_not_voided` (the
+  cancel landed, a void did not) the notice does not send: "You won't be charged again" is not yet
+  true, so the row shows in needs-attention until a repeat call returns clean, then the notice sends.
+  No code path and no operator runbook collects, retries or re-finalizes an invoice on a canceled
+  subscription: the line rests on the void, on Stripe setting `auto_advance` to false, and on our
+  never undoing either. `at_period_end` refuses `pending_charges` when
+  the subscription carries pending invoice items, which Stripe would collect at period end. Nothing
+  keyed on the canceled state gates export, transfer-out or the account page (INV-27).
+- **L7, no `action_log` row.** Pause, cancel and resend act on The North's own billing and sign-in.
+  None is an action on the customer's Google presence (INV-1's five classes) or a use of owner photos
+  (`site_photos`), so no grant applies and none is invented; `ops_audit` alone records them (clause 5
+  condition 3). A lifecycle act that ever reaches a Google Business Profile, such as offboarding that
+  releases manager access, is a separate act under INV-1 and INV-5 with its own review.
+- **L8, resend sign-in link.** Sends only the approved `magic_link`, only to the account's stored
+  address; the handler takes no address from the request, and the operator never types, sees or
+  chooses one. The link is never shown to the operator, logged, or written to `ops_audit`. Rate limit:
+  at most one resend per account per 10 minutes and at most 3 per account per rolling 24 hours,
+  counted from `ops_audit` rows for that action and account; over the limit refuses `rate_limited`
+  and writes nothing; no override. It refuses `no_email_sender` under the database like the others.
+  Until single use lands, every resend is one more live credential in the customer's mailbox for its
+  whole lifetime, which is why the limit is tight.
+- **L9, the C4 scan widens by exactly the one route and form target the slice adds**, every bite
+  proven by mutation.
+- **L10, `BILLING_LIVE_ENABLED`.** A `sk_live_` or `rk_live_` key moves no money on any lifecycle call
+  unless `BILLING_LIVE_ENABLED` is exactly `true`, read at call time, as built in
+  `src/lib/providers/billing/lifecycle.ts`. Brendan alone sets it, in the deployment's environment
+  settings, with a written journal line; no agent sets it. It is not set before: the INV-26
+  tenant-surface export switch and the account lines below land; the billing-initiated cancel notice
+  is reviewed; and the `receipt` and `subscription_canceled` payload copy is wired with its pins.
+
+**The account page lines in `src/app/_lib/accounts/copy.ts`.** Growth is right on both.
+`ACCOUNT_STATE_COPY.canceled`, "We've stopped writing, posting, and watching your profile.", is
+false: no posting or profile work exists before Phase 3, and none was ever done for any tenant. It
+becomes "Your plan is canceled. You won't be charged again.", true under L6. A line naming stopped
+work returns only when that work exists, reviewed here. A `paused` state is added: "Your plan is
+paused. You won't be charged for the time it's paused, and your site stays up." `CANCELED_KEEPS` is
+withdrawn under the INV-26 ruling of today. The canceled line is live now on test accounts only;
+it is owed in wave 2 by whichever agent the queen gives `copy.ts`, with a test asserting the retired
+strings absent, and in any case before L10.
+
+**What blocks.** Nothing blocks wave 2 from building. The first real G1 notice waits on the flag's
+four tests, a delivering sender and Brendan's journal line. Slice 6d merges only on L1 to L10 and
+this office's review of the built slice. `BILLING_LIVE_ENABLED` waits on L10's list.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
@@ -2510,6 +2925,10 @@ name Pexels by rule. The proposed 8.6 sentence "Every photo of your work or your
 you." is held: it states as a guarantee what bounds 1 and 3 enforce by per-pack human attestation,
 and "your work" and "your people" are wider than bound 3's finished result and identifiable person.
 It returns only as its own commit, reviewed by this office, after S4 and S5 are merged and green.
+
+**Amendment 2026-09-27, `CANCELED_KEEPS` withdrawn.** The "may stand" allowance above for the
+`copy.ts:125` line is spent; see INV-26, ruling 2026-09-27. The `page.tsx:180` line it also named no
+longer exists in the tree.
 
 ### Conditions
 
