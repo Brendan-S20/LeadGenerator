@@ -7,7 +7,7 @@
  * a read-only session (no Actions column, the read-only note), with the real CSS,
  * and shoots each at 1280 with Playwright.
  *
- *   npx tsx scripts/screenshot-stock.tsx
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-stock.tsx
  *
  * The markup here mirrors src/app/control/ops/stock/page.tsx. A CSRF token is a
  * fixed placeholder string, because no session is minted here; the point of the

@@ -8,7 +8,7 @@
  * note), plus the withdraw typed-slug confirm page, with the real CSS, and shoots
  * each at 1280 with Playwright.
  *
- *   npx tsx scripts/screenshot-uploads.tsx
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-uploads.tsx
  *
  * The markup here mirrors src/app/control/ops/uploads/page.tsx and
  * confirm/page.tsx. The CSRF token is a fixed placeholder, because no session is

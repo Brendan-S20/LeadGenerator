@@ -217,8 +217,19 @@ describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011"
     await tenants(s, "alpha-drains");
     const lib = await approved(s, ID_A);
     await dbError(() => s.db.stockMedia.insertFromLibrary("nobody-here", mediaFrom(lib)), "not_found");
-    const fk = await dbError(() => s.db.stockMedia.insertFromLibrary("alpha-drains", mediaFrom(lib, { stockPhotoId: ID_B })), "constraint");
+    // A path under the missing row's own id passes 0017's path bound, so only the FK can refuse.
+    const fk = await dbError(
+      () =>
+        s.db.stockMedia.insertFromLibrary(
+          "alpha-drains",
+          mediaFrom(lib, { stockPhotoId: ID_B, storagePath: lib.storagePath.replace(ID_A, ID_B) }),
+        ),
+      "constraint",
+    );
     expect(fk).toMatchObject({ code: "23503", constraint: "media_stock_photo_id_fkey" });
+    // A path left under another row's id is refused by 0017 (GG-H1) before the FK is reached.
+    const bound = await dbError(() => s.db.stockMedia.insertFromLibrary("alpha-drains", mediaFrom(lib, { stockPhotoId: ID_B })), "constraint");
+    expect(bound).toMatchObject({ code: "23514", constraint: "media_stock_path_bound" });
     const check = await dbError(() => s.db.stockMedia.insertFromLibrary("alpha-drains", mediaFrom(lib, { sourceUrl: "https://example.com/x.jpg" })), "constraint");
     expect(check).toMatchObject({ code: "23514", constraint: "media_pexels_provenance" });
     await dbError(() => s.db.stockMedia.insertFromLibrary("alpha-drains", mediaFrom(lib, { license: "fake" })), "invalid_request");

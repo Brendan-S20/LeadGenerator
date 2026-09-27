@@ -305,3 +305,10 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   RenderedGateContext, fail any `/_media/<id>/` neither placed stock nor in the map using the S2
   imageRefs scanner and parsed JSON-LD, check position, delete the app copy. Needs one owner for
   qa-rendered.ts and served-gate.ts in the same wave.
+- Standing rule from the sprint gg QA (queen): run the scratch-Postgres suite (`npx vitest run pg.test`
+  with NORTHLIGHT_SCRATCH_PG_URL, NORTHLIGHT_POSTGREST_BIN and NORTHLIGHT_REQUIRE_SCRATCH_PG=1, see
+  docs/11) before applying any migration to the live database. 0017 was applied with its own test
+  green but an older FK assertion in stock.pg.test.ts red; the default run skips pg files silently.
+- /ops/stock write view: the approve attestation sits in an overflow-x table cell and is cut off at
+  1280; an operator must scroll inside the table to read it before ticking the box (designer).
+- screenshot-stock.tsx and screenshot-uploads.tsx shoot 1280 only; add 390 (qa tooling).
