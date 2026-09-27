@@ -285,7 +285,8 @@ labeled "Our recommendation" (attributed to us, never dressed as a customer coun
 2026-09-27: this said "Growth first in DOM order at phone width." The shipped ladder,
 `src/app/control/_components/tier-ladder.tsx`, keeps Foundation first in the markup and moves Growth
 first on a phone with CSS `order`. A phone reader sees Growth first, and a screen reader hears
-Foundation first. Growth accepts that. The visual order is what the rule was for.] No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder.
+Foundation first. Growth accepts that. The visual order is what the rule was for.] No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder. The
+one-line summary on each card is section 10 (pending compliance review).
 Every button reads "Choose {Tier}". Footer line: "$0 setup, month to month, cancel anytime, all
 three tiers."
 
@@ -1100,6 +1101,165 @@ line so a thumb can hit it. The footer line is outside the word count, as in sec
 Here's the link to send photos for {business_name}'s site from your phone: {link} Every photo you
 send us stays yours.") are drafted and not approved. ADR-0019 decision 1 puts a hand-sent text
 outside the product and requires a compliance ruling under INV-7 before the first one.
+
+# 10. Tier card summaries (`TIER_SUMMARIES`)
+
+Written by growth, sprint 2026-09-27-gg, after the section 0 to 9 reconciliation.
+
+**[PENDING COMPLIANCE REVIEW. Nothing in section 10 ships until the compliance office signs it,
+and Brendan decides the pricing questions at the end of this section. The code is not changed.]**
+
+The one line under each price on the tier ladder. The ladder renders on the claim page (section 2),
+the landing page (8.4) and the account page's plan picker, so this is a priced surface three times
+over. Today the lines are a placeholder in `src/app/_lib/billing/copy.ts` `TIER_SUMMARIES`, marked
+"Replace at growth's close pass", condensed from `docs/00-business-case.md` 4.3:
+
+- Foundation: "5 pages, hosted, SSL, custom domain. Google Business Profile setup and one post a
+  week."
+- Growth: "8 pages plus 2 new service pages a quarter. Photo program, drafted review replies, 60+
+  directories synced."
+- Command: "Unlimited pages and landing pages, geo-grid rank tracking, weekly articles, up to 5
+  locations."
+
+**All three are retired.** Almost every clause sells something that does not ship. Profile setup,
+weekly posts and drafted review replies are Phase 3, which is blocked on the Google Business Profile
+API application, still not submitted. No listings sync is built and no provider has been chosen. No
+rank tracking, articles, new service pages or landing pages exist. The generator builds one
+location, so "up to 5 locations" is Phase 4. No custom domain can be connected or bought, because
+ADR-0013's flow is unbuilt and no registrar is selected. "5 pages" and "8 pages" are not tier
+settings: page count comes from the pack and the services the owner confirms, the same for every
+tier. "Unlimited" is a superlative with nothing behind it.
+
+## 10.1 The rule for these lines
+
+1. **A card states only what a buyer gets the moment he pays.** Anything planned is left out, or
+   put in a separate line that starts "Coming, not included yet:". It is never implied by the
+   ship line.
+2. **A "Coming" line names features, never a number, a time or a cadence.** No "60+", no "within
+   24 hours", no "weekly". Those figures came from the business case before anything was built or
+   measured. Put on a price card, a figure is a promise we have never kept once. This is the
+   export rule from section 0.1, applied to features.
+3. **A "Coming" line never carries a date,** for the same reason.
+4. **The two lines render as separate elements.** The "Coming" line is visibly secondary, and it is
+   never merged into the ship line. `TIER_SUMMARIES` is one string per tier today, so it gains a
+   second field. That is the platform's shape to choose, not this document's.
+5. **No word here implies a Google partnership, and none promises a ranking.** "Where you show up in
+   map searches" describes a report. It does not describe an outcome.
+
+## 10.2 What ships at purchase today, for every tier
+
+Read from the code and STATE on 2026-09-27. Every tier gets exactly the same thing:
+
+- A site generated from the business's industry pack, from facts the owner confirmed (ADR-0003).
+- Hosting by us. **But until the product domain and a customer domain exist, a paid site stays at a
+  private share link, noindex, and 404 without the token** (ADR-0008; STATE: "sites stay noindex
+  behind tokens until domains exist"). No member of the public can find it.
+- Owner photo upload, from the phone. It is not tier-gated. A real owner cannot get a link until U2
+  and U7 are met (`REAL_OWNER_LINK_CONDITIONS` in `src/app/_lib/photos/copy.ts`, both false today),
+  and the operator mints each link by hand. The owner cannot yet ask for one from his account.
+- Export on request (`EXPORT_SITE`), a manual act with no flow. This already renders beside the
+  ladder, so the cards do not repeat it.
+- Month to month, no setup fee, cancel from the account. This is the ladder footer, not repeated.
+
+## 10.3 The cards
+
+**Ladder-level line, required while it is true.** It renders once, above the three cards, and it
+comes off the page in the commit that makes a paid site public:
+
+> Every plan, today: your site stays at a private link that only you can share. Coming, not included
+> yet: your own domain, and your site public on it.
+
+**Foundation, $149/mo**
+
+> A site written for your business from the facts you confirm. We host it. We send you a link to add
+> your own photos from your phone.
+>
+> Coming, not included yet: your Google Business Profile kept current and posted to, review
+> requests to your customers, and a report of your calls and clicks.
+
+Condition on the ship line: "We send you a link to add your own photos from your phone" is true to
+a paying owner only once U2 and U7 are met. If billing goes live first, that sentence is cut, not
+softened.
+
+Internal note, not rendered: from business case 4.3, Foundation later adds profile setup and upkeep
+with posts (Phase 3, blocked on the API application), review request emails and monitoring (Phase 3;
+INV-4: identical wording to every customer, no gating), a monthly site refresh (run loop, not
+built), the monthly calls-and-clicks report (Phase 3; needs the profile performance data), and the
+custom domain (ADR-0013 flow, not built).
+
+**Growth, $299/mo**
+
+> Everything in Foundation. Nothing more is included yet.
+>
+> Coming, not included yet: new service pages, drafted replies to your Google reviews, your
+> business listed the same way on other directories, and articles for your site.
+
+Internal note: Growth later adds new service pages each quarter, drafted review replies (Phase 3),
+listings sync (not started, no provider), a monthly article, AI search visibility tracking, a second
+location (Phase 4) and a dashboard. Two business-case items are left out on purpose. The "photo
+program" no longer tells Growth apart from Foundation, since owner upload serves every tier. "Q&A
+seeding" should be checked against Google's current Business Profile features before any surface
+names it; growth has not verified that the feature still exists.
+
+**Command, $549/mo**
+
+> Everything in Foundation. Nothing more is included yet.
+>
+> Coming, not included yet: sites for more than one location, more articles, and a report of where
+> you show up in map searches around town.
+
+Internal note: Command later adds more pages and landing pages for ads, geo-grid rank tracking,
+review recovery, duplicate listing suppression, weekly articles and seasonal campaigns, AI search
+optimization, up to 5 locations (Phase 4) and a quarterly memo. "Review recovery" never appears on
+a customer surface under that name. To this buyer it reads as getting bad reviews removed, which is
+the thing INV-4 forbids. The business case's own definition is narrower: drafted owner replies,
+plus flagging policy-violating reviews for the owner to report. When it ships, it is described that
+way.
+
+Why "Nothing more is included yet" is said out loud: the alternative is a card with only a "Coming"
+line, and a buyer would read that as what he is paying for. Saying the uncomfortable thing first is
+the house voice, and it is the only version of this card that stays true.
+
+## 10.4 For Brendan, not a copy decision: the prices against what ships
+
+Growth's rule is that a priced page states only what ships. Once the cards obey it, the ladder
+shows three prices for one product. None of these can be fixed with wording.
+
+1. **No tier is justified while a paid site stays private.** This buyer measures marketing in phone
+   calls. A noindex site at a share link earns none. At $149 to $549 a month, he pays for a site
+   nobody can find. The ladder-level line keeps us honest. It does not make the purchase worth
+   making. Recommendation: billing does not go live until a paid site is public on a domain.
+2. **Growth at $299 charges $150 a month more than Foundation for nothing that ships.** It is also
+   labeled "Our recommendation." Recommending the tier with the most unbuilt scope is the
+   rep-promise pattern the whole funnel sells against. Recommendation: until at least one Growth
+   feature ships, Growth is shown and not purchasable ("Not open yet," no Choose button), and the
+   recommendation label moves or goes. `docs/research/competitive-pricing.md` 2.4 recommends
+   selling Growth in outbound. That conclusion assumed Growth's scope ships, and today it does not.
+3. **Command at $549 charges $400 a month more for nothing that ships,** and its headline scope,
+   up to 5 locations, is Phase 4. The same recommendation as Growth.
+4. **Foundation at $149 is hard to justify even once the site is public,** until Phase 3 ships.
+   Until then Foundation is a site with no Google work. The site-only products in the research sell
+   for $17 to $99 a month (Wix, GoDaddy, Durable, B12; competitive-pricing 1.3). The business case
+   says Foundation is sold on "scope, terms, and ownership." Terms and ownership are real today.
+   Scope is not. The options are Brendan's: a site-only price until Phase 3, charging nothing until
+   Phase 3, or holding $149 and stating plainly what it buys. Growth does not recommend holding
+   $149 with the "Coming" line doing the selling.
+
+## 10.5 Other priced lines this rule reaches, flagged, not re-cut here
+
+The rule "a priced page states only what ships" also reaches three shipped lines that describe
+Google Business Profile work as present. Each sits on a page that shows a price:
+
+- Landing hero headline A: "You own the domain, the site and the Google profile. We do the work."
+  (`src/app/control/page.tsx:71`).
+- The "Yours from day one" panel: "Google profile: Stays yours. We work on it as your manager."
+  (`page.tsx:97-98`).
+- The claim pitch: "we work on it as your manager, which is how Google requires anyone who works on
+  your profile to do it." (`src/app/_lib/accounts/copy.ts:28`).
+
+The ownership halves are true today. "We do the work" and "we work on it as your manager" describe
+Phase 3. Growth will re-cut them if compliance agrees the rule reaches them. The likely shape keeps
+the ownership claim whole and moves the profile work to "Coming".
 
 ---
 
