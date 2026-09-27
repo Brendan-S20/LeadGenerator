@@ -155,6 +155,10 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
   images only, but it is a third-party request (INV-12 angle on medical pages especially).
 - INV-29 P3 build: the takedown re-dress command and the customer transactional email.
+- ops_audit row missing when an owner-photo promote throws (platform found, sprint ee, needs a
+  call, possibly compliance). After an approve or withdraw is recorded, a thrown promote writes no
+  ops_audit row, so the operator's act is unaudited. Pre-existing. The banner now tells the truth
+  about it; writing the audit row on that path is a ledger change.
 - Photo consent wording version 2, CustomerReady (compliance then platform, from the rename
   sprint). The SHA-pinned photo consent (src/app/_lib/photos/copy.ts consentParagraphs) still reads
   "gives Northlight permission ...". It is compared word-for-word and by SHA against docs/03

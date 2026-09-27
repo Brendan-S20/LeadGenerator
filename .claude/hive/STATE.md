@@ -26,22 +26,25 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-Sprint 2026-09-27-ee open: the second stock band on the test site, plus the unblocked
-follow-ups. Brendan: "Continue". PEXELS_API_KEY is still not in the environment, so no new
-stock subjects. ADR-0020 decision 1 caps stock at one band per page on at most two pages per
-site, never the same photo twice; vandenberg has one band, so one more band (a second,
-already-approved photo) is the honest ceiling. More photos beyond that are the owner's own
-(the ADR-0019 slots), not more stock. Five tracks, disjoint paths.
+None open. Prior: Sprint 2026-09-27-ee closed 2026-09-27. Landed: the copy spec and business
+case reconciled to CustomerReady; compliance approved photo consent wording version 2 and the
+outbound from-name /\b(customerready|the north)\b/i (Northlight and the spaced "Customer Ready"
+refused), with the outbound change; owner-photo approve and withdraw now report the real promote
+outcome (no more false success when no sender is configured). Decided, no code: vandenberg keeps
+ONE stock band. The designer proved no service page has a safe neighbor pair, because every
+service-page FAQ carries its price answer (the conversion rule) and the neighbor rule refuses a
+section with a number; the only fit is deleting a price, which the queen refused. The real route
+to more photos is the owner's own photo slots (ADR-0019), gated on email.
 
-| Task | Owner agent | Owns for this sprint |
-|---|---|---|
-| Add a second trades_replacement stock position on a service page, within ADR-0020 decision 1 and the safe-neighbor rule, with its colocated test; fixture QA gate green | designer | src/lib/design/stock-positions.ts and its test |
-| (a) Owner-photo approve surfaces the promote outcome on /ops/uploads (e.g. ?approve=no_email_sender), as mint already does. (b) AFTER compliance hands back the v2 text: apply consent wording version 2 (copy, version bump, SHA entry, tests) | platform-engineer | src/app/_lib/ops/photo-write.ts, src/app/control/ops/uploads/**, src/app/_lib/photos/copy.ts and copy.test.ts |
-| Rule on photo consent wording version 2 (v1 with "Northlight" to "CustomerReady" only) and write it into INV-14 keeping v1 as the record; rule on adding customerready to the outbound NAMES_US from-name check | compliance-officer | docs/03-compliance.md |
-| Add customerready to NAMES_US in the outbound compose check and update the sender fixtures | integrations-engineer | src/lib/providers/outbound/** |
-| Reconcile docs/copy-funnel-spec.md and docs/00-business-case.md to CustomerReady (brand only, no copy rewrites; the 9.2 consent quote follows v2, marked pending compliance) | growth | docs/copy-funnel-spec.md, docs/00-business-case.md |
-
-After all land: queen verifies, regenerates vandenberg with two bands, screenshots, commits.
+HELD FOR BRENDAN, consent wording version 2 applied to code: compliance approved it (docs/03
+INV-14, heading "Ruling 2026-09-27 ... wording version 2", v2 SHA ff699ea5...), but the
+permission system refused the platform agent's edit to src/app/_lib/photos/copy.ts, and the
+queen does not route around a refusal. It needs Brendan's direct go-ahead. The change, W1 to W4:
+version 2 plus the one word in copy.ts line 86, keep the v1 SHA and add v2 in copy.test.ts, the
+test reads the v2 block and still proves v1, and a test that a v1 grant does not skip consent.
+Same change must update src/app/_lib/photos/photos.pg.test.ts line 312 (hard-codes
+wordingVersion 1) and the handler.test.ts comment near line 293. The live consent screen reads
+"Northlight" until then; no real owner can reach it (U2/U7).
 
 Prior: Sprint 2026-09-27-dd closed 2026-09-27: marketing-site visuals shipped. The
 CustomerReady logo (option 1) wired into the control-host landing header, a favicon from option
