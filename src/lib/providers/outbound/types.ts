@@ -56,7 +56,7 @@ export function isRecipientSource(value: unknown): value is RecipientSource {
 
 /**
  * Who the message says it is from. INV-25, 15 U.S.C. 7704(a)(1): the from
- * name names The North or Northlight, and reply-to is a mailbox a person
+ * name names The North or CustomerReady, and reply-to is a mailbox a person
  * reads. `composeOutbound` refuses a sender that does not name us.
  */
 export interface SenderIdentity {

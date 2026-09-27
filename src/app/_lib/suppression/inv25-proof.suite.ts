@@ -84,7 +84,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
         to,
         data: {
           previewUrl: "https://testbed-roofing.customerready.app/?k=preview-token",
-          sender: { fromName: "Brendan at Northlight", fromAddress: "brendan@go.northlight.io", replyTo: "brendan@northlight.io" },
+          sender: { fromName: "Brendan at CustomerReady", fromAddress: "brendan@go.customerready.test", replyTo: "brendan@customerready.test" },
         },
       },
       { ...unsubscribeComposeDeps(ORIGIN), env: COMPOSE_ENV },

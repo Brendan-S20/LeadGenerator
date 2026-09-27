@@ -16,10 +16,10 @@ import type { OutboundMessage, RecipientSource, SuppressionGate } from "./types"
 const hmac = (email: string) => createHmac("sha256", "test-only-outbound-unsubscribe-secret").update(email).digest("base64url");
 const composeDeps: ComposeDeps = {
   unsubscribeToken: hmac,
-  unsubscribeOrigin: "https://app.northlight.test",
+  unsubscribeOrigin: "https://app.customerready.test",
   env: { OUTBOUND_POSTAL_ADDRESS: "The North, PO Box 4417, Grand Rapids, MI 49501" },
 };
-const sender = { fromName: "Northlight", fromAddress: "hello@try-northlight.test", replyTo: "brendan@try-northlight.test" };
+const sender = { fromName: "CustomerReady", fromAddress: "hello@try-customerready.test", replyTo: "brendan@try-customerready.test" };
 
 function invite(to: string): OutboundTemplateInput {
   return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
@@ -49,7 +49,7 @@ function rejectsWith(kind: OutboundErrorKind) {
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "northlight-outbound-outbox-"));
+  dir = mkdtempSync(join(tmpdir(), "customerready-outbound-outbox-"));
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });

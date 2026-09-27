@@ -12,13 +12,13 @@ const hmac = (email: string) => createHmac("sha256", "test-only-outbound-unsubsc
 function deps(overrides: Partial<ComposeDeps> = {}): ComposeDeps {
   return {
     unsubscribeToken: hmac,
-    unsubscribeOrigin: "https://app.northlight.test",
+    unsubscribeOrigin: "https://app.customerready.test",
     env: { OUTBOUND_POSTAL_ADDRESS: ADDRESS },
     ...overrides,
   };
 }
 
-const sender = { fromName: "Brendan at Northlight", fromAddress: "brendan@try-northlight.test", replyTo: "brendan@try-northlight.test" };
+const sender = { fromName: "Brendan at CustomerReady", fromAddress: "brendan@try-customerready.test", replyTo: "brendan@try-customerready.test" };
 
 function invite(to = "owner@woodwardplumbing.test"): OutboundTemplateInput {
   return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
@@ -68,7 +68,7 @@ describe("composeOutbound: every message carries all three required elements", (
     expect(message.footer.adDisclosure).toBe(AD_DISCLOSURE);
     expect(message.footer.adDisclosure.toLowerCase()).toContain("advertisement");
     expect(message.footer.postalAddress).toBe(ADDRESS);
-    expect(message.footer.unsubscribeUrl).toMatch(/^https:\/\/app\.northlight\.test\/api\/unsubscribe\?a=[A-Za-z0-9_-]+&t=[A-Za-z0-9_-]+$/);
+    expect(message.footer.unsubscribeUrl).toMatch(/^https:\/\/app\.customerready\.test\/api\/unsubscribe\?a=[A-Za-z0-9_-]+&t=[A-Za-z0-9_-]+$/);
 
     for (const element of [message.footer.adDisclosure, message.footer.postalAddress, message.footer.unsubscribeUrl]) {
       expect(message.text).toContain(element);
@@ -104,7 +104,7 @@ describe("composeOutbound: every message carries all three required elements", (
     await expect(
       composeOutbound(invite(), deps({ unsubscribeToken: () => Promise.reject(new Error("no secret")) })),
     ).rejects.toSatisfy(rejectsWith("not_configured"));
-    await expect(composeOutbound(invite(), deps({ unsubscribeOrigin: "http://app.northlight.test" }))).rejects.toSatisfy(
+    await expect(composeOutbound(invite(), deps({ unsubscribeOrigin: "http://app.customerready.test" }))).rejects.toSatisfy(
       rejectsWith("not_configured"),
     );
   });
@@ -115,15 +115,29 @@ describe("composeOutbound: inputs", () => {
     await expect(composeOutbound(invite("not-an-address"), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
   });
 
-  it("rejects a sender that does not name The North or Northlight, and header injection", async () => {
+  it("rejects a sender that does not name The North or CustomerReady, and header injection", async () => {
     const bad = (s: typeof sender): OutboundTemplateInput => ({ ...invite(), data: { ...invite().data, sender: s } });
     await expect(composeOutbound(bad({ ...sender, fromName: "Sarah from Google" }), deps())).rejects.toSatisfy(
       rejectsWith("invalid_request"),
     );
-    await expect(composeOutbound(bad({ ...sender, fromName: "Northlight\r\nBcc: x@y.test" }), deps())).rejects.toSatisfy(
+    await expect(composeOutbound(bad({ ...sender, fromName: "CustomerReady\r\nBcc: x@y.test" }), deps())).rejects.toSatisfy(
       rejectsWith("invalid_request"),
     );
     await expect(composeOutbound(bad({ ...sender, replyTo: "" }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+  });
+
+  it("accepts a from name that names CustomerReady or The North, and refuses one naming neither", async () => {
+    const withName = (fromName: string): OutboundTemplateInput => ({
+      ...invite(),
+      data: { ...invite().data, sender: { ...sender, fromName } },
+    });
+    for (const fromName of ["CustomerReady", "Brendan at CustomerReady", "Brendan at The North"]) {
+      const message = await composeOutbound(withName(fromName), deps());
+      expect(message.sender.fromName).toBe(fromName);
+    }
+    for (const fromName of ["Brendan", "Northlight", "Brendan at Northlight", "Customer Ready", "Sarah from Google"]) {
+      await expect(composeOutbound(withName(fromName), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+    }
   });
 
   it("rejects a preview URL that is not absolute https", async () => {

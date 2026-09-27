@@ -9,7 +9,7 @@
  *     (INV-25: "A placeholder in a template is a failed build, not a TODO");
  *   - no unsubscribe token function is supplied, or it returns nothing usable;
  *   - the recipient has no usable address shape;
- *   - the sender does not name The North or Northlight (7704(a)(1));
+ *   - the sender does not name The North or CustomerReady (7704(a)(1));
  *   - the rendered text or HTML does not contain all three footer elements,
  *     which is a belt on top of the braces, checked on every message.
  *
@@ -58,7 +58,7 @@ const PLACEHOLDER_ADDRESS =
 const ZIP = /\b\d{5}(?:-\d{4})?\b/;
 const ADDRESS_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LINE_BREAK = /[\r\n]/;
-const NAMES_US = /\b(northlight|the north)\b/i;
+const NAMES_US = /\b(customerready|the north)\b/i;
 const IMPLIED_REPLY = /^\s*(re|fw|fwd)\s*:/i;
 
 /**
@@ -90,7 +90,7 @@ function checkSender(sender: SenderIdentity | undefined): SenderIdentity {
     if (LINE_BREAK.test(v)) throw new OutboundError("invalid_request", "sender fields may not contain line breaks");
   }
   if (!NAMES_US.test(fromName)) {
-    throw new OutboundError("invalid_request", "the from name must name The North or Northlight (INV-25, 7704(a)(1))");
+    throw new OutboundError("invalid_request", "the from name must name The North or CustomerReady (INV-25, 7704(a)(1))");
   }
   if (!ADDRESS_SHAPE.test(fromAddress) || !ADDRESS_SHAPE.test(replyTo)) {
     throw new OutboundError("invalid_request", "the sender needs a from address and a reply-to address a person reads");

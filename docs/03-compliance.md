@@ -1,6 +1,14 @@
-# Northlight: Compliance Invariants
+# CustomerReady: Compliance Invariants
 
 **These are not guidelines. Every one of them is a hard gate. Verified 2026-09-20 against primary sources listed in `docs/research/sources.md`.**
+
+**Naming, 2026-09-26.** Brendan renamed the product from Northlight to CustomerReady on 2026-09-26;
+The North remains the parent company. Rulings dated before the rename say Northlight and apply to
+CustomerReady unchanged. Two things do not follow the rename by search and replace, because each
+decides who we tell a person we are: a consent wording, which changes only as a new version approved
+here (INV-14, wording version 2), and the outbound from-name check (INV-25, ruling 2026-09-27).
+Texts quoted and approved under the old name stay as the record. Internal identifiers such as
+`NORTHLIGHT_REPLY_TO` are not shown to anyone outside The North and are not governed by this note.
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
@@ -420,6 +428,72 @@ a forked copy, so a future tightening of approval, grant or P3 reaches both; (2)
 rewrite re-roots only `/_media/<id>/<W>.<fmt>` tokens in `src` and `srcset` to the viewed slug's
 path, byte-identical otherwise, and the media resolve stays scoped to the viewed slug, so one
 tenant's view can never serve another's bytes. Both hold in the reviewed tree.
+
+**Ruling 2026-09-27, the owner photo consent, wording version 2.** Reviewed against wording
+version 1 above, INV-1, ADR-0019 decision 4 and this invariant, on the 2026-09-26 rename.
+**Approved verbatim as `site_photos` wording version 2**, the text a grant records from this
+version on, with `{business_name}` filled as rendered:
+
+> Every photo you send us stays yours. Tapping Agree gives CustomerReady permission to keep copies,
+> sized and cropped to fit, and show them on {business_name}'s website and its private preview.
+> Nowhere else. Ask, and we take any photo down.
+>
+> Only send photos you took or have the right to share. A photo a customer or a photographer took
+> is theirs, even when it shows your work, so ask them first. Anyone you can recognize in a photo
+> has to be OK with being on your site. Tapping Agree tells us both are true.
+
+Button and small line unchanged: "Agree and add photos"; "No photo leaves your phone until you pick it."
+The version 1 block above is not edited; it stays as the record of what a version 1 grant recorded.
+
+**One substitution, the same grant.** Version 2 is version 1 with "Northlight" replaced by
+"CustomerReady", once, and nothing else. The permission is the same (keep copies, sized and cropped
+to fit), the two places are the same, "Nowhere else" is the same, takedown on request with no time
+window is the same, and the owner's provenance confirmation is the same. The party taking the
+permission is the same service, run by the same people under the same parent, The North, under its
+new name. Everything the version 1 ruling says the permission covers and does not cover, including
+"Nowhere else" binding The North and the proof rule, applies to version 2 unchanged, as do U1 to U7
+and the slice B condition. It is a new version for two reasons, neither a change of substance. The
+grant records the exact text shown (INV-1), so a different text is a different version by
+construction, which is what the U4 pin enforces. And version 1 is now wrong on the screen where it
+appears: that screen's explainer already says "CustomerReady sent you this link", and every photo
+email signs off as CustomerReady, so version 1 would ask the owner to give permission to a name he
+has never seen, on the one line where he most needs to know who takes it. A grant is express only
+when the owner knows whom he is giving it to.
+
+**Version 1 is retired for new grants.** From the commit that sets `PHOTO_CONSENT_WORDING_VERSION`
+to 2, no consent screen shows version 1. No link reaches a real owner before that commit either:
+U2 and U7 are false in `src/app/_lib/photos/copy.ts`, and the database mint refuses a real-owner
+link while they are.
+
+**No re-consent question arises today; the rule if one had.** No real owner has granted under
+version 1. The queen reports `photo_requests` held no rows, and the gate above means no real owner
+could have. A version 1 grant that exists is a test grant minted under the operator's
+not-a-real-owner flag, over photos Brendan owns or synthetic images. Had a real owner granted under
+version 1, this office's ruling would be: the grant stays valid for the photos sent under it,
+because it records the permission version 2 records and the party that took it is the same party
+under a new name; those photos keep serving on it, with no takedown and no request to agree again;
+the grant row and each media row's `consent_grant_id` are never rewritten (ADR-0004, re-consent
+rule 3); and re-consent rule 1 already shows version 2 at that link's next open, because the grant's
+version is no longer current, so every photo sent after that sits on a version 2 grant. A rename is
+not a reason to take a photo down, and not a reason to email an owner asking him to agree again.
+
+**What this does not settle.** The legal-entity question stays on the counsel checklist unchanged:
+CustomerReady, like Northlight, is a product name and not a legal entity. If counsel says the
+wording must name The North's legal entity, that is version 3, shown again at the next open under
+rule 1, and counsel also says whether grants given under versions 1 and 2 need anything more. The
+crew-photo question stays open, and version 2 stays silent on it by design, as version 1 was.
+
+**Conditions on applying version 2 (platform-engineer, sprint 2026-09-27-ee):**
+
+- **W1.** `PHOTO_CONSENT_WORDING_VERSION` becomes 2 and the consent template changes by the one
+  word, in the same commit.
+- **W2.** The pinned hash table keeps the version 1 entry byte for byte and gains a version 2 entry,
+  the SHA-256 of the version 2 template with `{business_name}` unfilled.
+- **W3.** The word-for-word test reads this block, found by the marker "Approved verbatim as
+  `site_photos` wording version 2" in bold, the same shape as version 1. The test also reads the
+  version 1 block and proves it still hashes to the version 1 entry, so the record cannot drift.
+- **W4.** A test proves a version 1 grant does not skip the consent screen once the current version
+  is 2 (rule 1), and that its media rows keep their version 1 `consent_grant_id`.
 
 ## INV-15: Generated location pages must earn their existence
 
@@ -1326,7 +1400,8 @@ classified transactional because classifying it that way removes a duty.**
 - **Sending identity is accurate.** 15 U.S.C. 7704(a)(1) makes it unlawful to send a commercial
   message with "header information that is materially false or materially misleading." The FTC guide:
   "Your 'From,' 'To,' 'Reply-To,' and routing information ... must be accurate and identify the person
-  or business who initiated the message." The from-name names The North or Northlight, the from-domain
+  or business who initiated the message." The from-name names The North or CustomerReady (ruling
+  2026-09-27 below; Northlight no longer qualifies), the from-domain
   is one of the registered outbound domains, and reply-to resolves to a mailbox a person reads. No
   lookalike domain, no invented sender who does not work here, no reply-to that discards mail.
 - **Subject lines describe the message.** 7704(a)(2) bars a subject heading "likely to mislead a
@@ -1407,6 +1482,33 @@ classified transactional because classifying it that way removes a duty.**
 **Ruling 2026-09-23d, 16 CFR 316.5, the GET page with one POST button: permitted.** The rule bars requiring any step "except sending a reply electronic mail message or visiting a single Internet Web page", and the same sentence lets the sender ask for "the recipient's electronic mail address and opt-out preferences", which can only be given by acting on that page; a button that asks for nothing is less than the rule allows. The Statement of Basis and Purpose, 73 FR 29654, 29675-76 (May 21, 2008), read 2026-09-23 at govinfo, refused requiring recipients "to interface with more than one Internet Web page to opt out", extra personal information, passwords, and "sales pitches before the opt-out request is completed". The success page is the result of a request already submitted, not a page the recipient must visit to submit it. The button is this invariant's "one confirmation"; the banned second confirmation page is an "are you sure" after it, and there is none. RFC 8058 one-click is honoured with no page. The reason for the button is sound: a GET that records would unsubscribe every recipient behind a link-scanning gateway. Binding from now on: nothing is added to the GET page (no reason field, preference menu, retention offer, login or script dependency), and the POST response requires nothing further.
 
 **Ruling 2026-09-24, the unsubscribe route's order: the write never waits on a read.** Item 4 requires the endpoint to record the suppression before it returns a success page, and the target is immediate, on receipt. A token-verified POST is a received opt-out request under 7704(a)(4)(A) whether or not our read path is healthy. A read that throws, including the backfill guard's deliberate refusal at cutover, must not stop the write: on RFC 8058 one-click there is no page, the mail client receives the 500, and the recipient believes the request succeeded. Binding: the read may only skip a duplicate append; a read that throws falls through to the append and is logged by error code, never by address; the success page depends on the append alone; an append that throws returns the 500 that says nothing was recorded. A host holding no event files cannot detect an unbackfilled or wrong table, so before the first real send postgres-mode `isSuppressed` also refuses while `count()` is below a configured floor set to the count verified at cutover; the table is append only, so the floor never goes stale. A real opted-out address is never moved by hand through a model session or MCP SQL; real addresses move only through `scripts/backfill-suppression.ts`, which prints counts.
+
+**Ruling 2026-09-27, the from-name after the rename: CustomerReady in, Northlight out.** 15 U.S.C.
+7704(a)(1)(B), read 2026-09-27 at law.cornell.edu: "a 'from' line (the line identifying or
+purporting to identify a person initiating the message) that accurately identifies any person who
+initiated the message shall not be considered materially false or materially misleading". That safe
+harbor is where every from-name we send must sit. From 2026-09-26 the business a recipient meets is
+CustomerReady: the preview he is sent to, the landing page, the unsubscribe page and the product
+domain all carry that name, and The North is the company behind it. A from-name naming either
+identifies the initiator and is inside the safe harbor. A from-name naming Northlight alone is not:
+it is a name the business no longer trades under, it matches nothing the recipient sees when he
+clicks through, and a recipient who searches it to learn who wrote to him will not find us. Whether
+that is "materially" misleading turns on 7704(a)(6), the recipient's and investigators' ability "to
+identify, locate, or respond to a person who initiated the electronic mail message", and this office
+does not send mail that depends on winning that argument. No transition allowance is needed: no
+outbound message has ever been sent under any name (the only transport in
+`src/lib/providers/outbound/` is the fake), so no recipient knows us as Northlight.
+
+Binding, for `src/lib/providers/outbound/compose.ts`: the from-name check is exactly
+`/\b(customerready|the north)\b/i`; its refusal message names "The North or CustomerReady"; the
+sender fixtures use CustomerReady; and a test proves "Northlight" and "Brendan at Northlight" are
+refused while "CustomerReady", "Brendan at CustomerReady" and "Brendan at The North" pass. The
+spaced "Customer Ready" is not accepted: the brand is one word, and the spaced form is ordinary
+English that could sit in anyone's from-name. The pattern is a floor, not the whole duty: a
+from-name that names us and also names someone else, such as "Google team at CustomerReady", passes
+it and still breaks the no-invented-sender rule above, which stays a copy review item on every
+template. The from-domain rule is unchanged: a registered outbound domain only, and no domain
+carrying the retired name is registered for outbound.
 
 **What still blocks backlog 11**, none of it in this sprint's code: Brendan's postal address, outbound domains and provider; growth-approved copy; a live transport that refuses `own_site_crawl` and `operator_verified` until the provider's acceptable use policy is recorded here as permitting that source (a crawled address is also within 15 U.S.C. 7704(b)(1)(A)(i), address harvesting by automated means, if the site carried a no-transfer notice); a from-domain allowlist of registered outbound domains refusing the transactional domain; a reply opt-out path and a read reply-to mailbox, since the template and the invalid-link page both point recipients to reply; hard bounce and complaint webhooks appending suppression; the store-swap cutover complete per docs/11 under the sprint-l conditions, item 5 recorded as applied; the suppression count floor; the reverse-export script ADR-0017 owes before the first real send. Same posture as INV-20, INV-21 and INV-24.
 
@@ -2548,12 +2650,13 @@ until they land. Same posture as INV-20, INV-24, INV-25, INV-26 and INV-27.
   until INV-28 conditions C3 and C4 have landed.** The value in use before 2026-09-24 rode in `?t=`
   URLs by design. INV-28
 - [ ] **Counsel confirms which legal entity takes the `site_photos` permission, since the consent
-  names Northlight, a product, and whether the wording must name The North's legal entity. Before
-  the terms of service are published. A change is a new wording version, shown again at the next
-  open. INV-1 and INV-14**
+  names CustomerReady (Northlight in version 1), a product, and whether the wording must name The
+  North's legal entity, and whether grants under versions 1 and 2 need anything more. Before the
+  terms of service are published. A change is a new wording version, shown again at the next open.
+  INV-1 and INV-14**
 - [ ] **Counsel confirms whether a photo taken by an employee or a subcontractor in the course of the
   work is the business's to share with us, and whether the consent should say so. The version 1
-  wording is deliberately silent. INV-14 and docs/09**
+  and version 2 wordings are deliberately silent. INV-14 and docs/09**
 - [ ] **Designate a DMCA agent with the U.S. Copyright Office and publish the notice path on the
   product's site before the first owner photo renders on a published site. 17 U.S.C. 512(c)(2),
   read 2026-09-25: the hosting safe harbor applies "only if the service provider has designated an
