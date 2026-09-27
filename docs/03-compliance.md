@@ -664,6 +664,16 @@ accepted. The two banner lines are operator-only and accurate.
   edited after V1's unlogged change, the promote writes V1's row at V1's finish, then refuses
   `inputs_changed`, and CF2 lists nothing. **CF2 stays open on CF4 alone.**
 
+**Status 2026-09-27, CF4 reviewed before push (rule 6, sprint gg, commit e034323): PASS. CF4 and CF2
+are closed.** Reviewed from `git show e034323`; the working tree's `src` matches it. Proof:
+`promote-ledger-finish` and `promote` ran 37 of 37. No em dash added. The promote now reads the served
+site and runs the finish before the sender, reply-to, recipient, site link, inputs and facts checks.
+Tests prove it: facts edited after V1's unlogged change writes V1's row on X's grant at V1's finish,
+unnotified, then refuses `inputs_changed` with nothing swapped or sent and CF2 empty; no sender writes
+the row and refuses `no_email_sender`; a throwing finish refuses `owner_ledger_pending` naming V1 ahead
+of `inputs_changed`, with no row written. The stuck loop is gone: once the row exists the regenerate's
+backstop no longer refuses. U2, U7 and W3 still gate the first real owner photo promote.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
