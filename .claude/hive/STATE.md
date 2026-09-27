@@ -26,7 +26,18 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Prior: Sprint 2026-09-27-gg closed 2026-09-27 (Brendan: "complete anything remaining
+**Sprint 2026-09-27-hh, open.** Brendan: "Continue". Backlog that needs no Brendan input.
+
+| Work | Owner | Paths | Wave |
+|---|---|---|---|
+| Move the owner image rule into gateRenderedSite (the 10 bypasses from the gg review: og/twitter image, parsed JSON-LD, preload and imagesrcset, CSS url(), poster, SVG image, bare relative _media, position check); delete the app copy | pipeline-engineer | `src/lib/pipeline/**`, `src/app/_lib/sites/served-gate.ts`, `src/app/_lib/photos/promote.ts` gate call only, `src/app/_lib/sites/regenerate.ts` gate call only | A |
+| Stripe billing portal session (update card) behind the same live gate as lifecycle | integrations-engineer | `src/lib/providers/billing/**` | A |
+| Wording: live-mode account and checkout lines (L10 gg4), past-due line with an update-card control (gg5) | growth | `docs/copy-funnel-spec.md` | A |
+| Half-pair withdraw ruling (backlog), then reviews | compliance-officer | `docs/03-compliance.md` | A, B |
+| /ops/uploads confirm text into the shared follow row; screenshot-uploads at 390 | designer | `src/app/control/ops/uploads/**` layout only, `src/app/control/ops/_components/ops-surface.ts`, `scripts/screenshot-uploads.tsx` | A |
+| Wire gg4 lines keyed on the billing record's live flag, gg5 update-card control, per approved wording | platform-engineer | `src/app/**` except the pipeline agent's two call sites | B |
+
+Prior: Sprint 2026-09-27-gg closed 2026-09-27 (Brendan: "complete anything remaining
 that does not need my input, then QA and adjust"). Landed and pushed: regenerate carries served owner
 photos forward from live rows (ADR-0023 amended); the promote finishes an unlogged live version's
 ledger before any other refusal, per photo id, dated at its own finish (CF2, CF4 closed); owner photo
