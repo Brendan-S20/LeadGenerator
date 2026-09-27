@@ -4,6 +4,7 @@ import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadUploadsForOps, type PendingUploadsView } from "@/app/_lib/ops/uploads";
 import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail";
 import { TableRegion } from "../_components/table-region";
+import { approveBanner, withdrawBanner } from "./banners";
 
 /**
  * /ops/uploads. Owner photos waiting for review, and the approved ones, with the
@@ -178,11 +179,20 @@ function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsVie
   );
 }
 
-export default async function OpsUploadsPage({ searchParams }: { searchParams: Promise<{ mint?: string; photo?: string }> }) {
+export default async function OpsUploadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mint?: string; photo?: string; approve?: string; withdraw?: string }>;
+}) {
   await requireOperator();
   const q = await searchParams;
   const mintNote = typeof q.mint === "string" ? MINT_MESSAGE[q.mint] ?? null : null;
   const photoNote = typeof q.photo === "string" ? PHOTO_MESSAGE[q.photo] ?? null : null;
+  // What an approve or withdraw actually did, from the promote's outcome
+  // (`applyPhotoWrite`), so a recorded approval that is not on the site never
+  // reads as success.
+  const approveNote = approveBanner(q.approve);
+  const withdrawNote = withdrawBanner(q.withdraw);
 
   const [pending, approved] = await Promise.all([loadUploadsForOps("pending"), loadUploadsForOps("approved")]);
   const session = await currentWriteSession();
@@ -215,6 +225,16 @@ export default async function OpsUploadsPage({ searchParams }: { searchParams: P
 
       {mintNote ? <p className="ops-banner">{mintNote}</p> : null}
       {photoNote ? <p className="ops-banner">{photoNote}</p> : null}
+      {approveNote ? (
+        <p className="ops-banner" role="status">
+          {approveNote}
+        </p>
+      ) : null}
+      {withdrawNote ? (
+        <p className="ops-banner" role="status">
+          {withdrawNote}
+        </p>
+      ) : null}
 
       {write ? (
         <>

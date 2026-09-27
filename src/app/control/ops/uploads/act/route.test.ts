@@ -232,7 +232,9 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     const csrf = opsCsrfToken(writeCookie) as string;
     const res = await POST(actReq(writeCookie, { action: "approve", slug: SLUG, id: pendingId, confirm: "1", csrf }));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads");
+    // This world wires no email sender, so the promote refuses and the redirect
+    // says so: the approval is recorded, and the photo is not reported as live.
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_email_sender");
     expect(await status(pendingId)).toBe("approved");
     expect(auditRows).toEqual([{ operatorId, action: "photo.approve", target: `${SLUG}/${pendingId}`, detail: { slug: SLUG, mediaId: pendingId } }]);
   });

@@ -1,0 +1,84 @@
+import type { ApproveResult, WithdrawResult } from "@/app/_lib/ops/photo-write";
+
+/**
+ * The /ops/uploads banners for an approve or a withdraw, keyed by the result
+ * `applyPhotoWrite` puts on its redirect (`?approve=<result>`,
+ * `?withdraw=<result>`). Operator truth: each one says what actually happened,
+ * so an approval whose promote refused never reads as a photo on the site.
+ *
+ * Typed as a full Record over the result unions, so a new promote refusal in
+ * `src/app/_lib/photos/promote.ts` fails the typecheck until it has a banner.
+ * An unknown key renders no banner, as the mint banners do.
+ */
+
+const NOT_UP = "Approved and recorded. The photo is not on the site yet:";
+
+export const APPROVE_BANNER: Readonly<Record<ApproveResult, string>> = {
+  promoted: "Approved and published. The photo is on the site and the owner was emailed.",
+  promoted_unnotified:
+    "Approved and published. The photo is on the site, but the email telling the owner did not send. It stays unsent, and on the unsent-notice alert, until the next photo promote for this tenant sends it.",
+  not_placed: `${NOT_UP} the site has no open place for it right now (a before photo waits for its after, or its slot is taken).`,
+  skipped_grant_revoked: "Approved and recorded. The photo is not on the site: the owner's consent for it has been revoked.",
+  skipped_variants_missing: `${NOT_UP} its resized copies could not be read from storage. It goes up with the next photo promote for this tenant.`,
+  skipped_not_in_pack: "Approved and recorded. The photo is not on the site: its slot is not part of this site's industry pack.",
+  no_email_sender: `${NOT_UP} no email sender is configured.`,
+  no_reply_to: `${NOT_UP} no watched reply-to inbox is configured.`,
+  no_recipient: `${NOT_UP} the tenant has no account email address to tell.`,
+  no_site_link: `${NOT_UP} no link to the site can be made (the preview secret is not set).`,
+  no_served_site: "Approved and recorded. No site is served yet, so the photo goes up with the next generation.",
+  no_inputs: `${NOT_UP} the served site was stored before its inputs, so it cannot be rebuilt without a model. Regenerate it first.`,
+  inputs_changed: `${NOT_UP} the facts, proof or seed changed since the site was generated. Regenerate it first.`,
+  variants_unreadable: `${NOT_UP} a photo already on the site cannot be read from storage, so the site was left as it was.`,
+  unrequested_removal: `${NOT_UP} the rebuild would take down a photo the owner did not ask to remove, so the site was left as it was.`,
+  qa_failed: `${NOT_UP} the rebuilt site failed the QA gate. The failure is recorded beside the site, which was left as it was.`,
+  stale: `${NOT_UP} another change to the site landed first, so nothing from this run went up.`,
+  promote_error:
+    "Approved, but the publish step stopped with an error. The photo is not on the site, and no operator audit row was written for this approval.",
+  not_found: "Nothing was approved: this tenant has no photo with that id.",
+  refused_rejected: "Nothing was approved: that photo was already rejected.",
+  refused_withdrawn: "Nothing was approved: that photo was withdrawn.",
+  refused_grant_revoked: "Nothing was approved: the owner's consent for that photo has been revoked.",
+};
+
+const FRAME_STAYS =
+  "Withdrawn and the stored photo deleted, but the site was not rebuilt without it, so its frame stays on the page and the image no longer loads:";
+
+export const WITHDRAW_BANNER: Readonly<Record<WithdrawResult, string>> = {
+  removed: "Withdrawn. The stored photo is deleted, it is off the site, and the owner was emailed.",
+  removed_unnotified:
+    "Withdrawn. The stored photo is deleted and it is off the site, but the email telling the owner did not send. It stays unsent, and on the unsent-notice alert, until the next photo promote for this tenant sends it.",
+  not_on_site: "Withdrawn. The stored photo is deleted. It was not on the site, so the site did not change.",
+  withdrawn_nothing_served: "Withdrawn. The stored photo is deleted. No site is served yet, so nothing else changed.",
+  still_on_site:
+    "Withdrawn and the stored photo deleted, but the rebuilt site still draws it and the image no longer loads. Check the served site.",
+  no_email_sender: `${FRAME_STAYS} no email sender is configured.`,
+  no_reply_to: `${FRAME_STAYS} no watched reply-to inbox is configured.`,
+  no_recipient: `${FRAME_STAYS} the tenant has no account email address to tell.`,
+  no_site_link: `${FRAME_STAYS} no link to the site can be made (the preview secret is not set).`,
+  no_served_site: "Withdrawn. The stored photo is deleted. No site is served yet, so nothing else changed.",
+  no_inputs: `${FRAME_STAYS} the served site was stored before its inputs, so it cannot be rebuilt without a model.`,
+  inputs_changed: `${FRAME_STAYS} the facts, proof or seed changed since the site was generated.`,
+  variants_unreadable: `${FRAME_STAYS} another photo on the site cannot be read from storage.`,
+  unrequested_removal: `${FRAME_STAYS} the rebuild would also take down a photo the owner did not ask to remove.`,
+  qa_failed: `${FRAME_STAYS} the rebuilt site failed the QA gate. The failure is recorded beside the site.`,
+  stale: `${FRAME_STAYS} another change to the site landed first.`,
+  promote_error: `${FRAME_STAYS} the rebuild stopped with an error, and no operator audit row was written for this withdrawal.`,
+  promote_error_off_site:
+    "Withdrawn. The stored photo is deleted and it was not on the site, but the site rebuild stopped with an error, and no operator audit row was written for this withdrawal.",
+  not_found: "Nothing was withdrawn: this tenant has no photo with that id.",
+};
+
+function lookup<K extends string>(table: Readonly<Record<K, string>>, key: unknown): string | null {
+  if (typeof key !== "string" || !Object.hasOwn(table, key)) return null;
+  return table[key as K];
+}
+
+/** The approve banner for a `?approve=` value, or null for none or an unknown one. */
+export function approveBanner(key: unknown): string | null {
+  return lookup(APPROVE_BANNER, key);
+}
+
+/** The withdraw banner for a `?withdraw=` value, or null for none or an unknown one. */
+export function withdrawBanner(key: unknown): string | null {
+  return lookup(WITHDRAW_BANNER, key);
+}

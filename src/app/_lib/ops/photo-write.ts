@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
-import { approvePhotos, rejectPhotos } from "@/app/_lib/photos/review";
-import { promoteOwnerPhotos, type PromoteDeps } from "@/app/_lib/photos/promote";
+import { approvePhotos, rejectPhotos, type ReviewReport } from "@/app/_lib/photos/review";
+import { mediaIdsIn, promoteOwnerPhotos, type PromoteDeps, type PromoteOutcome, type PromoteRefusal, type SkippedPhoto } from "@/app/_lib/photos/promote";
 import { mintPhotoLink, type TenantFacts } from "@/app/_lib/photos/link";
 import { composeLinkEmail, transactionalPhotoEmailSender, watchedReplyTo, type PhotoEmailSender } from "@/app/_lib/photos/email";
 import type { ReviewTables } from "@/app/_lib/photos/review-tables";
@@ -52,6 +52,13 @@ import { originOf } from "./session-cookie";
  * not destructive but does change the live site via the promote, so it carries
  * an explicit confirm checkbox on its form. CSRF (origin plus per-session
  * token) is checked on every write.
+ *
+ * OUTCOME REPORTING (slice 4 review follow-up, sprint 2026-09-27-ee): approve
+ * and withdraw redirect with what the promote actually did (`?approve=` and
+ * `?withdraw=`, see `approveResultOf` and `withdrawResultOf`), as mint always
+ * has. An approval recorded while the promote refused, say no_email_sender in
+ * postgres mode without a live sender, is reported as recorded and not on the
+ * site, never as success.
  */
 
 export const PHOTO_WRITE_ACTIONS = ["approve", "reject", "withdraw", "mint"] as const;
@@ -200,27 +207,37 @@ export async function applyPhotoWrite(
 
 async function approve(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
   const operator = gate.operator.displayName;
-  let approved = false;
+  let report: ReviewReport;
   try {
-    const report = await approvePhotos(slug, [id], operator, {
+    report = await approvePhotos(slug, [id], operator, {
       tables: deps.tables,
       review: deps.review,
       bytes: deps.bytes,
       ...(deps.now ? { now: deps.now } : {}),
     });
-    approved = report.moved.length + report.already.length > 0;
-    // Fire the ADR-0019 decision 6 re-dress and promote, UNCHANGED: full QA
-    // gate, atomic swap, the action_log row on the site_photos grant, and the
-    // no_email_sender refusal in postgres mode. A qa_failed or a no_email_sender
-    // leaves the served site as it was; the approval stands and is audited.
-    if (approved) await promoteOwnerPhotos(slug, deps.promote);
   } catch {
     return seeOther(req, "/ops/uploads?photo=failed");
   }
-  if (approved) {
-    await deps.audit({ operatorId: gate.operator.id, action: "photo.approve", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
+  const approved = report.moved.length + report.already.length > 0;
+  if (!approved) return seeOther(req, `/ops/uploads?approve=${notApprovedResultOf(report)}`);
+
+  // Fire the ADR-0019 decision 6 re-dress and promote, UNCHANGED: full QA
+  // gate, atomic swap, the action_log row on the site_photos grant, and the
+  // no_email_sender refusal in postgres mode. A qa_failed or a no_email_sender
+  // leaves the served site as it was; the approval stands and is audited. The
+  // redirect carries what the promote actually did, so a recorded approval is
+  // never reported as a photo on the site when it is not.
+  let outcome: PromoteOutcome;
+  try {
+    outcome = await promoteOwnerPhotos(slug, deps.promote);
+  } catch {
+    // The ledger here is as it was before outcome reporting: a promote that
+    // throws writes no ops_audit row. The banner says so.
+    return seeOther(req, "/ops/uploads?approve=promote_error");
   }
-  return seeOther(req, "/ops/uploads");
+  const onSite = await isOnServedSite(slug, id, outcome, deps);
+  await deps.audit({ operatorId: gate.operator.id, action: "photo.approve", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
+  return seeOther(req, `/ops/uploads?approve=${approveResultOf(id, outcome, onSite)}`);
 }
 
 async function reject(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
@@ -246,9 +263,10 @@ async function reject(req: NextRequest, slug: string, id: string, gate: Resolved
 async function withdraw(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
   const now = deps.now ?? (() => new Date());
   let withdrew = false;
+  let served: Awaited<ReturnType<PromoteDeps["sites"]["readServed"]>>;
   try {
     const row = await deps.tables.ownerMedia.getById(slug, id);
-    if (!row) return seeOther(req, "/ops/uploads");
+    if (!row) return seeOther(req, "/ops/uploads?withdraw=not_found");
     // Bytes first, as the CLI withdraw does: the takedown's substance is the
     // object, and a re-run after a failure finishes both.
     await deps.bytes.remove({ tenantId: row.tenantId, mediaId: row.id });
@@ -256,20 +274,29 @@ async function withdraw(req: NextRequest, slug: string, id: string, gate: Resolv
       await deps.tables.ownerMedia.markWithdrawn(slug, row.id, { withdrawnBy: gate.operator.displayName, at: now().toISOString() });
       withdrew = true;
     }
-    // B4: finish the takedown in this request. The media route already refuses
-    // a withdrawn row; the promote drops the frame off the served version and
-    // writes the action_log row on the grant in force. With nothing served, the
-    // withdrawal is the whole act.
-    if ((await deps.promote.sites.readServed(slug)) !== null) {
-      await promoteOwnerPhotos(slug, deps.promote);
-    }
+    served = await deps.promote.sites.readServed(slug);
   } catch {
     return seeOther(req, "/ops/uploads?photo=failed");
+  }
+  // B4: finish the takedown in this request. The media route already refuses
+  // a withdrawn row; the promote drops the frame off the served version and
+  // writes the action_log row on the grant in force. With nothing served, the
+  // withdrawal is the whole act.
+  let result: WithdrawResult = "withdrawn_nothing_served";
+  if (served !== null) {
+    const wasOnPage = mediaIdsIn(served.pages).has(id);
+    try {
+      result = withdrawResultOf(id, await promoteOwnerPhotos(slug, deps.promote), wasOnPage);
+    } catch {
+      // As before outcome reporting: a promote that throws writes no ops_audit
+      // row. The banner says what did happen (bytes gone, row withdrawn).
+      return seeOther(req, `/ops/uploads?withdraw=${wasOnPage ? "promote_error" : "promote_error_off_site"}`);
+    }
   }
   if (withdrew) {
     await deps.audit({ operatorId: gate.operator.id, action: "photo.withdraw", target: `${slug}/${id}`, detail: { slug, mediaId: id } });
   }
-  return seeOther(req, "/ops/uploads");
+  return seeOther(req, `/ops/uploads?withdraw=${result}`);
 }
 
 async function mint(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
@@ -301,6 +328,123 @@ async function mint(req: NextRequest, slug: string, gate: ResolvedOpsSession, de
   const delivered = await deliverLinkEmail(slug, url, deps);
   await deps.audit({ operatorId: gate.operator.id, action: "photo.mint", target: slug, detail: { slug, delivered } });
   return seeOther(req, `/ops/uploads?mint=${delivered ? "sent" : "not_sent"}`);
+}
+
+// ---------------------------------------------------------- outcome report
+
+/**
+ * What an approve or a withdraw actually did, carried on the redirect as
+ * `?approve=<result>` or `?withdraw=<result>` and shown as a plain banner on
+ * /ops/uploads (`src/app/control/ops/uploads/banners.ts`). Operator truth: a
+ * recorded approval whose promote refused (no_email_sender in postgres mode
+ * without a live sender, a QA fail, a stale swap, and so on) is reported as
+ * exactly that, never as a photo on the site. Reporting only; the gate, CSRF,
+ * the confirms and both ledgers are unchanged.
+ */
+export type ApproveResult =
+  /** On the served site now, and the owner's photos-up email went (or had nothing left to say). */
+  | "promoted"
+  /** On the served site now, but the photos-up email failed; the rows stay unnotified for INV-2's alert. */
+  | "promoted_unnotified"
+  /** The promote ran, but the renderer has no place for this photo now. */
+  | "not_placed"
+  | `skipped_${SkippedPhoto["why"]}`
+  | PromoteRefusal
+  | "qa_failed"
+  | "stale"
+  /** The approval is saved, then the promote threw: nothing went up and no ops_audit row was written. */
+  | "promote_error"
+  /** Nothing was approved. */
+  | "not_found"
+  | "refused_rejected"
+  | "refused_withdrawn"
+  | "refused_grant_revoked";
+
+export type WithdrawResult =
+  /** Off the served site now, and the owner was told. */
+  | "removed"
+  /** Off the served site now, but the email failed. */
+  | "removed_unnotified"
+  /** It was not on the served site, so the withdrawal is the whole act. */
+  | "not_on_site"
+  /** No site is served for the tenant, so the withdrawal is the whole act. */
+  | "withdrawn_nothing_served"
+  /** The promote ran, yet the served pages still draw it. */
+  | "still_on_site"
+  | PromoteRefusal
+  | "qa_failed"
+  | "stale"
+  /** Bytes gone and row withdrawn, then the promote threw: the frame stays and no ops_audit row was written. */
+  | "promote_error"
+  /** As `promote_error`, for a photo the served pages did not draw: the site is unaffected. */
+  | "promote_error_off_site"
+  | "not_found";
+
+/** Why `approvePhotos` moved nothing, from its report. */
+export function notApprovedResultOf(report: ReviewReport): ApproveResult {
+  const refused = report.refused[0];
+  if (!refused) return "not_found";
+  if (refused.why === "rejected") return "refused_rejected";
+  if (refused.why === "withdrawn") return "refused_withdrawn";
+  if (refused.why === "grant_revoked") return "refused_grant_revoked";
+  // "approved" is a reject-only refusal; approve never produces it.
+  return "not_found";
+}
+
+/**
+ * The approve result for photo `id` from the promote's outcome. `onSite` is
+ * whether the served pages draw `id` after the promote; it decides only the
+ * promoted and unchanged cases, where the outcome alone cannot say whether
+ * this photo (rather than another) is the one on the site.
+ */
+export function approveResultOf(id: string, outcome: PromoteOutcome, onSite: boolean): ApproveResult {
+  switch (outcome.kind) {
+    case "refused":
+      return outcome.reason;
+    case "qa_failed":
+    case "stale":
+      return outcome.kind;
+    case "promoted":
+    case "unchanged": {
+      if (onSite) return outcome.notify.notified ? "promoted" : "promoted_unnotified";
+      const skipped = outcome.skipped.find((s) => s.mediaId === id);
+      return skipped ? `skipped_${skipped.why}` : "not_placed";
+    }
+  }
+}
+
+/** The withdraw result for photo `id`, given whether the served pages drew it before the promote. */
+export function withdrawResultOf(id: string, outcome: PromoteOutcome, wasOnPage: boolean): WithdrawResult {
+  if (!wasOnPage) return "not_on_site";
+  switch (outcome.kind) {
+    case "refused":
+      return outcome.reason;
+    case "qa_failed":
+    case "stale":
+      return outcome.kind;
+    case "promoted":
+      if (outcome.removed.includes(id)) return outcome.notify.notified ? "removed" : "removed_unnotified";
+      return "still_on_site";
+    case "unchanged":
+      return "still_on_site";
+  }
+}
+
+/**
+ * Whether the served pages draw `id` after an approve's promote. Read only
+ * for promoted and unchanged. A failed read falls back to what the outcome
+ * itself says (an added id, or a placed one), and never fails the request:
+ * the approval and its promote have already happened.
+ */
+async function isOnServedSite(slug: string, id: string, outcome: PromoteOutcome, deps: PhotoWriteDeps): Promise<boolean> {
+  if (outcome.kind !== "promoted" && outcome.kind !== "unchanged") return false;
+  const fallback = outcome.kind === "promoted" ? outcome.added.includes(id) : outcome.placed.includes(id);
+  try {
+    const served = await deps.promote.sites.readServed(slug);
+    return served ? mediaIdsIn(served.pages).has(id) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 // --------------------------------------------------------------- link email
