@@ -535,6 +535,56 @@ crew-photo question stays open, and version 2 stays silent on it by design, as v
 - **W4.** A test proves a version 1 grant does not skip the consent screen once the current version
   is 2 (rule 1), and that its media rows keep their version 1 `consent_grant_id`.
 
+**Status 2026-09-27, the regenerate carry-forward reviewed before push (rule 6, sprint gg, commit
+5856f0e): PASS WITH CONDITIONS. Nothing blocks the push.** Reviewed from `git show 5856f0e`, not the
+working tree. Proof: a clean worktree at 5856f0e ran `regenerate-owner-photos`, `regenerate`,
+`rebuilt-notice`, all of `app/_lib/photos`, `generation-write`, the prospect page and uploads
+banners, and all of `providers/email`: 30 files, 364 tests, 355 passed and 8 skipped on the parallel
+run, and one promote test that timed out at 5 s under load passed when its two files ran alone (38 of 38). No em dash in any added line. This meets
+ADR-0023 decision 7's final form and retires `owner_photos_served`; the open condition "owner-photo
+carry-forward in regenerate before the first real owner photo" is met.
+
+- **B1 holds.** Each served photo is read live before spend, never from the stored map. Carried:
+  approved, unrevoked grant, 640 WebP reads back. Anything else is either asked (withdrawn, grant
+  revoked or missing, the promote's own `removalAsked`) or refuses `unrequested_removal`;
+  unreadable refuses `variants_unreadable`; a served pair now under its floor refuses
+  `owner_photo_below_floor` by name. After the build, every served id not drawn in the exact bytes
+  is re-read live and, unless asked, discards the candidate with its spend. Only served photos are
+  offered, so a regenerate never puts a new photo up; that stays the photo promote's, which tells
+  the owner.
+- **INV-1 holds, and the ledger row is the photo's own grant.** A takedown the swap carried out
+  goes through the promote's `writeActions`: one `site_photos` row per `media.consent_grant_id`,
+  naming the new version and the removed ids (tested, `consentGrantId` equals the photo's grant).
+  A revoked grant still carries the row that records its own removal, as slice B ruled. Carried
+  photos write no row: showing a photo already up under its grant, at a position the re-dress
+  chooses, is inside "show them on {business_name}'s website", and the amendment's row is for a
+  promote that places or removes. The regenerate itself still acts under no grant.
+- **INV-2 and B5 hold.** The removal email is the approved B5 text, counted net against the served
+  map at send time, and its sender, reply-to, recipient and site link are checked before spend; a
+  failed send leaves the row unnotified for the B3 alert.
+- **What the customer receives for one regenerate that carries a takedown: two emails, both true,
+  not merged.** First "1 photo is off your site" ("Hi, 1 of your photos is off {business}'s site
+  now:" and the site link), then the G1 "We rebuilt your website" ("Other parts may be different,
+  like the wording and the photos."). They report two different acts, his own request landing and
+  our rebuild, and neither contradicts the other. Merging them would need a new reviewed block and
+  is not asked for. The case is rare: a withdraw runs its own promote (B4), so a takedown reaches a
+  regenerate only when that promote did not finish or a grant was revoked without one.
+
+**Conditions (none blocks this push):**
+
+- **CF1, before sprint gg closes (architect).** ADR-0023 decision 5's "No `action_log` row" is
+  amended: a regenerate writes none for the rebuild, and writes the promote's `site_photos` row on
+  the photo's own grant for a requested takedown the swap carried out.
+- **CF2, before the first real owner photo promote (joins U2, U7, W3).** A served version whose
+  `ownerChange` has no `action_log` row naming it (`ownerLedgerUnfinished`) lists in
+  needs-attention. Today a regenerate whose ledger write fails after the swap shows only in the
+  `takedown=unlogged` redirect banner and the `ops_audit` detail, and the B3 alert cannot see a row
+  that does not exist: that is the G2 gap in ledger form. The next regenerate refusing
+  `owner_ledger_pending` is a backstop, not a surface.
+- **CF3, with the integrations change.** `owner_photo_unplaceable` and `owner_photo_below_floor` join
+  `REGENERATE_DISCARD_REASONS`; until then they store as `qa_failed` with the reason first in the
+  detail, which is acceptable.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
