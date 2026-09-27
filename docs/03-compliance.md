@@ -1825,6 +1825,15 @@ two site sentences from the domain record; a tenant with no registered domain se
 any tenant surface; `EXPORT_PROFILE` renders on a tenant surface only with a manager link;
 `CANCELED_KEEPS` is gone from the code.
 
+**Amendment 2026-09-27, sprint gg: offer surfaces switch too, until the domain is in the purchase.**
+The offer-surface rule above keeps `EXPORT_SITE` on offer surfaces. Once the tier ladder says the
+domain is "Coming, not included yet", as the approved ladder line does, a domain claim in the present
+tense on the same page contradicts it. Offer surfaces therefore render `EXPORT_SITE_NO_DOMAIN` until a
+buyer's purchase includes the domain flow, and every present-tense domain claim on a priced surface
+becomes the conditional "If we register a domain for you, it goes in your name, not ours." That
+sentence is coupled to ADR-0013 decisions 1, 2 and 5 like `EXPORT_SITE`. Detail, approved text and
+the L10 items: INV-28, ruling 2026-09-27 (sprint gg), items 5, 7 and 8.
+
 ## INV-27: Transfer-out and export are unconditional, and only legal compulsion gates them
 
 **Sources:** ADR-0013 decision 5, accepted 2026-09-23, which asked this office to register the clause
@@ -2587,6 +2596,7 @@ removed once added.
 | `magic_link` | 1 | `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd` |
 | `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
+| `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
 
 **The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
 `customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
@@ -2790,6 +2800,264 @@ view, pauseOf, promote, regenerate, rebuilt-notice, `inv28`, CSRF, all of `provi
   (vercel.com/docs/cron-jobs/usage-and-pricing, read 2026-09-27). If the project is on Hobby, the fix
   is Pro or another scheduler calling the same route at least every 6 hours. A daily schedule breaks
   O4 and is never the fix.
+
+**Ruling 2026-09-27 (sprint gg), the funnel copy divergences, the priced-surface rule, and additions
+to L10.** Reviewed from `docs/copy-funnel-spec.md` at 8b06ef4 (sections 2, 4, 6, 8.5, 8.6, 9 and 10)
+against the shipped strings in the working tree, growth's journal entry of 2026-09-27 (sprint gg),
+INV-4, INV-5, INV-14, INV-21, INV-26, INV-27, INV-29 S7 and the notice ruling above. One source read
+today. 15 U.S.C. 8403 (ROSCA), read 2026-09-27 at law.cornell.edu: it is unlawful "to charge or
+attempt to charge any consumer for any goods or services sold in a transaction effected on the
+Internet through a negative option feature" unless the seller "(1) provides text that clearly and
+conspicuously discloses all material terms of the transaction before obtaining the consumer's
+billing information; (2) obtains a consumer's express informed consent before charging ...; and (3)
+provides simple mechanisms for a consumer to stop recurring charges". A plan that renews monthly
+until canceled is a negative option feature. Whether an owner buying for his business is a
+"consumer" there is not settled here, and the result does not turn on it: FTC Act section 5, 15
+U.S.C. 45(a), reaches a feature named on a price card that the buyer does not get, whoever he is.
+**Label:** ROSCA's reach is this office's reading; section 5 carries every item below alone.
+
+**1. Checkout line, `src/app/control/checkout/fake/[sessionId]/page.tsx:58`: approved.** "If we
+register a domain for you, it goes in your name, not ours." replaces "When this goes live, the domain
+is registered in your name." It is the receipt's `domain_line.none` and is imported from
+`RECEIPT_NOTICE`'s entries in `src/app/_lib/accounts/notices.ts`, or from one exported constant both
+read, never typed; the receipt block and its pin do not change. The comment at `:53-56`, which calls
+the retired line primary and gated, changes in the same commit. A test asserts the retired line absent
+from `src/`. Wherever this sentence renders (checkout, receipt, and items 5 and 8 below) it is coupled
+the INV-26 way: it describes ADR-0013 decisions 1, 2 and 5 and goes in the same commit as any of them.
+
+**2. Landing FAQ "What if I cancel?", `src/app/control/page.tsx:239-240`: the shipped sentence is
+withdrawn; growth's proposal A is approved; B is not.** The answer becomes, as three paragraphs as
+today: "Cancel from your account. No fee, no notice period.", then `EXPORT_PROFILE`, then the site
+sentence (`EXPORT_SITE` until item 8's switch moves every offer surface at once). A claims strictly less than the withdrawn line and
+nothing untrue: the customer's own cancel is on the account page, with no fee and no notice period. B
+("If your site is ever going to come down after that, we email you the date first.") is true as an
+internal rule, item 3 of the notice ruling above, but on a buyer surface it is a promise with no
+content, because no minimum lead time exists: a notice a minute before the takedown satisfies
+"first", and the buyer hears weeks. B returns only with a decided lead time, reviewed here with the
+takedown notice it needs anyway. **This item does not wait for L10.** The withdrawn claim sits on the
+public landing page, and the S7 note required it gone in the commit its condition failed, a condition
+it never met (see the corrected INV-29 amendment). It lands in the next platform commit to
+`page.tsx`, and in any case before sprint gg closes, with a test asserting "everything on the site
+as it stands" absent from `src/`.
+
+**3. Account published panel, `src/app/control/account/view.tsx:126-129`: approved with one
+condition.** "For now your site is at the private link below. Only people with the link can see it."
+Both sentences are true today: the link is the ADR-0008 share-token preview, noindex and 404 without
+the token, and the operator's gated view is internal handling, not a person with the link. Condition:
+the line renders only when `previewLink` is non-null. `safePreviewLink` returns null when
+`PREVIEW_SHARE_SECRET` is unset, and "the link below" would then point at nothing. When a paid site
+becomes public this line gains branches read from the domain record, reviewed here, as the receipt's
+`domain_line` did. It is a tenant surface making a false promise to test tenants today, so it goes in
+the next platform commit to `view.tsx`, and in any case before L10.
+
+**4. Claim page sent state, `src/app/control/claim/[slug]/page.tsx:103-109`: approved.** Heading
+"Check your email" unchanged, then: "We sent you a link to sign in. It expires in {ttl_minutes}
+minutes. No link yet? Check spam, or ask again below." `{ttl_minutes}` is `MAGIC_LINK_TTL_SECONDS /
+60` through the helper the `magic_link` composer uses, throwing on a part minute, never typed. "Ask
+again below" is true: the email form renders under the sent state.
+
+**"It works once" is approved as `magic_link` version 2; wiring it is optional.** The condition set in
+item 4 of the notice ruling is met: 6ac4b77 records first use before any session and a second use
+signs nobody in, postgres fails closed without the store, and the queen proved `consume` live after
+0015 (first use true, second false). Version 2 is version 1 with "It works once and " before
+"expires", and nothing else. Version 1 stays approved and true, so wiring version 2 is the queen's
+call, not a condition. The binding part: the claim page says "It works once" only from the commit
+that wires version 2 into the email, and then its middle sentence reads "It works once and expires
+in {ttl_minutes} minutes." The page and the email never disagree about it.
+
+**Approved verbatim as transactional notice `magic_link`, version 2**
+
+```text
+subject = Your CustomerReady sign-in link
+body.1 = Hi,
+body.2 = Tap this link to sign in to {business_name}'s CustomerReady account:
+body.3 = {link_url}
+body.4 = It works once and expires in {ttl_minutes} minutes. If you didn't ask for this, ignore it. Nothing happens.
+body.5 = CustomerReady, a product of The North.
+```
+
+Pin `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44`, computed the way the version 1
+pin reproduces. Wiring follows the pin rule above: composer entries byte-equal to this block, hash
+equal to the pin, `MAGIC_LINK_NOTICE_APPROVED` resting on both, the version 1 block kept as the record.
+
+**5. Landing 8.6 answer 1 (`page.tsx:230-232`) and 8.5 step 3 (`page.tsx:206-210`): re-cut; approved
+text below.** Growth is right that offer surfaces describe the offer, and the INV-26 ruling of today
+lets the domain clause describe ADR-0013's mechanism there. These two lines do more: they tie a
+registration to an event every buyer reaches. "Registered in your name from the day your site goes
+live" and "it goes live ... on a domain registered to you" tell every buyer that going live brings a
+registration in his name. A buyer who brings his own domain gets none from us, a buyer on a subdomain
+gets none at all, and no domain flow exists. That is the checkout line's defect, and the checkout's
+fix applies. Step 3 has a second defect under item 7: "pick a plan, and it goes live" is false while
+a paid site stays at a private link.
+
+- 8.6 answer 1, question unchanged: "If we register a domain for you, it goes in your name, not ours.
+  You can check that at the registrar yourself. If you bring your own, it stays where it is. We never
+  hold it. The site and the writing are yours too, and every photo you send us stays yours."
+- 8.5 step 3, heading: "It's yours when you say so." Body: "Like it, pick a plan, and it's yours. If
+  we register a domain for you, it goes in your name, not ours. Don't like it, close the tab. Nothing
+  happens either way." "Goes live" returns to this step, reviewed here, in the commit that makes a
+  paid site public at purchase.
+
+**6. Section 9 of the spec, the owner photo upload.** Already approved, with the ruling that did it:
+
+- 9.2, the consent: `site_photos` wording version 1 (INV-14, ruling 2026-09-25) and version 2 (INV-14,
+  ruling 2026-09-27), applied.
+- 9.6, the dead-link page: approved with its one changed line (INV-14, ruling 2026-09-25, "One line
+  changes, in 9.6"), shipped as changed.
+- 9.7, the link email: the recommended variant (INV-14, ruling 2026-09-25, condition U7; restated under
+  B5, "The link email is already approved (9.7)"). The alternate is not sent. The hand-sent text stays
+  held under INV-7 and is not ruled here.
+- 9.3's location small print, and 9.5's review sentence with "We'll email you when they're up" (INV-14,
+  ruling 2026-09-25, "Growth's two moves are accepted", and the slice B condition).
+
+Ruled now, against `src/app/_lib/photos/copy.ts`, which matches the spec word for word:
+
+- **9.1: approved as drafted.**
+- **9.3: approved as drafted**, the six pack lines included; `medical_dental`'s "No patients in any
+  photo." stays (INV-12).
+- **9.4: approved with one change.** `business_full` reads "Your site already has {n} photos, the most
+  we hold. Tell us which ones to take down and we'll make room." `countLive` counts pending and
+  approved rows (`photos-postgres.ts`, `review_status in (pending, approved)`), so "your site already
+  has" is false while any photo waits for review, and "take down" does not fit a photo that was never
+  up. Approved: "We already have {n} photos for your site, the most we hold. Tell us which ones to
+  remove and we'll make room.", with `{n}` from `LIVE_OWNER_PHOTOS_PER_TENANT`, never typed. The two
+  platform lines outside the spec are approved as shipped: `no_file`, "Pick a photo first, then tap
+  Send this photo.", and the unavailable page, "Photo uploads are not switched on yet." and "Nothing
+  was sent. Try this link again later."
+- **9.5: approved as drafted.** "Reply to the email this link came in, and it comes down" and "ask us
+  for a new link" rest on U2 and U7, which already gate every real owner link.
+
+Nothing in section 9 now waits on this office except the 9.7 text message. Growth updates the markers.
+
+**7. The priced-surface rule.** It binds every surface that shows a price or leads to a charge (the tier
+ladder wherever it renders, the claim page, the landing page, the preview owner block, the checkout,
+the account plan picker) and the receipt.
+
+- **PS1, only what ships at purchase.** A priced surface states as included only what a buyer of that
+  tier has on the day he pays, from code live in production that day. The test is the buyer's: if he
+  paid now, would he have it now.
+- **PS2, later features are labeled, never implied.** Anything planned is left out, or named in a
+  separate element beginning "Coming, not included yet:", visibly secondary to the ship line and never
+  merged into it.
+- **PS3, a Coming line names features and nothing else.** No number, quantity, cadence, date or "soon".
+  It names only a feature on `docs/04-roadmap.md` whose path this office has ruled or can rule, and it
+  comes off in the same commit that drops the feature or turns its blocker into a refusal: a refused
+  Google Business Profile API application removes every Google item from every card.
+- **PS4, a higher price names what it adds.** A tier whose ship line adds nothing to a cheaper tier's
+  says so on its card, verbatim "Everything in Foundation. Nothing more is included yet." A ladder of
+  rising prices otherwise tells the buyer each step buys more.
+- **PS5, no recommendation on nothing.** "Our recommendation", or any mark singling out a tier, never
+  sits on a tier whose ship line is PS4's. A recommendation is a representation that the tier is the
+  better buy, and a tier that costs more and delivers nothing more gives it no basis. **Label:** the
+  reasonable-basis requirement is the FTC's advertising substantiation doctrine under section 5, known
+  to this office and not re-read today.
+- **PS6, the page never contradicts its own card.** No line on a priced surface states as present
+  what a card or the ladder line on that surface labels Coming.
+- **PS7, the checkout repeats the terms.** The checkout's order summary carries the chosen tier's ship
+  line, and the ladder line while it renders, before any billing information is taken (ROSCA (1)).
+
+Growth's section 10.1 rules are PS1 to PS3 in its words and are accepted; PS4 to PS7 are added.
+
+**Section 10.3, ruled.**
+
+- **Ladder line: approved with a change, as two elements.** Ship: "Every plan, today: your site stays
+  at a private link. Only people with the link can see it." Coming: "Coming, not included yet: your
+  own domain, and your site public on it." Growth's "that only you can share" is not true: anyone with
+  the link can forward it, and we hold it. The replacement is item 3's approved sentence, so the two
+  surfaces agree. It renders once, above the cards, and comes off in the commit that makes a paid site
+  public, which re-rules the domain lines with it.
+- **Foundation: approved with a change.** Ship: "A site written for your business from the facts you
+  confirm. We host it. We send you a link so you can add photos from your phone." Growth's "your own
+  photos" goes: the consent takes photos the owner has the right to share, not only photos he owns,
+  and S7 keeps ownership words out of photo lines except its one phrase. Growth's condition binds: if
+  L10 is reached before U2 and U7 are met, the photo sentence is cut, not softened. Coming, approved as
+  drafted: "Coming, not included yet: your Google Business Profile kept current and posted to, review
+  requests to your customers, and a report of your calls and clicks." Review requests, when built, are
+  INV-4's: identical wording to every customer, no pre-screen, no incentive, and no SMS before INV-7.
+- **Growth: approved as drafted.** Ship: "Everything in Foundation. Nothing more is included yet."
+  Coming: "Coming, not included yet: new service pages, drafted replies to your Google reviews, your
+  business listed the same way on other directories, and articles for your site."
+- **Command: approved with a change.** Ship: "Everything in Foundation. Nothing more is included yet."
+  Coming: "Coming, not included yet: sites for more than one location, and more articles." "A report
+  of where you show up in map searches around town" is struck under PS3. No data source for it is
+  ruled, and the obvious ones are barred or unread: scraping Google search or Maps results is barred
+  by the Google terms INV-6 rests on, Places is an identity resolver only (INV-21), and a grid
+  vendor's data derives from Google under terms nobody has read. It returns when a source is ruled
+  here.
+- Growth's note on "review recovery" is binding: that name never reaches a customer surface.
+- Shape: `TIER_SUMMARIES` gains a Coming field; the ladder renders the two as separate elements; a test
+  asserts the three retired placeholder strings absent from `src/`.
+
+**8. The section 10.5 lines: the rule reaches them, and their domain halves too.** Under PS6 a priced
+page cannot say "We do the work" or "we work on it as your manager" while its own ladder labels the
+profile work Coming. Growth's note kept the ownership halves whole, but the approved ladder line labels
+"your own domain" Coming, so "You own the domain", "Registered in your name, not ours" and "The domain
+is registered to you, not to us" on the same page state as present what the page says is not
+included. Approved replacements:
+
+- Hero headline, `src/app/control/page.tsx:71`: "The site is yours, and so is your Google profile. We
+  build the site and host it."
+- Hero panel Domain row, `page.tsx:90`: "If we register a domain for you, it goes in your name, not
+  ours."
+- Hero panel Google profile row, `page.tsx:98`: "Stays yours. We never ask to own it." INV-5 makes it
+  true today and permanently: we request manager access, never owner.
+- Claim pitch, `src/app/_lib/accounts/copy.ts:28`: "If we register a domain for you, it goes in your
+  name, not ours. The site and the writing are yours, and every photo you send us stays yours. Your
+  Google Business Profile stays yours the whole time. Any work we do on it, we do as your manager and
+  never as its owner, which is how Google requires anyone who works on your profile to do it."
+- Preview owner block, `src/lib/render/html.ts:952`: "If we register a domain for you, it goes in your
+  name, not ours. The site and the writing are yours too, and every photo you send us stays yours."
+
+Growth re-cuts, and this office reviews, the proof strip's first cell (`page.tsx:151-152`, "In your
+name" and "The domain is registered to you, not to us.") and the panel title "Yours from day one" now
+that its Domain row is conditional.
+
+**`EXPORT_SITE` on offer surfaces, amending the INV-26 ruling of today.** "The site, the writing and the
+domain are yours." fails PS6 the same way on a page whose ladder says the domain is not included.
+Offer surfaces render `EXPORT_SITE_NO_DOMAIN` until a buyer's purchase includes the domain flow
+(ADR-0013 built, a registrar selected under the INV-26 revenue-share ruling, INV-27 items 1 to 4), and
+then `EXPORT_SITE` returns to them in one commit. One switch, read in one place, so the offer choice
+and the tenant choice cannot drift. The ladder line, this switch and the replacements above land in
+one commit, so no page ever says both.
+
+**9. Section 10.4: what is a compliance precondition and what is Brendan's.** Prices, and whether
+Growth and Command can be bought, are Brendan's. Four things in 10.4 touch this office. (a) PS5: while
+Growth's ship line is PS4's, "Our recommendation" comes off it before L10. (b) PS4 and PS7: any tier
+left purchasable at a higher price for nothing more carries the PS4 line on its card and on the
+checkout. With (a) and (b), three prices for one product is a pricing decision and not a deception.
+(c) Billing live before a paid site is public is not barred here, provided the ladder line and item
+3's panel line render and nothing on a priced surface says the site goes live or public at purchase
+(items 5 and 8). Growth's view that it is a poor deal is a business case, and it is Brendan's.
+(d) Foundation's price: nothing.
+
+**Added to L10's list before `BILLING_LIVE_ENABLED` is first set, each by test or by screenshots at 390
+and 1280 reviewed here:**
+
+- **L10-gg1.** Items 1, 3, 5 and 8 wired verbatim (item 2 is owed sooner), with every retired string
+  asserted absent from `src/`.
+- **L10-gg2.** The section 10.3 ladder line and cards as ruled in item 7, ship and Coming as separate
+  fields and elements, the placeholders asserted absent; PS4 and PS5 hold for whatever tiers Brendan
+  leaves purchasable; PS7 on the checkout; the Foundation photo sentence cut if U2 or U7 is unmet.
+- **L10-gg3.** The offer-surface `EXPORT_SITE` switch in item 8, in the same commit as the ladder line.
+- **L10-gg4, growth's item 5, the fixed test-mode lines.** Each gets a live version keyed on the billing
+  record's own live or test flag, never on an environment guess, and reviewed here: the active state
+  line "Billed in test mode. Your site is built and paid for." (`src/app/_lib/accounts/copy.ts:63`);
+  "Next renewal (synthetic, test mode): {date}" (`view.tsx`), which becomes the provider's next
+  scheduled charge and drops when there is none, as `next_charge_line` does; the receipts list's
+  `TEST` marker and tier price (`view.tsx:103`), which become the amount actually paid, as `paid_line`
+  does; and the checkout's `TEST_MODE_BANNER`, `CHECKOUT_BUTTON_LABEL` and disabled-card line, whose
+  live versions come with the real checkout path. The banner's "starts your site" meets PS1 or goes.
+- **L10-gg5, growth's item 6, past due.** "Update your card and we'll try again." (`copy.ts:66`) asks for
+  an act the page does not offer. Either a working update-card control ships, proven in Stripe test
+  mode, or growth re-cuts the line so it asks for nothing the page cannot do, reviewed here. "Nothing
+  on your site changes while we retry." stays only while nothing keyed on `past_due` touches the served
+  site (INV-27).
+- **L10-gg6, ROSCA (3).** The customer's own cancel, `cancelAction`, stops the subscription through the
+  same adapter and gate the live key uses, proven in Stripe test mode, so "Billing stops the moment you
+  confirm" is true on the first live charge.
+
+**What blocks.** Item 2, in the next platform commit to `src/app/control/page.tsx` and before sprint gg
+closes. Everything else waits on L10, not on a merge.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
@@ -3084,8 +3352,16 @@ and "your work" and "your people" are wider than bound 3's finished result and i
 It returns only as its own commit, reviewed by this office, after S4 and S5 are merged and green.
 
 **Amendment 2026-09-27, `CANCELED_KEEPS` withdrawn.** The "may stand" allowance above for the
-`copy.ts:125` line is spent; see INV-26, ruling 2026-09-27. The `page.tsx:180` line it also named no
-longer exists in the tree.
+`copy.ts:125` line is spent; see INV-26, ruling 2026-09-27. **Corrected 2026-09-27, sprint gg: this
+amendment said the `page.tsx:180` line it also named no longer existed in the tree. That was wrong.**
+It moved, and it still ships as the landing FAQ answer to "What if I cancel?" at
+`src/app/control/page.tsx:239-240`: "You keep the domain, the Google Business Profile, and everything
+on the site as it stands that day." It is withdrawn on the same ground. The allowance rested on the
+export shipping the stock files and a credits file, and that condition does not depend on the
+surface: it fails on an offer surface for the reason it fails on a tenant surface. Its replacement is
+approved under INV-28, ruling 2026-09-27 (sprint gg), item 2, and is owed before sprint gg closes. No
+"you keep ... everything on the site" line ships anywhere until INV-29 P2 and the export flow exist
+and this office reviews the line again.
 
 ### Conditions
 
