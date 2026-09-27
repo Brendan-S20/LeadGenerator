@@ -26,6 +26,8 @@ export type StorageErrorKind =
   | "over_budget"
   /** An object is already at the path with different bytes. Nothing is overwritten. */
   | "conflict"
+  /** The store will not delete: the library row it re-read is not in a state whose bytes may go (only `rejected` is). */
+  | "refused"
   /** The bucket does not exist (or the object, on a verify read). */
   | "not_found"
   /** 401 or 403. */

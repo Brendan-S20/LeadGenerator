@@ -13,6 +13,7 @@ import type { DbLogRecord } from "./log";
 import { fakeDb } from "./fake";
 import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb } from "./postgres";
 import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
+import { ACTION_LOG_CLASSES } from "./types";
 
 const BASE = "https://abcdefghijklmnopqrst.supabase.co";
 const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
@@ -533,7 +534,7 @@ describe("postgresDb: magicLinkUses (0015)", () => {
 });
 
 describe("postgresDb: sitePhotoActions.listForOps (INV-8 O6)", () => {
-  it("selects exactly id, class, performed_at and the slug, filtered to unnotified site_photos rows before the cutoff, oldest first", async () => {
+  it("selects exactly id, class, performed_at and the slug, unnotified rows of every class before the cutoff, oldest first (W2)", async () => {
     const { db, requests } = harness(() =>
       json([{ id: EVENT_ID, class: "site_photos", performed_at: T, tenants: { slug: "acme-roofing" } }]),
     );
@@ -543,12 +544,26 @@ describe("postgresDb: sitePhotoActions.listForOps (INV-8 O6)", () => {
     expect(get.method).toBe("GET");
     expect(get.table).toBe("action_log");
     expect(get.params.get("select")).toBe("id,class,performed_at,tenants!inner(slug)");
-    expect(get.params.get("class")).toBe("eq.site_photos");
+    // W2: no class filter at all. INV-2 and O6 cover every action_log row.
+    expect(get.params.get("class")).toBeNull();
     expect(get.params.get("notified_at")).toBe("is.null");
     expect(get.params.get("performed_at")).toBe("lt.2026-09-25T00:00:00.000Z");
     expect(get.params.get("order")).toBe("performed_at.asc,id.asc");
     // Never the payload, the action label or the grant.
     expect(get.params.get("select")).not.toMatch(/payload|action,|consent_grant_id|tenant_id/);
+  });
+
+  it("W2: parses a row of every class in ACTION_LOG_CLASSES, and fails loudly on a class the list lacks", async () => {
+    const all = ACTION_LOG_CLASSES.map((cls, i) => ({ id: `${EVENT_ID.slice(0, -1)}${i}`, class: cls, performed_at: T, tenants: { slug: "acme-roofing" } }));
+    const { db } = harness(() => json(all));
+    const rows = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "2026-09-25T00:00:00Z" });
+    expect(rows.map((r) => r.class)).toEqual([...ACTION_LOG_CLASSES]);
+    for (const row of rows) expect(Object.keys(row).sort()).toEqual(["class", "id", "performedAt", "slug"]);
+    // A new enum value the list does not know is never silently dropped.
+    const unknown = harness(() => json([{ id: EVENT_ID, class: "gbp_qa", performed_at: T, tenants: { slug: "acme-roofing" } }]));
+    await expect(unknown.db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "2026-09-25T00:00:00Z" })).rejects.toMatchObject({
+      kind: "malformed_response",
+    });
   });
 
   it("a malformed cutoff or filter sends nothing", async () => {

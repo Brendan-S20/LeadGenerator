@@ -14,6 +14,7 @@ import { DbError } from "./errors";
 import {
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
+  REGENERATE_DISCARD_REASONS,
   regenerateDiscardReasonOf,
   type Db,
   type GenerationOutput,
@@ -251,7 +252,12 @@ export function promoteContract(setup: PromoteContractSetup): void {
       [discard({ qaReport: { passed: false, findings: [{ rule: "reading_grade" }] }, planJson: { schema: 1, marker: "candidate" } }), "qa_failed"],
       [discard({ reason: "stale", detail: "a photo promote swapped first" }), "stale: a photo promote swapped first"],
       [discard({ reason: "unchanged", costUsd: 0, ms: 0 }), "unchanged"],
+      // Ruling B1's two, stored under their own names, not as qa_failed.
+      [discard({ reason: "owner_photo_unplaceable", detail: "2 served owner photos have no position" }), "owner_photo_unplaceable: 2 served owner photos have no position"],
+      [discard({ reason: "owner_photo_below_floor" }), "owner_photo_below_floor"],
     ];
+    // Every reason in the closed list is exercised here, so a new one cannot land untested.
+    expect(cases.map(([input]) => input.reason).sort()).toEqual([...REGENERATE_DISCARD_REASONS].sort());
     let version = 1;
     for (const [input, lastError] of cases) {
       version += 1;
@@ -298,6 +304,8 @@ export function promoteContract(setup: PromoteContractSetup): void {
     const bad: Partial<RegenerateDiscard>[] = [
       { reason: "promote_failed" as RegenerateDiscard["reason"] },
       { reason: "" as RegenerateDiscard["reason"] },
+      { reason: "owner_photo" as RegenerateDiscard["reason"] },
+      { reason: "OWNER_PHOTO_UNPLACEABLE" as RegenerateDiscard["reason"] },
       { costUsd: -0.01 },
       { costUsd: Number.NaN },
       { ms: -5 },

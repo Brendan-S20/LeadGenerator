@@ -50,6 +50,7 @@ export {
   type ReadBackMetadata,
 } from "./reencode";
 export { fakeStockBytesStore, type FakeStockBytesStore, type FakeStockBytesOptions, type StoredObject } from "./memory";
+export { STOCK_SWEEP_MIN_AGE_MS, STOCK_SWEEP_MAX_DIRS } from "./stock-hygiene";
 export {
   supabaseStockBytesStore,
   STORAGE_TIMEOUT_MS,

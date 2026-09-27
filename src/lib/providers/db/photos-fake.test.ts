@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { fakeDb, FAKE_NORTH_ORG_ID } from "./fake";
-import { photoTablesContract } from "./photos-contract";
+import { actionLogOpsContract, photoTablesContract } from "./photos-contract";
 
 describe("owner photo tables on the fake", () => {
   photoTablesContract({
@@ -16,6 +16,48 @@ describe("owner photo tables on the fake", () => {
       for (const [i, id] of accountIds.entries()) await db.accounts.insert({ id, email: `owner${i}@example.com` });
       return ids;
     },
+  });
+
+  // W2: the unnotified ops read over every action_log class, seeded rows
+  // standing in for the Phase 3 writers that do not exist yet.
+  actionLogOpsContract({
+    async withActionLog(rows) {
+      const grantFor = new Map<string, string>();
+      let n = 0;
+      const grantId = (key: string) => {
+        if (!grantFor.has(key)) {
+          n += 1;
+          grantFor.set(key, `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
+        }
+        return grantFor.get(key) as string;
+      };
+      return fakeDb({
+        seed: {
+          tenants: [{ slug: "alpha-drains" }, { slug: "bravo-heating" }],
+          actionLog: rows.map((r) => ({ ...r, consentGrantId: grantId(`${r.slug}:${r.class}`) })),
+        },
+      });
+    },
+  });
+
+  it("refuses a seeded action_log row whose class the enum does not admit", () => {
+    expect(() =>
+      fakeDb({
+        seed: {
+          tenants: [{ slug: "alpha-drains" }],
+          actionLog: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              slug: "alpha-drains",
+              class: "qa" as never,
+              consentGrantId: "22222222-2222-4222-8222-222222222222",
+              action: "x",
+              performedAt: "2026-09-20T00:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    ).toThrow();
   });
 
   it("counts the four tables, and none of them has a delete or a cross-tenant list beyond the fenced listForOps", async () => {

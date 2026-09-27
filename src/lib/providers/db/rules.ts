@@ -296,7 +296,7 @@ export const REGENERATE_DISCARD_DETAIL_MAX = 500;
  * before anything is written. Returns a fixed description, never a value.
  */
 export function regenerateDiscardProblem(discard: RegenerateDiscard): string | null {
-  if (!(REGENERATE_DISCARD_REASONS as readonly string[]).includes(discard.reason)) return "reason must be qa_failed, stale or unchanged.";
+  if (!(REGENERATE_DISCARD_REASONS as readonly string[]).includes(discard.reason)) return "reason must be one of REGENERATE_DISCARD_REASONS.";
   if (discard.detail !== undefined) {
     if (typeof discard.detail !== "string" || discard.detail.trim() === "") return "detail, when given, is a non-empty string.";
     if (discard.detail.length > REGENERATE_DISCARD_DETAIL_MAX || /[\r\n]/.test(discard.detail)) return "detail is one line of at most 500 characters.";

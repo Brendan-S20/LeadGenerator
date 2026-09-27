@@ -18,7 +18,7 @@ export interface StorageLogRecord {
   readonly event: StorageLogEvent;
   /** Absent on records from before the owner store existed; the stock store's. */
   readonly store?: StorageScope;
-  readonly op: "put" | "upload" | "verify" | "read" | "variants" | "thumbnail" | "remove";
+  readonly op: "put" | "upload" | "verify" | "read" | "variants" | "thumbnail" | "remove" | "list" | "sweep";
   readonly ms: number;
   readonly rendition?: StockRenditionName;
   readonly attempt?: number;
@@ -26,6 +26,9 @@ export interface StorageLogRecord {
   /** Bytes written, or renditions stored for a `put`. */
   readonly bytes?: number;
   readonly renditions?: number;
+  /** Objects deleted, or directories looked at, for a `remove` or a `sweep`. */
+  readonly removed?: number;
+  readonly scanned?: number;
   readonly errorKind?: StorageErrorKind;
 }
 

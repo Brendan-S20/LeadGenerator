@@ -53,7 +53,12 @@ export const OWNER_MAX_INPUT_BYTES = 25 * 1024 * 1024;
 export const OWNER_MAX_INPUT_PIXELS = 40_000_000;
 /** ADR-0019 decision 3: re-encode to at most 2560 px. */
 export const OWNER_MASTER_MAX_PX = 2560;
-/** ADR-0019 decision 3: short edge at least 720 px. The renderer's floors (hero 1600 px long edge) are slot rules, applied at placement, not here. */
+/**
+ * ADR-0019 decision 3: short edge at least 720 px. This is the only size floor
+ * this module enforces, the upload floor. The per-slot floors (hero 1600 px
+ * long edge and the rest) are enforced in the design layer's `OwnerPhotoPage`
+ * (src/lib/design/owner-positions.ts, ADR-0019 decision 7), not here.
+ */
 export const OWNER_MIN_SHORT_EDGE = 720;
 /** The master is the only copy we ever hold (originals are never kept), so it is encoded well above the variants. */
 export const OWNER_MASTER_JPEG_QUALITY = 90;

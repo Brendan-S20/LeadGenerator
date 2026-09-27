@@ -10,7 +10,8 @@
 
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
-import { photoTablesContract } from "./photos-contract";
+import { actionLogOpsContract, photoTablesContract } from "./photos-contract";
+import { ACTION_LOG_CLASSES } from "./types";
 
 const config = requireScratchOrAnnounceSkip("providers/db/photos.pg.test.ts");
 
@@ -26,6 +27,45 @@ describe.skipIf(!config)("owner photo tables on scratch Postgres with 0012", () 
       for (const [i, id] of accountIds.entries()) await db.accounts.insert({ id, email: `owner${i}@example.com` });
       return ids;
     },
+  });
+
+  // W2 (INV-28 wave 3): the unnotified ops read over every action_log class.
+  // No writer of a Google class exists yet, so the rows go in as the table
+  // owner, each on a grant of its own class and tenant, as 0001 requires.
+  actionLogOpsContract({
+    async withActionLog(rows) {
+      const s = stack();
+      const orgId = (await s.db.organizations.getIdByName("The North")) as string;
+      const tenantIds: Record<string, string> = {};
+      for (const slug of ["alpha-drains", "bravo-heating"]) tenantIds[slug] = (await s.db.tenants.insert({ orgId, slug })).tenant.id;
+      const grants = new Map<string, string>();
+      const statements: string[] = [];
+      for (const row of rows) {
+        const key = `${row.slug}:${row.class}`;
+        if (!grants.has(key)) {
+          const id = `00000000-0000-4000-8000-${String(grants.size + 1).padStart(12, "0")}`;
+          grants.set(key, id);
+          const method = row.class === "site_photos" ? "photo_link" : "portal_toggle";
+          const grantedBy = row.class === "site_photos" ? "photo_link:x account:y" : "owner";
+          statements.push(
+            `insert into consent_grants (id, tenant_id, class, granted_by, method, evidence) values ('${id}', '${tenantIds[row.slug]}', '${row.class}', '${grantedBy}', '${method}', 'w');`,
+          );
+        }
+        const lit = (v: string | null) => (v === null ? "null" : `'${v.replace(/'/g, "''")}'`);
+        statements.push(
+          `insert into action_log (id, tenant_id, consent_grant_id, class, action, target, payload, performed_at, notified_at) values (` +
+            `'${row.id}', '${tenantIds[row.slug]}', '${grants.get(key)}', '${row.class}', ${lit(row.action)}, ${lit(row.target)}, ` +
+            `${lit(JSON.stringify(row.payload))}::jsonb, '${row.performedAt}', ${lit(row.notifiedAt)});`,
+        );
+      }
+      await s.sqlAs("postgres", statements.join("\n"));
+      return s.db;
+    },
+  });
+
+  it("W2: ACTION_LOG_CLASSES is exactly the live enum_range(null::action_class), in order", async () => {
+    const [row] = await stack().sql<{ classes: string[] }>(`select enum_range(null::action_class)::text[] as classes`);
+    expect(row?.classes).toEqual([...ACTION_LOG_CLASSES]);
   });
 
   it("an owner row lands exactly as 0012 describes it: exif_stripped, pending, no stock provenance", async () => {

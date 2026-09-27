@@ -39,9 +39,13 @@ import {
   stockActorProblem,
 } from "./rules";
 import {
+  ACTION_LOG_CLASSES,
   PHOTO_LINK_METHOD,
   SITE_PHOTOS_ACTION_CLASS,
   SITE_PHOTOS_CLASS,
+  type ActionLogClass,
+  type ActionLogOpsRow,
+  type Jsonb,
   type OwnerMediaOpsReads,
   type OwnerMediaReviewTable,
   type OwnerMediaRow,
@@ -50,7 +54,6 @@ import {
   type OwnerReviewStatus,
   type PhotoRequestRow,
   type PhotoRequestsTable,
-  type SitePhotoActionOpsRow,
   type SitePhotoActionRow,
   type SitePhotoActionsOpsReads,
   type SitePhotoActionsTable,
@@ -74,13 +77,34 @@ export interface FakePhotoTables {
   readonly sitePhotoGrants: SitePhotoGrantsTable;
   readonly ownerMedia: OwnerMediaTable & OwnerMediaReviewTable & OwnerMediaOpsReads;
   readonly sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads;
+  /**
+   * Test affordance, not on `Db`: an `action_log` row of any class, as a
+   * Phase 3 writer would leave it, so the W2 contract can prove the ops read
+   * lists every class. The fake holds no Google-class grants, so the grant id
+   * is taken as given (a lowercase uuid) and not checked.
+   */
+  seedActionLog(op: string, row: FakeActionLogSeed): void;
   counts(): { photoRequests: number; sitePhotoGrants: number; ownerMedia: number; sitePhotoActions: number };
+}
+
+/** One seeded `action_log` row (`FakeDbSeed.actionLog`). */
+export interface FakeActionLogSeed {
+  readonly id: string;
+  readonly slug: string;
+  readonly class: ActionLogClass;
+  readonly consentGrantId: string;
+  readonly action: string;
+  readonly target?: string | null;
+  readonly payload?: Jsonb;
+  readonly performedAt: string;
+  readonly notifiedAt?: string | null;
 }
 
 type RequestRecord = Omit<PhotoRequestRow, "slug"> & { readonly tokenSha256: string };
 type GrantRecord = Omit<SitePhotoGrantRow, "slug">;
 type MediaRecord = Omit<OwnerMediaRow, "slug">;
-type ActionRecord = Omit<SitePhotoActionRow, "slug">;
+/** An `action_log` row of any class; the `sitePhotoActions` table surface reads only class site_photos. */
+type ActionRecord = Omit<SitePhotoActionRow, "slug" | "class"> & { readonly class: ActionLogClass };
 
 const OWNER_REVIEW_STATUSES: ReadonlySet<string> = new Set<OwnerReviewStatus>(["pending", "approved", "rejected", "withdrawn"]);
 
@@ -110,8 +134,10 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
   const requests = new Map<string, RequestRecord>(); // by id
   const grants = new Map<string, GrantRecord>(); // by id
   const media = new Map<string, MediaRecord>(); // by id
-  // action_log rows of class site_photos, by id, in insertion order.
+  // action_log rows, by id, in insertion order. Only class site_photos is
+  // written through the table surface; other classes come from the seed.
   const actions = new Map<string, ActionRecord>();
+  const isSitePhotos = (a: ActionRecord): a is ActionRecord & { class: typeof SITE_PHOTOS_ACTION_CLASS } => a.class === SITE_PHOTOS_ACTION_CLASS;
 
   function requestRow(record: RequestRecord): PhotoRequestRow {
     const { tokenSha256: _digest, ...rest } = record;
@@ -120,7 +146,8 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
 
   const grantRow = (record: GrantRecord): SitePhotoGrantRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
   const mediaRow = (record: MediaRecord): OwnerMediaRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
-  const actionRow = (record: ActionRecord): SitePhotoActionRow => clone({ ...record, slug: ctx.slugOf(record.tenantId) });
+  const actionRow = (record: ActionRecord & { class: typeof SITE_PHOTOS_ACTION_CLASS }): SitePhotoActionRow =>
+    clone({ ...record, slug: ctx.slugOf(record.tenantId) });
 
   function requestOf(op: string, slug: string, requestId: string): RequestRecord {
     const tenant = ctx.tenantOrThrow(op, slug);
@@ -429,7 +456,7 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
         throw refused(op, "The grant is not a site_photos grant of this tenant.");
       }
       check(!actions.has(input.id), op, "action_log_pkey", "23505");
-      const record: ActionRecord = {
+      const record: ActionRecord & { class: typeof SITE_PHOTOS_ACTION_CLASS } = {
         id: input.id,
         tenantId: tenant.id,
         consentGrantId: input.consentGrantId,
@@ -450,9 +477,11 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
       if (!isInstantString(at)) throw new DbError("invalid_request", op, {}, "The notifiedAt field is not a valid time.");
       const tenant = ctx.tenantOrThrow(op, slug);
       const found = isUuid(id) ? actions.get(id) : undefined;
-      if (!found || found.tenantId !== tenant.id) throw new DbError("not_found", op, {}, "No site_photos action with that id for that tenant.");
+      if (!found || found.tenantId !== tenant.id || !isSitePhotos(found)) {
+        throw new DbError("not_found", op, {}, "No site_photos action with that id for that tenant.");
+      }
       if (found.notifiedAt !== null) return actionRow(found);
-      const next: ActionRecord = { ...found, notifiedAt: stamp(op, at) };
+      const next = { ...found, notifiedAt: stamp(op, at) };
       actions.set(found.id, next);
       return actionRow(next);
     },
@@ -461,6 +490,7 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
       const tenant = ctx.tenantBySlug(slug);
       if (!tenant) return [];
       return [...actions.values()]
+        .filter(isSitePhotos)
         .filter((a) => a.tenantId === tenant.id)
         .sort((a, b) => byText(a.performedAt, b.performedAt) || byText(a.id, b.id))
         .map(actionRow);
@@ -471,18 +501,40 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
       if (filter.unnotified !== true) throw new DbError("invalid_request", op, {}, "Only the unnotified list exists.");
       if (!isInstantString(filter.performedBefore)) throw new DbError("invalid_request", op, {}, "performedBefore is not a valid instant.");
       const before = new Date(filter.performedBefore).getTime();
+      // Every class (W2), exactly the four O6 fields.
       return [...actions.values()]
         .filter((a) => a.notifiedAt === null && new Date(a.performedAt).getTime() < before)
         .sort((a, b) => byText(a.performedAt, b.performedAt) || byText(a.id, b.id))
-        .map((a): SitePhotoActionOpsRow => ({ id: a.id, slug: ctx.slugOf(a.tenantId), class: a.class, performedAt: a.performedAt }));
+        .map((a): ActionLogOpsRow => ({ id: a.id, slug: ctx.slugOf(a.tenantId), class: a.class, performedAt: a.performedAt }));
     },
   };
+
+  function seedActionLog(op: string, row: FakeActionLogSeed): void {
+    check(isUuid(row.id), op, "action_log_pkey", "22P02");
+    check(isUuid(row.consentGrantId), op, "action_log_consent_grant_id_fkey", "22P02");
+    // The enum: a value outside it is what Postgres refuses as 22P02.
+    check((ACTION_LOG_CLASSES as readonly string[]).includes(row.class), op, "action_class", "22P02");
+    check(!actions.has(row.id), op, "action_log_pkey", "23505");
+    const tenant = ctx.tenantOrThrow(op, row.slug);
+    actions.set(row.id, {
+      id: row.id,
+      tenantId: tenant.id,
+      consentGrantId: row.consentGrantId,
+      class: row.class,
+      action: row.action,
+      target: row.target ?? null,
+      payload: row.payload === undefined ? null : clone(row.payload),
+      performedAt: stamp(op, row.performedAt),
+      notifiedAt: row.notifiedAt == null ? null : stamp(op, row.notifiedAt),
+    });
+  }
 
   return {
     photoRequests,
     sitePhotoGrants,
     ownerMedia,
     sitePhotoActions,
+    seedActionLog,
     counts: () => ({ photoRequests: requests.size, sitePhotoGrants: grants.size, ownerMedia: media.size, sitePhotoActions: actions.size }),
   };
 }

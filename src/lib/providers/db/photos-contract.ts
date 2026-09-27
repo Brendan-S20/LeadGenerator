@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { DbError } from "./errors";
-import type { Db, OwnerMediaInsert, PhotoRequestMint } from "./types";
+import { ACTION_LOG_CLASSES, type ActionLogClass, type Db, type OwnerMediaInsert, type PhotoRequestMint } from "./types";
 
 export interface PhotoContractSetup {
   /** A fresh, empty database for one case. */
@@ -437,5 +437,101 @@ export function photoTablesContract(setup: PhotoContractSetup): void {
 
     await refusal(() => db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: "soon" }), "invalid_request");
     await refusal(() => db.sitePhotoActions.listForOps({ unnotified: false as never, performedBefore: "2026-09-25T00:00:00.000Z" }), "invalid_request");
+  });
+}
+
+// ------------------------------------------------ W2: every action_log class
+
+/** One `action_log` row as a writer of its class would leave it. */
+export interface ActionLogSeedRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly class: ActionLogClass;
+  readonly action: string;
+  readonly target: string | null;
+  readonly payload: unknown;
+  readonly performedAt: string;
+  readonly notifiedAt: string | null;
+}
+
+export interface ActionLogOpsSetup {
+  /**
+   * A fresh database holding tenants `alpha-drains` and `bravo-heating`, a
+   * consent grant of each row's class for its tenant, and exactly these
+   * `action_log` rows. The fake seeds them; the scratch run inserts them as
+   * the table owner, since no writer of a Google class exists yet.
+   */
+  withActionLog(rows: readonly ActionLogSeedRow[]): Promise<Db>;
+}
+
+/** Everything a payload, label or target may carry that the O6 read must never return. */
+const O6_CANARY = "canary-owner@alpha.example";
+const O6_FIELDS = ["class", "id", "performedAt", "slug"];
+
+/**
+ * INV-28 wave 3 condition W2, INV-2, INV-8 amendment 2026-09-27c O6: the
+ * unnotified ops read lists a row of every class `action_log.class` admits,
+ * and returns exactly id, slug, class and performedAt for each, never more.
+ * Runs over the fake (`photos-fake.test.ts`) and scratch Postgres
+ * (`photos.pg.test.ts`).
+ */
+export function actionLogOpsContract(setup: ActionLogOpsSetup): void {
+  const CUTOFF = "2026-09-25T00:00:00.000Z";
+
+  function rowsForEveryClass(): { late: ActionLogSeedRow[]; all: ActionLogSeedRow[] } {
+    const late: ActionLogSeedRow[] = [];
+    const all: ActionLogSeedRow[] = [];
+    ACTION_LOG_CLASSES.forEach((cls, i) => {
+      const slug = i % 2 === 0 ? A : B;
+      const base = { slug, class: cls, action: `${cls}.${O6_CANARY}`, target: `target:${O6_CANARY}`, payload: { note: O6_CANARY, body: "Review text" } };
+      const minute = String(10 + i).padStart(2, "0");
+      const lateRow = { ...base, id: uuid(), performedAt: `2026-09-20T08:${minute}:00.000Z`, notifiedAt: null };
+      late.push(lateRow);
+      all.push(
+        lateRow,
+        // Notified: the owner was told, so it is not late.
+        { ...base, id: uuid(), performedAt: `2026-09-20T07:${minute}:00.000Z`, notifiedAt: "2026-09-20T09:00:00.000Z" },
+        // Recent: not late yet.
+        { ...base, id: uuid(), performedAt: `2026-09-26T08:${minute}:00.000Z`, notifiedAt: null },
+      );
+    });
+    return { late, all };
+  }
+
+  it("W2: lists an unnotified row of every class the schema admits, across tenants, oldest first", async () => {
+    const { late, all } = rowsForEveryClass();
+    const db = await setup.withActionLog(all);
+    const rows = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: CUTOFF });
+    expect(rows).toEqual(late.map((r) => ({ id: r.id, slug: r.slug, class: r.class, performedAt: r.performedAt })));
+    // Every admitted class is present, each exactly once.
+    expect(rows.map((r) => r.class).sort()).toEqual([...ACTION_LOG_CLASSES].sort());
+    expect(new Set(rows.map((r) => r.slug))).toEqual(new Set([A, B]));
+  });
+
+  it("W2, O6: the output never carries more than id, slug, class and performedAt, for any class", async () => {
+    const { all } = rowsForEveryClass();
+    const db = await setup.withActionLog(all);
+    const rows = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: CUTOFF });
+    expect(rows).toHaveLength(ACTION_LOG_CLASSES.length);
+    for (const row of rows) expect(Object.keys(row).sort()).toEqual(O6_FIELDS);
+    const text = JSON.stringify(rows);
+    // No payload, no action label, no target, no grant, no tenant id, no address.
+    expect(text).not.toContain(O6_CANARY);
+    expect(text).not.toContain("@");
+    expect(text).not.toContain("Review text");
+    expect(text).not.toContain("target:");
+    expect(text).not.toMatch(/consent|tenantId|payload|notified/i);
+  });
+
+  it("W2: the site_photos table surface still reads and stamps its own class only, and the ops read changes nothing", async () => {
+    const { late, all } = rowsForEveryClass();
+    const db = await setup.withActionLog(all);
+    const google = late.find((r) => r.class !== "site_photos" && r.slug === A) as ActionLogSeedRow;
+    // listBySlug and markNotified are the site_photos surface, as before W2.
+    expect((await db.sitePhotoActions.listBySlug(A)).every((r) => r.class === "site_photos")).toBe(true);
+    await refusal(() => db.sitePhotoActions.markNotified(A, google.id, "2026-09-26T00:00:00.000Z"), "not_found");
+    // Read only: a second read returns the same rows.
+    const first = await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: CUTOFF });
+    expect(await db.sitePhotoActions.listForOps({ unnotified: true, performedBefore: CUTOFF })).toEqual(first);
   });
 }

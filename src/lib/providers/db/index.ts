@@ -10,7 +10,7 @@
  */
 
 export type * from "./types";
-export { TENANT_STATUSES, STOCK_PHOTO_STATUSES, STOCK_MEDIA_SLOT, SITE_PHOTOS_CLASS, PHOTO_LINK_METHOD } from "./types";
+export { TENANT_STATUSES, STOCK_PHOTO_STATUSES, STOCK_MEDIA_SLOT, SITE_PHOTOS_CLASS, PHOTO_LINK_METHOD, ACTION_LOG_CLASSES } from "./types";
 
 export { DbError, isDbError, type DbErrorKind, type DbErrorOptions } from "./errors";
 export { defaultDbLogger, silentDbLogger, type DbLogger, type DbLogEvent, type DbLogRecord } from "./log";

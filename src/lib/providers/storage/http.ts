@@ -19,6 +19,9 @@
  *                                              or the owner master for variants
  *   DELETE /storage/v1/object/<bucket>         JSON {"prefixes": [<key>, ...]},
  *                                              exact keys (storage-js `remove`)
+ *   POST   /storage/v1/object/list/<bucket>    JSON {limit, offset, sortBy, prefix}
+ *                                              (storage-js `list`), the stock
+ *                                              orphan sweep only
  *
  * Never overwrites. Uploads send `x-upsert: false`, so an object already at
  * a key answers "already exists" instead of being replaced. That answer is
@@ -71,6 +74,7 @@ export const REFUSALS: ReadonlySet<StorageErrorKind> = new Set([
   "below_floor",
   "over_budget",
   "conflict",
+  "refused",
 ]);
 
 type Op = StorageLogRecord["op"];
@@ -104,6 +108,33 @@ export interface StorageHttp {
    * caller logs the outcome.
    */
   remove(keys: readonly string[]): Promise<number>;
+  /**
+   * One directory level under `prefix` ("" for the bucket root, else
+   * `<dir>/`), every page, in name order, at most `maxEntries` entries (then
+   * `truncated`). Each entry is checked for shape; a malformed page throws
+   * `malformed_response`. Names are returned to the caller and never logged.
+   */
+  list(prefix: string, maxEntries: number): Promise<{ entries: StorageListEntry[]; truncated: boolean }>;
+}
+
+/** One `list` row: a folder (`id` null, no times) or an object. */
+export interface StorageListEntry {
+  readonly name: string;
+  readonly isFolder: boolean;
+  /** `created_at` as epoch ms, or null when absent or unparseable. */
+  readonly createdAtMs: number | null;
+}
+
+/** storage-js DEFAULT_SEARCH_OPTIONS' page size. */
+export const STORAGE_LIST_PAGE = 100;
+
+function listEntryOf(raw: unknown): StorageListEntry | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as { name?: unknown; id?: unknown; created_at?: unknown };
+  if (typeof r.name !== "string" || r.name.length === 0 || r.name.length > 200) return null;
+  if (r.id !== null && r.id !== undefined && typeof r.id !== "string") return null;
+  const created = typeof r.created_at === "string" ? Date.parse(r.created_at) : Number.NaN;
+  return { name: r.name, isFolder: r.id === null || r.id === undefined, createdAtMs: Number.isNaN(created) ? null : created };
 }
 
 function isTimeout(error: unknown): boolean {
@@ -325,5 +356,31 @@ export function storageHttp(bucket: string, scope: StorageScope, options: Storag
     return deleted.length;
   }
 
-  return { scope, bucket, log, upload, get, remove };
+  async function list(prefix: string, maxEntries: number): Promise<{ entries: StorageListEntry[]; truncated: boolean }> {
+    const entries: StorageListEntry[] = [];
+    for (let offset = 0; ; offset += STORAGE_LIST_PAGE) {
+      if (entries.length >= maxEntries) return { entries: entries.slice(0, maxEntries), truncated: true };
+      const response = await send("list", undefined, `${config.url}/storage/v1/object/list/${bucket}`, {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/json" },
+        body: JSON.stringify({ limit: STORAGE_LIST_PAGE, offset, sortBy: { column: "name", order: "asc" }, prefix }),
+      });
+      if (!response.ok) throw (await classify(response, bucket, scope)).error;
+      let page: unknown;
+      try {
+        page = await response.json();
+      } catch {
+        throw new StorageError("malformed_response", "Storage answered a list with a body that is not JSON.", at(response.status));
+      }
+      if (!Array.isArray(page)) throw new StorageError("malformed_response", "Storage answered a list with a body that is not a list.", at(response.status));
+      for (const raw of page) {
+        const entry = listEntryOf(raw);
+        if (!entry) throw new StorageError("malformed_response", "Storage answered a list with an entry of an unexpected shape.", at(response.status));
+        entries.push(entry);
+      }
+      if (page.length < STORAGE_LIST_PAGE) return { entries: entries.slice(0, maxEntries), truncated: entries.length > maxEntries };
+    }
+  }
+
+  return { scope, bucket, log, upload, get, remove, list };
 }

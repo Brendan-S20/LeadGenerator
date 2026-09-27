@@ -34,7 +34,7 @@
 import { randomUUID } from "node:crypto";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
-import { fakePhotoTables } from "./photos-fake";
+import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -139,6 +139,14 @@ export interface FakeDbSeed {
    * still has exactly three methods and no way to write a chosen time.
    */
   readonly opsSigninFailures?: ReadonlyArray<{ readonly failedAt: string }>;
+  /**
+   * `action_log` rows of any class in `ACTION_LOG_CLASSES`, applied after the
+   * tenants, for the W2 contract (INV-28 wave 3): the unnotified ops read must
+   * list every class, and no writer of a class other than site_photos exists
+   * yet. Seeding is a test affordance on the fake only; `Db` still writes
+   * action_log through `sitePhotoActions.insert` alone.
+   */
+  readonly actionLog?: readonly FakeActionLogSeed[];
 }
 
 export interface FakeDbOptions {
@@ -890,6 +898,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   for (const row of seed.interest ?? []) insertInterest("seed.interest", row);
   for (const event of seed.suppressions ?? []) insertSuppression("seed.suppressions", event);
   for (const row of seed.opsSigninFailures ?? []) insertOpsSigninFailure("seed.opsSigninFailures", row.failedAt);
+  for (const row of seed.actionLog ?? []) photos.seedActionLog("seed.actionLog", row);
 
   // ------------------------------------------------------------ interface
 

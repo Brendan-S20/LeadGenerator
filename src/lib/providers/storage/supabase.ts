@@ -21,6 +21,10 @@
  *   GET  /storage/v1/object/stock-photos/<id>/<W>.<fmt>
  *        `read`: one variant for the tenant-host `/_media` route, the same
  *        authenticated GET, variant paths only
+ *   DELETE /storage/v1/object/stock-photos   {"prefixes": [<key>, ...]}
+ *        `removeRejected` and the sweep, exact keys only, never a prefix
+ *   POST /storage/v1/object/list/stock-photos   {limit, offset, sortBy, prefix}
+ *        the sweep's listing, the root then one library directory at a time
  *
  * Never overwrites. Uploads send `x-upsert: false`, so an object already at
  * a path answers "already exists" instead of being replaced. That answer is
@@ -44,27 +48,68 @@
  * against a scripted `fetch` in `supabase.test.ts`.
  */
 
+import { DbError } from "../db/errors";
 import { PEXELS_PAGE_PREFIX } from "../db/rules";
 import { MAX_STOCK_BYTES } from "../stock/provenance";
 import { StorageError } from "./errors";
 import { REFUSALS, storageHttp, STORAGE_MAX_ATTEMPTS, STORAGE_TIMEOUT_MS, type StorageHttpOptions } from "./http";
 import { objectKey, parseStockVariantPath, STOCK_PHOTOS_BUCKET, variantName } from "./paths";
 import { renderStockRenditions } from "./reencode";
-import type { StockBytesPut, StockBytesStore, StockVariantObject } from "./types";
+import { rejectedObjectPaths, runOrphanSweep, type SweepBucket } from "./stock-hygiene";
+import type { StockBytesHygiene, StockBytesPut, StockBytesStore, StockVariantObject } from "./types";
 
 export { STORAGE_MAX_ATTEMPTS, STORAGE_TIMEOUT_MS };
 
 /** The object's own Cache-Control in Storage. The bucket is private and nothing is served from Storage to a browser (ADR-0019 decision 3). */
 export const STOCK_OBJECT_CACHE_CONTROL = "max-age=0";
 
-export type SupabaseStockBytesOptions = StorageHttpOptions;
+export type SupabaseStockBytesOptions = StorageHttpOptions & {
+  /** The sweep's clock. Defaults to the real one. */
+  readonly now?: () => Date;
+};
 
 /**
  * Builds the live store. Throws `StorageError` kind `not_configured` before
  * constructing anything when the env is missing or unsafe; makes no request.
  */
-export function supabaseStockBytesStore(options: SupabaseStockBytesOptions = {}): StockBytesStore {
+export function supabaseStockBytesStore(options: SupabaseStockBytesOptions = {}): StockBytesStore & StockBytesHygiene {
   const http = storageHttp(STOCK_PHOTOS_BUCKET, "stock", options);
+  const now = options.now ?? (() => new Date());
+
+  const bucket: SweepBucket = {
+    async listDirectories(max) {
+      const { entries, truncated } = await http.list("", max);
+      return { names: entries.map((e) => e.name), truncated };
+    },
+    async listDirectory(id, max) {
+      const { entries, truncated } = await http.list(`${id}/`, max);
+      return truncated ? null : entries;
+    },
+    removePaths: (paths) => http.remove(paths.map(objectKey)),
+  };
+
+  /** Runs one hygiene act with the store's log line: counts and a kind, never an id or a path. */
+  async function logged<T>(op: "remove" | "sweep", act: () => Promise<T>, counts: (result: T) => { removed: number; scanned?: number }): Promise<T> {
+    const started = Date.now();
+    try {
+      const result = await act();
+      http.log({ event: "storage.ok", op, ms: Date.now() - started, ...counts(result) });
+      return result;
+    } catch (raw) {
+      const error = raw instanceof StorageError ? raw : new StorageError("malformed_response", "Unexpected storage failure.");
+      http.log({
+        event: REFUSALS.has(error.kind) ? "storage.refused" : "storage.error",
+        op,
+        ms: Date.now() - started,
+        errorKind: error.kind,
+        ...(error.status !== null ? { status: error.status } : {}),
+      });
+      // A row read's own DbError passes through untouched: it is the db
+      // provider's, already typed and logged there.
+      if (raw instanceof DbError) throw raw;
+      throw error;
+    }
+  }
 
   /**
    * One variant for serving. A 404 (no such object, or no bucket yet) is null,
@@ -82,6 +127,18 @@ export function supabaseStockBytesStore(options: SupabaseStockBytesOptions = {})
 
   return {
     read,
+    removeRejected: (args) =>
+      logged(
+        "remove",
+        async () => ({ removed: await bucket.removePaths(await rejectedObjectPaths(args)) }),
+        (r) => ({ removed: r.removed }),
+      ),
+    sweepOrphanVariants: (args) =>
+      logged(
+        "sweep",
+        () => runOrphanSweep(bucket, args, now()),
+        (r) => ({ removed: r.removed, scanned: r.scanned }),
+      ),
     async put(args: StockBytesPut) {
       const started = Date.now();
       try {

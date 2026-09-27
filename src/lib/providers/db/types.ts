@@ -372,16 +372,31 @@ export const PROMOTE_FAILURE_CHANNEL = "promote_failed";
 export const REGENERATE_DISCARD_CHANNEL = "regenerate_discarded";
 
 /**
- * Why a regenerate candidate was discarded (ADR-0023 decision 4):
- *   qa_failed  the candidate failed the promote's full gate;
- *   stale      a photo promote or another regenerate swapped first
- *              (`promote` answered `stale`); never retried;
- *   unchanged  the candidate is byte-equal to what is served, so there was
- *              nothing to swap and no notice to send.
+ * Why a regenerate candidate was discarded (ADR-0023 decision 4, and
+ * decision 7's ruling B1 for the two owner-photo reasons):
+ *   qa_failed                the candidate failed the promote's full gate;
+ *   stale                    a photo promote or another regenerate swapped
+ *                            first (`promote` answered `stale`); never retried;
+ *   unchanged                the candidate is byte-equal to what is served, so
+ *                            there was nothing to swap and no notice to send;
+ *   owner_photo_unplaceable  the candidate would drop a served owner photo the
+ *                            owner did not ask to take down, because the new
+ *                            plan has no position for it (B1);
+ *   owner_photo_below_floor  the same, because the photo is under the size
+ *                            floor of every position the plan offers (B1,
+ *                            docs/05 section 7).
+ * Stored as the head of `last_error` (no schema CHECK), so widening this list
+ * needs no migration; `regenerateDiscardReasonOf` reads it back.
  */
-export type RegenerateDiscardReason = "qa_failed" | "stale" | "unchanged";
+export type RegenerateDiscardReason = "qa_failed" | "stale" | "unchanged" | "owner_photo_unplaceable" | "owner_photo_below_floor";
 
-export const REGENERATE_DISCARD_REASONS: readonly RegenerateDiscardReason[] = Object.freeze(["qa_failed", "stale", "unchanged"]);
+export const REGENERATE_DISCARD_REASONS: readonly RegenerateDiscardReason[] = Object.freeze([
+  "qa_failed",
+  "stale",
+  "unchanged",
+  "owner_photo_unplaceable",
+  "owner_photo_below_floor",
+]);
 
 /** What `recordRegenerateDiscard` writes. Every field but the two optional JSON ones is required: a discard always has a cost. */
 export interface RegenerateDiscard {
@@ -1150,6 +1165,23 @@ export interface OwnerMediaOpsReads {
 
 export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
 
+/**
+ * Every value of the `action_class` enum `action_log.class` is typed by:
+ * 0001's five Google Business Profile classes and 0012's `site_photos`, in
+ * enum order. The unnotified read (`listForOps` below) returns rows of all of
+ * them, because INV-2 and INV-8 amendment 2026-09-27c O6 cover every
+ * `action_log` row, not one class (INV-28 wave 3 condition W2).
+ * `action-log-classes.test.ts` derives the enum from `supabase/migrations/`
+ * and fails when a migration adds a value this list lacks, and the scratch
+ * run compares it to `enum_range(null::action_class)`. A class the database
+ * returns that is not here fails the read as `malformed_response`; it is
+ * never dropped.
+ */
+export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS] as const;
+
+/** One `action_class` value. */
+export type ActionLogClass = (typeof ACTION_LOG_CLASSES)[number];
+
 /** The one action this sprint writes: a promote that changed which owner photos a site shows. */
 export const SITE_PHOTOS_PROMOTE_ACTION = "site_photos.promote";
 
@@ -1195,36 +1227,48 @@ export interface SitePhotoActionsTable {
 }
 
 /**
- * One site_photos action as the operator console's unnotified alert sees it
- * (INV-14 B3, the 36-hour INV-2 check). Exactly the fields INV-8 amendment
- * 2026-09-27c condition O2 lets an ops alert carry, and O6 lets this read
- * return: the row id, the tenant slug, the action class and the time. No
- * payload, no action label, no grant, no tenant id, never an address.
+ * One `action_log` row, of any class, as the operator console's unnotified
+ * alert sees it (INV-14 B3, the 36-hour INV-2 check). Exactly the fields
+ * INV-8 amendment 2026-09-27c condition O2 lets an ops alert carry, and O6
+ * lets this read return: the row id, the tenant slug, the action class and
+ * the time. No payload, no action label, no target, no grant, no tenant id,
+ * never an address.
  */
-export interface SitePhotoActionOpsRow {
+export interface ActionLogOpsRow {
   /** The action_log row id. */
   readonly id: string;
   readonly slug: string;
-  readonly class: typeof SITE_PHOTOS_ACTION_CLASS;
+  readonly class: ActionLogClass;
   /** `action_log.performed_at`, ISO. */
   readonly performedAt: string;
 }
 
 /**
- * The one fenced cross-tenant read of site_photos actions. Named `listForOps`
- * so the ADR-0017 fence scan (src/app/_lib/ops/fence.test.ts, which reserves
- * exactly that name) keeps it out of every route, page and component: a
- * caller outside src/app/_lib/ops/ fails the scan.
+ * @deprecated The read now returns every class (W2); use `ActionLogOpsRow`.
+ * Kept so `src/app/_lib/ops/unnotified.ts` compiles unchanged.
+ */
+export type SitePhotoActionOpsRow = ActionLogOpsRow;
+
+/**
+ * The one fenced cross-tenant read of `action_log`. It lives on
+ * `sitePhotoActions` because that was the first class written and the app's
+ * loader reaches it here; it is not filtered to that class. Named
+ * `listForOps` so the ADR-0017 fence scan (src/app/_lib/ops/fence.test.ts,
+ * which reserves exactly that name) keeps it out of every route, page and
+ * component: a caller outside src/app/_lib/ops/ fails the scan.
  */
 export interface SitePhotoActionsOpsReads {
   /**
-   * OPS ONLY. Every tenant's site_photos action whose owner notice has not
-   * been stamped (`notified_at` null) and that was performed strictly before
-   * `performedBefore` (an ISO instant; anything else is `invalid_request`),
-   * oldest first, then by id. `unnotified: true` is required so the filter
-   * reads at the call site and the method cannot be widened by omission.
+   * OPS ONLY, read only. Every tenant's `action_log` row of EVERY class in
+   * `ACTION_LOG_CLASSES` (INV-2, O6, INV-28 wave 3 condition W2) whose owner
+   * notice has not been stamped (`notified_at` null) and that was performed
+   * strictly before `performedBefore` (an ISO instant; anything else is
+   * `invalid_request`), oldest first, then by id. `unnotified: true` is
+   * required so the filter reads at the call site and the method cannot be
+   * widened by omission. There is no class argument on purpose: a narrower
+   * read is how a Phase 3 Google-class row would go unalerted.
    */
-  listForOps(filter: { readonly unnotified: true; readonly performedBefore: string }): Promise<SitePhotoActionOpsRow[]>;
+  listForOps(filter: { readonly unnotified: true; readonly performedBefore: string }): Promise<ActionLogOpsRow[]>;
 }
 
 // ------------------------------------------------------ magic link uses

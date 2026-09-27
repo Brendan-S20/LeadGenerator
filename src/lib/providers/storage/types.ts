@@ -24,6 +24,8 @@
  * rendition's XMP from the caller's record, never copied from the file.
  */
 
+import type { StockPhotosTable } from "../db/types";
+
 /** The three image types the boundary decodes, by magic bytes, never by name. */
 export type StockBytesContentType = "image/jpeg" | "image/png" | "image/webp";
 
@@ -68,6 +70,88 @@ export interface StockBytesStore {
    * from the path, never from Storage's answer.
    */
   read(path: string): Promise<StockVariantObject | null>;
+}
+
+/**
+ * The stock bucket's two deletes, a capability of its own beside
+ * `StockBytesStore` (both live and fake stores implement both), so a caller
+ * that only reads or writes cannot reach a delete, and the one that rejects
+ * asks for exactly `Pick<StockBytesHygiene, "removeRejected">`.
+ */
+export interface StockBytesHygiene {
+  /**
+   * Deletes the stored bytes of one REJECTED library photo: its master and
+   * all six variant names, by exact key, never a prefix or a list. The store
+   * does not take the caller's word for the status: it re-reads the row
+   * through `library` and deletes only when that row is `rejected`. Pending,
+   * approved and withdrawn rows are refused (`refused`) before any request,
+   * and so is an unknown id (`not_found`) and a row whose `storage_path` is
+   * not under its own id (`invalid_request`).
+   *
+   * Why a rejected row's bytes can never be served: 0011's trigger permits
+   * only pending to approved, pending to rejected and approved to withdrawn,
+   * so a rejected row was never approved, and a tenant row is only ever
+   * copied from an approved one. Rejected is terminal, so the status read
+   * cannot go stale before the delete. Absent objects are not an error, so a
+   * re-run after a partial failure finishes the job.
+   */
+  removeRejected(args: StockRemoveRejected): Promise<StockRemoval>;
+  /**
+   * The orphan sweep: removes the variants a failed `put` left behind.
+   * `put` writes the six variants first and the master last, and the library
+   * row is inserted only after `put` resolves, so a put that failed part way
+   * leaves variants under an id with no master and no row. A directory is
+   * swept only when ALL of these hold, each checked by the store:
+   *
+   *   - its name is a lowercase uuid, and every object in it is a variant name
+   *     (anything unrecognised leaves the whole directory alone);
+   *   - there is no master (`source.<ext>`) in it: a master means the put
+   *     completed, whatever happened after;
+   *   - `library.getById` finds no row, in any status;
+   *   - every object in it was created strictly before `olderThan`, which must
+   *     itself be at least `STOCK_SWEEP_MIN_AGE_MS` in the past (a put still
+   *     in flight is never swept).
+   *
+   * Deletes by exact key only. A failed row read fails the sweep (it throws)
+   * rather than reading as "no row". Never touches a rejected row's bytes
+   * (that is `removeRejected`) or an approved, withdrawn or pending one's.
+   */
+  sweepOrphanVariants(args: StockOrphanSweep): Promise<StockSweepReport>;
+}
+
+/**
+ * What the stock store re-reads before any delete: the library row by id.
+ * `db.stockPhotos` satisfies it; the store never sees a status the caller
+ * asserted.
+ */
+export type StockLibraryReader = Pick<StockPhotosTable, "getById">;
+
+export interface StockRemoveRejected {
+  /** The library row id, a lowercase uuid. */
+  readonly stockPhotoId: string;
+  readonly library: StockLibraryReader;
+}
+
+export interface StockRemoval {
+  /** Objects Storage reports deleted; 0 on a re-run. */
+  readonly removed: number;
+}
+
+export interface StockOrphanSweep {
+  readonly library: StockLibraryReader;
+  /** Only objects created strictly before this are swept. At least `STOCK_SWEEP_MIN_AGE_MS` ago, or `invalid_request`. */
+  readonly olderThan: Date;
+}
+
+export interface StockSweepReport {
+  /** Library-id directories looked at. */
+  readonly scanned: number;
+  /** The ids whose variants were removed, ascending. Library ids are not tenant data. */
+  readonly sweptIds: readonly string[];
+  /** Objects Storage reports deleted. */
+  readonly removed: number;
+  /** True when the listing stopped at the store's page cap; run again to continue. */
+  readonly truncated: boolean;
 }
 
 /** One variant as read back for serving. */

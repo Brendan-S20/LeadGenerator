@@ -20,6 +20,7 @@ import type { DbClient } from "./client";
 import { DbError, type UpstreamError } from "./errors";
 import { isInstantString, isUuid, PHOTO_REQUEST_MAX_PHOTOS, photoRequestTtlPasses, SHA256_HEX, stockActorProblem } from "./rules";
 import {
+  ACTION_LOG_CLASSES,
   PHOTO_LINK_METHOD,
   SITE_PHOTOS_ACTION_CLASS,
   SITE_PHOTOS_CLASS,
@@ -34,7 +35,7 @@ import {
   type PhotoRequestMint,
   type PhotoRequestRow,
   type PhotoRequestsTable,
-  type SitePhotoActionOpsRow,
+  type ActionLogOpsRow,
   type SitePhotoActionRow,
   type SitePhotoActionsOpsReads,
   type SitePhotoActionsTable,
@@ -262,12 +263,15 @@ function toAction(raw: z.infer<typeof ActionRaw>, slug: string): SitePhotoAction
   };
 }
 
-/** The unnotified alert's columns (types.ts `SitePhotoActionOpsRow`, INV-8 O6): never the payload or the action label. */
+/** The unnotified alert's columns (types.ts `ActionLogOpsRow`, INV-8 O6): never the payload, the action label or the target. */
 const ACTION_OPS_COLS = "id, class, performed_at, tenants!inner(slug)";
 
+// Every class the enum admits (W2). A value outside the list fails the parse
+// as malformed_response: a new enum value breaks the read loudly instead of
+// dropping its rows from the alert.
 const ActionOpsRaw = z.object({
   id: z.string(),
-  class: z.literal(SITE_PHOTOS_ACTION_CLASS),
+  class: z.enum(ACTION_LOG_CLASSES),
   performed_at: Timestamp,
   tenants: z.object({ slug: z.string() }),
 });
@@ -777,22 +781,20 @@ export function postgresPhotoTables(h: PgHelpers): {
         if (!isInstantString(filter.performedBefore)) throw new DbError("invalid_request", op, {}, "performedBefore is not a valid instant.");
         const before = new Date(filter.performedBefore).toISOString();
         // Three columns and the slug, nothing else (INV-8 O6): no payload, no
-        // action label, no grant, no tenant id. The class filter keeps every
-        // other action_log row out. Read only.
+        // action label, no target, no grant, no tenant id. Every class, with
+        // no class filter (INV-28 wave 3 condition W2): INV-2 covers every
+        // action_log row. Read only.
         const raws = await pageAll(op, ActionOpsRaw, (from, to) =>
           client
             .from("action_log")
             .select(ACTION_OPS_COLS)
-            .eq("class", SITE_PHOTOS_ACTION_CLASS)
             .is("notified_at", null)
             .lt("performed_at", before)
             .order("performed_at", { ascending: true })
             .order("id", { ascending: true })
             .range(from, to),
         );
-        return raws.map(
-          (raw): SitePhotoActionOpsRow => ({ id: raw.id, slug: raw.tenants.slug, class: raw.class, performedAt: iso(raw.performed_at) }),
-        );
+        return raws.map((raw): ActionLogOpsRow => ({ id: raw.id, slug: raw.tenants.slug, class: raw.class, performedAt: iso(raw.performed_at) }));
       }),
   };
 
