@@ -674,6 +674,95 @@ the row and refuses `no_email_sender`; a throwing finish refuses `owner_ledger_p
 of `inputs_changed`, with no row written. The stuck loop is gone: once the row exists the regenerate's
 backstop no longer refuses. U2, U7 and W3 still gate the first real owner photo promote.
 
+**Ruling 2026-09-27, half a before/after pair withdrawn (INV-1, INV-2, B1, B4, B5; sprint hh,
+platform-engineer builds).** Found as the backlog item of that name. Read against
+`src/app/_lib/photos/promote.ts` (step 3's B1 loop, `removalAsked`, `writeActions`), the regenerate's
+shared use of `removalAsked`, `withdraw.test.ts` ("B1 holds for half a served pair"), the approved B5
+composer in `copy.ts`, and ADR-0019 decision 7 ("a half pair never renders"). Today a half-pair
+withdraw marks the row withdrawn and deletes its bytes, then the promote refuses
+`unrequested_removal`. For a real customer that is worse than either outcome this ruling could
+choose: the media route already refuses the withdrawn half, so his live site shows a broken frame
+beside a lone partner, with no ledger row and no email, until someone intervenes, and U2 bars
+intervening by hand. B4 exists to prevent exactly that.
+
+1. **The partner comes down, as a consequence of the owner's request, and B1 counts it as asked.**
+   The consent promises "Ask, and we take any photo down." The only takedown the renderer can carry
+   out for half a pair is the pair, because half a pair is not proof and a lone after beside an empty
+   before frame implies a job the site cannot show. Taking a photo down never exceeds a grant: the
+   grant permits showing, it does not oblige it. What B1 guards against is a removal the owner did not
+   cause and is then told something false about; neither holds here, because he caused it and the
+   email below says what happened. The exemption is narrow and it is the only one: a served photo
+   leaves without refusal when it is withdrawn or its grant is missing or revoked (unchanged), or when
+   it is the other half of the served pair and that half is itself asked on those terms. It never
+   reaches the hero, a single, or a pair whose half left for any other reason: a floor miss still
+   refuses `owner_photo_below_floor` and an unrequested drop still refuses `unrequested_removal`. A
+   storage failure never blocks a takedown the owner asked for: a served partner of an asked half
+   whose variant cannot be read does not refuse `variants_unreadable`, since it is leaving anyway.
+2. **The partner's approval, grant and bytes are untouched.** Its row stays `approved` with its
+   `reviewedAt` and `reviewedBy` unchanged; it is never marked withdrawn; its `consent_grant_id` is
+   never rewritten; its grant is not revoked; its stored bytes and variants are kept, which "keep
+   copies" covers. It goes back up only through the normal map, beside an approved photo in its own
+   job's other slot, and that promote tells him it is up with the takedown line, as any photo going up
+   does. If he asks for it down too, that is an ordinary withdraw.
+3. **Ledger: one row per grant, as today; every removed id on its own grant's row.** The partner's
+   removal is a change to his site, so it is recorded on the partner's own grant in force, through the
+   unchanged `writeActions` grouping. Same grant (the usual case): one row, `removed` naming both ids.
+   Different grants: two rows, each naming its own photo. Each row that carries a partner removal also
+   records why, in its payload: `pairPartners: [{ removed: <partner id>, because: <asked half id> }]`,
+   so the data says what B5's removal email once could not, and `ownerLedgerMissing` (CF2) reads the
+   partner id like any other removed id.
+4. **The email: the approved B5 composer, counts unchanged, plus one approved line.** The counts stay
+   net by id at send time, so the usual case reads "2 photos are off your site" and "Hi, 2 of your
+   photos are off {business}'s site now:", which is true. After the site link, when a pending row
+   carries a `pairPartners` entry whose partner, at send time, is still approved, unrevoked and not
+   served, the composer adds the one line below for that half, verbatim. **Approved verbatim as the
+   pair partner line**, the first when the asked half was the before, the second when it was the after:
+
+   > One of the photos that came off was a before photo. We show before and after photos only in
+   > pairs, so its after photo came off too. We kept the after photo, and it can go back up later
+   > next to a new before photo of that job.
+
+   > One of the photos that came off was an after photo. We show before and after photos only in
+   > pairs, so its before photo came off too. We kept the before photo, and it can go back up later
+   > next to a new after photo of that job.
+
+   With the pair line, `PHOTOS_TAKEDOWN_LINE` rides too ("If you want any photo taken down, now or
+   later, reply to this email and tell us which one."), because a photo he did not ask about is off
+   but kept and may return, and he must be told how to have it gone. The line says "came off", never
+   "you asked", because a revoked grant also triggers it. It names no id, path or image (rule 2). If
+   the partner was withdrawn, revoked or put back up before the send, the pair line drops, because "We
+   kept ... can go back up" would then be false or stale; the counts still tell the truth by id. One
+   pair is served in v1, so at most one pair line; the composer refuses a pair line with fewer than 2
+   removed.
+5. **The operator is told before he acts.** The `photo-link --withdraw` output and the /ops/uploads
+   withdraw confirm name the partner that comes off and say it stays approved. Operator-only text,
+   truthful, not a customer surface.
+
+**Platform builds:** a shared `pairPartnerAsked` (or an extended `removalAsked` returning the reason)
+used by both the promote's B1 loop and the regenerate's carry-forward, so the two never diverge; the
+`variants_unreadable` exemption for an asked half's partner; the `pairPartners` payload field in
+`writeActions`; the pair line and the takedown-line rule in `photosUpEmail`, keyed from `notify` on
+unnotified rows and the live partner row at send time; the operator line.
+
+**Tests (replace the pinned refusal in `withdraw.test.ts`):** (a) served pair on one grant, withdraw
+the before: promoted, neither id in the served pages, one row on that grant with `removed` both ids and
+`pairPartners` naming the after, the after row still approved with `reviewedAt` unchanged, its bytes
+readable, the grant unrevoked, one email "2 photos are off your site" carrying the before-variant pair
+line and the takedown line verbatim, CF2 lists nothing; (b) the after withdrawn, the after-variant
+line; (c) halves on two grants: two rows, each its own photo, `pairPartners` on the partner's grant's
+row, one email; (d) the before's grant revoked, the after on a live grant: same outcome and line; (e) a
+new before approved later in that job's slot: both go up, "2 of your photos are up" with the takedown
+line and no pair line; (f) another complete approved pair waiting: 2 up, 2 off, the mixed email with
+the pair line; (g) the partner's variant unreadable with its half withdrawn: the takedown finishes;
+the same unreadable partner with its half not asked still refuses `variants_unreadable`, and a half
+under its floor still refuses `owner_photo_below_floor`; (h) regenerate with an unfinished half-pair
+withdraw: the partner is not carried, the row lands on its own grant, and the removal email carries
+the pair line; (i) a failed send, then the partner withdrawn, then a re-run: "2 photos are off" with
+no pair line; (j) `copy.test.ts` pins both pair lines verbatim and asserts the composer refuses a pair
+line when fewer than 2 are removed.
+
+This lifts the backlog item's hold when it lands; U2, U7 and W3 still gate the first real owner photo.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
