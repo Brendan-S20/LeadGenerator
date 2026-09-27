@@ -585,6 +585,63 @@ carry-forward in regenerate before the first real owner photo" is met.
   `REGENERATE_DISCARD_REASONS`; until then they store as `qa_failed` with the reason first in the
   detail, which is acceptable.
 
+**Status 2026-09-27, CF2, CF3 and the stock reject delete reviewed before push (rule 6, sprint gg,
+commit 4be6d92): PASS WITH CONDITIONS. Nothing blocks the push.** Reviewed from `git show 4be6d92`,
+not the working tree. Proof: a clean worktree at 4be6d92 ran all of `app/_lib/media`, `app/_lib/photos`,
+`ops/dashboard*`, `ops/stock-write`, `ops/customer-write-copy`, `sites/regenerate*`, the prospect page,
+`ops/stock`, `ops/uploads` and `providers/storage`: 39 files, 460 passed and 17 skipped (the two `.pg`
+files, no scratch database here). No em dash in any added line. No real owner photo can be promoted
+today (U2 and U7 are unmet and the mint refuses), which is why nothing below blocks.
+
+- **CF2, surface built; the condition stays open on the promote fix below.** Needs-attention gains a
+  group reading each ready tenant's served version and its `action_log` rows through
+  `ownerLedgerUnfinished`; a row says what the version changed, links the prospect page, and names the
+  finishing command (a promote re-run through `photo-link --withdraw` or `--approve`, both of which run
+  the promote on an already moved row). An unreadable served version or ledger is named in the group's
+  problem, never read as finished. It is a surface, not an actuator (INV-28 clause 5). CF2 is met when
+  the promote fix below lands, because until then the command it names does not finish the ledger when
+  a new photo change is pending, and the per-ref test it relies on misses a partial write.
+- **CF3, met.** The two B1 reasons are stored under their own names, and the banner map is typed over
+  the closed list so a new reason fails the typecheck until it has a line.
+- **Stock reject delete, PASS.** Consistent with the 0854047 ruling under INV-28: reject acts only on a
+  pending row, which is never placed, so no served byte is at risk; the delete runs after the status
+  write and a failure never undoes or hides the reject; the retry runs only on a row already
+  `rejected`, and `removeRejected` re-reads the row itself. Each completed write, the retry included
+  (`stock.reject_bytes`), carries one `ops_audit` row naming the operator, with the error's class and
+  kind, never its message. The retry link is a GET to the confirm page. GG-H1 still stands before the
+  first stock render.
+
+**Ruling 2026-09-27, the promote's unfinished earlier ledger (INV-1, INV-2; platform-engineer, before
+the first real owner photo promote, joins CF2).** Found by platform in `src/app/_lib/photos/promote.ts`
+at 4be6d92: when the live version's `ownerChange` has no `action_log` row and a new promote swaps in
+another photo change, step 6 writes rows only for the new change. The earlier version's rows are never
+written, and CF2 then reads only the new live version. For a real customer that is a photo put up or
+taken down on his site with no ledger row on its grant and no email about it: the INV-1 amendment's
+row missing, and INV-2's 48 hours never started. Required:
+
+1. **Finish first, refuse only if finishing fails.** After the served read and before the map, the
+   promote runs the unchanged branch's finish: while `ownerLedgerUnfinished(served.ref,
+   inputs.ownerChange, rows)` holds, it writes the missing rows for `served.ref`. If that write throws,
+   it refuses `owner_ledger_pending` before any render or swap, naming the served ref. Then the new
+   change proceeds, and step 7's one email covers both, counted by id against the served map at send
+   time as B5 requires. A refusal alone is not acceptable: the finishing command is a promote re-run,
+   so a promote that refuses whenever the ledger is unfinished can never finish it while any new
+   approved photo waits, and U2 bars fixing it by hand.
+2. **Unfinished is per photo, not per ref.** `ownerLedgerUnfinished` is true unless every id in
+   `ownerChange.added` and `ownerChange.removed` appears on the same side of some row whose
+   `payload.siteRef` is the ref. Today one row naming the ref reads as finished, so a two-grant
+   promote whose second row failed is never listed and never finished. The finish writes only the
+   missing ids, grouped by grant. CF2 and the regenerate's `owner_ledger_pending` share the function
+   and inherit this.
+3. **A late row carries the change's time.** A row written after its swap, by the finish or by the
+   unchanged branch, has `performedAt` equal to that version's `generation.finishedAt`, not the time of
+   the write, so the 36-hour alert runs from when the customer's site changed.
+4. **Tests.** Version V1 put photo X up with no row, photo Y is newly approved: the promote writes V1's
+   row (X, `siteRef` V1, performed at V1's finish) before the swap, V2's row for Y, one email saying 2
+   up, and CF2 lists nothing. The finish write throws: the refusal is `owner_ledger_pending`, the served
+   ref is V1, and nothing else is written. Two grants, one row written: CF2 lists it and the re-run
+   writes only the missing grant's row.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
@@ -3168,6 +3225,18 @@ The version 2 block hashes to `6ba41739...fbb44` here as well. Nothing blocks th
   today (EXPORT_SITE_NO_DOMAIN's clause, INV-5). Growth's couplings bind as written. Until these land,
   the landing page says both "The domain is registered to you" and "Coming: your own domain"; it is not
   served outside The North until they do.
+- **The landing FAQ rankings answer (copy-funnel-spec 8.6, `src/app/control/page.tsx` ~267-269),
+  ruled 2026-09-27: growth's proposal A approved verbatim; B is not needed.** The retired sentence, "We
+  keep your existing pages and their addresses where we can, and point the old addresses at the new
+  ones where we cannot.", becomes: "Today, signing up moves nothing. We don't change anything on your
+  current site, and the site we build for you stays at a private link." Each clause is true today:
+  purchase publishes nothing and no feature writes to a customer's current site (DISCOVER only reads,
+  INV-23); the private link is the ladder line's claim, so PS6 holds. It states what we do, not a
+  ranking outcome, so it guarantees no ranking, and "Today" anchors it without implying a date. It
+  lands in the platform's next commit to `page.tsx` with a test asserting the retired sentence absent
+  from `src/`, and it is part of the gate on serving the landing page outside The North above.
+  Coupling: A comes off in the commit that makes a paid site public, with the ladder line; the retired
+  sentence returns then only if carrying old addresses and writing redirects are built, reviewed here.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
