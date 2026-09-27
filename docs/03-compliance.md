@@ -3109,6 +3109,66 @@ and 1280 reviewed here:**
 **What blocks.** Item 2, in the next platform commit to `src/app/control/page.tsx` and before sprint gg
 closes. Everything else waits on L10, not on a merge.
 
+**Status 2026-09-27, the sprint gg copy and wave A reviewed before push (rule 6, commits 0854047
+and eb059de).** Read against items 1 to 9, PS1 to PS7, L10-gg1 to gg6, the `magic_link` version 2
+pin, INV-2, INV-8 O6, W2 and INV-29. The ten named vitest files ran: 193 passed, 21 skipped
+(`photos.pg.test.ts`, no scratch database here; the integrations journal records 131 of 131 scratch).
+The version 2 block hashes to `6ba41739...fbb44` here as well. Nothing blocks the push.
+
+- **eb059de, PASS WITH CONDITIONS.** Item 2, the blocker, is met: the withdrawn sentence is gone from
+  `src/` by test and the answer is proposal A, `EXPORT_PROFILE`, then `OFFER_EXPORT_SITE`. Items 1, 3,
+  4, 5, 6 and 8, the ladder line and the three cards are byte-equal to this ruling, each read from one
+  constant; item 3's line renders only with a link. PS2: Coming is its own element, smaller and muted,
+  under a rule. PS4 and PS5: Growth and Command carry the PS4 line, `mayRecommend` refuses both, and no
+  badge or highlight renders, hidden spacer included. PS7: the checkout repeats ship, Coming and the
+  ladder line before the button. `magic_link` version 2 is what the email composes, and single use is
+  live: the verify route consumes before it creates a session and fails closed without the store. The
+  claim page's middle sentence is cut from the wired body.4, so the two cannot disagree.
+- **0854047, PASS WITH ONE CONDITION.** W2: no class filter in either adapter, the enum is derived
+  from the migrations and parsed with `z.enum`, an unknown class fails loud, and the contract proves
+  exactly id, slug, class and performedAt for every class with a canary in payload, action and target.
+  Stock deletes: `removeRejected` re-reads the row itself, deletes only a `rejected` row's own keys
+  (0011's CHECK puts every library path under its own id; 0011's trigger makes rejected terminal and
+  never approved; delete of the row is refused, so its provenance stays). The sweep takes only
+  master-less, variant-only directories over an hour old with no row in any status. Deleting rejected
+  Pexels bytes is consistent with INV-29: the licence imposes no retention, the record the invariant
+  requires is the row, which stays, and a rejected photo is most often a person or a mark we should not
+  hold. The two discard reasons change nothing served, so INV-2 owes no notice.
+
+**Conditions (none blocks this push):**
+
+- **GG-H1, before the first stock render (joins S2 to S8).** "Can never delete served bytes" rests on
+  `stockMedia.insertFromLibrary` being handed the approved row's own `storagePath`; neither the insert
+  nor the schema binds `media.storage_path` to `media.stock_photo_id`. One additive CHECK on `media`,
+  `license <> 'pexels' or storage_path like 'stock-photos/' || stock_photo_id::text || '/%'`, with a
+  scratch test, closes it. The uncommitted `removeRejected` wiring in `src/app/_lib/media/` is a
+  separate rule 6 review.
+- **GG-M1, next change to `customer-write-copy.ts`.** Its resend test and comment still prove version
+  1; `MAGIC_LINK_NOTICE_APPROVED` rests on the wired block, so they move to `MAGIC_LINK_NOTICE_WIRED`.
+- **GG-P1, before L10 (joins L10-gg1).** The three flagged lines, ruled:
+  - Preview banner (`html.ts` ~2092), "Not live yet. It goes live when you say so.": reached. The
+    preview is a priced surface (the owner block carries the price), and item 9(c) bars any line there
+    saying the site goes live at purchase; to a paid tenant on the private link it is false today.
+    Approved: "Not public. Only people with the link can see it." The second sentence is
+    `PRIVATE_LINK_ONLY`, moved to `html.ts` and re-exported by billing copy, as `DISCLOSURE_GBP` is.
+  - Claimed state, "Pick a plan to publish your site.": reached. It sits over the ladder whose line says
+    every plan stays at a private link. Approved: "Pick a plan below when you're ready."
+  - `DISCLOSURE_GBP`, "the ongoing work": reached by adjacency. In the one sentence about the profile,
+    beside a card that labels profile work Coming, "ongoing work" reads as that work. The first
+    sentence (INV-5) stays byte for byte. Approved second sentence: "This fee is for the site, the
+    writing, and the hosting, not for the profile itself." "The ongoing work" returns, reviewed here,
+    in the commit that ships the first Google item off a Coming line.
+  - Found in the same pass: the landing FAQ's "We keep your existing pages and their addresses where
+    we can, and point the old addresses at the new ones where we cannot." states as present a move onto
+    the buyer's domain, which the ladder labels Coming (PS6). Growth re-cuts it or it comes off.
+- **Growth's two re-cuts (copy-funnel-spec 8.2 and 8.3), approved verbatim, option A each.** Panel
+  title and aria-label: "What we never own". It is true of every row as worded, and for stock photos
+  "never own" is exactly INV-29's position. Proof strip cell one: "Yours, not ours" over "The site and
+  the writing are yours. We never ask to own your Google profile." No domain word; both claims are true
+  today (EXPORT_SITE_NO_DOMAIN's clause, INV-5). Growth's couplings bind as written. Until these land,
+  the landing page says both "The domain is registered to you" and "Coming: your own domain"; it is not
+  served outside The North until they do.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
