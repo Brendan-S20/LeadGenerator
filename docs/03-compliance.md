@@ -3359,6 +3359,98 @@ The version 2 block hashes to `6ba41739...fbb44` here as well. Nothing blocks th
   Coupling: A comes off in the commit that makes a paid site public, with the ladder line; the retired
   sentence returns then only if carrying old addresses and writing redirects are built, reviewed here.
 
+**Ruling 2026-09-27 (sprint hh), the live billing lines and the past-due control
+(`docs/copy-funnel-spec.md` 4.1, 6.1, 6.2).** Read against items 5 and 7 of the sprint gg ruling, PS1 to
+PS7, L10-gg4 to gg6, the `receipt` block, INV-27 and growth's journal entry of today. No source re-read
+today: the Stripe behavior below is growth's reading, dated in the spec, and every point a line rests on
+is made a test-mode proof here rather than taken on trust. The uncommitted `portal.ts` is integrations'
+rule 6 review, not this one.
+
+**The key: approved.** Each line is chosen by its own object's flag, copied from Stripe's `livemode` on
+that object when it is written: the checkout session for 4.1, the subscription record for the state and
+renewal lines, each receipt for its own row. Never `BILLING_LIVE_ENABLED`, the key prefix, `NODE_ENV` or
+the host. A missing flag renders neither version, and a checkout without one cannot be submitted.
+Conditions: (a) the column is added nullable and never defaulted, and a backfill writes it only from
+Stripe's own object; (b) a missing flag drops only the mode-worded line, never the cancel control and its
+line, `DISCLOSURE_FEE`, `DISCLOSURE_GBP`, the past-due line or the update-card button, which do not vary
+by mode and which ROSCA (3) does not let wait on a column; (c) tests for live, test and missing on every
+line, and a test record never renders a live line.
+
+**Approved verbatim.**
+
+- **Active state line: live A.** "Your plan is active. Your site is built and paid for." B is not
+  approved: it adds a claim about the last payment the page has no need to make. "Paid for" rests on
+  `active` being reached only through a paid invoice; the first path of ours that marks an invoice
+  uncollectible, adds a trial or applies a credit or coupon brings this line back here.
+- **Renewal line.** "Next charge: {next_charge_on}." Byte-equal to `next_charge_line.scheduled`, same
+  provider source and `noticeDate`, never computed, dropped in each case growth lists.
+- **Receipt row: live A.** "Paid {amount_paid} on {paid_on}, {tier_name} plan." `{tier_name}` is the tier
+  of that invoice's own price, never the tenant's current tier; a price that maps to no tier renders the
+  row as `paid_line.live` alone, "Paid {amount_paid} on {paid_on}." B is not approved: the row and the
+  email say the same thing in the same words.
+- **Checkout banner: A,** in body colors. "Next, you enter your card on Stripe's checkout page. Nothing is
+  charged until you confirm there." It retires "starts your site" on the live path, which answers gg4's
+  last sentence. Embedded checkout, a trial or a deferred first charge brings it back here.
+- **Checkout button: A, Continue to Payment.** No live card-fields line, accepted.
+- **Back without paying.** "You left the payment page. Nothing was charged." Only when the provider read
+  on the cancel return says the session is `open` or `expired`; never on `complete`, a failed read, or a
+  URL parameter alone.
+- **Past due, retry scheduled: as drafted,** `{next_try_on}` from the open invoice's
+  `next_payment_attempt` through `noticeDate`. If the gg5 proof shows a portal card update itself charges
+  the open invoice, "on {next_try_on}" becomes "by {next_try_on}", pre-approved, nothing else changed.
+- **Past due, read failed: the shipped line,** only while Brendan's after-last-retry setting is cancel or
+  unpaid, under which a plan still past due has a retry left. Under left past due a failed read renders
+  the no-retry branch. The setting is one constant beside the copy, with the date Brendan set it in
+  Stripe, and the fallback reads it.
+- **Past due, no retry scheduled.** "Your last payment didn't go through." Approved under cancel or
+  unpaid, where it is a short window; under left past due see below.
+- **Button, Update your card, and under it** "This opens a page run by Stripe, which handles our card
+  payments." Past due only. On return from the portal no "card updated" message renders; the state line
+  moves on the webhook alone.
+- **Portal failure: A.** "We couldn't open the card update page. Nothing was changed. Try again later." On
+  any refusal or error from the portal session call, the live gate included. B is not approved: we do
+  not read the card on file, so "Your card on file is the same" is a claim we cannot check.
+
+**Portal conditions (gg5).** (1) Payment method update on; subscription cancel, subscription update (plan
+or quantity), customer information update and any pause feature off. Read-only invoice history may stay.
+A portal cancel is a second cancel that skips our confirmation, L6 and `subscription_canceled`; a plan
+switch has no approved copy (PS4, PS7). (2) The configuration is checked before every session is created
+and a miss refuses; the Dashboard toggle alone is not the control. (3) The lifecycle's live gate, and a
+return URL of ours on the control domain. (4) Proof in Stripe test mode: fail a renewal, update the card
+in the portal, advance a test clock to the retry, see the new card charged and the record go active; and
+the portal page screenshotted at 390 with no cancel or plan control on it.
+
+**ROSCA (2): satisfied by hosted Checkout plus our summary, on checks.** Our summary gives the terms before
+billing information (ROSCA (1), PS7), and the click on Stripe's subscribe button, on a page stating the
+recurring charge, is express informed consent. Before L10, a session created by the production code and
+account settings is screenshotted at 390 and 1280 and reviewed here, showing: (a) the tier name and a
+monthly recurring price equal to `DISCLOSURE_FEE`'s, in USD; (b) a total with no tax, fee or line the
+summary does not state (if Stripe Tax or anything else adds one, the summary gains a line reviewed here
+first); (c) no trial, no promotion code field, no pre-selected add-on; (d) a subscription submit button,
+not a one-time "Pay"; (e) text by the button saying future payments are charged until canceled, or, if
+Stripe prints none, a `custom_text.submit` line drafted by growth and reviewed here; (f) CustomerReady as
+the business name on the page and in the statement descriptor. Brendan checks the first live session
+against the screenshots.
+
+**Brendan's decision, after the last retry: all three are compliant, none is free.** Each keeps the
+customer's own cancel working from that state (ROSCA (3)) and "Nothing on your site changes" only while
+nothing keyed on the state touches the served site (INV-27).
+
+- **Cancel:** the billing-initiated cancel notice, already on L10's list (`subscription_canceled` stays
+  `cancelAction` only), and proof that the failed invoice is not collected after the cancel, so the
+  canceled line's "You won't be charged again." is true. Fewest new words.
+- **Unpaid:** an `unpaid` state in the record and state machine (none today, so the page would misreport),
+  its own state line and notice reviewed here, cancel and update-card rendered in it, and no invoice
+  accrued while unpaid collected on a card update without a line saying so first.
+- **Left past due:** the no-retry branch replaced by a line reviewed here saying what happens to later
+  monthly invoices, proven in test mode, and that canceling below stops them; the read-failed fallback
+  dropped as above; and a notice each time a renewal fails.
+
+**What this closes.** gg4 and gg5 wording: closed. gg4 closes when the lines are wired on the flags with
+tests (a) to (c) and screenshots of live, test and missing at 390 and 1280 reviewed here, the ROSCA (2)
+checkout screenshots joining it. gg5 closes on the portal conditions and proof above and the recorded
+retry setting. gg6 is untouched. Growth moves the markers in 4.1, 6.1 and 6.2.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
