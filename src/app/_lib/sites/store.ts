@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
+import type { RegenerateDiscard, RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import * as files from "./files";
 import type { StoredSiteInputs } from "./inputs";
@@ -50,6 +51,9 @@ import * as postgres from "./postgres";
  *   - `superseded/<stamp>-<ref>/`: each version a promote replaced, whole.
  *   - `promote-failure.json`: the latest promote that failed its gate, never
  *     read as the slug's generation failure.
+ *   - `regenerate-discard.json`: the latest regenerate candidate that was
+ *     built and not swapped in (ADR-0023 decision 4), with its spend. Never
+ *     `failure.json`, and never read by generate-on-request.
  *   - `promote.lock`: held while a promote swaps files.
  *
  * ## postgres (`DATA_BACKEND=postgres`), `./postgres.ts`
@@ -133,7 +137,26 @@ export interface PromoteInput {
   site: StoredSite & { inputs: StoredSiteInputs };
 }
 
-export type PromoteResult = { outcome: "promoted"; ref: string } | { outcome: "stale" };
+/**
+ * `createdAt` is when the promoted version was recorded: the new row's
+ * `created_at` (postgres), the time of the swap (files). The G1 notice's
+ * `{rebuilt_on}` is read from it (docs/03 INV-28, ruling 2026-09-27).
+ */
+export type PromoteResult = { outcome: "promoted"; ref: string; createdAt: string } | { outcome: "stale" };
+
+/** A discarded regenerate candidate (ADR-0023 decision 4): the db provider's shape, in both backends. */
+export type RegenerateDiscardRecord = RegenerateDiscard;
+
+/** The latest discarded regenerate, as the console reads it. */
+export interface RegenerateDiscardView {
+  /** Null only for a record this code cannot read the reason of. */
+  readonly reason: RegenerateDiscardReason | null;
+  readonly detail: string | null;
+  readonly costUsd: number | null;
+  readonly ms: number | null;
+  /** When the candidate finished. */
+  readonly at: string;
+}
 
 /** A promote that failed its gate: what, when, and which photos it was trying to place. */
 export interface PromoteFailureRecord {
@@ -213,6 +236,26 @@ export async function promoteServedSite(slug: string, args: PromoteInput, roots:
 export async function recordPromoteFailure(slug: string, failure: PromoteFailureRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
   if (BACKEND === "files") files.recordPromoteFailure(slug, failure, roots);
   else await postgres.recordPromoteFailure(storeDb(), slug, failure);
+}
+
+/**
+ * Records a regenerate candidate that was built and not swapped in (ADR-0023
+ * decision 4). Never touches what is served and is never read as the slug's
+ * generation failure: files mode writes `regenerate-discard.json` (never
+ * `failure.json`); postgres writes the marked `regenerate_discarded` row.
+ */
+export async function recordRegenerateDiscard(slug: string, discard: RegenerateDiscardRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
+  if (BACKEND === "files") files.recordRegenerateDiscard(slug, discard, roots);
+  else await postgres.recordRegenerateDiscard(storeDb(), slug, discard);
+}
+
+/**
+ * The latest discarded regenerate, or null. Files: `regenerate-discard.json`,
+ * the latest one. Postgres: the tenant's newest row when it is a discard, so
+ * a version written after it (a swap, a photo promote) hides it.
+ */
+export async function readRegenerateDiscard(slug: string, roots: StoreRoots = defaultRoots()): Promise<RegenerateDiscardView | null> {
+  return BACKEND === "files" ? files.readRegenerateDiscard(slug, roots) : postgres.readRegenerateDiscard(storeDb(), slug);
 }
 
 /** Records that a generation for this slug started. */

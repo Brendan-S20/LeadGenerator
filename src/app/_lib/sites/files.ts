@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { join } from "node:path";
 import { BusinessFacts, FixtureProofFeed, SitePlan } from "@/lib/schemas/site";
 import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { REGENERATE_DISCARD_REASONS, type RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { parseStoredInputs } from "./inputs";
 import type {
   FailureRecord,
@@ -12,6 +13,8 @@ import type {
   PromoteInput,
   PromoteResult,
   ProspectRecord,
+  RegenerateDiscardRecord,
+  RegenerateDiscardView,
   ServedSite,
   StoredSite,
   StoreRoots,
@@ -191,13 +194,14 @@ export function promoteServedSite(slug: string, args: PromoteInput, roots: Store
       if (existsSync(from)) copyFileSync(from, join(archive, name));
     }
 
+    const createdAt = new Date().toISOString();
     writeAtomically(join(dir, "inputs.json"), JSON.stringify(args.site.inputs));
     writeAtomically(join(dir, "pages.json"), JSON.stringify(args.site.pages));
     writeAtomically(join(dir, "generation.json"), JSON.stringify(args.site.generation, null, 2));
     rmSync(join(dir, "promote-failure.json"), { force: true });
     const ref = fileRef(dir);
     if (!ref) throw new Error(`Promote of ${slug} left no readable site; restore from ${archive}.`);
-    return { outcome: "promoted", ref };
+    return { outcome: "promoted", ref, createdAt };
   } finally {
     rmSync(lock, { force: true });
   }
@@ -219,6 +223,32 @@ export function readPromoteFailure(slug: string, roots: StoreRoots): PromoteFail
   const file = join(siteDir(slug, roots), "promote-failure.json");
   if (!existsSync(file)) return null;
   return JSON.parse(readFileSync(file, "utf8")) as PromoteFailureRecord;
+}
+
+/**
+ * A regenerate candidate that was built and not swapped in (ADR-0023
+ * decision 4). Its own file, never `failure.json`, for the reason
+ * `recordPromoteFailure` gives: generate-on-request reads `failure.json`
+ * first and would serve it in place of the site. The latest discard only.
+ */
+export function recordRegenerateDiscard(slug: string, discard: RegenerateDiscardRecord, roots: StoreRoots): void {
+  const dir = siteDir(slug, roots);
+  mkdirSync(dir, { recursive: true });
+  writeAtomically(join(dir, "regenerate-discard.json"), JSON.stringify(discard, null, 2));
+}
+
+export function readRegenerateDiscard(slug: string, roots: StoreRoots): RegenerateDiscardView | null {
+  const file = join(siteDir(slug, roots), "regenerate-discard.json");
+  if (!existsSync(file)) return null;
+  const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Record<keyof RegenerateDiscardRecord, unknown>>;
+  const reason = (REGENERATE_DISCARD_REASONS as readonly unknown[]).includes(raw.reason) ? (raw.reason as RegenerateDiscardReason) : null;
+  return {
+    reason,
+    detail: typeof raw.detail === "string" ? raw.detail : null,
+    costUsd: typeof raw.costUsd === "number" ? raw.costUsd : null,
+    ms: typeof raw.ms === "number" ? raw.ms : null,
+    at: typeof raw.finishedAt === "string" ? raw.finishedAt : "",
+  };
 }
 
 export function readFailure(slug: string, roots: StoreRoots): FailureRecord | null {

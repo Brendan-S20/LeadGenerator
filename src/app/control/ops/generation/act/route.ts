@@ -18,14 +18,21 @@ import { applyGenerationWrite, generationWriteRefusal } from "@/app/_lib/ops/gen
  * requires it to assert write capability first.
  *
  * The write itself, CSRF (origin plus the per-session token), the typed-slug
- * confirm on regenerate and the plain confirm on clear_failed, and the reuse of
- * the unchanged generation path live in `applyGenerationWrite`, so this file
+ * confirm on regenerate and the plain confirm on clear_failed, and the
+ * candidate-then-swap regenerate (ADR-0023) live in `applyGenerationWrite`, so this file
  * stays the thin, scan-checkable gate. GET is the same 404 as every other
  * refusal, gated the same way, so it never confirms the path with a 405.
  */
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/**
+ * ADR-0023, latency: a regenerate waits for its candidate (a full generation
+ * on the API channel, ADR-0009's budget is 180 seconds at p95) before it
+ * answers. A function killed at this limit writes nothing: the served site is
+ * untouched and the spend goes unrecorded, which the ADR accepts.
+ */
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest): Promise<Response> {
   const gate = await requireWriteOperator();

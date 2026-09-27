@@ -6,7 +6,10 @@ import { loadProspectDetail } from "@/app/_lib/ops/candidates";
 import { loadTenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteHref } from "@/app/_lib/ops/site-view";
 import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } from "./sections";
+import { readRegenerateDiscard } from "@/app/_lib/sites/store";
+import { auditFailedBanner } from "../../uploads/banners";
 import { GenerationControls } from "./generation-controls";
+import { generationBanner } from "./generation-banners";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -39,7 +42,7 @@ export default async function OpsProspectDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string }>;
+  searchParams: Promise<{ gen?: string | string[]; spent?: string | string[]; notice?: string | string[]; audit?: string | string[] }>;
 }) {
   await requireOperator();
   const { slug } = await params;
@@ -54,7 +57,12 @@ export default async function OpsProspectDetailPage({
   const write = await currentWriteSession();
   const cookieValue = write ? await opsSessionCookieValue() : null;
   const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
-  const { gen } = await searchParams;
+  // The last write's outcome and spend (`generationBanner`), and the
+  // audit=failed line beside it, never instead of it (ADR-0024 decision 3).
+  const q = await searchParams;
+  const banner = generationBanner(q);
+  const auditNote = auditFailedBanner(q.audit);
+  const discard = await readRegenerateDiscard(detail.slug);
 
   return (
     <main>
@@ -79,7 +87,9 @@ export default async function OpsProspectDetailPage({
         slug={detail.slug}
         row={detail.prospect}
         write={csrf ? { csrf } : null}
-        banner={typeof gen === "string" ? gen : null}
+        banner={banner}
+        auditNote={auditNote}
+        discard={discard}
       />
       <ProspectSummary row={detail.prospect} />
       <TenantExtrasSection slug={detail.slug} extras={extras} />

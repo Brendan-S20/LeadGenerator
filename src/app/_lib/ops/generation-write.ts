@@ -1,10 +1,24 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import { defaultStockPort } from "@/app/_lib/media/stock-port";
+import { watchedReplyTo } from "@/app/_lib/photos/email";
+import { accountAddress, siteLinkFor } from "@/app/_lib/photos/wiring";
 import { requestSite } from "@/app/_lib/sites/generate";
-import { defaultRoots, type StoreRoots } from "@/app/_lib/sites/store";
+import { ensureModelsProvider } from "@/app/_lib/sites/provider-bootstrap";
+import { regenerateSite, type FirstGenerationStatus, type RegenerateDeps, type RegenerateOutcome } from "@/app/_lib/sites/regenerate";
+import {
+  defaultRoots,
+  loadProspect,
+  promoteServedSite,
+  readServedSite,
+  recordRegenerateDiscard,
+  type StoreRoots,
+} from "@/app/_lib/sites/store";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
@@ -22,40 +36,43 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  *
  * Two verbs, replacing two hand-run operator acts:
  *
- *   regenerate    Supersedes the tenant's served version and runs a FRESH
- *                 generation through `requestSite` UNCHANGED (a model call on the
- *                 API channel; a fixture replay in dev). This is a takedown-grade
- *                 change to the customer's own live site, so it takes the
- *                 TYPED-SLUG confirm (condition 5), exactly as an owner-photo
- *                 withdraw does: a mismatch writes nothing. It is NOT the promote
- *                 (no re-dress from stored inputs), so a pre-inputs served site
- *                 (the old vandenberg shape) is regenerated into an
- *                 inputs-carrying site rather than refused; the promote's own
- *                 `no_inputs` refusal is untouched and still fires for a rebuild.
+ *   regenerate    ADR-0023: builds a candidate BESIDE the served site and swaps
+ *                 it in only on a clean gate (`src/app/_lib/sites/regenerate.ts`),
+ *                 so a regenerate can never take a live site down. Nothing served,
+ *                 it is a first generation (clear any failure, then
+ *                 `requestSite`). It costs a model call on the API channel
+ *                 whether or not the candidate is swapped in, and it can replace
+ *                 what the customer's visitors see, so it takes the TYPED-SLUG
+ *                 confirm (condition 5): a mismatch writes nothing. A claimed
+ *                 tenant's regenerate preflights the G1 notice before any model
+ *                 call and is told of a swap (ADR-0023 decision 5).
  *
  *   clear_failed  The documented, audited replacement for the hand-run SQL that
  *                 cleared a generation stuck in `qa_failed` (docs/11, the known
  *                 runbook gap). A failure never replaces the served version, so
  *                 this touches no live site and a PLAIN confirm suffices (the
  *                 confirm copy says so). Files mode deletes `failure.json`;
- *                 postgres supersedes the failed row (see the backend note on
- *                 `postgresGenerationAdmin`).
+ *                 postgres supersedes the failed row (`db.sites.supersedeFailed`).
  *
- * One `ops_audit` row per completed write, naming the operator (condition 2).
- * Neither verb acts on customer property under a consent grant: a regeneration
- * rebuilds the tenant's OWN site from its OWN confirmed facts, and a
- * `qa_failed` clear touches nothing served, so INV-1 requires no
- * `consent_grant_id` and none is invented (condition 3). CSRF (origin plus the
- * per-session token) is checked on every write (condition 5).
+ * One `ops_audit` row per completed write, naming the operator (condition 2): a
+ * swap, a discard (a built candidate recorded with its spend), a first
+ * generation, a cleared failure. A refusal, an `in_progress` answer and a no-op
+ * clear write nothing, so they record nothing. Neither verb acts on customer
+ * property under a consent grant: a regeneration rebuilds the tenant's OWN site
+ * from its OWN confirmed facts, and a `qa_failed` clear touches nothing served,
+ * so INV-1 requires no `consent_grant_id` and none is invented (condition 3).
+ * CSRF (origin plus the per-session token) is checked on every write
+ * (condition 5).
  *
- * EVERY RECORDED WRITE IS AUDITED (condition 2, sprint 2026-09-27-ff). A
- * regenerate supersedes the served version (the customer's live site comes down)
- * BEFORE the fresh generation runs, and the generation can throw (a store fault,
- * say). An admin that has changed state and then throws raises
+ * EVERY RECORDED WRITE IS AUDITED (condition 2, ADR-0024). A first generation
+ * clears a recorded failure BEFORE generate-on-request runs, and that can throw.
+ * An admin that has changed state and then throws raises
  * `GenerationWriteIncompleteError`, never a bare error, and the handler audits
  * that recorded write with the thrown step and the error's class (never its
  * message) in `detail`. A bare throw means nothing changed and nothing is
- * audited, as before. The audit write never throws (`recordOpsAudit`); a
+ * audited. The served-site path records nothing until its last step (the
+ * discard row, or the swap), and nothing after the swap throws: the G1 notice
+ * reports its own outcome. The audit write never throws (`recordOpsAudit`); a
  * failure adds `audit=failed` to the redirect.
  */
 
@@ -107,13 +124,6 @@ async function readForm(req: NextRequest): Promise<URLSearchParams | null> {
 
 // -------------------------------------------------------------------- the port
 
-/** What regenerate resolved to. `superseded` is whether a served version was
- * archived; `outcome` is the fresh generation's `requestSite` status. */
-export interface RegenerateResult {
-  readonly superseded: boolean;
-  readonly outcome: "ready" | "pending" | "failed" | "not_found";
-}
-
 /**
  * The two generation admin operations the console needs, behind an interface so
  * the write handler tests against a fake and production resolves one per
@@ -125,9 +135,9 @@ export interface GenerationAdmin {
    * again. `cleared` is false when there was no failure to clear. Throws
    * `GenerationWriteIncompleteError` if it throws after clearing anything. */
   clearFailed(slug: string): Promise<{ cleared: boolean }>;
-  /** Supersedes the served version and runs a fresh generation. Throws
-   * `GenerationWriteIncompleteError` if it throws after changing anything. */
-  regenerate(slug: string): Promise<RegenerateResult>;
+  /** ADR-0023's regenerate. Throws `GenerationWriteIncompleteError` if it
+   * throws after changing anything. */
+  regenerate(slug: string): Promise<RegenerateOutcome>;
 }
 
 export class GenerationAdminUnavailableError extends Error {
@@ -138,20 +148,18 @@ export class GenerationAdminUnavailableError extends Error {
 }
 
 /** The step of an admin operation that threw after state had changed. */
-export type GenerationWriteStep = "cleanup" | "clear_failed" | "generate";
+export type GenerationWriteStep = "cleanup" | "generate";
 
 /**
- * An admin operation changed state (a served version superseded, a recorded
- * failure cleared) and then a later step threw. The GenerationAdmin contract:
- * once anything has changed, a throw is this error, so the handler can audit
- * the recorded write (condition 2). It carries what changed and which step
- * threw, plus the thrown step's error class from `thrownKind`, never the
- * original error or its message.
+ * An admin operation changed state (a recorded failure cleared) and then a
+ * later step threw. The GenerationAdmin contract: once anything has changed, a
+ * throw is this error, so the handler can audit the recorded write (condition
+ * 2, ADR-0024). It carries which step threw and the thrown step's error class
+ * from `thrownKind`, never the original error or its message.
  */
 export class GenerationWriteIncompleteError extends Error {
   override name = "GenerationWriteIncompleteError";
   constructor(
-    readonly superseded: boolean,
     readonly step: GenerationWriteStep,
     readonly errorKind: string,
   ) {
@@ -160,120 +168,125 @@ export class GenerationWriteIncompleteError extends Error {
 }
 
 /**
- * Files backend. `clear_failed` deletes `failure.json` (and any stale
- * `generating.json`), exactly as the docs/11 runbook says by hand; `regenerate`
- * archives the served version into `superseded/` (keeping it for the record, as
- * the promote does) then removes the live files and any failure, and calls
- * `requestSite` so the next read regenerates. It reaches the files layout
- * directly rather than through a store write, because the store deliberately
- * offers no "clear" or "supersede for regeneration" verb (see the `SitesTable`
- * doc comment: "regeneration is an operator act this interface does not offer");
- * this is that operator act, now audited.
+ * How long a first generation (nothing served) holds the console request
+ * before answering `pending`. The act route's `maxDuration` is 300 seconds
+ * (ADR-0023, latency); this leaves headroom for the redirect and the audit
+ * write, and covers ADR-0009's 180 second p95 budget.
  */
-export function filesGenerationAdmin(roots: StoreRoots = defaultRoots()): GenerationAdmin {
+export const FIRST_GENERATION_WAIT_MS = 240_000;
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** The regenerate's dependencies shared by both backends: the store facade, billing, the notice's sender and link. */
+function sharedDeps(roots: StoreRoots | undefined, env: Env, backend: DataBackend): Omit<RegenerateDeps, "firstGeneration"> {
+  return {
+    prospect: (slug) => loadProspect(slug, roots),
+    readServed: (slug) => readServedSite(slug, roots),
+    promote: (slug, args) => promoteServedSite(slug, args, roots),
+    recordDiscard: (slug, discard) => recordRegenerateDiscard(slug, discard, roots),
+    // ADR-0023 decision 5: claimed means the subscription state is not `none`.
+    claimed: async (slug) => (await loadSubscription(slug)).state !== "none",
+    recipient: accountAddress,
+    siteLink: siteLinkFor,
+    email: transactionalEmailFromEnv(env),
+    replyTo: watchedReplyTo(env),
+    channel: () => ensureModelsProvider().channel,
+    stockPort: defaultStockPort(backend),
+    ...(backend === "postgres"
+      ? {
+          stockMedia: async (slug: string) =>
+            (await storeDb().stockMedia.listBySlug(slug)).map((m) => ({
+              id: m.id,
+              photographerName: m.photographerName,
+              providerPageUrl: m.providerPageUrl,
+              altText: m.altText,
+            })),
+        }
+      : {}),
+  };
+}
+
+/** Clear, then generate; a throw after a clear that landed is an incomplete write. */
+async function clearThenGenerate(
+  clear: () => Promise<boolean>,
+  generate: () => Promise<FirstGenerationStatus>,
+): Promise<{ clearedFailure: boolean; status: FirstGenerationStatus }> {
+  const clearedFailure = await clear();
+  try {
+    return { clearedFailure, status: await generate() };
+  } catch (err) {
+    if (clearedFailure) throw new GenerationWriteIncompleteError("generate", thrownKind(err));
+    throw err;
+  }
+}
+
+/**
+ * Files backend. `clear_failed` deletes `failure.json` (and any stale
+ * `generating.json`), exactly as the docs/11 runbook says by hand. `regenerate`
+ * with nothing served does the same and calls `requestSite`; with a served
+ * site it builds a candidate and swaps through `promoteServedSite` (the lock
+ * plus ref digest), and a discard writes `regenerate-discard.json`, never
+ * `failure.json`.
+ */
+export function filesGenerationAdmin(roots: StoreRoots = defaultRoots(), env: Env = process.env): GenerationAdmin {
   const dirOf = (slug: string) => join(roots.sitesRoot, slug);
+  const clear = async (slug: string): Promise<boolean> => {
+    const dir = dirOf(slug);
+    const failure = join(dir, "failure.json");
+    if (!existsSync(failure)) return false;
+    rmSync(failure, { force: true });
+    // A crash can leave `generating.json` beside the failure; remove it too so
+    // the slug is not reported as generating forever. The failure is already
+    // cleared, so a throw here is an incomplete write, audited.
+    try {
+      rmSync(join(dir, "generating.json"), { force: true });
+    } catch (err) {
+      throw new GenerationWriteIncompleteError("cleanup", thrownKind(err));
+    }
+    return true;
+  };
   return {
     async clearFailed(slug) {
-      const dir = dirOf(slug);
-      const failure = join(dir, "failure.json");
-      if (!existsSync(failure)) return { cleared: false };
-      rmSync(failure, { force: true });
-      // A crash can leave `generating.json` beside the failure; remove it too so
-      // the slug is not reported as generating forever. The failure is already
-      // cleared, so a throw here is an incomplete write, audited.
-      try {
-        rmSync(join(dir, "generating.json"), { force: true });
-      } catch (err) {
-        throw new GenerationWriteIncompleteError(false, "cleanup", thrownKind(err));
-      }
-      return { cleared: true };
+      return { cleared: await clear(slug) };
     },
     async regenerate(slug) {
-      const dir = dirOf(slug);
-      let superseded = false;
-      if (existsSync(join(dir, "pages.json")) && existsSync(join(dir, "generation.json"))) {
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const archive = join(dir, "superseded", `${stamp}-regenerate`);
-        mkdirSync(archive, { recursive: true });
-        for (const name of ["inputs.json", "pages.json", "generation.json"]) {
-          const from = join(dir, name);
-          if (existsSync(from)) copyFileSync(from, join(archive, name));
-        }
-        superseded = true;
-      }
-      // Remove the live version and any recorded failure so `requestSite`
-      // generates rather than serving or refusing. From the first removal on,
-      // state has changed whenever there was anything to remove, so a throw is
-      // an incomplete write (the served site is gone or the failure cleared).
-      const changed = superseded || existsSync(join(dir, "failure.json")) || existsSync(join(dir, "generating.json"));
-      let step: GenerationWriteStep = "cleanup";
-      try {
-        for (const name of ["inputs.json", "pages.json", "generation.json", "failure.json", "generating.json"]) {
-          rmSync(join(dir, name), { force: true });
-        }
-        step = "generate";
-        const result = await requestSite(slug, { roots });
-        return { superseded, outcome: result.status };
-      } catch (err) {
-        if (changed) throw new GenerationWriteIncompleteError(superseded, step, thrownKind(err));
-        throw err;
-      }
+      return regenerateSite(slug, {
+        ...sharedDeps(roots, env, "files"),
+        firstGeneration: (s) =>
+          clearThenGenerate(
+            () => clear(s),
+            async () => (await requestSite(s, { roots, timeoutMs: FIRST_GENERATION_WAIT_MS })).status,
+          ),
+      });
     },
   };
 }
 
 /**
- * Postgres backend. The status move both verbs need (an existing `qa_failed` or
- * `ready` row to `superseded`) now has a primitive on `db.sites`
- * (`supersedeFailed` / `supersedeReady`, sprint 2026-09-26-aa), the audited
- * replacement for the hand-run runbook SQL. Reached directly through
- * `storeDb().sites`, the way the other ops writers reach the provider db; no
- * `sites` facade function is added, because these are one-line status moves the
- * store facade would only pass through, and the store's own regenerate path is
- * `requestSite`, which is already the facade for a fresh generation.
- *
- *   clear_failed  supersedes the tenant's `qa_failed` row(s) so
- *                 `getLatestFailure` returns null and the tenant is eligible to
- *                 generate again, the same end state files mode reaches by
- *                 deleting `failure.json`. A no-op reports `cleared: false`.
- *
- *   regenerate    supersedes the served (`ready`) row so a fresh
- *                 `requestSite` produces a new version at the next version
- *                 number (0008 never sees two ready rows: the old one leaves the
- *                 partial index before the new one turns ready). It also clears
- *                 any stuck `qa_failed` row first, so the generate is eligible
- *                 exactly as files-mode regenerate removes `failure.json` beside
- *                 the served files. `superseded` reports whether a served
- *                 version was archived, matching the files-mode `superseded`.
- *                 This is a fresh generation, NOT the promote: it never reads
- *                 stored inputs, so the promote's own `no_inputs` refusal is
- *                 untouched and the pre-inputs `no_inputs` promote guard stands.
+ * Postgres backend. `clear_failed` supersedes the tenant's `qa_failed` row(s)
+ * (`db.sites.supersedeFailed`), so `getLatestFailure` returns null and the
+ * tenant is eligible to generate again. `regenerate` with nothing served does
+ * the same and calls `requestSite`; with a served site it builds a candidate
+ * and swaps through 0013's `promote_site` (compare and set on the served row
+ * id), and a discard is the marked `regenerate_discarded` row. Nothing here
+ * supersedes a ready row: `promote_site` is the only thing that does (ADR-0023
+ * decision 8; `supersedeReady` is retired).
  */
-export function postgresGenerationAdmin(): GenerationAdmin {
+export function postgresGenerationAdmin(env: Env = process.env): GenerationAdmin {
+  const clear = async (slug: string): Promise<boolean> => (await storeDb().sites.supersedeFailed(slug)).superseded;
   return {
     async clearFailed(slug) {
-      const { superseded } = await storeDb().sites.supersedeFailed(slug);
-      return { cleared: superseded };
+      return { cleared: await clear(slug) };
     },
     async regenerate(slug) {
-      // One status move, atomic: a throw here changed nothing and propagates.
-      const { superseded } = await storeDb().sites.supersedeReady(slug);
-      // From here a throw follows a recorded change whenever either supersede
-      // moved a row, so it is raised as an incomplete write and audited.
-      let clearedFailure = false;
-      let step: GenerationWriteStep = "clear_failed";
-      try {
-        // Clear any recorded failure too, so the fresh generation is eligible,
-        // as files-mode regenerate removes `failure.json`. Not reported: only
-        // the served-version archive is the regenerate's `superseded`.
-        ({ superseded: clearedFailure } = await storeDb().sites.supersedeFailed(slug));
-        step = "generate";
-        const result = await requestSite(slug);
-        return { superseded, outcome: result.status };
-      } catch (err) {
-        if (superseded || clearedFailure) throw new GenerationWriteIncompleteError(superseded, step, thrownKind(err));
-        throw err;
-      }
+      return regenerateSite(slug, {
+        ...sharedDeps(undefined, env, "postgres"),
+        firstGeneration: (s) =>
+          clearThenGenerate(
+            () => clear(s),
+            async () => (await requestSite(s, { timeoutMs: FIRST_GENERATION_WAIT_MS })).status,
+          ),
+      });
     },
   };
 }
@@ -328,29 +341,61 @@ export async function applyGenerationWrite(
 
 // -------------------------------------------------------------------- the verbs
 
+/** A spend for the redirect: dollars to four places, as `sites.gen_cost_usd` stores it. */
+const spent = (costUsd: number) => (Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : 0).toFixed(4);
+
+/** Where the operator lands, and the audit row's detail, for each regenerate outcome. */
+function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: string; detail: Record<string, unknown> | null } {
+  const base = `/ops/prospects/${slug}`;
+  switch (outcome.kind) {
+    case "refused":
+      // Nothing written, nothing spent: no row.
+      return { path: `${base}?gen=refused_${outcome.reason}`, detail: null };
+    case "in_progress":
+      return { path: `${base}?gen=in_progress`, detail: null };
+    case "first_generation":
+      return {
+        path: `${base}?gen=first_${outcome.status}`,
+        detail: { slug, outcome: "first_generation", clearedFailure: outcome.clearedFailure, generation: outcome.status },
+      };
+    case "promoted": {
+      const notice = outcome.notice.status === "failed" ? `failed:${outcome.notice.error}` : outcome.notice.status;
+      return {
+        path: `${base}?gen=promoted&spent=${spent(outcome.costUsd)}&notice=${outcome.notice.status}`,
+        detail: { slug, outcome: "promoted", claimed: outcome.claimed, costUsd: outcome.costUsd, ms: outcome.ms, notice },
+      };
+    }
+    case "discarded":
+      return {
+        path: `${base}?gen=discarded_${outcome.reason}&spent=${spent(outcome.costUsd)}`,
+        detail: { slug, outcome: "discarded", reason: outcome.reason, costUsd: outcome.costUsd, ms: outcome.ms, blockers: outcome.blockers },
+      };
+  }
+}
+
 async function regenerate(req: NextRequest, slug: string, gate: ResolvedOpsSession, admin: GenerationAdmin): Promise<Response> {
   const entry = { operatorId: gate.operator.id, action: "site.regenerate", target: slug } as const;
-  let result: RegenerateResult;
+  let outcome: RegenerateOutcome;
   try {
-    result = await admin.regenerate(slug);
+    outcome = await admin.regenerate(slug);
   } catch (err) {
     if (err instanceof GenerationWriteIncompleteError) {
-      // The supersede (or the failure clear) is recorded, so the regenerate is
-      // audited even though a later step threw (condition 2).
+      // A recorded failure was cleared, so the regenerate is audited even
+      // though a later step threw (condition 2, ADR-0024).
       const audited = await recordOpsAudit({
         ...entry,
-        detail: { slug, superseded: err.superseded, outcome: "threw", step: err.step, error: err.errorKind },
+        detail: { slug, outcome: "threw", clearedFailure: true, step: err.step, error: err.errorKind },
       });
       return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=failed`, audited));
     }
     if (err instanceof GenerationAdminUnavailableError) return seeOther(req, `/ops/prospects/${slug}?gen=not_wired`);
+    // Nothing was recorded: the served site, if any, is untouched.
     return seeOther(req, `/ops/prospects/${slug}?gen=failed`);
   }
-  // The regenerate is the operator act, whatever the fresh generation then does
-  // (ready, still generating, or its own qa_failed): the supersede-and-kick-off
-  // happened and is recorded once.
-  const audited = await recordOpsAudit({ ...entry, detail: { slug, superseded: result.superseded, outcome: result.outcome } });
-  return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?gen=regenerated`, audited));
+  const { path, detail } = regenerateResult(slug, outcome);
+  if (detail === null) return seeOther(req, path);
+  const audited = await recordOpsAudit({ ...entry, detail });
+  return seeOther(req, withAuditFlag(path, audited));
 }
 
 async function clearFailed(req: NextRequest, slug: string, gate: ResolvedOpsSession, admin: GenerationAdmin): Promise<Response> {

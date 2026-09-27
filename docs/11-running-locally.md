@@ -196,8 +196,9 @@ Operator acts that change in postgres mode:
   with no `proof.json` is refused with a warning: any reviews section on that site fails the QA
   gate under INV-22 and the preview serves 503. Add the proof feed, or pass `--no-proof` if the
   prospect really has none and you accept that consequence.
-- **Regenerate a site.** Delete the slug's `sites` rows (their pages cascade). The next request
-  generates again.
+- **Regenerate a site.** Use the console's "Regenerate site" control (below, ADR-0023). Do not
+  delete `sites` rows by hand: that takes the live site down until a new version passes QA, which is
+  exactly what the console control no longer does.
 - **The ops console** reads the database through the stores' list functions. "Generating" is a
   `sites` row in status `generating`. A process that died mid-run leaves that row behind until
   the slug is regenerated. Its labels follow `DATA_BACKEND`: in postgres mode they name the live
@@ -213,15 +214,46 @@ write-capable named operator now has a "Clear failed generation" button on the p
 page (`/ops/prospects/<slug>`), shown when the generation state is `failed` (ADR-0022 decision 6c,
 slice 5). It carries a plain confirm, not a typed slug, because a failure never replaced the served
 version, so clearing it touches no live site. It does exactly what deleting `failure.json` did, and
-records one `ops_audit` row (`generation.clear_failed`) naming the operator. The same page carries a
-"Regenerate site" button (typed-slug confirm, `ops_audit` action `site.regenerate`) that supersedes
-the served version and runs a fresh generation. Both are read-only-refused: a shared-passphrase
-session sees no buttons and the write handler 404s it.
+records one `ops_audit` row (`generation.clear_failed`) naming the operator. Read-only sessions see
+no buttons and the write handler 404s them.
 
-The console control now works in postgres too (the `db.sites.supersedeFailed` and `supersedeReady`
-primitives landed with slice 5): the "Clear failed generation" and "Regenerate site" buttons
-supersede the row and re-enable generation exactly as they do in files mode, each audited. The
-manual SQL below stays valid as a fallback and for reading the failure before you clear it:
+### Regenerating a site (ADR-0023)
+
+The same page carries a "Regenerate site" button (typed-slug confirm, `ops_audit` action
+`site.regenerate`). It never takes a live site down:
+
+- **Nothing served:** it clears any recorded failure and runs a first generation, exactly as a
+  preview request would (waiting up to 240 seconds; the act route's `maxDuration` is 300).
+- **Something served:** it builds a candidate beside the live site, renders it from its stored
+  inputs, and runs the full gate (text gate, plan fit, placed stock, rendered gate) over those exact
+  bytes. Only a clean candidate that differs from what is served is swapped in, through the same
+  compare and set the owner photo promote uses (`promote_site` in postgres, the lock plus ref digest
+  in files mode). The new version records the generation's own channel, cost and duration.
+- **Discards:** a candidate that fails the gate, goes stale (a photo promote or another regenerate
+  swapped first; never retried) or comes out byte-equal is recorded with its spend and the live site
+  keeps serving. Files mode writes `data/sites/<slug>/regenerate-discard.json` (latest only, never
+  `failure.json`); postgres writes a `superseded` row with channel `regenerate_discarded`,
+  `last_error` naming the reason and the spend in `gen_cost_usd` and `gen_ms`. The prospect page
+  shows the last discard.
+- **Spend:** every attempt on the API channel costs a model call whether or not it is swapped in
+  (estimated $0.45, unmeasured). The result line on the prospect page shows the spend.
+- **One per slug per process:** a second click while one runs answers "already running" and spends
+  nothing.
+- **Claimed tenants (subscription state not `none`):** before any model call it refuses by name,
+  writing nothing, when the rebuild notice cannot be sent: `no_email_sender` (no transactional
+  sender; postgres mode until the Workspace SMTP env is set), `no_reply_to` (`NORTHLIGHT_REPLY_TO`
+  unset), `no_recipient`, `no_site_link` (no `PREVIEW_SHARE_SECRET`), `notice_unapproved`. It also
+  refuses `no_inputs` (a pre-inputs served site cannot keep its look) and `pin_refused`. The
+  candidate keeps the served theme and presentation (INV-20). On a swap, and only then, the
+  customer gets the approved `site_rebuilt` notice (docs/03 INV-28, pin 91a7c4a7...); a failed send
+  leaves the swap in place and is recorded in the `ops_audit` row's `notice` field.
+- **Any tenant whose served site shows owner photos** refuses `owner_photos_served` before any
+  spend: a fresh generation places none, and swapping it in would take them down.
+- Unclaimed prospects regenerate freely, with or without a sender. Their look is derived again.
+
+The console control works the same in postgres; `db.sites.supersedeReady` is retired and nothing
+calls it. The manual SQL below stays valid as a fallback and for reading a failure before you clear
+it:
 
 - **Files mode:** delete `data/sites/<slug>/failure.json`. The next request generates again. The
   console "Clear failed generation" button does this for you, audited.

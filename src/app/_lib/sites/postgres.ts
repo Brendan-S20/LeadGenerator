@@ -2,7 +2,15 @@ import { z } from "zod";
 import { BusinessFacts, FixtureProofFeed, type ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
 import { isDbError } from "@/lib/providers/db";
-import type { Db, GenerationOutput, SitePageInput, SiteRow, StoredSiteRow } from "@/lib/providers/db/types";
+import {
+  REGENERATE_DISCARD_CHANNEL,
+  regenerateDiscardReasonOf,
+  type Db,
+  type GenerationOutput,
+  type SitePageInput,
+  type SiteRow,
+  type StoredSiteRow,
+} from "@/lib/providers/db/types";
 import { parseStoredInputs, type StoredSiteInputs } from "./inputs";
 import { sitePromoteTableOf, type ServedSiteRow } from "./promote-tables";
 import type {
@@ -13,6 +21,8 @@ import type {
   PromoteInput,
   PromoteResult,
   ProspectRecord,
+  RegenerateDiscardRecord,
+  RegenerateDiscardView,
   ServedSite,
   StoredSite,
 } from "./store";
@@ -295,7 +305,7 @@ export async function readServedSite(db: Db, slug: string): Promise<ServedSite |
 
 export async function promoteServedSite(db: Db, slug: string, args: PromoteInput): Promise<PromoteResult> {
   const result = await sitePromoteTableOf(db).promote(slug, { replaces: args.replaces, output: outputOf(args.site) });
-  return result.outcome === "promoted" ? { outcome: "promoted", ref: result.site.id } : { outcome: "stale" };
+  return result.outcome === "promoted" ? { outcome: "promoted", ref: result.site.id, createdAt: result.site.createdAt } : { outcome: "stale" };
 }
 
 export async function recordPromoteFailure(db: Db, slug: string, failure: PromoteFailureRecord): Promise<void> {
@@ -304,6 +314,26 @@ export async function recordPromoteFailure(db: Db, slug: string, failure: Promot
     at: failure.at,
     qaReport: { findings: failure.findings, mediaIds: failure.mediaIds },
   });
+}
+
+/** The marked `regenerate_discarded` row (ADR-0023 decision 4), through the provider's own writer. */
+export async function recordRegenerateDiscard(db: Db, slug: string, discard: RegenerateDiscardRecord): Promise<void> {
+  await db.sites.recordRegenerateDiscard(slug, discard);
+}
+
+/** The tenant's newest row when it is a discard; a later version hides it. */
+export async function readRegenerateDiscard(db: Db, slug: string): Promise<RegenerateDiscardView | null> {
+  const row = await db.sites.getLatest(slug);
+  if (!row || row.channel !== REGENERATE_DISCARD_CHANNEL) return null;
+  const reason = regenerateDiscardReasonOf(row);
+  const colon = row.lastError?.indexOf(":") ?? -1;
+  return {
+    reason,
+    detail: row.lastError !== null && colon >= 0 ? row.lastError.slice(colon + 1).trim() || null : null,
+    costUsd: row.costUsd,
+    ms: row.ms,
+    at: row.finishedAt ?? row.createdAt,
+  };
 }
 
 /** Writes a `generating` row the console can see while the model runs. */

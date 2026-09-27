@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,8 @@ import { NextRequest } from "next/server";
  * as the route's first statement. To prove the test bites, drop that check in
  * `route.ts` (change `requireWriteOperator` to `requireOperator` and feed the
  * write path a forged session): the read-only session then reaches the store and
- * supersedes/clears, and these go red. It is reverted.
+ * regenerates (a candidate built, a discard or a swap recorded, an audit row)
+ * or clears, and these go red. It is reverted.
  *
  * Files mode throughout (the default), with the store rooted at a temp directory
  * through `NORTHLIGHT_PROSPECTS_DIR`/`NORTHLIGHT_SITES_DIR`, so the real default
@@ -46,7 +47,7 @@ const pinnedBackend = vi.hoisted(() => {
   return previous;
 });
 
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 import {
   hashOperatorSecret,
   mintOperatorSession,
@@ -188,6 +189,7 @@ describe("MUTATION PROOF: a read-only session cannot reach any generation write"
 
     expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
     expect(existsSync(join(roots.sitesRoot, slug, "superseded"))).toBe(false);
+    expect(existsSync(join(roots.sitesRoot, slug, "regenerate-discard.json"))).toBe(false);
     expect(auditRows).toEqual([]);
   });
 
@@ -223,12 +225,13 @@ describe("MUTATION PROOF: a read-only session cannot reach any generation write"
     await expect(POST(actReq(cookie, { action: "regenerate", slug, typedSlug: slug, csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
 
     expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
+    expect(existsSync(join(roots.sitesRoot, slug, "regenerate-discard.json"))).toBe(false);
     expect(auditRows).toEqual([]);
   });
 });
 
 describe("a write-capable operator, with CSRF and same-origin, can act", () => {
-  it("regenerates with the typed slug, superseding the served version and recording one site.regenerate row", async () => {
+  it("regenerates with the typed slug: an identical candidate is discarded as unchanged, the live site untouched, one row", async () => {
     const slug = "ok-regen-roofing";
     await seedProspect(slug);
     await requestSite(slug, { roots });
@@ -238,15 +241,54 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     const csrf = opsCsrfToken(writeCookie) as string;
     const res = await POST(actReq(writeCookie, { action: "regenerate", slug, typedSlug: slug, csrf }));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=regenerated`);
+    // The fixture replay rebuilds the same bytes, so there is nothing to swap.
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=discarded_unchanged&spent=0.0000`);
 
-    // The old version was archived and a fresh site is stored.
-    expect(existsSync(join(roots.sitesRoot, slug, "superseded"))).toBe(true);
-    expect(await readStoredSite(slug, roots)).not.toBeNull();
+    // ADR-0023: the served version never came down, and the discard is not a failure.
+    expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
+    expect(existsSync(join(roots.sitesRoot, slug, "superseded"))).toBe(false);
+    expect(existsSync(join(roots.sitesRoot, slug, "regenerate-discard.json"))).toBe(true);
+    expect(await readFailure(slug, roots)).toBeNull();
     expect(auditFor("site.regenerate")).toEqual([
-      { operatorId, action: "site.regenerate", target: slug, detail: { slug, superseded: true, outcome: "ready" } },
+      {
+        operatorId,
+        action: "site.regenerate",
+        target: slug,
+        detail: { slug, outcome: "discarded", reason: "unchanged", costUsd: 0, ms: expect.any(Number), blockers: 0 },
+      },
     ]);
-    expect(before).not.toBeNull();
+  });
+
+  it("regenerates with the typed slug: a candidate that differs and passes is swapped in, the old version archived", async () => {
+    const slug = "swap-regen-roofing";
+    await seedProspect(slug);
+    await requestSite(slug, { roots });
+    const before = await readServedSite(slug, roots);
+    // Sunday's hours change on record, so the rebuilt contact page differs.
+    const record = JSON.parse(readFileSync(join(roots.prospectsRoot, slug, "facts.json"), "utf8")) as { hours: Record<string, string> };
+    record.hours.sun = "by appointment";
+    writeFileSync(join(roots.prospectsRoot, slug, "facts.json"), JSON.stringify(record));
+
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const res = await POST(actReq(writeCookie, { action: "regenerate", slug, typedSlug: slug, csrf }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${slug}?gen=promoted&spent=0.0000&notice=not_claimed`);
+    const after = await readServedSite(slug, roots);
+    expect(after?.ref).not.toBe(before?.ref);
+    expect(readdirSync(join(roots.sitesRoot, slug, "superseded"))).toHaveLength(1);
+    expect(auditFor("site.regenerate")).toEqual([
+      {
+        operatorId,
+        action: "site.regenerate",
+        target: slug,
+        detail: { slug, outcome: "promoted", claimed: false, costUsd: 0, ms: expect.any(Number), notice: "not_claimed" },
+      },
+    ]);
+  });
+
+  it("the route may run for 300 seconds, so a regenerate can wait for its candidate (ADR-0023)", () => {
+    expect(maxDuration).toBe(300);
   });
 
   it("clears a stuck qa_failed generation with the plain confirm and records generation.clear_failed", async () => {
@@ -349,12 +391,14 @@ describe("the write is refused unless every control passes, and mutates nothing 
   });
 });
 
-describe("regenerate is a fresh generation, not the promote: a pre-inputs site is fixed, and the promote's no_inputs guard is unchanged", () => {
+describe("regenerate rebuilds from the facts, not the stored inputs: a pre-inputs site is fixed, and the promote's no_inputs guard is unchanged", () => {
   it("a pre-inputs served site regenerates into an inputs-carrying site", async () => {
     const slug = "preinputs-roofing";
     await seedProspect(slug);
     // A served site stored WITHOUT inputs, the old (pre-inputs) shape: the promote
-    // refuses to rebuild it, and regenerating it is the documented fix.
+    // refuses to rebuild it, and regenerating it is the documented fix. The
+    // tenant is unclaimed, so nothing needs pinning; a claimed one refuses
+    // no_inputs (src/app/_lib/sites/regenerate.test.ts).
     await writeStoredSite(slug, { pages: { "/": "<html><title>Old</title></html>" }, generation: fakeGeneration() }, roots);
     expect((await readServedSite(slug, roots))?.inputs).toBeNull();
 

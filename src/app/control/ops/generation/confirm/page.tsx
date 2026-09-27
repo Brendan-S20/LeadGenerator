@@ -2,15 +2,19 @@ import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
+import { CLEAR_FAILED_WHAT, REGENERATE_CASES, REGENERATE_COST_AND_UPTIME, REGENERATE_WHAT } from "./copy";
 
 /**
  * /ops/generation/confirm. The confirm step for the two generation writes
  * (ADR-0022 decision 4 and 6c, INV-28 clause 5 amendment condition 5).
  *
- *   regenerate    Supersedes the served version and runs a fresh generation. A
- *                 takedown-grade change to the customer's OWN live site, so the
- *                 friction is the TYPED tenant slug: the operator retypes the
- *                 slug to confirm, exactly as an owner-photo withdraw does.
+ *   regenerate    Builds a candidate beside the served site and swaps it in only
+ *                 on a clean gate (ADR-0023). It spends a model call whether or
+ *                 not the candidate passes and can replace what the customer's
+ *                 visitors see, so the friction is the TYPED tenant slug: the
+ *                 operator retypes the slug to confirm, exactly as an
+ *                 owner-photo withdraw does. The page says it costs a model
+ *                 call whether or not it passes and that the live site stays up.
  *   clear_failed  Clears a `qa_failed` generation so the tenant can generate
  *                 again. A failure never replaces the served version, so this
  *                 touches no live site: a PLAIN confirm suffices, and the copy
@@ -41,13 +45,13 @@ const CONFIRM_CSS = `
   border:1px solid var(--np-line);border-radius:var(--np-radius-s);text-decoration:none;font-weight:700}
 .ops-confirm code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .ops-confirm .ops-blast{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--np-danger);line-height:1.45}
+.ops-confirm ul.ops-cases{margin:0 0 10px;padding-left:20px}
+.ops-confirm ul.ops-cases li{margin:0 0 6px;line-height:1.45}
 `;
 
 const WHAT: Readonly<Record<"regenerate" | "clear_failed", string>> = {
-  regenerate:
-    "Regenerate supersedes the tenant's current served site and runs a fresh generation (a model call). The current version is archived, then rebuilt from the tenant's confirmed facts. This replaces what the customer's visitors see.",
-  clear_failed:
-    "Clear the failed generation so the tenant is eligible to generate again. A failed generation never replaced the served version, so this touches no live site: it only removes the recorded failure. Fix the cause first, or the next generation fails the same way.",
+  regenerate: REGENERATE_WHAT,
+  clear_failed: CLEAR_FAILED_WHAT,
 };
 
 export default async function OpsGenerationConfirmPage({
@@ -80,10 +84,14 @@ export default async function OpsGenerationConfirmPage({
         </p>
 
         {typed ? (
-          <p className="ops-blast">
-            This is a change to the customer&apos;s own live site. <code>{slug}</code>&apos;s served version is superseded and
-            rebuilt at once.
-          </p>
+          <>
+            <p className="ops-blast">{REGENERATE_COST_AND_UPTIME}</p>
+            <ul className="ops-cases ops-note">
+              {REGENERATE_CASES.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </>
         ) : (
           <p className="ops-note" style={{ margin: "0 0 8px" }}>
             This is not a change to any live site, so a plain confirm is enough (no typed slug).

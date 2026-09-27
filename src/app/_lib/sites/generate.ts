@@ -1,10 +1,7 @@
-import { generateSite } from "@/lib/pipeline/run";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
-import { derivePresentation } from "@/lib/design/derive";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
-import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "./inputs";
+import { buildCandidate } from "./candidate";
 import { ensureModelsProvider } from "./provider-bootstrap";
-import { renderFromInputs } from "./render";
 import {
   beginGeneration,
   defaultRoots,
@@ -34,13 +31,6 @@ import {
  * multiple instances before that lands has reintroduced the double-generation
  * bug this map exists to prevent.
  */
-
-const TENANT_ROOT =
-  // Mirrors `middleware.ts`'s own default. Kept as a separate constant rather
-  // than imported from there: this value only ever builds a canonical URL and
-  // JSON-LD `@id`, never a host-to-tenant trust decision, so it does not
-  // belong sharing a definition with the file that makes that decision.
-  process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 const DEFAULT_TIMEOUT_MS = 2500;
 
@@ -132,67 +122,20 @@ async function runGeneration(slug: string, record: ProspectRecord, roots: StoreR
 
   try {
     await beginGeneration(slug, { channel, startedAt: startedAt.toISOString() }, roots);
-    const seed = record.seed ?? slug;
-    const siteUrl = `https://${slug}.${TENANT_ROOT}`;
-    // Stock is wired only now that `/_media` serves it (src/app/_lib/media/
-    // serve.ts): a band whose bytes 404 is worse than no band. With no port,
-    // or an empty library, generateSite places nothing and makes no place
-    // call, and the pages below render byte for byte as before stock.
-    const result = await generateSite(record.facts, {
-      proof: record.proof,
-      surface: "preview",
-      siteUrl,
-      ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
-    });
-    const finishedAt = new Date();
+    // The build is the store-free candidate (`./candidate.ts`, ADR-0023
+    // decision 2); this function adds the writes that make it the served
+    // site, or the recorded failure.
+    const candidate = await buildCandidate({ slug, record, stockPort, channel, startedAt });
 
-    if (!result.qa.passed) {
-      // The QA gate's word is final here exactly as it is on every other
-      // channel: a site that fails it is a failed generation, not a
-      // degraded one. Nothing is written to `pages.json`.
-      const blockers = result.qa.findings.filter((f) => f.severity === "blocker");
-      const failure: FailureRecord = {
-        error: `QA gate failed: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
-        at: finishedAt.toISOString(),
-        qa: { findings: result.qa.findings },
-      };
-      await writeFailure(slug, failure, roots);
-      return { status: "failed", failure };
+    if (candidate.status === "qa_failed") {
+      // Nothing is written to `pages.json`: a failed gate is a failed
+      // generation, recorded as such.
+      await writeFailure(slug, candidate.failure, roots);
+      return { status: "failed", failure: candidate.failure };
     }
 
-    // What the pages are rendered from, stored beside them so a later owner
-    // photo promote can rebuild this exact site with no model call
-    // (`./inputs.ts`, ADR-0019 decision 6). The placed stock is exactly what
-    // the QA gate rendered and passed, stored as root-relative /_media URLs
-    // under the tenant's media ids; the tenant `media` rows DRESS minted are
-    // its durable record. An empty placement renders no band, so the page
-    // bytes match a site generated before stock existed.
-    const inputs: StoredSiteInputs = {
-      schema: SITE_INPUTS_SCHEMA,
-      plan: result.plan,
-      pages: result.pages,
-      stock: result.stock,
-      presentation: derivePresentation(seed, result.plan.theme),
-      siteUrl,
-      surface: "preview",
-      previewBanner: true,
-      factsSha256: factsDigest(record.facts),
-      proofSha256: proofDigest(record.proof),
-      seed,
-      ownerPhotos: {},
-    };
-    const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
-
-    const generation: GenerationRecord = {
-      channel,
-      costUsd: result.costUsd,
-      ms: result.ms,
-      startedAt: startedAt.toISOString(),
-      finishedAt: finishedAt.toISOString(),
-      qa: { passed: result.qa.passed, metrics: result.qa.metrics, findings: result.qa.findings },
-    };
-
-    await writeStoredSite(slug, { pages, generation, inputs }, roots);
+    const { pages, generation } = candidate.site;
+    await writeStoredSite(slug, candidate.site, roots);
     // Insert if absent: if another writer got there first, its site is the
     // one that serves, and this response serves it too.
     const served = await readStoredSite(slug, roots);

@@ -1,20 +1,25 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
- * `applyGenerationWrite` and INV-28 clause 5 condition 2 (every console write
- * records one ops_audit row naming the operator). A regenerate supersedes the
- * served version, which takes the customer's live site down, BEFORE the fresh
- * generation runs; if that generation (or the failure clear between them)
- * throws, the supersede is still a recorded write and must be audited. The gate
- * and mutation proofs for this route are in
- * `src/app/control/ops/generation/act/route.test.ts`, unchanged.
+ * `applyGenerationWrite` after ADR-0023, and INV-28 clause 5 condition 2
+ * (every console write records one ops_audit row naming the operator; ADR-0024).
+ *
+ * The regenerate's outcomes each land on their own redirect, and exactly the
+ * ones that recorded something (a swap, a discard with its spend, a first
+ * generation) write one `site.regenerate` row; a refusal and an `in_progress`
+ * answer write nothing. The incomplete-write contract is kept for the one
+ * regenerate path that records before it can throw: a first generation clears
+ * a recorded failure, then runs generate-on-request, which can throw. The
+ * gate and mutation proofs for this route are in
+ * `src/app/control/ops/generation/act/route.test.ts`; the orchestration's own
+ * proofs in `src/app/_lib/sites/regenerate.test.ts`.
  *
  * Files mode (pinned before the store loads), rooted at a temp directory. A
- * prospect whose facts.json is not JSON makes `requestSite` throw a SyntaxError
+ * prospect whose facts.json is not JSON makes the store throw a SyntaxError
  * whose message quotes the file, which is exactly the kind of message the audit
  * row must never carry.
  */
@@ -35,11 +40,15 @@ const { OPS_SESSION_COOKIE } = await import("./gate");
 const { installOpsAccounts, inMemoryOpsAccounts } = await import("./accounts-db");
 const { setStoreDbForTests } = await import("@/app/_lib/data-backend");
 const { fakeDb } = await import("@/lib/providers/db");
+const { setProviders } = await import("@/lib/providers");
+const { fakeModelProvider } = await import("@/lib/providers/models/fake");
 type OpsAuditEntry = import("./accounts-db").OpsAuditEntry;
 type ResolvedOpsSession = import("./accounts-db").ResolvedOpsSession;
 type GenerationAdmin = import("./generation-write").GenerationAdmin;
+type RegenerateOutcome = import("@/app/_lib/sites/regenerate").RegenerateOutcome;
 type Db = import("@/lib/providers/db").Db;
 
+const VANDENBERG = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
 const SLUG = "alpha-roofing";
 const LEAK = "owner@alpha-roofing.test";
 const COOKIE = "a-session-cookie-value";
@@ -75,24 +84,44 @@ function req(fields: Record<string, string>): NextRequest {
 
 const regenerateReq = () => req({ action: "regenerate", slug: SLUG, typedSlug: SLUG });
 const clearReq = () => req({ action: "clear_failed", slug: SLUG, confirm: "1" });
+const location = (res: Response) => res.headers.get("location");
+const at = (query: string) => `http://localhost:3000/ops/prospects/${SLUG}?${query}`;
 
 function installAudit(append: (e: OpsAuditEntry) => Promise<void>): void {
   installOpsAccounts({ ...inMemoryOpsAccounts(), appendAudit: append });
 }
 
-/** A served files-mode site (the admin checks only that the two files exist). */
-function serveSite(): void {
-  const site = join(roots.sitesRoot, SLUG);
-  mkdirSync(site, { recursive: true });
-  writeFileSync(join(site, "pages.json"), "{}");
-  writeFileSync(join(site, "generation.json"), "{}");
+/** An admin whose regenerate answers `outcome`. */
+function answering(outcome: RegenerateOutcome): GenerationAdmin {
+  return {
+    async clearFailed() {
+      return { cleared: false };
+    },
+    async regenerate() {
+      return outcome;
+    },
+  };
 }
 
-/** A prospect whose facts are not JSON: `requestSite` throws a SyntaxError quoting it. */
+/** A real prospect record, from the vandenberg fixture. */
+function validProspect(): void {
+  const p = join(roots.prospectsRoot, SLUG);
+  mkdirSync(p, { recursive: true });
+  writeFileSync(join(p, "facts.json"), readFileSync(join(VANDENBERG, "facts.json")));
+  writeFileSync(join(p, "proof.json"), readFileSync(join(VANDENBERG, "proof.json")));
+}
+
+/** A prospect whose facts are not JSON: the store throws a SyntaxError quoting it. */
 function corruptProspect(): void {
   const p = join(roots.prospectsRoot, SLUG);
   mkdirSync(p, { recursive: true });
   writeFileSync(join(p, "facts.json"), `{not json ${LEAK}`);
+}
+
+function recordedFailure(): void {
+  const site = join(roots.sitesRoot, SLUG);
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "failure.json"), JSON.stringify({ error: "QA gate failed: 1 blocker.", at: "2026-09-26T00:00:00.000Z" }));
 }
 
 beforeEach(() => {
@@ -104,6 +133,14 @@ beforeEach(() => {
   audit = [];
   installAudit(async (e) => {
     audit.push(e);
+  });
+  setProviders({
+    models: fakeModelProvider(VANDENBERG),
+    places: null as never,
+    gbp: null as never,
+    domains: null as never,
+    email: null as never,
+    outbound: null as never,
   });
 });
 
@@ -121,76 +158,143 @@ afterEach(() => {
   }
 });
 
-describe("condition 2: a regenerate that superseded the served site is audited when the generation throws", () => {
-  it("files mode: exactly one site.regenerate row, superseded, step generate, the error class and never its message", async () => {
-    serveSite();
-    corruptProspect();
-    const res = await applyGenerationWrite(regenerateReq(), GATE, () => filesGenerationAdmin(roots));
+describe("each regenerate outcome lands on its own result, and only a recorded one is audited", () => {
+  it("promoted: one row with the spend and the notice outcome, and the redirect carries the spend", async () => {
+    const res = await applyGenerationWrite(
+      regenerateReq(),
+      GATE,
+      () => answering({ kind: "promoted", ref: "r2", claimed: true, costUsd: 0.4512, ms: 61000, notice: { status: "sent" } }),
+    );
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${SLUG}?gen=failed`);
-    // The served version really is gone (archived), which is why the row is owed.
-    expect(existsSync(join(roots.sitesRoot, SLUG, "pages.json"))).toBe(false);
-    expect(readdirSync(join(roots.sitesRoot, SLUG, "superseded"))).toHaveLength(1);
+    expect(location(res)).toBe(at("gen=promoted&spent=0.4512&notice=sent"));
     expect(audit).toEqual([
       {
         operatorId: "op-1",
         action: "site.regenerate",
         target: SLUG,
-        detail: { slug: SLUG, superseded: true, outcome: "threw", step: "generate", error: "SyntaxError" },
+        detail: { slug: SLUG, outcome: "promoted", claimed: true, costUsd: 0.4512, ms: 61000, notice: "sent" },
+      },
+    ]);
+  });
+
+  it("promoted with a failed notice: the failure code is in the row, never an address", async () => {
+    const res = await applyGenerationWrite(
+      regenerateReq(),
+      GATE,
+      () => answering({ kind: "promoted", ref: "r2", claimed: true, costUsd: 0.45, ms: 1, notice: { status: "failed", error: "TypeError" } }),
+    );
+    expect(location(res)).toBe(at("gen=promoted&spent=0.4500&notice=failed"));
+    expect(audit[0]?.detail).toMatchObject({ notice: "failed:TypeError" });
+  });
+
+  it("discarded: one row with the reason and the spend", async () => {
+    const res = await applyGenerationWrite(
+      regenerateReq(),
+      GATE,
+      () => answering({ kind: "discarded", reason: "qa_failed", costUsd: 0.47, ms: 58000, blockers: 3 }),
+    );
+    expect(location(res)).toBe(at("gen=discarded_qa_failed&spent=0.4700"));
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "site.regenerate",
+        target: SLUG,
+        detail: { slug: SLUG, outcome: "discarded", reason: "qa_failed", costUsd: 0.47, ms: 58000, blockers: 3 },
+      },
+    ]);
+  });
+
+  it("first generation: one row naming what the generation settled as", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => answering({ kind: "first_generation", clearedFailure: true, status: "pending" }));
+    expect(location(res)).toBe(at("gen=first_pending"));
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "site.regenerate",
+        target: SLUG,
+        detail: { slug: SLUG, outcome: "first_generation", clearedFailure: true, generation: "pending" },
+      },
+    ]);
+  });
+
+  it("a refusal writes nothing and names the reason", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => answering({ kind: "refused", reason: "no_email_sender" }));
+    expect(location(res)).toBe(at("gen=refused_no_email_sender"));
+    expect(audit).toEqual([]);
+  });
+
+  it("in_progress writes nothing", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => answering({ kind: "in_progress" }));
+    expect(location(res)).toBe(at("gen=in_progress"));
+    expect(audit).toEqual([]);
+  });
+});
+
+describe("condition 2: a first generation that cleared a failure is audited when the generation throws", () => {
+  it("postgres admin: the clear landed, then generate-on-request threw: the incomplete error, the class and never the message", async () => {
+    validProspect();
+    const base = fakeDb();
+    setStoreDbForTests({
+      ...base,
+      sites: {
+        ...base.sites,
+        // The clear lands; the facts then go bad, so the generation's own
+        // prospect read throws.
+        supersedeFailed: async () => {
+          corruptProspect();
+          return { superseded: true };
+        },
+      },
+    } as Db);
+    const err = await postgresGenerationAdmin({}).regenerate(SLUG).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GenerationWriteIncompleteError);
+    expect(err).toMatchObject({ step: "generate", errorKind: "SyntaxError" });
+    expect((err as Error).message).not.toContain(LEAK);
+  });
+
+  it("the handler writes exactly one site.regenerate row for it, and reports gen=failed", async () => {
+    validProspect();
+    const base = fakeDb();
+    setStoreDbForTests({
+      ...base,
+      sites: {
+        ...base.sites,
+        supersedeFailed: async () => {
+          corruptProspect();
+          return { superseded: true };
+        },
+      },
+    } as Db);
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => postgresGenerationAdmin({}));
+    expect(location(res)).toBe(at("gen=failed"));
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "site.regenerate",
+        target: SLUG,
+        detail: { slug: SLUG, outcome: "threw", clearedFailure: true, step: "generate", error: "SyntaxError" },
       },
     ]);
     expect(JSON.stringify(audit)).not.toContain(LEAK);
   });
 
-  it("files mode: nothing served and no failure to clear, so a throw changed nothing and writes no row", async () => {
+  it("nothing cleared: a throw changed nothing, so the bare error propagates and no row is written", async () => {
     corruptProspect();
-    const res = await applyGenerationWrite(regenerateReq(), GATE, () => filesGenerationAdmin(roots));
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${SLUG}?gen=failed`);
+    const err = await filesGenerationAdmin(roots, {}).regenerate(SLUG).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyntaxError);
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => filesGenerationAdmin(roots, {}));
+    expect(location(res)).toBe(at("gen=failed"));
     expect(audit).toEqual([]);
   });
 
-  it("postgres admin: a supersede that landed, then a generation that throws, raises the incomplete error", async () => {
-    corruptProspect();
-    const base = fakeDb();
-    setStoreDbForTests({
-      ...base,
-      sites: { ...base.sites, supersedeReady: async () => ({ superseded: true }), supersedeFailed: async () => ({ superseded: false }) },
-    } as Db);
-    const err = await postgresGenerationAdmin().regenerate(SLUG).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(GenerationWriteIncompleteError);
-    expect(err).toMatchObject({ superseded: true, step: "generate", errorKind: "SyntaxError" });
-    expect((err as Error).message).not.toContain(LEAK);
-  });
-
-  it("postgres admin: the failure clear throwing after the supersede raises the incomplete error at clear_failed", async () => {
-    const base = fakeDb();
-    setStoreDbForTests({
-      ...base,
-      sites: {
-        ...base.sites,
-        supersedeReady: async () => ({ superseded: true }),
-        supersedeFailed: async () => {
-          throw new Error("update refused");
-        },
-      },
-    } as Db);
-    await expect(postgresGenerationAdmin().regenerate(SLUG)).rejects.toMatchObject({ name: "GenerationWriteIncompleteError", superseded: true, step: "clear_failed" });
-  });
-
-  it("postgres admin: nothing superseded and the clear throwing changed nothing, so the bare error propagates", async () => {
-    const base = fakeDb();
-    const bare = new Error("update refused");
-    setStoreDbForTests({
-      ...base,
-      sites: {
-        ...base.sites,
-        supersedeReady: async () => ({ superseded: false }),
-        supersedeFailed: async () => {
-          throw bare;
-        },
-      },
-    } as Db);
-    await expect(postgresGenerationAdmin().regenerate(SLUG)).rejects.toBe(bare);
+  it("files admin, end to end: a recorded failure is cleared and a first generation runs, audited once", async () => {
+    validProspect();
+    recordedFailure();
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () => filesGenerationAdmin(roots, {}));
+    expect(location(res)).toBe(at("gen=first_ready"));
+    expect(existsSync(join(roots.sitesRoot, SLUG, "failure.json"))).toBe(false);
+    expect(existsSync(join(roots.sitesRoot, SLUG, "generation.json"))).toBe(true);
+    expect(audit.map((r) => r.detail)).toEqual([{ slug: SLUG, outcome: "first_generation", clearedFailure: true, generation: "ready" }]);
   });
 });
 
@@ -198,14 +302,14 @@ describe("condition 2: a clear that landed is audited when a later step throws",
   it("exactly one generation.clear_failed row, naming the step", async () => {
     const admin: GenerationAdmin = {
       async clearFailed() {
-        throw new GenerationWriteIncompleteError(false, "cleanup", "Error");
+        throw new GenerationWriteIncompleteError("cleanup", "Error");
       },
       async regenerate() {
         throw new Error("not called");
       },
     };
     const res = await applyGenerationWrite(clearReq(), GATE, () => admin);
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${SLUG}?gen=failed`);
+    expect(location(res)).toBe(at("gen=failed"));
     expect(audit).toEqual([
       { operatorId: "op-1", action: "generation.clear_failed", target: SLUG, detail: { slug: SLUG, outcome: "threw", step: "cleanup", error: "Error" } },
     ]);
@@ -217,37 +321,78 @@ describe("an audit-write failure never hides what the write did", () => {
     throw new Error("ops_audit insert refused");
   };
 
-  it("an incomplete regenerate still reports gen=failed, with audit=failed added, and does not throw", async () => {
-    serveSite();
-    corruptProspect();
+  it("an incomplete first generation still reports gen=failed, with audit=failed added, and does not throw", async () => {
+    validProspect();
+    const base = fakeDb();
+    setStoreDbForTests({
+      ...base,
+      sites: {
+        ...base.sites,
+        supersedeFailed: async () => {
+          corruptProspect();
+          return { superseded: true };
+        },
+      },
+    } as Db);
     installAudit(failing);
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      const res = await applyGenerationWrite(regenerateReq(), GATE, () => filesGenerationAdmin(roots));
+      const res = await applyGenerationWrite(regenerateReq(), GATE, () => postgresGenerationAdmin({}));
       expect(res.status).toBe(303);
-      expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${SLUG}?gen=failed&audit=failed`);
+      expect(location(res)).toBe(at("gen=failed&audit=failed"));
       expect(logged.mock.calls).toEqual([["[ops] ops_audit row not written for site.regenerate: Error"]]);
     } finally {
       logged.mockRestore();
     }
   });
 
-  it("a completed regenerate still reports gen=regenerated, with audit=failed added", async () => {
+  it("a swap still reports gen=promoted with its spend, with audit=failed added", async () => {
     installAudit(failing);
-    const admin: GenerationAdmin = {
-      async clearFailed() {
-        return { cleared: false };
-      },
-      async regenerate() {
-        return { superseded: true, outcome: "ready" };
-      },
-    };
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      const res = await applyGenerationWrite(regenerateReq(), GATE, () => admin);
-      expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/prospects/${SLUG}?gen=regenerated&audit=failed`);
+      const res = await applyGenerationWrite(
+        regenerateReq(),
+        GATE,
+        () => answering({ kind: "promoted", ref: "r2", claimed: false, costUsd: 0.45, ms: 1, notice: { status: "not_claimed" } }),
+      );
+      expect(location(res)).toBe(at("gen=promoted&spent=0.4500&notice=not_claimed&audit=failed"));
     } finally {
       logged.mockRestore();
     }
+  });
+
+  it("a discard still reports its reason and spend, with audit=failed added", async () => {
+    installAudit(failing);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await applyGenerationWrite(regenerateReq(), GATE, () => answering({ kind: "discarded", reason: "stale", costUsd: 0.5, ms: 1, blockers: 0 }));
+      expect(location(res)).toBe(at("gen=discarded_stale&spent=0.5000&audit=failed"));
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+describe("ADR-0023 decision 8: nothing outside the db provider calls sites.supersedeReady", () => {
+  const SRC = join(process.cwd(), "src");
+  const PROVIDERS = join(SRC, "lib/providers") + sep;
+  const SELF = join(SRC, "app/_lib/ops/generation-write.test.ts");
+
+  function sources(d: string): string[] {
+    const out: string[] = [];
+    for (const name of readdirSync(d)) {
+      const path = join(d, name);
+      if (statSync(path).isDirectory()) out.push(...sources(path));
+      else if (/\.(ts|tsx)$/.test(name)) out.push(path);
+    }
+    return out;
+  }
+
+  it("no call, override or reference by member access", () => {
+    const offenders = sources(SRC)
+      .filter((f) => !f.startsWith(PROVIDERS) && f !== SELF)
+      .filter((f) => /\.supersedeReady\b|\bsupersedeReady\s*[:(]/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(process.cwd(), f));
+    expect(offenders).toEqual([]);
   });
 });

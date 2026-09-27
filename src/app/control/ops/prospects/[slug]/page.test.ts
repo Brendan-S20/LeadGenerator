@@ -9,6 +9,8 @@ import { discover } from "@/lib/pipeline/discover/discover";
 import { DomainLimiter } from "@/lib/pipeline/discover/fetcher";
 import { writeCandidates } from "@/lib/pipeline/discover/store";
 import { fakeClock, siteTransport } from "@/lib/pipeline/discover/testing";
+import { recordRegenerateDiscard } from "@/app/_lib/sites/store";
+import { AUDIT_FAILED_BANNER } from "../../uploads/banners";
 
 /**
  * The crawl detail page at its enforcement point: the page itself, called the
@@ -211,5 +213,61 @@ describe("/ops/prospects/[slug] content", () => {
     expect(html).toContain("candidates.json");
     expect(html).not.toContain("Proudly the best");
     expect(html).not.toContain(HOST);
+  });
+});
+
+describe("/ops/prospects/[slug] generation results (ADR-0023, ADR-0024)", () => {
+  beforeEach(async () => {
+    shared.cookie = session();
+  });
+
+  async function renderWith(slug: string, q: Record<string, string>): Promise<string> {
+    const element = await OpsProspectDetailPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(q) });
+    return renderToStaticMarkup(element);
+  }
+
+  it("shows a swap with its spend and the notice outcome, and audit=failed beside it, never instead of it", async () => {
+    const html = await renderWith("lakeshore", { gen: "promoted", spent: "0.4512", notice: "sent", audit: "failed" });
+    expect(html).toContain("replaced the live site, which stayed up throughout");
+    expect(html).toContain("Spent $0.45 on the model call.");
+    expect(html).toContain("The customer was emailed that the site was rebuilt.");
+    expect(html).toContain(AUDIT_FAILED_BANNER);
+    expect(html.indexOf("Spent $0.45")).toBeLessThan(html.indexOf(AUDIT_FAILED_BANNER));
+  });
+
+  it("shows a discard with its spend, and a refusal as nothing spent", async () => {
+    expect(await renderWith("lakeshore", { gen: "discarded_qa_failed", spent: "0.4700" })).toContain(
+      "failed the QA gate and was discarded. The live site was not changed. Spent $0.47 on the model call.",
+    );
+    const refused = await renderWith("lakeshore", { gen: "refused_no_email_sender" });
+    expect(refused).toContain("Refused before any model call.");
+    expect(refused).toContain("Nothing was changed and nothing was spent.");
+  });
+
+  it("renders nothing for a result it never sends, and never prints a spend that is not a number", async () => {
+    const html = await renderWith("lakeshore", { gen: "refused_<script>", spent: "1e9" });
+    expect(html).not.toContain("Refused");
+    const odd = await renderWith("lakeshore", { gen: "discarded_stale", spent: "<b>9</b>" });
+    expect(odd).toContain("The spend was not reported.");
+    expect(odd).not.toContain("<b>9</b>");
+  });
+
+  it("shows the last discarded regenerate from the store, with its reason and spend", async () => {
+    await recordRegenerateDiscard(
+      "lakeshore",
+      {
+        reason: "qa_failed",
+        detail: "served-bytes gate, 1 blocker: pack theme-mismatch",
+        costUsd: 0.4471,
+        ms: 61000,
+        startedAt: "2026-09-27T10:00:00.000Z",
+        finishedAt: "2026-09-27T10:01:01.000Z",
+      },
+      fixture.roots,
+    );
+    const html = await renderWith("lakeshore", {});
+    expect(html).toContain("Last discarded regenerate at 2026-09-27T10:01:01.000Z: the candidate failed the QA gate");
+    expect(html).toContain("pack theme-mismatch");
+    expect(html).toContain("spent $0.45, 61 s. The live site was not changed.");
   });
 });
