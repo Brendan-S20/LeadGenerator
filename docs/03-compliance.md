@@ -642,6 +642,28 @@ row missing, and INV-2's 48 hours never started. Required:
    ref is V1, and nothing else is written. Two grants, one row written: CF2 lists it and the re-run
    writes only the missing grant's row.
 
+**Status 2026-09-27, the promote ledger fix reviewed before push (rule 6, sprint gg, commit 2a7c355):
+PASS WITH ONE CONDITION. Nothing blocks the push.** Reviewed from `git show 2a7c355`. Proof: a clean
+worktree at 2a7c355 ran `promote-ledger-finish`, `promote`, `dashboard-owner-ledger`,
+`regenerate-owner-photos` and the uploads banners (5 files, 70 of 70), and all of `app/_lib/photos`,
+`ops/dashboard*`, `sites/regenerate*` and `ops/uploads` (256 passed, 8 skipped). No em dash added.
+Items 2, 3 and 4 are met as ruled: `ownerLedgerMissing` is per id and side and shared by CF2, the
+regenerate backstop and the finish; late rows carry the version's `generation.finishedAt`; the finish
+writes only missing ids by grant and a throw refuses `owner_ledger_pending` with nothing rendered,
+swapped or sent. The fixture's "3 of your photos are up" is true by id (X plus the pair Y) and is
+accepted. The two banner lines are operator-only and accurate.
+
+- **CF4, joins CF2, before the first real owner photo promote.** Item 1 said the finish runs after the
+  served read; it runs after the preflight instead, so `inputs_changed` (and `no_email_sender`,
+  `no_reply_to`, `no_recipient`, `no_site_link`) refuse before any missing row is written. A tenant
+  whose facts changed after an unlogged photo change is then stuck: the promote CF2 names refuses
+  `inputs_changed`, the regenerate refuses `owner_ledger_pending`, and U2 bars a hand write, so the
+  photo stays on his site with no row on its grant and no email. Fix: read the served site first and
+  run step 1b directly after it, before every other refusal. Writing a row needs neither facts nor a
+  sender; a row that cannot yet be told stays unnotified, where B3's alert sees it. Test: facts
+  edited after V1's unlogged change, the promote writes V1's row at V1's finish, then refuses
+  `inputs_changed`, and CF2 lists nothing. **CF2 stays open on CF4 alone.**
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
