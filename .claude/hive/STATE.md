@@ -26,7 +26,23 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Prior: Sprint 2026-09-27-ff closed 2026-09-27, three waves, all pushed. Landed: owner
+**Sprint 2026-09-27-gg, open.** Brendan, 2026-09-27: "complete anything that's remaining or that's
+not needing my input; if there's nothing, QA and make adjustments according to the response." Wave A
+closes backlog items that need no Brendan input; wave B is a full QA pass (qa-verifier) and fixes.
+
+| Work | Owner | Paths | Wave |
+|---|---|---|---|
+| Owner-photo carry-forward in regenerate (ADR-0023 decision 7, the promote's re-dress plus B1 check, retire owner_photos_served); dedupe normalizeEmail onto providers/outbound/normalize.ts; screenshot-ops fixture adds lifecycle and rebuiltNotices, then required | platform-engineer | `src/app/**`, `scripts/screenshot-ops.tsx` | A |
+| W2 widen listForOps to every action_log class; storage hygiene (rejected photo bytes, orphan variants) | integrations-engineer | `src/lib/providers/**` | A |
+| ADR-0023 to accepted with pointer lines in ADR-0012 and ADR-0017; verify ADR-0017 amendment and ADR-0021 addendum backlog items, write what is missing | architect | `docs/adr/**` | A |
+| docs/05 section for filled owner-photo slots | designer | `docs/05-design-system.md` | A |
+| Reconcile docs/copy-funnel-spec.md with CustomerReady and the approved notices; re-cut the checkout domain line | growth | `docs/copy-funnel-spec.md` | A |
+| docs/07 frame nouns | industry-analyst | `docs/07-industry-packs.md` | A |
+| Review ADR-0019 decision 6's QA image rule and take ownership, report only | pipeline-engineer | read-only; `src/lib/pipeline/**` if a change is needed | A |
+| Review carry-forward and any copy change, veto | compliance-officer | `docs/03-compliance.md` | A |
+| Full QA: build, suite, scans, Lighthouse on generated sites, screenshots front house and console at 390 and 1280, live deployment probe | qa-verifier | none (proof only) | B |
+
+Prior: Sprint 2026-09-27-ff closed 2026-09-27, three waves, all pushed. Landed: owner
 photo consent wording v2 (Brendan, in writing, "Apply consent v2"); ADR-0023 regenerate builds a
 gated candidate and swaps through promote_site, never taking a live site down, with the G1
 site_rebuilt notice (pinned, G1_NOTICE_APPROVED true on compliance's four tests) and the G2 console
