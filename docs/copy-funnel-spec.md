@@ -3,8 +3,12 @@
 Written by growth, sprint 2026-09-21-e. Re-cut by growth, sprint 2026-09-22-h, task #26, to the
 evidence-ranked wedge. Photo ownership lines rewritten by growth, sprint 2026-09-25-q, INV-29
 condition S7. Product name reconciled to CustomerReady by growth, sprint 2026-09-27-ee, to match
-the 2026-09-26 rename in code; no other word moved. These words are the source of truth for every
-money-bearing surface.
+the 2026-09-26 rename in code; no other word moved. Reconciled with the shipped code and the
+compliance rulings of 2026-09-27 by growth, sprint 2026-09-27-gg: sections 3, 5 and 7 now carry the
+approved, pinned notices; section 0.1 gains `EXPORT_SITE_NO_DOMAIN`; section 6 carries the account
+lines compliance ruled; section 4's checkout line is re-cut, pending compliance review. These words
+are the source of truth for every money-bearing surface, except that for the pinned notices
+`docs/03-compliance.md` is the source and the copies here are for reading.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
 
@@ -39,12 +43,27 @@ Rules that bind every line in this document:
   the vendors this buyer distrusts do.
 - No em dashes. No AI tells.
 
-**Blocking dependency, read before implementing.** Every "registered in your name" line below is
-written to the recommended answer to open question #2 in `.claude/hive/STATE.md` (registrant of
-record: the customer, always). That question is still open and the ADR is pending Brendan. **No
-surface ships a registrant claim until he answers "the customer."** If he answers "The North," the
-ownership wedge is gone and this document comes back to growth for a rewrite, not to an implementer
-for a word swap. Ownership lines that hold either way are marked "safe now" where they appear.
+**The registrant question, answered.** Every "registered in your name" line below was written to
+the recommended answer to open question #2 in `.claude/hive/STATE.md`. Brendan answered it in
+writing on 2026-09-23: the customer buys or brings his own domain, registered to him (ADR-0013,
+accepted). The safe-now fallbacks are retired. If that answer is ever reversed, the ownership wedge
+is gone and this document comes back to growth for a rewrite, not to an implementer for a word swap.
+
+**Two kinds of surface, compliance ruling 2026-09-27 (`docs/03-compliance.md`, INV-26, "Ruling
+2026-09-27, the export sentence on a tenant's own surfaces").** An answer to the registrant question
+does not mean every customer has a domain. A customer may bring his own, whose registrant we never
+verify, or stay on a customerready.app subdomain, which is ours.
+
+- **Offer surfaces** describe the deal before purchase: the preview owner block (section 1), the
+  claim page (section 2), the landing page (section 8). The domain clause describes ADR-0013's
+  mechanism and may stand there.
+- **Tenant surfaces** describe one customer's current state: the account page (section 6), the
+  cancel confirmation (section 7), the receipt (section 5), and every lifecycle notice. The domain
+  word appears there only when this tenant has a domain registered through us with him as registrant
+  of record, read from the domain record. Today no tenant has one.
+- **The checkout (section 4) sits between the two.** It is the moment of purchase, so it must be
+  true for every buyer, including one who later brings his own domain or never gets one. That is why
+  its old line was re-cut.
 
 ### The photo rule, INV-29 S7 (added 2026-09-25, APPROVED WITH CHANGES, compliance ruling 2026-09-25)
 
@@ -88,10 +107,15 @@ Rules for these lines, enforced in review:
    credit line or the credits file contradicts.
 3. **No hedge, no asterisk, no "some images may."** A hedge on the ownership line would tell a
    burned owner we are hiding something, and we are not.
-4. **The "you keep ... everything on the site as it stands today" lines stand** (`CANCELED_KEEPS`,
-   section 6, and the second answer in 8.6). Keeping is not owning: the export ships the stock
-   files inside the site and the customer can take the free licence directly. Those lines are
-   withdrawn in the same commit if either fact stops being true.
+4. **The "you keep ... everything on the site" lines. Status 2026-09-27: one withdrawn, one held.**
+   This item used to let them stand, on two conditions: the export ships the stock files inside the
+   site, and the customer can take the free licence directly. Compliance ruled on 2026-09-27 (INV-26
+   ruling, and the INV-29 amendment "`CANCELED_KEEPS` withdrawn") that the first condition is not
+   true. Export is "ask" with no flow and no credits file. `CANCELED_KEEPS` (section 6) is withdrawn,
+   with nothing in its place, and is gone from the code. The landing FAQ's second answer (8.6) says
+   the same thing about the offer and still ships at `src/app/control/page.tsx:239-240`. The INV-29
+   amendment records that line as "no longer exists in the tree". That is wrong: it moved from line
+   180 to line 239. It is held in 8.6 with a proposed replacement, pending compliance.
 5. **Coupling, the INV-26 way.** The photo line rests on the `site_photos` consent wording taking a
    permission and never ownership. That wording is ADR-0019 decision 4, which is **proposed, not
    accepted**. The coupling binds whatever consent wording ships, and compliance reviews that
@@ -155,10 +179,27 @@ accepted). The domain word is restored here and the safe-now fallbacks below are
 primary gated lines everywhere. Compliance F2's rule stands for any future open question: a
 fallback must claim less than the gated line, never the same thing in other words.]
 
+- `EXPORT_SITE_NO_DOMAIN`: "The site and the writing are yours. Ask and we export them to you."
+
+[added 2026-09-27, compliance ruling 2026-09-27, INV-26. Single-sourced in
+`src/lib/render/html.ts` beside `EXPORT_SITE`; the choice between them is `exportSiteSentence` in
+`src/app/_lib/accounts/notices.ts`.] It is `EXPORT_SITE` with the domain clause cut and nothing else
+changed. Which sentence runs where:
+
+- **Offer surfaces** (sections 1, 2, 8): `EXPORT_SITE`, verbatim, and `EXPORT_PROFILE` beside it
+  where the pair runs.
+- **Tenant surfaces** (sections 5, 6, 7 and every lifecycle notice): `EXPORT_SITE` only when this
+  tenant has a domain registered through us naming him as registrant of record. Every other tenant
+  gets `EXPORT_SITE_NO_DOMAIN`, and that includes a tenant who brought his own domain. Today that is
+  every tenant. `EXPORT_PROFILE` renders on a tenant surface only when we hold manager access to his
+  Google Business Profile. Today that is no tenant, so the site sentence runs alone, which rule 3
+  below allows.
+
 Rules for the pair, enforced in review:
 
 1. They render as two separate sentences, in this order, profile first. Never merged, never joined
-   by "and," never summarized as "everything in 7 days."
+   by "and," never summarized as "everything in 7 days." `EXPORT_SITE_NO_DOMAIN` is the site
+   sentence of the pair, so every rule for `EXPORT_SITE` here binds it too.
 2. **No time window is ever attached to `EXPORT_SITE`.** Not seven days, not any number, until the
    export flow ships and someone measures it. A number here is a promise we have never kept once.
 3. Where only one line fits, `EXPORT_SITE` runs alone. `EXPORT_PROFILE` never runs alone, because
@@ -239,9 +280,12 @@ component itself, so every surface reusing the ladder gets the disclosure withou
 section not repeating the constant is deliberate, not an omission. Do not "deduplicate" it out of
 the component.
 
-Tier ladder: full three columns, Foundation first in layout, Growth first in DOM order at
-phone width, Growth labeled "Our recommendation" (attributed to us, never dressed as a customer
-count). No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder.
+Tier ladder: full three columns, Foundation first in layout, Growth first at phone width, Growth
+labeled "Our recommendation" (attributed to us, never dressed as a customer count). [clarified
+2026-09-27: this said "Growth first in DOM order at phone width." The shipped ladder,
+`src/app/control/_components/tier-ladder.tsx`, keeps Foundation first in the markup and moves Growth
+first on a phone with CSS `order`. A phone reader sees Growth first, and a screen reader hears
+Foundation first. Growth accepts that. The visual order is what the rule was for.] No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder.
 Every button reads "Choose {Tier}". Footer line: "$0 setup, month to month, cancel anytime, all
 three tiers."
 
@@ -252,23 +296,49 @@ Email ask, after a tier is picked:
 > We send one link. No password to make up or remember.
 > Button: **Send My Link**
 
+After the email is sent (`?sent=1`). [recorded 2026-09-27. This state shipped with no line in this
+spec, at `src/app/control/claim/[slug]/page.tsx:103-109`.] Shipped:
+
+> **Check your email**
+> We sent a one-time link to sign in. It works once and expires in 15 minutes. No link yet? Check
+> spam, or ask again below.
+
+Two problems, and the code is not changed here. First, "works once" is true since single use landed
+(migration 0015). But compliance ruled that "It works once" returns only as an approved `magic_link`
+version 2, and "no surface says the link works once" until then. No version 2 exists. Second, "15"
+is typed by hand, where the email reads it from `MAGIC_LINK_TTL_SECONDS`. **Proposed, pending
+compliance review:**
+
+> **Check your email**
+> We sent you a link to sign in. It expires in {ttl_minutes} minutes. No link yet? Check spam, or
+> ask again below.
+
+`{ttl_minutes}` comes from `MAGIC_LINK_TTL_SECONDS / 60`, as in section 3. If compliance approves a
+`magic_link` version 2 with "It works once," this line may take the same words in the same commit.
+
 ## 3. Magic-link email
 
-[unchanged 2026-09-22. Reviewed against the wedge and left alone: it is a utility message and
-selling in it would be the first thing here that behaves like a vendor.]
+[changed 2026-09-27: replaced by the compliance-approved `magic_link`, version 1 (`docs/03-compliance.md`,
+INV-28, "Ruling 2026-09-27, the transactional notice wording", item 4). It still does not sell. What
+moved and why, from `docs/copy/transactional-notices.md` 4.1: the subject names the brand, because
+an operator resend arrives unasked and a brandless subject reads like phishing. "This link works
+once" is cut; it was false when drafted and may return only as an approved version 2. The button is
+a plain link, because these are plain-text emails. The TTL is read from the constant, never typed.
+The operator's "resend sign-in link" control sends this same notice.]
 
-Subject: **Here's your link**
+Shipped in `src/app/_lib/accounts/notices.ts` `MAGIC_LINK_NOTICE`. Test-pinned byte for byte to
+docs/03, pin `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd`. Copy for reading:
 
-> Hi,
->
-> Tap this to sign in to {business_name}'s CustomerReady account.
->
-> [ Sign In ]
->
-> This link works once and expires in 15 minutes. Didn't ask for this? Ignore it, nothing
-> happens.
->
-> CustomerReady, a product of The North.
+```text
+subject = Your CustomerReady sign-in link
+body.1 = Hi,
+body.2 = Tap this link to sign in to {business_name}'s CustomerReady account:
+body.3 = {link_url}
+body.4 = It expires in {ttl_minutes} minutes. If you didn't ask for this, ignore it. Nothing happens.
+body.5 = CustomerReady, a product of The North.
+```
+
+A wording change is a new version: a new block and pin in docs/03 first, then code, then this copy.
 
 ## 4. Fake checkout page
 
@@ -281,36 +351,105 @@ Full-width TEST MODE banner, above the fold:
 > TEST MODE. No real card is charged. This confirms your plan and starts your site.
 
 Order summary: {Tier} plan, then `DISCLOSURE_FEE`, then `DISCLOSURE_GBP`.
-Line directly above the button: "When this goes live, the domain is registered in your name."
-(Safe-now fallback if open question #2 is open: "The site and its content are yours." Retired, and
-false under INV-29 once stock renders. Never revive as written; see the photo rule, item 6.)
+
+Line directly above the button. **[RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not
+changed.]**
+
+> If we register a domain for you, it goes in your name, not ours.
+
+Retired: "When this goes live, the domain is registered in your name." Compliance found the defect
+while ruling on the receipt (INV-28 ruling 2026-09-27, item 5): the line promises every buyer a
+domain registration. A buyer who brings his own domain never gets one from us. A buyer who stays on
+a customerready.app subdomain never gets one at all. "When this goes live" also sets a date we do not
+control, because going live waits on the domain flow, which is not built.
+
+Why this line, and not a new one:
+
+- **It is true for every buyer.** It claims only what we do if we register the domain, which is
+  ADR-0013's mechanism. It says nothing about when, or whether, that happens.
+- **It is already approved text.** It is the receipt's `domain_line.none`, word for word, in the
+  pinned `receipt` block. The buyer reads the same sentence above the button and again on his first
+  receipt. That matters here: section 4 is the moment he expects the terms to change on him, and the
+  receipt is where he checks. It also gives the reviewer one sentence to check, not two.
+- **It keeps the ownership wedge.** "In your name, not ours" is the sentence that answers the
+  vendor who registered his last domain to itself.
+
+Alternates, not recommended:
+
+- B: "Any domain we register for you goes in your name, not ours." Same claim, two words shorter,
+  but a second phrasing of an approved sentence is a second thing to review, and it could drift.
+- C: "If we register a domain for you, it goes in your name, not ours. If you bring your own, it
+  stays where it is." True, since the second sentence is the receipt's `domain_line.brought`
+  claim, but it doubles the line above the button. The receipt carries the brought case once it
+  applies.
+
+Implementation note for the platform-engineer, once compliance approves: import the sentence from
+the receipt's approved entries, or from one exported constant both read. Do not retype it. The
+receipt entry itself is pinned and does not change.
+
+**Where the live code carries the retired line (read 2026-09-27, working tree):**
+
+- `src/app/control/checkout/fake/[sessionId]/page.tsx:58`, the rendered line, typed inline in a
+  `<p className="np-body ownership-line">`, not imported from a copy module.
+- `src/app/control/checkout/fake/[sessionId]/page.tsx:53-56`, the comment above it, which calls it
+  "the primary gated line, per ADR-0013". Update the comment in the same commit.
+- `docs/copy/transactional-notices.md:321`, the receipt draft's no-domain branch, quoting the line
+  "verbatim". This is superseded, not live: the approved receipt shipped `domain_line.none` in its
+  place (`src/app/_lib/accounts/notices.ts:81`).
+- No test pins the retired line, and no other file in `src/` or `scripts/` carries it.
+
+**The same shape on offer surfaces, for compliance to rule; not re-cut here.** The ruling allows
+the domain clause on offer surfaces as a description of ADR-0013's mechanism. Two lines go further
+and tie a registration to going live: 8.6 answer 1, "It is registered in your name from the day your site goes live"
+(`src/app/control/page.tsx:230`), and 8.5 step 3, "it goes live under your name on a domain
+registered to you" (`page.tsx:208-209`). A buyer who stays on a subdomain goes live with no domain
+registered to him. Growth's reading is that these describe the offer, not a promise to a customer,
+and may stand. If compliance reads them as the checkout's defect, growth re-cuts them to the same
+conditional.
+
 Button: **Start My Site, Test Mode**
 If card fields render for visual completeness they are disabled with: "Card fields are
 disabled in test mode."
 
 ## 5. Receipt email
 
-[changed 2026-09-22: one ownership sentence added after the cancel line. Both disclosure constants
-render verbatim and in the same order as before.]
+[changed 2026-09-27: replaced by the compliance-approved `receipt`, version 1 (INV-28 ruling
+2026-09-27, item 5). Both disclosures still render, imported, in the same order. What moved and why:
+"Renews on the {day} of each month" is false in February for a billing day of 29 to 31, so it is
+now the provider's next charge date, and it is dropped when no charge is scheduled. The paid line
+states the amount actually paid, never the tier price. The ownership sentence was unconditional,
+"The domain is in your name," which is false for every customer today. It is now a branch read from
+the domain record. The buttons became plain links.]
 
-Subject: **Your CustomerReady receipt**
+Shipped in `src/app/_lib/accounts/notices.ts` `RECEIPT_NOTICE`. Test-pinned byte for byte to docs/03,
+pin `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d`. A test-mode receipt gets
+`[TEST] ` before the subject, added by the provider. Copy for reading:
 
-> Hi,
->
-> Thanks. Here's your receipt.
->
-> [DISCLOSURE_FEE] Billed today in test mode, no real card was charged. Renews on the {day} of
-> each month.
->
-> [DISCLOSURE_GBP]
->
-> Cancel any time from your account page. No fee, no notice period.
->
-> The domain is in your name. It stays that way whether you stay or not.
->
-> [ View Your Site ]   [ Manage Account ]
->
-> CustomerReady, a product of The North.
+```text
+subject = Your CustomerReady receipt
+body.1 = Hi,
+body.2 = Thanks. Here's your receipt.
+body.3 = {disclosure_fee}
+body.4 = {paid_line}
+body.5 = {next_charge_line}
+body.6 = {disclosure_gbp}
+body.7 = Cancel any time from your account page. No fee, no notice period.
+body.8 = {account_url}
+body.9 = {domain_line}
+body.10 = Your site:
+body.11 = {site_url}
+body.12 = CustomerReady, a product of The North.
+paid_line.live = Paid {amount_paid} on {paid_on}.
+paid_line.test = Billed {paid_on} in test mode. No real card was charged.
+next_charge_line.scheduled = Next charge: {next_charge_on}.
+domain_line.registered = The domain is in your name. It stays that way whether you stay or not.
+domain_line.brought = The domain you brought stays where it is. We never hold it.
+domain_line.none = If we register a domain for you, it goes in your name, not ours.
+```
+
+`domain_line.none` is also the proposed checkout line (section 4). `registered` renders only for a
+domain registered through us naming the customer as registrant of record, which INV-27 holds back
+until its items 1 to 4 exist.
 
 ## 6. Account page states
 
@@ -318,26 +457,86 @@ Subject: **Your CustomerReady receipt**
 the 0.1 pair, profile first. This was the clearest instance of the merged-export defect, and it sat
 on the one screen where the buyer is already deciding whether we lied to him.]
 
-Active:
-> Plan: {Tier}, ${price}/mo. Next charge: {date}.
-> Site: {status, e.g. "built, going live when your domain is ready"}
-> [ Manage Plan ]   [ Cancel Plan ]
+[changed 2026-09-27: reconciled to the code and to compliance's account-page ruling (INV-28 ruling
+2026-09-27, "The account page lines in `src/app/_lib/accounts/copy.ts`", and the INV-26 ruling of the
+same date). This is a tenant surface: section 0.1's tenant rule binds every line. The state line is
+`ACCOUNT_STATE_COPY` in `src/app/_lib/accounts/copy.ts`, rendered by
+`src/app/control/account/status.tsx`. The rest of the card is `src/app/control/account/view.tsx`.]
 
-Past due:
-> Your last payment didn't go through. {reason if known} Update your card and we'll try
-> again. Nothing on your site changes while we retry.
-> [ Update Card ]
+Claimed, no plan yet (state line, shipped, no spec line until now):
+> Pick a plan to publish your site.
 
-Canceled:
-> Canceled as of {date}. We've stopped writing, posting, and watching your profile.
-> You keep the domain, the Google Business Profile, and everything on the site as it stands today.
->
-> [EXPORT_PROFILE]
-> [EXPORT_SITE]
+Active (state line, shipped):
+> Billed in test mode. Your site is built and paid for.
 
-Published but not live yet:
-> Billed in test mode. Your site is built and paid for. It goes live at {domain} once we
-> finish connecting domains, no action needed from you.
+Then the published panel, in order: the panel line below, `DISCLOSURE_FEE`, "Next renewal
+(synthetic, test mode): {date}" (hidden while paused or when the pause read fails), then "Your
+site: {link}". Then the cancel control: button **Cancel subscription**, and under it "Immediate.
+Month to month, no retention offer, no fee for canceling. Billing stops the moment you confirm."
+The spec's old "Plan: {Tier}, ${price}/mo. Next charge: {date}." line and its **Manage Plan**
+button were never built. `DISCLOSURE_FEE` carries the price, so nothing is lost.
+
+**Before live billing:** the active line, the renewal line and the receipts list all say test mode
+in fixed text. Each needs a live branch before `BILLING_LIVE_ENABLED` is first set, or it becomes
+false for the first paying customer. The receipts list also shows the tier price (`view.tsx:103`),
+where the approved receipt shows the amount actually paid.
+
+Published panel line. **[PENDING COMPLIANCE REVIEW; the code is not changed.]** Shipped at
+`src/app/control/account/view.tsx:126-129`:
+
+> It goes live at your own domain once we finish connecting domains, no action needed from you;
+> until then it's reachable at the preview link below.
+
+This has the checkout line's defect on a tenant surface, twice. "Your own domain" tells a tenant he
+will have a domain, and today none has one. "No action needed from you" is false under ADR-0013:
+the customer buys or brings his own domain, and both are his actions. Proposed:
+
+> For now your site is at the private link below. Only people with the link can see it.
+
+Both sentences are true today: the link is the share-token preview, noindex and 404 without the
+token (ADR-0008). It promises no domain and no date. When the domain flow ships, this line gets a
+branch per domain record, the same way the receipt's `domain_line` does.
+
+Paused (state line, compliance's wording, shipped). It replaces the active line while collection is
+paused:
+> Your plan is paused. You won't be charged for the time it's paused, and your site stays up.
+
+Past due (state line, shipped):
+> Your last payment didn't go through. Update your card and we'll try again. Nothing on your site
+> changes while we retry.
+
+Diverges from the old spec, which had "{reason if known}" and an **Update Card** button. Neither was
+built. The page tells the customer to update his card and gives him no control to do it with. Before
+live billing, either the button ships or the line stops asking for an action the page does not
+offer. Growth drafts that when the platform says which one it will be.
+
+Canceled (state line, compliance's wording, shipped):
+> Your plan is canceled. You won't be charged again.
+
+Then, in order, each its own paragraph:
+
+1. The site line. It is one of the three approved `site_line` branches of the cancel notices
+   (section 7.1), keyed on the platform's own record. Today no takedown exists, so it is always
+   `up`: "Your site is still up. If that changes, we'll email you first."
+2. `EXPORT_PROFILE`, only when we hold manager access to his Google Business Profile. Today, never.
+3. `EXPORT_SITE` for a tenant with a domain registered through us naming him as registrant, else
+   `EXPORT_SITE_NO_DOMAIN`. Today, always `EXPORT_SITE_NO_DOMAIN`.
+
+Then the tier ladder under the heading "Resubscribe".
+
+Retired 2026-09-27, never to return as written:
+
+- "Canceled as of {date}. We've stopped writing, posting, and watching your profile." False. No
+  posting or profile work exists before Phase 3, and none was ever done for any tenant. A line
+  naming stopped work returns only when that work exists, reviewed by compliance first.
+- `CANCELED_KEEPS`, "You keep the domain, the Google Business Profile, and everything on the site
+  as it stands today." Withdrawn by compliance under INV-26. Nothing replaces its sweep.
+- The unconditional `[EXPORT_PROFILE]` `[EXPORT_SITE]` pair. On this page the sentences are chosen
+  per tenant, as above.
+
+Published but not live yet: this was a separate state in the old spec. It shipped as the active
+state line plus the published panel above, and its "It goes live at {domain}" sentence is the one
+now pending review.
 
 ## 7. Cancel confirmation
 
@@ -345,9 +544,53 @@ Published but not live yet:
 whether leaving costs him anything.]
 
 > Canceled, effective {date}. No fee, no notice period. You're welcome to come back any time.
->
-> [EXPORT_PROFILE]
-> [EXPORT_SITE]
+
+[changed 2026-09-27: the line above is unchanged and shipped (`cancelConfirmation` in
+`src/app/_lib/accounts/copy.ts`, rendered at `src/app/control/account/view.tsx:55-58`). The export
+sentences under it are no longer the fixed pair. This screen is a tenant surface. The confirmation
+renders above the canceled status card, and the card carries the site line and the export sentences
+chosen per tenant, exactly as section 6's canceled state. The confirmation itself adds no export
+sentence, so the customer reads each one once.]
+
+`{date}` renders today with the server's `toLocaleDateString()`, not the notices' "Sunday, September
+27" in America/Detroit. On a server running in UTC, a cancel late in a Detroit evening shows
+tomorrow's date. The platform should render it with `noticeDate` (`src/app/_lib/accounts/notices.ts`).
+No wording change.
+
+## 7.1 Cancel email (`subscription_canceled`, the customer's own cancel)
+
+[added 2026-09-27: the compliance-approved `subscription_canceled`, version 1 (INV-28 ruling
+2026-09-27, item 6). It sends only from the customer's own cancel on the account page, never from a
+billing webhook, and it carries the watched reply-to because it tells him to reply. "You're welcome
+to come back any time" stays on the screen and out of the email: in a mail whose only job is to
+confirm a cancel, it is the one line that reads as a pitch, and it adds no fact.]
+
+Shipped in `src/app/_lib/accounts/notices.ts` `SUBSCRIPTION_CANCELED_NOTICE`. Test-pinned byte for
+byte to docs/03, pin `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862`. Copy for
+reading:
+
+```text
+subject = Your CustomerReady plan is canceled
+body.1 = Hi,
+body.2 = You canceled {business_name}'s {tier_name} plan on {canceled_on}. No fee, no notice period.
+body.3 = {ends_line}
+body.4 = {site_line}
+body.5 = {export_profile}
+body.6 = {export_site}
+body.7 = To get your export, reply to this email.
+body.8 = {test_line}
+body.9 = CustomerReady, a product of The North.
+ends_line.immediately = Your plan has ended. You won't be charged again.
+ends_line.at_period_end = Your plan ends on {plan_ends_on}. You won't be charged after that.
+site_line.takedown_scheduled = Your site stays up until {site_off_on}.
+site_line.up = Your site is still up. If that changes, we'll email you first.
+site_line.offline = Your site is offline now.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+`{export_profile}` and `{export_site}` follow section 0.1's tenant rule. The operator-sent notices
+(`subscription_paused_by_operator`, `subscription_canceled_by_operator`, `site_rebuilt`) are not
+funnel copy and are not repeated here; their approved text and pins live only in docs/03.
 
 # 8. Front-house landing page (control host root, `/`)
 
@@ -466,7 +709,8 @@ You are judging a finished site, not a proposal and not a promise about one.
 **3. It goes live when you say so.** Like it, pick a plan, and it goes live under your name on a
 domain registered to you. Don't like it, close the tab. Nothing happens either way.
 
-Safe-now fallback for step 3 while open question #2 is open: "goes live under your name."
+Safe-now fallback for step 3 while open question #2 is open: "goes live under your name." [Retired
+2026-09-27: question #2 was answered 2026-09-23. See section 4's note on this step's date.]
 
 ## 8.6 Three questions
 
@@ -491,8 +735,34 @@ attestation, and its nouns are wider than bound 3's. It does not ship, and it is
 choice. It may return only as its own commit, reviewed by the compliance office, after S4 and S5
 are merged and green.
 
-**What if I cancel?** You keep the domain, the Google Business Profile, and everything on the site
-as it stands that day. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
+**What if I cancel?** **[HELD 2026-09-27, PENDING COMPLIANCE REVIEW; still shipping at
+`src/app/control/page.tsx:236-244`. The code is not changed.]** Current text:
+
+> You keep the domain, the Google Business Profile, and everything on the site as it stands that
+> day. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
+
+Its first sentence is `CANCELED_KEEPS` in offer form, and compliance withdrew `CANCELED_KEEPS` on
+2026-09-27. "Everything on the site" sweeps in the stock photos. It was allowed to stand only if the
+export shipped the stock files and a credits file, and export is still "ask" with no flow. The
+ruling covered the tenant line only, because the INV-29 amendment believed this one was gone. It is
+not (photo rule, item 4). Its domain and profile clauses are the offer describing ADR-0013 and
+INV-5, and the pair after it says both, so deleting the sentence loses nothing true.
+
+Proposed, A (recommended):
+
+> Cancel from your account. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
+
+Alternate, B:
+
+> Cancel from your account. No fee, no notice period. If your site is ever going to come down
+> after that, we email you the date first. [EXPORT_PROFILE] [EXPORT_SITE]
+
+Send A. It claims strictly less than the shipped line (compliance F2's rule for any fallback), and
+the pair already answers the question the buyer is asking, which is what he keeps. B answers the
+question he asks next, and it is true today. The INV-28 ruling of 2026-09-27, item 3, binds us: no
+canceled tenant's site comes down, or gets a takedown date, until a reviewed notice naming the date
+has gone out. But on an offer surface that becomes a public promise resting on an internal rule.
+Compliance should decide whether it wants that rule quoted to buyers before it ships.
 
 **Will I lose my rankings if I switch to you?** Your Google Business Profile keeps its reviews and
 its history when the manager changes, because the profile belongs to your business and not to
@@ -597,12 +867,16 @@ owner's own account page and the line would go false.
 
 ## 9.2 Screen 1: the consent moment
 
-**[PENDING COMPLIANCE REVIEW, INV-1. This is the `site_photos` grant's evidence text. Recorded
-verbatim as rendered, with `{business_name}` filled, plus a wording version.]**
+**[APPROVED, INV-1 and INV-14; see the version note below. This is the `site_photos` grant's
+evidence text. Recorded verbatim as rendered, with `{business_name}` filled, plus a wording
+version.]**
 
-**(wording version 2, pending compliance approval)** Version 1, approved by compliance 2026-09-25,
-named "Northlight" where version 2 names "CustomerReady." No other word differs. Until the office
-rules on version 2 and the platform applies it, the code renders version 1.
+**(wording version 2, approved by compliance 2026-09-27, and applied)** The consent text below is
+approved verbatim as `site_photos` wording version 2 (`docs/03-compliance.md`, INV-14, "Ruling
+2026-09-27, the owner photo consent, wording version 2"). It is live in code:
+`PHOTO_CONSENT_WORDING_VERSION = 2` in `src/app/_lib/photos/copy.ts`. Version 1, approved
+2026-09-25, used the product's pre-rename name where version 2 says "CustomerReady." No other word
+differs. Version 1 is retired for new grants, and its block in docs/03 stays as the record.
 
 > **Before you send anything**
 >
