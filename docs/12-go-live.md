@@ -135,6 +135,19 @@ NORTHLIGHT_REPLY_TO=support@customerready.app
 ```
 
 All six SMTP lines go in together; a partial set is treated as no sender at all, on purpose.
+
+Two more for the operator alert. Every 6 hours a Vercel cron checks for owner-photo actions whose
+customer email has not gone out within 36 hours and emails you a list (identifiers only, never a
+customer address). It needs the address to send to and a secret so nobody else can trigger it:
+
+```
+OPS_ALERT_TO=brendan@customerready.app
+CRON_SECRET=<output of: openssl rand -base64 48>
+```
+
+Vercel sends the `CRON_SECRET` bearer header to the cron by itself once the variable exists. Until
+`OPS_ALERT_TO` is set, the `/ops` dashboard says in red that the alert cannot reach you.
+
 Redeploy.
 
 **3f. The written confirmation.** Compliance requires your written statement, recorded in the
@@ -164,6 +177,10 @@ Revoke the old key after the redeploy.
 ---
 
 ## 5. Stripe, live
+
+Note: the account page reads pause and cancel state from Stripe. Until a Stripe key (test or live)
+is set in Vercel, an active customer's account page shows no plan status line at all rather than
+guess, because both lines make a money claim.
 
 Billing runs on test keys today. When you are ready to charge:
 
