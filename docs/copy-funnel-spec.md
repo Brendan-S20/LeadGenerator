@@ -664,6 +664,61 @@ are unchanged. No alternate is approved.
 >
 > Google profile: Stays yours. We work on it as your manager.
 
+**[CHANGED 2026-09-27, compliance ruling 2026-09-27 (sprint gg), INV-28, item 8: approved, and
+shipped in `src/app/control/page.tsx`.]** The priced-surface rule (PS6) bars a page from stating as
+present what its own ladder labels Coming. The ladder now labels "your own domain" and the profile
+work as Coming, so the hero headline and two panel rows changed to the office's wording:
+
+- Headline, replacing A above: "The site is yours, and so is your Google profile. We build the site
+  and host it."
+- Domain row: "If we register a domain for you, it goes in your name, not ours." This is
+  `DOMAIN_IF_WE_REGISTER`, the checkout's approved sentence, imported and never typed.
+- Google profile row: "Stays yours. We never ask to own it." INV-5 makes this true today and
+  permanently: we ask for manager access, never ownership.
+- Site row: unchanged.
+
+**Panel title and aria-label: RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not
+changed.** The ruling left the title to growth, "now that its Domain row is conditional." "Yours
+from day one" says all three rows belong to the buyer the day he pays. The Domain row now says a
+domain goes in his name only if we register one, and no domain flow exists. The title claims what
+its first row takes back. The shipped title sits at `src/app/control/page.tsx:93`, and the
+aria-label "What is yours" at `:92` carries the same defect in the same form.
+
+Options:
+
+- **A (recommended): "What we never own"**, with the aria-label the same.
+- B: "What stays yours", with the aria-label the same.
+- C: "What is yours". This keeps the approved S7 aria-label and makes the title match it.
+
+Send A. It is the only one of the three that is true of every row as each row is now worded, today
+and later:
+
+- We never own the domain: one we register goes in his name, and one he brings we never hold.
+- We never own the site or the writing.
+- We never own a photo he sends us, because the consent takes a permission, not a title.
+- We never own his Google profile, because INV-5 limits us to manager access.
+
+A also says the uncomfortable thing first, in the words this buyer uses about the last vendor who
+held his domain, without naming that vendor. B and C are both claims of present ownership placed over
+a conditional row. That is the defect we are removing, with softer words on it. C is cheaper to
+review, because its words are already approved, but it is the weakest fix.
+
+Resulting panel, if A is approved:
+
+> aria-label: "What we never own"
+>
+> **What we never own**
+>
+> Domain: If we register a domain for you, it goes in your name, not ours.
+>
+> Site: The pages and the writing. Every photo you send us stays yours.
+>
+> Google profile: Stays yours. We never ask to own it.
+
+Coupling: the title rests on the four facts above. If the consent wording ever takes more than a
+permission, or INV-5 ever lets us take ownership of a profile, or any domain is ever registered to
+The North, the title is withdrawn in the same commit.
+
 Safe-now fallback for headline A while open question #2 is open: "You own the site and everything
 on it. We do the work." [Retired, and false under INV-29 once stock renders. Never revive as
 written; see the photo rule, item 6.]
@@ -682,6 +737,42 @@ site export, which 0.1 forbids. The number now lives in 8.6 beside its own sente
 | $149/mo | to start. No setup fee. |
 
 Directly under the strip: [DISCLOSURE_GBP], imported from html.ts, never retyped.
+
+**Cell one: RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not changed.** Shipped at
+`src/app/control/page.tsx:157-160`: "In your name" over "The domain is registered to you, not to
+us." Compliance's sprint gg ruling (INV-28, item 8) left it to growth. It states as present a domain
+the same page's ladder labels "Coming, not included yet" (PS6), and no customer has a domain
+registered to him today. Cell one still carries the wedge's first rank, so the fix keeps it on
+ownership and moves it to what is true today.
+
+- **A (recommended):** "Yours, not ours" over "The site and the writing are yours. We never ask to
+  own your Google profile."
+- B: "Yours, not ours" over "The site and the writing are yours. So is your Google profile."
+- C: "We never own it" over "Not your site, not your writing, not your Google profile."
+
+Send A. "Yours, not ours" keeps the old cell's shape and its last two words, and it no longer names
+the domain. The caption makes two claims that are true today. The second is a concrete act the buyer
+can hold us to later, when we ask for access to his profile and he sees the role we asked for. B
+repeats the hero headline nearly word for word one screen down. That is cheaper to review but reads
+as filler. C doubles the panel title if the panel takes its option A, and it opens on "never," which
+is two negatives in a row on the first screen.
+
+No cell or caption names the domain. The panel's Domain row carries the conditional sentence once on
+this page, which is enough. The caption says nothing about photos, so S7 has nothing to check here.
+
+Resulting strip, if A is approved:
+
+| Stat | Caption |
+|---|---|
+| Yours, not ours | The site and the writing are yours. We never ask to own your Google profile. |
+| No sales call | You never have to talk to anyone. |
+| Cancel anytime | No notice period, no penalty. |
+| $149/mo | to start. No setup fee. |
+
+Coupling: the caption's first sentence is `EXPORT_SITE_NO_DOMAIN`'s ownership clause, and its second
+rests on INV-5. If either changes, the cell is withdrawn in the same commit. When a buyer's purchase
+includes the domain flow (the item 8 switch that returns `EXPORT_SITE` to offer surfaces), cell one
+may take a domain claim back, re-cut by growth and reviewed by compliance in that commit.
 
 Safe-now fallback for cell one while open question #2 is open: "You own it | The site and its
 content are yours." [Retired, and false under INV-29 once stock renders. Never revive as written;
