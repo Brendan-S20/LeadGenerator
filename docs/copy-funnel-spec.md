@@ -6,7 +6,13 @@ condition S7. Product name reconciled to CustomerReady by growth, sprint 2026-09
 the 2026-09-26 rename in code; no other word moved. Reconciled with the shipped code and the
 compliance rulings of 2026-09-27 by growth, sprint 2026-09-27-gg: sections 3, 5 and 7 now carry the
 approved, pinned notices; section 0.1 gains `EXPORT_SITE_NO_DOMAIN`; section 6 carries the account
-lines compliance ruled; section 4's checkout line is re-cut, pending compliance review. These words
+lines compliance ruled. Aligned by growth, same sprint, with the compliance office's "Ruling
+2026-09-27 (sprint gg)" (`docs/03-compliance.md`, INV-28, items 1 to 9, hereafter "the gg ruling"):
+every line it approved is recorded here as approved, with its item number, and every line it
+retired is marked retired. Compliance's later review, "Status 2026-09-27, the sprint gg copy and
+wave A reviewed before push", approved 8.2's panel title and 8.3's first cell and ruled the GG-P1
+lines (0, 1.1, 6). Those are recorded here too. The only line still pending is 8.6's third answer
+re-cut. These words
 are the source of truth for every money-bearing surface, except that for the pinned notices
 `docs/03-compliance.md` is the source and the copies here are for reading.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
@@ -55,15 +61,26 @@ does not mean every customer has a domain. A customer may bring his own, whose r
 verify, or stay on a customerready.app subdomain, which is ours.
 
 - **Offer surfaces** describe the deal before purchase: the preview owner block (section 1), the
-  claim page (section 2), the landing page (section 8). The domain clause describes ADR-0013's
-  mechanism and may stand there.
+  claim page (section 2), the landing page (section 8). **Amended by the gg ruling, item 8:** every
+  offer surface also shows the tier ladder or a price, and the ladder labels "your own domain"
+  Coming. So no offer surface states the domain as present. The domain clause is the conditional
+  `DOMAIN_IF_WE_REGISTER`, "If we register a domain for you, it goes in your name, not ours."
+  (single-sourced in `src/lib/render/html.ts`, imported, never typed). The export pair's site
+  sentence is `OFFER_EXPORT_SITE`, which is `EXPORT_SITE_NO_DOMAIN` until a buyer's purchase includes
+  the domain flow (section 0.1).
 - **Tenant surfaces** describe one customer's current state: the account page (section 6), the
   cancel confirmation (section 7), the receipt (section 5), and every lifecycle notice. The domain
   word appears there only when this tenant has a domain registered through us with him as registrant
   of record, read from the domain record. Today no tenant has one.
 - **The checkout (section 4) sits between the two.** It is the moment of purchase, so it must be
-  true for every buyer, including one who later brings his own domain or never gets one. That is why
-  its old line was re-cut.
+  true for every buyer, including one who later brings his own domain or never gets one. It carries
+  `DOMAIN_IF_WE_REGISTER` too (gg ruling, item 1).
+
+**The priced-surface rule, gg ruling item 7.** Every surface that shows a price or leads to a charge,
+and the receipt, states as included only what a buyer has the day he pays (PS1). Planned features
+are labeled "Coming, not included yet:" and never implied (PS2, PS3). A page never contradicts its
+own card (PS6). The full rule, PS1 to PS7, is in section 10.1. It reaches every section of this
+document that shows a price.
 
 ### The photo rule, INV-29 S7 (added 2026-09-25, APPROVED WITH CHANGES, compliance ruling 2026-09-25)
 
@@ -80,7 +97,8 @@ they do not own.**
 The fix is precision, not retreat. Every surface now claims the same three things, in the same
 words, so a reviewer checks one phrase and not five paraphrases:
 
-- **The domain** goes in their name (INV-26, unchanged).
+- **The domain** goes in their name (INV-26). Since the gg ruling item 8, every offer surface
+  says it conditionally, "If we register a domain for you, it goes in your name, not ours."
 - **The site and the writing** are theirs (unchanged; the photo word is lifted out of this list).
 - **Every photo you send us stays yours.** This is the only photo claim any surface makes. It
   describes what we do, not a title we warrant: ADR-0019's proposed consent wording takes a
@@ -107,19 +125,20 @@ Rules for these lines, enforced in review:
    credit line or the credits file contradicts.
 3. **No hedge, no asterisk, no "some images may."** A hedge on the ownership line would tell a
    burned owner we are hiding something, and we are not.
-4. **The "you keep ... everything on the site" lines. Status 2026-09-27: one withdrawn, one held.**
-   This item used to let them stand, on two conditions: the export ships the stock files inside the
-   site, and the customer can take the free licence directly. Compliance ruled on 2026-09-27 (INV-26
-   ruling, and the INV-29 amendment "`CANCELED_KEEPS` withdrawn") that the first condition is not
-   true. Export is "ask" with no flow and no credits file. `CANCELED_KEEPS` (section 6) is withdrawn,
-   with nothing in its place, and is gone from the code. The landing FAQ's second answer (8.6) says
-   the same thing about the offer and still ships at `src/app/control/page.tsx:239-240`. The INV-29
-   amendment records that line as "no longer exists in the tree". That is wrong: it moved from line
-   180 to line 239. It is held in 8.6 with a proposed replacement, pending compliance.
+4. **The "you keep ... everything on the site" lines. Status 2026-09-27: both withdrawn.** This
+   item used to let them stand, on two conditions: the export ships the stock files inside the
+   site, and the customer can take the free licence directly. Compliance ruled on 2026-09-27 that
+   the first condition is not true, because export is "ask" with no flow and no credits file.
+   `CANCELED_KEEPS` (section 6) was withdrawn under INV-26 with nothing in its place. The landing
+   FAQ's second answer (8.6) was withdrawn by the gg ruling item 2, which also corrected the INV-29
+   amendment that had recorded it as gone. Its replacement, growth's proposal A, is approved and
+   shipped. Neither sweep returns until INV-29 P2 and the export flow exist and compliance reviews
+   it again.
 5. **Coupling, the INV-26 way.** The photo line rests on the `site_photos` consent wording taking a
-   permission and never ownership. That wording is ADR-0019 decision 4, which is **proposed, not
-   accepted**. The coupling binds whatever consent wording ships, and compliance reviews that
-   wording before a real owner sees it. Two more things make the claim true and are part of what
+   permission and never ownership. That wording is ADR-0019 decision 4 (ADR-0019 accepted by Brendan
+   in writing 2026-09-25). Compliance approved it as wording version 1 on 2026-09-25 and version 2
+   on 2026-09-27 (INV-14), and version 2 is live (section 9.2). The coupling binds whatever consent
+   version ships. Two more things make the claim true and are part of what
    it rests on: takedown on request (we take any photo down when the owner asks), and the export
    listing owner photos separately, as the customer's (INV-29, "What the export carries"). If the
    consent wording ever takes more (an assignment, an exclusive licence, a right to keep a photo
@@ -154,7 +173,20 @@ and the quote at `docs/05-design-system.md:541`.
 
 - `DISCLOSURE_FEE`: "CustomerReady fee: ${price}/mo, {tier} plan. Month to month. Cancel anytime."
 - `DISCLOSURE_GBP`: "A Google Business Profile is free to create and manage yourself. This fee
-  is for the site, the writing, and the ongoing work, not for the profile itself."
+  is for the site, the writing, and the hosting, not for the profile itself."
+
+**[CHANGED 2026-09-27, APPROVED, compliance condition GG-P1** (`docs/03-compliance.md`, INV-28, "Status
+2026-09-27, the sprint gg copy and wave A reviewed before push"), **owed in code before L10, joining
+L10-gg1.]** The second sentence was "This fee is for the site, the writing, and the ongoing work, not
+for the profile itself." It renders beside a card that labels profile work Coming, and in the one
+sentence about the profile, "the ongoing work" reads as that work (PS6 by adjacency). The first
+sentence, which carries the INV-5 disclosure, stays byte for byte. "The ongoing work" returns,
+reviewed by compliance, in the commit that ships the first Google item off a Coming line.
+
+The constant is single-sourced in `src/lib/render/html.ts` and imported everywhere, so it changes
+in one place. The receipt's pinned block carries it as the `{disclosure_gbp}` slot, not as text, so
+the receipt pin is unaffected. `docs/copy/transactional-notices.md` quotes the old sentence in its
+constants list. That draft is superseded, and the quote is not a source.
 
 ### 0.1 Exit constants, two sentences, never merged
 
@@ -186,8 +218,14 @@ fallback must claim less than the gated line, never the same thing in other word
 `src/app/_lib/accounts/notices.ts`.] It is `EXPORT_SITE` with the domain clause cut and nothing else
 changed. Which sentence runs where:
 
-- **Offer surfaces** (sections 1, 2, 8): `EXPORT_SITE`, verbatim, and `EXPORT_PROFILE` beside it
-  where the pair runs.
+- **Offer surfaces** (sections 1, 2, 8): `OFFER_EXPORT_SITE`, and `EXPORT_PROFILE` beside it where
+  the pair runs. **Approved, gg ruling item 8, amending the INV-26 ruling of the same day; shipped.**
+  `OFFER_EXPORT_SITE` in `src/lib/render/html.ts` is `EXPORT_SITE_NO_DOMAIN` today. It becomes
+  `EXPORT_SITE` in one commit, the day a buyer's purchase includes the domain flow: ADR-0013 built, a
+  registrar selected under the INV-26 revenue-share ruling, and INV-27 items 1 to 4 in place. One
+  switch, read in one place, so no offer surface says "the domain ... are yours" while its ladder
+  labels the domain Coming (PS6). Every offer surface imports the switch and never chooses between
+  the two sentences itself.
 - **Tenant surfaces** (sections 5, 6, 7 and every lifecycle notice): `EXPORT_SITE` only when this
   tenant has a domain registered through us naming him as registrant of record. Every other tenant
   gets `EXPORT_SITE_NO_DOMAIN`, and that includes a tenant who brought his own domain. Today that is
@@ -205,6 +243,24 @@ Rules for the pair, enforced in review:
 3. Where only one line fits, `EXPORT_SITE` runs alone. `EXPORT_PROFILE` never runs alone, because
    the seven-day number without the site sentence beside it reads as the whole export policy.
 
+### 0.2 The domain sentence
+
+- `DOMAIN_IF_WE_REGISTER`: "If we register a domain for you, it goes in your name, not ours."
+
+**Approved, gg ruling items 1, 5 and 8; shipped.** It is the receipt's `domain_line.none`, and it is
+single-sourced in `src/lib/render/html.ts`. It is the only domain claim on an offer surface or the
+checkout until the domain flow ships:
+
+- the checkout (section 4)
+- the owner block (section 1)
+- the claim pitch (section 2)
+- the landing panel's Domain row (8.2)
+- 8.5 step 3
+- 8.6 answer 1
+
+It is coupled the INV-26 way: it describes ADR-0013 decisions 1, 2 and 5, and it changes in the same
+commit as any of them.
+
 ## 1. Owner block (end of a preview home page, previewBanner only)
 
 [changed 2026-09-22: opens on ownership instead of on the preview, adds the no-call line, and
@@ -213,21 +269,34 @@ wedge rank, and the 0.1 constants.]
 
 **[S7 CHANGED 2026-09-25, approved, compliance 2026-09-25]** The second line was "The domain goes
 in your name, not ours. So does the site and everything on it." "Everything on it" includes any
-stock photo on the page the prospect is looking at. Now:
+stock photo on the page the prospect is looking at.
+
+**[CHANGED 2026-09-27, approved, gg ruling item 8; shipped at `src/lib/render/html.ts:979-983`.]** The
+block shows a price, so the priced-surface rule binds it. Its domain clause was "The domain goes in
+your name, not ours." That states a domain as present while the ladder labels "your own domain"
+Coming (PS6), so it is now `DOMAIN_IF_WE_REGISTER`. The site sentence is `OFFER_EXPORT_SITE`
+(section 0.1). The block now reads:
 
 > This is yours the day you say yes.
 >
-> The domain goes in your name, not ours. The site and the writing are yours too, and every photo
-> you send us stays yours.
+> [DOMAIN_IF_WE_REGISTER] The site and the writing are yours too, and every photo you send us stays
+> yours.
 >
 > We built this from what is public about {business_name}. No one else has this link, and no one
 > here is going to call you.
 >
 > Plans start at $149/mo. Month to month. Cancel from your account, no notice period.
 >
-> [EXPORT_SITE]
+> [OFFER_EXPORT_SITE]
 >
 > [DISCLOSURE_GBP]
+
+Retired, never to return as written while a domain is Coming: "The domain goes in your name, not
+ours."
+
+"This is yours the day you say yes" was not ruled on in item 8. It stands because the two things it
+points at are true at purchase: the site and the writing are his, and so is every photo he sends. It
+comes off with the ownership line if either of them does.
 >
 > Button: **Claim This Site** (links `/claim/{slug}`)
 > Small line under the button: "Something wrong above? Tell us before you claim it."
@@ -246,6 +315,30 @@ Safe-now fallback for the first two lines, if open question #2 is still open on 
 you ask." Ship that rather than delaying the block. [Retired, and false under INV-29 once stock
 renders. Never revive as written; see the photo rule, item 6.]
 
+## 1.1 Preview banner (top of every preview page, previewBanner only)
+
+**[APPROVED, compliance condition GG-P1** (`docs/03-compliance.md`, INV-28, "Status 2026-09-27, the
+sprint gg copy and wave A reviewed before push"), **owed in code before L10, joining L10-gg1.]**
+This banner had no spec line until now. Shipped at `src/lib/render/html.ts:2092`:
+
+> **CustomerReady Preview** Not live yet. It goes live when you say so.
+
+Approved replacement for the second part:
+
+> **CustomerReady Preview** Not public. Only people with the link can see it.
+
+Why: the preview is a priced surface, because the owner block on the same page carries the price.
+The gg ruling item 9(c) bars any line there saying the site goes live at purchase. And to a paid
+tenant on the private link, "It goes live when you say so" is false today: he said so, and it did
+not go live. "Only people with the link can see it." is `PRIVATE_LINK_ONLY`. It moves to
+`src/lib/render/html.ts` and is re-exported by billing copy, as `DISCLOSURE_GBP` is, so the banner,
+the ladder line and the account panel line are one sentence in one place.
+
+"Goes live" returns to this banner, reviewed by compliance, in the commit that makes a paid site
+public at purchase, the same commit as 8.5 step 3.
+
+Retired: "Not live yet. It goes live when you say so."
+
 ## 2. Claim page (`/claim/{slug}`)
 
 Headline: **Make {business_name} yours.**
@@ -263,9 +356,17 @@ yours," then the unchanged profile sentence's "stays yours." The repetition is o
 the ownership paragraph, and read aloud it sounds like a person insisting. The profile sentence is
 not S7's to edit.
 
-> The domain goes in your name. The site and the writing are yours, and every photo you send us
-> stays yours. Your Google Business Profile stays yours the whole time, and we work on it as your
-> manager, which is how Google requires anyone who works on your profile to do it.
+**[CHANGED 2026-09-27, approved, gg ruling item 8; shipped as `CLAIM_PITCH` in
+`src/app/_lib/accounts/copy.ts`.]** The claim page shows the tier ladder, so PS6 binds its first
+paragraph. "The domain goes in your name" stated a domain as present, and "we work on it as your
+manager" stated profile work as present, while the ladder labels both Coming. The compliance
+office's replacement for paragraph one keeps the manager-not-owner point, which INV-5 makes true
+today, and states no work as present:
+
+> [DOMAIN_IF_WE_REGISTER] The site and the writing are yours, and every photo you send us stays
+> yours. Your Google Business Profile stays yours the whole time. Any work we do on it, we do as your
+> manager and never as its owner, which is how Google requires anyone who works on your profile to
+> do it.
 >
 > There is no sales call. What this page says is the deal. There is no rep whose promises land
 > somewhere different from the agreement, because there is no rep.
@@ -273,22 +374,32 @@ not S7's to edit.
 > No contract. No setup fee. Cancel from your account any time, no notice period.
 >
 > [EXPORT_PROFILE]
-> [EXPORT_SITE]
+> [OFFER_EXPORT_SITE]
+
+Retired from paragraph one: "The domain goes in your name." and "and we work on it as your manager".
 
 Implementation note, recorded 2026-09-22: `tier-ladder.tsx` renders `DISCLOSURE_GBP` inside the
 component itself, so every surface reusing the ladder gets the disclosure without naming it; this
 section not repeating the constant is deliberate, not an omission. Do not "deduplicate" it out of
 the component.
 
-Tier ladder: full three columns, Foundation first in layout, Growth first at phone width, Growth
-labeled "Our recommendation" (attributed to us, never dressed as a customer count). [clarified
+Tier ladder: full three columns, Foundation first in layout, Growth first at phone width. [clarified
 2026-09-27: this said "Growth first in DOM order at phone width." The shipped ladder,
 `src/app/control/_components/tier-ladder.tsx`, keeps Foundation first in the markup and moves Growth
 first on a phone with CSS `order`. A phone reader sees Growth first, and a screen reader hears
-Foundation first. Growth accepts that. The visual order is what the rule was for.] No strikethroughs, no fake anchoring. No competitor price appears in or near this ladder. The
-one-line summary on each card is section 10 (pending compliance review).
-Every button reads "Choose {Tier}". Footer line: "$0 setup, month to month, cancel anytime, all
-three tiers."
+Foundation first. Growth accepts that. The visual order is what the rule was for.] No
+strikethroughs, no fake anchoring. No competitor price appears in or near this ladder. Every button
+reads "Choose {Tier}". Footer line: "$0 setup, month to month, cancel anytime, all three tiers."
+
+The ladder line above the cards and the ship and Coming lines on each card are section 10,
+approved by the gg ruling item 7 and shipped.
+
+**"Our recommendation" is off every tier today (gg ruling, PS5; shipped).** It was Growth's label,
+attributed to us and never dressed as a customer count. PS5 bars any mark singling out a tier whose
+ship line is "Everything in Foundation. Nothing more is included yet." Today that is Growth and
+Command both. `mayRecommend` in `src/app/_lib/billing/copy.ts` decides this, and it allows no tier
+today. The label returns to Growth, in these words, the day Growth's ship line adds something real.
+Item 9(a) requires it off before L10 in any case.
 
 Email ask, after a tier is picked:
 
@@ -297,38 +408,56 @@ Email ask, after a tier is picked:
 > We send one link. No password to make up or remember.
 > Button: **Send My Link**
 
-After the email is sent (`?sent=1`). [recorded 2026-09-27. This state shipped with no line in this
-spec, at `src/app/control/claim/[slug]/page.tsx:103-109`.] Shipped:
+After the email is sent (`?sent=1`). **[APPROVED, gg ruling item 4, with `magic_link` version 2;
+shipped as `claimSentLine` in `src/app/_lib/accounts/copy.ts`.]**
 
 > **Check your email**
-> We sent a one-time link to sign in. It works once and expires in 15 minutes. No link yet? Check
-> spam, or ask again below.
+> We sent you a link to sign in. It works once and expires in {ttl_minutes} minutes. No link yet?
+> Check spam, or ask again below.
 
-Two problems, and the code is not changed here. First, "works once" is true since single use landed
-(migration 0015). But compliance ruled that "It works once" returns only as an approved `magic_link`
-version 2, and "no surface says the link works once" until then. No version 2 exists. Second, "15"
-is typed by hand, where the email reads it from `MAGIC_LINK_TTL_SECONDS`. **Proposed, pending
-compliance review:**
+`{ttl_minutes}` is `MAGIC_LINK_TTL_SECONDS / 60`, through the same helper the email composer uses
+(`magicLinkWorksOnceLine` in `src/app/_lib/accounts/notices.ts`). The helper throws on a part
+minute, and the number is never typed. "It works once" is here only because the email says it too:
+`magic_link` version 2 is wired (section 3). The page and the email never disagree about it. If the
+email ever goes back to version 1, this sentence goes back in the same commit to "It expires in
+{ttl_minutes} minutes." That version is approved too, in the same item. "Ask again below" is true:
+the email form renders under the sent state.
 
-> **Check your email**
-> We sent you a link to sign in. It expires in {ttl_minutes} minutes. No link yet? Check spam, or
-> ask again below.
-
-`{ttl_minutes}` comes from `MAGIC_LINK_TTL_SECONDS / 60`, as in section 3. If compliance approves a
-`magic_link` version 2 with "It works once," this line may take the same words in the same commit.
+Retired: "We sent a one-time link to sign in. It works once and expires in 15 minutes." This was
+shipped before any spec line existed. It had the minutes typed by hand, and it said "works once"
+before version 2 was approved.
 
 ## 3. Magic-link email
 
 [changed 2026-09-27: replaced by the compliance-approved `magic_link`, version 1 (`docs/03-compliance.md`,
-INV-28, "Ruling 2026-09-27, the transactional notice wording", item 4). It still does not sell. What
-moved and why, from `docs/copy/transactional-notices.md` 4.1: the subject names the brand, because
-an operator resend arrives unasked and a brandless subject reads like phishing. "This link works
-once" is cut; it was false when drafted and may return only as an approved version 2. The button is
+INV-28, "Ruling 2026-09-27, the transactional notice wording", item 4), then version 2 (the gg
+ruling, item 4). It still does not sell. What moved and why, from `docs/copy/transactional-notices.md`
+4.1: the subject names the brand, because an operator resend arrives unasked and a brandless subject
+reads like phishing. "This link works once" was cut from version 1 because it was false when drafted.
+It came back as version 2 once single use was built. The button is
 a plain link, because these are plain-text emails. The TTL is read from the constant, never typed.
 The operator's "resend sign-in link" control sends this same notice.]
 
-Shipped in `src/app/_lib/accounts/notices.ts` `MAGIC_LINK_NOTICE`. Test-pinned byte for byte to
-docs/03, pin `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd`. Copy for reading:
+**Version 2 is wired.** It was approved by the gg ruling item 4, "It works once" is approved as
+`magic_link` version 2, and it shipped as `MAGIC_LINK_NOTICE_V2`, the value of
+`MAGIC_LINK_NOTICE_WIRED`, in `src/app/_lib/accounts/notices.ts`. Its pin is
+`6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44`. Version 2 is version 1 with "It
+works once and " before "expires", and nothing else. It is true because single use is built:
+migration 0015 records the first use before any session exists, a second use signs nobody in, and
+postgres fails closed without the store. Copy for reading:
+
+```text
+subject = Your CustomerReady sign-in link
+body.1 = Hi,
+body.2 = Tap this link to sign in to {business_name}'s CustomerReady account:
+body.3 = {link_url}
+body.4 = It works once and expires in {ttl_minutes} minutes. If you didn't ask for this, ignore it. Nothing happens.
+body.5 = CustomerReady, a product of The North.
+```
+
+Version 1 stays approved and true. It is kept as the record, and it is the fallback if single use
+is ever removed. It is `MAGIC_LINK_NOTICE` in the same file, with pin
+`800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd`:
 
 ```text
 subject = Your CustomerReady sign-in link
@@ -339,7 +468,8 @@ body.4 = It expires in {ttl_minutes} minutes. If you didn't ask for this, ignore
 body.5 = CustomerReady, a product of The North.
 ```
 
-A wording change is a new version: a new block and pin in docs/03 first, then code, then this copy.
+The claim page's sent state (section 2) follows whichever version is wired. A wording change is a
+new version: a new block and pin in docs/03 first, then code, then this copy.
 
 ## 4. Fake checkout page
 
@@ -351,10 +481,25 @@ Full-width TEST MODE banner, above the fold:
 
 > TEST MODE. No real card is charged. This confirms your plan and starts your site.
 
-Order summary: {Tier} plan, then `DISCLOSURE_FEE`, then `DISCLOSURE_GBP`.
+The banner's live version is owed before L10 (gg ruling, L10-gg4). So are live versions of the
+button label and the disabled-card line, and they come with the real checkout path. "This confirms
+your plan and starts your site" must meet PS1 on the live path, or it goes.
 
-Line directly above the button. **[RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not
-changed.]**
+Order summary, in this order. **[CHANGED 2026-09-27, approved, gg ruling item 7, PS7; shipped.]**
+
+1. {Tier} plan.
+2. The chosen tier's card terms, as two separate elements: its ship line, then its Coming line if it
+   has one (section 10.3, `tierSummary`, with Foundation's photo sentence cut under the same
+   condition as on the ladder).
+3. The ladder line's two elements, while the ladder renders them.
+4. `DISCLOSURE_FEE`.
+5. `DISCLOSURE_GBP`.
+
+PS7 puts the terms here before any billing information is taken, because the checkout repeats what
+the buyer agreed to. Every string is imported from the constants the ladder reads, never retyped.
+
+Line directly above the button. **[APPROVED, gg ruling item 1; shipped as `DOMAIN_IF_WE_REGISTER`,
+imported, at `src/app/control/checkout/fake/[sessionId]/page.tsx`.]**
 
 > If we register a domain for you, it goes in your name, not ours.
 
@@ -375,38 +520,17 @@ Why this line, and not a new one:
 - **It keeps the ownership wedge.** "In your name, not ours" is the sentence that answers the
   vendor who registered his last domain to itself.
 
-Alternates, not recommended:
+Growth's alternates B ("Any domain we register for you goes in your name, not ours.") and C (the
+line plus "If you bring your own, it stays where it is.") were not approved and are not used.
 
-- B: "Any domain we register for you goes in your name, not ours." Same claim, two words shorter,
-  but a second phrasing of an approved sentence is a second thing to review, and it could drift.
-- C: "If we register a domain for you, it goes in your name, not ours. If you bring your own, it
-  stays where it is." True, since the second sentence is the receipt's `domain_line.brought`
-  claim, but it doubles the line above the button. The receipt carries the brought case once it
-  applies.
+The sentence is `DOMAIN_IF_WE_REGISTER` (section 0.2), the constant the receipt's `domain_line.none`
+also reads. The receipt block and its pin did not change. The retired line is gone from `src/`, and
+a test asserts it absent. Its one remaining copy is the superseded receipt draft at
+`docs/copy/transactional-notices.md:321`, which never shipped.
 
-Implementation note for the platform-engineer, once compliance approves: import the sentence from
-the receipt's approved entries, or from one exported constant both read. Do not retype it. The
-receipt entry itself is pinned and does not change.
-
-**Where the live code carries the retired line (read 2026-09-27, working tree):**
-
-- `src/app/control/checkout/fake/[sessionId]/page.tsx:58`, the rendered line, typed inline in a
-  `<p className="np-body ownership-line">`, not imported from a copy module.
-- `src/app/control/checkout/fake/[sessionId]/page.tsx:53-56`, the comment above it, which calls it
-  "the primary gated line, per ADR-0013". Update the comment in the same commit.
-- `docs/copy/transactional-notices.md:321`, the receipt draft's no-domain branch, quoting the line
-  "verbatim". This is superseded, not live: the approved receipt shipped `domain_line.none` in its
-  place (`src/app/_lib/accounts/notices.ts:81`).
-- No test pins the retired line, and no other file in `src/` or `scripts/` carries it.
-
-**The same shape on offer surfaces, for compliance to rule; not re-cut here.** The ruling allows
-the domain clause on offer surfaces as a description of ADR-0013's mechanism. Two lines go further
-and tie a registration to going live: 8.6 answer 1, "It is registered in your name from the day your site goes live"
-(`src/app/control/page.tsx:230`), and 8.5 step 3, "it goes live under your name on a domain
-registered to you" (`page.tsx:208-209`). A buyer who stays on a subdomain goes live with no domain
-registered to him. Growth's reading is that these describe the offer, not a promise to a customer,
-and may stand. If compliance reads them as the checkout's defect, growth re-cuts them to the same
-conditional.
+The same defect on the landing page, a registration tied to going live, was ruled on in the same
+item set. 8.5 step 3 and 8.6 answer 1 were re-cut to the same conditional (gg ruling item 5; see
+8.5 and 8.6).
 
 Button: **Start My Site, Test Mode**
 If card fields render for visual completeness they are disabled with: "Card fields are
@@ -448,7 +572,8 @@ domain_line.brought = The domain you brought stays where it is. We never hold it
 domain_line.none = If we register a domain for you, it goes in your name, not ours.
 ```
 
-`domain_line.none` is also the proposed checkout line (section 4). `registered` renders only for a
+`domain_line.none` is `DOMAIN_IF_WE_REGISTER` (section 0.2). The same sentence is the approved
+checkout line (section 4, gg ruling item 1). `registered` renders only for a
 domain registered through us naming the customer as registrant of record, which INV-27 holds back
 until its items 1 to 4 exist.
 
@@ -464,8 +589,14 @@ same date). This is a tenant surface: section 0.1's tenant rule binds every line
 `ACCOUNT_STATE_COPY` in `src/app/_lib/accounts/copy.ts`, rendered by
 `src/app/control/account/status.tsx`. The rest of the card is `src/app/control/account/view.tsx`.]
 
-Claimed, no plan yet (state line, shipped, no spec line until now):
-> Pick a plan to publish your site.
+Claimed, no plan yet (state line). **[CHANGED 2026-09-27, APPROVED, compliance condition GG-P1
+(`docs/03-compliance.md`, INV-28, "Status 2026-09-27, the sprint gg copy and wave A reviewed before
+push"), owed in code before L10, joining L10-gg1.]**
+> Pick a plan below when you're ready.
+
+Retired: "Pick a plan to publish your site." It sits over the ladder, whose line says every plan
+stays at a private link, so "publish" promised what the next element on the page takes back (PS6).
+Shipped until the code change as `ACCOUNT_STATE_COPY.claimed` in `src/app/_lib/accounts/copy.ts`.
 
 Active (state line, shipped):
 > Billed in test mode. Your site is built and paid for.
@@ -477,26 +608,37 @@ Month to month, no retention offer, no fee for canceling. Billing stops the mome
 The spec's old "Plan: {Tier}, ${price}/mo. Next charge: {date}." line and its **Manage Plan**
 button were never built. `DISCLOSURE_FEE` carries the price, so nothing is lost.
 
-**Before live billing:** the active line, the renewal line and the receipts list all say test mode
-in fixed text. Each needs a live branch before `BILLING_LIVE_ENABLED` is first set, or it becomes
-false for the first paying customer. The receipts list also shows the tier price (`view.tsx:103`),
-where the approved receipt shows the amount actually paid.
+**Owed before L10, gg ruling L10-gg4 and L10-gg6.** Each of these lines needs a live version before
+`BILLING_LIVE_ENABLED` is first set, keyed on the billing record's own live or test flag and never
+on an environment guess. Compliance reviews each one. Growth drafts the words when the platform
+builds the branch.
 
-Published panel line. **[PENDING COMPLIANCE REVIEW; the code is not changed.]** Shipped at
-`src/app/control/account/view.tsx:126-129`:
+- **The active state line**, "Billed in test mode. Your site is built and paid for."
+  (`src/app/_lib/accounts/copy.ts`). It needs a live version.
+- **"Next renewal (synthetic, test mode): {date}".** It becomes the provider's next scheduled
+  charge, and it drops when there is none, as the receipt's `next_charge_line` does.
+- **The receipts list** (`view.tsx`). Its `TEST` marker and tier price become the amount actually
+  paid, as the receipt's `paid_line` does.
+- **"Billing stops the moment you confirm."** It is true on the first live charge only if the
+  customer's own cancel, `cancelAction`, stops the subscription through the same adapter and gate
+  the live key uses, proven in Stripe test mode (L10-gg6, ROSCA's simple-stop mechanism).
 
-> It goes live at your own domain once we finish connecting domains, no action needed from you;
-> until then it's reachable at the preview link below.
-
-This has the checkout line's defect on a tenant surface, twice. "Your own domain" tells a tenant he
-will have a domain, and today none has one. "No action needed from you" is false under ADR-0013:
-the customer buys or brings his own domain, and both are his actions. Proposed:
+Published panel line. **[APPROVED with one condition, gg ruling item 3; shipped as
+`ACCOUNT_PRIVATE_LINK_LINE` in `src/app/_lib/accounts/copy.ts`, rendered in
+`src/app/control/account/view.tsx`.]**
 
 > For now your site is at the private link below. Only people with the link can see it.
 
-Both sentences are true today: the link is the share-token preview, noindex and 404 without the
-token (ADR-0008). It promises no domain and no date. When the domain flow ships, this line gets a
-branch per domain record, the same way the receipt's `domain_line` does.
+Both sentences are true today. The link is the ADR-0008 share-token preview, noindex and 404 without
+the token. The second sentence is `PRIVATE_LINK_ONLY`, shared with the ladder line (section 10.3), so
+the two surfaces agree word for word. **Condition:** the line renders only when the preview link is
+non-null. Without it, "the link below" points at nothing. When a paid site becomes public, this line
+gains branches read from the domain record, reviewed by compliance, as the receipt's `domain_line`
+did.
+
+Retired: "It goes live at your own domain once we finish connecting domains, no action needed from
+you; until then it's reachable at the preview link below." "Your own domain" promised every tenant a
+domain, and "no action needed" was false under ADR-0013, which has the customer buy or bring his own.
 
 Paused (state line, compliance's wording, shipped). It replaces the active line while collection is
 paused:
@@ -507,9 +649,12 @@ Past due (state line, shipped):
 > changes while we retry.
 
 Diverges from the old spec, which had "{reason if known}" and an **Update Card** button. Neither was
-built. The page tells the customer to update his card and gives him no control to do it with. Before
-live billing, either the button ships or the line stops asking for an action the page does not
-offer. Growth drafts that when the platform says which one it will be.
+built. The page tells the customer to update his card and gives him no control to do it with.
+**Owed before L10, gg ruling L10-gg5.** Either a working update-card control ships, proven in Stripe
+test mode, or growth re-cuts the line so it asks for nothing the page cannot do, reviewed by
+compliance. Growth drafts the re-cut when the platform says which it will be. "Nothing on your site
+changes while we retry." stays only while nothing keyed on `past_due` touches the served site
+(INV-27).
 
 Canceled (state line, compliance's wording, shipped):
 > Your plan is canceled. You won't be charged again.
@@ -536,8 +681,8 @@ Retired 2026-09-27, never to return as written:
   per tenant, as above.
 
 Published but not live yet: this was a separate state in the old spec. It shipped as the active
-state line plus the published panel above, and its "It goes live at {domain}" sentence is the one
-now pending review.
+state line plus the published panel above. Its "It goes live at {domain}" sentence is retired, and the
+approved private-link line replaces it.
 
 ## 7. Cancel confirmation
 
@@ -623,6 +768,9 @@ Headline options, all three written, one recommended.
 - B: "Your domain, in your name, from day one."
 - C: "The domain is registered to you, not to us."
 
+[All three retired 2026-09-27 by the gg ruling item 8. Each states a domain, or profile work, as
+present on a page whose ladder labels both Coming. The approved, shipped headline is below.]
+
 Send A. It carries both halves of the positioning in one line: ownership first, then one company
 doing the whole local presence. B and C are sharper but they only claim the domain, which makes the
 bundle a surprise later instead of a promise up front, and C is phrased against an unnamed someone
@@ -677,8 +825,18 @@ work as Coming, so the hero headline and two panel rows changed to the office's 
   permanently: we ask for manager access, never ownership.
 - Site row: unchanged.
 
-**Panel title and aria-label: RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not
-changed.** The ruling left the title to growth, "now that its Domain row is conditional." "Yours
+**Panel title and aria-label: APPROVED verbatim, option A, "What we never own"** (`docs/03-compliance.md`,
+INV-28, "Status 2026-09-27, the sprint gg copy and wave A reviewed before push", "Growth's two re-cuts
+(copy-funnel-spec 8.2 and 8.3), approved verbatim, option A each"). Compliance's reasoning: it is
+true of every row as worded, and for stock photos "never own" is exactly INV-29's position. Growth's
+coupling binds as written. **Owed in code:** the shipped title "Yours from day one" and aria-label
+"What is yours" at `src/app/control/page.tsx:92-93` change to "What we never own", in the same
+commit as 8.3's cell one. Until both land, the landing page says the domain is registered to the
+buyer and also says the domain is Coming. Compliance ruled that the page is not served outside The
+North until then. Options B and C below were not approved and are kept as the record.
+
+Growth's case for the re-cut, as submitted: the ruling left the title to growth, "now that its
+Domain row is conditional." "Yours
 from day one" says all three rows belong to the buyer the day he pays. The Domain row now says a
 domain goes in his name only if we register one, and no domain flow exists. The title claims what
 its first row takes back. The shipped title sits at `src/app/control/page.tsx:93`, and the
@@ -703,7 +861,7 @@ held his domain, without naming that vendor. B and C are both claims of present 
 a conditional row. That is the defect we are removing, with softer words on it. C is cheaper to
 review, because its words are already approved, but it is the weakest fix.
 
-Resulting panel, if A is approved:
+The approved panel:
 
 > aria-label: "What we never own"
 >
@@ -738,9 +896,18 @@ site export, which 0.1 forbids. The number now lives in 8.6 beside its own sente
 
 Directly under the strip: [DISCLOSURE_GBP], imported from html.ts, never retyped.
 
-**Cell one: RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not changed.** Shipped at
-`src/app/control/page.tsx:157-160`: "In your name" over "The domain is registered to you, not to
-us." Compliance's sprint gg ruling (INV-28, item 8) left it to growth. It states as present a domain
+**Cell one: APPROVED verbatim, option A, "Yours, not ours" over "The site and the writing are yours.
+We never ask to own your Google profile."** (`docs/03-compliance.md`, INV-28, "Status 2026-09-27, the
+sprint gg copy and wave A reviewed before push", "Growth's two re-cuts ... approved verbatim, option
+A each"). Compliance's reasoning: there is no domain word, and both claims are true today
+(`EXPORT_SITE_NO_DOMAIN`'s clause, and INV-5). Growth's coupling binds as written. **Owed in code:**
+the shipped cell at `src/app/control/page.tsx:157-160`, "In your name" over "The domain is
+registered to you, not to us.", changes in the same commit as 8.2's panel title. The page is not
+served outside The North until then. Options B and C below were not approved and are kept as the
+record.
+
+Growth's case for the re-cut, as submitted: the shipped cell was "In your name" over "The domain is
+registered to you, not to us." Compliance's sprint gg ruling (INV-28, item 8) left it to growth. It states as present a domain
 the same page's ladder labels "Coming, not included yet" (PS6), and no customer has a domain
 registered to him today. Cell one still carries the wedge's first rank, so the fix keeps it on
 ownership and moves it to what is true today.
@@ -760,7 +927,7 @@ is two negatives in a row on the first screen.
 No cell or caption names the domain. The panel's Domain row carries the conditional sentence once on
 this page, which is enough. The caption says nothing about photos, so S7 has nothing to check here.
 
-Resulting strip, if A is approved:
+The approved strip:
 
 | Stat | Caption |
 |---|---|
@@ -784,7 +951,10 @@ see the photo rule, item 6.]
 the ladder.]
 
 Reuse the claim page's tier presentation exactly (section 2). Foundation stays on the page as the
-anchor, Growth stays the highlighted recommendation, and the three prices are unchanged. No
+anchor, and the three prices are unchanged. [changed 2026-09-27: "Growth stays the highlighted
+recommendation" is suspended under the gg ruling, PS5. No tier carries "Our recommendation" while
+Growth's ship line is "Everything in Foundation. Nothing more is included yet." (section 2). The
+ladder line and the card terms are section 10.3, approved and shipped.] No
 competitor price, competitor name, or "compare to" framing appears in or near this ladder, ever.
 Routing, settled by the queen: anonymous visitors' "Choose {Tier}" buttons scroll to `#get-started`;
 a signed-in-claimer override to /claim/{slug} is a later nicety, not v1. Footer line verbatim from
@@ -798,11 +968,21 @@ line. Reason: the preview is proof, so the page should say what it proves.]
 **1. We build it first.** We put together a real site for your business, before anyone talks to you.
 **2. You look at the work.** You get a private link. Nothing about it is public, nothing is charged.
 You are judging a finished site, not a proposal and not a promise about one.
-**3. It goes live when you say so.** Like it, pick a plan, and it goes live under your name on a
-domain registered to you. Don't like it, close the tab. Nothing happens either way.
+**3. It's yours when you say so.** Like it, pick a plan, and it's yours. [DOMAIN_IF_WE_REGISTER]
+Don't like it, close the tab. Nothing happens either way.
 
-Safe-now fallback for step 3 while open question #2 is open: "goes live under your name." [Retired
-2026-09-27: question #2 was answered 2026-09-23. See section 4's note on this step's date.]
+**[CHANGED 2026-09-27, approved, gg ruling item 5; shipped at `src/app/control/page.tsx`.]** Step 3
+was "**It goes live when you say so.** Like it, pick a plan, and it goes live under your name on a
+domain registered to you." That had two defects. It tied a registration in the buyer's name to going
+live, which a buyer who brings his own domain or stays on a subdomain never gets. And under PS1,
+"pick a plan, and it goes live" is false while a paid site stays at a private link. "Goes live"
+returns to this step, reviewed by compliance, in the commit that makes a paid site public at
+purchase.
+
+Retired: the old step 3 above, and its safe-now fallback "goes live under your name." (question #2
+was answered 2026-09-23).
+
+Step 2's "Nothing about it is public" is untouched. It describes the preview, and it is true.
 
 ## 8.6 Three questions
 
@@ -814,11 +994,24 @@ answering a question nobody asked in this market is weaker than answering the on
 
 **[S7 CHANGED 2026-09-25, approved, compliance 2026-09-25]** The last sentence of the first
 answer was "The site, the writing and the photos are yours too." Now "The site and the writing are
-yours too, and every photo you send us stays yours." This is the shipping text:
+yours too, and every photo you send us stays yours."
 
-**Who owns the domain?** You do. It is registered in your name from the day your site goes live,
-and you can check that at the registrar yourself. The site and the writing are yours too, and every
-photo you send us stays yours.
+**[CHANGED 2026-09-27, approved, gg ruling item 5; shipped at `src/app/control/page.tsx`.]** The
+answer began "You do. It is registered in your name from the day your site goes live". That tied a
+registration to an event every buyer reaches, which the checkout ruling (item 1) found false for a
+buyer who brings his own domain or stays on a subdomain. The question is unchanged. The approved
+answer:
+
+**Who owns the domain?** [DOMAIN_IF_WE_REGISTER] You can check that at the registrar yourself. If
+you bring your own, it stays where it is. We never hold it. The site and the writing are yours too,
+and every photo you send us stays yours.
+
+"If you bring your own, it stays where it is. We never hold it." makes the same claim as the
+receipt's approved `domain_line.brought`, put as a condition for a buyer who has not bought yet. It is
+true under ADR-0013 decision 4.
+
+Retired: "You do. It is registered in your name from the day your site goes live, and you can check
+that at the registrar yourself."
 
 **Held, not an option: compliance ruling 2026-09-25.** Growth proposed a further sentence for this
 answer (quoted in `docs/03-compliance.md`, INV-29, "Amendment 2026-09-25, S7 reviewed"). It is
@@ -827,34 +1020,29 @@ attestation, and its nouns are wider than bound 3's. It does not ship, and it is
 choice. It may return only as its own commit, reviewed by the compliance office, after S4 and S5
 are merged and green.
 
-**What if I cancel?** **[HELD 2026-09-27, PENDING COMPLIANCE REVIEW; still shipping at
-`src/app/control/page.tsx:236-244`. The code is not changed.]** Current text:
+**What if I cancel?** **[APPROVED, gg ruling item 2, growth's proposal A; shipped at
+`src/app/control/page.tsx`, three paragraphs.]**
 
-> You keep the domain, the Google Business Profile, and everything on the site as it stands that
-> day. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
+> Cancel from your account. No fee, no notice period.
+>
+> [EXPORT_PROFILE]
+>
+> [OFFER_EXPORT_SITE]
 
-Its first sentence is `CANCELED_KEEPS` in offer form, and compliance withdrew `CANCELED_KEEPS` on
-2026-09-27. "Everything on the site" sweeps in the stock photos. It was allowed to stand only if the
-export shipped the stock files and a credits file, and export is still "ask" with no flow. The
-ruling covered the tenant line only, because the INV-29 amendment believed this one was gone. It is
-not (photo rule, item 4). Its domain and profile clauses are the offer describing ADR-0013 and
-INV-5, and the pair after it says both, so deleting the sentence loses nothing true.
+It claims strictly less than the line it replaced, and nothing untrue. The customer's own cancel is
+on the account page, with no fee and no notice period. A test asserts "everything on the site as it
+stands" absent from `src/`.
 
-Proposed, A (recommended):
+Retired: "You keep the domain, the Google Business Profile, and everything on the site as it stands
+that day." It was `CANCELED_KEEPS` in offer form, and the S7 condition it rested on was never met
+(photo rule, item 4). The sweep does not return until INV-29 P2 and the export flow exist and
+compliance reviews it again.
 
-> Cancel from your account. No fee, no notice period. [EXPORT_PROFILE] [EXPORT_SITE]
-
-Alternate, B:
-
-> Cancel from your account. No fee, no notice period. If your site is ever going to come down
-> after that, we email you the date first. [EXPORT_PROFILE] [EXPORT_SITE]
-
-Send A. It claims strictly less than the shipped line (compliance F2's rule for any fallback), and
-the pair already answers the question the buyer is asking, which is what he keeps. B answers the
-question he asks next, and it is true today. The INV-28 ruling of 2026-09-27, item 3, binds us: no
-canceled tenant's site comes down, or gets a takedown date, until a reviewed notice naming the date
-has gone out. But on an offer surface that becomes a public promise resting on an internal rule.
-Compliance should decide whether it wants that rule quoted to buyers before it ships.
+Not approved: growth's proposal B, "If your site is ever going to come down after that, we email
+you the date first." Compliance ruled it a promise with no content on a buyer surface. No minimum
+lead time exists, so a notice sent a minute before a takedown would satisfy "first", while the buyer
+hears weeks. It returns only with a decided lead time, reviewed together with the takedown notice it
+needs anyway.
 
 **Will I lose my rankings if I switch to you?** Your Google Business Profile keeps its reviews and
 its history when the manager changes, because the profile belongs to your business and not to
@@ -862,6 +1050,59 @@ whoever works on it. That is Google's rule. A website is different: moving a sit
 search position, and anybody who promises you otherwise is guessing. We keep your existing pages and
 their addresses where we can, and point the old addresses at the new ones where we cannot. If you
 are mid-term with someone else, the cheapest month to switch is usually the month your term ends.
+
+**[Fourth sentence RE-CUT 2026-09-27, PENDING COMPLIANCE REVIEW. The code is not changed.]** Compliance
+found it in the GG-P1 pass (`docs/03-compliance.md`, INV-28, "Status 2026-09-27, the sprint gg copy
+and wave A reviewed before push"). It still ships at `src/app/control/page.tsx:267-269`:
+
+> We keep your existing pages and their addresses where we can, and point the old addresses at the
+> new ones where we cannot.
+
+It fails twice.
+
+- **PS6.** Keeping his addresses and redirecting the old ones describes moving the site onto the
+  buyer's own domain, and the ladder on the same page labels that Coming.
+- **PS1.** It states a capability that does not exist: nothing in the code carries a customer's old
+  URLs over or writes a redirect.
+
+Options:
+
+- **A (recommended): replace it with two sentences.** "Today, signing up moves nothing. We don't
+  change anything on your current site, and the site we build for you stays at a private link."
+- B: delete the sentence and put nothing in its place.
+
+Send A. The buyer's question is whether he loses his rankings by signing up. Today the true answer is
+no, and it is the best answer we have: nothing search engines see changes when he pays. His current
+site stays where it is, and ours stays at the private link the ladder line already names.
+
+B is true, but it leaves "moving a site can cost you search position" as the last thing he reads
+about us. He would take that as what happens when he signs up, and today it is not.
+
+Both sentences in A are true:
+
+- "We don't change anything on your current site": no feature writes to a prospect's or customer's
+  site. DISCOVER reads public pages under INV-23 and changes nothing. "Change" is chosen over "touch"
+  for that reason, because we do read the site.
+- "Stays at a private link": this is the ladder line's claim (section 10.3).
+
+A says no date and no "yet", and it does not describe the move.
+
+A's full answer, with no other word moved:
+
+> Your Google Business Profile keeps its reviews and its history when the manager changes, because
+> the profile belongs to your business and not to whoever works on it. That is Google's rule.
+>
+> A website is different: moving a site can cost you search position, and anybody who promises you
+> otherwise is guessing. Today, signing up moves nothing. We don't change anything on your current
+> site, and the site we build for you stays at a private link. If you are mid-term with someone else,
+> the cheapest month to switch is usually the month your term ends.
+
+Coupling: A comes off in the commit that makes a paid site public, the same commit as the ladder
+line. The retired sentence may return then, only if carrying old addresses and writing redirects are
+built. It is reviewed by compliance in that commit.
+
+The first paragraph is unchanged. "When the manager changes" states Google's rule about a profile.
+It does not claim we manage one, so PS6 does not reach it.
 
 No competitor is named, per north-voice. The third answer states no ranking outcome, promises no
 lift, and deliberately includes the part that argues against switching today, which is the part that
@@ -900,10 +1141,14 @@ One line: "CustomerReady, a product of The North." Nothing else.
 
 Written by growth, sprint 2026-09-25-r, for ADR-0019 slice A (decisions 1, 2 and 4).
 
-**[PENDING COMPLIANCE REVIEW, INV-1 and INV-14. Every line in section 9 is a draft. No real owner
-sees any of it until the compliance office signs it. The consent wording in 9.2 is the text a
-`site_photos` grant records as evidence, so once a real owner has agreed to it, it is a one-way door
-(ADR-0019, Consequences): narrower is free, broader needs a new grant.]**
+**[APPROVED, all but one line. Recorded 2026-09-27 from the gg ruling item 6, which lists every
+ruling that approved section 9.]** Each subsection carries its own marker and citation. The one line
+still held is the hand-sent text message in 9.7, under INV-7. Implemented in
+`src/app/_lib/photos/copy.ts`, which compliance found matches this section word for word. The consent
+wording in 9.2 is the text a `site_photos` grant records as evidence, so once a real owner has agreed
+to it, it is a one-way door (ADR-0019, Consequences): narrower is free, broader needs a new grant. No
+real owner gets a link until U2 and U7 are met (`REAL_OWNER_LINK_CONDITIONS`, both false today).
+That is a ship condition on the links, not on these words.
 
 Audience: an owner who has already claimed his site (ADR-0019 decision 1 mints links for claimed
 tenants only, so this is never a cold message). He opens the link on his phone, often standing next
@@ -936,7 +1181,7 @@ Rules for section 9, enforced in review:
 
 ## 9.1 Screen 1: title and explainer
 
-**[PENDING COMPLIANCE REVIEW]**
+**[APPROVED as drafted, gg ruling item 6.]**
 
 > Browser tab: Photos for {business_name}
 >
@@ -1016,7 +1261,9 @@ recorded, this screen shows again and a new grant is written.
 
 ## 9.3 Screen 2: the photo ask
 
-**[PENDING COMPLIANCE REVIEW]**
+**[APPROVED as drafted, gg ruling item 6, the six pack lines included. `medical_dental`'s "No
+patients in any photo." stays under INV-12. The location small print was approved earlier: INV-14,
+ruling 2026-09-25, "Growth's two moves are accepted".]**
 
 > **What helps most**
 >
@@ -1057,7 +1304,8 @@ or have permission to use," which the consent replaces, and the single "Send the
 
 ## 9.4 Progress and error lines
 
-**[PENDING COMPLIANCE REVIEW]**
+**[APPROVED with one change, gg ruling item 6: the "Business full" line, below. Shipped in
+`src/app/_lib/photos/copy.ts`.]**
 
 Progress, per row, announced in a polite live region:
 
@@ -1088,9 +1336,20 @@ left column names the case, not a code.
 | Over 40 megapixels | That image is too large for us to use. Try a regular photo from your phone. |
 | Slot full (3) | That spot already has 3 photos, the most it takes. |
 | Link full (24) | That's 24 photos, the most one link takes. Tap I'm done, and ask us for a new link if you have more. |
-| Business full (60 waiting or live) | Your site already has 60 photos, the most we hold. Tell us which ones to take down and we'll make room. |
+| Business full (60 waiting or live) | We already have {n} photos for your site, the most we hold. Tell us which ones to remove and we'll make room. |
 | Same photo sent twice | You already sent this one. It's in. |
 | Our side failed | Something went wrong on our end. Try again in a minute. |
+
+"Business full", changed by the gg ruling item 6. The old line was "Your site already has 60 photos,
+the most we hold. Tell us which ones to take down and we'll make room." The count includes photos
+still waiting for review, so "your site already has" was false while any photo waited, and "take
+down" does not fit a photo that was never up. `{n}` is `LIVE_OWNER_PHOTOS_PER_TENANT`, never typed.
+
+Two platform lines outside this table were approved as shipped in the same item:
+
+- `no_file`: "Pick a photo first, then tap Send this photo."
+- The unavailable page: "Photo uploads are not switched on yet." and "Nothing was sent. Try this
+  link again later."
 
 No refusal line blames the owner or uses a technical word he has to look up. The HEIC case gets
 the same line as any other type on purpose: with JavaScript the browser converts it before upload,
@@ -1098,7 +1357,10 @@ so the owner only sees this on the fallback path, and a format name there would 
 
 ## 9.5 The I'm done tap and the done state
 
-**[PENDING COMPLIANCE REVIEW]**
+**[APPROVED as drafted, gg ruling item 6. The review sentence and "We'll email you when they're up"
+were approved earlier: INV-14, ruling 2026-09-25, and the slice B condition. "Reply to the email this
+link came in" and "ask us for a new link" rest on U2 and U7, which already gate every real owner
+link.]**
 
 The button, sticky at the bottom: **I'm done**. Under it: "This closes the link."
 
@@ -1130,7 +1392,12 @@ something vaguer.
 
 ## 9.6 The expired-link state (404)
 
-**[PENDING COMPLIANCE REVIEW]**
+**[APPROVED with one changed line, INV-14, ruling 2026-09-25, "One line changes, in 9.6"; shipped as
+changed. Recorded in the gg ruling item 6.]** The changed line is already in the text below.
+"Anything you already sent is still with us, and still yours." became "Closing a link doesn't
+delete anything you already sent, and it's all still yours." The retired line promised we would
+keep his photos indefinitely. Takedown on request, and ADR-0019's sweep of rejected photos, make
+that false.
 
 > Browser tab: Link not working
 >
@@ -1149,7 +1416,9 @@ consent does not already give.
 
 ## 9.7 The message that carries the link
 
-**[PENDING COMPLIANCE REVIEW]**
+**[The recommended variant is APPROVED: INV-14, ruling 2026-09-25, condition U7, restated under B5
+("The link email is already approved (9.7)"), and recorded in the gg ruling item 6. The alternate is
+not sent. The hand-sent text at the end stays HELD under INV-7 and is not ruled.]**
 
 This is transactional mail to the account's own address through the transactional provider
 (ADR-0019 decision 1, INV-8). The recipient has claimed his site, so it is not cold and is not
@@ -1197,13 +1466,18 @@ outside the product and requires a compliance ruling under INV-7 before the firs
 
 Written by growth, sprint 2026-09-27-gg, after the section 0 to 9 reconciliation.
 
-**[PENDING COMPLIANCE REVIEW. Nothing in section 10 ships until the compliance office signs it,
-and Brendan decides the pricing questions at the end of this section. The code is not changed.]**
+**[APPROVED, gg ruling item 7, with changes to the ladder line, Foundation and Command. The approved
+text is below. Shipped in `src/app/_lib/billing/copy.ts` (`LADDER_LINE`, `TIER_SUMMARIES`,
+`tierSummary`, `mayRecommend`) and rendered by `src/app/control/_components/tier-ladder.tsx`.
+Compliance reviewed it before push, PASS WITH CONDITIONS ("Status 2026-09-27, the sprint gg copy and
+wave A reviewed before push"). Prices, and whether Growth and Command can be bought, remain
+Brendan's (10.4).]**
 
-The one line under each price on the tier ladder. The ladder renders on the claim page (section 2),
-the landing page (8.4) and the account page's plan picker, so this is a priced surface three times
-over. Today the lines are a placeholder in `src/app/_lib/billing/copy.ts` `TIER_SUMMARIES`, marked
-"Replace at growth's close pass", condensed from `docs/00-business-case.md` 4.3:
+The terms on each tier card, under the price. The ladder renders on the claim page (section 2), the
+landing page (8.4), the account page's plan picker and, by PS7, the checkout summary (section 4), so
+this is a priced surface four times over. Until 2026-09-27 the lines were a placeholder in
+`TIER_SUMMARIES`, marked "Replace at growth's close pass", condensed from
+`docs/00-business-case.md` 4.3:
 
 - Foundation: "5 pages, hosted, SSL, custom domain. Google Business Profile setup and one post a
   week."
@@ -1212,7 +1486,8 @@ over. Today the lines are a placeholder in `src/app/_lib/billing/copy.ts` `TIER_
 - Command: "Unlimited pages and landing pages, geo-grid rank tracking, weekly articles, up to 5
   locations."
 
-**All three are retired.** Almost every clause sells something that does not ship. Profile setup,
+**All three are retired, and a test asserts them absent from `src/` (gg ruling item 7).** Almost
+every clause sells something that does not ship. Profile setup,
 weekly posts and drafted review replies are Phase 3, which is blocked on the Google Business Profile
 API application, still not submitted. No listings sync is built and no provider has been chosen. No
 rank tracking, articles, new service pages or landing pages exist. The generator builds one
@@ -1221,21 +1496,43 @@ ADR-0013's flow is unbuilt and no registrar is selected. "5 pages" and "8 pages"
 settings: page count comes from the pack and the services the owner confirms, the same for every
 tier. "Unlimited" is a superlative with nothing behind it.
 
-## 10.1 The rule for these lines
+## 10.1 The rule for these lines: the priced-surface rule, PS1 to PS7
 
-1. **A card states only what a buyer gets the moment he pays.** Anything planned is left out, or
-   put in a separate line that starts "Coming, not included yet:". It is never implied by the
-   ship line.
-2. **A "Coming" line names features, never a number, a time or a cadence.** No "60+", no "within
-   24 hours", no "weekly". Those figures came from the business case before anything was built or
-   measured. Put on a price card, a figure is a promise we have never kept once. This is the
-   export rule from section 0.1, applied to features.
-3. **A "Coming" line never carries a date,** for the same reason.
-4. **The two lines render as separate elements.** The "Coming" line is visibly secondary, and it is
-   never merged into the ship line. `TIER_SUMMARIES` is one string per tier today, so it gains a
-   second field. That is the platform's shape to choose, not this document's.
-5. **No word here implies a Google partnership, and none promises a ranking.** "Where you show up in
-   map searches" describes a report. It does not describe an outcome.
+Growth drafted rules 1 to 5 in this section. The gg ruling item 7 accepted them as PS1 to PS3,
+added PS4 to PS7, and made the rule bind every surface that shows a price or leads to a charge: the
+ladder wherever it renders, the claim page, the landing page, the preview owner block, the checkout
+and the account plan picker, plus the receipt. The rule as ruled, in growth's words where they were
+kept:
+
+- **PS1, only what ships at purchase.** A priced surface states as included only what a buyer of
+  that tier has on the day he pays, from code live in production that day. The test is the buyer's:
+  if he paid now, would he have it now.
+- **PS2, later features are labeled, never implied.** Anything planned is left out, or named in a
+  separate element beginning "Coming, not included yet:". It is visibly secondary to the ship line
+  and never merged into it (`COMING_PREFIX`).
+- **PS3, a Coming line names features and nothing else.** No number, quantity, cadence, date or
+  "soon". No "60+", no "within 24 hours", no "weekly": those figures came from the business case
+  before anything was built or measured, and on a price card a figure is a promise we have never
+  kept once. This is the export rule from section 0.1, applied to features. A Coming line names only
+  a feature on `docs/04-roadmap.md` whose path compliance has ruled or can rule. It comes off in the
+  commit that drops the feature or turns its blocker into a refusal. A refused Google Business Profile
+  API application removes every Google item from every card.
+- **PS4, a higher price names what it adds.** A tier whose ship line adds nothing to a cheaper
+  tier's says so, verbatim: "Everything in Foundation. Nothing more is included yet."
+  (`NOTHING_MORE_YET`).
+- **PS5, no recommendation on nothing.** "Our recommendation", or any mark singling out a tier, never
+  sits on a tier whose ship line is PS4's (`mayRecommend`; today no tier).
+- **PS6, the page never contradicts its own card.** No line on a priced surface states as present
+  what a card or the ladder line on that surface labels Coming. This is what re-cut the domain and
+  profile lines in sections 1, 2, 8.2, 8.3, 8.5 and 8.6.
+- **PS7, the checkout repeats the terms.** The checkout's order summary carries the chosen tier's
+  ship line and Coming line, and the ladder line, before any billing information is taken
+  (section 4).
+
+Two of growth's drafting rules stand beside these:
+
+- No word on a card implies a Google partnership, and none promises a ranking.
+- "Review recovery" never reaches a customer surface under that name (binding, gg ruling item 7).
 
 ## 10.2 What ships at purchase today, for every tier
 
@@ -1248,29 +1545,40 @@ Read from the code and STATE on 2026-09-27. Every tier gets exactly the same thi
 - Owner photo upload, from the phone. It is not tier-gated. A real owner cannot get a link until U2
   and U7 are met (`REAL_OWNER_LINK_CONDITIONS` in `src/app/_lib/photos/copy.ts`, both false today),
   and the operator mints each link by hand. The owner cannot yet ask for one from his account.
-- Export on request (`EXPORT_SITE`), a manual act with no flow. This already renders beside the
-  ladder, so the cards do not repeat it.
+- Export on request (`OFFER_EXPORT_SITE` on offer surfaces), a manual act with no flow. It already
+  renders near the ladder, so the cards do not repeat it.
 - Month to month, no setup fee, cancel from the account. This is the ladder footer, not repeated.
 
 ## 10.3 The cards
 
-**Ladder-level line, required while it is true.** It renders once, above the three cards, and it
-comes off the page in the commit that makes a paid site public:
+**Ladder line. [APPROVED with a change, as two elements, gg ruling item 7; shipped as
+`LADDER_LINE`.]** It renders once, above the three cards, and on the checkout (PS7). It comes off in
+the commit that makes a paid site public, which re-rules the domain lines with it.
 
-> Every plan, today: your site stays at a private link that only you can share. Coming, not included
-> yet: your own domain, and your site public on it.
+> Every plan, today: your site stays at a private link. Only people with the link can see it.
+>
+> Coming, not included yet: your own domain, and your site public on it.
 
-**Foundation, $149/mo**
+The change: growth's "that only you can share" was not true, because anyone with the link can
+forward it, and we hold it. The replacement is `PRIVATE_LINK_ONLY`, the second sentence of the
+account page's approved panel line (section 6), so the two surfaces agree.
 
-> A site written for your business from the facts you confirm. We host it. We send you a link to add
-> your own photos from your phone.
+**Foundation, $149/mo. [APPROVED with a change, gg ruling item 7.]**
+
+> A site written for your business from the facts you confirm. We host it. We send you a link so you
+> can add photos from your phone.
 >
 > Coming, not included yet: your Google Business Profile kept current and posted to, review
 > requests to your customers, and a report of your calls and clicks.
 
-Condition on the ship line: "We send you a link to add your own photos from your phone" is true to
-a paying owner only once U2 and U7 are met. If billing goes live first, that sentence is cut, not
-softened.
+The change: growth's "your own photos" went. The consent takes photos the owner has the right to
+share, not only photos he owns, and S7 keeps ownership words out of photo lines except its one
+phrase. The Coming line was approved as drafted. Review requests, when built, are INV-4's: identical
+wording to every customer, no pre-screen, no incentive, and no SMS before INV-7.
+
+Condition, binding (L10-gg2): the photo sentence (`FOUNDATION_PHOTO_SENTENCE`) is true to a paying
+owner only once U2 and U7 are met. If billing goes live first, it is cut, not softened. `tierSummary`
+cuts it mechanically when billing is live and the conditions are unmet.
 
 Internal note, not rendered: from business case 4.3, Foundation later adds profile setup and upkeep
 with posts (Phase 3, blocked on the API application), review request emails and monitoring (Phase 3;
@@ -1278,7 +1586,7 @@ INV-4: identical wording to every customer, no gating), a monthly site refresh (
 built), the monthly calls-and-clicks report (Phase 3; needs the profile performance data), and the
 custom domain (ADR-0013 flow, not built).
 
-**Growth, $299/mo**
+**Growth, $299/mo. [APPROVED as drafted, gg ruling item 7.]** No "Our recommendation" label (PS5).
 
 > Everything in Foundation. Nothing more is included yet.
 >
@@ -1292,12 +1600,20 @@ program" no longer tells Growth apart from Foundation, since owner upload serves
 seeding" should be checked against Google's current Business Profile features before any surface
 names it; growth has not verified that the feature still exists.
 
-**Command, $549/mo**
+**Command, $549/mo. [APPROVED with a change, gg ruling item 7.]**
 
 > Everything in Foundation. Nothing more is included yet.
 >
-> Coming, not included yet: sites for more than one location, more articles, and a report of where
-> you show up in map searches around town.
+> Coming, not included yet: sites for more than one location, and more articles.
+
+The change: "a report of where you show up in map searches around town" was struck under PS3. No
+data source for it is ruled, and the obvious ones are barred or unread:
+
+- Scraping Google search or Maps results is barred by the Google terms INV-6 rests on.
+- Places is an identity resolver only (INV-21).
+- A grid vendor's data derives from Google, under terms nobody has read.
+
+It returns when compliance rules a source.
 
 Internal note: Command later adds more pages and landing pages for ads, geo-grid rank tracking,
 review recovery, duplicate listing suppression, weekly articles and seasonal campaigns, AI search
@@ -1316,15 +1632,27 @@ the house voice, and it is the only version of this card that stays true.
 Growth's rule is that a priced page states only what ships. Once the cards obey it, the ladder
 shows three prices for one product. None of these can be fixed with wording.
 
+**What compliance ruled on this section (gg ruling item 9).** Prices, and whether Growth and Command
+can be bought, are Brendan's. Four points touch compliance:
+
+- (a) PS5: "Our recommendation" comes off Growth before L10. Done in code.
+- (b) PS4 and PS7: any tier left purchasable at a higher price for nothing more carries the PS4 line
+  on its card and on the checkout. With (a) and (b), three prices for one product is a pricing
+  decision and not a deception.
+- (c) Billing going live before a paid site is public is not barred. The condition is that the
+  ladder line and the account panel line render, and that nothing on a priced surface says the site
+  goes live or public at purchase. Growth's view below, that it is a poor deal, is a business case
+  and is Brendan's to weigh.
+- (d) Foundation's price: nothing to rule.
+
 1. **No tier is justified while a paid site stays private.** This buyer measures marketing in phone
    calls. A noindex site at a share link earns none. At $149 to $549 a month, he pays for a site
    nobody can find. The ladder-level line keeps us honest. It does not make the purchase worth
    making. Recommendation: billing does not go live until a paid site is public on a domain.
-2. **Growth at $299 charges $150 a month more than Foundation for nothing that ships.** It is also
-   labeled "Our recommendation." Recommending the tier with the most unbuilt scope is the
-   rep-promise pattern the whole funnel sells against. Recommendation: until at least one Growth
-   feature ships, Growth is shown and not purchasable ("Not open yet," no Choose button), and the
-   recommendation label moves or goes. `docs/research/competitive-pricing.md` 2.4 recommends
+2. **Growth at $299 charges $150 a month more than Foundation for nothing that ships.** It carried
+   "Our recommendation" until PS5 took the label off. Recommending the tier with the most unbuilt
+   scope is the rep-promise pattern the whole funnel sells against. Recommendation: until at least
+   one Growth feature ships, Growth is shown and not purchasable ("Not open yet," no Choose button). `docs/research/competitive-pricing.md` 2.4 recommends
    selling Growth in outbound. That conclusion assumed Growth's scope ships, and today it does not.
 3. **Command at $549 charges $400 a month more for nothing that ships,** and its headline scope,
    up to 5 locations, is Phase 4. The same recommendation as Growth.
@@ -1336,21 +1664,20 @@ shows three prices for one product. None of these can be fixed with wording.
    Phase 3, or holding $149 and stating plainly what it buys. Growth does not recommend holding
    $149 with the "Coming" line doing the selling.
 
-## 10.5 Other priced lines this rule reaches, flagged, not re-cut here
+## 10.5 Other priced lines the rule reached: resolved
 
-The rule "a priced page states only what ships" also reaches three shipped lines that describe
-Google Business Profile work as present. Each sits on a page that shows a price:
+Growth flagged three shipped lines that described Google Business Profile work as present on a
+priced page:
 
-- Landing hero headline A: "You own the domain, the site and the Google profile. We do the work."
-  (`src/app/control/page.tsx:71`).
-- The "Yours from day one" panel: "Google profile: Stays yours. We work on it as your manager."
-  (`page.tsx:97-98`).
-- The claim pitch: "we work on it as your manager, which is how Google requires anyone who works on
-  your profile to do it." (`src/app/_lib/accounts/copy.ts:28`).
+- the landing hero headline, "You own the domain, the site and the Google profile. We do the work.";
+- the panel's profile row, "Stays yours. We work on it as your manager.";
+- the claim pitch's "we work on it as your manager".
 
-The ownership halves are true today. "We do the work" and "we work on it as your manager" describe
-Phase 3. Growth will re-cut them if compliance agrees the rule reaches them. The likely shape keeps
-the ownership claim whole and moves the profile work to "Coming".
+The gg ruling item 8 found that PS6 reaches all three, and their domain halves too. It approved
+replacements, and all of them shipped: the hero headline and panel rows in 8.2, the claim pitch in
+section 2, and the owner block in section 1. Compliance also left two lines to growth, the panel
+title (8.2) and proof strip cell one (8.3). Its GG-P1 condition added three more, recorded in 8.2,
+section 6 and section 0, and found one more, recorded in 8.6.
 
 ---
 
