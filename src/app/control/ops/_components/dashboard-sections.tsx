@@ -208,6 +208,12 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         note="A regenerate replaced a claimed customer's live site and the site_rebuilt email did not send (G2). Re-send opens a plain confirm; it never regenerates. Not modeled without the ops_audit ledger (files mode)."
       />
       <AttentionTable
+        id="attn-owner-ledger"
+        title="Owner photo changes with no action_log row"
+        group={needsAttention.ownerLedger}
+        note="The live version put an owner photo up or took one down, and the ledger write after the swap failed, so no action_log row names it (CF2, INV-1). The owner has not been emailed and the 36-hour alert cannot see it. Re-running the photos promote for the slug writes the rows, then sends the email; the next regenerate refuses until then."
+      />
+      <AttentionTable
         id="attn-inv2"
         title="Action log unnotified past 36 hours"
         group={needsAttention.unnotified}

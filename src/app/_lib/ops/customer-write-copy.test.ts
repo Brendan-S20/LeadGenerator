@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
-import { MAGIC_LINK_NOTICE } from "@/app/_lib/accounts/notices";
+import { MAGIC_LINK_NOTICE, MAGIC_LINK_NOTICE_V2, MAGIC_LINK_NOTICE_WIRED } from "@/app/_lib/accounts/notices";
+import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
+import { MAGIC_LINK_TTL_SECONDS } from "@/app/_lib/accounts/magic-link";
 import {
   CANCEL_NOTICE_ENTRIES,
   CANCEL_NOTICE_APPROVED,
@@ -30,7 +32,8 @@ import {
  */
 
 const PINS = {
-  magic_link: "800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd",
+  /** Version 2, the one the sign-in email (and so the resend) composes from. Version 1 stays pinned in accounts/notices.test.ts as the record. */
+  magic_link: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
   subscription_paused_by_operator: "24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5",
   subscription_canceled_by_operator: "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc",
 } as const;
@@ -38,9 +41,16 @@ const PINS = {
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 const asBlock = (entries: readonly NoticeEntry[]) => entries.map(([key, value]) => `${key} = ${value}`).join("\n");
 
+/** The pinned version per template: every notice here is version 1 except the magic_link the resend sends. */
+const VERSIONS: Readonly<Record<keyof typeof PINS, number>> = {
+  magic_link: 2,
+  subscription_paused_by_operator: 1,
+  subscription_canceled_by_operator: 1,
+};
+
 function approvedBlock(template: keyof typeof PINS): string {
   const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
-  const marker = `**Approved verbatim as transactional notice \`${template}\`, version 1**`;
+  const marker = `**Approved verbatim as transactional notice \`${template}\`, version ${VERSIONS[template]}**`;
   const start = doc.indexOf(marker);
   expect(start, marker).toBeGreaterThan(0);
   expect(doc.indexOf(marker, start + 1), `${marker} appears once`).toBe(-1);
@@ -52,7 +62,7 @@ function approvedBlock(template: keyof typeof PINS): string {
 /** The pin table row in docs/03, so a pin in this file cannot drift from the record either. */
 function pinFromTable(template: keyof typeof PINS): string {
   const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
-  const row = new RegExp(`\\| \`${template}\` \\| 1 \\| \`([0-9a-f]{64})\` \\|`).exec(doc);
+  const row = new RegExp(`\\| \`${template}\` \\| ${VERSIONS[template]} \\| \`([0-9a-f]{64})\` \\|`).exec(doc);
   expect(row, `${template} pin row`).not.toBeNull();
   return (row as RegExpExecArray)[1] as string;
 }
@@ -100,12 +110,41 @@ describe("the cancel notice is the approved block, byte for byte", () => {
   });
 });
 
-describe("the resend's magic_link is the approved block too", () => {
-  it("the accounts copy module's magic_link entries are byte-equal to the ruling's block and hash to the pin", () => {
-    expect(asBlock(MAGIC_LINK_NOTICE.entries)).toBe(approvedBlock("magic_link"));
-    expect(sha(asBlock(MAGIC_LINK_NOTICE.entries))).toBe(PINS.magic_link);
+describe("the resend's magic_link is the approved block too: version 2, the wired one", () => {
+  const savedSecret = process.env.ACCOUNT_MAGIC_LINK_SECRET;
+  afterEach(() => {
+    if (savedSecret === undefined) delete process.env.ACCOUNT_MAGIC_LINK_SECRET;
+    else process.env.ACCOUNT_MAGIC_LINK_SECRET = savedSecret;
+  });
+
+  it("the wired notice is version 2, byte-equal to the ruling's version 2 block, hashing to its pin and the docs/03 table row", () => {
+    expect(MAGIC_LINK_NOTICE_WIRED).toBe(MAGIC_LINK_NOTICE_V2);
+    expect(MAGIC_LINK_NOTICE_WIRED.version).toBe(2);
+    expect(asBlock(MAGIC_LINK_NOTICE_WIRED.entries)).toBe(approvedBlock("magic_link"));
+    expect(sha(asBlock(MAGIC_LINK_NOTICE_WIRED.entries))).toBe(PINS.magic_link);
+    expect(MAGIC_LINK_NOTICE_WIRED.sha256).toBe(PINS.magic_link);
     expect(pinFromTable("magic_link")).toBe(PINS.magic_link);
     expect(MAGIC_LINK_NOTICE_APPROVED).toBe(true);
+  });
+
+  it("version 1 is the record, not what is sent: it is not the wired block", () => {
+    expect(asBlock(MAGIC_LINK_NOTICE.entries)).not.toBe(approvedBlock("magic_link"));
+    expect(MAGIC_LINK_NOTICE_WIRED).not.toBe(MAGIC_LINK_NOTICE);
+  });
+
+  it("the message the resend builds (buildMagicLinkMessage, its default) carries version 2's works-once line", async () => {
+    process.env.ACCOUNT_MAGIC_LINK_SECRET = "m".repeat(40);
+    const message = await buildMagicLinkMessage({
+      email: "owner@example.test",
+      slug: "vandenberg-roofing",
+      businessName: "Vandenberg Roofing",
+      origin: "https://app.example.test",
+      now: NOW,
+    });
+    const body4 = new Map(MAGIC_LINK_NOTICE_V2.entries).get("body.4")!.replace("{ttl_minutes}", String(MAGIC_LINK_TTL_SECONDS / 60));
+    expect(message.data.text).toContain(body4);
+    expect(message.data.text).toContain("It works once and expires in");
+    expect(message.data.subject).toBe(new Map(MAGIC_LINK_NOTICE_V2.entries).get("subject"));
   });
 });
 

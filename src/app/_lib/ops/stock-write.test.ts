@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { applyStockWrite } from "./stock-write";
+import { applyStockWrite, setStockRejectBytesForTests } from "./stock-write";
 import { opsCsrfToken } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry, type ResolvedOpsSession } from "./accounts-db";
 import { fakeDb, type Db } from "@/lib/providers/db";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
-import { approvedLibraryPhoto } from "@/app/_lib/media/testing";
+import { approvedLibraryPhoto, libraryRowFor, memoryBytesStore, type MemoryBytesStore } from "@/app/_lib/media/testing";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
 
 /**
@@ -33,6 +33,10 @@ let base: Db;
 let audit: OpsAuditEntry[];
 
 function withdrawReq(): NextRequest {
+  return actReq("withdraw", PHOTO);
+}
+
+function actReq(action: string, id: string): NextRequest {
   const csrf = opsCsrfToken(COOKIE, { OPS_SESSION_SIGNING_SECRET: SECRET }) as string;
   return new NextRequest("http://localhost/control/ops/stock/act", {
     method: "POST",
@@ -42,7 +46,7 @@ function withdrawReq(): NextRequest {
       "content-type": "application/x-www-form-urlencoded",
       cookie: `${OPS_SESSION_COOKIE}=${COOKIE}`,
     },
-    body: new URLSearchParams({ action: "withdraw", id: PHOTO, confirm: "1", csrf }).toString(),
+    body: new URLSearchParams({ action, id, confirm: "1", csrf }).toString(),
   });
 }
 
@@ -68,6 +72,7 @@ beforeEach(async () => {
 afterEach(() => {
   installOpsAccounts(null);
   setStoreDbForTests(null);
+  setStockRejectBytesForTests(null);
   if (savedSecret === undefined) delete process.env.OPS_SESSION_SIGNING_SECRET;
   else process.env.OPS_SESSION_SIGNING_SECRET = savedSecret;
 });
@@ -150,5 +155,73 @@ describe("an audit-write failure never hides what the write did", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("reject deletes the rejected bytes; a failed delete never undoes the reject (ADR-0021 hygiene, ADR-0024 style)", () => {
+  const PENDING = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  let bytes: MemoryBytesStore;
+
+  beforeEach(async () => {
+    await base.stockPhotos.insertPending(libraryRowFor(PENDING));
+    setStoreDbForTests(base);
+    bytes = memoryBytesStore();
+    setStockRejectBytesForTests(bytes);
+  });
+
+  it("a reject deletes the bytes and its one stock.reject row says so", async () => {
+    const res = await applyStockWrite(actReq("reject", PENDING), GATE);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock");
+    expect((await base.stockPhotos.getById(PENDING))?.status).toBe("rejected");
+    expect(bytes.removals).toEqual([PENDING]);
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "stock.reject", target: PENDING, detail: { pack: "trades_replacement", bytes: "removed", removed: 7 } },
+    ]);
+  });
+
+  it("a failed delete: the row stays rejected, the audit detail names the kind (never the message), and the redirect carries bytes=kept with the id", async () => {
+    setStockRejectBytesForTests(memoryBytesStore({ removeFails: Object.assign(new Error("denied for owner@example.test"), { name: "StorageError", kind: "upstream" }) }));
+    const res = await applyStockWrite(actReq("reject", PENDING), GATE);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/stock?bytes=kept&id=${PENDING}`);
+    expect((await base.stockPhotos.getById(PENDING))?.status).toBe("rejected");
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "stock.reject", target: PENDING, detail: { pack: "trades_replacement", bytes: "kept", error: "StorageError.upstream" } },
+    ]);
+    expect(JSON.stringify(audit)).not.toContain("owner@example.test");
+  });
+
+  it("bytes=kept and audit=failed both reach the page when the audit row also fails", async () => {
+    setStockRejectBytesForTests(memoryBytesStore({ removeFails: new Error("down") }));
+    installAudit(async () => {
+      throw new Error("ops_audit insert refused");
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await applyStockWrite(actReq("reject", PENDING), GATE);
+      expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/stock?bytes=kept&id=${PENDING}&audit=failed`);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("rejecting it again retries only the delete, audited as stock.reject_bytes", async () => {
+    setStockRejectBytesForTests(memoryBytesStore({ removeFails: new Error("down") }));
+    await applyStockWrite(actReq("reject", PENDING), GATE);
+    const rejected = await base.stockPhotos.getById(PENDING);
+    setStockRejectBytesForTests(bytes);
+    audit.length = 0;
+
+    const res = await applyStockWrite(actReq("reject", PENDING), GATE);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?bytes=removed");
+    expect(bytes.removals).toEqual([PENDING]);
+    expect(await base.stockPhotos.getById(PENDING)).toEqual(rejected);
+    expect(audit).toEqual([
+      { operatorId: "op-1", action: "stock.reject_bytes", target: PENDING, detail: { pack: "trades_replacement", bytes: "removed", removed: 7 } },
+    ]);
+  });
+
+  it("approve and withdraw never call the delete", async () => {
+    await applyStockWrite(withdrawReq(), GATE);
+    expect(bytes.removals).toEqual([]);
   });
 });

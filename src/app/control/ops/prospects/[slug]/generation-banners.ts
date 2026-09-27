@@ -2,6 +2,7 @@ import { REGENERATE_REFUSALS, type RegenerateRefusal } from "@/app/_lib/sites/re
 import { REBUILT_RESEND_REFUSALS, type RebuiltResendRefusal } from "@/app/_lib/ops/rebuilt-notice-resend";
 import { RESEND_REFUSAL_TEXT } from "@/app/control/ops/generation/confirm/copy";
 import type { RegenerateDiscardView } from "@/app/_lib/sites/store";
+import type { RegenerateDiscardReason } from "@/lib/providers/db/types";
 
 /**
  * The result lines the generation writes land on (`?gen=` from
@@ -80,7 +81,7 @@ const TAKEDOWN: Readonly<Record<string, string>> = {
   unsent:
     "A photo the owner asked to take down came off in the swap and is logged on its grant, but the removal email did NOT send. The row stays unnotified for the 36-hour alert; re-run the photos promote for this slug to send it.",
   unlogged:
-    "A photo the owner asked to take down came off in the swap, but its action_log row did NOT write. Re-run the photos promote for this slug: it writes the row and sends the removal email.",
+    "A photo the owner asked to take down came off in the swap, but its action_log row did NOT write. Re-run the photos promote for this slug: it writes the row and sends the removal email. Until then it is listed under needs attention on the dashboard, and the next regenerate refuses.",
 };
 
 /** A small count from the redirect, or null. */
@@ -145,10 +146,18 @@ export function generationBanner(q: GenerationQuery): string | null {
   return FIXED[gen] ?? null;
 }
 
-const DISCARD_REASON: Readonly<Record<string, string>> = {
+/**
+ * Typed over the db provider's closed list (`REGENERATE_DISCARD_REASONS`), so a
+ * reason added there fails the typecheck until it has a line here.
+ */
+const DISCARD_REASON: Readonly<Record<RegenerateDiscardReason, string>> = {
   qa_failed: "failed the QA gate",
   stale: "went stale (another version was swapped in first)",
   unchanged: "was identical to the live site",
+  owner_photo_unplaceable:
+    "had no place for a photo the owner sent that is on the live site, and the owner did not ask for it to come down (ruling B1), so the live site keeps the photo",
+  owner_photo_below_floor:
+    "would have dropped a photo the owner sent that is on the live site, because it is under the size floor of the place the candidate would draw it, and the owner did not ask for it to come down (ruling B1), so the live site keeps the photo",
 };
 
 /** One line for the last discarded regenerate, from its recorded row or file. */

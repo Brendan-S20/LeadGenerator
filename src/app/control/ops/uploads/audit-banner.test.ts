@@ -43,6 +43,7 @@ vi.mock("@/app/_lib/ops/stock", () => ({
 }));
 
 import OpsStockPage from "../stock/page";
+import { BYTES_KEPT_BANNER, BYTES_REMOVED_BANNER, BYTES_RETRY_LINE } from "../stock/banners";
 import { APPROVE_BANNER, AUDIT_FAILED_BANNER, WITHDRAW_BANNER } from "./banners";
 import OpsUploadsPage from "./page";
 
@@ -142,5 +143,37 @@ describe("/ops/stock draws audit=failed", () => {
   it("the gate still runs first: no session, no page, flag or not", async () => {
     shared.cookie = undefined;
     await expect(stock(withAuditFlag("/ops/stock", false))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("/ops/stock draws a reject whose stored bytes were not deleted (bytes=kept), audit style", () => {
+  const ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  it("shows the bytes-kept alert with the confirm link that retries only the delete", async () => {
+    const html = await stock(`/ops/stock?bytes=kept&id=${ID}`);
+    expect(html).toContain(esc(BYTES_KEPT_BANNER));
+    expect(html).toContain(`<a href="/ops/stock/confirm?action=reject&amp;id=${ID}">${esc(BYTES_RETRY_LINE)}</a>`);
+    expect(html).toMatch(/<p class="ops-banner" role="alert">The photo is rejected/);
+  });
+
+  it("keeps the audit banner beside it when the audit row also failed", async () => {
+    const html = await stock(withAuditFlag(`/ops/stock?bytes=kept&id=${ID}`, false));
+    expect(html).toContain(esc(BYTES_KEPT_BANNER));
+    expect(html).toContain(AUDIT);
+  });
+
+  it("links nothing for an id that is not a library id, and shows nothing for other values", async () => {
+    const odd = await stock('/ops/stock?bytes=kept&id=<script>');
+    expect(odd).toContain(esc(BYTES_KEPT_BANNER));
+    expect(odd).not.toContain("/ops/stock/confirm?action=reject");
+    for (const path of ["/ops/stock", "/ops/stock?bytes=", "/ops/stock?bytes=KEPT", "/ops/stock?bytes=gone"]) {
+      const html = await stock(path);
+      expect(html, path).not.toContain(esc(BYTES_KEPT_BANNER));
+      expect(html, path).not.toContain(esc(BYTES_REMOVED_BANNER));
+    }
+  });
+
+  it("a retry that deleted the bytes says so", async () => {
+    expect(await stock("/ops/stock?bytes=removed")).toContain(esc(BYTES_REMOVED_BANNER));
   });
 });

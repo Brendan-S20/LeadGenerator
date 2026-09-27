@@ -12,6 +12,7 @@ import {
   stockAttestation,
   tenantMediaFrom,
 } from "./stock-record";
+import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 import type { StockBytesStore, StockMediaRow, StockPhotoRow, StockTables } from "./stock-tables";
 
 /**
@@ -22,7 +23,9 @@ import type { StockBytesStore, StockMediaRow, StockPhotoRow, StockTables } from 
  *             candidates as pending, bytes first, row last;
  *   approve   the named operator act: the bound 3 attestation plus who and
  *             when, recorded on the row; pending only;
- *   reject    pending to rejected, with who and when;
+ *   reject    pending to rejected, with who and when, then the rejected
+ *             row's stored bytes deleted (ADR-0021's hygiene track); a failed
+ *             delete never undoes the reject;
  *   withdraw  approved to withdrawn, then every tenant row copied from it moves
  *             to withdrawn, and the tenants using it are listed (P3's seed);
  *   place     an approved library row to one tenant's `media` row (DRESS
@@ -170,9 +173,24 @@ export async function fetchStockCandidates(
 
 // --------------------------------------------------------------- review
 
+/**
+ * What became of a rejected photo's stored bytes. `removed` is the count
+ * Storage reports deleted (0 on a re-run); `failed` is the error's class and
+ * kind, never its message (ADR-0024 decision 2). The reject itself has landed
+ * either way: rejected is terminal, and a rejected row is never placed, so
+ * bytes left behind are storage cost, never a served photo.
+ */
+export type RejectBytesOutcome = { readonly removed: number } | { readonly failed: string };
+
 export type ReviewResult =
-  | { readonly id: string; readonly outcome: "done"; readonly tenants?: readonly string[] }
-  | { readonly id: string; readonly outcome: "not_found" | "wrong_status" | "refused"; readonly detail: string };
+  | { readonly id: string; readonly outcome: "done"; readonly tenants?: readonly string[]; readonly bytes?: RejectBytesOutcome }
+  | {
+      readonly id: string;
+      readonly outcome: "not_found" | "wrong_status" | "refused";
+      readonly detail: string;
+      /** Set only when a reject found the row already rejected and retried the byte removal. */
+      readonly bytes?: RejectBytesOutcome;
+    };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -242,18 +260,62 @@ export async function approveStockPhotos(
   return out;
 }
 
-export async function rejectStockPhotos(ids: readonly string[], review: { readonly operator: string }, deps: ReviewDeps): Promise<ReviewResult[]> {
+/**
+ * Reject's own dependencies: the review tables plus the one delete it needs.
+ * Approve and withdraw never receive a delete (the capability split in
+ * `src/lib/providers/storage/types.ts`, `StockBytesHygiene`).
+ */
+export interface RejectDeps extends ReviewDeps {
+  readonly bytes: Pick<StockBytesHygiene, "removeRejected">;
+}
+
+const KIND_LABEL = /^[A-Za-z][A-Za-z0-9_]{0,47}$/;
+
+/** An error's class name plus its `kind` when it has one, never its message (ADR-0024 decision 2). */
+function bytesFailureKind(err: unknown): string {
+  if (!(err instanceof Error)) return "non_error";
+  const name = KIND_LABEL.test(err.name) ? err.name : "Error";
+  const kind = (err as { kind?: unknown }).kind;
+  return typeof kind === "string" && KIND_LABEL.test(kind) ? `${name}.${kind}` : name;
+}
+
+async function removeRejectedBytes(id: string, deps: RejectDeps): Promise<RejectBytesOutcome> {
+  try {
+    const { removed } = await deps.bytes.removeRejected({ stockPhotoId: id, library: deps.tables.stockPhotos });
+    return { removed };
+  } catch (err) {
+    return { failed: bytesFailureKind(err) };
+  }
+}
+
+/**
+ * Rejects pending rows, then deletes each rejected row's stored bytes. The
+ * status write comes first and stands on its own: a delete that fails (or a
+ * bytes store that cannot be built) is reported as `bytes.failed` on a `done`
+ * result, never thrown, so the reject is never undone or hidden. The store
+ * re-reads the row and deletes only a `rejected` one.
+ *
+ * A row that is ALREADY rejected is where a failed delete is finished: the
+ * reject is not repeated (`wrong_status`, nothing recorded on the row), and
+ * the byte removal is retried and reported on the same result. Absent objects
+ * are not an error, so the retry is safe to run any number of times.
+ */
+export async function rejectStockPhotos(ids: readonly string[], review: { readonly operator: string }, deps: RejectDeps): Promise<ReviewResult[]> {
   const operator = operatorName(review.operator);
   const now = deps.now ?? (() => new Date());
   const out: ReviewResult[] = [];
   for (const id of ids) {
     const loaded = await loadForReview(deps.tables, id, "pending");
     if (isResult(loaded)) {
-      out.push(loaded);
+      if (loaded.outcome === "wrong_status" && (await deps.tables.stockPhotos.getById(id))?.status === "rejected") {
+        out.push({ ...loaded, bytes: await removeRejectedBytes(id, deps) });
+      } else {
+        out.push(loaded);
+      }
       continue;
     }
     await deps.tables.stockPhotos.reject(id, { reviewedBy: operator, reviewedAt: now().toISOString() });
-    out.push({ id, outcome: "done" });
+    out.push({ id, outcome: "done", bytes: await removeRejectedBytes(id, deps) });
   }
   return out;
 }

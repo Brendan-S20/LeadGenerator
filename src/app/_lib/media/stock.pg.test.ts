@@ -339,7 +339,10 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
 
     const approved = await approveStockPhotos([a!.id, b!.id], { operator: "Brendan Operator", attest: true }, { tables });
     expect(approved.every((r) => r.outcome === "done")).toBe(true);
-    expect((await rejectStockPhotos([c!.id], { operator: "Brendan Operator" }, { tables }))[0]?.outcome).toBe("done");
+    // The delete re-reads the row through the real table and finds it rejected.
+    const hygiene = memoryBytesStore();
+    expect((await rejectStockPhotos([c!.id], { operator: "Brendan Operator" }, { tables, bytes: hygiene }))[0]).toMatchObject({ outcome: "done", bytes: { removed: 7 } });
+    expect(hygiene.removals).toEqual([c!.id]);
 
     const placed = await placeStockPhoto("alpha-drains", a!.id, { tables, env });
     expect(placed.inserted).toBe(true);

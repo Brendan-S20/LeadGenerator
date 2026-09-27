@@ -242,7 +242,9 @@ describe.skipIf(!config)("migration 0012 on scratch Postgres", () => {
     const g = await grant(s, t, r);
     await s.sqlAs("service_role", `update photo_requests set consent_grant_id = '${g}' where id = '${r}';`);
     expect(await rejects(() => s.sqlAs("service_role", mediaInsert(t, r, g, 999, "owner")))).toContain("at most 60");
-  });
+    // 60+ sequential inserts against scratch Postgres: green alone in about 2 s,
+    // past the 5 s default under full-suite load. Explicit, never skipped.
+  }, 60_000);
 
   it("the reverse block runs clean on an empty schema and 0012 applies again after it", async () => {
     const s = stack();

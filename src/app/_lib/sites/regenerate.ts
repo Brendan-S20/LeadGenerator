@@ -135,13 +135,13 @@ export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
 ]);
 
 /**
- * Why a built candidate was discarded. The stored reasons (`qa_failed`,
- * `stale`, `unchanged`) plus ruling B1's two (`OwnerPhotoDiscard`). The
- * stored record has no such reasons yet (the closed list is the db
- * provider's), so they are stored as `qa_failed` with a detail that names
- * them: each is a gate the candidate failed.
+ * Why a built candidate was discarded: the db provider's closed list,
+ * `REGENERATE_DISCARD_REASONS`, stored as is (compliance condition CF3,
+ * sprint gg). `qa_failed`, `stale` and `unchanged`, plus ruling B1's two
+ * (`OwnerPhotoDiscard`), each stored under its own name, never as
+ * `qa_failed`.
  */
-export type RegenerateDiscardOutcome = RegenerateDiscardReason | OwnerPhotoDiscard;
+export type RegenerateDiscardOutcome = RegenerateDiscardReason;
 
 /**
  * Ruling B1's discards: the candidate would drop a served owner photo the
@@ -149,10 +149,7 @@ export type RegenerateDiscardOutcome = RegenerateDiscardReason | OwnerPhotoDisca
  * floor of its position is why (docs/05 section 7), else
  * `owner_photo_unplaceable` (the new plan has no position for it).
  */
-export type OwnerPhotoDiscard = "owner_photo_unplaceable" | "owner_photo_below_floor";
-
-const isOwnerPhotoDiscard = (reason: RegenerateDiscardOutcome): reason is OwnerPhotoDiscard =>
-  reason === "owner_photo_unplaceable" || reason === "owner_photo_below_floor";
+export type OwnerPhotoDiscard = Extract<RegenerateDiscardReason, "owner_photo_unplaceable" | "owner_photo_below_floor">;
 
 /** What happened to the G1 notice after a swap. `not_claimed`: no customer to tell. */
 export type NoticeOutcome = { readonly status: "sent" } | { readonly status: "not_claimed" } | { readonly status: "failed"; readonly error: string };
@@ -332,11 +329,10 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     reason: RegenerateDiscardOutcome,
     extra: { detail?: string; qaReport?: Record<string, unknown>; planJson?: Record<string, unknown>; blockers?: number } = {},
   ): Promise<RegenerateOutcome> => {
-    // Ruling B1's discards are stored as the gate failure they are, named in the detail.
-    const stored: RegenerateDiscardReason = isOwnerPhotoDiscard(reason) ? "qa_failed" : reason;
-    const detail = isOwnerPhotoDiscard(reason) ? `${reason}, ${extra.detail ?? "ruling B1"}` : extra.detail;
+    // Every reason, ruling B1's two included, is stored under its own name (CF3).
+    const detail = extra.detail;
     await deps.recordDiscard(slug, {
-      reason: stored,
+      reason,
       ...(detail ? { detail } : {}),
       costUsd: candidate.costUsd,
       ms: candidate.ms,

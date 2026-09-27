@@ -8,6 +8,7 @@ import type { PackId } from "@/lib/industry/packs";
 import type { ReactNode } from "react";
 import { TableRegion } from "../_components/table-region";
 import { auditFailedBanner } from "../uploads/banners";
+import { BYTES_RETRY_LINE, bytesBanner } from "./banners";
 
 /**
  * /ops/stock. The stock library. ADR-0020 decision 3, ADR-0022 decision 6a,
@@ -182,11 +183,17 @@ function PhotoTable({
   );
 }
 
-export default async function OpsStockPage({ searchParams }: { searchParams: Promise<{ audit?: string | string[] }> }) {
+/** `audit`, `bytes` and `id` from `stock-write.ts`'s redirect. */
+type StockPageQuery = { audit?: string | string[]; bytes?: string | string[]; id?: string | string[] };
+
+export default async function OpsStockPage({ searchParams }: { searchParams: Promise<StockPageQuery> }) {
   await requireOperator();
   // `stock-write.ts` redirects to /ops/stock, with `audit=failed` when the write
-  // landed but its ops_audit row did not (`withAuditFlag`).
-  const auditNote = auditFailedBanner((await searchParams).audit);
+  // landed but its ops_audit row did not (`withAuditFlag`), and `bytes=kept`
+  // when a reject landed and its stored bytes were not deleted.
+  const q = await searchParams;
+  const auditNote = auditFailedBanner(q.audit);
+  const bytesNote = bytesBanner(q);
   const view = await loadStockLibraryForOps();
   const session = await currentWriteSession();
   const cookieValue = session ? await opsSessionCookieValue() : null;
@@ -205,6 +212,18 @@ export default async function OpsStockPage({ searchParams }: { searchParams: Pro
           </span>
         ) : null}
       </div>
+
+      {bytesNote ? (
+        <p className="ops-banner" role="alert">
+          {bytesNote.text}
+          {bytesNote.retryHref ? (
+            <>
+              {" "}
+              <a href={bytesNote.retryHref}>{BYTES_RETRY_LINE}</a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
 
       {auditNote ? (
         <p className="ops-banner" role="alert">

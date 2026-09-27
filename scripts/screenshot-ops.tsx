@@ -132,6 +132,23 @@ const dashboard: DashboardView = {
         },
       ],
     },
+    // CF2: a live version whose owner-photo change no action_log row names,
+    // in the shape `collectDashboard` builds it.
+    ownerLedger: {
+      modeled: true,
+      rows: [
+        {
+          slug: "vandenberg-roofing",
+          primary: "vandenberg-roofing",
+          secondary:
+            "The live version (4c1e2a9b-7d3f-4e8a-9b21-6f0d5c3e8a17) took 1 owner photo down; no action_log row names it (INV-1), so the owner has not been emailed.",
+          at: "2026-09-27T09:20:00.000Z",
+          href: "/ops/prospects/vandenberg-roofing",
+          cli: 're-run the photos promote: npm run photo-link -- vandenberg-roofing --withdraw 8a1f... --operator "First Last"; it writes the missing rows, then the photo email',
+        },
+      ],
+      problem: null,
+    },
     unnotified: {
       modeled: true,
       rows: [

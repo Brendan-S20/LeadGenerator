@@ -253,10 +253,10 @@ describe("ruling B1: a regenerate never drops a photo the owner did not ask to t
     const after = await store.readServedSite(SLUG, roots);
     expect(after?.ref).toBe(before?.ref);
     expect(after?.pages).toEqual(before?.pages);
-    // Spend accounting: recorded as the gate failure it is, named in the detail.
+    // Spend accounting: recorded under its own reason (CF3), never as qa_failed.
     const discard = await store.readRegenerateDiscard(SLUG, roots);
-    expect(discard?.reason).toBe("qa_failed");
-    expect(discard?.detail).toMatch(/^owner_photo_unplaceable, 2 served owner photos \(job_after, job_before\) would leave the site unasked/);
+    expect(discard?.reason).toBe("owner_photo_unplaceable");
+    expect(discard?.detail).toMatch(/^2 served owner photos \(job_after, job_before\) would leave the site unasked/);
     expect(discard?.costUsd).toBeCloseTo(modelCalls * CALL_COST, 4);
     expect(await store.readFailure(SLUG, roots)).toBeNull();
     expect((await world.review.siteActions.listBySlug(SLUG)).length).toBe(actionsBefore);
@@ -311,8 +311,8 @@ describe("ruling B1: a regenerate never drops a photo the owner did not ask to t
     expect(promotes).toHaveLength(0);
     expect((await store.readServedSite(SLUG, roots))?.ref).toBe(before?.ref);
     const discard = await store.readRegenerateDiscard(SLUG, roots);
-    expect(discard?.reason).toBe("qa_failed");
-    expect(discard?.detail).toMatch(/^owner_photo_below_floor, 1 served owner photo \(crew\) would leave the site unasked: .*; under the size floor: .* aspect 0\.63/);
+    expect(discard?.reason).toBe("owner_photo_below_floor");
+    expect(discard?.detail).toMatch(/^1 served owner photo \(crew\) would leave the site unasked: .*; under the size floor: .* aspect 0\.63/);
     expect(discard?.costUsd).toBeCloseTo(modelCalls * CALL_COST, 4);
   });
 

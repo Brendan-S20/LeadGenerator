@@ -12,6 +12,7 @@ import {
   type StockPhotosTable,
   type StockTables,
 } from "./stock-tables";
+import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 
 /**
  * Test doubles for the stock store. Not a test file.
@@ -145,14 +146,31 @@ export function memoryStockTables(options: { knownSlugs?: readonly string[]; now
   return { stockPhotos, stockMedia, photos, media };
 }
 
-export interface MemoryBytesStore extends StockBytesStore {
+export interface MemoryBytesStore extends StockBytesStore, Pick<StockBytesHygiene, "removeRejected"> {
   readonly puts: { storagePath: string; size: number; contentType: string; credit: { photographerName: string; pageUrl: string } }[];
+  /** Library ids whose bytes `removeRejected` deleted, in call order. */
+  readonly removals: string[];
 }
 
-export function memoryBytesStore(): MemoryBytesStore {
+/**
+ * `removeFails`: every `removeRejected` throws it, as a Storage outage would.
+ * Otherwise the double does what the live store's contract says: it re-reads
+ * the row through `library` and refuses (throws) unless it is `rejected`.
+ */
+export function memoryBytesStore(options: { readonly removeFails?: Error } = {}): MemoryBytesStore {
   const puts: MemoryBytesStore["puts"] = [];
+  const removals: string[] = [];
   return {
     puts,
+    removals,
+    async removeRejected({ stockPhotoId, library }) {
+      if (options.removeFails) throw options.removeFails;
+      const row = await library.getById(stockPhotoId);
+      if (!row) throw Object.assign(new Error("no such row"), { kind: "not_found" });
+      if (row.status !== "rejected") throw Object.assign(new Error("not rejected"), { kind: "refused" });
+      removals.push(stockPhotoId);
+      return { removed: 7 };
+    },
     async put({ storagePath, bytes, contentType, credit }) {
       puts.push({ storagePath, size: bytes.length, contentType, credit: { ...credit } });
     },

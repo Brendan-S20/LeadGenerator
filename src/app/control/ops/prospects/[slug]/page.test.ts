@@ -292,4 +292,29 @@ describe("/ops/prospects/[slug] generation results (ADR-0023, ADR-0024)", () => 
     expect(html).toContain("pack theme-mismatch");
     expect(html).toContain("spent $0.45, 61 s. The live site was not changed.");
   });
+
+  it("reads ruling B1's two discards under their own reasons (CF3), never as a QA failure", async () => {
+    for (const [reason, words] of [
+      ["owner_photo_unplaceable", "the candidate had no place for a photo the owner sent that is on the live site"],
+      ["owner_photo_below_floor", "because it is under the size floor of the place the candidate would draw it"],
+    ] as const) {
+      await recordRegenerateDiscard(
+        "lakeshore",
+        {
+          reason,
+          detail: "1 served owner photo (crew) would leave the site unasked: 11111111-1111-4111-8111-111111111111",
+          costUsd: 0.4471,
+          ms: 61000,
+          startedAt: "2026-09-27T10:00:00.000Z",
+          finishedAt: "2026-09-27T10:01:01.000Z",
+        },
+        fixture.roots,
+      );
+      const html = await renderWith("lakeshore", {});
+      expect(html, reason).toContain(words);
+      expect(html, reason).toContain("so the live site keeps the photo (1 served owner photo (crew) would leave the site unasked");
+      expect(html, reason).not.toContain("failed the QA gate");
+      expect(html, reason).not.toContain("a reason this console cannot read");
+    }
+  });
 });

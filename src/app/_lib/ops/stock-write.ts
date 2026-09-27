@@ -7,6 +7,7 @@ import {
   type ReviewResult,
 } from "@/app/_lib/media/stock-store";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { tenantsUsingStockPhotoForOps } from "./stock";
@@ -42,7 +43,45 @@ import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write
  * message) in `detail`. approve and reject are one status write each, the last
  * step, so a throw there recorded nothing. The audit write never throws
  * (`recordOpsAudit`); a failure adds `audit=failed` to the redirect.
+ *
+ * REJECT DELETES THE REJECTED BYTES (ADR-0021's hygiene track), after the
+ * status write, through `rejectStockPhotos`. A delete that fails never undoes
+ * the reject: the audit row's detail says `bytes: "kept"` with the error's
+ * class and kind (ADR-0024 style, never its message), and the redirect carries
+ * `bytes=kept&id=<id>` so /ops/stock shows it beside the outcome, with the
+ * confirm link that retries. A reject of a row already rejected retries only
+ * the delete and is audited as `stock.reject_bytes`.
  */
+
+let installedRejectBytes: Pick<StockBytesHygiene, "removeRejected"> | null = null;
+
+/** Test hook: the bytes store reject deletes through, or `null` for the live bucket. Never called from app code. */
+export function setStockRejectBytesForTests(bytes: Pick<StockBytesHygiene, "removeRejected"> | null): void {
+  installedRejectBytes = bytes;
+}
+
+/**
+ * The live `stock-photos` bucket's delete, loaded and built on first use, never
+ * at module load, so a build never needs the service-role configuration. A
+ * store that cannot be built throws inside the call, which the reject reports
+ * as bytes kept.
+ */
+function rejectBytes(): Pick<StockBytesHygiene, "removeRejected"> {
+  if (installedRejectBytes) return installedRejectBytes;
+  return {
+    async removeRejected(args) {
+      const { supabaseStockBytesStore } = await import("@/lib/providers/storage/supabase");
+      return supabaseStockBytesStore().removeRejected(args);
+    },
+  };
+}
+
+/** The ops_audit detail and the redirect's query for what became of the bytes. */
+function bytesAudit(result: ReviewResult): { detail: Record<string, string | number>; query: string } {
+  if (!result.bytes) return { detail: {}, query: "" };
+  if ("removed" in result.bytes) return { detail: { bytes: "removed", removed: result.bytes.removed }, query: "" };
+  return { detail: { bytes: "kept", error: result.bytes.failed }, query: `?bytes=kept&id=${result.id}` };
+}
 
 export const STOCK_WRITE_ACTIONS = ["approve", "reject", "withdraw"] as const;
 export type StockWriteAction = (typeof STOCK_WRITE_ACTIONS)[number];
@@ -139,7 +178,7 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
     if (action === "approve") {
       [result] = await approveStockPhotos([id], { operator, attest: true }, { tables });
     } else if (action === "reject") {
-      [result] = await rejectStockPhotos([id], { operator }, { tables });
+      [result] = await rejectStockPhotos([id], { operator }, { tables, bytes: rejectBytes() });
     } else {
       [result] = await withdrawStockPhotos([id], { operator }, {
         tables,
@@ -160,8 +199,18 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
   // the review write the store made. A no-op (wrong status, not found) records
   // nothing, so the audit trail carries only real state changes.
   if (result !== undefined && result.outcome === "done") {
-    const audited = await recordOpsAudit({ ...entry, detail: { pack } });
-    return seeOther(req, withAuditFlag("/ops/stock", audited));
+    const bytes = bytesAudit(result);
+    const audited = await recordOpsAudit({ ...entry, detail: { pack, ...bytes.detail } });
+    return seeOther(req, withAuditFlag(`/ops/stock${bytes.query}`, audited));
+  }
+  // A reject of a row already rejected: nothing moved on the row, and only the
+  // byte delete was retried. It deleted (or failed to delete) stored objects, so
+  // it gets its own row naming the operator.
+  if (result !== undefined && action === "reject" && result.bytes) {
+    const bytes = bytesAudit(result);
+    const audited = await recordOpsAudit({ ...entry, action: "stock.reject_bytes", detail: { pack, ...bytes.detail } });
+    const query = bytes.query || "?bytes=removed";
+    return seeOther(req, withAuditFlag(`/ops/stock${query}`, audited));
   }
 
   return seeOther(req, "/ops/stock");

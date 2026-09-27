@@ -13,7 +13,8 @@ import { lifecycleLedger, lifecycleNeedsAttention, type LifecycleLedger } from "
 import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
 import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
-import { readServedSite } from "@/app/_lib/sites/store";
+import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
+import { ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -29,12 +30,23 @@ import { readServedSite } from "@/app/_lib/sites/store";
  * The needs-attention queue is a surface, not an actuator (INV-28 clause 5,
  * ADR-0022 decision 2): each row names where an operator would look and what
  * would act on it, as text or a plain GET link to a confirm page; nothing here
- * posts. Six groups: stock and owner photos pending review, generations in
+ * posts. Seven groups: stock and owner photos pending review, generations in
  * qa_failed, lifecycle notices owed (slice 6d, L5 and L6; the L10 list),
- * site_rebuilt notices owed (compliance condition G2), and the 36-hour
- * unnotified `action_log` rows (INV-2, B3). The last reads the same loader as
- * the 6-hourly alert (`./unnotified.ts`), lists every late row whether or not
- * the alert went (O5), and says when the alert cannot send or the check failed.
+ * site_rebuilt notices owed (compliance condition G2), owner-photo changes on
+ * the live version with no `action_log` row (compliance condition CF2), and
+ * the 36-hour unnotified `action_log` rows (INV-2, B3). The last reads the
+ * same loader as the 6-hourly alert (`./unnotified.ts`), lists every late row
+ * whether or not the alert went (O5), and says when the alert cannot send or
+ * the check failed.
+ *
+ * CF2 (docs/03 INV-14, "the regenerate carry-forward", sprint gg): a photo
+ * promote or a regenerate that swapped in a version putting an owner photo up
+ * or taking one down, and whose ledger write then failed, leaves a served
+ * version whose `ownerChange` no `action_log` row names
+ * (`ownerLedgerUnfinished`). The B3 alert cannot see a row that does not
+ * exist, so this group is where it surfaces, for as long as that version is
+ * live. A tenant whose served version or action_log could not be read is
+ * named in the group's problem, never read as finished.
  */
 
 export { UNNOTIFIED_ALERT_HOURS };
@@ -79,6 +91,8 @@ export interface NeedsAttentionView {
   readonly lifecycle: AttentionGroup;
   /** site_rebuilt notices that failed after a swap (G2). Not modeled without the ops_audit ledger. */
   readonly rebuiltNotices: AttentionGroup;
+  /** Owner-photo changes on the live version that no action_log row names (CF2, INV-1). */
+  readonly ownerLedger: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
@@ -117,8 +131,10 @@ export interface DashboardDeps {
   readonly now?: () => Date;
   /** The ops_audit ledger. Defaults to `lifecycleLedger()` (postgres: the ops_audit reader; files: none). */
   readonly ledger?: () => LifecycleLedger | null;
-  /** The served version's ref, for G2's "still served" check. */
+  /** The served version's ref, for G2's "still served" check. Defaults to the served read below. */
   readonly servedRef?: (slug: string) => Promise<string | null>;
+  /** The served version (its ref, generation and stored inputs), for CF2. Defaults to `readServedSite` over `roots`. */
+  readonly servedSite?: (slug: string) => Promise<Pick<ServedSite, "ref" | "generation" | "inputs"> | null>;
   /** The 36-hour check's read. Defaults to the fenced cross-tenant read in postgres, the per-slug read otherwise. */
   readonly unnotified?: UnnotifiedReader;
   /** Where the alert's readiness is read (OPS_ALERT_TO, the sender, CRON_SECRET). */
@@ -265,6 +281,65 @@ async function rebuiltGroup(ledger: LifecycleLedger | null, servedRef: (slug: st
   return { modeled: true, rows };
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * CF2: each tenant whose live version put an owner photo up or took one down
+ * and has no action_log row naming that version. Only tenants with a ready
+ * site are read. The row says what the version changed, where to look, and
+ * what finishes it: re-running the photos promote for the slug, whose
+ * unchanged branch writes the missing rows from the version's `ownerChange`
+ * and then sends the photo email (`src/app/_lib/photos/promote.ts`). The
+ * command names the photos the version changed: `--withdraw` for a takedown
+ * (already withdrawn, so only the stored copies are removed again) or
+ * `--approve` for a photo put up (already approved, so nothing is re-recorded).
+ */
+async function ownerLedgerGroup(
+  slugs: readonly string[],
+  actionsBySlug: ReadonlyMap<string, readonly SitePhotoActionRow[]>,
+  failedSlugs: ReadonlySet<string>,
+  served: (slug: string) => Promise<Pick<ServedSite, "ref" | "generation" | "inputs"> | null>,
+): Promise<AttentionGroup> {
+  const rows: AttentionRow[] = [];
+  const unread: string[] = [];
+  for (const slug of slugs) {
+    let site: Pick<ServedSite, "ref" | "generation" | "inputs"> | null;
+    try {
+      site = await served(slug);
+    } catch {
+      unread.push(slug);
+      continue;
+    }
+    const change = site?.inputs?.ownerChange;
+    if (!site || !change || (change.added.length === 0 && change.removed.length === 0)) continue;
+    if (failedSlugs.has(slug)) {
+      unread.push(slug);
+      continue;
+    }
+    if (!ownerLedgerUnfinished(site.ref, change, actionsBySlug.get(slug) ?? [])) continue;
+    const what = [
+      change.added.length > 0 ? `put ${plural(change.added.length, "owner photo")} up` : null,
+      change.removed.length > 0 ? `took ${plural(change.removed.length, "owner photo")} down` : null,
+    ]
+      .filter((w): w is string => w !== null)
+      .join(" and ");
+    const verb = change.removed.length > 0 ? `--withdraw ${change.removed.join(" ")}` : `--approve ${change.added.join(" ")}`;
+    rows.push({
+      slug,
+      primary: slug,
+      secondary: `The live version (${site.ref}) ${what}; no action_log row names it (INV-1), so the owner has not been emailed.`,
+      at: site.generation.finishedAt || null,
+      href: `/ops/prospects/${slug}`,
+      cli: `re-run the photos promote: npm run photo-link -- ${slug} ${verb} --operator "First Last"; it writes the missing rows, then the photo email`,
+    });
+  }
+  const problem =
+    unread.length === 0
+      ? null
+      : `The live version or the action_log of ${plural(unread.length, "tenant")} could not be read (${unread.join(", ")}), so an unlogged owner-photo change there cannot be ruled out. Nothing listed does not mean none.`;
+  return { modeled: true, rows, problem };
+}
+
 function activityFrom(
   prospects: readonly ProspectRow[],
   outbox: readonly OutboxRow[],
@@ -376,17 +451,37 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
   const env = deps.env ?? process.env;
   const unnotified = await unnotifiedGroup(now, read, unnotifiedAlertReadiness(env, deps.alertSender));
 
+  // One served read per slug, shared by G2's "still served" check and CF2.
+  const servedCache = new Map<string, Promise<Pick<ServedSite, "ref" | "generation" | "inputs"> | null>>();
+  const readServed =
+    deps.servedSite ?? ((slug: string) => readServedSite(slug, { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot }));
+  const servedSite = (slug: string) => {
+    let hit = servedCache.get(slug);
+    if (!hit) {
+      hit = readServed(slug);
+      servedCache.set(slug, hit);
+    }
+    return hit;
+  };
+
   const ledger = (deps.ledger ?? lifecycleLedger)();
   const lifecycle = await lifecycleGroup(ledger);
-  const rebuiltNotices = await rebuiltGroup(ledger, deps.servedRef ?? (async (slug) => (await readServedSite(slug))?.ref ?? null));
+  const rebuiltNotices = await rebuiltGroup(ledger, deps.servedRef ?? (async (slug) => (await servedSite(slug))?.ref ?? null));
+  const ownerLedger = await ownerLedgerGroup(
+    prospects.filter((p) => p.generation === "ready").map((p) => p.slug),
+    actionsBySlug,
+    failedSlugs,
+    servedSite,
+  );
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, unnotified];
+  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, unnotified];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
     qaFailed: qaGroup,
     lifecycle,
     rebuiltNotices,
+    ownerLedger,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };

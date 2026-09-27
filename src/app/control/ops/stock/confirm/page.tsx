@@ -36,7 +36,8 @@ const CONFIRM_CSS = `
 `;
 
 const WHAT: Readonly<Record<"reject" | "withdraw", string>> = {
-  reject: "Reject moves this pending photo to rejected. It can never be placed on a site. This cannot be undone from the console.",
+  reject:
+    "Reject moves this pending photo to rejected and deletes its stored copies. It can never be placed on a site. This cannot be undone from the console. For a photo already rejected, this only retries deleting its stored copies.",
   withdraw:
     "Withdraw moves this approved photo to withdrawn and marks every tenant copy withdrawn, so no new placement can pick it, and the photo stops serving on every site using it at once.",
 };

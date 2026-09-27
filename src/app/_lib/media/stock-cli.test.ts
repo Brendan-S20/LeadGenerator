@@ -140,6 +140,41 @@ describe("npm run stock -- approve | reject | withdraw", () => {
     expect(await h.run(["reject", ids[2]!, "--operator", "Brendan Operator", "--attest"])).toBe(2);
     expect(await h.run(["reject", ids[2]!, "--operator", "Brendan Operator"])).toBe(0);
     expect((await h.tables.stockPhotos.getById(ids[2]!))?.status).toBe("rejected");
+    // The rejected row's bytes are deleted through the same store fetch wrote them to.
+    expect(h.bytes.removals).toEqual([ids[2]]);
+    expect(h.out).toContain(`  bytes removed  ${ids[2]} (7 objects)`);
+  });
+
+  it("a reject whose byte delete fails still lands, exits 1, names the error kind and the re-run; the re-run deletes and exits 0", async () => {
+    const { h, ids } = await fetched();
+    const down = harness({
+      tables: () => h.tables,
+      bytes: () => memoryBytesStore({ removeFails: Object.assign(new Error("secret body"), { name: "StorageError", kind: "upstream" }) }),
+    });
+    expect(await down.run(["reject", ids[1]!, "--operator", "Brendan Operator"])).toBe(1);
+    expect((await h.tables.stockPhotos.getById(ids[1]!))?.status).toBe("rejected");
+    expect(down.out).toContain("  rejected       1");
+    expect(down.out).toContain(`  bytes KEPT     ${ids[1]} (StorageError.upstream)`);
+    expect(everything(down)).toContain("run the same reject again");
+    expect(everything(down)).not.toContain("secret body");
+
+    const again = harness({ tables: () => h.tables });
+    expect(await again.run(["reject", ids[1]!, "--operator", "Brendan Operator"])).toBe(0);
+    expect(again.out).toContain(`  bytes removed  ${ids[1]} (7 objects)`);
+    expect(again.bytes.removals).toEqual([ids[1]]);
+  });
+
+  it("a reject with no bucket configured still lands and reports the bytes kept", async () => {
+    const { h, ids } = await fetched();
+    const unwired = harness({
+      tables: () => h.tables,
+      bytes: () => {
+        throw new StockStorageNotWiredError();
+      },
+    });
+    expect(await unwired.run(["reject", ids[0]!, "--operator", "Brendan Operator"])).toBe(1);
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("rejected");
+    expect(unwired.out).toContain(`  bytes KEPT     ${ids[0]} (StockStorageNotWiredError)`);
   });
 
   it("withdraw lists the tenants using the photo, and works without PEXELS_API_KEY", async () => {

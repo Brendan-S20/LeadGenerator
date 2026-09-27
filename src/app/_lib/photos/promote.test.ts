@@ -482,7 +482,9 @@ describe("ruling B1: a served photo comes down only when the owner asked", () =>
     expect(outcome.kind).toBe("unchanged");
     if (outcome.kind === "unchanged") expect(outcome.placed).toEqual([second.ids.job2_after, second.ids.job2_before].sort());
     expect(sent).toEqual([]);
-  });
+    // Two sends, two approvals and two full promotes with real re-encodes: past
+    // the 5 s default under full-suite load. Explicit, never skipped.
+  }, 60_000);
 
   it("owner_photo_below_floor: a served pair the pair floor now refuses is named, never dropped silently, and nothing is written", async () => {
     const { ids } = await sendOwnerPhotos(world, SLUG, ["job1_before", "job1_after"]);

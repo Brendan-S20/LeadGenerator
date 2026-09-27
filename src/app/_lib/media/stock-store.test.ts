@@ -11,7 +11,8 @@ import {
   withdrawStockPhotos,
 } from "./stock-store";
 import { StockRecordError } from "./stock-record";
-import { memoryBytesStore, memoryStockTables, pexelsDouble } from "./testing";
+import { libraryRowFor, memoryBytesStore, memoryStockTables, pexelsDouble, storeLibraryBytes } from "./testing";
+import { fakeStockBytesStore } from "@/lib/providers/storage";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
 
 const NOW = () => new Date("2026-09-25T14:00:00.000Z");
@@ -169,9 +170,13 @@ describe("reject and withdraw", () => {
     const { tables } = await seeded();
     const [a, b] = await tables.stockPhotos.listAll();
     await approveStockPhotos([b!.id], { operator: "Brendan Operator", attest: true }, { tables, now: NOW });
-    const results = await rejectStockPhotos([a!.id, b!.id], { operator: "Brendan Operator" }, { tables, now: NOW });
+    const bytes = memoryBytesStore();
+    const results = await rejectStockPhotos([a!.id, b!.id], { operator: "Brendan Operator" }, { tables, now: NOW, bytes });
     expect(results.map((r) => r.outcome)).toEqual(["done", "wrong_status"]);
     expect(await tables.stockPhotos.getById(a!.id)).toMatchObject({ status: "rejected", reviewedBy: "Brendan Operator", reviewAttestation: null });
+    // Only the row that moved to rejected has its bytes deleted; the approved one is never asked.
+    expect(bytes.removals).toEqual([a!.id]);
+    expect(results[1]).not.toHaveProperty("bytes");
   });
 
   it("withdraw keeps the approval, flips every tenant copy, and lists the tenants (P3)", async () => {
@@ -225,5 +230,81 @@ describe("place (the provenance-to-tenant-row mapping DRESS calls)", () => {
 
   it("operatorName normalizes whitespace and keeps the name", () => {
     expect(operatorName("  Ada   Lovelace ")).toBe("Ada Lovelace");
+  });
+});
+
+// Each stored photo runs the real re-encode (a master and six variants, about
+// 2 s alone), so these cases carry an explicit timeout for full-suite load.
+describe("reject deletes the rejected row's stored bytes (ADR-0021 hygiene track)", { timeout: 30_000 }, () => {
+  const REJ = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const KEEP = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+  /** Two pending rows; the ones named in `stored` have a master and six variants in the provider's own fake bucket. */
+  async function pendingWithBytes(stored: readonly string[] = [REJ, KEEP]) {
+    const tables = memoryStockTables();
+    const bytes = fakeStockBytesStore();
+    for (const id of [REJ, KEEP]) {
+      await tables.stockPhotos.insertPending(libraryRowFor(id));
+      if (stored.includes(id)) await storeLibraryBytes(bytes, (await tables.stockPhotos.getById(id))!);
+    }
+    const under = (id: string) => [...bytes.objects.keys()].filter((p) => p.startsWith(`stock-photos/${id}/`));
+    return { tables, bytes, under };
+  }
+
+  it("the master and all six variants of the rejected row go, and no other row's bytes are touched", async () => {
+    const { tables, bytes, under } = await pendingWithBytes();
+    expect(under(REJ)).toHaveLength(7);
+    const results = await rejectStockPhotos([REJ], { operator: "Brendan Operator" }, { tables, now: NOW, bytes });
+    expect(results).toEqual([{ id: REJ, outcome: "done", bytes: { removed: 7 } }]);
+    expect(under(REJ)).toEqual([]);
+    expect(under(KEEP)).toHaveLength(7);
+    expect((await tables.stockPhotos.getById(REJ))?.status).toBe("rejected");
+  });
+
+  it("a failed delete never undoes the reject: the row stays rejected and the failure is its class and kind, never its message", async () => {
+    const { tables, under } = await pendingWithBytes([REJ]);
+    const failing = memoryBytesStore({ removeFails: Object.assign(new Error("bucket said no for owner@example.test"), { name: "StorageError", kind: "upstream" }) });
+    const results = await rejectStockPhotos([REJ], { operator: "Brendan Operator" }, { tables, now: NOW, bytes: failing });
+    expect(results).toEqual([{ id: REJ, outcome: "done", bytes: { failed: "StorageError.upstream" } }]);
+    expect(JSON.stringify(results)).not.toContain("owner@example.test");
+    expect(await tables.stockPhotos.getById(REJ)).toMatchObject({ status: "rejected", reviewedBy: "Brendan Operator" });
+    expect(under(REJ)).toHaveLength(7);
+  });
+
+  it("a bytes store that cannot even be built fails only the delete", async () => {
+    const { tables } = await pendingWithBytes([]);
+    const unbuildable = {
+      removeRejected: () => {
+        throw Object.assign(new Error("SUPABASE_URL missing"), { name: "StorageError", kind: "not_configured" });
+      },
+    };
+    const results = await rejectStockPhotos([REJ], { operator: "Brendan Operator" }, { tables, now: NOW, bytes: unbuildable });
+    expect(results).toEqual([{ id: REJ, outcome: "done", bytes: { failed: "StorageError.not_configured" } }]);
+    expect((await tables.stockPhotos.getById(REJ))?.status).toBe("rejected");
+  });
+
+  it("rejecting an already rejected row retries only the delete, records nothing on the row, and is safe to repeat", async () => {
+    const { tables, bytes, under } = await pendingWithBytes([REJ]);
+    const failing = memoryBytesStore({ removeFails: new Error("down") });
+    await rejectStockPhotos([REJ], { operator: "Brendan Operator" }, { tables, now: NOW, bytes: failing });
+    const before = await tables.stockPhotos.getById(REJ);
+
+    const retry = await rejectStockPhotos([REJ], { operator: "Someone Else" }, { tables, now: () => new Date("2026-09-26T00:00:00.000Z"), bytes });
+    expect(retry).toEqual([{ id: REJ, outcome: "wrong_status", detail: "is rejected, needs pending", bytes: { removed: 7 } }]);
+    expect(under(REJ)).toEqual([]);
+    expect(await tables.stockPhotos.getById(REJ)).toEqual(before);
+
+    const again = await rejectStockPhotos([REJ], { operator: "Someone Else" }, { tables, now: NOW, bytes });
+    expect(again[0]?.bytes).toEqual({ removed: 0 });
+  });
+
+  it("approve and withdraw never reach a delete", async () => {
+    const { tables, bytes, under } = await pendingWithBytes([KEEP]);
+    await approveStockPhotos([KEEP], { operator: "Brendan Operator", attest: true }, { tables, now: NOW });
+    await withdrawStockPhotos([KEEP], { operator: "Brendan Operator" }, { tables, now: NOW, tenantsUsing: async () => [] });
+    // A reject of the withdrawn row is wrong_status and asks the store for nothing.
+    const results = await rejectStockPhotos([KEEP], { operator: "Brendan Operator" }, { tables, now: NOW, bytes });
+    expect(results).toEqual([{ id: KEEP, outcome: "wrong_status", detail: "is withdrawn, needs pending" }]);
+    expect(under(KEEP)).toHaveLength(7);
   });
 });

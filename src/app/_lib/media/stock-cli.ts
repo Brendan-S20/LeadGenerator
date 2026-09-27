@@ -13,6 +13,7 @@ import {
   type ReviewResult,
 } from "./stock-store";
 import { StockRecordError } from "./stock-record";
+import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 import { StockStorageNotWiredError, type StockBytesStore, type StockTables } from "./stock-tables";
 
 /**
@@ -34,8 +35,11 @@ import { StockStorageNotWiredError, type StockBytesStore, type StockTables } fro
  * ask for on every search. Never a key, never a photo or search URL, never a
  * response body. Errors print their name and kind only.
  *
- * Keyless: fetch refuses by name without PEXELS_API_KEY; approve, reject and
- * withdraw need only the database.
+ * Keyless: fetch refuses by name without PEXELS_API_KEY; approve and withdraw
+ * need only the database. Reject needs the database, and the stock bucket to
+ * delete the rejected bytes; without the bucket the reject still lands and the
+ * bytes are reported kept. Re-running a reject on a rejected row retries only
+ * the delete.
  *
  * Exit codes: 0 done; 1 some ids or candidates were refused or failed; 2
  * usage; 3 could not run (configuration, network, key).
@@ -49,8 +53,12 @@ export interface StockCliIo {
 export interface StockCliDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly tables: () => StockTables;
-  /** Throws when the store is not wired (the join point); fetch refuses before any search. */
-  readonly bytes: () => StockBytesStore;
+  /**
+   * Throws when the store is not wired (the join point); fetch refuses before
+   * any search. Reject builds it only after its status writes, so a store that
+   * cannot be built leaves the reject standing and reports the bytes kept.
+   */
+  readonly bytes: () => StockBytesStore & Pick<StockBytesHygiene, "removeRejected">;
   /** The live Pexels adapter. Called only after the key check. */
   readonly provider: () => StockProvider;
   readonly tenantsUsing: (tables: StockTables, stockPhotoId: string) => Promise<readonly string[]>;
@@ -141,6 +149,34 @@ function report(io: StockCliIo, verb: string, results: readonly ReviewResult[]):
   return done === results.length ? 0 : 1;
 }
 
+/**
+ * The reject's byte lines, after `report`. A reject that landed with its bytes
+ * kept exits 1: the row is rejected and never placed, and the re-run that
+ * deletes the bytes is named. A re-run on an already rejected row is counted
+ * refused by `report` (nothing is recorded on the row) and succeeds here when
+ * the bytes are gone, so it exits 0.
+ */
+function reportRejectBytes(io: StockCliIo, results: readonly ReviewResult[], code: number): number {
+  let kept = 0;
+  let retried = 0;
+  for (const r of results) {
+    if (!r.bytes) continue;
+    if (r.outcome !== "done") retried += 1;
+    if ("removed" in r.bytes) io.out(`  bytes removed  ${r.id} (${r.bytes.removed} object${r.bytes.removed === 1 ? "" : "s"})`);
+    else {
+      kept += 1;
+      io.out(`  bytes KEPT     ${r.id} (${r.bytes.failed})`);
+    }
+  }
+  if (kept > 0) {
+    io.out("  The reject stands and the photo can never be placed. Its stored bytes are still in the bucket:");
+    io.out('  run the same reject again (npm run stock -- reject <id> --operator "First Last") to delete them.');
+    return 1;
+  }
+  const others = results.filter((r) => r.outcome !== "done" && !r.bytes).length;
+  return retried > 0 && others === 0 ? 0 : code;
+}
+
 export async function runStockCli(argv: readonly string[], io: StockCliIo, deps: StockCliDeps): Promise<number> {
   const [verb, ...rest] = argv;
   const parsed = parse(rest);
@@ -196,7 +232,11 @@ export async function runStockCli(argv: readonly string[], io: StockCliIo, deps:
       return report(io, "approved", await approveStockPhotos(positional, { operator, attest: true }, { tables, now }));
     }
     if (verb === "reject") {
-      return report(io, "rejected", await rejectStockPhotos(positional, { operator }, { tables, now }));
+      // Built on first use, after the status write: a store that cannot be
+      // built fails only the byte removal, which the reject reports.
+      const bytes: Pick<StockBytesHygiene, "removeRejected"> = { removeRejected: (args) => deps.bytes().removeRejected(args) };
+      const results = await rejectStockPhotos(positional, { operator }, { tables, now, bytes });
+      return reportRejectBytes(io, results, report(io, "rejected", results));
     }
     const results = await withdrawStockPhotos(positional, { operator }, {
       tables,

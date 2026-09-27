@@ -112,9 +112,13 @@ export const CANCEL_NOTICE_APPROVED = true;
 
 /**
  * The resend reuses the claim flow's issue path, `buildMagicLinkMessage`
- * (`src/app/_lib/accounts/magic-link-email.ts`), which composes the approved
- * `magic_link` version 1 payload copy (`MAGIC_LINK_NOTICE`, pinned by
- * `accounts/notices.test.ts` and again by `customer-write-copy.test.ts`).
+ * (`src/app/_lib/accounts/magic-link-email.ts`), which composes the wired
+ * `magic_link` payload copy, `MAGIC_LINK_NOTICE_WIRED`: version 2, "It works
+ * once and expires in ..." (`MAGIC_LINK_NOTICE_V2`, pin 6ba41739..., INV-28
+ * ruling 2026-09-27 sprint gg item 4), pinned by `accounts/notices.test.ts`
+ * and again by `customer-write-copy.test.ts`, which also proves the built
+ * message carries it. Version 1 (`MAGIC_LINK_NOTICE`) stays approved as the
+ * record and is not sent.
  */
 export const MAGIC_LINK_NOTICE_APPROVED = true;
 

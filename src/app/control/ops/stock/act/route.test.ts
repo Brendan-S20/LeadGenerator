@@ -44,7 +44,8 @@ import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAccounts, type OpsAuditEntry } from "@/app/_lib/ops/accounts-db";
 import { fakeDb, type Db } from "@/lib/providers/db";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
-import { approvedLibraryPhoto, libraryRowFor } from "@/app/_lib/media/testing";
+import { approvedLibraryPhoto, libraryRowFor, memoryBytesStore, type MemoryBytesStore } from "@/app/_lib/media/testing";
+import { setStockRejectBytesForTests } from "@/app/_lib/ops/stock-write";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
 
 const TOKEN = "o".repeat(32);
@@ -61,6 +62,7 @@ let accounts: OpsAccounts;
 let auditRows: OpsAuditEntry[];
 let writeCookie: string;
 let operatorId: string;
+let rejectBytes: MemoryBytesStore;
 
 async function seed(): Promise<void> {
   const tables = stockTablesFrom(db);
@@ -92,6 +94,9 @@ beforeEach(async () => {
   process.env.OPS_SESSION_SIGNING_SECRET = SECRET;
   db = fakeDb();
   setStoreDbForTests(db);
+  // The reject's byte delete goes to a double, never the live bucket.
+  rejectBytes = memoryBytesStore();
+  setStockRejectBytesForTests(rejectBytes);
   await seed();
 
   const base = inMemoryOpsAccounts();
@@ -107,6 +112,7 @@ beforeEach(async () => {
 afterEach(() => {
   installOpsAccounts(null);
   setStoreDbForTests(null);
+  setStockRejectBytesForTests(null);
   shared.cookie = undefined;
   if (savedToken === undefined) delete process.env.OPS_TOKEN;
   else process.env.OPS_TOKEN = savedToken;
@@ -132,6 +138,7 @@ describe("MUTATION PROOF: a read-only session cannot reach any stock write", () 
       await expect(POST(actReq(readCookie, { ...fields, csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
       expect(await status(target)).toBe(before);
       expect(auditRows).toEqual([]);
+      expect(rejectBytes.removals).toEqual([]);
     });
   }
 
@@ -169,6 +176,7 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     expect(res.status).toBe(303);
     expect(await status(PENDING_REJECT)).toBe("rejected");
     expect(auditRows.map((r) => r.action)).toEqual(["stock.reject"]);
+    expect(rejectBytes.removals).toEqual([PENDING_REJECT]);
   });
 
   it("withdraws an approved photo with confirm, recording stock.withdraw", async () => {
