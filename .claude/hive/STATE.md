@@ -26,7 +26,28 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Prior: Sprint 2026-09-27-ee closed 2026-09-27. Landed: the copy spec and business
+**Sprint 2026-09-27-ff, open.** Brendan, 2026-09-27, in writing: "Apply consent v2", "Build now,
+gated" (console slice 6), and "continue and finish what's next to make this a finalized product".
+Domain customerready.app is registered on Vercel (DNS lives in Vercel). Scope: consent v2 applied;
+slice 6 customer lifecycle built and refusing until live Stripe and the SMTP sender exist; ADR-0023
+regenerate built; the G1 and lifecycle notice wording; the audit=failed display; the middleware
+static-asset exclusion; B3 36-hour alert; hours weekday order. Wave 1 runs in parallel, wave 2
+starts when the wave 1 pieces it depends on hand back.
+
+| Work | Owner | Paths (one writer each) | Wave |
+|---|---|---|---|
+| Consent v2 (W1 to W4), photos.pg.test.ts:312, handler.test.ts comment; audit=failed banners on /ops/uploads and /ops/stock; control-host static-asset exclusion (never /_media) | platform-engineer A | `src/app/_lib/photos/**`, `src/app/control/ops/uploads/**`, `src/app/control/ops/stock/**`, `src/middleware.ts` and its test | 1 |
+| PL1 pinTheme: a generateSite option applied after PLAN so WRITE and plan fit see the pinned theme and presentation | pipeline-engineer | `src/lib/pipeline/**` | 1 |
+| I1 regenerate_discarded mark plus cost fields; I3 site_rebuilt transactional template (payload copy); billing cancel and pause on the provider (fake plus Stripe, test mode) plus an operator_canceled / operator_paused notice template; supersedeReady marked deprecated (removed in wave 2) | integrations-engineer | `src/lib/providers/**` | 1 |
+| Wording: G1 site_rebuilt notice, operator pause and cancel notices, payload copy for magic_link, receipt, subscription_canceled | growth | `docs/copy/transactional-notices.md` (new) | 1 |
+| Contact hours in weekday order starting Monday | designer | `src/lib/render/**` hours only, `src/lib/design/**` | 1 |
+| ADR-0024 an audit write never throws | architect | `docs/adr/0024-*.md` | 1 |
+| ADR-0023 P1 to P11: buildCandidate, shared gate, regenerate, maxDuration 300, confirm page, G1 preflight and composer, files discard, read views, tests, docs/11 | platform-engineer B | `src/app/_lib/sites/**`, `src/app/_lib/ops/generation-write*`, `src/app/control/ops/prospects/**`, `src/app/control/ops/generation/**`, `src/app/api/ops/**` regenerate route, docs/11 regenerate section | 2 |
+| Slice 6 customer lifecycle (pause, cancel, resend sign-in), gated; B3 36-hour unnotified alert route | platform-engineer A | `src/app/_lib/ops/customer-write*`, `src/app/control/ops/subscriptions/**`, `src/app/api/cron/**`, `vercel.json` crons | 2 |
+| Review of every wave, veto | compliance-officer | `docs/03-compliance.md` | 1, 2 |
+| Stock libraries for trades_emergency and auto_marine | queen | live `stock_photos` rows only | 1 |
+
+Prior: Sprint 2026-09-27-ee closed 2026-09-27. Landed: the copy spec and business
 case reconciled to CustomerReady; compliance approved photo consent wording version 2 and the
 outbound from-name /\b(customerready|the north)\b/i (Northlight and the spaced "Customer Ready"
 refused), with the outbound change; owner-photo approve and withdraw now report the real promote
