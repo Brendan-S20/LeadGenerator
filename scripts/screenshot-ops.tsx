@@ -6,7 +6,7 @@
  * real CSS (product surface tokens plus OPS_CSS), writes the HTML, and shoots it
  * with Playwright at 1280 and 390.
  *
- *   npx tsx scripts/screenshot-ops.tsx
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-ops.tsx
  *
  * The fixture is populated on purpose: in files mode the live stores are empty,
  * so a screenshot of the real page would show zeros. Stock stays "not modeled
@@ -84,6 +84,54 @@ const dashboard: DashboardView = {
         },
       ],
     },
+    // The next two groups read the ops_audit ledger, which files mode does not
+    // have, so the live page labels them not modeled there. They are populated
+    // here, in the shape `collectDashboard` builds them under postgres, so the
+    // screenshot shows their rows.
+    lifecycle: {
+      modeled: true,
+      rows: [
+        {
+          slug: "lakeshore-electric",
+          primary: "lakeshore-electric",
+          secondary: "pause notice owed (failed:TypeError)",
+          at: "2026-09-26T15:30:00.000Z",
+          href: "/ops/subscriptions",
+          cli: "repeat the same pause from /ops/subscriptions; it sends the owed notice",
+        },
+        {
+          slug: "ferndale-hvac",
+          primary: "ferndale-hvac",
+          secondary: "cancel notice owed (held)",
+          at: "2026-09-26T13:05:00.000Z",
+          href: "/ops/subscriptions",
+          cli: "repeat the same cancel from /ops/subscriptions; it sends the owed notice",
+        },
+      ],
+    },
+    rebuiltNotices: {
+      modeled: true,
+      rows: [
+        {
+          slug: "vandenberg-roofing",
+          primary: "vandenberg-roofing",
+          secondary: "site_rebuilt notice failed:TypeError, version live since 2026-09-26; still live: can be sent again",
+          at: "2026-09-26T16:45:00.000Z",
+          href: "/ops/generation/confirm?action=resend_notice&slug=vandenberg-roofing",
+          hrefLabel: "re-send",
+          cli: "plain confirm; no regenerate, no spend",
+        },
+        {
+          slug: "lakeshore-electric",
+          primary: "lakeshore-electric",
+          secondary: "site_rebuilt notice failed:Error, version live since 2026-09-24; no longer live: tell the customer by hand",
+          at: "2026-09-24T10:10:00.000Z",
+          href: "/ops/prospects/lakeshore-electric",
+          hrefLabel: "open",
+          cli: "no console re-send: the notice would describe a site that is not live",
+        },
+      ],
+    },
     unnotified: {
       modeled: true,
       rows: [
@@ -97,7 +145,7 @@ const dashboard: DashboardView = {
         },
       ],
     },
-    total: 4,
+    total: 8,
   },
   activity: [
     { kind: "owner_action", at: "2026-09-26T11:20:00.000Z", slug: "vandenberg-roofing", summary: "site_photos.promote on vandenberg-roofing", detail: "owner notified 2026-09-26T11:20:05.000Z" },

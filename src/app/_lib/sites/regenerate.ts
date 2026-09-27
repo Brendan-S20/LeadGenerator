@@ -3,9 +3,27 @@ import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import type { RenderedGateContext } from "@/lib/pipeline/qa-rendered";
 import type { EmailMessage } from "@/lib/providers/email/templates";
 import type { RegenerateDiscardReason } from "@/lib/providers/db/types";
+import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
+import {
+  buildOwnerMap,
+  finishOwnerChange,
+  gateOwnerPhotos,
+  idsOf,
+  mediaIdsIn,
+  ownerLedgerUnfinished,
+  ownerVariantReadable,
+  placedOwnerMap,
+  removalAsked,
+  servedFloorProblem,
+  type OwnerChangeFinish,
+  type PromoteDeps,
+} from "@/app/_lib/photos/promote";
+import type { OwnerMediaRow } from "@/app/_lib/photos/tables";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
+import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
+import { renderFromInputs } from "./render";
 import { gateServedBytes } from "./served-gate";
 import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardRecord, ServedSite } from "./store";
 
@@ -26,28 +44,53 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *        site link that is only a site link (`no_site_link`) and compliance's
  *        approval of the wording (`notice_unapproved`); and the served
  *        version must carry stored inputs to pin its look (`no_inputs`,
- *        INV-20). For every tenant, served owner photos refuse
- *        (`owner_photos_served`, decision 7): a fresh generation places none,
- *        and swapping it in would take down photos the owner never asked to
- *        remove (ruling B1).
+ *        INV-20). For every tenant whose served version shows owner photos
+ *        (decision 7, the carry-forward), each is read LIVE, never trusted
+ *        from the stored map: a photo still approved under an unrevoked grant
+ *        is carried, and its 640 WebP variant must read back
+ *        (`variants_unreadable`, ruling B1, as the promote refuses); a photo
+ *        withdrawn or whose grant was revoked is a takedown the owner asked
+ *        for, and then the photo email must be sendable (the promote's
+ *        `no_email_sender`, `no_reply_to`, `no_recipient`, `no_site_link`);
+ *        any other state would take a photo down unasked
+ *        (`unrequested_removal`). The promote that put the served photos up
+ *        must have finished its ledger (`owner_ledger_pending`, INV-1).
  *     2. The candidate (`./candidate.ts`), store-free. A claimed tenant's is
  *        pinned to the served theme and presentation; a pin the pipeline
  *        refuses is refused here (`pin_refused`) before its first model call.
- *     3. The full gate (`./served-gate.ts`) over the exact bytes a swap
- *        would serve.
- *     4. Byte-equal to what is served: nothing to swap and nothing to tell.
- *     5. The swap, compare and set on the served ref (`promote_site`, or the
+ *     3. The carry-forward: the promote's model-free re-dress
+ *        (`src/app/_lib/photos/promote.ts` steps 2 and 3, `buildOwnerMap`
+ *        over the live rows, then `placedOwnerMap`) places the carried
+ *        photos in the candidate's plan and the pages are rendered with them.
+ *        Only served photos are carried: one approved but never served waits
+ *        for the photo promote, which puts it up and tells the owner.
+ *     4. RULING B1, over the exact bytes a swap would serve: every served
+ *        photo is drawn by the candidate's pages unless the owner asked for
+ *        it to come down. A carried photo the new plan cannot place (its
+ *        position is gone) discards the candidate with its spend
+ *        (`owner_photo_unplaceable`), and the served site keeps it.
+ *     5. The full gate over those bytes: the shared served-bytes gate
+ *        (`./served-gate.ts`), with the promote's owner image rule when
+ *        photos are carried (`gateOwnerPhotos`).
+ *     6. Byte-equal to what is served: nothing to swap and nothing to tell.
+ *     7. The swap, compare and set on the served ref (`promote_site`, or the
  *        files lock plus ref digest). `stale` means a photo promote or another
  *        regenerate swapped first; the candidate is discarded and NEVER
  *        retried against the new served version, which may carry a change it
  *        lacks.
- *     6. The G1 notice, only on `promoted` and only for a claimed tenant. A
+ *     8. A requested takedown the swap carried out is finished as the promote
+ *        finishes one (`finishOwnerChange`): one site_photos action_log row
+ *        per grant, naming the new version, and the removal email. That row
+ *        records the owner's own request landing, on the grant it concerns;
+ *        the regenerate itself still acts under no consent grant. The new
+ *        version's `ownerChange` names the removal, so a row write that fails
+ *        is finished by a promote re-run.
+ *     9. The G1 notice, only on `promoted` and only for a claimed tenant. A
  *        send that fails (or a fact the composer refuses) leaves the swap in
  *        place and comes back as the notice outcome, for the ops_audit row.
- *        No `action_log` row: a regenerate acts under no consent grant.
- *   A candidate that fails its gate, goes stale or is byte-equal is a
- *   DISCARD (decision 4): recorded with its spend through `recordDiscard`,
- *   never as `qa_failed`, so the served site keeps serving.
+ *   A candidate that fails its gate or ruling B1, goes stale or is
+ *   byte-equal is a DISCARD (decision 4): recorded with its spend through
+ *   `recordDiscard`, never as `qa_failed`, so the served site keeps serving.
  *
  * ONE PER SLUG PER PROCESS. A second regenerate of a slug while one runs
  * answers `in_progress` and spends nothing. Two processes can both spend; the
@@ -66,7 +109,14 @@ export type RegenerateRefusal =
   | "no_site_link"
   | "notice_unapproved"
   | "no_inputs"
-  | "owner_photos_served"
+  /** A served owner photo's variant cannot be read now (ruling B1, as the promote refuses). */
+  | "variants_unreadable"
+  /** A served owner photo is in a state that is neither carried nor asked down (ruling B1, as the promote refuses). */
+  | "unrequested_removal"
+  /** The promote that put the served photos up has not written its action_log rows yet (INV-1). */
+  | "owner_ledger_pending"
+  /** The served before and after pair is under the pair floor now, so no plan could draw it (ruling B1, named). */
+  | "owner_photo_below_floor"
   | "pin_refused";
 
 export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
@@ -77,9 +127,32 @@ export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "no_site_link",
   "notice_unapproved",
   "no_inputs",
-  "owner_photos_served",
+  "variants_unreadable",
+  "unrequested_removal",
+  "owner_ledger_pending",
+  "owner_photo_below_floor",
   "pin_refused",
 ]);
+
+/**
+ * Why a built candidate was discarded. The stored reasons (`qa_failed`,
+ * `stale`, `unchanged`) plus ruling B1's two (`OwnerPhotoDiscard`). The
+ * stored record has no such reasons yet (the closed list is the db
+ * provider's), so they are stored as `qa_failed` with a detail that names
+ * them: each is a gate the candidate failed.
+ */
+export type RegenerateDiscardOutcome = RegenerateDiscardReason | OwnerPhotoDiscard;
+
+/**
+ * Ruling B1's discards: the candidate would drop a served owner photo the
+ * owner did not ask to take down. `owner_photo_below_floor` when the size
+ * floor of its position is why (docs/05 section 7), else
+ * `owner_photo_unplaceable` (the new plan has no position for it).
+ */
+export type OwnerPhotoDiscard = "owner_photo_unplaceable" | "owner_photo_below_floor";
+
+const isOwnerPhotoDiscard = (reason: RegenerateDiscardOutcome): reason is OwnerPhotoDiscard =>
+  reason === "owner_photo_unplaceable" || reason === "owner_photo_below_floor";
 
 /** What happened to the G1 notice after a swap. `not_claimed`: no customer to tell. */
 export type NoticeOutcome = { readonly status: "sent" } | { readonly status: "not_claimed" } | { readonly status: "failed"; readonly error: string };
@@ -100,10 +173,14 @@ export type RegenerateOutcome =
       readonly costUsd: number;
       readonly ms: number;
       readonly notice: NoticeOutcome;
+      /** The owner photos carried into the new version (ADR-0023 decision 7). Absent when none were served. */
+      readonly ownerPhotosKept?: readonly string[];
+      /** A requested takedown the swap carried out, and how its ledger rows and removal email went. */
+      readonly ownerTakedown?: OwnerChangeFinish & { readonly removed: readonly string[] };
     }
   | {
       readonly kind: "discarded";
-      readonly reason: RegenerateDiscardReason;
+      readonly reason: RegenerateDiscardOutcome;
       readonly costUsd: number;
       readonly ms: number;
       /** Blockers the gate found; 0 for stale and unchanged. */
@@ -143,6 +220,14 @@ export interface RegenerateDeps {
   readonly stockMedia?: (slug: string) => Promise<RenderedGateContext["media"]>;
   /** Compliance's approval of the notice wording. Defaults to `G1_NOTICE_APPROVED`. */
   readonly noticeApproved?: boolean;
+  /**
+   * The photo promote's dependencies (`promoteDepsFor`), resolved only when
+   * the served version shows owner photos: the live rows and grants, the
+   * variant bytes, and for a requested takedown the ledger and the photo
+   * email. Absent, or throwing (no bytes store in this process), a served
+   * photo cannot be read, so the regenerate refuses `variants_unreadable`.
+   */
+  readonly ownerPhotos?: () => PromoteDeps;
   /** The candidate builder. Defaults to `buildCandidate`; a test may wrap it. */
   readonly build?: (req: CandidateRequest) => Promise<Candidate>;
   readonly now?: () => Date;
@@ -215,7 +300,13 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     notice = pre.notice;
     if (!served.inputs) return refused("no_inputs");
   }
-  if (served.inputs && Object.keys(served.inputs.ownerPhotos).length > 0) return refused("owner_photos_served");
+  const servedIds = served.inputs ? idsOf(ownerMapOf(served.inputs)) : new Set<string>();
+  let owners: OwnerReady | null = null;
+  if (servedIds.size > 0 && served.inputs) {
+    const pre = await preflightOwnerPhotos(slug, served.ref, served.inputs, servedIds, deps);
+    if (!pre.ok) return refused(pre.reason);
+    owners = pre.ready;
+  }
 
   // 2. The candidate. A claimed tenant keeps its look (INV-20).
   const startedAt = now();
@@ -238,12 +329,15 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   }
 
   const discard = async (
-    reason: RegenerateDiscardReason,
+    reason: RegenerateDiscardOutcome,
     extra: { detail?: string; qaReport?: Record<string, unknown>; planJson?: Record<string, unknown>; blockers?: number } = {},
   ): Promise<RegenerateOutcome> => {
+    // Ruling B1's discards are stored as the gate failure they are, named in the detail.
+    const stored: RegenerateDiscardReason = isOwnerPhotoDiscard(reason) ? "qa_failed" : reason;
+    const detail = isOwnerPhotoDiscard(reason) ? `${reason}, ${extra.detail ?? "ruling B1"}` : extra.detail;
     await deps.recordDiscard(slug, {
-      reason,
-      ...(extra.detail ? { detail: extra.detail } : {}),
+      reason: stored,
+      ...(detail ? { detail } : {}),
       costUsd: candidate.costUsd,
       ms: candidate.ms,
       startedAt: candidate.startedAt,
@@ -264,16 +358,56 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     });
   }
 
-  // 3. The full gate over exactly what would be served.
-  const site = candidate.site;
+  // 3. The carry-forward: the promote's re-dress over the LIVE rows, served photos only, no model call.
+  let site = candidate.site;
+  let carried: { map: OwnerPhotoMap; rows: ReadonlyMap<string, OwnerMediaRow> } | null = null;
+  const ctx = { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) };
+  if (owners) {
+    const offered = buildOwnerMap(site.inputs.plan.pack, owners.carry, servedIds);
+    const map = placedOwnerMap(site.inputs, ctx, offered);
+    const inputs: StoredSiteInputs = { ...site.inputs, ownerPhotos: map };
+    site = { ...site, inputs, pages: renderFromInputs(inputs, ctx) };
+    carried = { map, rows: new Map(owners.carry.map((r) => [r.id, r])) };
+  }
+
+  // 4. Ruling B1, over the exact bytes a swap would serve: a served photo
+  // leaves the site only when the owner asked (the promote's own test,
+  // `removalAsked`, read live now).
+  const drawn = mediaIdsIn(site.pages);
+  const dropped = [...servedIds].filter((id) => !drawn.has(id)).sort();
+  const unasked: string[] = [];
+  for (const id of dropped) if (!owners || !(await removalAsked(slug, id, owners.deps.tables))) unasked.push(id);
+  if (unasked.length > 0) {
+    const servedMap = served.inputs ? ownerMapOf(served.inputs) : {};
+    const kinds = Object.values(servedMap).filter((p) => unasked.includes(p!.mediaId)).map((p) => p!.slot);
+    const live = new Map((owners?.carry ?? []).map((r) => [r.id, r]));
+    const floors = unasked
+      .map((id) => ({ id, floor: served.inputs ? servedFloorProblem(site.inputs.plan.pack, servedMap, id, live) : null }))
+      .filter((f): f is { id: string; floor: string } => f.floor !== null);
+    const leave = `${unasked.length} served owner photo${unasked.length === 1 ? "" : "s"} (${[...new Set(kinds)].sort().join(", ")}) would leave the site unasked: ${unasked.join(", ")}`;
+    return discard(floors.length > 0 ? "owner_photo_below_floor" : "owner_photo_unplaceable", {
+      detail: floors.length > 0 ? `${leave}; under the size floor: ${floors.map((f) => `${f.id} ${f.floor}`).join("; ")}` : leave,
+      planJson: { ...site.inputs.plan },
+      blockers: unasked.length,
+    });
+  }
+  // What comes down is exactly what the owner asked to come down. Named on the
+  // version, so a ledger write that fails after the swap is finished by a
+  // promote re-run (`ownerLedgerUnfinished`).
+  const removed = dropped;
+  if (removed.length > 0) site = { ...site, inputs: { ...site.inputs, ownerChange: { added: [], removed } } };
+
+  // 5. The full gate over exactly what would be served.
   const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
-  const gated = gateServedBytes({
-    inputs: site.inputs,
-    pages: site.pages,
-    facts: record.facts,
-    ...(record.proof ? { proof: record.proof } : {}),
-    ...(media ? { media } : {}),
-  });
+  const gated = carried
+    ? gateOwnerPhotos({ inputs: site.inputs, pages: site.pages, record, map: carried.map, rows: carried.rows, ...(media ? { media } : {}) })
+    : gateServedBytes({
+        inputs: site.inputs,
+        pages: site.pages,
+        facts: record.facts,
+        ...(record.proof ? { proof: record.proof } : {}),
+        ...(media ? { media } : {}),
+      });
   if (!gated.passed) {
     const blockers = gated.qa.findings.filter((f) => f.severity === "blocker");
     return discard("qa_failed", {
@@ -284,19 +418,110 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     });
   }
 
-  // 4. Nothing to swap.
+  // 6. Nothing to swap.
   if (samePages(site.pages, served.pages)) return discard("unchanged", { detail: "the candidate's pages are byte-equal to the served pages" });
 
-  // 5. The swap, through the one sanctioned replacement of a served site.
+  // 7. The swap, through the one sanctioned replacement of a served site.
   const result = await deps.promote(slug, {
     replaces: served.ref,
     site: { pages: site.pages, inputs: site.inputs, generation: { ...site.generation, qa: gated.qa } },
   });
   if (result.outcome === "stale") return discard("stale", { detail: "another version was swapped in first; not retried" });
 
-  // 6. The notice. From here nothing throws: the swap stands whatever happens.
+  // 8. A requested takedown the swap carried out: its ledger rows and removal
+  // email, as the promote writes them. From here nothing throws.
+  const takedown =
+    owners && removed.length > 0
+      ? { removed, ...(await finishOwnerChange(slug, result.ref, { added: [], removed }, carried ? idsOf(carried.map) : new Set(), record.facts.displayName, owners.deps)) }
+      : null;
+
+  // 9. The notice. The swap stands whatever happens.
   const noticeOutcome = await sendNotice(record, result.createdAt, notice, now);
-  return { kind: "promoted", ref: result.ref, createdAt: result.createdAt, claimed, costUsd: candidate.costUsd, ms: candidate.ms, notice: noticeOutcome };
+  return {
+    kind: "promoted",
+    ref: result.ref,
+    createdAt: result.createdAt,
+    claimed,
+    costUsd: candidate.costUsd,
+    ms: candidate.ms,
+    notice: noticeOutcome,
+    ...(carried ? { ownerPhotosKept: [...idsOf(carried.map)].sort() } : {}),
+    ...(takedown ? { ownerTakedown: takedown } : {}),
+  };
+}
+
+interface OwnerReady {
+  /** Served photos still approved under an unrevoked grant, variants readable: carried. */
+  readonly carry: readonly OwnerMediaRow[];
+  /** Served photos the owner asked to come down (withdrawn, or the grant revoked). */
+  readonly asked: readonly string[];
+  readonly deps: PromoteDeps;
+}
+
+type OwnerPreflight = { readonly ok: true; readonly ready: OwnerReady } | { readonly ok: false; readonly reason: RegenerateRefusal };
+
+/**
+ * Before any model call, read only: what becomes of each served owner photo,
+ * from its LIVE row and grant, never from the stored map (a photo withdrawn
+ * after the last promote is still in that map). The promote's step 2 rules:
+ * approved under an unrevoked grant with a readable 640 WebP variant is
+ * carried (an unreadable one refuses, ruling B1); withdrawn or revoked is a
+ * requested takedown, which needs the photo email sendable; anything else
+ * refuses `unrequested_removal`. Plus the served version's own ledger
+ * finished.
+ */
+async function preflightOwnerPhotos(
+  slug: string,
+  ref: string,
+  inputs: StoredSiteInputs,
+  servedIds: ReadonlySet<string>,
+  deps: RegenerateDeps,
+): Promise<OwnerPreflight> {
+  let owner: PromoteDeps;
+  try {
+    if (!deps.ownerPhotos) return { ok: false, reason: "variants_unreadable" };
+    owner = deps.ownerPhotos();
+  } catch {
+    return { ok: false, reason: "variants_unreadable" };
+  }
+  const carry: OwnerMediaRow[] = [];
+  const asked: string[] = [];
+  for (const id of [...servedIds].sort()) {
+    const row = await owner.tables.ownerMedia.getById(slug, id);
+    const grant = row ? await owner.tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
+    if (row && row.reviewStatus === "approved" && grant && grant.revokedAt === null) {
+      if (!(await ownerVariantReadable(row, owner.bytes))) return { ok: false, reason: "variants_unreadable" };
+      carry.push(row);
+    } else if (await removalAsked(slug, id, owner.tables)) {
+      asked.push(id);
+    } else {
+      return { ok: false, reason: "unrequested_removal" };
+    }
+  }
+  // A served pair under the pair floor can be drawn by no plan: say so before spending.
+  const live = new Map(carry.map((r) => [r.id, r]));
+  const servedMap = ownerMapOf(inputs);
+  for (const row of carry) {
+    const kind = Object.values(servedMap).find((p) => p!.mediaId === row.id)?.slot;
+    if ((kind === "job_before" || kind === "job_after") && servedFloorProblem(inputs.plan.pack, servedMap, row.id, live)) {
+      return { ok: false, reason: "owner_photo_below_floor" };
+    }
+  }
+  if (asked.length > 0) {
+    // The takedown's removal email must be sendable, as the promote requires.
+    if (!owner.email) return { ok: false, reason: "no_email_sender" };
+    if (!owner.replyTo) return { ok: false, reason: "no_reply_to" };
+    if (!(await owner.recipient(slug))) return { ok: false, reason: "no_recipient" };
+    try {
+      if (!isSiteLinkOnly(await owner.siteLink(slug))) return { ok: false, reason: "no_site_link" };
+    } catch {
+      return { ok: false, reason: "no_site_link" };
+    }
+  }
+  if (ownerLedgerUnfinished(ref, inputs.ownerChange, await owner.review.siteActions.listBySlug(slug))) {
+    return { ok: false, reason: "owner_ledger_pending" };
+  }
+  return { ok: true, ready: { carry, asked, deps: owner } };
 }
 
 async function sendNotice(record: ProspectRecord, createdAt: string, notice: NoticeReady | null, now: () => Date): Promise<NoticeOutcome> {

@@ -196,6 +196,35 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
     expect(audit[0]?.detail).toMatchObject({ notice: "failed:TypeError" });
   });
 
+  it("promoted with owner photos carried and a requested takedown: the counts on the redirect, media ids and outcomes in the row", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () =>
+      answering({
+        kind: "promoted",
+        ref: "r2",
+        createdAt: "2026-09-27T15:00:00.000Z",
+        claimed: true,
+        costUsd: 0.45,
+        ms: 1,
+        notice: { status: "sent" },
+        ownerPhotosKept: ["m-1", "m-2"],
+        ownerTakedown: { removed: ["m-3"], ledger: "written", notify: { rows: 1, notified: false, error: "TypeError" } },
+      }),
+    );
+    expect(location(res)).toBe(at("gen=promoted&spent=0.4500&notice=sent&kept=2&takedown=unsent"));
+    expect(audit[0]?.detail).toMatchObject({
+      ownerPhotosKept: ["m-1", "m-2"],
+      ownerTakedown: { removed: ["m-3"], ledger: "written", notified: false, error: "TypeError" },
+    });
+  });
+
+  it("discarded under ruling B1: the named reason is on the redirect", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () =>
+      answering({ kind: "discarded", reason: "owner_photo_unplaceable", costUsd: 0.45, ms: 1, blockers: 2 }),
+    );
+    expect(location(res)).toBe(at("gen=discarded_owner_photo_unplaceable&spent=0.4500"));
+    expect(audit[0]?.detail).toMatchObject({ outcome: "discarded", reason: "owner_photo_unplaceable", blockers: 2 });
+  });
+
   it("discarded: one row with the reason and the spend", async () => {
     const res = await applyGenerationWrite(
       regenerateReq(),

@@ -5,7 +5,7 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
-import { accountAddress, siteLinkFor } from "@/app/_lib/photos/wiring";
+import { accountAddress, promoteDepsFor, siteLinkFor } from "@/app/_lib/photos/wiring";
 import { requestSite } from "@/app/_lib/sites/generate";
 import { ensureModelsProvider } from "@/app/_lib/sites/provider-bootstrap";
 import { regenerateSite, type FirstGenerationStatus, type RegenerateDeps, type RegenerateOutcome } from "@/app/_lib/sites/regenerate";
@@ -201,6 +201,10 @@ function sharedDeps(roots: StoreRoots | undefined, env: Env, backend: DataBacken
     replyTo: watchedReplyTo(env),
     channel: () => ensureModelsProvider().channel,
     stockPort: defaultStockPort(backend),
+    // ADR-0023 decision 7: served owner photos are carried by the photo
+    // promote's own reads and, for a requested takedown, its ledger and email.
+    // Resolved only when the served version shows owner photos.
+    ownerPhotos: () => promoteDepsFor(backend, env),
     ...(backend === "postgres"
       ? {
           stockMedia: async (slug: string) =>
@@ -392,8 +396,16 @@ function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: str
       };
     case "promoted": {
       const notice = outcome.notice.status === "failed" ? `failed:${outcome.notice.error}` : outcome.notice.status;
+      const takedown = outcome.ownerTakedown
+        ? outcome.ownerTakedown.ledger === "failed"
+          ? "unlogged"
+          : outcome.ownerTakedown.notify.notified
+            ? "sent"
+            : "unsent"
+        : null;
+      const photos = `${outcome.ownerPhotosKept ? `&kept=${outcome.ownerPhotosKept.length}` : ""}${takedown ? `&takedown=${takedown}` : ""}`;
       return {
-        path: `${base}?gen=promoted&spent=${spent(outcome.costUsd)}&notice=${outcome.notice.status}`,
+        path: `${base}?gen=promoted&spent=${spent(outcome.costUsd)}&notice=${outcome.notice.status}${photos}`,
         // `ref` and `rebuiltAt` let a failed notice be re-sent for exactly
         // this version while it is served (G2); both are identifiers.
         detail: {
@@ -405,6 +417,18 @@ function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: str
           notice,
           ref: outcome.ref,
           rebuiltAt: outcome.createdAt,
+          // Media ids only, never a path or a photo (INV-14 B2's rule for the back house).
+          ...(outcome.ownerPhotosKept ? { ownerPhotosKept: outcome.ownerPhotosKept } : {}),
+          ...(outcome.ownerTakedown
+            ? {
+                ownerTakedown: {
+                  removed: outcome.ownerTakedown.removed,
+                  ledger: outcome.ownerTakedown.ledger,
+                  notified: outcome.ownerTakedown.notify.notified,
+                  ...(outcome.ownerTakedown.notify.error ? { error: outcome.ownerTakedown.notify.error } : {}),
+                },
+              }
+            : {}),
         },
       };
     }

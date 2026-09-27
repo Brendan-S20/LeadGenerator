@@ -7,8 +7,9 @@ import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
 import { ownerVariantPath, ownerVariantWidths } from "@/lib/providers/storage/paths";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
 import type { PackId } from "@/lib/industry/packs";
+import { heroFloorProblem, OWNER_FLOORS, OWNER_POSITIONS, pairFloorProblem } from "@/lib/design/owner-positions";
 import { factsDigest, ownerMapOf, proofDigest, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
-import { renderFromInputs } from "@/app/_lib/sites/render";
+import { renderFromInputs, type RenderContext } from "@/app/_lib/sites/render";
 import { gateServedBytes, passedOf } from "@/app/_lib/sites/served-gate";
 import type {
   GenerationRecord,
@@ -113,7 +114,14 @@ export type PromoteRefusal =
   /** A photo on the served site has a variant that cannot be read now. Ruling B1: nothing is written. */
   | "variants_unreadable"
   /** A photo on the served site would leave it without being withdrawn or its grant revoked. Ruling B1. */
-  | "unrequested_removal";
+  | "unrequested_removal"
+  /**
+   * A photo on the served site is under the size floor of the position it
+   * held (ADR-0019 decision 7, docs/05 section 7), so a rebuild would drop
+   * it. Ruling B1 still holds: nothing is written, and the operator is told
+   * which photo and which floor, rather than a silent drop.
+   */
+  | "owner_photo_below_floor";
 
 export interface NotifyResult {
   readonly rows: number;
@@ -160,12 +168,24 @@ export function ownerRenderOf(row: OwnerMediaRow, kind: SlotKind): OwnerPhotoRen
  */
 export function buildOwnerMap(pack: PackId, usable: readonly OwnerMediaRow[], served: ReadonlySet<string> = new Set()): OwnerPhotoMap {
   const slots = slotsFor(pack);
+  const kindOf = new Map(slots.map((s) => [s.id, s.kind]));
+  const heroKinds = new Set<SlotKind>(OWNER_POSITIONS[pack].hero);
+  // A row the floors would refuse at its position never hides one they pass
+  // (docs/05 section 7): a half under the pair floor, or a hero-kind photo
+  // under the hero floor, sorts after one that passes.
+  const underFloor = (row: OwnerMediaRow): boolean => {
+    const kind = kindOf.get(row.slot);
+    if (kind === "job_before" || kind === "job_after") return Math.max(row.width, row.height) < OWNER_FLOORS.pair.minLongEdge;
+    return kind !== undefined && heroKinds.has(kind) && heroFloorProblem(row) !== null;
+  };
   const bySlot = new Map<string, OwnerMediaRow>();
   // What is already on the site keeps its place (ruling B1: a served photo
-  // leaves only when the owner asked), then the earliest approved.
+  // leaves only when the owner asked), then a photo the floors pass, then
+  // the earliest approved.
   const ordered = [...usable].sort(
     (a, b) =>
       Number(served.has(b.id)) - Number(served.has(a.id)) ||
+      Number(underFloor(a)) - Number(underFloor(b)) ||
       (a.reviewedAt ?? "").localeCompare(b.reviewedAt ?? "") ||
       a.createdAt.localeCompare(b.createdAt) ||
       a.id.localeCompare(b.id),
@@ -186,7 +206,9 @@ export function buildOwnerMap(pack: PackId, usable: readonly OwnerMediaRow[], se
       const after = slots.find((s) => s.id === before.pairsWith && s.kind === "job_after");
       return { b: bySlot.get(before.id), a: after ? bySlot.get(after.id) : undefined };
     })
-    .filter((p): p is { b: OwnerMediaRow; a: OwnerMediaRow } => p.b !== undefined && p.a !== undefined);
+    .filter((p): p is { b: OwnerMediaRow; a: OwnerMediaRow } => p.b !== undefined && p.a !== undefined)
+    // A pair the renderer would refuse (docs/05 section 7) never hides one it draws.
+    .filter((p) => pairFloorProblem(p.b, p.a) === null);
   const pair = pairs.find((p) => served.has(p.b.id) && served.has(p.a.id)) ?? pairs[0];
   if (pair) {
     map.job_before = ownerRenderOf(pair.b, "job_before");
@@ -212,7 +234,35 @@ function onlyPlaced(map: OwnerPhotoMap, placed: ReadonlySet<string>): OwnerPhoto
   return out;
 }
 
-const idsOf = (map: OwnerPhotoMap) => new Set(Object.values(map).map((p) => (p as OwnerPhotoRender).mediaId));
+/** The media ids a map carries. */
+export const idsOf = (map: OwnerPhotoMap): Set<string> => new Set(Object.values(map).map((p) => (p as OwnerPhotoRender).mediaId));
+
+/**
+ * Step 3's first half: render every page with the offered map and keep only
+ * the photos the renderer drew (it may place fewer than the map offers: a
+ * kind with no position waits). Pure. Shared with the regenerate's
+ * carry-forward (ADR-0023 decision 7).
+ */
+export function placedOwnerMap(inputs: StoredSiteInputs, ctx: RenderContext, offered: OwnerPhotoMap): OwnerPhotoMap {
+  const offeredIds = idsOf(offered);
+  const drawn = new Set([...mediaIdsIn(renderFromInputs({ ...inputs, ownerPhotos: offered }, ctx))].filter((id) => offeredIds.has(id)));
+  return onlyPlaced(offered, drawn);
+}
+
+/**
+ * Step 2's storage probe: the photo's 640 WebP variant reads back now. A
+ * read that throws is a read that failed. Shared with the regenerate's
+ * carry-forward, which refuses `variants_unreadable` on a served photo that
+ * fails it (ruling B1), exactly as the promote does.
+ */
+export async function ownerVariantReadable(row: OwnerMediaRow, bytes: Pick<ProviderOwnerBytesStore, "read">): Promise<boolean> {
+  const probe = ownerVariantPath(row.storagePath, 640, "webp");
+  try {
+    return probe !== null && (await bytes.read({ tenantId: row.tenantId, path: probe })) !== null;
+  } catch {
+    return false;
+  }
+}
 
 // ------------------------------------------------------------ the gate
 
@@ -290,9 +340,23 @@ export function ownerImageFindings(pages: Record<string, string>, map: OwnerPhot
   return findings;
 }
 
-interface Gated {
+export interface OwnerGated {
   readonly passed: boolean;
   readonly qa: GenerationRecord["qa"];
+}
+
+export interface OwnerGateInput {
+  /** The inputs the pages were rendered from, owner map included. */
+  readonly inputs: StoredSiteInputs;
+  /** Every document, exactly as it would be served. */
+  readonly pages: Record<string, string>;
+  readonly record: ProspectRecord;
+  /** The owner photos placed, as the renderer drew them. */
+  readonly map: OwnerPhotoMap;
+  /** The media rows behind `map`, for each photo's slot id. */
+  readonly rows: ReadonlyMap<string, OwnerMediaRow>;
+  /** The tenant's stock media rows, for the credit check. Omitted, credits are checked against the placement alone. */
+  readonly media?: RenderedGateContext["media"];
 }
 
 /**
@@ -301,16 +365,11 @@ interface Gated {
  * placed beside the stock, plus this promote's own owner-image rule appended
  * and `passed` recomputed. The findings come out in the order they always
  * have: text gate, plan fit, placed images, rendered gate, owner images.
+ * Pure. Exported so the regenerate's carry-forward (ADR-0023 decision 7)
+ * gates a candidate carrying owner photos with the same rules.
  */
-async function gate(
-  slug: string,
-  inputs: StoredSiteInputs,
-  pages: Record<string, string>,
-  record: ProspectRecord,
-  map: OwnerPhotoMap,
-  rows: ReadonlyMap<string, OwnerMediaRow>,
-  deps: PromoteDeps,
-): Promise<Gated> {
+export function gateOwnerPhotos(input: OwnerGateInput): OwnerGated {
+  const { inputs, pages, record, map, rows } = input;
   const owners: OwnerImage[] = (Object.entries(map) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
     source: "owner",
     slotKind: kind,
@@ -319,14 +378,13 @@ async function gate(
     alt: photo.alt,
   }));
   const placed: PlacedImage[] = [...inputs.stock, ...owners];
-  const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
   const served = gateServedBytes({
     inputs,
     pages,
     facts: record.facts,
     ...(record.proof ? { proof: record.proof } : {}),
     placed,
-    ...(media ? { media } : {}),
+    ...(input.media ? { media: input.media } : {}),
   });
   const findings: Finding[] = [...served.qa.findings, ...ownerImageFindings(pages, map, new Set(inputs.stock.map((s) => s.mediaId)))];
   const passed = passedOf(findings);
@@ -334,6 +392,46 @@ async function gate(
 }
 
 // ------------------------------------------------------ ledger and email
+
+/**
+ * Why a served photo would drop from a re-dress because of the size floors
+ * (ADR-0019 decision 7, `src/lib/design/owner-positions.ts`), or null: a
+ * half of the served pair against the pair floor with its partner, a
+ * hero-kind photo against the hero floor. The kind comes from the served map;
+ * the size from the live media row when one is given (the row is the record,
+ * the map copied it), else from the map. Ruling B1 turns a non-null answer
+ * into the named refusal `owner_photo_below_floor`, so the operator sees the
+ * floor rather than a silent drop. Shared with the regenerate's carry-forward.
+ */
+export function servedFloorProblem(
+  pack: PackId,
+  served: OwnerPhotoMap,
+  id: string,
+  live: ReadonlyMap<string, Pick<OwnerMediaRow, "width" | "height">> = new Map(),
+): string | null {
+  const sizeOf = (photo: OwnerPhotoRender) => live.get(photo.mediaId) ?? photo;
+  const entry = (Object.entries(served) as [SlotKind, OwnerPhotoRender][]).find(([, p]) => p.mediaId === id);
+  if (!entry) return null;
+  const [kind, photo] = entry;
+  if (kind === "job_before" || kind === "job_after") {
+    const before = served.job_before;
+    const after = served.job_after;
+    return before && after ? pairFloorProblem(sizeOf(before), sizeOf(after)) : null;
+  }
+  if ((OWNER_POSITIONS[pack].hero as readonly SlotKind[]).includes(kind)) return heroFloorProblem(sizeOf(photo));
+  return null;
+}
+
+/**
+ * Ruling B1's test for one photo leaving the served site: the owner asked,
+ * which today means its row is withdrawn or its grant is missing or revoked.
+ * Shared with the regenerate's carry-forward, which applies the same rule.
+ */
+export async function removalAsked(slug: string, id: string, tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">): Promise<boolean> {
+  const row = await tables.ownerMedia.getById(slug, id);
+  const grant = row ? await tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
+  return row !== null && (row.reviewStatus === "withdrawn" || !grant || grant.revokedAt !== null);
+}
 
 async function writeActions(
   slug: string,
@@ -372,6 +470,23 @@ async function writeActions(
 }
 
 const refOfRow = (row: SitePhotoActionRow) => (row.payload as { siteRef?: unknown } | null)?.siteRef;
+
+/**
+ * True when the version `ref` was written by a promote that put a photo up or
+ * took one down and no action_log row names it yet: the swap landed and the
+ * ledger write did not. A re-run of the promote writes them from
+ * `inputs.ownerChange` (step 3's unchanged branch); the regenerate refuses
+ * before spending while this holds, because swapping in a new version would
+ * leave those rows with no version to name (INV-1).
+ */
+export function ownerLedgerUnfinished(
+  ref: string,
+  change: StoredSiteInputs["ownerChange"],
+  rows: readonly SitePhotoActionRow[],
+): boolean {
+  if (!change || (change.added.length === 0 && change.removed.length === 0)) return false;
+  return !rows.some((r) => refOfRow(r) === ref);
+}
 
 const idList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
@@ -433,6 +548,49 @@ async function notify(
   return { rows: pending.length, notified: true };
 }
 
+/** What `finishOwnerChange` did. `ledger` is "failed" when a row write threw; the version's `ownerChange` lets a promote re-run write them. */
+export interface OwnerChangeFinish {
+  readonly ledger: "written" | "failed";
+  readonly notify: NotifyResult;
+}
+
+/**
+ * Steps 6 and 7 for a version another act swapped in: the regenerate's
+ * carry-forward (ADR-0023 decision 7), when a photo the owner asked to take
+ * down (withdrawn, or its grant revoked) leaves the site in the swap. The
+ * same ledger rows and the same email a promote writes for that removal, so
+ * a takedown is logged on its grant (INV-1) and told (INV-14 B5) whichever
+ * act carried it out. Never throws: a failed row write leaves the version's
+ * `ownerChange` for a promote re-run to finish, and a failed send leaves the
+ * rows unnotified for INV-2's alert.
+ */
+export async function finishOwnerChange(
+  slug: string,
+  ref: string,
+  change: { added: readonly string[]; removed: readonly string[] },
+  /** The owner photos the swapped-in version shows, for the email's counts if the served read finds none. */
+  placed: ReadonlySet<string>,
+  businessName: string,
+  deps: PromoteDeps,
+): Promise<OwnerChangeFinish> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  try {
+    await writeActions(slug, ref, change, deps, at);
+  } catch (err) {
+    return { ledger: "failed", notify: { rows: 0, notified: false, error: err instanceof Error ? err.name : "ledger write failed" } };
+  }
+  try {
+    if (!deps.email || !deps.replyTo) return { ledger: "written", notify: { rows: 0, notified: false, error: "no_email_sender" } };
+    const to = await deps.recipient(slug);
+    if (!to) return { ledger: "written", notify: { rows: 0, notified: false, error: "no_recipient" } };
+    const siteUrl = await deps.siteLink(slug);
+    const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
+    return { ledger: "written", notify: await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, placed) };
+  } catch (err) {
+    return { ledger: "written", notify: { rows: 0, notified: false, error: err instanceof Error ? err.name : "notify failed" } };
+  }
+}
+
 // ------------------------------------------------------------ the promote
 
 export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promise<PromoteOutcome> {
@@ -478,14 +636,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
       skipped.push({ mediaId: row.id, why: "grant_revoked" });
       continue;
     }
-    const probe = ownerVariantPath(row.storagePath, 640, "webp");
-    let present = false;
-    try {
-      present = probe !== null && (await deps.bytes.read({ tenantId: row.tenantId, path: probe })) !== null;
-    } catch {
-      present = false;
-    }
-    if (!present) {
+    if (!(await ownerVariantReadable(row, deps.bytes))) {
       // Ruling B1: a photo already on the served site is never taken down by
       // a storage failure. A new photo may wait; a served one stops the run.
       if (servedIds.has(row.id)) {
@@ -502,8 +653,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   // 3. Render, and keep only what the renderer drew.
   const ctx = { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) };
   const offeredIds = idsOf(offered);
-  const drawn = new Set([...mediaIdsIn(renderFromInputs({ ...inputs, ownerPhotos: offered }, ctx))].filter((id) => offeredIds.has(id)));
-  const map = onlyPlaced(offered, drawn);
+  const map = placedOwnerMap(inputs, ctx, offered);
   const nextIds = idsOf(map);
   const added = [...nextIds].filter((id) => !servedIds.has(id)).sort();
   const removed = [...servedIds].filter((id) => !nextIds.has(id)).sort();
@@ -513,10 +663,14 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   // off (a renderer change, a map change) refuses, writing nothing, so the
   // removal email never says "you asked" when he did not.
   for (const id of removed) {
-    const row = await deps.tables.ownerMedia.getById(slug, id);
-    const grant = row ? await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
-    const asked = row !== null && (row.reviewStatus === "withdrawn" || !grant || grant.revokedAt !== null);
-    if (!asked) {
+    if (!(await removalAsked(slug, id, deps.tables))) {
+      const floor = servedFloorProblem(inputs.plan.pack, ownerMapOf(inputs), id, rowsById);
+      if (floor) {
+        return refuse(
+          "owner_photo_below_floor",
+          `A photo on the served site (${id}) is under the size floor of its position (${floor}), so a rebuild would drop it; the served site was not changed.`,
+        );
+      }
       return refuse("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; the served site was not changed.`);
     }
   }
@@ -524,9 +678,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   if (added.length === 0 && removed.length === 0) {
     // Nothing new to put up. Finish what a previous promote of this version
     // left undone: its ledger rows, then its email.
-    const logged = (await deps.review.siteActions.listBySlug(slug)).some((r) => refOfRow(r) === served.ref);
     const change = inputs.ownerChange;
-    if (!logged && change && (change.added.length > 0 || change.removed.length > 0)) {
+    if (change && ownerLedgerUnfinished(served.ref, change, await deps.review.siteActions.listBySlug(slug))) {
       await writeActions(slug, served.ref, change, deps, now().toISOString());
     }
     const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
@@ -539,7 +692,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const drawnAgain = new Set([...mediaIdsIn(pages)].filter((id) => offeredIds.has(id)));
 
   // 4. The full gate over exactly what would be served.
-  const gated = await gate(slug, nextInputs, pages, record, map, rowsById, deps);
+  const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
+  const gated = gateOwnerPhotos({ inputs: nextInputs, pages, record, map, rows: rowsById, ...(media ? { media } : {}) });
   const sameDraw = drawnAgain.size === nextIds.size && [...nextIds].every((id) => drawnAgain.has(id));
   if (!gated.passed || !sameDraw) {
     const findings: Finding[] = sameDraw

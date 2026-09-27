@@ -484,6 +484,60 @@ describe("ruling B1: a served photo comes down only when the owner asked", () =>
     expect(sent).toEqual([]);
   });
 
+  it("owner_photo_below_floor: a served pair the pair floor now refuses is named, never dropped silently, and nothing is written", async () => {
+    const { ids } = await sendOwnerPhotos(world, SLUG, ["job1_before", "job1_after"]);
+    await approve([ids.job1_before!, ids.job1_after!]);
+    expect(await promoteOwnerPhotos(SLUG, harness().deps)).toMatchObject({ kind: "promoted" });
+    const before = digestOfSite();
+    const actions = (await world.review.siteActions.listBySlug(SLUG)).length;
+    // Synthetic: the live row now reads under the 1000 px pair floor (docs/05 section 7).
+    world.state.media = world.state.media.map((m) => (m.id === ids.job1_before ? { ...m, width: 900, height: 560 } : m));
+    const { deps, sent } = harness();
+    const outcome = await promoteOwnerPhotos(SLUG, deps);
+    expect(outcome).toMatchObject({ kind: "refused", reason: "owner_photo_below_floor" });
+    expect(outcome.kind === "refused" && outcome.detail).toMatch(/before long edge under 1000 px/);
+    expect(digestOfSite()).toBe(before);
+    expect((await world.review.siteActions.listBySlug(SLUG)).length).toBe(actions);
+    expect(sent).toEqual([]);
+  });
+
+  it("the floors choose: a pair under the pair floor never hides a later pair that passes, and a hero-kind photo under the hero floor sorts after one that passes", () => {
+    const row = (id: string, slot: string, reviewedAt: string, width = 1600, height = 1000) => ({
+      id,
+      tenantId: "t",
+      slug: SLUG,
+      slot,
+      storagePath: ownerMasterPath("a1111111-1111-4111-8111-111111111111", "b1111111-1111-4111-8111-111111111111")!,
+      altText: `Alpha ${slot}`,
+      license: "owner_upload" as const,
+      reviewStatus: "approved" as const,
+      reviewedAt,
+      reviewedBy: OPERATOR,
+      consentGrantId: "g",
+      photoRequestId: "r",
+      width,
+      height,
+      bytes: 1,
+      contentSha256: "0".repeat(64),
+      clientUploadId: null,
+      createdAt: reviewedAt,
+    });
+    const pairs = [
+      row("b1", "job1_before", "2026-09-25T09:00:00.000Z", 900, 560),
+      row("a1", "job1_after", "2026-09-25T09:00:00.000Z"),
+      row("b2", "job2_before", "2026-09-25T10:00:00.000Z"),
+      row("a2", "job2_after", "2026-09-25T10:00:00.000Z"),
+    ];
+    const map = buildOwnerMap("trades_replacement", pairs);
+    expect(map.job_before?.mediaId).toBe("b2");
+    expect(map.job_after?.mediaId).toBe("a2");
+    // Only under-floor pairs: none enters.
+    expect(buildOwnerMap("trades_replacement", pairs.slice(0, 2))).toEqual({});
+    // auto_marine's hero takes interior; two bays photos, the earlier one a portrait.
+    const bays = [row("i1", "bays", "2026-09-25T09:00:00.000Z", 1000, 1600), row("i2", "bays", "2026-09-25T10:00:00.000Z")];
+    expect(buildOwnerMap("auto_marine", bays).interior?.mediaId).toBe("i2");
+  });
+
   it("what is served keeps its place: a later approval for the same kind does not displace it", () => {
     const row = (id: string, slot: string, reviewedAt: string) => ({
       id,

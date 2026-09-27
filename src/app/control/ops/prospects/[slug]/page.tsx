@@ -42,7 +42,14 @@ export default async function OpsProspectDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string | string[]; spent?: string | string[]; notice?: string | string[]; audit?: string | string[] }>;
+  searchParams: Promise<{
+    gen?: string | string[];
+    spent?: string | string[];
+    notice?: string | string[];
+    kept?: string | string[];
+    takedown?: string | string[];
+    audit?: string | string[];
+  }>;
 }) {
   await requireOperator();
   const { slug } = await params;

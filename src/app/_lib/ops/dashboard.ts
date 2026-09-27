@@ -75,15 +75,10 @@ export interface NeedsAttentionView {
   readonly stockPending: AttentionGroup;
   readonly ownerPending: AttentionGroup;
   readonly qaFailed: AttentionGroup;
-  /**
-   * Pause and cancel notices still owed to a customer (L5, L6). Always set by
-   * `collectDashboard`; optional only because the fixture in
-   * scripts/screenshot-ops.tsx (outside this owner's paths) predates it, and
-   * the component renders an absent group as not modeled.
-   */
-  readonly lifecycle?: AttentionGroup;
-  /** site_rebuilt notices that failed after a swap (G2). Optional for the same reason. */
-  readonly rebuiltNotices?: AttentionGroup;
+  /** Pause and cancel notices still owed to a customer (L5, L6). Not modeled without the ops_audit ledger. */
+  readonly lifecycle: AttentionGroup;
+  /** site_rebuilt notices that failed after a swap (G2). Not modeled without the ops_audit ledger. */
+  readonly rebuiltNotices: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;

@@ -247,8 +247,12 @@ The same page carries a "Regenerate site" button (typed-slug confirm, `ops_audit
   candidate keeps the served theme and presentation (INV-20). On a swap, and only then, the
   customer gets the approved `site_rebuilt` notice (docs/03 INV-28, pin 91a7c4a7...); a failed send
   leaves the swap in place and is recorded in the `ops_audit` row's `notice` field.
-- **Any tenant whose served site shows owner photos** refuses `owner_photos_served` before any
-  spend: a fresh generation places none, and swapping it in would take them down.
+- **Any tenant whose served site shows owner photos** carries them forward: each served photo's
+  live row is read before any spend, approved photos are re-dressed into the candidate, and a photo
+  withdrawn since the last promote comes down as a requested removal with its ledger row and email.
+  It refuses before spend with `variants_unreadable`, `owner_ledger_pending`,
+  `owner_photo_below_floor` or `unrequested_removal`, and discards a built candidate that cannot
+  place a served photo (`owner_photo_unplaceable`).
 - Unclaimed prospects regenerate freely, with or without a sender. Their look is derived again.
 
 The console control works the same in postgres; `db.sites.supersedeReady` is retired and nothing

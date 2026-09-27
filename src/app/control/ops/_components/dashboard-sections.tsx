@@ -198,13 +198,13 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
       <AttentionTable
         id="attn-lifecycle"
         title="Plan notices owed (pause, cancel)"
-        group={needsAttention.lifecycle ?? { modeled: false, rows: [] }}
+        group={needsAttention.lifecycle}
         note="A pause or cancel landed and its customer notice did not send, or is held until an invoice void is confirmed (L5, L6). Not modeled without the ops_audit ledger (files mode)."
       />
       <AttentionTable
         id="attn-rebuilt"
         title="Rebuild notices owed"
-        group={needsAttention.rebuiltNotices ?? { modeled: false, rows: [] }}
+        group={needsAttention.rebuiltNotices}
         note="A regenerate replaced a claimed customer's live site and the site_rebuilt email did not send (G2). Re-send opens a plain confirm; it never regenerates. Not modeled without the ops_audit ledger (files mode)."
       />
       <AttentionTable

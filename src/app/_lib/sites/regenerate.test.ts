@@ -364,7 +364,7 @@ describe("something served: build beside it, swap only on a clean gate (decision
     expect((await regenerateSite(slug, deps(newSpy()))).kind).not.toBe("in_progress");
   });
 
-  it("served owner photos refuse before any model call, claimed or not (decision 7)", async () => {
+  it("served owner photos with no photo reads wired refuse variants_unreadable before any model call, claimed or not (decision 7; the carry-forward is proven in regenerate-owner-photos.test.ts)", async () => {
     const slug = "owner-photos-roofing";
     await seed(slug);
     await serve(slug);
@@ -380,7 +380,11 @@ describe("something served: build beside it, swap only on a clean gate (decision
     const withPhotos = async () => (served ? { ...served, inputs: { ...served.inputs!, ownerPhotos: { hero: photo } } } : null);
     for (const over of [{}, claimed]) {
       const spy = newSpy();
-      expect(await regenerateSite(slug, deps(spy, { ...over, readServed: withPhotos }))).toEqual({ kind: "refused", reason: "owner_photos_served" });
+      expect(await regenerateSite(slug, deps(spy, { ...over, readServed: withPhotos }))).toEqual({ kind: "refused", reason: "variants_unreadable" });
+      const throwing = () => {
+        throw new Error("NORTHLIGHT_OWNER_BYTES is not set");
+      };
+      expect(await regenerateSite(slug, deps(spy, { ...over, readServed: withPhotos, ownerPhotos: throwing }))).toEqual({ kind: "refused", reason: "variants_unreadable" });
       expect(spy.builds).toBe(0);
     }
     expect(modelCalls).toBe(0);

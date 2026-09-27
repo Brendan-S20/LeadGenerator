@@ -244,6 +244,28 @@ describe("/ops/prospects/[slug] generation results (ADR-0023, ADR-0024)", () => 
     expect(refused).toContain("Nothing was changed and nothing was spent.");
   });
 
+  it("owner photos (ADR-0023 decision 7): the carried count and a takedown's outcome on a swap, the B1 discards and the new refusals each have a line", async () => {
+    const swapped = await renderWith("lakeshore", { gen: "promoted", spent: "0.4512", notice: "sent", kept: "2", takedown: "sent" });
+    expect(swapped).toContain("It carries the 2 owner photos the live site showed.");
+    expect(swapped).toContain("A photo the owner asked to take down came off in the swap; it is logged on its grant and the owner was emailed that it is off.");
+    expect(await renderWith("lakeshore", { gen: "promoted", spent: "0.4512", notice: "sent", takedown: "unlogged" })).toContain("its action_log row did NOT write");
+    expect(await renderWith("lakeshore", { gen: "promoted", spent: "0.4512", notice: "sent", kept: "<b>" })).not.toContain("It carries");
+    for (const [gen, words] of [
+      ["discarded_owner_photo_unplaceable", "has no place for a photo the owner sent"],
+      ["discarded_owner_photo_below_floor", "under the size floor"],
+    ] as const) {
+      const html = await renderWith("lakeshore", { gen, spent: "0.4700" });
+      expect(html).toContain(words);
+      expect(html).toContain("The live site was not changed and still shows the photo. Spent $0.47 on the model call.");
+    }
+    for (const reason of ["variants_unreadable", "unrequested_removal", "owner_ledger_pending", "owner_photo_below_floor"]) {
+      const html = await renderWith("lakeshore", { gen: `refused_${reason}` });
+      expect(html, reason).toContain("Refused before any model call.");
+      expect(html, reason).toContain("Nothing was changed and nothing was spent.");
+    }
+    expect(await renderWith("lakeshore", { gen: "refused_owner_photos_served" })).not.toContain("Refused");
+  });
+
   it("renders nothing for a result it never sends, and never prints a spend that is not a number", async () => {
     const html = await renderWith("lakeshore", { gen: "refused_<script>", spent: "1e9" });
     expect(html).not.toContain("Refused");
