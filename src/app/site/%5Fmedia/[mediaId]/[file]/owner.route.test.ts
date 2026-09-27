@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => setMediaServeDepsForTests(null));
 
 function request(opts: { host?: string; slug?: string; cookie?: string | null } = {}): NextRequest {
-  const host = opts.host ?? `${A}.northlight.site`;
+  const host = opts.host ?? `${A}.customerready.app`;
   const headers = new Headers({ host, "x-northlight-host": host, "x-northlight-slug": opts.slug ?? A });
   const cookie = opts.cookie === undefined ? cookieA : opts.cookie;
   if (cookie) headers.set("cookie", `${PREVIEW_COOKIE}=${cookie}`);
@@ -130,15 +130,15 @@ describe("/_media, review status and consent", () => {
 describe("/_media, the host's tenant only, and the gate", () => {
   it("another tenant's owner photo is the 404 on this host, with this host's valid cookie; its own serves", async () => {
     expectRefused(await get(crewB, "640.webp"), "B's photo on A's host");
-    expectRefused(await get(crewA, "640.webp", { host: `${B}.northlight.site`, slug: B, cookie: cookieB }), "A's photo on B's host");
-    expect((await get(crewB, "640.webp", { host: `${B}.northlight.site`, slug: B, cookie: cookieB })).status).toBe(200);
+    expectRefused(await get(crewA, "640.webp", { host: `${B}.customerready.app`, slug: B, cookie: cookieB }), "A's photo on B's host");
+    expect((await get(crewB, "640.webp", { host: `${B}.customerready.app`, slug: B, cookie: cookieB })).status).toBe(200);
     expect(rowOf(crewB).tenantId).toBe(TENANT_B);
   });
 
   it("no cookie, another tenant's cookie, or a forged slug header is the 404", async () => {
     expectRefused(await get(crewA, "640.webp", { cookie: null }), "no cookie");
     expectRefused(await get(crewA, "640.webp", { cookie: cookieB }), "B's cookie");
-    expectRefused(await get(crewA, "640.webp", { host: `${B}.northlight.site`, slug: A, cookie: cookieB }), "forged slug");
+    expectRefused(await get(crewA, "640.webp", { host: `${B}.customerready.app`, slug: A, cookie: cookieB }), "forged slug");
   });
 
   it("a storage failure is a 503, never a leak", async () => {

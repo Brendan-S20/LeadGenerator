@@ -121,7 +121,7 @@ const prospect: ProspectRow = {
   pageCount: 6,
   finishedAt: "2026-09-26T10:00:08.123Z",
   failure: null,
-  previewLink: { status: "ready", url: "https://vandenberg-roofing.northlight.site/?k=token" },
+  previewLink: { status: "ready", url: "https://vandenberg-roofing.customerready.app/?k=token" },
   subscriptionState: "active",
   record: "record",
   error: null,

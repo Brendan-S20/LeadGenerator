@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 function post(body: unknown): NextRequest {
-  return new NextRequest(new URL("http://app.northlight.io/api/billing/webhook"), {
+  return new NextRequest(new URL("http://app.customerready.app/api/billing/webhook"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -100,7 +100,7 @@ describe("POST /api/billing/webhook", () => {
   });
 
   it("refuses invalid JSON", async () => {
-    const req = new NextRequest(new URL("http://app.northlight.io/api/billing/webhook"), {
+    const req = new NextRequest(new URL("http://app.customerready.app/api/billing/webhook"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "not json",

@@ -1,4 +1,4 @@
-# Northlight: Product Requirements
+# CustomerReady: Product Requirements
 
 **Version 0.1. 2026-09-20. Owner: Brendan Schmidt, The North.**
 
@@ -17,7 +17,7 @@ They will not hire an agency at $2,000 a month. They have been pitched by Hibu o
 
 ## 2. Product statement
 
-Northlight is a month-to-month subscription that takes ownership of a local business's online presence and runs it with AI. The customer's total obligation after signup is two consent clicks and an optional monthly email they can ignore.
+CustomerReady is a month-to-month subscription that takes ownership of a local business's online presence and runs it with AI. The customer's total obligation after signup is two consent clicks and an optional monthly email they can ignore.
 
 ## 3. Non-goals
 
@@ -42,7 +42,7 @@ The entire funnel collapses into one artifact.
 
 - Input: a business name and city, or a place ID from the outbound pipeline.
 - The system pulls public data, shows the prospect what it found, and asks them to confirm or correct the basics. Confirmation is what makes the data ours to keep. See ADR-0003.
-- Within two minutes, a complete, responsive, fast, five-page site exists at `{slug}.northlight.site`.
+- Within two minutes, a complete, responsive, fast, five-page site exists at `{slug}.customerready.app`.
 - It is served with `X-Robots-Tag: noindex`, reachable by share token, and carries a footer that names it a preview.
 - It includes a visible, honest audit of their current presence: what their Google profile is missing, what their current site scores, what their competitors have that they do not. Sourced, never invented.
 - There is one button: **Publish**.
@@ -56,9 +56,9 @@ The entire funnel collapses into one artifact.
 Seven steps, none of which is a conversation.
 
 1. Choose plan. Stripe Checkout.
-2. Domain: connect the one they own, or buy one through us at cost plus nothing, or use the northlight subdomain.
-3. **Consent moment one:** grant Northlight manager access on their Google Business Profile, with an in-product explainer and a deep link. If they have not claimed or verified the profile, the flow branches into guided verification, which is the hardest part of the product and gets the most design attention.
-4. **Consent moment two:** the standing consent scope. A plain-language screen with toggles for each class of action Northlight may take on their behalf: publish posts, reply to reviews, update hours and attributes, sync listings. Defaults are opt-in per class and recorded immutably. See ADR-0004.
+2. Domain: connect the one they own, or buy one through us at cost plus nothing, or use the customerready subdomain.
+3. **Consent moment one:** grant CustomerReady manager access on their Google Business Profile, with an in-product explainer and a deep link. If they have not claimed or verified the profile, the flow branches into guided verification, which is the hardest part of the product and gets the most design attention.
+4. **Consent moment two:** the standing consent scope. A plain-language screen with toggles for each class of action CustomerReady may take on their behalf: publish posts, reply to reviews, update hours and attributes, sync listings. Defaults are opt-in per class and recorded immutably. See ADR-0004.
 5. Review requests: upload or connect a customer list, or skip.
 6. Confirm the billing disclosure, which states that a Google Business Profile is free and that the fee is for management, because Google requires this.
 7. Done. Expected time: under six minutes.
@@ -110,6 +110,6 @@ The last row is not a target, it is a gate. Any release that can produce a value
 ## 8. Open questions
 
 1. Does the preview need the prospect's confirmation before it renders, or does it render from public data and ask for corrections after? The second converts better and the first is safer on data terms. Current answer: render from public data, but store nothing until confirmed, and re-fetch live on each render until it is.
-2. Who is the registrant of record for domains Northlight buys? Recommendation: the customer, with Northlight as technical contact, because "you own it" is a core promise and registrant-of-record is how that promise is tested.
+2. Who is the registrant of record for domains CustomerReady buys? Recommendation: the customer, with CustomerReady as technical contact, because "you own it" is a core promise and registrant-of-record is how that promise is tested.
 3. What is the offboarding artifact? Google requires returning exclusive control in seven business days. We should also export the site as static HTML and hand it over. This is a marketing asset, not a cost.
 4. Do we resell the Growth tier to other agencies as white label? Later, and only after minutes-per-tenant is under ten.

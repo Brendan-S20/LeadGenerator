@@ -1,4 +1,4 @@
-# Northlight: the conversion standard
+# CustomerReady: the conversion standard
 
 **Evidence graded. Verified 2026-09-20. Sources in `docs/research/sources.md`.**
 
@@ -210,7 +210,7 @@ percent of consumers hang up within 10 minutes on hold. [C]** Roughly 40 percent
 consumers who call from search make a purchase. **[C]**
 
 A perfect website feeding a phone nobody answers on Saturday is the modal failure in this market.
-The highest-return feature Northlight could attach is not a design element, it is missed-call-to-text
+The highest-return feature CustomerReady could attach is not a design element, it is missed-call-to-text
 and after-hours capture. It is in the backlog for exactly this reason.
 
 ## 12. Claims we will not repeat to customers

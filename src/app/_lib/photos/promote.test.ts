@@ -85,7 +85,7 @@ function harness(over: Partial<PromoteDeps> = {}): Harness {
     },
     prospect: (slug) => store.loadProspect(slug, roots),
     recipient: async () => OWNER,
-    siteLink: async (slug) => `https://${slug}.northlight.site/?k=v1.test`,
+    siteLink: async (slug) => `https://${slug}.customerready.app/?k=v1.test`,
     email: {
       async send(message) {
         sent.push(message);
@@ -192,7 +192,7 @@ describe("the promote puts approved photos on the served site", () => {
     expect(message!.to).toBe(OWNER);
     expect(message!.replyTo).toBe(REPLY_TO);
     const record = await store.loadProspect(SLUG, roots);
-    const expected = photosUpEmail(record!.facts.displayName, "https://alpha-roofing.northlight.site/?k=v1.test", { added: 1, removed: 0 });
+    const expected = photosUpEmail(record!.facts.displayName, "https://alpha-roofing.customerready.app/?k=v1.test", { added: 1, removed: 0 });
     expect(message!.data.subject).toBe(expected.subject);
     expect(message!.data.text).toBe(expected.paragraphs.join("\n\n"));
     // Nowhere else: the message is text and a link. No field names a media

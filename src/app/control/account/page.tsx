@@ -9,7 +9,7 @@ import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { cancelAction, chooseTierAction } from "./actions";
 
-const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 /**
  * /account. The owner's site, subscription state, tier, next renewal
@@ -31,7 +31,7 @@ export default async function AccountPage({
     return (
       <main className="account np-container-narrow">
         <style>{CSS}</style>
-        <p className="np-eyebrow">Northlight</p>
+        <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not signed in</h1>
         <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
         {errorMessage(q.error)}
@@ -49,7 +49,7 @@ export default async function AccountPage({
       <style>{CSS}</style>
       <header>
         <a href="/" className="np-eyebrow">
-          Northlight
+          CustomerReady
         </a>
         <h1 className="np-h1">{businessName}</h1>
         <p className="np-small signed-in-as">Signed in as {session.email}</p>

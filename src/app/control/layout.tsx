@@ -3,7 +3,7 @@ import { PRODUCT_SURFACE_CSS } from "./_components/product-surface";
 
 /**
  * Wraps every route under `/control` (the middleware rewrite target for the
- * control domain, `src/middleware.ts`) in the Northlight product surface:
+ * control domain, `src/middleware.ts`) in the CustomerReady product surface:
  * one hand built palette and type scale, injected once here rather than
  * repeated in every page's own `<style>` tag. See
  * `src/app/control/_components/product-surface.ts` for the palette itself

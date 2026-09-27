@@ -31,27 +31,27 @@ function request(
  */
 describe("host to tenant resolution", () => {
   it("takes the single label in front of the tenant root", () => {
-    expect(tenantSlugFromHost("vandenberg-roofing.northlight.site")).toBe("vandenberg-roofing");
+    expect(tenantSlugFromHost("vandenberg-roofing.customerready.app")).toBe("vandenberg-roofing");
   });
 
   it("does not treat a lookalike registrable domain as ours", () => {
-    expect(tenantSlugFromHost("evil-northlight.site")).toBeNull();
-    expect(tenantSlugFromHost("northlight.site.attacker.com")).toBeNull();
-    expect(tenantSlugFromHost("notnorthlight.site")).toBeNull();
+    expect(tenantSlugFromHost("evil-customerready.app")).toBeNull();
+    expect(tenantSlugFromHost("customerready.app.attacker.com")).toBeNull();
+    expect(tenantSlugFromHost("notcustomerready.app")).toBeNull();
   });
 
   it("refuses a nested label rather than guessing which part is the tenant", () => {
-    expect(tenantSlugFromHost("a.b.northlight.site")).toBe("");
-    expect(tenantSlugFromHost(".northlight.site")).toBe("");
+    expect(tenantSlugFromHost("a.b.customerready.app")).toBe("");
+    expect(tenantSlugFromHost(".customerready.app")).toBe("");
   });
 
   it("leaves the apex to custom domain lookup", () => {
-    expect(tenantSlugFromHost("northlight.site")).toBeNull();
+    expect(tenantSlugFromHost("customerready.app")).toBeNull();
   });
 });
 
 describe("preview host gate", () => {
-  const host = "vandenberg-roofing.northlight.site";
+  const host = "vandenberg-roofing.customerready.app";
 
   it("refuses with 404 and noindex when no token is presented", async () => {
     const res = await middleware(request(host, "/"));
@@ -109,7 +109,7 @@ describe("preview host gate", () => {
   });
 
   it("refuses a nested preview host outright", async () => {
-    const res = await middleware(request("a.b.northlight.site", "/"));
+    const res = await middleware(request("a.b.customerready.app", "/"));
     expect(res.status).toBe(404);
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     expect(res.headers.get("Cache-Control")).toBe("no-store, private");
@@ -136,7 +136,7 @@ describe("preview host gate", () => {
 
 describe("control hosts", () => {
   it("rewrites the control host into the control segment with no preview headers", async () => {
-    const res = await middleware(request("app.northlight.io", "/"));
+    const res = await middleware(request("app.customerready.app", "/"));
     expect(res.headers.get("x-middleware-rewrite")).toContain("/control");
     expect(res.headers.get("X-Robots-Tag")).toBeNull();
   });
@@ -160,14 +160,14 @@ describe("control hosts", () => {
   });
 
   it("recognizes only the control domain, localhost and the vercel.app suffix", () => {
-    expect(isControlHost("app.northlight.io")).toBe(true);
+    expect(isControlHost("app.customerready.app")).toBe(true);
     expect(isControlHost("localhost")).toBe(true);
     expect(isControlHost("lead-generator-git-main-brendan-s20s-projects.vercel.app")).toBe(true);
     // Suffix match is on the dot, so a lookalike registrable domain misses.
     expect(isControlHost("evilvercel.app")).toBe(false);
     expect(isControlHost("vercel.app.attacker.com")).toBe(false);
     expect(isControlHost("vandenbergroofing.com")).toBe(false);
-    expect(isControlHost("vandenberg-roofing.northlight.site")).toBe(false);
+    expect(isControlHost("vandenberg-roofing.customerready.app")).toBe(false);
   });
 });
 
@@ -181,8 +181,8 @@ describe("unknown hosts", () => {
   it.each([
     "some-random-domain.com",
     "vandenbergroofing.com",
-    "northlight.site",
-    "evil-northlight.site",
+    "customerready.app",
+    "evil-customerready.app",
     "evilvercel.app",
   ])("refuses %s with 404, noindex and no-store, and never rewrites", async (unknown) => {
     const res = await middleware(request(unknown, "/"));
@@ -214,7 +214,7 @@ describe("unknown hosts", () => {
  * same `/site` tree; the control host and unknown hosts refuse it.
  */
 describe("/_media behind the preview gate", () => {
-  const host = "vandenberg-roofing.northlight.site";
+  const host = "vandenberg-roofing.customerready.app";
   const path = "/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/1280.webp";
 
   it("the matcher covers /_media: it is not in the excluded list", () => {
@@ -249,7 +249,7 @@ describe("/_media behind the preview gate", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store, private");
   });
 
-  it.each(["app.northlight.io", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"])(
+  it.each(["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"])(
     "refuses /_media on the control host %s, never rewriting it into /control",
     async (control) => {
       const token = await mintPreviewToken("vandenberg-roofing");

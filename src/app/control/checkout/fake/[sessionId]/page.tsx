@@ -31,7 +31,7 @@ export default async function FakeCheckoutPage({
       <div className="np-banner-test">{TEST_MODE_BANNER}</div>
 
       <div className="checkout-body np-container-narrow">
-        <p className="np-eyebrow">Northlight</p>
+        <p className="np-eyebrow">CustomerReady</p>
 
         {/* Order summary per docs/copy-funnel-spec.md section 4: {Tier} plan,
             then DISCLOSURE_FEE, then DISCLOSURE_GBP. No separate price line:

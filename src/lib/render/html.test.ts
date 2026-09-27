@@ -240,7 +240,7 @@ describe("the reviews section with no data in the feed", () => {
 /**
  * The owner block. `docs/copy-funnel-spec.md` section 1, growth's canonical
  * words, wired up sprint 2026-09-21-e. Home page, preview only: it is the
- * claim path entrance, and it is Northlight talking to the owner, not the
+ * claim path entrance, and it is CustomerReady talking to the owner, not the
  * business talking to a customer, so it has no business on an interior page
  * or on a live site a customer reads.
  */
@@ -279,7 +279,7 @@ describe("the owner block, the claim path entrance", () => {
       plan: twoPagePlan,
       pages: twoPages,
       activePath,
-      siteUrl: "https://vandenberg-roofing.northlight.site",
+      siteUrl: "https://vandenberg-roofing.customerready.app",
       ...opts,
     });
 
@@ -359,7 +359,7 @@ describe("the owner block, the claim path entrance", () => {
       plan: twoPagePlan,
       pages: twoPages,
       activePath: "/",
-      siteUrl: "https://vandenberg-roofing.northlight.site",
+      siteUrl: "https://vandenberg-roofing.customerready.app",
     });
     expect(html).not.toContain('class="ownerblock"');
   });
@@ -374,7 +374,7 @@ describe("the owner block, the claim path entrance", () => {
     // The renderer runs on the tenant's own preview host, so a relative
     // `/claim/<slug>` would 404 there. The slug is read back out of
     // `siteUrl`'s subdomain, the same place every caller already puts it.
-    expect(html).toContain('href="https://app.northlight.io/claim/vandenberg-roofing"');
+    expect(html).toContain('href="https://app.customerready.app/claim/vandenberg-roofing"');
   });
 
   it("honors an explicit controlUrl over the CONTROL_DOMAIN default", () => {
@@ -384,7 +384,7 @@ describe("the owner block, the claim path entrance", () => {
 
   it("points the something-wrong line at the same claim link, anchored to #report", () => {
     const html = renderPage("/");
-    expect(html).toContain('href="https://app.northlight.io/claim/vandenberg-roofing#report"');
+    expect(html).toContain('href="https://app.customerready.app/claim/vandenberg-roofing#report"');
     expect(html).toContain("Something wrong above? Tell us before you claim it.");
   });
 });
@@ -442,7 +442,7 @@ describe("the stock atmosphere band", () => {
       plan: bandPlan,
       pages: [page],
       activePath: "/",
-      siteUrl: "https://vandenberg-roofing.northlight.site",
+      siteUrl: "https://vandenberg-roofing.customerready.app",
       previewBanner,
       ...(withStock ? { stock: [stock] } : {}),
     });
@@ -530,7 +530,7 @@ describe("the stock atmosphere band", () => {
       plan: bandPlan,
       pages: [fullHome],
       activePath: "/",
-      siteUrl: "https://vandenberg-roofing.northlight.site",
+      siteUrl: "https://vandenberg-roofing.customerready.app",
       stock: [planted],
     });
     expect(html).not.toContain("images.pexels.com");
@@ -686,7 +686,7 @@ describe("owner photos in owner slots", () => {
       plan: photoPlan,
       pages: photoPages,
       activePath,
-      siteUrl: "https://vandenberg-roofing.northlight.site",
+      siteUrl: "https://vandenberg-roofing.customerready.app",
       previewBanner,
       ...(ownerPhotos ? { ownerPhotos } : {}),
     });

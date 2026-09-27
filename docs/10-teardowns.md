@@ -1,4 +1,4 @@
-# Northlight: teardowns of the leaders
+# CustomerReady: teardowns of the leaders
 
 **Thirty sites across five verticals, fetched September 2026.** Selection was two-way in every
 vertical: companies surfacing at the top of competitive commercial queries, and companies whose
@@ -56,7 +56,7 @@ service page itself, a priced membership plan, a real repair band. The roofers a
 
 **In one sentence: Metro Detroit trades compete on badges and review counts, the national leaders
 compete on published price, falsifiable claims and answered questions, and the Detroit templates
-have no slot for a number.** That is the pitch, and it is now what Northlight generates by default.
+have no slot for a number.** That is the pitch, and it is now what CustomerReady generates by default.
 
 ## 3. Compliance findings from live sites
 

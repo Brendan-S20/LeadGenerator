@@ -30,7 +30,7 @@ export default async function ConfirmDetails({
   return (
     <main className="confirm-details np-container">
       <style>{CSS}</style>
-      <p className="np-eyebrow">Northlight</p>
+      <p className="np-eyebrow">CustomerReady</p>
       <h1 className="np-h1">Confirm your business details</h1>
       <p className="np-lead">
         Type your details, or use the suggestion on the left where one is shown. Nothing is

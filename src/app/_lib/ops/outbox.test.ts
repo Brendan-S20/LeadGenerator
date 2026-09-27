@@ -125,9 +125,9 @@ describe("listOutbox", () => {
 
   it("leaves a URL with no query and no /u/ path as written, and keeps sentence punctuation", async () => {
     const { redactLiveLinks } = await import("./outbox");
-    expect(redactLiveLinks("See https://walk-roofing.northlight.site/about.")).toBe("See https://walk-roofing.northlight.site/about.");
-    expect(redactLiveLinks("Your site: https://walk-roofing.northlight.site/?k=v1.abc.def.")).toBe(
-      "Your site: https://walk-roofing.northlight.site/[redacted: live credential, see the store file on disk].",
+    expect(redactLiveLinks("See https://walk-roofing.customerready.app/about.")).toBe("See https://walk-roofing.customerready.app/about.");
+    expect(redactLiveLinks("Your site: https://walk-roofing.customerready.app/?k=v1.abc.def.")).toBe(
+      "Your site: https://walk-roofing.customerready.app/[redacted: live credential, see the store file on disk].",
     );
   });
 });

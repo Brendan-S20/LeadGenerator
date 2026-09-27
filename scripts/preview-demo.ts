@@ -105,7 +105,7 @@ async function main() {
       pages: result.pages,
       activePath: page.path,
       proof,
-      siteUrl: `https://${fixture}.northlight.site`,
+      siteUrl: `https://${fixture}.customerready.app`,
       previewBanner: true,
       presentation,
     });

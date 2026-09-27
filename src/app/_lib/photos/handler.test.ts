@@ -114,7 +114,7 @@ describe("every dead link gets the same 404, before any body is read", () => {
     answers.push(await send(linkRequest(full)));
 
     const live = await agreed("beta-plumbing", 8);
-    answers.push(await send(linkRequest(live, { host: "beta-plumbing.northlight.site" })));
+    answers.push(await send(linkRequest(live, { host: "beta-plumbing.customerready.app" })));
     answers.push(await send(linkRequest(live, { host: "evil.example" })));
 
     world.tenants.set("beta-plumbing", { ...(world.tenants.get("beta-plumbing") as WorldTenant), accountId: "acct_someoneelse0000000000" });

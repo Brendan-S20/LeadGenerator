@@ -1,4 +1,4 @@
-# Northlight: the design standard
+# CustomerReady: the design standard
 
 **Version 0.5. 2026-09-21.**
 
@@ -335,7 +335,7 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
    Pressed is the theme's own depth language. This is the layer where "basic" lives.
 8. **The preview notice is one line of chrome, at most two rows at 390.** It is the first bar a
    cold prospect sees and it is not the pitch. Wording is growth's, adopted 2026-09-21: the eyebrow
-   carries the attribution, "NORTHLIGHT PREVIEW", and the body names who holds the switch, "Not
+   carries the attribution, "CUSTOMERREADY PREVIEW", and the body names who holds the switch, "Not
    live yet. It goes live when you say so." The word "Preview" is visible disclosure and does not
    come out; the dot alone is not disclosure. Measured at 390 in all five themes: **two rows,
    50.2px**, where the previous wording ran to three.
@@ -694,7 +694,7 @@ the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render
   the block is provably AA in all five themes without a new contrast pair to test. It inherits each
   theme's own radius and depth language on its button, which is why the button is a pill in
   `foundry` and a sharp rectangle in `heritage` in the same markup.
-- **It bookends the preview notice.** Both chrome elements read on `ink` and both are Northlight
+- **It bookends the preview notice.** Both chrome elements read on `ink` and both are CustomerReady
   speaking, not the business: the notice opens the envelope at the top of a cold link, the owner
   block closes it at the bottom.
 - **The link is absolute, off the control host.** A preview renders on the tenant's own host
@@ -739,9 +739,9 @@ the canonical copy; the renderer does not paraphrase it. Held by `src/lib/render
 ## 10. The product surface
 
 Everything above this section is the tenant system: what a generated site for one of our
-customers looks like. Northlight's own surfaces, the landing page at the control domain's root,
+customers looks like. CustomerReady's own surfaces, the landing page at the control domain's root,
 claim, checkout, account, and the CONFIRM wizard, are not a tenant site. Nobody picks a theme for
-them, they are not rendered per business, and they carry Northlight's own name, not a customer's.
+them, they are not rendered per business, and they carry CustomerReady's own name, not a customer's.
 They still need one hand built, contrast tested palette rather than whatever ad hoc hex values
 each page accumulated on its own, for the same reason a tenant theme does: an unreviewed color is
 a risk, not a feature, and a product that tells customers to stop picking their own colors should
@@ -782,7 +782,7 @@ brand surface is allowed to be one fixed thing, the way a printed logo is; shipp
 light palette beats shipping two, one of them unreviewed.
 
 **Type.** A fluid clamp scale distinct from the tenant system's (section 2's table is for
-generated sites; this is Northlight's own), five sizes: `display` 34 to 56px for the landing
+generated sites; this is CustomerReady's own), five sizes: `display` 34 to 56px for the landing
 page's hero, `h1` 28 to 40px for a page's own heading (`Make {business} yours.`, `{Tier} plan`,
 the business name on `/account`), `h2` 22 to 28px for a section heading, `h3` 18 to 20px for a
 card heading, `lead` 17 to 19px for intro copy. Body text is a fixed 16px, small print 13px, and
@@ -815,7 +815,7 @@ sprint 2026-09-23-i, and both fixed in
 and the CONFIRM wizard's two visible steps (sprint 2026-09-21-f). The Google Places suggestion
 panel on CONFIRM's details step keeps its own neutral grey, deliberately outside this palette: it
 is the visually distinct region INV-21 requires between what a visitor typed and what Google
-suggested, and dressing it in Northlight's own colors would blur exactly the line that section
+suggested, and dressing it in CustomerReady's own colors would blur exactly the line that section
 exists to draw. The Google Maps attribution mark beside it is untouched regardless, fixed by
 Google's own Places attribution spec, not by either palette.
 
@@ -828,7 +828,7 @@ growth's. What the design owes them:
 - **The hero's second element is a designed panel, never a photograph and no longer a decorative
   glyph.** It is a three-row ledger, domain, site and content, Google profile, so the first screen
   shows the claim instead of decorating it. Section 7's rule that an image slot degrades into a
-  designed panel applies to Northlight's own front house too, and here there is no photograph to
+  designed panel applies to CustomerReady's own front house too, and here there is no photograph to
   wait for: a stock photo of a stranger's house would be worse than the ledger, on a page whose
   whole argument is that we do not do the things that burned this buyer.
 - **The proof strip leads on one cell.** Cell one, ownership, spans the full width at every width

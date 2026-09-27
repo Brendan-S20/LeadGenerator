@@ -1,4 +1,4 @@
-# Northlight: Roadmap
+# CustomerReady: Roadmap
 
 Status column is maintained by `/verify` at sprint close. Dates are working targets, not commitments.
 
@@ -14,7 +14,7 @@ matters if it is not submitted.
 |---|---|---|
 | Submit GBP API access application against a verified profile The North manages | Brendan | not started |
 | Start Google OAuth consent screen verification for `business.manage` | Brendan | not started |
-| Register product domain and `northlight.site` for tenant subdomains | Brendan | not started |
+| Register product domain and `customerready.app` for tenant subdomains | Brendan | not started |
 | Register separate outbound sending domains, never the transactional one | Brendan | not started |
 | Decide product name and clear the trademark | Brendan | working name confirmed 2026-09-20; clearance open |
 | Publish Terms of Use and Privacy Policy incorporating Google's, blocks the first production Places call | Brendan | not started, see the 2026-09-21 compliance review |

@@ -21,7 +21,7 @@ function deps(overrides: Partial<ComposeDeps> = {}): ComposeDeps {
 const sender = { fromName: "Brendan at Northlight", fromAddress: "brendan@try-northlight.test", replyTo: "brendan@try-northlight.test" };
 
 function invite(to = "owner@woodwardplumbing.test"): OutboundTemplateInput {
-  return { template: "preview_invite", to, data: { previewUrl: "https://woodward.northlight.site/?t=abc123", sender } };
+  return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
 }
 
 /** One valid input per template in the closed union. A new template without a fixture fails here. */
@@ -147,7 +147,7 @@ describe("composeOutbound: inputs", () => {
 
   it("escapes everything it renders into HTML", async () => {
     const message = await composeOutbound(
-      { ...invite(), data: { ...invite().data, previewUrl: 'https://x.northlight.site/?t="><script>' } },
+      { ...invite(), data: { ...invite().data, previewUrl: 'https://x.customerready.app/?t="><script>' } },
       deps(),
     );
     expect(message.html).not.toContain("<script>");

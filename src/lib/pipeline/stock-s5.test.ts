@@ -33,7 +33,7 @@ import { libraryPhoto, memoryStockPort } from "./stock-testing";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const ROOFING = join(FIXTURES, "vandenberg-roofing");
-const SITE = "https://vandenberg-roofing.northlight.site";
+const SITE = "https://vandenberg-roofing.customerready.app";
 const facts = () => BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
 const proof = () => loadFixtureProof(ROOFING);
 const CUMULUS = stockSubject("trades_replacement", "cumulus-sky")!;

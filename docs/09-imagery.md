@@ -1,8 +1,8 @@
-# Northlight: imagery
+# CustomerReady: imagery
 
 **Policy decision, made 2026-09-20. Research in `docs/research/sources.md`.**
 
-Imagery is the largest remaining gap between what Northlight generates and what an agency delivers,
+Imagery is the largest remaining gap between what CustomerReady generates and what an agency delivers,
 and it is the one place where a shortcut creates real legal exposure. NN/g names generic filler
 imagery instead of authentic process photos as actively trust-destroying. **[M]** For a product that
 mass-generates sites, defaulting to stock is the single biggest quality risk.

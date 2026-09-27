@@ -261,7 +261,7 @@ async function preStockSite(slug: string, seed: string): Promise<{ pages: Record
       plan: result.plan,
       pages: result.pages,
       activePath: page.path,
-      siteUrl: `https://${slug}.northlight.site`,
+      siteUrl: `https://${slug}.customerready.app`,
       proof,
       previewBanner: true,
       presentation,

@@ -1,4 +1,4 @@
-# Northlight: the SEO standard
+# CustomerReady: the SEO standard
 
 **Evidence graded. Verified 2026-09-20. Labels as in `docs/06-conversion-standard.md`, plus
 [G] for Google's own documented statement.**
@@ -24,7 +24,7 @@ search**.
 "Roofing in Sterling Heights" page can compete in localized organic results below the pack, and in
 AI answers, and nowhere else.
 
-**This is a sales-honesty rule, not just an engineering one.** Any Northlight copy implying that
+**This is a sales-honesty rule, not just an engineering one.** Any CustomerReady copy implying that
 city pages win map rankings is selling something that cannot be delivered. What the website does
 drive is localized organic, where **on-page is 33 percent and the single highest rated factor is a
 dedicated page for each service**.
@@ -102,7 +102,7 @@ low-effort content... you're basically opening up shop on a site that's filled w
 problematic flatmates." Separately, scaled content abuse names "creating multiple sites with the
 intent of hiding the scaled nature of the content."
 
-Four hundred tenants each running a page matrix on `*.northlight.site` is tens of thousands of
+Four hundred tenants each running a page matrix on `*.customerready.app` is tens of thousands of
 template-derived pages under one registrable domain, with a shared HTML skeleton and shared phrasing
 distribution. That is machine-detectable and the enforcement precedent is domain-wide.
 

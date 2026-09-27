@@ -66,8 +66,8 @@ describe("unsubscribe token", () => {
 
   it("wires the composer's two dependencies from the process secret", async () => {
     process.env.OUTBOUND_UNSUBSCRIBE_SECRET = env.OUTBOUND_UNSUBSCRIBE_SECRET;
-    const deps = unsubscribeComposeDeps("https://app.northlight.io");
-    expect(deps.unsubscribeOrigin).toBe("https://app.northlight.io");
+    const deps = unsubscribeComposeDeps("https://app.customerready.app");
+    expect(deps.unsubscribeOrigin).toBe("https://app.customerready.app");
     const token = await deps.unsubscribeToken("owner@example.com");
     expect(token).toBe(await mintUnsubscribeToken("owner@example.com", { env }));
   });

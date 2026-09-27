@@ -24,7 +24,7 @@ export type RequestMagicLinkResult =
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface RequestMagicLinkOptions {
-  /** Origin the link is built against, e.g. "https://app.northlight.io" or
+  /** Origin the link is built against, e.g. "https://app.customerready.app" or
    * "http://localhost:3000" in dev. Callers pass the request's own origin so
    * a link mailed from a local dev server never points at production. */
   origin: string;

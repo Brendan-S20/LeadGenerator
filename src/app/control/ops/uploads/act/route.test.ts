@@ -113,7 +113,7 @@ function worldDeps() {
       },
       prospect: async () => null,
       recipient: async () => "owner@alpha-roofing.test",
-      siteLink: async (slug: string) => `https://${slug}.northlight.site/?k=v1.test`,
+      siteLink: async (slug: string) => `https://${slug}.customerready.app/?k=v1.test`,
       email: null,
       replyTo: null,
       now: () => world.now,

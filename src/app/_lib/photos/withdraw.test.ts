@@ -98,7 +98,7 @@ function promoteDeps(email: PhotoEmailSender | null): PromoteDeps {
     },
     prospect: (slug) => store.loadProspect(slug, roots),
     recipient: async () => OWNER,
-    siteLink: async (slug) => `https://${slug}.northlight.site/?k=v1.test`,
+    siteLink: async (slug) => `https://${slug}.customerready.app/?k=v1.test`,
     email,
     replyTo: REPLY_TO,
     now: () => world.now,

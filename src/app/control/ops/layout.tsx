@@ -28,7 +28,7 @@ import { OPS_CSS } from "./_components/ops-surface";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Northlight back house",
+  title: "CustomerReady back house",
   robots: { index: false, follow: false },
 };
 

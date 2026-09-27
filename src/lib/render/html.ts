@@ -112,7 +112,7 @@ function telHref(phone: string): string {
  * module also runs from `scripts/preview-demo.ts` and the test suite, neither
  * of which should have to pull in `next/server` to render a page.
  */
-const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.northlight.io";
+const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
 
 /**
  * The slug out of a tenant's own site URL, `https://<slug>.<TENANT_ROOT>`,
@@ -869,7 +869,7 @@ function band(
 
 /**
  * The owner block. The claim path entrance, and the one block on a generated
- * page allowed to speak in Northlight's own voice rather than the tenant's.
+ * page allowed to speak in CustomerReady's own voice rather than the tenant's.
  *
  * It closes the envelope the preview notice opens at the top of the page:
  * both read on `ink`, both are us talking, not the business, and both use the
@@ -915,9 +915,9 @@ function band(
  */
 function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): string {
   const claimHref = `${controlUrl}/claim/${encodeURIComponent(slug)}`;
-  return `<aside class="ownerblock" aria-label="A note from Northlight">
+  return `<aside class="ownerblock" aria-label="A note from CustomerReady">
     <div class="wrap">
-      <p class="ob-eyebrow">Northlight</p>
+      <p class="ob-eyebrow">CustomerReady</p>
       <h2>This is yours the day you say yes.</h2>
       <p class="ob-own">The domain goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.</p>
       <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you.</p>
@@ -1773,7 +1773,7 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .notice-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 
 /* The owner block. It closes the envelope the preview notice opens: both sit
-   on \`ink\`, both are Northlight talking rather than the business, and this
+   on \`ink\`, both are CustomerReady talking rather than the business, and this
    is the one block on the page with presence rather than the dashed
    "waiting" language the empty photo and review plates use. Those are a gap
    to be filled later; this is an offer, live now. A solid accent cap along
@@ -2029,9 +2029,9 @@ ${
          eyebrow, the business name drops because it renders twice more within
          200px, and the body names who holds the switch, which is the whole
          positioning. The visible word "Preview" stays: the dot is not
-         disclosure. "Northlight" is hard-coded in this one string only, so a
+         disclosure. "CustomerReady" is hard-coded in this one string only, so a
          rename stays cheap. */
-      `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>Northlight Preview</strong><span>Not live yet. It goes live when you say so.</span></div></div>`
+      `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>CustomerReady Preview</strong><span>Not live yet. It goes live when you say so.</span></div></div>`
     : ""
 }
 <header>

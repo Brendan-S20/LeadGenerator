@@ -33,7 +33,7 @@ function outbox(): OutboxRecord[] {
 }
 
 const LINK = "https://app.northlight.example/u/tok_ABCDEFGHIJKLMNOP";
-const SITE = "https://alpha-roofing.northlight.site/?k=share_token_1";
+const SITE = "https://alpha-roofing.customerready.app/?k=share_token_1";
 
 describe("owner photo emails through the provider (U2, U7)", () => {
   it("the link email goes out as spec 9.7's recommended variant, reply-to the watched inbox from NORTHLIGHT_REPLY_TO", async () => {

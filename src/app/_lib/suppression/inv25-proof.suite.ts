@@ -47,7 +47,7 @@ export interface Inv25Backing {
   deleteProspect: ((slug: string, roots: StoreRoots) => Promise<void>) | null;
 }
 
-const ORIGIN = "https://app.northlight.io";
+const ORIGIN = "https://app.customerready.app";
 const SECRET = "inv25-proof-unsubscribe-secret-0123456789";
 const COMPOSE_ENV = { OUTBOUND_POSTAL_ADDRESS: "PO Box 4100, Ferndale, MI 48220" };
 
@@ -83,7 +83,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
         template: "preview_invite",
         to,
         data: {
-          previewUrl: "https://testbed-roofing.northlight.site/?k=preview-token",
+          previewUrl: "https://testbed-roofing.customerready.app/?k=preview-token",
           sender: { fromName: "Brendan at Northlight", fromAddress: "brendan@go.northlight.io", replyTo: "brendan@northlight.io" },
         },
       },

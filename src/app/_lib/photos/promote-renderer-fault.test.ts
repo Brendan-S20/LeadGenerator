@@ -89,7 +89,7 @@ describe("a renderer fault is caught by the promote's image rule", () => {
       },
       prospect: (slug) => store.loadProspect(slug, roots),
       recipient: async () => "owner@alpha-roofing.test",
-      siteLink: async () => "https://alpha-roofing.northlight.site/?k=t",
+      siteLink: async () => "https://alpha-roofing.customerready.app/?k=t",
       email: { send: async (m) => void sent.push(m) },
       replyTo: "photos@northlight.test",
       now: () => world.now,
@@ -121,7 +121,7 @@ describe("a renderer fault is caught by the promote's image rule", () => {
       },
       prospect: (slug: string) => store.loadProspect(slug, roots),
       recipient: async () => "owner@alpha-roofing.test",
-      siteLink: async () => "https://alpha-roofing.northlight.site/?k=t",
+      siteLink: async () => "https://alpha-roofing.customerready.app/?k=t",
       email: { send: async (m: unknown) => void sent.push(m) },
       replyTo: "photos@northlight.test",
     };

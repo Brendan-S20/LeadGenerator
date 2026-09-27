@@ -120,7 +120,7 @@ export async function accountAddress(slug: string): Promise<string | null> {
   return subscription.ownerEmail ?? null;
 }
 
-const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 /**
  * The owner's link to his site for the photos-up email: the tenant host with

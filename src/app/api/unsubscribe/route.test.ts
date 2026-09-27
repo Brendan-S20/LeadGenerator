@@ -53,7 +53,7 @@ afterEach(() => {
   delete process.env.OUTBOUND_UNSUBSCRIBE_SECRET;
 });
 
-const ORIGIN = "https://app.northlight.io";
+const ORIGIN = "https://app.customerready.app";
 const BASE = `${ORIGIN}/api/unsubscribe`;
 
 /** The link exactly as the outbound provider builds it for the footer. */

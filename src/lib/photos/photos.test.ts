@@ -78,10 +78,10 @@ describe("the request", () => {
   });
 
   it("writes a message that says how long it takes", () => {
-    const msg = requestMessage("Vandenberg Roofing", "https://app.northlight.io/u/abc", 6);
+    const msg = requestMessage("Vandenberg Roofing", "https://app.customerready.app/u/abc", 6);
     expect(msg).toContain("Vandenberg Roofing");
     expect(msg).toContain("two minutes");
-    expect(msg).toContain("https://app.northlight.io/u/abc");
+    expect(msg).toContain("https://app.customerready.app/u/abc");
     expect(msg.length).toBeLessThan(320);
   });
 });

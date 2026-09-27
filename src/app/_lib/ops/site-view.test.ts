@@ -11,7 +11,7 @@ import { loadOpsSitePage, opsSiteHref, opsSiteMediaHref, rewriteInternalLinks, r
 
 const HOME = [
   "<!doctype html><html lang=\"en\"><head>",
-  '<link rel="canonical" href="https://acme-roofing.northlight.site">',
+  '<link rel="canonical" href="https://acme-roofing.customerready.app">',
   '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">',
   "</head><body>",
   '<a class="skip" href="#main">Skip to content</a>',
@@ -23,7 +23,7 @@ const HOME = [
   '<a href="//cdn.example.test/x">Other host</a>',
   '<a href="/not-a-page">Not stored</a>',
   '<a data-href="/about">Not an href</a>',
-  '<a href="https://app.northlight.io/claim/acme-roofing">Claim This Site</a>',
+  '<a href="https://app.customerready.app/claim/acme-roofing">Claim This Site</a>',
   "</body></html>",
 ].join("");
 
@@ -48,14 +48,14 @@ describe("rewriteInternalLinks", () => {
 
   it("leaves every other byte as stored", () => {
     for (const untouched of [
-      '<link rel="canonical" href="https://acme-roofing.northlight.site">',
+      '<link rel="canonical" href="https://acme-roofing.customerready.app">',
       '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">',
       '<a class="skip" href="#main">',
       '<a href="tel:+15865550142">',
       '<a href="//cdn.example.test/x">',
       '<a href="/not-a-page">',
       '<a data-href="/about">',
-      '<a href="https://app.northlight.io/claim/acme-roofing">',
+      '<a href="https://app.customerready.app/claim/acme-roofing">',
     ]) {
       expect(out).toContain(untouched);
     }
@@ -81,8 +81,8 @@ describe("rewriteMediaReferences", () => {
     "</picture>",
     "</figure>",
     // Things that are not a media reference and must not move.
-    '<link rel="canonical" href="https://acme-roofing.northlight.site">',
-    '<meta property="og:image" content="https://acme-roofing.northlight.site/og.png">',
+    '<link rel="canonical" href="https://acme-roofing.customerready.app">',
+    '<meta property="og:image" content="https://acme-roofing.customerready.app/og.png">',
     '<img src="/logo.png" alt="Acme">',
     `<img src="https://images.pexels.com/photos/${ID}/x.jpeg" alt="off origin">`,
   ].join("");
@@ -102,8 +102,8 @@ describe("rewriteMediaReferences", () => {
 
   it("leaves every non-media byte untouched", () => {
     for (const untouched of [
-      '<link rel="canonical" href="https://acme-roofing.northlight.site">',
-      '<meta property="og:image" content="https://acme-roofing.northlight.site/og.png">',
+      '<link rel="canonical" href="https://acme-roofing.customerready.app">',
+      '<meta property="og:image" content="https://acme-roofing.customerready.app/og.png">',
       '<img src="/logo.png" alt="Acme">',
       `<img src="https://images.pexels.com/photos/${ID}/x.jpeg" alt="off origin">`,
       'data-stock-position="hero"',

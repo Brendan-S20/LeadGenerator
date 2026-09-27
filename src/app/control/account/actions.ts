@@ -77,5 +77,5 @@ export async function cancelAction(): Promise<void> {
 }
 
 function tierNameOf(tierId: TierId | null): string {
-  return tierId ? tierById(tierId).name : "Northlight";
+  return tierId ? tierById(tierId).name : "CustomerReady";
 }

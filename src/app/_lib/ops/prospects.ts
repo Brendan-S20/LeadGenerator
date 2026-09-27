@@ -23,7 +23,7 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  * lying.
  */
 
-const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 /**
  * What the stores can tell us about generation. `generating` is a recorded

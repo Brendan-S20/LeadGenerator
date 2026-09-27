@@ -1,4 +1,4 @@
-# Northlight: industry packs
+# CustomerReady: industry packs
 
 **Implementation: `src/lib/industry/packs.ts`.**
 

@@ -381,7 +381,7 @@ describe("regenerate is a fresh generation, not the promote: a pre-inputs site i
       },
       prospect: async () => null,
       recipient: async () => "owner@example.test",
-      siteLink: async () => "https://preinputs-roofing.northlight.site/?k=v1.test",
+      siteLink: async () => "https://preinputs-roofing.customerready.app/?k=v1.test",
       email: { send: async () => {} },
       replyTo: "reply@example.test",
     } satisfies PromoteDeps;

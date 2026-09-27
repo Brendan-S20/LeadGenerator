@@ -40,7 +40,7 @@ const TENANT_ROOT =
   // than imported from there: this value only ever builds a canonical URL and
   // JSON-LD `@id`, never a host-to-tenant trust decision, so it does not
   // belong sharing a definition with the file that makes that decision.
-  process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+  process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 const DEFAULT_TIMEOUT_MS = 2500;
 

@@ -73,7 +73,7 @@ function install(deps: MediaServeDeps): void {
 }
 
 function request(opts: { host?: string; slug?: string | null; cookie?: string | null; path?: string } = {}): NextRequest {
-  const host = opts.host ?? `${A}.northlight.site`;
+  const host = opts.host ?? `${A}.customerready.app`;
   const headers = new Headers({ host, "x-northlight-host": host });
   const slug = opts.slug === undefined ? A : opts.slug;
   if (slug) headers.set("x-northlight-slug", slug);
@@ -132,9 +132,9 @@ describe("/_media, the host's tenant only", () => {
   it("another tenant's media id is the 404 on this tenant's host, with this tenant's valid cookie", async () => {
     expectRefused(await get(mediaB.id, "1280.webp"), "B's id on A's host");
     // And the other way round.
-    expectRefused(await get(mediaA.id, "1280.webp", { host: `${B}.northlight.site`, slug: B, cookie: cookieB }), "A's id on B's host");
+    expectRefused(await get(mediaA.id, "1280.webp", { host: `${B}.customerready.app`, slug: B, cookie: cookieB }), "A's id on B's host");
     // B's own id on B's host serves, so the refusal above is the tenant check and nothing else.
-    expect((await get(mediaB.id, "1280.webp", { host: `${B}.northlight.site`, slug: B, cookie: cookieB })).status).toBe(200);
+    expect((await get(mediaB.id, "1280.webp", { host: `${B}.customerready.app`, slug: B, cookie: cookieB })).status).toBe(200);
   });
 
   it("an unknown id is the same 404", async () => {
@@ -152,13 +152,13 @@ describe("/_media, the gate, checked again here", () => {
   it("the slug must come from the host: a missing, forged or mismatched slug header is the 404", async () => {
     expectRefused(await get(mediaA.id, "1280.webp", { slug: null }), "no slug header");
     // A visitor naming tenant A while asking from B's host with B's cookie.
-    expectRefused(await get(mediaA.id, "1280.webp", { host: `${B}.northlight.site`, slug: A, cookie: cookieB }), "forged slug");
+    expectRefused(await get(mediaA.id, "1280.webp", { host: `${B}.customerready.app`, slug: A, cookie: cookieB }), "forged slug");
     // The tenant's own id, host and cookie, with a header naming another
     // tenant: something upstream is wrong, so nothing is served.
     expectRefused(await get(mediaA.id, "1280.webp", { slug: B }), "header disagrees with host");
-    expectRefused(await get(mediaA.id, "1280.webp", { host: "app.northlight.io", slug: A }), "control host");
+    expectRefused(await get(mediaA.id, "1280.webp", { host: "app.customerready.app", slug: A }), "control host");
     expectRefused(await get(mediaA.id, "1280.webp", { host: "vandenbergroofing.com", slug: A }), "custom domain");
-    expectRefused(await get(mediaA.id, "1280.webp", { host: `x.${A}.northlight.site`, slug: A }), "nested host");
+    expectRefused(await get(mediaA.id, "1280.webp", { host: `x.${A}.customerready.app`, slug: A }), "nested host");
   });
 });
 
@@ -181,7 +181,7 @@ describe("/_media, review status", () => {
     expect(await tables.stockMedia.markWithdrawn(PHOTO_A)).toEqual({ updated: 1 });
     expectRefused(await get(mediaA.id, "1280.webp"), "both withdrawn");
     // B's photo is untouched.
-    expect((await get(mediaB.id, "640.avif", { host: `${B}.northlight.site`, slug: B, cookie: cookieB })).status).toBe(200);
+    expect((await get(mediaB.id, "640.avif", { host: `${B}.customerready.app`, slug: B, cookie: cookieB })).status).toBe(200);
   });
 });
 

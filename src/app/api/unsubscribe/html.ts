@@ -54,7 +54,7 @@ function echo(value: string | null): string {
 export function confirmPage(params: URLSearchParams): string {
   return page(
     "Unsubscribe",
-    `<h1 class="np-h1">Unsubscribe from Northlight email</h1>
+    `<h1 class="np-h1">Unsubscribe from CustomerReady email</h1>
 <form method="post" action="${UNSUBSCRIBE_PATH}" style="margin-top:24px">
 <input type="hidden" name="${UNSUBSCRIBE_ADDRESS_PARAM}" value="${echo(params.get(UNSUBSCRIBE_ADDRESS_PARAM))}">
 <input type="hidden" name="${UNSUBSCRIBE_TOKEN_PARAM}" value="${echo(params.get(UNSUBSCRIBE_TOKEN_PARAM))}">
@@ -67,7 +67,7 @@ export function donePage(): string {
   return page(
     "Unsubscribed",
     `<h1 class="np-h1">You are unsubscribed.</h1>
-<p class="np-lead" style="margin-top:12px">Northlight will not email this address again.</p>`,
+<p class="np-lead" style="margin-top:12px">CustomerReady will not email this address again.</p>`,
   );
 }
 

@@ -104,7 +104,7 @@ describe("mint", () => {
   });
 
   it("the origin comes from the flag, then NORTHLIGHT_CONTROL_ORIGIN, then CONTROL_DOMAIN, and must be a bare origin", () => {
-    expect(controlOrigin(undefined, {})).toBe("https://app.northlight.io");
+    expect(controlOrigin(undefined, {})).toBe("https://app.customerready.app");
     expect(controlOrigin(undefined, { CONTROL_DOMAIN: "app.example.com" })).toBe("https://app.example.com");
     expect(controlOrigin(undefined, { NORTHLIGHT_CONTROL_ORIGIN: "http://localhost:3000" })).toBe("http://localhost:3000");
     expect(controlOrigin("https://x.example/path", {})).toBeNull();
@@ -147,7 +147,7 @@ describe("U2: the operator withdraw removes the stored object and marks the row 
         },
         prospect: async () => null,
         recipient: async () => OWNER,
-        siteLink: async () => "https://alpha-roofing.northlight.site/?k=t",
+        siteLink: async () => "https://alpha-roofing.customerready.app/?k=t",
         email: null,
         replyTo: null,
         now: () => world.now,
@@ -242,7 +242,7 @@ describe("the link email (U2: the watched reply-to on the send; U7: spec 9.7's r
         `http://localhost:3000/u/${TOKEN}`,
         "Every photo you send us stays yours, and nothing goes up until I've looked at it.",
         "Brendan",
-        "Northlight, a product of The North.",
+        "CustomerReady, a product of The North.",
       ].join("\n\n"),
     );
     // The alternate is not sent (the INV-14 ruling).
@@ -303,7 +303,7 @@ describe("approve and reject, named operator acts", () => {
       sites: { readServed: async () => null, promote: async () => ({ outcome: "stale" }), recordFailure: async () => undefined },
       prospect: async () => null,
       recipient: async () => OWNER,
-      siteLink: async () => "https://alpha-roofing.northlight.site/?k=t",
+      siteLink: async () => "https://alpha-roofing.customerready.app/?k=t",
       email: recording().sender,
       replyTo: REPLY_TO,
       now: () => world.now,

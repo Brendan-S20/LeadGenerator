@@ -59,7 +59,7 @@ function params(segments: string[]): { params: Promise<{ path?: string[] }> } {
 
 describe("/site, no prospect record", () => {
   it("renders the existing 404-with-explanation, unchanged", async () => {
-    const res = await GET(request("ghost.northlight.site", "/", "ghost"), params([]));
+    const res = await GET(request("ghost.customerready.app", "/", "ghost"), params([]));
     expect(res.status).toBe(404);
     expect(await res.text()).toContain("This preview is not available");
     expect(res.headers.get("cache-control")).toContain("no-store");
@@ -70,7 +70,7 @@ describe("/site, no prospect record", () => {
 describe("/site, generate on request", () => {
   it("generates on the first request and serves identical bytes on the second", async () => {
     await seedProspect("vandenberg-roofing");
-    const host = "vandenberg-roofing.northlight.site";
+    const host = "vandenberg-roofing.customerready.app";
 
     const first = await GET(request(host, "/", "vandenberg-roofing"), params([]));
     expect([200, 200]).toContain(first.status); // ready, or pending (see below)
@@ -95,7 +95,7 @@ describe("/site, generate on request", () => {
     }
 
     expect(body).toContain("Vandenberg Roofing");
-    expect(body).toContain("Northlight Preview");
+    expect(body).toContain("CustomerReady Preview");
 
     const second = await GET(request(host, "/", "vandenberg-roofing"), params([]));
     expect(second.status).toBe(200);
@@ -105,7 +105,7 @@ describe("/site, generate on request", () => {
 
   it("serves a nested page from the same generated site", async () => {
     await seedProspect("vandenberg-roofing");
-    const host = "vandenberg-roofing.northlight.site";
+    const host = "vandenberg-roofing.customerready.app";
     // Prime generation via the home page first.
     await GET(request(host, "/", "vandenberg-roofing"), params([]));
     let res = await GET(request(host, "/roof-repair", "vandenberg-roofing"), params(["roof-repair"]));
@@ -119,7 +119,7 @@ describe("/site, generate on request", () => {
 
   it("404s a path that is not one of the site's pages", async () => {
     await seedProspect("vandenberg-roofing");
-    const host = "vandenberg-roofing.northlight.site";
+    const host = "vandenberg-roofing.customerready.app";
     let res = await GET(request(host, "/", "vandenberg-roofing"), params([]));
     for (let i = 0; i < 20 && (await res.clone().text()).includes("being built"); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 25));

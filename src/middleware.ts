@@ -18,8 +18,8 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
  * no token would defeat the gate without anyone editing this file.
  */
 
-const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.northlight.io";
-const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "northlight.site";
+const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 // `/_media/...` (served stock variants, INV-29 S2) is deliberately NOT
 // excluded here, though it looks like a static asset path: it must pass the
@@ -102,7 +102,7 @@ function isVercelDeploymentHost(host: string): boolean {
  * Returns null when the host is not on the tenant root at all, and an empty
  * string when it is on the root but is not a single valid label. The two cases
  * are different: the first falls through to custom domain handling (today a
- * 404, since no lookup exists yet), the second is refused outright. `evil-northlight.site` and `a.b.northlight.site` both have
+ * 404, since no lookup exists yet), the second is refused outright. `evil-customerready.app` and `a.b.customerready.app` both have
  * to miss, and the suffix match is on `.` plus the root for exactly that reason.
  */
 export function tenantSlugFromHost(host: string, root: string = TENANT_ROOT): string | null {

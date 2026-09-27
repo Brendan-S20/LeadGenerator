@@ -37,7 +37,7 @@ export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confir
  * the subscription record, never hand typed per surface: `${price}` and
  * `{tier}` both come from `Tier`. */
 export function disclosureFee(tier: Tier): string {
-  return `Northlight fee: $${tier.priceUsd}/mo, ${tier.name} plan. Month to month. Cancel anytime.`;
+  return `CustomerReady fee: $${tier.priceUsd}/mo, ${tier.name} plan. Month to month. Cancel anytime.`;
 }
 
 /** Verbatim, `DISCLOSURE_GBP` in docs/copy-funnel-spec.md. Identical

@@ -73,7 +73,7 @@ export const tabTitle = (business: string) => `Photos for ${business}`;
 export const titleLine = (requiredCount: number) => `${requiredCount} photos for your site`;
 
 export const EXPLAINER =
-  "Northlight sent you this link so the empty photo frames on your site can show your real work. No account or password needed.";
+  "CustomerReady sent you this link so the empty photo frames on your site can show your real work. No account or password needed.";
 
 export const CONSENT_HEADING = "Before you send anything";
 
@@ -198,7 +198,7 @@ export interface EmailCopy {
 
 /** The sign-off both emails carry. Spec 9.7: outside the word count, as in section 3. */
 export const EMAIL_SIGNATURE = "Brendan";
-export const EMAIL_FOOTER = "Northlight, a product of The North.";
+export const EMAIL_FOOTER = "CustomerReady, a product of The North.";
 
 /**
  * The link email, spec 9.7's RECOMMENDED variant, verbatim. The INV-14 ruling

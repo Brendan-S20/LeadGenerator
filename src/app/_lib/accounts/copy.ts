@@ -56,18 +56,18 @@ export function magicLinkBody(businessName: string): string {
   return [
     "Hi,",
     "",
-    `Tap this to sign in to ${businessName}'s Northlight account.`,
+    `Tap this to sign in to ${businessName}'s CustomerReady account.`,
     "",
     "[ Sign In ]",
     "",
     "This link works once and expires in 15 minutes. Didn't ask for this? Ignore it, nothing happens.",
     "",
-    "Northlight, a product of The North.",
+    "CustomerReady, a product of The North.",
   ].join("\n");
 }
 
 /** Verbatim, section 5. */
-export const RECEIPT_SUBJECT = "Your Northlight receipt";
+export const RECEIPT_SUBJECT = "Your CustomerReady receipt";
 
 /**
  * Verbatim, section 5, same "no prose field yet" note as `magicLinkBody`.
@@ -92,7 +92,7 @@ export function receiptBody(disclosureFeeLine: string, disclosureGbpLine: string
     "",
     "[ View Your Site ]   [ Manage Account ]",
     "",
-    "Northlight, a product of The North.",
+    "CustomerReady, a product of The North.",
   ].join("\n");
 }
 

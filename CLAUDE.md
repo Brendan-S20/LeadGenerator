@@ -1,4 +1,4 @@
-# Northlight
+# CustomerReady
 
 A product of The North. A month-to-month subscription that builds and runs a local business's
 entire online presence with AI: website, Google Business Profile, reviews, and listings, sold
@@ -132,7 +132,7 @@ channel serves production and the still-open measured live run. Not yet done: th
 call, so cost and latency are unmeasured; imagery; the database; billing.
 
 The database is live and the app runs on it: the north-leads Supabase project carries the full
-Northlight schema (migrations 0001 to 0008, the last applied 2026-09-24), the tenant isolation
+CustomerReady schema (migrations 0001 to 0008, the last applied 2026-09-24), the tenant isolation
 check passed against the real database, and the three scraper tables are untouched. The store
 swap cutover completed 2026-09-24 (ADR-0017, DATA_BACKEND=postgres): suppression backfilled and
 verified before any table read, INV-25 item 5 applied, and four live checks passed against the

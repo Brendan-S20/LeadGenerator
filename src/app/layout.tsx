@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export const metadata = {
-  title: "Northlight",
+  title: "CustomerReady",
   description: "Your website, your Google profile, and your reviews, handled.",
 };
 

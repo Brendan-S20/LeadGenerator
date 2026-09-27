@@ -16,7 +16,7 @@ export default function ConfirmStart() {
   return (
     <main className="confirm-start np-container-narrow">
       <style>{CSS}</style>
-      <p className="np-eyebrow">Northlight</p>
+      <p className="np-eyebrow">CustomerReady</p>
       <h1 className="np-h1">Let&apos;s find your business</h1>
       <p className="np-lead">
         Search for your business, or skip ahead and enter everything yourself. Either way, nothing

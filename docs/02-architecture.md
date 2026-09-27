@@ -1,4 +1,4 @@
-# Northlight: Architecture
+# CustomerReady: Architecture
 
 **Version 0.1. 2026-09-20.**
 
@@ -9,21 +9,21 @@
 One Next.js application, one Supabase project, one Vercel project. Multi-tenancy is a runtime concern, not a deployment concern. Every decision below follows from that.
 
 ```
-                    ┌──────────────────────────────────────┐
-  prospect / owner  │  app.northlight.io   (control plane) │
-  ────────────────▶ │  marketing, preview, publish, portal  │
-                    └───────────────┬──────────────────────┘
+                    ┌──────────────────────────────────────────┐
+                    │  app.customerready.app   (control plane) │
+                    │  marketing, preview, publish, portal     │
+                    └───────────────┬──────────────────────────┘
                                     │
-  visitor           ┌───────────────▼──────────────────────┐
-  ────────────────▶ │  *.northlight.site + custom domains   │
-                    │  (tenant sites, host-based routing)   │
-                    └───────────────┬──────────────────────┘
+                    ┌───────────────▼──────────────────────────┐
+                    │  *.customerready.app + custom domains    │
+                    │  (tenant sites, host-based routing)      │
+                    └───────────────┬──────────────────────────┘
                                     │
-                    ┌───────────────▼──────────────────────┐
-                    │  Supabase: Postgres + RLS + Storage   │
-                    │  one row set per tenant, no schema    │
-                    │  per tenant, no project per tenant    │
-                    └───────────────┬──────────────────────┘
+                    ┌───────────────▼──────────────────────────┐
+                    │  Supabase: Postgres + RLS + Storage      │
+                    │  one row set per tenant, no schema       │
+                    │  per tenant, no project per tenant       │
+                    └───────────────┬──────────────────────────┘
                                     │
         ┌───────────────────────────┼───────────────────────────┐
         │                           │                           │
@@ -48,8 +48,8 @@ Vercel allows **100 domain additions per hour per team**. Bulk onboarding is a q
 
 | Host | Behavior |
 |---|---|
-| `app.northlight.io`, `northlight.io` | Rewrite to `/(control)` route group. Auth via Supabase. |
-| `{slug}.northlight.site` | Look up tenant by slug, rewrite to `/(site)/[tenant]`. If tenant status is `preview`, attach `X-Robots-Tag: noindex, nofollow` and require a valid share token. |
+| `app.customerready.app`, `customerready.app` | Rewrite to `/(control)` route group. Auth via Supabase. |
+| `{slug}.customerready.app` | Look up tenant by slug, rewrite to `/(site)/[tenant]`. If tenant status is `preview`, attach `X-Robots-Tag: noindex, nofollow` and require a valid share token. |
 | any other host | Look up tenant by `custom_domain`. 404 if unmapped. Never wildcard-trust. |
 
 Tenant resolution is cached in a short-lived edge cache keyed by host. Cache invalidation on domain change is explicit, never TTL-only, because a stale mapping serves one customer's site on another customer's domain. That is the single worst possible bug in this system and it gets its own test.

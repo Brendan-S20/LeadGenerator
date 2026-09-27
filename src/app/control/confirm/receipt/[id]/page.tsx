@@ -18,7 +18,7 @@ export default async function ConfirmReceipt({ params }: { params: Promise<{ id:
     return (
       <main className="confirm-receipt np-container-narrow">
         <style>{CSS}</style>
-        <p className="np-eyebrow">Northlight, operator view</p>
+        <p className="np-eyebrow">CustomerReady, operator view</p>
         <h1 className="np-h1">Not found here</h1>
         <p className="np-body">
           No confirmed record with id <code>{id}</code> exists on this server instance. Phase 1
@@ -32,7 +32,7 @@ export default async function ConfirmReceipt({ params }: { params: Promise<{ id:
   return (
     <main className="confirm-receipt np-container-narrow">
       <style>{CSS}</style>
-      <p className="np-eyebrow">Northlight, operator view</p>
+      <p className="np-eyebrow">CustomerReady, operator view</p>
       <h1 className="np-h1">Confirmed</h1>
       <p className="np-body">Thanks. Here is what was recorded for this business.</p>
       <dl className="np-card facts">

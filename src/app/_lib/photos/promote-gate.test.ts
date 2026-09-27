@@ -56,7 +56,7 @@ describe("the owner image rule", () => {
   });
 
   it("fails an owner photo as the share image or in structured data (the consent's nowhere else)", () => {
-    expect(rules(page("", `<meta property="og:image" content="https://alpha-roofing.northlight.site/_media/${ID}/1280.webp">`))).toEqual([
+    expect(rules(page("", `<meta property="og:image" content="https://alpha-roofing.customerready.app/_media/${ID}/1280.webp">`))).toEqual([
       "INV-14 owner-photo-share-image",
     ]);
     expect(rules(page("", `<script type="application/ld+json">{"image":"/_media/${ID}/1280.webp"}</script>`))).toEqual([

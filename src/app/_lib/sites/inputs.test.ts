@@ -46,7 +46,7 @@ describe("parseStoredInputs", () => {
       pages,
       stock: [],
       presentation: { theme: "ironwood", accent: "a", motif: "m", rhythm: "r" },
-      siteUrl: "https://alpha-roofing.northlight.site",
+      siteUrl: "https://alpha-roofing.customerready.app",
       surface: "preview",
       previewBanner: true,
       factsSha256: "0".repeat(64),

@@ -137,7 +137,7 @@ function parse(argv: readonly string[]): Parsed | string {
 }
 
 export function controlOrigin(flag: string | undefined, env: Readonly<Record<string, string | undefined>>): string | null {
-  const raw = flag ?? env[CONTROL_ORIGIN_ENV] ?? `https://${env.CONTROL_DOMAIN?.trim() || "app.northlight.io"}`;
+  const raw = flag ?? env[CONTROL_ORIGIN_ENV] ?? `https://${env.CONTROL_DOMAIN?.trim() || "app.customerready.app"}`;
   let url: URL;
   try {
     url = new URL(raw);

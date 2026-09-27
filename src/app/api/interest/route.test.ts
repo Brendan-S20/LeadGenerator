@@ -33,7 +33,7 @@ afterEach(() => {
 
 function postForm(fields: Record<string, string>): NextRequest {
   const body = new URLSearchParams(fields);
-  return new NextRequest(new URL("http://app.northlight.io/api/interest"), {
+  return new NextRequest(new URL("http://app.customerready.app/api/interest"), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: body.toString(),
@@ -48,7 +48,7 @@ describe("POST /api/interest", () => {
     // register renders in place of the form inside `#get-started`, and
     // without it the visitor lands at the top of a long page with no sign
     // that anything happened. Added with the route change 2026-09-23.
-    expect(res.headers.get("location")).toBe("http://app.northlight.io/?sent=1#get-started");
+    expect(res.headers.get("location")).toBe("http://app.customerready.app/?sent=1#get-started");
 
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);

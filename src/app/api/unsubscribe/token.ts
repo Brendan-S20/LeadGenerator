@@ -116,7 +116,7 @@ export async function verifyUnsubscribeToken(
 /**
  * The two `ComposeDeps` fields the outbound composer needs from the app, in
  * one place so every caller wires the same mint function. `origin` is the
- * control plane origin, e.g. `https://app.northlight.io`.
+ * control plane origin, e.g. `https://app.customerready.app`.
  */
 export function unsubscribeComposeDeps(origin: string): {
   unsubscribeToken: (normalizedEmail: string) => Promise<string>;

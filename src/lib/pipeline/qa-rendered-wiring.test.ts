@@ -40,7 +40,7 @@ describe("S2 wired into generateSite", () => {
       outbound: null as never,
     });
     const facts = BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
-    const options = { proof: loadFixtureProof(ROOFING), siteUrl: "https://vandenberg-roofing.northlight.site" };
+    const options = { proof: loadFixtureProof(ROOFING), siteUrl: "https://vandenberg-roofing.customerready.app" };
 
     plant = false;
     expect((await generateSite(facts, options)).qa.passed).toBe(true);

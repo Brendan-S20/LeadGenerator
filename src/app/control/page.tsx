@@ -31,7 +31,7 @@ export default async function ControlHome({
       <header className="np-header">
         <div className="np-header-row">
           <a href="/" className="np-wordmark">
-            Northlight
+            CustomerReady
           </a>
           <a href="/account" className="np-signin">
             Sign in
@@ -218,7 +218,7 @@ export default async function ControlHome({
         </section>
       </main>
 
-      <footer className="np-footer">Northlight, a product of The North.</footer>
+      <footer className="np-footer">CustomerReady, a product of The North.</footer>
 
       <style>{PAGE_CSS}</style>
     </>

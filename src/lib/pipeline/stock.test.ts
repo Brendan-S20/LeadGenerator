@@ -253,7 +253,7 @@ describe("generateSite with stock", () => {
     expect(empty.stock).toEqual([]);
     expect(empty.qa.passed).toBe(true);
     const render = (stock: typeof plain.stock) =>
-      renderSite({ facts, plan: plain.plan, pages: plain.pages, activePath: "/", siteUrl: "https://vandenberg-roofing.northlight.site", proof: proof(), previewBanner: true, stock });
+      renderSite({ facts, plan: plain.plan, pages: plain.pages, activePath: "/", siteUrl: "https://vandenberg-roofing.customerready.app", proof: proof(), previewBanner: true, stock });
     expect(render(empty.stock)).toBe(render(plain.stock));
     expect(render(empty.stock)).not.toContain("atmos");
   });
@@ -273,7 +273,7 @@ describe("generateSite with stock", () => {
       listApproved: (pack: string, kind: "atmosphere") => tables.stockPhotos.listApproved(pack, kind),
       place: (slug: string, id: string) => placeStockPhoto(slug, id, { tables }),
     };
-    const siteUrl = "https://vandenberg-roofing.northlight.site";
+    const siteUrl = "https://vandenberg-roofing.customerready.app";
     const result = await generateSite(roofingFacts(), { proof: proof(), siteUrl, stock: { port, slug: "vandenberg-roofing" } });
 
     expect(result.qa.findings.filter((f) => f.severity === "blocker")).toEqual([]);

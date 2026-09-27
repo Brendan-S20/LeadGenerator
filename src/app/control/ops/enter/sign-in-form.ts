@@ -52,7 +52,7 @@ export function renderSignInForm(opts: { failed: boolean }): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Northlight back house</title>
+<title>CustomerReady back house</title>
 <style>${PRODUCT_SURFACE_CSS}${OPS_CSS}</style>
 </head><body><div class="np"><main class="ops ops-enter">
 <div class="ops-head"><h1>Back house</h1></div>

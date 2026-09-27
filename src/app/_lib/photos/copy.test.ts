@@ -113,7 +113,7 @@ describe("the rest of section 9", () => {
       } else if (value && typeof value === "object") strings.push(...Object.values(value).filter((v): v is string => typeof v === "string"));
     }
     const link = "https://app.example.test/u/abc";
-    const site = "https://alpha-roofing.northlight.site/?k=v1.test";
+    const site = "https://alpha-roofing.customerready.app/?k=v1.test";
     for (const email of [
       copy.linkEmail("Alpha Roofing", link),
       copy.photosUpEmail("Alpha Roofing", site, { added: 2, removed: 0 }),
@@ -135,8 +135,8 @@ describe("the rest of section 9", () => {
 // B5, approved verbatim by the compliance office (docs/03-compliance.md, the
 // INV-14 ruling's B5 bullet, commit 11b9414): one composer, three branches.
 describe("B5: the photos email is growth's approved wording, word for word", () => {
-  const SITE = "https://alpha-roofing.northlight.site/?k=v1.test";
-  const SIGN_OFF = ["Brendan", "Northlight, a product of The North."];
+  const SITE = "https://alpha-roofing.customerready.app/?k=v1.test";
+  const SIGN_OFF = ["Brendan", "CustomerReady, a product of The North."];
   const TAKEDOWN = "If you want any photo taken down, now or later, reply to this email and tell us which one.";
   const email = (added: number, removed: number) => copy.photosUpEmail("Alpha Roofing", SITE, { added, removed });
 
@@ -201,15 +201,15 @@ describe("B5: the photos email is growth's approved wording, word for word", () 
     expect(copy.isSiteLinkOnly(SITE)).toBe(true);
     expect(copy.isSiteLinkOnly("https://alpharoofing.com/")).toBe(true);
     for (const bad of [
-      "https://app.northlight.io/u/AAAAAAAAAAAAAAAAAAAAAA",
-      "https://app.northlight.io/control/u/AAAAAAAAAAAAAAAAAAAAAA",
-      "https://alpha-roofing.northlight.site/u/AAAA?k=v1.test",
-      "https://app.northlight.io/account/verify?token=abc",
-      "https://alpha-roofing.northlight.site/?token=abc",
-      "https://alpha-roofing.northlight.site/?k=v1.test&token=abc",
-      "https://alpha-roofing.northlight.site/?k=a&k=b",
-      "https://alpha-roofing.northlight.site/about?k=v1.test",
-      "https://user:pass@alpha-roofing.northlight.site/",
+      "https://app.customerready.app/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://app.customerready.app/control/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://alpha-roofing.customerready.app/u/AAAA?k=v1.test",
+      "https://app.customerready.app/account/verify?token=abc",
+      "https://alpha-roofing.customerready.app/?token=abc",
+      "https://alpha-roofing.customerready.app/?k=v1.test&token=abc",
+      "https://alpha-roofing.customerready.app/?k=a&k=b",
+      "https://alpha-roofing.customerready.app/about?k=v1.test",
+      "https://user:pass@alpha-roofing.customerready.app/",
       "javascript:alert(1)",
       "not a url",
     ]) {

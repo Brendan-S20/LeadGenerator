@@ -4,7 +4,7 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
 /**
  * The tier ladder, a designed object: three cards, one highlighted, on the
- * Northlight product palette (`docs/05-design-system.md` "10. The product
+ * CustomerReady product palette (`docs/05-design-system.md` "10. The product
  * surface"). Full ladder, Growth highlighted, per the STATE.md contract and
  * business case 4.3; numbers and the highlight flag come from
  * `@/lib/providers/billing`'s `TIERS`, the one place a price may drift.

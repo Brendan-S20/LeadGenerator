@@ -22,7 +22,7 @@ const composeDeps: ComposeDeps = {
 const sender = { fromName: "Northlight", fromAddress: "hello@try-northlight.test", replyTo: "brendan@try-northlight.test" };
 
 function invite(to: string): OutboundTemplateInput {
-  return { template: "preview_invite", to, data: { previewUrl: "https://woodward.northlight.site/?t=abc123", sender } };
+  return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
 }
 
 /**

@@ -33,7 +33,7 @@ export default async function ClaimPage({
     return (
       <main className="claim np-container-narrow">
         <style>{CSS}</style>
-        <p className="np-eyebrow">Northlight</p>
+        <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not found here</h1>
         <p className="np-body">There is no site to claim at this link. Check the link, or ask us to resend it.</p>
       </main>
@@ -49,7 +49,7 @@ export default async function ClaimPage({
       <style>{CSS}</style>
       <header>
         <a href="/" className="np-eyebrow">
-          Northlight
+          CustomerReady
         </a>
         <h1 className="np-h1">{claimHeadline(facts.displayName)}</h1>
         {/* Spec section 2's pitch: three paragraphs, wedge order, ownership

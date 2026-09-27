@@ -24,7 +24,7 @@ import { libraryPhoto, memoryStockPort } from "./stock-testing";
  */
 
 const ROOFING = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
-const SITE = "https://vandenberg-roofing.northlight.site";
+const SITE = "https://vandenberg-roofing.customerready.app";
 const PLANTED = "https://images.pexels.com/photos/1000001/pexels-photo-1000001.jpeg";
 const facts = () => BusinessFacts.parse(loadFixture(ROOFING, "facts.json"));
 const proof = () => loadFixtureProof(ROOFING);
@@ -118,7 +118,7 @@ describe("S2: no third-party image URL reaches a page", () => {
       expect(offOriginReason(ok, new URL(SITE).origin), ok).toBeNull();
     }
     expect(offOriginReason(`${SITE}/a.webp`, null)).not.toBeNull();
-    expect(offOriginReason("https://vandenberg-roofing.northlight.site.evil.test/a.webp", new URL(SITE).origin)).not.toBeNull();
+    expect(offOriginReason("https://vandenberg-roofing.customerready.app.evil.test/a.webp", new URL(SITE).origin)).not.toBeNull();
   });
 
   it("parses srcset and CSS the way a browser does", () => {

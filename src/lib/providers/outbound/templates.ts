@@ -71,7 +71,7 @@ const previewInvite: TemplateDefinition<PreviewInviteData> = {
     { kind: "paragraph", text: "Hello," },
     {
       kind: "paragraph",
-      text: "Northlight builds and runs websites for local businesses. We made a preview of a new site for yours.",
+      text: "CustomerReady builds and runs websites for local businesses. We made a preview of a new site for yours.",
     },
     {
       kind: "paragraph",
@@ -93,4 +93,4 @@ export const OUTBOUND_TEMPLATES: { readonly [N in OutboundTemplateName]: Templat
  * pending growth review, and any rewording must still say, plainly, that
  * the message is an advertisement.
  */
-export const AD_DISCLOSURE = "This email is an advertisement from Northlight, a product of The North.";
+export const AD_DISCLOSURE = "This email is an advertisement from CustomerReady, a product of The North.";

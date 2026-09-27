@@ -1,11 +1,11 @@
 /**
- * The Northlight product surface: one hand built palette and type scale for
+ * The CustomerReady product surface: one hand built palette and type scale for
  * the control plane itself (the landing page, claim, checkout, account and
  * confirm), distinct from the tenant design system in `src/lib/design/`.
  *
  * This is not a tenant theme. A tenant theme is chosen by the model from an
  * enum and rendered onto a stranger's storefront with nobody reviewing it
- * before it goes live (ADR-0007). This is Northlight's own brand surface,
+ * before it goes live (ADR-0007). This is CustomerReady's own brand surface,
  * hand built once, reviewed here, and used nowhere else. The same rule that
  * protects a tenant's site applies in spirit: one accent, contrast checked,
  * no per-page color decision.
