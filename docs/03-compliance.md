@@ -191,6 +191,35 @@ each carries the watched reply-to; their words are fixed by the INV-28 ruling of
 nothing promotional. `subscription_canceled` gains the required reply-to under the same ruling. The
 conditions above bind all eight.
 
+**Amendment 2026-09-27c, `ops_alert` joins the union: internal, to The North only.** INV-14 B3 and
+INV-2 need a scheduled check that reaches the operator, without his looking, for any `action_log` row
+unnotified after 36 hours, sent through the transactional provider to The North's own address. The
+union had no template for it. An alert to our own inbox is not outreach, not commercial and not to a
+customer, so INV-8's bar (no sharing between transactional and cold) is not engaged, and the ninth
+template is approved on these conditions, each by test in the commit that adds it:
+
+- **O1, the recipient is one env address and nothing else.** `to` is `OPS_ALERT_TO`, read at send time,
+  never a column, a request field, an account address or any value a caller passes. The validator
+  refuses an `ops_alert` whose `to` differs from it; unset, the check logs and surfaces on the
+  dashboard and sends nothing, with no fallback address. It is an inbox The North reads. INV-8's
+  personal-address bar is on the from-address; a personal inbox of Brendan's may be the recipient.
+- **O2, the body carries identifiers, never content.** Plain text: the count, the oldest age in hours,
+  and per row the `action_log` id, tenant slug, action class and created time. No customer address, no
+  consent wording, no `business_facts` text, no Google Business Profile content (INV-6: mailing it is
+  a copy outside the 30-day purge), no link carrying a token or a query. No reply-to.
+- **O3, never a customer, never the outbound tree.** `separation.test.ts` covers the new name both
+  ways, and a test proves no customer-facing caller can build the template.
+- **O4, cadence leaves room.** The check runs at least every 6 hours, so a row crossing 36 hours
+  reaches the operator with at least 6 hours before INV-2's 48. An alert never sets `notified_at` and
+  never counts as notifying the owner; only the owner's own email does.
+- **O5, a failed check or send is visible.** One log line (class only, ADR-0024 decision 2), and the
+  dashboard's needs-attention lists every row over 36 hours whether or not the email went.
+- **O6, the read is read only.** One cross-tenant db method returning exactly the O2 fields for rows
+  with `notified_at` null and older than 36 hours. No update, no other column.
+
+A dashboard entry alone is not an alternative: B3's point is that the operator is reached without
+looking. The union is now nine templates, eight customer-facing and one internal.
+
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
@@ -2633,6 +2662,70 @@ strings absent, and in any case before L10.
 **What blocks.** Nothing blocks wave 2 from building. The first real G1 notice waits on the flag's
 four tests, a delivering sender and Brendan's journal line. Slice 6d merges only on L1 to L10 and
 this office's review of the built slice. `BILLING_LIVE_ENABLED` waits on L10's list.
+
+**Status 2026-09-27, wave 2 reviewed before push (rule 6, sprint ff): c071803 PASS WITH CONDITIONS,
+3ae2f71 PASS WITH CONDITIONS, 6ac4b77 PASS, 5b5ddcf PASS. Nothing blocks the push.** Reviewed from
+`git show` of each commit, not the working tree. Proof: a clean worktree at 5b5ddcf ran
+`rebuilt-notice`, `regenerate`, `customer-write`, `customer-write-copy`, `inv28`, the subscriptions
+act route, accounts `notices`, `customer-notices`, `magic-link-use`, verify and status, all of
+`providers/email`, `providers/billing`, `separation` and `fence`: 27 files, 320 tests, 0 failed.
+No em dash in any added line.
+
+- **c071803, regenerate and G1.** `G1_NOTICE_APPROVED = true` is backed by all four tests: (a) and (c)
+  in `rebuilt-notice.test.ts` (block read by marker, byte-equal, pin; seventeen missing-fact and
+  non-site-link throws), (b) and (d) in `regenerate.test.ts` (served theme and presentation carried,
+  `pin_refused` before any model call; exactly one notice on `promoted`, none on qa_failed,
+  unchanged, stale or a first generation). Preflight refuses by name before spending; no
+  `action_log` row; notice outcome by class in `ops_audit`. **G2, before the first real G1 notice:**
+  ADR-0023 decision 5 says a failed send "shows in needs-attention", and today it shows only in the
+  one redirect banner, and nothing can send it again short of a second paid regenerate, which may
+  discard as unchanged and send nothing. A failed `site_rebuilt` lists in needs-attention and a
+  console act sends the owed notice from the pinned composer and the stored `created_at`, without
+  regenerating, audited like slice 6d's follow-up.
+- **3ae2f71, slice 6d.** L1 to L10 hold as built, several stricter than asked: the operator cancel
+  refuses `notice_not_wired` outright, at-period-end refuses `pending_charges_unchecked` off the fake,
+  and a missing ledger reader refuses every act. `PAUSE_NOTICE_APPROVED`, `CANCEL_NOTICE_APPROVED`
+  and `MAGIC_LINK_NOTICE_APPROVED` are justified: each rests on byte-equality to its block, its pin
+  and the pin table, with a planted edit shown to break it, which is the G1 rule. L7: no
+  `action_log` write anywhere in the slice. L8: the handler reads no address; the confirm page,
+  banners, audit row and Owner column never show one; 1 per 10 minutes and 3 per 24 hours from
+  `ops_audit`, no override. L8's "never sees" governs the resend flow; the prospect detail page's
+  Owner email and the files-mode outbox are not a resend surface and are not reopened. One accepted
+  gap: a resend whose audit insert fails (ADR-0024) is not counted, so a persistently failing ledger
+  lets the limit slip; the harm is extra single-use links to the owner's own inbox, and
+  `audit=failed` shows. **The route under `/ops/subscriptions/act` is correct and is the rule:**
+  clause 2 scopes the session cookie to `/ops`, and clause 3 and condition 6 require the scan to see
+  the handler. A console write under `/api` would carry no session and sit outside the scan, so it is
+  forbidden; STATE.md's `src/app/api/ops/**` ownership rows are stale.
+- **6ac4b77, accounts.** Single use: the verify route records first use before any session, a second
+  use signs nobody in, postgres fails closed `single_use_unavailable`, and 0015 stores a hash with
+  insert and select only. `magic-link.ts` no longer claims single use. `subscription_canceled` is built
+  only from `cancelAction`, with the reply-to required. INV-26: `EXPORT_SITE_NO_DOMAIN` is imported,
+  chosen from the domain record (a brought domain gets it), `EXPORT_PROFILE` only with manager
+  access, `CANCELED_KEEPS` and the retired lines asserted absent.
+- **5b5ddcf, ADR-0025.** Accepted as written, with the two rulings below.
+
+**ADR-0025 rulings.**
+
+- **`BILLING_LIVE_ENABLED` trimmed, case sensitive: that is "exactly `true`" for L10.** Trimming only
+  forgives a pasted newline; the word itself must match. `lifecycle.test.ts` pins `TRUE`, `True`,
+  `1`, `yes`, `on` and `truee` refused. No case folding or synonym is ever added.
+- **A pause refuses `draft_invoice`: required, L4a, before L10.** Stripe's pause page
+  (docs.stripe.com/billing/subscriptions/pause-payment, read 2026-09-27): `behavior` governs
+  "invoices created while payment collection is paused", and "Invoices created before you pause
+  subscriptions continue to be retried unless you void them." A draft renewal made before the pause
+  is on the "before" side, so `void` does not reach it: it finalizes and charges for the paused
+  period, and "You won't be charged for the time it's paused." is false. **Label:** this office's
+  reading of the text; a test-mode run may confirm it, and only an amendment here relaxes the
+  refusal. Any draft on the subscription refuses; a failed invoice list refuses; no code deletes or
+  voids the draft to get past it (a money decision this interface does not make); pinned in both
+  adapters.
+
+**Before `BILLING_LIVE_ENABLED` is first set, added to L10's list:** L4a above; L4's cancel-scheduled
+refusal in both adapters (the platform's `ops_audit` check misses a cancel set anywhere else);
+`pauseOf` reads a real pause record, so the account page shows the paused line as L4 requires (it is
+a stub returning null); the `ops_audit` postgres reader for the ledger; and `lifecycleNeedsAttention`
+on the dashboard, not only on `/ops/subscriptions`.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
