@@ -484,8 +484,9 @@ looks nothing up and chooses nothing. Where each kind draws is fixed per pack in
 page moves. [I]** Held by `src/lib/render/html.test.ts`.
 
 - **Four positions, each an object that already existed.** The hero panel, taking the pack's
-  own hero kinds in order, first present wins (`hero`, then `crew` for the trades packs; `hero`,
-  `interior`, `exterior` for showroom and professional; `hero`, `crew`, `interior` for medical).
+  own hero kinds in order, first present wins (`hero`, then `crew` for the two trades packs;
+  `hero`, `interior`, `exterior` for auto, showroom and professional; `hero`, `crew`, `interior`
+  for medical). Which kind actually fills each position, per pack, is the table in 7.2.
   The first before and after frame, both halves or neither. One wide crew photo over the people
   grid in a `team` or `bios` band. One place photo beside the address in a `contact`, `showroom`
   or `office` band. `person` and `product` have no position: the owner is asked for "a photo of
@@ -561,8 +562,12 @@ photographs are that job in that town on that date, a fact nothing on record sup
 unlabelled photos of a real job are honest; the same photos with a borrowed caption are a claim.
 The frames still waiting keep their plates and their captions, and in preview the owner's note
 under the grid stays while any frame waits. Half a pair never renders, because half a pair is
-not proof (`readiness`). Only one pair can render today: the map is keyed by `SlotKind`, so a
-second and third pair wait on slot-id keys (the ADR-0021 owner-layout addendum).
+not proof (`readiness`): `OwnerPhotoPage.pair()` returns both halves or nothing, and a refused
+half refuses the pair. Only one pair can render today: the map is keyed by `SlotKind`, so a
+second and third pair wait on slot-id keys (the ADR-0021 owner-layout addendum, item 4). Which
+pair: the one already served keeps its place, else the first complete pair in pack order
+(`buildOwnerMap` in `src/app/_lib/photos/promote.ts`). Both halves always come from one job's slot
+pair, because a before from one job beside an after from another is a false claim.
 
 **Rule: alt text is the media record's, verbatim, and never a model's. [I], INV-9 and ADR-0019
 decision 5.** The upload writes it from `ownerAltText` in `src/app/_lib/photos/alt.ts`: the
@@ -581,7 +586,8 @@ close is accent, and in `foundry` the lifted plate's rounded corners landed on i
 and not others ("never tints the closing band" in `html.test.ts`). `closesHero` is motif data
 beside it: `banner` and `ribbon` draw the edge along the bottom of the hero, so the first tinted
 band skips its own copy of the stripe 1px lower. Neither rule touches alt text. No owner position
-sits in the closing band, so it carries no image and no alt attribute at all.
+sits in the closing band or in the owner block (section 9), so neither carries an image or an alt
+attribute at all.
 
 Proof, from the slice B build: the 35 fixture renders in five themes byte identical to before
 (sha256); 18 renders with synthetic photos through `gateRenderedSite` and `checkPresentation`,
@@ -589,6 +595,56 @@ Proof, from the slice B build: the 35 fixture renders in five themes byte identi
 `out/screenshots/*-photos-full`, `*-photos-none` and `*-photos-crewonly`, both fixtures. The
 synthetic photos are gradient JPEGs with no people in them, so the crops above have not yet been
 judged on a real photograph. The first real owner photo is that test.
+
+### 7.2 Slot kinds per pack, floors, and the line between owner and stock
+
+**Which asked photo fills which position. [I], ADR-0019 decision 7.** Derived from `SLOTS` in
+`src/lib/photos/slots.ts` and `OWNER_POSITIONS`; the map is fixed data and the model never sees it.
+"Once per page" (7.1) applies throughout: a kind the hero took is skipped by the team or place band
+on that page, and is free for its own band on a page with no hero panel.
+
+| Pack | Hero panel | Gallery pair | Team band | Place band | Asked, never drawn |
+|---|---|---|---|---|---|
+| `trades_replacement` | `crew` (no hero ask) | one of three job pairs | `crew` | none asked | `owner` |
+| `trades_emergency` | `hero` (the truck) | none asked | `crew` | none asked | `owner` |
+| `auto_marine` | `interior` (bays), else `exterior` | none asked | none asked | `exterior`, else `interior` | `tech1`, `tech2`, `inspection`, `owner` |
+| `showroom_retail` | `interior` (`showroom1`), else `exterior` | none asked | none asked | `exterior`, else `interior` | `showroom2`, `installed1`, `owner` |
+| `professional_b2b` | `interior` (office), else `exterior` | none asked | none asked | `exterior`, else `interior` | `person1` |
+| `medical_dental` | `crew` (team), else `interior` | none asked | `crew` | `interior` (reception), else `exterior` | `doctor`, `room` |
+
+"Asked, never drawn" is two causes. `person` and `product` have no position (7.1). A second slot of
+a kind already filled (`showroom2`, `room`, a second or third job pair) loses to the first in pack
+order, or to the one already served, because the map holds one photo per kind (ADR-0021 addendum,
+item 4). The cost is sharpest in `professional_b2b` and `medical_dental`, where the person is the
+photo the pack's own coaching calls the most important, and it has nowhere to go.
+
+**Floors: one is enforced, three are not. Read from the code 2026-09-27.** The upload refuses a
+short edge under 720px (`OWNER_MIN_SHORT_EDGE`, `src/lib/providers/storage/owner-reencode.ts`,
+ADR-0019 decision 3), which is why the 640 variant always exists. ADR-0019 decision 7's per-slot
+floors are not checked by the upload, the approval, `buildOwnerMap`, `OwnerPhotoPage` or
+`ownerPhotoProblem`, although the re-encoder's comment says they apply at placement: hero 1600px
+long edge and 1.2 to 2.0 wide over high, each pair half 1000px long edge with both halves in the same
+orientation, people 720px short edge and portrait or square. Operator review is the only check
+today. The render cannot distort (every box is `object-fit: cover`), but it can waste: by
+arithmetic, a 720 by 1400 portrait approved as `crew` becomes the trades hero and keeps about a
+third of its height in the 3:2 phone box, a quarter in the 2:1 stacked box from 760. The people
+floor is moot until `person` has a position. Recorded as a follow-up in section 11.
+
+**Rule: an owner photo and a stock photo never share a position, in either direction. [I], INV-29
+bound 1 and section 12.** They arrive on two inputs (`RenderInput.ownerPhotos`, `RenderInput.stock`),
+place from two maps (`OWNER_POSITIONS`, `STOCK_POSITIONS`) and draw through two components
+(`ownerPicture` in the four owner positions, `atmosphereBand` between two sections). An empty owner
+slot draws its plate, never stock, and an owner photo never fills the atmosphere band. Held three
+ways: the `source` discriminant, under which a `StockImage` does not type as an `OwnerPlacement`,
+and the `stock:` slot prefix no owner slot id may begin with (`src/lib/photos/stock.test.ts`); the
+QA gate's `INV-29 S5 stock-in-owner-slot` (`src/lib/pipeline/qa-stock.ts`); and the promote's
+`ownerImageFindings`, which blocks an `<img>` or `<source>` under `/_media` that is neither placed
+stock nor in the approved owner map, a variant the approval did not make, and an owner alt that is
+not the row's. That scan is narrower than "any image" (pipeline-engineer's review, JOURNAL
+2026-09-27); it holds today because the renderer draws owner photos only inside `<picture>`.
+What else differs is in the 7.1 bullets and ADR-0021's addendum: no credit and no XMP on an owner
+photo, a variant set that may stop short of 1920, and the hero as the one eager image, where the
+stock band is always lazy and late in the scroll. Neither kind reaches `og:image` or the JSON-LD.
 
 ## 8. Derived per business variation
 
@@ -863,8 +919,8 @@ on the four-fact listing, not only on the one with material.
 
 - Real photography at volume, still the single largest remaining gap in how these sites look.
   Owner photos render (7.1), but `person` and `product` have no position, one job pair is the
-  ceiling, there is no focal point, and generation does not yet read approved photos, only the
-  promote does
+  ceiling, there is no focal point, generation does not yet read approved photos, only the
+  promote does, and ADR-0019's per-slot size and aspect floors are not enforced (7.2)
 - A logo slot, for businesses that have one
 - Review and testimonial components, which need the Google integration first
 - Logo and photo derived accent selection. Extraction will pick the nearest member of the
