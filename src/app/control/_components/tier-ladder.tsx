@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { billingGateOf, TIERS, type Tier } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
@@ -51,6 +52,11 @@ export function TierLadder({
 }) {
   const billingLive = billingGateOf() === "live";
   const anyRecommended = TIERS.some(mayRecommend);
+  // How many direct children each card has: the optional badge row, name,
+  // price, terms, and the optional button row. Every card in one render has
+  // the same count, so the CSS can span that many subgrid rows and put each
+  // card's button on one shared row (see CSS below).
+  const rows = 3 + (anyRecommended ? 1 : 0) + (anchorTo || onAction ? 1 : 0);
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
@@ -58,7 +64,7 @@ export function TierLadder({
         <p className="np-body ladder-ship">{LADDER_LINE.ship}</p>
         <p className="np-small ladder-coming">{LADDER_LINE.coming}</p>
       </div>
-      <ul className="tiers">
+      <ul className="tiers" style={{ "--tier-rows": rows } as CSSProperties}>
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
           const summary = tierSummary(tier.id, { billingLive });
@@ -119,15 +125,19 @@ function TierChooseForm({
 }
 
 const CSS = `
-.tier-ladder{margin:8px 0}
+/* The ladder sizes itself from its own width, not the viewport: it sits in
+   the 680px narrow column on /claim and /account and in the 1080px column on
+   the landing page, so a viewport breakpoint cannot know whether three cards
+   fit. */
+.tier-ladder{margin:8px 0;container:tier-ladder / inline-size}
 /* The ladder line: the ship element at body weight, the Coming element under
    it, smaller and muted, so the two read as separate and the second as
    secondary (PS2). */
 .ladder-line{margin:0 0 18px;max-width:66ch}
 .ladder-line .ladder-ship{margin:0;font-weight:700;color:var(--np-ink)}
 .ladder-line .ladder-coming{margin:4px 0 0;color:var(--np-ink-muted)}
-.tiers{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
-.tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface)}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px 18px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface);min-width:0}
 .tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
 .tier .badge{align-self:flex-start}
 .tier .badge-spacer{visibility:hidden}
@@ -135,12 +145,41 @@ const CSS = `
 .tier .terms{flex:1;display:flex;flex-direction:column;gap:10px}
 .tier .summary{margin:0;color:var(--np-ink)}
 .tier .coming{margin:0;padding-top:10px;border-top:1px solid var(--np-line);color:var(--np-ink-muted);font-size:13px;line-height:1.5}
-.tier form{margin-top:10px}
+/* The choose button. "Choose Foundation" is the longest label; in the 680px
+   column a card's content box is about 177px, and the shared .np-btn's 22px
+   side padding left the label too little room, so it wrapped to two lines
+   while "Choose Growth" did not, and Growth's button sat out of line
+   (sprint gg). A full-width button centers its label, so the side padding
+   only has to keep the label off the edge: 8px does that. The min-height
+   (48px, tap target) is the shared .np-btn's and stays. */
 .tier a.np-btn,.tier form{margin-top:10px}
+.tier .np-btn{padding-left:8px;padding-right:8px}
+.tier form{display:flex}
+.tier form .np-btn{flex:1}
+/* Alignment that does not depend on the label fitting: each card becomes a
+   subgrid spanning the ladder's shared rows (badge, name, price, terms,
+   button), so every card's button sits on the same row and, stretched, at
+   the same height, whatever font a visitor's system substitutes. The row
+   count comes from the component as --tier-rows. Browsers without subgrid
+   keep the flex column above, where terms{flex:1} pushes buttons to the
+   card bottom. */
+@supports (grid-template-rows:subgrid){
+  .tier{display:grid;grid-row:span var(--tier-rows,4);grid-template-rows:subgrid;row-gap:8px;align-content:start}
+}
 .footer{margin:16px 0 0;font-weight:700;color:var(--np-ink)}
 .tier-ladder .np-disclosure{margin:6px 0 0}
+/* Stacked, one card per row, when three cards cannot hold the longest
+   label on one line (under 660px of ladder), and on any phone as the
+   fallback for browsers without container queries. */
+@container tier-ladder (max-width:659px){
+  .tiers{grid-template-columns:1fr}
+  .tier{display:flex;grid-row:auto}
+  .tier-highlight{order:-1}
+  .tier .badge-spacer{display:none}
+}
 @media (max-width:640px){
   .tiers{grid-template-columns:1fr}
+  .tier{display:flex;grid-row:auto}
   .tier-highlight{order:-1}
   .tier .badge-spacer{display:none}
 }
