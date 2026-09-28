@@ -1,6 +1,6 @@
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { ReplyToEmailMessage } from "@/lib/providers/email/templates";
-import { linkEmail, photosUpEmail, type EmailCopy } from "./copy";
+import { linkEmail, photosUpEmail, type EmailCopy, type PairLineHalf } from "./copy";
 
 /**
  * The two owner photo emails. ADR-0019 decisions 1 and 4, INV-1 and INV-2,
@@ -82,8 +82,10 @@ export function composePhotosUpEmail(args: {
   siteUrl: string;
   added: number;
   removed: number;
+  /** The half-pair ruling's pair line, decided by the caller at send time; null or absent for none. */
+  pairHalf?: PairLineHalf | null;
 }): PhotoEmailMessage {
-  const copy = photosUpEmail(args.businessName, args.siteUrl, { added: args.added, removed: args.removed });
+  const copy = photosUpEmail(args.businessName, args.siteUrl, { added: args.added, removed: args.removed }, args.pairHalf ?? null);
   return {
     to: args.to,
     replyTo: args.replyTo,

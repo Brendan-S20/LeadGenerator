@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { BillingError, fakeBillingProvider, subscriptionLifecycleFromEnv, type FakeBillingProvider } from "@/lib/providers/billing";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import { PAUSE_UNKNOWN, pauseOf, type PauseDeps } from "./tenant-state";
+import { billingReadOf, PAUSE_UNKNOWN, pauseOf, type PauseDeps } from "./tenant-state";
 
 /**
  * `pauseOf` reads the pause from the billing provider (`subscriptions.inspect`),
@@ -62,5 +62,41 @@ describe("pauseOf", () => {
     const env = { DATA_BACKEND: "postgres" };
     const controls = (e: Readonly<Record<string, string | undefined>>) => subscriptionLifecycleFromEnv(e, () => billing.subscriptions);
     expect(await pauseOf(SLUG, deps({ env, controls }))).toBe(PAUSE_UNKNOWN);
+  });
+});
+
+/**
+ * `billingReadOf`: the account page's one provider read (docs/03 INV-28,
+ * sprint hh ruling). The fake answers every sprint hh field; an inspection
+ * missing one is unknown, never "no charge" or "no retry".
+ */
+describe("billingReadOf", () => {
+  it("reads the fake's full inspection: live false, the next charge, no retry", async () => {
+    const read = await billingReadOf(SLUG, deps());
+    expect(read.kind).toBe("read");
+    if (read.kind !== "read") return;
+    expect(read.inspection.live).toBe(false);
+    expect(read.inspection.nextChargeAt).toBeInstanceOf(Date);
+    expect(read.inspection.nextPaymentAttemptAt).toBeNull();
+  });
+
+  it("a failed payment at the fake: the retry date the provider schedules", async () => {
+    await billing.failPayment(record.activeSessionId as string);
+    const read = await billingReadOf(SLUG, deps());
+    expect(read.kind === "read" && read.inspection.nextPaymentAttemptAt).toBeInstanceOf(Date);
+  });
+
+  it("an inspection missing a sprint hh field, a failed read, and no session are unknown", async () => {
+    const partial = {
+      inspect: async (a: { sessionId: string }) => {
+        const { nextPaymentAttemptAt: _drop, ...rest } = await billing.subscriptions.inspect(a);
+        return rest;
+      },
+    };
+    expect(await billingReadOf(SLUG, deps({ controls: () => partial }))).toEqual({ kind: "unknown" });
+    const broken = { inspect: async () => Promise.reject(new BillingError("live_disabled", "live billing is off")) };
+    expect(await billingReadOf(SLUG, deps({ controls: () => broken }))).toEqual({ kind: "unknown" });
+    record = { ...record, activeSessionId: null };
+    expect(await billingReadOf(SLUG, deps())).toEqual({ kind: "unknown" });
   });
 });

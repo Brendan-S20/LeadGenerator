@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
-import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
-import { handleBillingEvent } from "./webhook";
+import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { handleBillingEvent, type InvoicePaidEvent } from "./webhook";
 
 let dir: string;
 let root: StoreRoot;
@@ -156,5 +156,103 @@ describe("handleBillingEvent, payment.failed", () => {
     await saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth" }, root);
     const result = await handleBillingEvent(checkoutCompleted({ occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root);
     expect(result.record.state).toBe("active");
+  });
+});
+
+/**
+ * Sprint hh (docs/03 INV-28, "Ruling 2026-09-27 (sprint hh), the live billing
+ * lines"): the record's live flag and each receipt's own flag are copied
+ * from the event's object (`test` mirrors Stripe's `livemode`), never
+ * defaulted; one receipt row per paid invoice, with its own amount and its
+ * own price's tier. The invoice rows are files-mode here: the postgres store
+ * refuses them until the db provider's receipts schema carries them
+ * (postgres.test.ts proves the refusal).
+ */
+describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () => {
+  const invoicePaid = (over: Partial<InvoicePaidEvent> = {}): InvoicePaidEvent => ({
+    type: "invoice.paid",
+    sessionId: "cs_live_1",
+    tenantSlug: "acme-hvac",
+    invoiceId: "in_1",
+    amountPaidCents: 29900,
+    currency: "usd",
+    tier: "growth",
+    billingReason: "subscription_cycle",
+    occurredAt: new Date("2026-10-21T12:00:00.000Z"),
+    test: false,
+    ...over,
+  });
+
+  it("a test checkout: the record and its receipt are live false, from the event", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    const { record } = await handleBillingEvent(checkoutCompleted(), root);
+    expect(record.live).toBe(false);
+    expect(record.receipts).toEqual([expect.objectContaining({ type: "checkout.completed", test: true, live: false })]);
+  });
+
+  it("a live checkout: the record is live true and no receipt is written from the checkout (its paid invoice writes it)", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    const { record } = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
+    expect(record.state).toBe("active");
+    expect(record.live).toBe(true);
+    expect(record.receipts).toEqual([]);
+  });
+
+  it("a record with no event yet has no flag: null, never defaulted", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    expect((await loadSubscription("acme-hvac", root)).live).toBeNull();
+  });
+
+  describe.runIf(TEST_BACKEND === "files")("paid invoices (files store)", () => {
+    beforeEach(async () => {
+      await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+      await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
+    });
+
+    it("a live renewal: one row with the invoice's own amount, its own price's tier and its own flag; a replay writes nothing", async () => {
+      const first = await handleBillingEvent(invoicePaid({ tier: "foundation", amountPaidCents: 12345 }), root);
+      expect(first.record.receipts).toEqual([
+        {
+          key: "invoice.paid:in_1",
+          type: "invoice.paid",
+          at: "2026-10-21T12:00:00.000Z",
+          invoiceId: "in_1",
+          amountPaidCents: 12345,
+          currency: "usd",
+          tier: "foundation",
+          live: true,
+        },
+      ]);
+      expect((await handleBillingEvent(invoicePaid({ tier: "foundation", amountPaidCents: 12345 }), root)).applied).toBe(false);
+      expect((await loadSubscription("acme-hvac", root)).receipts).toHaveLength(1);
+    });
+
+    it("a price that maps to no tier: the row has no tier", async () => {
+      const { record } = await handleBillingEvent(invoicePaid({ tier: null }), root);
+      expect(record.receipts[0]).toMatchObject({ type: "invoice.paid", tier: null });
+    });
+
+    it("every paid invoice gets its row, the live first invoice included", async () => {
+      await handleBillingEvent(invoicePaid({ invoiceId: "in_0", billingReason: "subscription_create", occurredAt: new Date("2026-09-21T12:00:00.000Z") }), root);
+      await handleBillingEvent(invoicePaid({ invoiceId: "in_1" }), root);
+      await handleBillingEvent(invoicePaid({ invoiceId: "in_2", occurredAt: new Date("2026-11-21T12:00:00.000Z") }), root);
+      expect((await loadSubscription("acme-hvac", root)).receipts.map((r) => r.key)).toEqual(["invoice.paid:in_0", "invoice.paid:in_1", "invoice.paid:in_2"]);
+    });
+
+    it("a past-due plan whose invoice is paid is active again: the state moves on the webhook alone", async () => {
+      await handleBillingEvent({ type: "payment.failed", sessionId: "cs_live_1", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-10-21T12:00:00.000Z"), test: false }, root);
+      expect((await loadSubscription("acme-hvac", root)).state).toBe("past_due");
+      const { record } = await handleBillingEvent(invoicePaid({ occurredAt: new Date("2026-10-24T12:00:00.000Z") }), root);
+      expect(record.state).toBe("active");
+    });
+  });
+
+  it.runIf(TEST_BACKEND === "files")("a test subscription's first invoice is not written twice: the checkout row already covers it", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await handleBillingEvent(checkoutCompleted(), root);
+    const { record } = await handleBillingEvent(invoicePaid({ sessionId: "cs_test_1", test: true, billingReason: "subscription_create" }), root);
+    expect(record.receipts.map((r) => r.type)).toEqual(["checkout.completed"]);
+    const renewal = await handleBillingEvent(invoicePaid({ sessionId: "cs_test_1", invoiceId: "in_9", test: true }), root);
+    expect(renewal.record.receipts.at(-1)).toMatchObject({ type: "invoice.paid", live: false });
   });
 });

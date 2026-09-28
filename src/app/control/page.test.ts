@@ -25,7 +25,7 @@ import {
   TIER_SUMMARIES,
   tierSummary,
 } from "@/app/_lib/billing/copy";
-import { AccountStatusLine } from "./account/status";
+import { AccountStatusLine, stateLine } from "./account/status";
 import { OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL, RANKINGS_NOTHING_MOVES } from "./_components/landing-copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
@@ -48,8 +48,10 @@ vi.mock("@/app/_lib/sites/store", () => ({
 vi.mock("@/app/_lib/billing/store", () => ({
   loadSubscription: async () => ({ ownerEmail: null, state: "none" }),
 }));
-vi.mock("@/app/_lib/billing/checkout-context", () => ({
-  loadCheckoutContext: () => ({ tier: "growth" }),
+// The fake's context, as `chooseTierAction` records it: its sessions are test (sprint hh, the session's own flag).
+vi.mock("@/app/_lib/billing/checkout-context", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/billing/checkout-context")>()),
+  loadCheckoutContext: () => ({ tier: "growth", live: false }),
 }));
 vi.mock("@/app/control/claim/[slug]/actions", () => ({ requestMagicLinkAction: async () => undefined }));
 vi.mock("@/app/control/checkout/fake/[sessionId]/actions", () => ({ approveCheckoutAction: async () => undefined }));
@@ -364,7 +366,11 @@ describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (
     expect(ACCOUNT_STATE_COPY.claimed).toBe("Pick a plan below when you're ready.");
     expect(GG_STATUS).toContain(`Approved: "${ACCOUNT_STATE_COPY.claimed}"`);
     const html = text(
-      renderToStaticMarkup(AccountStatusLine({ view: { state: "claimed", canceledSiteLine: null, exportProfile: null, exportSite: null } })),
+      renderToStaticMarkup(
+        AccountStatusLine({
+          view: { state: "claimed", line: stateLine("claimed", { live: null, read: null }), canceledSiteLine: null, exportProfile: null, exportSite: null },
+        }),
+      ),
     );
     expect(html).toContain(ACCOUNT_STATE_COPY.claimed);
   });

@@ -219,6 +219,43 @@ describe("B5: the photos email is growth's approved wording, word for word", () 
     expect("photosDownSubject" in copy).toBe(false);
   });
 
+  it("(j) the half-pair ruling's two pair lines, verbatim, each after the link and followed by the takedown line; both are in docs/03 word for word", () => {
+    const BEFORE =
+      "One of the photos that came off was a before photo. We show before and after photos only in pairs, so its after photo came off too. We kept the after photo, and it can go back up later next to a new before photo of that job.";
+    const AFTER =
+      "One of the photos that came off was an after photo. We show before and after photos only in pairs, so its before photo came off too. We kept the before photo, and it can go back up later next to a new after photo of that job.";
+    expect(copy.PAIR_PARTNER_LINES).toEqual({ before: BEFORE, after: AFTER });
+    expect(copy.photosUpEmail("Alpha Roofing", SITE, { added: 0, removed: 2 }, "before")).toEqual({
+      subject: "2 photos are off your site",
+      paragraphs: ["Hi, 2 of your photos are off Alpha Roofing's site now:", SITE, BEFORE, TAKEDOWN, ...SIGN_OFF],
+    });
+    expect(copy.photosUpEmail("Alpha Roofing", SITE, { added: 2, removed: 2 }, "after")).toEqual({
+      subject: "Photos on your site: 2 up, 2 off",
+      paragraphs: ["Hi, 2 of your photos are up on Alpha Roofing's site now, and 2 are off:", SITE, AFTER, TAKEDOWN, ...SIGN_OFF],
+    });
+    // Blockquoted in docs/03 across lines: compared with the markers and line breaks folded.
+    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    const ruling = doc.slice(doc.indexOf("**Ruling 2026-09-27, half a before/after pair withdrawn"));
+    const folded = ruling.slice(0, ruling.indexOf("## INV-15")).replace(/\n\s*>\s?/g, " ").replace(/\s+/g, " ");
+    expect(folded).toContain(BEFORE);
+    expect(folded).toContain(AFTER);
+    expect(`${BEFORE} ${AFTER}`.toLowerCase()).not.toContain("you asked");
+  });
+
+  it("(j) the composer refuses a pair line with fewer than 2 removed", () => {
+    for (const [added, removed] of [
+      [0, 1],
+      [3, 1],
+      [2, 0],
+    ] as const) {
+      expect(() => copy.photosUpEmail("Alpha Roofing", SITE, { added, removed }, "before"), `${added}/${removed}`).toThrow(/at least 2 photos removed/);
+      expect(() => copy.photosUpEmail("Alpha Roofing", SITE, { added, removed }, "after"), `${added}/${removed}`).toThrow(/at least 2 photos removed/);
+    }
+    expect(() =>
+      composePhotosUpEmail({ to: "o@alpha.test", replyTo: "p@northlight.test", businessName: "Alpha Roofing", siteUrl: SITE, added: 0, removed: 1, pairHalf: "after" }),
+    ).toThrow(/at least 2 photos removed/);
+  });
+
   it("no email claims nothing: a change of zero photos is refused", () => {
     expect(() => email(0, 0)).toThrow();
     expect(() => email(-1, 2)).toThrow();

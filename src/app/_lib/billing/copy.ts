@@ -114,6 +114,24 @@ export function tierButtonLabel(tierName: string): string {
 /** Verbatim, section 4, above the fold. */
 export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confirms your plan and starts your site.";
 
+/*
+ * Section 4.1, live-mode checkout lines, approved verbatim (docs/03 INV-28,
+ * "Ruling 2026-09-27 (sprint hh), the live billing lines"): banner A in body
+ * colors, button A, and the back-without-paying line. Chosen by the checkout
+ * session's own live flag; a session without one renders neither version
+ * and cannot be submitted. Hosted Checkout only: embedded checkout, a trial
+ * or a deferred first charge sends these back to growth.
+ */
+
+/** 4.1 banner A, in the test banner's place, in body colors. */
+export const LIVE_CHECKOUT_BANNER = "Next, you enter your card on Stripe's checkout page. Nothing is charged until you confirm there.";
+
+/** 4.1 button A. Title case, like Send My Link. */
+export const LIVE_CHECKOUT_BUTTON_LABEL = "Continue to Payment";
+
+/** 4.1, in the error slot, only when the provider read on the cancel return says the session is open or expired. */
+export const CHECKOUT_LEFT_LINE = "You left the payment page. Nothing was charged.";
+
 /** Verbatim, `DISCLOSURE_FEE` in docs/copy-funnel-spec.md. Filled only from
  * the subscription record, never hand typed per surface: `${price}` and
  * `{tier}` both come from `Tier`. */

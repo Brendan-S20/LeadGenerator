@@ -1,0 +1,169 @@
+import { tierById } from "@/lib/providers/billing";
+import type { SubscriptionInspection } from "@/lib/providers/billing";
+import type { ReceiptLine, SubscriptionRecord } from "@/app/_lib/billing/store";
+import {
+  ACCOUNT_ACTIVE_LIVE,
+  ACCOUNT_STATE_COPY,
+  AFTER_LAST_RETRY,
+  PAST_DUE_NO_RETRY,
+  PORTAL_UPDATE_CHARGES_OPEN_INVOICE,
+  pastDueRetryLine,
+  receiptRowLive,
+  receiptRowLiveNoTier,
+} from "./copy";
+import { noticeDate, RECEIPT_NOTICE } from "./notices";
+
+/**
+ * Which account page line renders, for the live billing lines and the
+ * past-due control (docs/03 INV-28, "Ruling 2026-09-27 (sprint hh), the live
+ * billing lines and the past-due control"; docs/copy-funnel-spec.md 6.1 and
+ * 6.2). Pure: the page does the reads and hands them in.
+ *
+ * THE KEY. Each mode-worded line is chosen by its own object's live flag: the
+ * subscription record's for the active state line and the renewal line, each
+ * receipt's for its own row. Never BILLING_LIVE_ENABLED, the key prefix,
+ * NODE_ENV or the host. A missing flag (null) renders NEITHER version of that
+ * line, and only that line: the cancel control and its line, DISCLOSURE_FEE,
+ * DISCLOSURE_GBP, the past-due line and the update-card button never wait on
+ * the flag (condition (b)). A test record never renders a live line.
+ */
+
+/**
+ * The provider's read with the three sprint hh fields present. The provider
+ * type still marks them optional for one wave; the app requires them, and an
+ * inspection without them is read as unknown (`inspectionOf`), never as "no
+ * charge" or "no retry".
+ */
+export type FullInspection = SubscriptionInspection & {
+  readonly live: boolean;
+  readonly nextChargeAt: Date | null;
+  readonly nextPaymentAttemptAt: Date | null;
+};
+
+/** The provider read the page made: an inspection, or unknown (no session, a failed or refused read, a field missing). */
+export type BillingRead = { readonly kind: "read"; readonly inspection: FullInspection } | { readonly kind: "unknown" };
+
+/** True when the three sprint hh fields are present, so the inspection can key a line. */
+export function isFullInspection(inspection: SubscriptionInspection): inspection is FullInspection {
+  return typeof inspection.live === "boolean" && inspection.nextChargeAt !== undefined && inspection.nextPaymentAttemptAt !== undefined;
+}
+
+/** 6.1, the active state line: live A for a live record, the shipped test line for a test record, nothing without a flag. */
+export function activeStateLine(live: boolean | null): string | null {
+  if (live === true) return ACCOUNT_ACTIVE_LIVE;
+  if (live === false) return ACCOUNT_STATE_COPY.active;
+  return null;
+}
+
+const NEXT_CHARGE_TEMPLATE = entry("next_charge_line.scheduled");
+const PAID_LINE_LIVE = entry("paid_line.live");
+
+function entry(key: string): string {
+  const found = RECEIPT_NOTICE.entries.find(([k]) => k === key);
+  if (!found) throw new Error(`the pinned receipt has no ${key}`);
+  return found[1];
+}
+
+/** "Next charge: {date}.", filled from the pinned receipt's own `next_charge_line.scheduled`, so the page and the email are byte-equal. */
+export function nextChargeLine(nextChargeAt: Date, now: Date = new Date()): string {
+  return NEXT_CHARGE_TEMPLATE.replace("{next_charge_on}", noticeDate(nextChargeAt, now));
+}
+
+export interface RenewalInput {
+  readonly record: Pick<SubscriptionRecord, "state" | "live" | "currentPeriodEnd">;
+  readonly read: BillingRead | null;
+  /** Paused, or the pause read failed: no renewal line of either mode. */
+  readonly hideRenewal: boolean;
+  readonly now?: Date;
+}
+
+/**
+ * The renewal line in the published panel. Test record: the shipped
+ * synthetic line from `currentPeriodEnd`, hidden while paused or when the
+ * pause read failed (unchanged). Live record: "Next charge: {date}." from the
+ * provider's `nextChargeAt` through `noticeDate`, never computed, and dropped
+ * when no charge is scheduled, collection is paused, a cancel is scheduled,
+ * the plan is past due (6.2 owns the date then) or the read failed. No flag:
+ * neither.
+ */
+export function renewalLine(input: RenewalInput): string | null {
+  const { record, read, hideRenewal } = input;
+  if (record.live === false) {
+    if (!record.currentPeriodEnd || hideRenewal) return null;
+    return `Next renewal (synthetic, test mode): ${new Date(record.currentPeriodEnd).toLocaleDateString()}`;
+  }
+  if (record.live !== true) return null;
+  if (hideRenewal || record.state !== "active" || !read || read.kind !== "read") return null;
+  const { inspection } = read;
+  if (inspection.paused || inspection.cancelScheduled || !inspection.nextChargeAt) return null;
+  return nextChargeLine(inspection.nextChargeAt, input.now);
+}
+
+/** Brendan's after-last-retry setting, injectable for the tests. */
+export type AfterLastRetry = (typeof AFTER_LAST_RETRY)["setting"];
+
+/**
+ * 6.2's state line for a past-due plan, three branches from the provider:
+ *   a retry date     the retry line with the date ("by" only once the gg5 proof pre-approves it);
+ *   no retry         "Your last payment didn't go through.";
+ *   read failed      the shipped line.
+ * The last two render only while the after-last-retry setting is cancel or
+ * unpaid, where a plan still past due has a retry left; under left past due,
+ * or while it is undecided (null), they drop. Not keyed on the live flag.
+ */
+export function pastDueLine(
+  read: BillingRead | null,
+  setting: AfterLastRetry = AFTER_LAST_RETRY.setting,
+  now: Date = new Date(),
+  chargesOnUpdate: boolean = PORTAL_UPDATE_CHARGES_OPEN_INVOICE,
+): string | null {
+  const shortWindow = setting === "cancel" || setting === "unpaid";
+  if (read && read.kind === "read") {
+    const retry = read.inspection.nextPaymentAttemptAt;
+    if (retry) return pastDueRetryLine(noticeDate(retry, now), chargesOnUpdate ? "by" : "on");
+    return shortWindow ? PAST_DUE_NO_RETRY : null;
+  }
+  return shortWindow ? ACCOUNT_STATE_COPY.past_due : null;
+}
+
+/** One receipt row as the account page renders it. `testMarker`: the row is the test line, with its TEST marker. */
+export interface ReceiptRowView {
+  readonly key: string;
+  readonly testMarker: boolean;
+  readonly text: string;
+}
+
+/**
+ * One receipt row, chosen by THAT receipt's own flag, so a tenant with test
+ * history and a live plan sees each row truthfully.
+ *   live: "Paid {amount_paid} on {paid_on}, {tier_name} plan." from the
+ *         invoice's own amount and its own price's tier; "Paid {amount_paid}
+ *         on {paid_on}." (the receipt's `paid_line.live`) when that price
+ *         maps to no tier.
+ *   test: the shipped "TEST {date}, {Tier} plan, ${price}.00".
+ *   none: no row.
+ */
+export function receiptRow(receipt: ReceiptLine, now: Date = new Date()): ReceiptRowView | null {
+  const live = receipt.live ?? null;
+  if (live === false) {
+    const tier = receipt.tier ? tierById(receipt.tier) : null;
+    if (!tier) return null;
+    // The price the test checkout recorded; an invoice row has only its tier's.
+    const price = receipt.type === "checkout.completed" ? receipt.priceUsd : tier.priceUsd;
+    return { key: receipt.key, testMarker: true, text: `${new Date(receipt.at).toLocaleDateString()}, ${tier.name} plan, $${price}.00` };
+  }
+  if (live !== true || receipt.type !== "invoice.paid") return null;
+  if (receipt.currency !== "usd" || !Number.isInteger(receipt.amountPaidCents) || receipt.amountPaidCents < 0) return null;
+  const amountPaid = `$${(receipt.amountPaidCents / 100).toFixed(2)}`;
+  const paidOn = noticeDate(new Date(receipt.at), now);
+  const text = receipt.tier ? receiptRowLive(amountPaid, paidOn, tierById(receipt.tier).name) : receiptRowLiveNoTier(amountPaid, paidOn);
+  return { key: receipt.key, testMarker: false, text };
+}
+
+/** Every receipt row that renders, in the record's order. */
+export function receiptRows(receipts: readonly ReceiptLine[], now: Date = new Date()): ReceiptRowView[] {
+  return receipts.map((r) => receiptRow(r, now)).filter((r): r is ReceiptRowView => r !== null);
+}
+
+/** The pinned receipt's `paid_line.live`, for the test that proves the no-tier row is it. */
+export const RECEIPT_PAID_LINE_LIVE = PAID_LINE_LIVE;

@@ -3,7 +3,7 @@ import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, type SubscriptionRecord } from "./store";
+import { emptySubscription, listSubscriptionSlugs, loadSubscription, ReceiptNotStorableError, saveSubscription, type SubscriptionRecord } from "./store";
 import { handleBillingEvent } from "./webhook";
 
 // The postgres backend's suite for subscriptions, against the in-memory fake
@@ -110,5 +110,24 @@ describe("subscription store, postgres", () => {
     const canceled = await loadSubscription("acme-hvac");
     expect(canceled.state).toBe("canceled");
     expect(canceled.publishedAt).toBe("2026-09-21T12:00:00.000Z");
+  });
+
+  it("sprint hh: an invoice receipt or a live receipt is refused before anything is written, until the db provider's receipts schema carries them", async () => {
+    await saveSubscription(claimed());
+    const invoice = {
+      key: "invoice.paid:in_1",
+      type: "invoice.paid" as const,
+      at: "2026-10-21T12:00:00.000Z",
+      invoiceId: "in_1",
+      amountPaidCents: 29900,
+      currency: "usd",
+      tier: "growth" as const,
+      live: true,
+    };
+    await expect(saveSubscription({ ...claimed(), state: "active", processedEventKeys: ["k-invoice"], receipts: [invoice] })).rejects.toBeInstanceOf(ReceiptNotStorableError);
+    const after = await loadSubscription("acme-hvac");
+    expect(after.state).toBe("claimed");
+    expect(after.processedEventKeys).toEqual([]);
+    expect(after.receipts).toEqual([]);
   });
 });

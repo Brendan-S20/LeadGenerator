@@ -100,3 +100,67 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
 export function cancelConfirmation(date: string): string {
   return `Canceled, effective ${date}. No fee, no notice period. You're welcome to come back any time.`;
 }
+
+// ------------------------------------------------ live lines, L10-gg4 and gg5
+
+/*
+ * docs/copy-funnel-spec.md 6.1 and 6.2, approved verbatim by the compliance
+ * office (docs/03 INV-28, "Ruling 2026-09-27 (sprint hh), the live billing
+ * lines and the past-due control"). Each mode-worded line is chosen by its
+ * own object's live flag (the subscription record's for the state and
+ * renewal lines, each receipt's for its own row); a missing flag renders
+ * neither version. The past-due lines, the update-card button and its line,
+ * the cancel control, DISCLOSURE_FEE and DISCLOSURE_GBP do not vary by mode
+ * and never wait on the flag (condition (b)). The logic lives in
+ * `./billing-lines.ts`.
+ */
+
+/** 6.1, the active state line for a live record (live A). The test line stays `ACCOUNT_STATE_COPY.active`. */
+export const ACCOUNT_ACTIVE_LIVE = "Your plan is active. Your site is built and paid for.";
+
+/** 6.2, past due, a retry date scheduled. `{next_try_on}` is the open invoice's `next_payment_attempt` through `noticeDate`. */
+export function pastDueRetryLine(nextTryOn: string, preposition: "on" | "by" = "on"): string {
+  return `Your last payment didn't go through. Update your card and we'll try again ${preposition} ${nextTryOn}. Nothing on your site changes while we retry.`;
+}
+
+/** 6.2, past due, the provider says no retry is scheduled. */
+export const PAST_DUE_NO_RETRY = "Your last payment didn't go through.";
+
+/** 6.2, the button under the past-due state line. Sentence case, like Cancel subscription. */
+export const UPDATE_CARD_BUTTON = "Update your card";
+
+/** 6.2, the line under the button. */
+export const UPDATE_CARD_LINE = "This opens a page run by Stripe, which handles our card payments.";
+
+/** 6.2, portal failure A: any refusal or error from the portal session call, the live gate included. */
+export const PORTAL_FAILED_LINE = "We couldn't open the card update page. Nothing was changed. Try again later.";
+
+/** 6.1, a live receipt row whose invoice price maps to a tier (live A). */
+export function receiptRowLive(amountPaid: string, paidOn: string, tierName: string): string {
+  return `Paid ${amountPaid} on ${paidOn}, ${tierName} plan.`;
+}
+
+/** 6.1's fallback for a price that maps to no tier: the receipt's `paid_line.live` alone. */
+export function receiptRowLiveNoTier(amountPaid: string, paidOn: string): string {
+  return `Paid ${amountPaid} on ${paidOn}.`;
+}
+
+/**
+ * Brendan's Stripe setting for a subscription after its last failed retry
+ * (docs/03 INV-28, sprint hh ruling, "Brendan's decision, after the last
+ * retry"): cancel, unpaid, or left past due. NOT DECIDED: null until he sets
+ * it in the Stripe Dashboard, when this records his choice and the date he set
+ * it. The past-due read-failed line and the no-retry line render only while
+ * it is `cancel` or `unpaid`; otherwise both drop (the button stays).
+ */
+export const AFTER_LAST_RETRY: { readonly setting: "cancel" | "unpaid" | "left_past_due" | null; readonly setInStripeOn: string | null } = {
+  setting: null,
+  setInStripeOn: null,
+};
+
+/**
+ * The ruling's pre-approved amendment: if the gg5 test-clock proof shows a
+ * portal card update itself charges the open invoice, "on {next_try_on}"
+ * becomes "by {next_try_on}". False until that proof says so.
+ */
+export const PORTAL_UPDATE_CHARGES_OPEN_INVOICE = false;

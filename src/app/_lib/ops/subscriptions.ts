@@ -1,4 +1,5 @@
 import { listSubscriptionSlugs, loadSubscription, type ReceiptLine } from "@/app/_lib/billing/store";
+import { receiptIsTest } from "@/app/_lib/billing/receipts";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { isTierId, tierById, type Tier, type TierId } from "@/lib/providers/billing";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
@@ -71,7 +72,7 @@ function safeTier(id: TierId | null): Tier | null {
  * came from the fake or from Stripe test mode, both of which prefix
  * `cs_test_`. */
 function isTestRecord(receipts: readonly ReceiptLine[], activeSessionId: string | null): boolean {
-  if (receipts.some((r) => r.test)) return true;
+  if (receipts.some(receiptIsTest)) return true;
   return typeof activeSessionId === "string" && activeSessionId.startsWith("cs_test");
 }
 

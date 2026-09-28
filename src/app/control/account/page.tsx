@@ -2,9 +2,11 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
-import { canceledSiteOf, PAUSE_UNKNOWN, pauseOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
+import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
+import type { BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
-import { cancelAction, chooseTierAction } from "./actions";
+import { cancelAction, chooseTierAction, updateCardAction } from "./actions";
+import { accountModel } from "./model";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
 
@@ -42,12 +44,15 @@ export default async function AccountPage({
   const subscription = await loadSubscription(session.slug);
   const businessName = prospect?.facts.displayName ?? session.slug;
   const previewLink = await safePreviewLink(session.slug);
-  // Only an active plan can be paused (an operator pause, slice 6d). The read
-  // is the provider's; a failed read is "unknown", and the page then claims
-  // neither paused nor active (see `pauseOf`).
-  const pause = subscription.state === "active" ? await pauseOf(session.slug) : null;
-  const displayState: AccountDisplayState = pause === PAUSE_UNKNOWN ? "unknown" : pause ? "paused" : subscription.state;
-  const statusView = await statusViewFor(session.slug, displayState);
+  // One provider read (`subscriptions.inspect`) for an active or past-due
+  // plan: the pause (an operator pause, slice 6d, active only), the live
+  // renewal line's next charge, and the past-due retry date. A failed read is
+  // "unknown": the page then claims neither paused nor active, shows no
+  // renewal date, and the past-due line takes its read-failed branch.
+  const read: BillingRead | null =
+    subscription.state === "active" || subscription.state === "past_due" ? await billingReadOf(session.slug) : null;
+  const model = accountModel(subscription, read, new Date());
+  const statusView = await statusViewFor(session.slug, model.displayState, model.line);
 
   return (
     <AccountView
@@ -55,11 +60,13 @@ export default async function AccountPage({
       email={session.email}
       subscription={subscription}
       previewLink={previewLink}
-      hideRenewal={pause !== null}
+      renewal={model.renewal}
+      receiptRows={model.receiptRows}
       statusView={statusView}
       query={q}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
+      updateCardAction={updateCardAction}
     />
   );
 }
@@ -70,11 +77,12 @@ export default async function AccountPage({
  * canceled site, the profile sentence only with manager access, and the site
  * sentence from the domain record (INV-26 ruling 2026-09-27).
  */
-async function statusViewFor(slug: string, state: AccountDisplayState): Promise<AccountStatusView> {
-  if (state !== "canceled") return { state, canceledSiteLine: null, exportProfile: null, exportSite: null };
+async function statusViewFor(slug: string, state: AccountDisplayState, line: string | null): Promise<AccountStatusView> {
+  if (state !== "canceled") return { state, line, canceledSiteLine: null, exportProfile: null, exportSite: null };
   const [site, managerAccess, domain] = await Promise.all([canceledSiteOf(slug), profileManagerAccessOf(slug), tenantDomainOf(slug)]);
   return {
     state,
+    line,
     canceledSiteLine: canceledSiteLine(site),
     exportProfile: exportProfileSentence(managerAccess),
     exportSite: exportSiteSentence(domain),

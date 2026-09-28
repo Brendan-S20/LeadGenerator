@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
+import { WITHDRAW_PARTNER_UNKNOWN, withdrawPartnerForConfirm } from "@/app/_lib/ops/withdraw-partner";
 
 /**
  * /ops/uploads/confirm. The confirm step for the two destructive owner-photo
@@ -64,6 +65,9 @@ export default async function OpsUploadsConfirmPage({
   const cookieValue = write ? await opsSessionCookieValue() : null;
   const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
   const typed = action === "withdraw";
+  // The half-pair ruling, item 5: the operator is told, before he acts, which
+  // partner comes off with this photo and that it stays approved.
+  const partner = typed ? await withdrawPartnerForConfirm(slug, id) : null;
 
   return (
     <main className="ops-confirm">
@@ -82,6 +86,14 @@ export default async function OpsUploadsConfirmPage({
             This is a write on the customer&apos;s own live property. The photo comes off <code>{slug}</code>&apos;s served site
             at once. The owner is emailed that the photo is down (the promote&apos;s notice).
           </p>
+        ) : null}
+
+        {partner?.kind === "partner" ? (
+          <p className="ops-blast ops-pair-partner" data-partner={partner.partner.partner}>
+            {partner.line}
+          </p>
+        ) : partner?.kind === "unknown" ? (
+          <p className="ops-note ops-pair-partner">{WITHDRAW_PARTNER_UNKNOWN}</p>
         ) : null}
 
         <p className="ops-note" style={{ margin: 0 }}>

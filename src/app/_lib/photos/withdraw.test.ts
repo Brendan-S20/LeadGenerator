@@ -28,7 +28,9 @@ const { requestSite } = await import("@/app/_lib/sites/generate");
 const store = await import("@/app/_lib/sites/store");
 const { runPhotoLinkCli } = await import("./cli");
 const { transactionalPhotoEmailSender } = await import("./email");
-const { pendingChange, promoteOwnerPhotos } = await import("./promote");
+const { ownerLedgerMissing, ownerVariantReadable, pendingChange, promoteOwnerPhotos } = await import("./promote");
+const { PAIR_PARTNER_LINES, PHOTOS_TAKEDOWN_LINE } = await import("./copy");
+const { approvePhotos } = await import("./review");
 const { photoWorld, sendOwnerPhotos } = await import("./testing");
 type PromoteDeps = import("./promote").PromoteDeps;
 type PhotoLinkCliDeps = import("./cli").PhotoLinkCliDeps;
@@ -230,19 +232,6 @@ describe("B4: a withdraw of a served photo finishes the takedown in the same run
     expect(fresh.map((r) => r.payload)).toEqual([expect.objectContaining({ added: [], removed: [ids.crew] })]);
   });
 
-  it("B1 holds for half a served pair: its partner would come down unasked, so the promote refuses and writes nothing", async () => {
-    const { ids } = await served(["job1_before", "job1_after"]);
-    const before = digestOfSite();
-    const ledger = await world.review.siteActions.listBySlug(SLUG);
-    const mail = outbox().length;
-    expect(await withdraw([ids.job1_before!], cli(outboxSender()))).toBe(1);
-    expect(out.join("\n")).toContain("not done  the served site was not rebuilt:");
-    expect(digestOfSite()).toBe(before);
-    expect(await world.review.siteActions.listBySlug(SLUG)).toEqual(ledger);
-    expect(outbox()).toHaveLength(mail);
-    expect(world.state.media.find((m) => m.id === ids.job1_before)!.reviewStatus).toBe("withdrawn");
-  });
-
   it("a rerun of the withdraw finishes nothing twice: the photo is already off, no second row, no second email", async () => {
     const { ids } = await served(["crew"]);
     expect(await withdraw([ids.crew!], cli(outboxSender()))).toBe(0);
@@ -380,5 +369,277 @@ describe("the email counts by id against the served map at send time", () => {
     const outcome = await promoteOwnerPhotos(SLUG, promoteDeps(outboxSender()));
     expect(outcome.kind).toBe("unchanged");
     expect(outbox()[0]!.data).toMatchObject({ added: 1, removed: 0 });
+  });
+});
+
+/**
+ * docs/03 INV-14, "Ruling 2026-09-27, half a before/after pair withdrawn".
+ * Replaces the pinned refusal that stood here ("B1 holds for half a served
+ * pair ... refuses and writes nothing"): the partner comes down as a
+ * consequence of the owner's request, stays approved with its grant and
+ * bytes, is named on its own grant's row in `pairPartners`, and the email
+ * carries the approved pair line and the takedown line. Tests (a) to (i);
+ * (h) is in `src/app/_lib/sites/regenerate-owner-photos.test.ts` and (j) in
+ * `copy.test.ts`. Synthetic images only (U6).
+ */
+describe("half a before/after pair withdrawn (the half-pair ruling)", () => {
+  const media = (id: string) => world.state.media.find((m) => m.id === id)!;
+  const grantOf = (id: string) => world.state.grants.find((g) => g.id === media(id).consentGrantId)!;
+  const freshRows = async (before: readonly { id: string }[]) =>
+    (await world.review.siteActions.listBySlug(SLUG)).filter((r) => !before.some((b) => b.id === r.id));
+  const mailText = (m: OutboxRecord) => (m.data as { text: string }).text;
+  const paragraphs = (m: OutboxRecord) => mailText(m).split("\n\n");
+  const removals = () => outbox().filter((m) => (m.data as { removed: number }).removed > 0);
+
+  /** The two halves on two grants: one link each, both approved in one run. */
+  async function servedOnTwoGrants(): Promise<{ before: string; after: string; beforeGrant: string; afterGrant: string }> {
+    const b = await sendOwnerPhotos(world, SLUG, ["job1_before"]);
+    const a = await sendOwnerPhotos(world, SLUG, ["job1_after"]);
+    expect(b.grantId).not.toBe(a.grantId);
+    expect(await run(["--approve", b.ids.job1_before!, a.ids.job1_after!, "--operator", OPERATOR], cli(outboxSender()))).toBe(0);
+    const text = await servedPagesText();
+    expect(text).toContain(`/_media/${b.ids.job1_before}/`);
+    expect(text).toContain(`/_media/${a.ids.job1_after}/`);
+    out = [];
+    return { before: b.ids.job1_before!, after: a.ids.job1_after!, beforeGrant: b.grantId, afterGrant: a.grantId };
+  }
+
+  it("(a) one grant, the before withdrawn: promoted, neither id served, one row naming both with pairPartners, the after kept approved, one email with the before pair line and the takedown line, CF2 empty", async () => {
+    const { ids, grantId } = await served(["job1_before", "job1_after"]);
+    const before = ids.job1_before!;
+    const after = ids.job1_after!;
+    const afterRow = { ...media(after) };
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    const mail = removals().length;
+
+    expect(await withdraw([before], cli(outboxSender()))).toBe(0);
+
+    const served_ = (await store.readServedSite(SLUG, roots))!;
+    const text = JSON.stringify(served_.pages);
+    expect(text).not.toContain(before);
+    expect(text).not.toContain(after);
+    expect(modelCalls).toBe(0);
+    expect(served_.inputs!.ownerChange).toEqual({ added: [], removed: [before, after].sort(), pairPartners: [{ removed: after, because: before }] });
+
+    const fresh = await freshRows(ledger);
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]).toMatchObject({
+      consentGrantId: grantId,
+      payload: { siteRef: served_.ref, added: [], removed: [before, after].sort(), pairPartners: [{ removed: after, because: before }] },
+      notifiedAt: world.now.toISOString(),
+    });
+
+    // The partner: approved, reviewedAt and reviewedBy unchanged, grant unrevoked, bytes readable.
+    expect(media(after)).toMatchObject({ reviewStatus: "approved", reviewedAt: afterRow.reviewedAt, reviewedBy: afterRow.reviewedBy, consentGrantId: afterRow.consentGrantId });
+    expect(grantOf(after).revokedAt).toBeNull();
+    expect(world.bytes.get(media(after).storagePath)).not.toBeNull();
+    expect(await ownerVariantReadable(media(after), world.bytes)).toBe(true);
+    expect(media(before).reviewStatus).toBe("withdrawn");
+
+    // One email, the counts by id, then the pair line and the takedown line, verbatim.
+    const sent = removals().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ added: 0, removed: 2, subject: "2 photos are off your site" });
+    expect(paragraphs(sent[0]!)).toEqual([
+      "Hi, 2 of your photos are off Vandenberg Roofing's site now:",
+      `https://${SLUG}.customerready.app/?k=v1.test`,
+      "One of the photos that came off was a before photo. We show before and after photos only in pairs, so its after photo came off too. We kept the after photo, and it can go back up later next to a new before photo of that job.",
+      PHOTOS_TAKEDOWN_LINE,
+      "Brendan",
+      "CustomerReady, a product of The North.",
+    ]);
+
+    // CF2: the version's change is fully on the ledger.
+    expect(ownerLedgerMissing(served_.ref, served_.inputs!.ownerChange, await world.review.siteActions.listBySlug(SLUG))).toEqual({ added: [], removed: [] });
+
+    // The operator was told which partner comes off and that it stays approved.
+    expect(out).toContain(
+      `pair      ${before}: Its after photo, ${after}, is the other half of the before and after pair on the site, so it comes off the site too. It stays approved: its grant and stored copy are kept, and it can go back up beside a new before photo of that job.`,
+    );
+    expect(out).toContain(`promoted  ${SLUG}: 0 photos put up, 2 taken down; the new version is served`);
+  });
+
+  it("(b) the after withdrawn: the after-variant pair line", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    const mail = removals().length;
+    expect(await withdraw([ids.job1_after!], cli(outboxSender()))).toBe(0);
+    const sent = removals().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(paragraphs(sent[0]!)).toContain(PAIR_PARTNER_LINES.after);
+    expect(PAIR_PARTNER_LINES.after).toBe(
+      "One of the photos that came off was an after photo. We show before and after photos only in pairs, so its before photo came off too. We kept the before photo, and it can go back up later next to a new after photo of that job.",
+    );
+    expect(mailText(sent[0]!)).not.toContain(PAIR_PARTNER_LINES.before);
+    expect(media(ids.job1_before!).reviewStatus).toBe("approved");
+    expect(out.some((l) => l.startsWith(`pair      ${ids.job1_after}: Its before photo, ${ids.job1_before},`))).toBe(true);
+  });
+
+  it("(c) halves on two grants: two rows, each naming its own photo, pairPartners on the partner's grant's row, one email", async () => {
+    const t = await servedOnTwoGrants();
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    const mail = removals().length;
+    expect(await withdraw([t.before], cli(outboxSender()))).toBe(0);
+    const ref = (await store.readServedSite(SLUG, roots))!.ref;
+    const fresh = await freshRows(ledger);
+    expect(fresh).toHaveLength(2);
+    const onBefore = fresh.find((r) => r.consentGrantId === t.beforeGrant)!;
+    const onAfter = fresh.find((r) => r.consentGrantId === t.afterGrant)!;
+    expect(onBefore.payload).toEqual({ siteRef: ref, added: [], removed: [t.before] });
+    expect(onAfter.payload).toEqual({ siteRef: ref, added: [], removed: [t.after], pairPartners: [{ removed: t.after, because: t.before }] });
+    expect(fresh.every((r) => r.notifiedAt === world.now.toISOString())).toBe(true);
+    const sent = removals().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ removed: 2, subject: "2 photos are off your site" });
+    expect(paragraphs(sent[0]!)).toContain(PAIR_PARTNER_LINES.before);
+    expect(grantOf(t.after).revokedAt).toBeNull();
+  });
+
+  it("(d) the before's grant revoked, the after on a live grant: the same outcome and the same line", async () => {
+    const t = await servedOnTwoGrants();
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    const mail = removals().length;
+    world.state.grants = world.state.grants.map((g) => (g.id === t.beforeGrant ? { ...g, revokedAt: world.now.toISOString() } : g));
+
+    const outcome = await promoteOwnerPhotos(SLUG, promoteDeps(outboxSender()));
+
+    expect(outcome).toMatchObject({ kind: "promoted", added: [], removed: [t.before, t.after].sort(), notify: { notified: true } });
+    expect(await servedPagesText()).not.toContain(t.after);
+    const fresh = await freshRows(ledger);
+    expect(fresh.find((r) => r.consentGrantId === t.afterGrant)!.payload).toMatchObject({ removed: [t.after], pairPartners: [{ removed: t.after, because: t.before }] });
+    expect(fresh.find((r) => r.consentGrantId === t.beforeGrant)!.payload).toEqual({ siteRef: expect.any(String), added: [], removed: [t.before] });
+    expect(media(t.after).reviewStatus).toBe("approved");
+    expect(media(t.before).reviewStatus).toBe("approved");
+    const sent = removals().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(paragraphs(sent[0]!)).toEqual(expect.arrayContaining([PAIR_PARTNER_LINES.before, PHOTOS_TAKEDOWN_LINE]));
+  });
+
+  it("(e) a new before approved later in that job's slot: both go up, '2 of your photos are up' with the takedown line and no pair line", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    expect(await withdraw([ids.job1_before!], cli(outboxSender()))).toBe(0);
+    const mail = outbox().length;
+    const next = await sendOwnerPhotos(world, SLUG, ["job1_before"]);
+    out = [];
+    expect(await run(["--approve", next.ids.job1_before!, "--operator", OPERATOR], cli(outboxSender()))).toBe(0);
+    const text = await servedPagesText();
+    expect(text).toContain(`/_media/${next.ids.job1_before}/`);
+    expect(text).toContain(`/_media/${ids.job1_after}/`);
+    const sent = outbox().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ added: 2, removed: 0, subject: "2 of your photos are up" });
+    expect(paragraphs(sent[0]!)).toContain(PHOTOS_TAKEDOWN_LINE);
+    for (const line of Object.values(PAIR_PARTNER_LINES)) expect(mailText(sent[0]!)).not.toContain(line);
+  });
+
+  it("(f) another complete approved pair waiting: 2 up, 2 off, the mixed email with the pair line and one takedown line", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    // A second job's pair, approved while the first is served: it waits.
+    const second = await sendOwnerPhotos(world, SLUG, ["job2_before", "job2_after"]);
+    expect(await run(["--approve", second.ids.job2_before!, second.ids.job2_after!, "--operator", OPERATOR], cli(outboxSender()))).toBe(0);
+    expect(await servedPagesText()).not.toContain(second.ids.job2_before!);
+    const mail = outbox().length;
+
+    expect(await withdraw([ids.job1_before!], cli(outboxSender()))).toBe(0);
+
+    const text = await servedPagesText();
+    expect(text).toContain(`/_media/${second.ids.job2_before}/`);
+    expect(text).toContain(`/_media/${second.ids.job2_after}/`);
+    expect(text).not.toContain(ids.job1_after!);
+    const sent = outbox().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ added: 2, removed: 2, subject: "Photos on your site: 2 up, 2 off" });
+    const body = paragraphs(sent[0]!);
+    expect(body.slice(0, 4)).toEqual([
+      "Hi, 2 of your photos are up on Vandenberg Roofing's site now, and 2 are off:",
+      `https://${SLUG}.customerready.app/?k=v1.test`,
+      PAIR_PARTNER_LINES.before,
+      PHOTOS_TAKEDOWN_LINE,
+    ]);
+    expect(body.filter((p) => p === PHOTOS_TAKEDOWN_LINE)).toHaveLength(1);
+  }, 60_000);
+
+  it("(g) the partner's variant unreadable with its half withdrawn: the takedown finishes", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    await world.bytes.remove({ tenantId: world.tenants.get(SLUG)!.tenantId, mediaId: ids.job1_after! });
+    expect(await ownerVariantReadable(media(ids.job1_after!), world.bytes)).toBe(false);
+    expect(await withdraw([ids.job1_before!], cli(outboxSender()))).toBe(0);
+    const text = await servedPagesText();
+    expect(text).not.toContain(ids.job1_before!);
+    expect(text).not.toContain(ids.job1_after!);
+    expect(out).toContain(`skipped   ${ids.job1_after}: variants missing`);
+    expect(media(ids.job1_after!).reviewStatus).toBe("approved");
+  });
+
+  it("(g) the same unreadable partner with its half not asked still refuses variants_unreadable, and nothing is written", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    await world.bytes.remove({ tenantId: world.tenants.get(SLUG)!.tenantId, mediaId: ids.job1_after! });
+    const before = digestOfSite();
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    const outcome = await promoteOwnerPhotos(SLUG, promoteDeps(outboxSender()));
+    expect(outcome).toMatchObject({ kind: "refused", reason: "variants_unreadable" });
+    expect(digestOfSite()).toBe(before);
+    expect(await world.review.siteActions.listBySlug(SLUG)).toEqual(ledger);
+  });
+
+  it("(g) a half under its floor, not asked, still refuses owner_photo_below_floor; its partner is not exempted", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    world.state.media = world.state.media.map((m) => (m.id === ids.job1_before ? { ...m, width: 900, height: 560 } : m));
+    const before = digestOfSite();
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    const outcome = await promoteOwnerPhotos(SLUG, promoteDeps(outboxSender()));
+    expect(outcome).toMatchObject({ kind: "refused", reason: "owner_photo_below_floor" });
+    expect(digestOfSite()).toBe(before);
+    expect(await world.review.siteActions.listBySlug(SLUG)).toEqual(ledger);
+  });
+
+  it("(i) a failed send, then the partner withdrawn, then a re-run: '2 photos are off' with no pair line", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    const failing: PhotoEmailSender = {
+      async send() {
+        throw new Error("provider down");
+      },
+    };
+    const ledger = await world.review.siteActions.listBySlug(SLUG);
+    expect(await withdraw([ids.job1_before!], cli(failing))).toBe(1);
+    const [row] = await freshRows(ledger);
+    expect(row).toMatchObject({ payload: { pairPartners: [{ removed: ids.job1_after, because: ids.job1_before }] }, notifiedAt: null });
+    const mail = outbox().length;
+
+    world.now = new Date("2026-09-25T13:00:00.000Z");
+    out = [];
+    expect(await withdraw([ids.job1_after!], cli(outboxSender()))).toBe(0);
+
+    const sent = outbox().slice(mail);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ added: 0, removed: 2, subject: "2 photos are off your site" });
+    for (const line of Object.values(PAIR_PARTNER_LINES)) expect(mailText(sent[0]!)).not.toContain(line);
+    expect(mailText(sent[0]!)).not.toContain(PHOTOS_TAKEDOWN_LINE);
+    // No second row: the site did not change; the one row is now stamped.
+    const rows = await freshRows(ledger);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.notifiedAt).toBe("2026-09-25T13:00:00.000Z");
+    // The partner was already off the site, so no pair line is printed for it.
+    expect(out.some((l) => l.startsWith("pair "))).toBe(false);
+  });
+
+  it("the partner put back up before the send drops the pair line; the counts still tell the truth by id", async () => {
+    const { ids } = await served(["job1_before", "job1_after"]);
+    const failing: PhotoEmailSender = {
+      async send() {
+        throw new Error("provider down");
+      },
+    };
+    expect(await withdraw([ids.job1_before!], cli(failing))).toBe(1);
+    const mail = outbox().length;
+    // A new before in the job's slot puts the kept after back up; one email covers both rows.
+    const next = await sendOwnerPhotos(world, SLUG, ["job1_before"]);
+    await approvePhotos(SLUG, [next.ids.job1_before!], OPERATOR, { tables: world.tables, review: world.review, bytes: world.bytes, now: () => world.now });
+    const outcome = await promoteOwnerPhotos(SLUG, promoteDeps(outboxSender()));
+    expect(outcome).toMatchObject({ kind: "promoted", added: [next.ids.job1_before, ids.job1_after].sort() });
+    const sent = outbox().slice(mail);
+    expect(sent).toHaveLength(1);
+    // By id: the old before is off, the new before and the after are up.
+    expect(sent[0]!.data).toMatchObject({ added: 2, removed: 1 });
+    for (const line of Object.values(PAIR_PARTNER_LINES)) expect(mailText(sent[0]!)).not.toContain(line);
   });
 });

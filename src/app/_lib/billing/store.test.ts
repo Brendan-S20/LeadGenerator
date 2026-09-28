@@ -91,4 +91,17 @@ describe("billing anchor day math", () => {
     expect(next.getUTCMonth()).toBe(1); // February
     expect(next.getUTCDate()).toBe(28);
   });
+
+  it("sprint hh: a record written before the live flag existed reads live null, never a guess", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(root.subscriptionsRoot, { recursive: true });
+    const legacy: Record<string, unknown> = { ...emptySubscription("legacy-roofing"), state: "active" };
+    delete legacy.live;
+    writeFileSync(join(root.subscriptionsRoot, "legacy-roofing.json"), JSON.stringify(legacy), "utf8");
+    expect((await loadSubscription("legacy-roofing", root)).live).toBeNull();
+    writeFileSync(join(root.subscriptionsRoot, "legacy-roofing.json"), JSON.stringify({ ...legacy, live: "yes" }), "utf8");
+    expect((await loadSubscription("legacy-roofing", root)).live).toBeNull();
+    writeFileSync(join(root.subscriptionsRoot, "legacy-roofing.json"), JSON.stringify({ ...legacy, live: true }), "utf8");
+    expect((await loadSubscription("legacy-roofing", root)).live).toBe(true);
+  });
 });

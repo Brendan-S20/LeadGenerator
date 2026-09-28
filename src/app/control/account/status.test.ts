@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
-import { AccountStatusLine, type AccountStatusView } from "./status";
+import { AccountStatusLine, stateLine, type AccountStatusView } from "./status";
 
 /**
  * The account page's status card, every state, rendered (INV-26 ruling
@@ -16,10 +16,18 @@ function render(view: AccountStatusView): string {
   return renderToStaticMarkup(createElement(AccountStatusLine, { view }));
 }
 
-const plain = (state: AccountStatusView["state"]): AccountStatusView => ({ state, canceledSiteLine: null, exportProfile: null, exportSite: null });
+/** A test record's view (live false), the page's shape for every state but canceled. */
+const plain = (state: AccountStatusView["state"]): AccountStatusView => ({
+  state,
+  line: stateLine(state, { live: false, read: null, afterLastRetry: "cancel" }),
+  canceledSiteLine: null,
+  exportProfile: null,
+  exportSite: null,
+});
 
 const canceledToday: AccountStatusView = {
   state: "canceled",
+  line: stateLine("canceled", { live: null, read: null }),
   canceledSiteLine: canceledSiteLine({ kind: "up" }),
   exportProfile: exportProfileSentence(false),
   exportSite: exportSiteSentence({ kind: "none" }),

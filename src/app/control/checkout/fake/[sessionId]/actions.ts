@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import { buildReceiptMessage } from "@/app/_lib/accounts/customer-notices";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
-import { loadCheckoutContext } from "@/app/_lib/billing/checkout-context";
+import { contextLive, loadCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { originFromHeaders } from "@/app/_lib/origin";
 
@@ -21,6 +21,12 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
  * numbers come from the same record the account page reads.
  */
 export async function approveCheckoutAction(sessionId: string): Promise<void> {
+  // A session whose own flag does not say test cannot be submitted here
+  // (docs/03 INV-28, sprint hh ruling: no flag, no submit; a live session
+  // goes to the provider's page, never through the fake).
+  if (contextLive(loadCheckoutContext(sessionId)) !== false) {
+    redirect(publicPath(`/checkout/fake/${encodeURIComponent(sessionId)}?error=checkout_failed`));
+  }
   const billing = currentFakeBilling();
 
   try {

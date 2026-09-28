@@ -93,7 +93,19 @@ export const StoredSiteInputs = z
      * can have them written by a re-run, exactly.
      */
     ownerChange: z
-      .object({ added: z.array(z.string().min(1)), removed: z.array(z.string().min(1)) })
+      .object({
+        added: z.array(z.string().min(1)),
+        removed: z.array(z.string().min(1)),
+        /**
+         * Each removed id that left as the other half of the served pair
+         * whose half the owner asked down, and that half (docs/03 INV-14,
+         * "Ruling 2026-09-27, half a before/after pair withdrawn", item 3).
+         * Absent when there is none, so a version written before it parses.
+         */
+        pairPartners: z
+          .array(z.object({ removed: z.string().min(1), because: z.string().min(1) }).strict())
+          .optional(),
+      })
       .strict()
       .optional(),
   })

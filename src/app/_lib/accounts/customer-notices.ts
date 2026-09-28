@@ -1,6 +1,6 @@
 import type { EmailMessage } from "@/lib/providers/email";
 import { tierById, type TierId } from "@/lib/providers/billing";
-import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import type { CheckoutReceiptLine, SubscriptionRecord } from "@/app/_lib/billing/store";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { composeReceiptEmail, composeSubscriptionCanceledEmail, NoticeCompositionError } from "./notices";
@@ -46,7 +46,9 @@ export async function buildReceiptMessage(
 ): Promise<NoticeBuild<ReceiptMessage>> {
   if (!subscription.ownerEmail) return { ok: false, reason: "no_recipient" };
   if (!subscription.tier) return { ok: false, reason: "no_tier" };
-  const receipt = subscription.receipts.at(-1);
+  // The test checkout's own row. A paid invoice row (a renewal, or a live
+  // first charge) has no approved receipt path from here yet.
+  const receipt = subscription.receipts.filter((r): r is CheckoutReceiptLine => r.type === "checkout.completed").at(-1);
   if (!receipt) return { ok: false, reason: "no_receipt" };
   const tier = tierById(subscription.tier);
 

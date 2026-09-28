@@ -13,11 +13,15 @@ import {
   mediaIdsIn,
   ownerLedgerUnfinished,
   ownerVariantReadable,
+  pairPartnerAsked,
+  pairPartnersOf,
   placedOwnerMap,
   removalAsked,
+  removalCause,
   servedFloorProblem,
   type OwnerChangeFinish,
   type PromoteDeps,
+  type RemovalCause,
 } from "@/app/_lib/photos/promote";
 import type { OwnerMediaRow } from "@/app/_lib/photos/tables";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
@@ -50,7 +54,10 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *        is carried, and its 640 WebP variant must read back
  *        (`variants_unreadable`, ruling B1, as the promote refuses); a photo
  *        withdrawn or whose grant was revoked is a takedown the owner asked
- *        for, and then the photo email must be sendable (the promote's
+ *        for, and so is the other half of the served pair whose half was
+ *        (docs/03 INV-14, "Ruling 2026-09-27, half a before/after pair
+ *        withdrawn": not carried, its variant not read, kept approved), and
+ *        then the photo email must be sendable (the promote's
  *        `no_email_sender`, `no_reply_to`, `no_recipient`, `no_site_link`);
  *        any other state would take a photo down unasked
  *        (`unrequested_removal`). The promote that put the served photos up
@@ -368,14 +375,20 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   }
 
   // 4. Ruling B1, over the exact bytes a swap would serve: a served photo
-  // leaves the site only when the owner asked (the promote's own test,
-  // `removalAsked`, read live now).
+  // leaves the site only when the owner asked, or as the other half of the
+  // served pair whose half he asked down (the promote's own shared test,
+  // `removalCause`, read live now).
   const drawn = mediaIdsIn(site.pages);
   const dropped = [...servedIds].filter((id) => !drawn.has(id)).sort();
+  const servedMap = served.inputs ? ownerMapOf(served.inputs) : {};
   const unasked: string[] = [];
-  for (const id of dropped) if (!owners || !(await removalAsked(slug, id, owners.deps.tables))) unasked.push(id);
+  const causes = new Map<string, RemovalCause>();
+  for (const id of dropped) {
+    const cause = owners ? await removalCause(slug, id, servedMap, owners.deps.tables) : null;
+    if (cause) causes.set(id, cause);
+    else unasked.push(id);
+  }
   if (unasked.length > 0) {
-    const servedMap = served.inputs ? ownerMapOf(served.inputs) : {};
     const kinds = Object.values(servedMap).filter((p) => unasked.includes(p!.mediaId)).map((p) => p!.slot);
     const live = new Map((owners?.carry ?? []).map((r) => [r.id, r]));
     const floors = unasked
@@ -392,7 +405,10 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   // version, so a ledger write that fails after the swap is finished by a
   // promote re-run (`ownerLedgerUnfinished`).
   const removed = dropped;
-  if (removed.length > 0) site = { ...site, inputs: { ...site.inputs, ownerChange: { added: [], removed } } };
+  const pairPartners = pairPartnersOf(causes);
+  if (removed.length > 0) {
+    site = { ...site, inputs: { ...site.inputs, ownerChange: { added: [], removed, ...(pairPartners.length > 0 ? { pairPartners } : {}) } } };
+  }
 
   // 5. The full gate over exactly what would be served.
   const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
@@ -429,7 +445,10 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   // email, as the promote writes them. From here nothing throws.
   const takedown =
     owners && removed.length > 0
-      ? { removed, ...(await finishOwnerChange(slug, result.ref, { added: [], removed }, carried ? idsOf(carried.map) : new Set(), record.facts.displayName, owners.deps)) }
+      ? {
+          removed,
+          ...(await finishOwnerChange(slug, result.ref, { added: [], removed, pairPartners }, carried ? idsOf(carried.map) : new Set(), record.facts.displayName, owners.deps)),
+        }
       : null;
 
   // 9. The notice. The swap stands whatever happens.
@@ -483,10 +502,19 @@ async function preflightOwnerPhotos(
   }
   const carry: OwnerMediaRow[] = [];
   const asked: string[] = [];
+  const servedMap = ownerMapOf(inputs);
   for (const id of [...servedIds].sort()) {
     const row = await owner.tables.ownerMedia.getById(slug, id);
     const grant = row ? await owner.tables.sitePhotoGrants.getById(slug, row.consentGrantId) : null;
     if (row && row.reviewStatus === "approved" && grant && grant.revokedAt === null) {
+      // The other half of the served pair whose half the owner asked down
+      // is not carried: half a pair never renders, so it leaves with its
+      // half, kept and still approved (the half-pair ruling, item 1). Its
+      // variant is not read: a storage failure never blocks that takedown.
+      if (await pairPartnerAsked(slug, id, servedMap, owner.tables)) {
+        asked.push(id);
+        continue;
+      }
       if (!(await ownerVariantReadable(row, owner.bytes))) return { ok: false, reason: "variants_unreadable" };
       carry.push(row);
     } else if (await removalAsked(slug, id, owner.tables)) {
@@ -497,7 +525,6 @@ async function preflightOwnerPhotos(
   }
   // A served pair under the pair floor can be drawn by no plan: say so before spending.
   const live = new Map(carry.map((r) => [r.id, r]));
-  const servedMap = ownerMapOf(inputs);
   for (const row of carry) {
     const kind = Object.values(servedMap).find((p) => p!.mediaId === row.id)?.slot;
     if ((kind === "job_before" || kind === "job_after") && servedFloorProblem(inputs.plan.pack, servedMap, row.id, live)) {

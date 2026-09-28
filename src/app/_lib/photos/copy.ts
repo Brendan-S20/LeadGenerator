@@ -248,8 +248,19 @@ export function linkEmail(business: string, link: string): EmailCopy {
  *      throws on anything else, so it cannot emit one.
  *   3. The strings are pinned by `copy.test.ts`, as 9.7 is, and the retired
  *      platform strings are asserted gone.
- * The takedown line rides only when a photo went up. A removal carries no
- * takedown invitation; the reply-to still reaches the watched inbox (U2).
+ * The takedown line rides when a photo went up, and with the pair line. A
+ * plain removal carries no takedown invitation; the reply-to still reaches
+ * the watched inbox (U2).
+ *
+ * THE PAIR LINE. docs/03 INV-14, "Ruling 2026-09-27, half a before/after pair
+ * withdrawn", item 4, approved verbatim: when the owner asked one half of the
+ * served pair down, its partner came off too and was kept. After the site
+ * link, one of the two lines below (keyed on which half was asked), then
+ * `PHOTOS_TAKEDOWN_LINE`, because a photo he did not ask about is off but
+ * kept and may return. The caller decides at send time from a live read of
+ * the partner (`pairLineHalf` in `./promote.ts`); the composer refuses a
+ * pair line with fewer than 2 removed. It says "came off", never "you
+ * asked", and names no id, path or image.
  *
  * Rule 2 of section 9 ("nowhere else"): it links to the site and never
  * carries a photo. Text only; nothing here takes an image, a media id or a
@@ -271,12 +282,31 @@ export function isSiteLinkOnly(link: string): boolean {
   return keys.length === 0 || (keys.length === 1 && keys[0] === "k" && url.searchParams.getAll("k").length === 1);
 }
 
+/** Which half the owner asked down: the before (its after came off too) or the after (its before came off too). */
+export type PairLineHalf = "before" | "after";
+
+/** The half-pair ruling's two pair partner lines, approved verbatim. Keyed on the half that was asked. */
+export const PAIR_PARTNER_LINES: Readonly<Record<PairLineHalf, string>> = {
+  before:
+    "One of the photos that came off was a before photo. We show before and after photos only in pairs, so its after photo came off too. We kept the after photo, and it can go back up later next to a new before photo of that job.",
+  after:
+    "One of the photos that came off was an after photo. We show before and after photos only in pairs, so its before photo came off too. We kept the before photo, and it can go back up later next to a new after photo of that job.",
+};
+
 const isAre = (n: number) => (n === 1 ? "is" : "are");
 
-export function photosUpEmail(business: string, siteLink: string, change: { readonly added: number; readonly removed: number }): EmailCopy {
+export function photosUpEmail(
+  business: string,
+  siteLink: string,
+  change: { readonly added: number; readonly removed: number },
+  pairHalf: PairLineHalf | null = null,
+): EmailCopy {
   const { added: n, removed: m } = change;
   if (!Number.isInteger(n) || !Number.isInteger(m) || n < 0 || m < 0 || n + m === 0) {
     throw new Error("The photos email needs a true change: at least one photo up or off.");
+  }
+  if (pairHalf !== null && m < 2) {
+    throw new Error("The pair line needs both halves of the pair counted off: at least 2 photos removed.");
   }
   if (!isSiteLinkOnly(siteLink)) {
     throw new Error("The photos email carries only the site link, never an upload or sign-in link (B5 condition 2).");
@@ -299,6 +329,13 @@ export function photosUpEmail(business: string, siteLink: string, change: { read
         : `Hi, ${m} of your photos ${isAre(m)} off ${business}'s site now:`;
   return {
     subject,
-    paragraphs: [opening, siteLink, ...(n > 0 ? [PHOTOS_TAKEDOWN_LINE] : []), EMAIL_SIGNATURE, EMAIL_FOOTER],
+    paragraphs: [
+      opening,
+      siteLink,
+      ...(pairHalf !== null ? [PAIR_PARTNER_LINES[pairHalf]] : []),
+      ...(n > 0 || pairHalf !== null ? [PHOTOS_TAKEDOWN_LINE] : []),
+      EMAIL_SIGNATURE,
+      EMAIL_FOOTER,
+    ],
   };
 }

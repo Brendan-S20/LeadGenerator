@@ -1,5 +1,6 @@
 import type { CustomerWriteAction, LifecycleAttention, LifecycleConfirmView } from "@/app/_lib/ops/customer-write";
 import type { SubscriptionRow } from "@/app/_lib/ops/subscriptions";
+import { receiptAmountText, receiptIsTest } from "@/app/_lib/billing/receipts";
 import { REFUSAL_TEXT, type LifecycleBanner } from "./banners";
 
 /**
@@ -141,8 +142,8 @@ export function SubscriptionRowView({ row, write }: { row: SubscriptionRow; writ
             <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
               {row.receipts.map((receipt) => (
                 <li key={receipt.key}>
-                  {receipt.test ? <span className="ops-test">TEST </span> : null}
-                  {stamp(receipt.at)}, {receipt.tier}, ${receipt.priceUsd}.00, {receipt.type}
+                  {receiptIsTest(receipt) ? <span className="ops-test">TEST </span> : null}
+                  {stamp(receipt.at)}, {receipt.tier ?? "no tier"}, {receiptAmountText(receipt)}, {receipt.type}
                 </li>
               ))}
             </ul>

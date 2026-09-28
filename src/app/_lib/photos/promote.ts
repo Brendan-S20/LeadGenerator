@@ -72,7 +72,13 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  *      that is exactly what the served version shows, there is nothing to
  *      put up; step 7 still runs, so a re-run finishes a notice that failed.
  *      A served photo leaves only when withdrawn or its grant revoked
- *      (ruling B1); any other removal refuses (`unrequested_removal`).
+ *      (ruling B1), or as the other half of the served pair whose half was
+ *      (docs/03 INV-14, "Ruling 2026-09-27, half a before/after pair
+ *      withdrawn": `removalCause`, shared with the regenerate); any other
+ *      removal refuses (`unrequested_removal`). Such a partner stays
+ *      approved, its grant and bytes untouched; the ledger row on its own
+ *      grant names it in `pairPartners`, and the email adds the approved
+ *      pair line while the partner is still approved and not served.
  *   4. The full QA gate, the same four calls `generateSite` makes plus the
  *      owner image rule (every `/_media` image resolves to a placed stock
  *      photo or an approved owner photo of this tenant, with its recorded
@@ -380,22 +386,131 @@ export async function removalAsked(slug: string, id: string, tables: Pick<PhotoT
   return row !== null && (row.reviewStatus === "withdrawn" || !grant || grant.revokedAt !== null);
 }
 
-async function writeActions(
+/** The other half of the served before and after pair, or null when `id` is not a half of it. */
+export function servedPairPartner(served: OwnerPhotoMap, id: string): string | null {
+  const before = served.job_before?.mediaId;
+  const after = served.job_after?.mediaId;
+  if (!before || !after || before === after) return null;
+  if (id === before) return after;
+  if (id === after) return before;
+  return null;
+}
+
+/**
+ * docs/03 INV-14, "Ruling 2026-09-27, half a before/after pair withdrawn",
+ * item 1: the id of the asked half when `id` is the other half of the served
+ * pair and that half is itself asked on B1's terms (withdrawn, or its grant
+ * missing or revoked), else null. Narrow by construction: only the served
+ * pair's other half, and only when its own half is asked; a floor miss or an
+ * unrequested drop of the half never reaches it.
+ */
+export async function pairPartnerAsked(
   slug: string,
-  ref: string,
-  change: { added: readonly string[]; removed: readonly string[] },
-  deps: PromoteDeps,
-  at: string,
-): Promise<SitePhotoActionRow[]> {
+  id: string,
+  served: OwnerPhotoMap,
+  tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">,
+): Promise<string | null> {
+  const half = servedPairPartner(served, id);
+  return half !== null && (await removalAsked(slug, half, tables)) ? half : null;
+}
+
+/** Why a served photo may leave the site without refusal (ruling B1, and the half-pair ruling's one exemption). */
+export type RemovalCause = { readonly kind: "asked" } | { readonly kind: "pair_partner"; readonly because: string };
+
+/**
+ * The one shared B1 check, used by the promote's B1 loop and the
+ * regenerate's carry-forward so the two never diverge: `asked` when the
+ * owner asked for this photo to come down, `pair_partner` when it is the
+ * other half of the served pair whose half he asked for, null otherwise
+ * (the caller refuses).
+ */
+export async function removalCause(
+  slug: string,
+  id: string,
+  served: OwnerPhotoMap,
+  tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">,
+): Promise<RemovalCause | null> {
+  if (await removalAsked(slug, id, tables)) return { kind: "asked" };
+  const because = await pairPartnerAsked(slug, id, served, tables);
+  return because ? { kind: "pair_partner", because } : null;
+}
+
+/** One pair partner removal as the ledger records it: the partner id and the asked half that caused it. */
+export interface PairPartnerRemoval {
+  readonly removed: string;
+  readonly because: string;
+}
+
+/** The pair partner removals among `causes`, sorted by partner id. */
+export function pairPartnersOf(causes: ReadonlyMap<string, RemovalCause>): PairPartnerRemoval[] {
+  return [...causes.entries()]
+    .filter((e): e is [string, Extract<RemovalCause, { kind: "pair_partner" }>] => e[1].kind === "pair_partner")
+    .map(([removed, cause]) => ({ removed, because: cause.because }))
+    .sort((a, b) => a.removed.localeCompare(b.removed));
+}
+
+/** A photo that comes off with a withdraw because it is the other half of the served pair (the half-pair ruling, item 5). */
+export interface WithdrawPartner {
+  /** The partner that comes off and stays approved. */
+  readonly partner: string;
+  /** The half being withdrawn. */
+  readonly because: string;
+  /** The partner's own half of the pair. */
+  readonly partnerHalf: "before" | "after";
+}
+
+/**
+ * What an operator is told before a withdraw of `ids` (the half-pair ruling,
+ * item 5): for each id that is a half of the served pair, the other half,
+ * when it is not itself being withdrawn and is not already asked down. Read
+ * only. Empty when nothing is served or no id is a pair half.
+ */
+export async function withdrawPairPartners(
+  slug: string,
+  ids: readonly string[],
+  deps: { readonly tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">; readonly readServed: (slug: string) => Promise<ServedSite | null> },
+): Promise<WithdrawPartner[]> {
+  const served = await deps.readServed(slug);
+  if (!served?.inputs) return [];
+  const map = ownerMapOf(served.inputs);
+  const asking = new Set(ids);
+  const out: WithdrawPartner[] = [];
+  for (const id of [...asking].sort()) {
+    const partner = servedPairPartner(map, id);
+    if (!partner || asking.has(partner) || (await removalAsked(slug, partner, deps.tables))) continue;
+    out.push({ partner, because: id, partnerHalf: map.job_after?.mediaId === partner ? "after" : "before" });
+  }
+  return out;
+}
+
+/** The operator line for one withdraw partner, for `photo-link --withdraw` and the /ops/uploads withdraw confirm. Operator-only text. */
+export function withdrawPartnerLine(p: WithdrawPartner): string {
+  const other = p.partnerHalf === "after" ? "before" : "after";
+  return `Its ${p.partnerHalf} photo, ${p.partner}, is the other half of the before and after pair on the site, so it comes off the site too. It stays approved: its grant and stored copy are kept, and it can go back up beside a new ${other} photo of that job.`;
+}
+
+/** A version's owner-photo change, as the ledger writes it. `pairPartners` names each removed partner of an asked half (the half-pair ruling, item 3). */
+export interface OwnerChange {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly pairPartners?: readonly PairPartnerRemoval[];
+}
+
+async function writeActions(slug: string, ref: string, change: OwnerChange, deps: PromoteDeps, at: string): Promise<SitePhotoActionRow[]> {
   // Grouped by the grant each photo was sent under (never rewritten, the
   // INV-14 ruling's rule 3): one row when they share a grant, the usual case.
-  const byGrant = new Map<string, { added: string[]; removed: string[] }>();
+  // A pair partner's removal lands on the partner's own grant, like any
+  // removed id, and that row also says why (`pairPartners`).
+  const byGrant = new Map<string, { added: string[]; removed: string[]; pairPartners: PairPartnerRemoval[] }>();
+  const partnerOf = new Map((change.pairPartners ?? []).map((p) => [p.removed, p]));
   const put = async (id: string, side: "added" | "removed") => {
     // Any status: a photo taken down is withdrawn by now, and its row still names its grant.
     const row = await deps.tables.ownerMedia.getById(slug, id);
     if (!row) throw new Error(`Owner photo ${id} has no media row, so no action_log row can name its grant (INV-1).`);
-    const entry = byGrant.get(row.consentGrantId) ?? { added: [], removed: [] };
+    const entry = byGrant.get(row.consentGrantId) ?? { added: [], removed: [], pairPartners: [] };
     entry[side].push(id);
+    const partner = side === "removed" ? partnerOf.get(id) : undefined;
+    if (partner) entry.pairPartners.push({ removed: partner.removed, because: partner.because });
     byGrant.set(row.consentGrantId, entry);
   };
   for (const id of change.added) await put(id, "added");
@@ -408,7 +523,12 @@ async function writeActions(
         consentGrantId: grant,
         action: SITE_PHOTOS_PROMOTE_ACTION,
         target: `site:${ref}`,
-        payload: { siteRef: ref, added: ids.added, removed: ids.removed },
+        payload: {
+          siteRef: ref,
+          added: ids.added,
+          removed: ids.removed,
+          ...(ids.pairPartners.length > 0 ? { pairPartners: ids.pairPartners } : {}),
+        },
         performedAt: at,
       }),
     );
@@ -473,7 +593,8 @@ async function finishServedLedger(slug: string, served: ServedSite, deps: Promot
   if (!change || (change.added.length === 0 && change.removed.length === 0)) return;
   const missing = ownerLedgerMissing(served.ref, change, await deps.review.siteActions.listBySlug(slug));
   if (missing.added.length === 0 && missing.removed.length === 0) return;
-  await writeActions(slug, served.ref, missing, deps, served.generation.finishedAt || now().toISOString());
+  const pairPartners = (change.pairPartners ?? []).filter((p) => missing.removed.includes(p.removed));
+  await writeActions(slug, served.ref, { ...missing, pairPartners }, deps, served.generation.finishedAt || now().toISOString());
 }
 
 /**
@@ -493,6 +614,50 @@ export function pendingChange(pending: readonly SitePhotoActionRow[], servedNow:
     for (const id of idList(p.removed)) if (!servedNow.has(id)) removed.add(id);
   }
   return { added: added.size, removed: removed.size };
+}
+
+const pairPartnerList = (value: unknown): PairPartnerRemoval[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (v): v is PairPartnerRemoval =>
+          typeof v === "object" && v !== null && typeof (v as PairPartnerRemoval).removed === "string" && typeof (v as PairPartnerRemoval).because === "string",
+      )
+    : [];
+
+/**
+ * The half-pair ruling, item 4: which pair line the email carries, decided at
+ * send time from a live read. A pending row's `pairPartners` entry counts only
+ * while its partner is still approved, its grant unrevoked, and it is not on
+ * the served site now; a partner since withdrawn, revoked or put back up
+ * drops the line, because "We kept ... can go back up" would be false or
+ * stale. "before" when the asked half was the before (the partner is the
+ * after), "after" when it was the after. At most one line (one pair is served
+ * in v1): the latest row's entry. Null when none holds, or when the served
+ * pack cannot say which half the partner is.
+ */
+export async function pairLineHalf(
+  slug: string,
+  pending: readonly SitePhotoActionRow[],
+  servedNow: ReadonlySet<string>,
+  pack: PackId | null,
+  tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">,
+): Promise<"before" | "after" | null> {
+  if (!pack) return null;
+  const kindOf = new Map(slotsFor(pack).map((s) => [s.id, s.kind]));
+  const latestFirst = [...pending].sort((a, b) => b.performedAt.localeCompare(a.performedAt) || b.id.localeCompare(a.id));
+  for (const row of latestFirst) {
+    for (const entry of pairPartnerList((row.payload as { pairPartners?: unknown } | null)?.pairPartners)) {
+      if (servedNow.has(entry.removed)) continue;
+      const partner = await tables.ownerMedia.getById(slug, entry.removed);
+      if (!partner || partner.reviewStatus !== "approved") continue;
+      const grant = await tables.sitePhotoGrants.getById(slug, partner.consentGrantId);
+      if (!grant || grant.revokedAt !== null) continue;
+      const kind = kindOf.get(partner.slot);
+      if (kind === "job_after") return "before";
+      if (kind === "job_before") return "after";
+    }
+  }
+  return null;
 }
 
 /**
@@ -523,8 +688,11 @@ async function notify(
     return { rows: pending.length, notified: false, error: "no_true_change" };
   }
   try {
+    // The pair line needs both halves counted off (the composer refuses it
+    // with fewer than 2 removed); the counts still tell the truth by id.
+    const pairHalf = removed >= 2 ? await pairLineHalf(slug, pending, servedNow, current?.inputs?.plan.pack ?? null, deps.tables) : null;
     await ready.email.send(
-      composePhotosUpEmail({ to: ready.to, replyTo: ready.replyTo, businessName: ready.businessName, siteUrl: ready.siteUrl, added, removed }),
+      composePhotosUpEmail({ to: ready.to, replyTo: ready.replyTo, businessName: ready.businessName, siteUrl: ready.siteUrl, added, removed, pairHalf }),
     );
   } catch (err) {
     return { rows: pending.length, notified: false, error: err instanceof Error ? err.name : "send failed" };
@@ -553,7 +721,7 @@ export interface OwnerChangeFinish {
 export async function finishOwnerChange(
   slug: string,
   ref: string,
-  change: { added: readonly string[]; removed: readonly string[] },
+  change: OwnerChange,
   /** The owner photos the swapped-in version shows, for the email's counts if the served read finds none. */
   placed: ReadonlySet<string>,
   businessName: string,
@@ -620,7 +788,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
 
   // 2. The map, from approved rows whose grant and variants hold.
-  const servedIds = idsOf(ownerMapOf(inputs));
+  const servedMap = ownerMapOf(inputs);
+  const servedIds = idsOf(servedMap);
   const approved = await deps.review.ownerReview.listByStatus(slug, "approved");
   const packSlots = new Set(slotsFor(inputs.plan.pack).map((s) => s.id));
   const usable: OwnerMediaRow[] = [];
@@ -637,8 +806,11 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     }
     if (!(await ownerVariantReadable(row, deps.bytes))) {
       // Ruling B1: a photo already on the served site is never taken down by
-      // a storage failure. A new photo may wait; a served one stops the run.
-      if (servedIds.has(row.id)) {
+      // a storage failure. A new photo may wait; a served one stops the run,
+      // unless it is the partner of a half the owner asked down: it is
+      // leaving anyway, and a storage failure never blocks a takedown he
+      // asked for (the half-pair ruling, item 1).
+      if (servedIds.has(row.id) && !(await pairPartnerAsked(slug, row.id, servedMap, deps.tables))) {
         return refuse("variants_unreadable", `A photo on the served site (${row.id}) cannot be read from storage now; the served site was not changed. Re-run the same command when storage answers.`);
       }
       skipped.push({ mediaId: row.id, why: "variants_missing" });
@@ -658,12 +830,17 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const removed = [...servedIds].filter((id) => !nextIds.has(id)).sort();
 
   // Ruling B1: a served photo leaves only when the owner asked, which today
-  // means it was withdrawn or its grant was revoked. Anything else taking it
-  // off (a renderer change, a map change) refuses, writing nothing, so the
-  // removal email never says "you asked" when he did not.
+  // means it was withdrawn or its grant was revoked, or when it is the other
+  // half of the served pair whose half he asked down (the half-pair ruling,
+  // item 1: half a pair never renders). Anything else taking it off (a
+  // renderer change, a map change, a floor miss) refuses, writing nothing, so
+  // the removal email never tells him about a removal he did not cause.
+  const causes = new Map<string, RemovalCause>();
   for (const id of removed) {
-    if (!(await removalAsked(slug, id, deps.tables))) {
-      const floor = servedFloorProblem(inputs.plan.pack, ownerMapOf(inputs), id, rowsById);
+    const cause = await removalCause(slug, id, servedMap, deps.tables);
+    if (cause) causes.set(id, cause);
+    else {
+      const floor = servedFloorProblem(inputs.plan.pack, servedMap, id, rowsById);
       if (floor) {
         return refuse(
           "owner_photo_below_floor",
@@ -681,7 +858,12 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     return { kind: "unchanged", placed: [...nextIds].sort(), skipped, notify: notifyResult };
   }
 
-  const nextInputs: StoredSiteInputs = { ...inputs, ownerPhotos: map, ownerChange: { added, removed } };
+  const pairPartners = pairPartnersOf(causes);
+  const nextInputs: StoredSiteInputs = {
+    ...inputs,
+    ownerPhotos: map,
+    ownerChange: { added, removed, ...(pairPartners.length > 0 ? { pairPartners } : {}) },
+  };
   const started = Date.now();
   const pages = renderFromInputs(nextInputs, ctx);
   const drawnAgain = new Set([...mediaIdsIn(pages)].filter((id) => offeredIds.has(id)));
@@ -725,7 +907,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   if (result.outcome === "stale") return { kind: "stale" };
 
   // 6 and 7. The ledger, then the notice.
-  await writeActions(slug, result.ref, { added, removed }, deps, finishedAt.toISOString());
+  await writeActions(slug, result.ref, { added, removed, pairPartners }, deps, finishedAt.toISOString());
   const notifyResult = await notify(slug, await deps.review.siteActions.listBySlug(slug), ready, deps, nextIds);
   return { kind: "promoted", ref: result.ref, added, removed, skipped, notify: notifyResult };
 }

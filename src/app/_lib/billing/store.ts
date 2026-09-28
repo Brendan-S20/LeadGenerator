@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
-import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import type { ReceiptRow, SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionState } from "./state";
 
@@ -53,13 +53,56 @@ export function defaultStoreRoot(): StoreRoot {
   };
 }
 
-export interface ReceiptLine {
+/**
+ * A receipt row, one per paid charge. Each carries its OWN live flag, copied
+ * from the provider's `livemode` on the object that paid (a billing event's
+ * `test`, which mirrors it) when the row is written, never defaulted and
+ * never inferred from the environment, the key or the host (docs/03 INV-28,
+ * "Ruling 2026-09-27 (sprint hh), the live billing lines", the key and
+ * condition (a)). `live` is null or absent on a row written before the flag
+ * existed: the account page then renders neither the live nor the test row.
+ */
+export type ReceiptLine = CheckoutReceiptLine | InvoiceReceiptLine;
+
+/** The first charge of a TEST checkout (the fake, or Stripe test mode), as the checkout event recorded it. */
+export interface CheckoutReceiptLine {
   readonly key: string;
   readonly type: "checkout.completed";
   readonly at: string;
   readonly tier: TierId;
   readonly priceUsd: number;
+  /** Written only by a test checkout; a live first charge is recorded from its paid invoice instead. */
   readonly test: true;
+  readonly live?: boolean | null;
+}
+
+/**
+ * A paid invoice (renewals included, and a live checkout's first invoice):
+ * the amount actually paid and the tier of the invoice's OWN price, never the
+ * tenant's current tier (null when that price maps to no tier).
+ */
+export interface InvoiceReceiptLine {
+  readonly key: string;
+  readonly type: "invoice.paid";
+  /** When the invoice was paid. */
+  readonly at: string;
+  readonly invoiceId: string;
+  /** Integer minor units, as the provider reports `amount_paid`. */
+  readonly amountPaidCents: number;
+  /** Lowercase ISO code, as the provider reports it. */
+  readonly currency: string;
+  readonly tier: TierId | null;
+  readonly live: boolean | null;
+}
+
+/** A receipt the postgres store cannot hold yet: the db provider's `receipts` schema carries only test checkout rows. */
+export class ReceiptNotStorableError extends Error {
+  constructor(readonly key: string) {
+    super(
+      "The database store cannot hold this receipt row yet (an invoice row, or a live row): the db provider's receipts schema carries only test checkout rows. Nothing was written.",
+    );
+    this.name = "ReceiptNotStorableError";
+  }
 }
 
 export interface SubscriptionRecord {
@@ -83,6 +126,15 @@ export interface SubscriptionRecord {
    * so this is what the cancel action and a fail-payment simulation call
    * back with. */
   activeSessionId: string | null;
+  /**
+   * The subscription's own mode at the provider: true live, false test,
+   * null when not known. Copied from the provider's `livemode` on the
+   * subscription's own objects (a billing event's `test`, which mirrors it)
+   * and nothing else; never defaulted, never inferred from the environment,
+   * the key or the host. The account page keys every mode-worded line on it,
+   * and a null renders neither version (docs/03 INV-28, sprint hh ruling).
+   */
+  live: boolean | null;
   /** Idempotency ledger for webhook-shaped events: `${type}:${sessionId}:
    * ${occurredAt}`, derived from the event's own content rather than a
    * provider-assigned id, since `BillingEvent` carries none. */
@@ -104,9 +156,17 @@ export function emptySubscription(slug: string): SubscriptionRecord {
     canceledAt: null,
     publishedAt: null,
     activeSessionId: null,
+    live: null,
     processedEventKeys: [],
     receipts: [],
   };
+}
+
+const flagOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
+/** A record as stored, with `live` read strictly: a file written before the flag existed reads null, never a guess. */
+function normalized(raw: SubscriptionRecord): SubscriptionRecord {
+  return { ...raw, live: flagOf((raw as { live?: unknown }).live) };
 }
 
 const BACKEND = selectDataBackend();
@@ -122,17 +182,21 @@ export async function loadSubscription(slug: string, root: StoreRoot = defaultSt
   }
   const f = file(slug, root);
   if (!existsSync(f)) return emptySubscription(slug);
-  return JSON.parse(readFileSync(f, "utf8")) as SubscriptionRecord;
+  return normalized(JSON.parse(readFileSync(f, "utf8")) as SubscriptionRecord);
 }
 
 export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
   if (BACKEND === "postgres") {
+    // Refused before any write: a row the provider cannot read back would
+    // make the whole record unreadable, and writing the event key first would
+    // let a retry skip the lost receipt.
+    const receipts = record.receipts.map(storableReceipt);
     const db = storeDb();
     await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
     // Ledgers after the scalars: each append is idempotent by key, so a
     // retried save re-appends nothing.
     for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
-    for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
+    for (const receipt of receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
     return;
   }
   mkdirSync(root.subscriptionsRoot, { recursive: true });
@@ -158,8 +222,27 @@ export async function listSubscriptionSlugs(root: StoreRoot = defaultStoreRoot()
     .sort();
 }
 
-function fieldsFromRecord(record: SubscriptionRecord): SubscriptionFields {
+/**
+ * The row the db provider's `receipts` schema can hold today: a test checkout
+ * row, with its `live` flag riding as an extra key the provider's schema does
+ * not yet read back (so it reads as null, the safe side). Anything else
+ * throws `ReceiptNotStorableError` (integrations: the provider's `Receipt`
+ * schema needs the invoice row and the live flag).
+ */
+function storableReceipt(receipt: ReceiptLine): ReceiptRow {
+  if (receipt.type !== "checkout.completed" || receipt.live === true) throw new ReceiptNotStorableError(receipt.key);
+  return receipt;
+}
+
+/**
+ * The scalar columns. `live` rides beside them for migration 0018's
+ * `subscriptions.live` column: the db provider's `SubscriptionFields` does
+ * not carry it yet (integrations), so until it does the postgres store writes
+ * no flag and reads null, which renders neither mode's lines.
+ */
+function fieldsFromRecord(record: SubscriptionRecord): SubscriptionFields & { readonly live: boolean | null } {
   return {
+    live: record.live,
     state: record.state,
     ownerEmail: record.ownerEmail,
     accountId: record.accountId,
@@ -188,7 +271,10 @@ function recordFromRow(slug: string, row: SubscriptionRow): SubscriptionRecord {
     canceledAt: row.canceledAt,
     publishedAt: row.publishedAt,
     activeSessionId: row.activeSessionId,
+    live: flagOf((row as { live?: unknown }).live),
     processedEventKeys: [...row.processedEventKeys],
+    // As stored: a row's `live` rides through when the provider returns it,
+    // and a row without one reads as missing (no row renders), never a guess.
     receipts: row.receipts.map((r) => ({ ...r })),
   };
 }

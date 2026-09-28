@@ -36,7 +36,8 @@ const { requestSite } = await import("./generate");
 const store = await import("./store");
 const { buildCandidate } = await import("./candidate");
 const { regenerateSite } = await import("./regenerate");
-const { mediaIdsIn, promoteOwnerPhotos } = await import("@/app/_lib/photos/promote");
+const { mediaIdsIn, ownerLedgerMissing, promoteOwnerPhotos } = await import("@/app/_lib/photos/promote");
+const { PAIR_PARTNER_LINES, PHOTOS_TAKEDOWN_LINE } = await import("@/app/_lib/photos/copy");
 const { approvePhotos } = await import("@/app/_lib/photos/review");
 const { photoWorld, sendOwnerPhotos } = await import("@/app/_lib/photos/testing");
 type PromoteDeps = import("@/app/_lib/photos/promote").PromoteDeps;
@@ -378,6 +379,65 @@ describe("a photo withdrawn after the last promote comes off, as a requested rem
     expect(photoMail).toHaveLength(1);
     expect(photoMail[0]).toMatchObject({ to: OWNER, replyTo: REPLY_TO });
     expect(rebuiltMail.map((m) => m.template)).toEqual(["site_rebuilt"]);
+  });
+
+  it("(h) the half-pair ruling: an unfinished half-pair withdraw; the partner is not carried, the row lands on its grant naming it in pairPartners, and the removal email carries the pair line", async () => {
+    const { ids, grantId } = await servePhotos(["crew", "job1_before", "job1_after"]);
+    const before = ids.job1_before as string;
+    const after = ids.job1_after as string;
+    const afterRow = { ...world.state.media.find((m) => m.id === after)! };
+    // The before withdrawn; the promote the withdraw runs never finished.
+    await world.bytes.remove({ tenantId: world.tenants.get(SLUG)!.tenantId, mediaId: before });
+    await world.tables.ownerMedia.markWithdrawn(SLUG, before, { withdrawnBy: OPERATOR, at: world.now.toISOString() });
+    const actionsBefore = (await world.review.siteActions.listBySlug(SLUG)).length;
+    await changeFacts();
+
+    const outcome = await regenerateSite(SLUG, regenDeps());
+
+    expect(outcome).toMatchObject({
+      kind: "promoted",
+      ownerPhotosKept: [ids.crew],
+      ownerTakedown: { removed: [before, after].sort(), ledger: "written", notify: { notified: true } },
+    });
+    const served = await store.readServedSite(SLUG, roots);
+    expect([...mediaIdsIn(served!.pages)]).toEqual([ids.crew]);
+    expect(served!.inputs!.ownerChange).toEqual({ added: [], removed: [before, after].sort(), pairPartners: [{ removed: after, because: before }] });
+    const actions = await world.review.siteActions.listBySlug(SLUG);
+    expect(actions.length).toBe(actionsBefore + 1);
+    const row = actions.find((r) => (r.payload as { siteRef?: string }).siteRef === served!.ref)!;
+    expect(row.consentGrantId).toBe(grantId);
+    expect(row.payload).toEqual({ siteRef: served!.ref, added: [], removed: [before, after].sort(), pairPartners: [{ removed: after, because: before }] });
+    expect(ownerLedgerMissing(served!.ref, served!.inputs!.ownerChange, actions)).toEqual({ added: [], removed: [] });
+    // The partner is untouched.
+    expect(world.state.media.find((m) => m.id === after)).toMatchObject({ reviewStatus: "approved", reviewedAt: afterRow.reviewedAt });
+    expect(world.bytes.get(afterRow.storagePath)).not.toBeNull();
+    // The removal email: 2 off, the before pair line, the takedown line.
+    expect(photoMail).toHaveLength(1);
+    const text = (photoMail[0]!.data as { text: string; subject: string }).text.split("\n\n");
+    expect(photoMail[0]!.data).toMatchObject({ removed: 2, subject: "2 photos are off your site" });
+    expect(text).toEqual(expect.arrayContaining([PAIR_PARTNER_LINES.before, PHOTOS_TAKEDOWN_LINE]));
+    expect(rebuiltMail.map((m) => m.template)).toEqual(["site_rebuilt"]);
+  });
+
+  it("(h) the partner of an asked half is not carried and its variant is not read: unreadable, the takedown still finishes", async () => {
+    const { ids } = await servePhotos(["job1_before", "job1_after"]);
+    const tenantId = world.tenants.get(SLUG)!.tenantId;
+    await world.bytes.remove({ tenantId, mediaId: ids.job1_before as string });
+    await world.tables.ownerMedia.markWithdrawn(SLUG, ids.job1_before as string, { withdrawnBy: OPERATOR, at: world.now.toISOString() });
+    await world.bytes.remove({ tenantId, mediaId: ids.job1_after as string });
+    await changeFacts();
+    const outcome = await regenerateSite(SLUG, regenDeps());
+    expect(outcome).toMatchObject({ kind: "promoted", ownerTakedown: { removed: [ids.job1_before, ids.job1_after].sort(), ledger: "written" } });
+    expect(world.state.media.find((m) => m.id === ids.job1_after)!.reviewStatus).toBe("approved");
+  });
+
+  it("the half-pair exemption does not reach a partner whose half left for another reason: the before under its floor still refuses before any model call", async () => {
+    const { ids } = await servePhotos(["job1_before", "job1_after"]);
+    world.state.media = world.state.media.map((m) => (m.id === ids.job1_before ? { ...m, width: 900, height: 560 } : m));
+    await changeFacts();
+    const outcome = await regenerateSite(SLUG, regenDeps());
+    expect(outcome).toEqual({ kind: "refused", reason: "owner_photo_below_floor" });
+    expect(modelCalls).toBe(0);
   });
 
   it("a requested takedown needs its removal email sendable: no photo sender refuses before any model call", async () => {

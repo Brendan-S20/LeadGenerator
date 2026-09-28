@@ -1,7 +1,8 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
-import { subscriptionLifecycleFromEnv, type SubscriptionReader } from "@/lib/providers/billing";
+import { subscriptionLifecycleFromEnv, type SubscriptionInspection, type SubscriptionReader } from "@/lib/providers/billing";
+import { isFullInspection, type BillingRead } from "./billing-lines";
 import type { CanceledSite, TenantDomain } from "./notices";
 
 /**
@@ -98,11 +99,41 @@ export async function pauseOf(slug: string, deps: PauseDeps = defaultPauseDeps()
     const record = await deps.loadRecord(slug);
     if (!record.activeSessionId) return PAUSE_UNKNOWN;
     const inspection = await deps.controls(deps.env).inspect({ sessionId: record.activeSessionId });
-    if (!inspection.paused) return null;
-    return { paused: true, resumesAt: inspection.resumesAt ? new Date(inspection.resumesAt.getTime()) : null };
+    return pauseFrom(inspection);
   } catch (err) {
     console.error(`[account] pause read failed: ${errorLabel(err)}`);
     return PAUSE_UNKNOWN;
+  }
+}
+
+/** The pause an inspection states. */
+function pauseFrom(inspection: SubscriptionInspection): PauseFact | null {
+  if (!inspection.paused) return null;
+  return { paused: true, resumesAt: inspection.resumesAt ? new Date(inspection.resumesAt.getTime()) : null };
+}
+
+/** The pause a billing read states, or unknown when the read is. */
+export function pauseOfRead(read: BillingRead): PauseRead {
+  return read.kind === "read" ? pauseFrom(read.inspection) : PAUSE_UNKNOWN;
+}
+
+/**
+ * The account page's one provider read (`subscriptions.inspect`), for the
+ * pause, the live renewal line's next charge and the past-due retry date
+ * (docs/03 INV-28, sprint hh ruling). The same deps and the same posture as
+ * `pauseOf`: no session, a failed or refused read, or an inspection missing
+ * the sprint hh fields (`live`, `nextChargeAt`, `nextPaymentAttemptAt`) is
+ * unknown, never a guess. Never throws; logs the failure by class only.
+ */
+export async function billingReadOf(slug: string, deps: PauseDeps = defaultPauseDeps()): Promise<BillingRead> {
+  try {
+    const record = await deps.loadRecord(slug);
+    if (!record.activeSessionId) return { kind: "unknown" };
+    const inspection = await deps.controls(deps.env).inspect({ sessionId: record.activeSessionId });
+    return isFullInspection(inspection) ? { kind: "read", inspection } : { kind: "unknown" };
+  } catch (err) {
+    console.error(`[account] billing read failed: ${errorLabel(err)}`);
+    return { kind: "unknown" };
   }
 }
 

@@ -29,6 +29,50 @@ export interface CheckoutContext {
   tenantSlug: string;
   tier: TierId;
   createdAt: string;
+  /**
+   * The session's own mode, recorded when the provider created it
+   * (`checkoutSessionLive`): true live, false test, null unknown. Absent on a
+   * context written before the flag existed, which reads as null. The page
+   * renders neither version of a mode-worded line without it, and the
+   * session cannot be submitted (docs/03 INV-28, sprint hh ruling).
+   */
+  live?: boolean | null;
+  /**
+   * The provider's hosted checkout page, for a session whose provider
+   * returned a full URL rather than a path into this app. The Continue to
+   * Payment button sends the buyer there. Display cache only, like the rest.
+   */
+  hostedUrl?: string;
+}
+
+/** The context's live flag, strictly: anything but a boolean is unknown. */
+export function contextLive(ctx: CheckoutContext | null): boolean | null {
+  return typeof ctx?.live === "boolean" ? ctx.live : null;
+}
+
+/**
+ * The session's mode as its provider reported it. A provider that returns
+ * `live` on the session (Stripe's `livemode`, once `CheckoutSessionResult`
+ * carries it: integrations) is read as is. The fake returns none, and its
+ * contract is that every session it opens is a TEST session
+ * (`src/lib/providers/billing/fake.ts`: "`createCheckoutSession` opens a TEST
+ * session"), so a session the fake adapter made is recorded false. Anything
+ * else is null. Never the environment, the key or the host.
+ */
+export function checkoutSessionLive(billing: object, result: object): boolean | null {
+  const reported = (result as { live?: unknown }).live;
+  if (typeof reported === "boolean") return reported;
+  return typeof (billing as { completeCheckout?: unknown }).completeCheckout === "function" ? false : null;
+}
+
+/** True for a provider's hosted checkout page: an absolute https URL (not a path into this app). */
+export function isHostedCheckoutUrl(redirectPath: string): boolean {
+  try {
+    const url = new URL(redirectPath);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 function file(sessionId: string, root: StoreRoot): string {

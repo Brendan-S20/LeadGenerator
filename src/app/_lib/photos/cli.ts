@@ -3,7 +3,7 @@ import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers
 import { realOwnerConditionsMet, REAL_OWNER_LINK_CONDITIONS } from "./copy";
 import { composeLinkEmail, REPLY_TO_ENV, type PhotoEmailSender } from "./email";
 import { mintPhotoLink, type TenantFacts } from "./link";
-import { promoteOwnerPhotos, type PromoteDeps, type PromoteOutcome } from "./promote";
+import { promoteOwnerPhotos, withdrawPairPartners, withdrawPartnerLine, type PromoteDeps, type PromoteOutcome } from "./promote";
 import { approvePhotos, rejectPhotos, type ReviewReport } from "./review";
 import { OwnerReviewNotWiredError, type ReviewTables } from "./review-tables";
 import { PHOTO_LINK_TTL_DAYS } from "./token";
@@ -227,6 +227,9 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     const tables = deps.tables();
     const bytes = deps.bytes();
     const promoteDeps = deps.promote();
+    // The half-pair ruling, item 5: read before anything changes, so the
+    // operator is told which partner comes off and that it stays approved.
+    const partners = await withdrawPairPartners(slug, ids, { tables, readServed: (s) => promoteDeps.sites.readServed(s) });
     let withdrawn = 0;
     let already = 0;
     let missing = 0;
@@ -248,6 +251,7 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     if (already > 0) io.out(`already   ${plural(already, "photo")} withdrawn (stored objects removed again)`);
     if (missing > 0) io.out(`not found ${plural(missing, "id")} (no owner photo of ${slug} has that id)`);
     if (withdrawn + already === 0) return 1;
+    for (const p of partners) io.out(`pair      ${p.because}: ${withdrawPartnerLine(p)}`);
 
     // The media route already refuses a withdrawn row, so the photo is off
     // the public page from here. The promote takes its frame off the served

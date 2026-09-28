@@ -365,6 +365,31 @@ DATA_BACKEND=postgres npx vitest run       # everything, fake and scratch
 This does not prove the live project's own PostgREST, grants or network. That is the queen's live
 verification, once the key is in place.
 
+### Billing lines by mode, and the card update control (sprint hh)
+
+The account page and the checkout choose every mode-worded line by the object's own live flag, never
+by `BILLING_LIVE_ENABLED`, the key or the host (docs/03 INV-28, sprint hh ruling):
+
+- **The subscription record's `live`** keys the active state line and the renewal line. A billing
+  event writes it from its own `test` (Stripe's `livemode`). A record no event has touched reads
+  null, and the page then shows neither version of those two lines. Cancel, `DISCLOSURE_FEE`,
+  `DISCLOSURE_GBP`, the past-due line and the "Update your card" button never wait on it.
+- **Each receipt's `live`** keys its own row. A test checkout writes a `checkout.completed` row as
+  before; every paid invoice (`invoice.paid`) writes its own row with the amount paid and its own
+  price's tier. No billing adapter emits `invoice.paid` yet (integrations).
+- **The checkout context's `live`** keys the checkout banner and button. The fake's sessions are
+  test by its contract. A context without the flag shows neither and cannot be submitted.
+- **Past due.** "Update your card" opens `subscriptions.portalSession` for the signed-in account's
+  own record, returning to the control host's `/account`. In files mode the fake answers
+  `/billing/fake-portal/<session id>`, a development stand-in that changes nothing; under
+  `DATA_BACKEND=postgres` that path is a 404. The read-failed and no-retry past-due lines wait on
+  Brendan's after-last-retry setting (`AFTER_LAST_RETRY` in `src/app/_lib/accounts/copy.ts`,
+  unset today, so both drop).
+- **Postgres.** Migration 0018 adds the nullable `subscriptions.live` (authored, applied by the
+  queen). Until the db provider carries `live` and the invoice receipt row, the postgres store
+  reads every flag as null and refuses to save an invoice or live receipt row by name
+  (`ReceiptNotStorableError`) before writing anything.
+
 ## Known rough edges at handoff
 
 - No live model call has happened. Cost and latency are unmeasured.

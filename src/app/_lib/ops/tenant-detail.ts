@@ -1,5 +1,6 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { receiptIsTest } from "@/app/_lib/billing/receipts";
 import { isTierId, tierById, type Tier, type TierId } from "@/lib/providers/billing";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { reviewTablesFor } from "@/app/_lib/photos/wiring";
@@ -86,7 +87,7 @@ function safeTier(id: TierId | null): Tier | null {
 }
 
 function isTestRecord(record: SubscriptionRecord): boolean {
-  if (record.receipts.some((r) => r.test)) return true;
+  if (record.receipts.some(receiptIsTest)) return true;
   return typeof record.activeSessionId === "string" && record.activeSessionId.startsWith("cs_test");
 }
 

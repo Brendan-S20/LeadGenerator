@@ -8,6 +8,7 @@ import { BillingError, fakeBillingProvider, type FakeBillingProvider, type Subsc
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
+import type { FullInspection } from "@/app/_lib/accounts/billing-lines";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { installOpsAccounts, inMemoryOpsAccounts, type ResolvedOpsSession } from "./accounts-db";
@@ -491,7 +492,8 @@ describe("L5: the notice follows the confirmation, and a failed send stays visib
 function voidFailsOnce(): SubscriptionControls {
   let canceled = false;
   return {
-    inspect: async ({ sessionId }) => ({
+    // Typed to the app's full inspection: the sprint hh fields are required in every double here.
+    inspect: async ({ sessionId }): Promise<FullInspection> => ({
       sessionId,
       status: canceled ? "canceled" : "active",
       paused: false,
@@ -503,6 +505,9 @@ function voidFailsOnce(): SubscriptionControls {
       hasDraftInvoice: false,
       hasPendingItems: false,
       test: true,
+      live: false,
+      nextChargeAt: null,
+      nextPaymentAttemptAt: canceled ? null : new Date("2026-09-30T16:00:00.000Z"),
     }),
     pause: async () => {
       throw new Error("not used");

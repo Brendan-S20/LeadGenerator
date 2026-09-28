@@ -1,6 +1,7 @@
 import { tierById } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation } from "@/app/_lib/accounts/copy";
+import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
+import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation, PORTAL_FAILED_LINE, UPDATE_CARD_BUTTON, UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { AccountStatusLine, type AccountStatusView } from "./status";
@@ -22,12 +23,20 @@ export interface AccountViewProps {
   readonly email: string;
   readonly subscription: SubscriptionRecord;
   readonly previewLink: string | null;
-  /** True when the plan is paused, or the pause read failed: no renewal date either way. */
-  readonly hideRenewal: boolean;
+  /**
+   * The renewal line, from `renewalLine` (`src/app/_lib/accounts/billing-lines.ts`):
+   * the test line, the live "Next charge: {date}.", or null (paused, a failed
+   * read, no charge scheduled, no live flag).
+   */
+  readonly renewal: string | null;
+  /** The receipt rows that render, each chosen by its own receipt's flag (`receiptRows`). */
+  readonly receiptRows: readonly ReceiptRowView[];
   readonly statusView: AccountStatusView;
   readonly query: { readonly error?: string; readonly canceled?: string };
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
+  /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
+  readonly updateCardAction: FormAction;
 }
 
 export function AccountView({
@@ -35,11 +44,13 @@ export function AccountView({
   email,
   subscription,
   previewLink,
-  hideRenewal,
+  renewal,
+  receiptRows,
   statusView,
   query,
   cancelAction,
   chooseTierAction,
+  updateCardAction,
 }: AccountViewProps) {
   return (
     <main className="account np-container-narrow">
@@ -61,8 +72,22 @@ export function AccountView({
 
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
+        {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
+            ruling): past due only, under the state line, the same in both
+            modes and never waiting on the live flag or the read. The action
+            reads the session id from the signed-in account's own record. */}
+        {subscription.state === "past_due" ? (
+          <div className="update-card">
+            <form action={updateCardAction}>
+              <button type="submit" className="np-btn np-btn-primary update-card-btn">
+                {UPDATE_CARD_BUTTON}
+              </button>
+            </form>
+            <p className="np-small fine">{UPDATE_CARD_LINE}</p>
+          </div>
+        ) : null}
         {subscription.state === "active" || subscription.state === "past_due" ? (
-          <PublishedPanel subscription={subscription} previewLink={previewLink} hideRenewal={hideRenewal} />
+          <PublishedPanel subscription={subscription} previewLink={previewLink} renewal={renewal} />
         ) : (
           previewLink && (
             <p className="preview-link np-small">
@@ -93,17 +118,26 @@ export function AccountView({
         </section>
       )}
 
+      {/* One row per paid charge, each chosen by its own receipt's flag; a
+          row without one is left out. DISCLOSURE_GBP never waits on a flag. */}
       {subscription.receipts.length > 0 ? (
         <section className="receipts">
-          <h2 className="np-h2">Receipts</h2>
-          <ul>
-            {subscription.receipts.map((r) => (
-              <li key={r.key}>
-                <span className="test-marker">TEST</span> {new Date(r.at).toLocaleDateString()},{" "}
-                {tierById(r.tier).name} plan, ${r.priceUsd}.00
-              </li>
-            ))}
-          </ul>
+          {receiptRows.length > 0 ? (
+            <>
+              <h2 className="np-h2">Receipts</h2>
+              <ul>
+                {receiptRows.map((r) =>
+                  r.testMarker ? (
+                    <li key={r.key}>
+                      <span className="test-marker">TEST</span> {r.text}
+                    </li>
+                  ) : (
+                    <li key={r.key}>{r.text}</li>
+                  ),
+                )}
+              </ul>
+            </>
+          ) : null}
           <p className="np-disclosure">{DISCLOSURE_GBP}</p>
         </section>
       ) : null}
@@ -114,11 +148,11 @@ export function AccountView({
 function PublishedPanel({
   subscription,
   previewLink,
-  hideRenewal,
+  renewal,
 }: {
   subscription: SubscriptionRecord;
   previewLink: string | null;
-  hideRenewal: boolean;
+  renewal: string | null;
 }) {
   const tier = subscription.tier ? tierById(subscription.tier) : null;
   return (
@@ -130,10 +164,9 @@ function PublishedPanel({
       {tier ? <p className="np-disclosure">{disclosureFee(tier)}</p> : null}
       {/* No renewal date while paused (collection is paused with behavior
           void, so the page does not announce a charge that will not happen),
-          nor when the pause read failed, since that could be a pause. */}
-      {subscription.currentPeriodEnd && !hideRenewal ? (
-        <p className="np-small">Next renewal (synthetic, test mode): {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
-      ) : null}
+          nor when the read failed, since that could be a pause; the live
+          line also drops for a scheduled cancel, past due or no charge. */}
+      {renewal ? <p className="np-small renewal">{renewal}</p> : null}
       {previewLink ? (
         <p className="preview-link np-small">
           Your site: <a href={previewLink}>{previewLink}</a>
@@ -154,6 +187,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   cannot_choose_tier: "That action isn't available for your subscription's current state.",
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
+  // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.
+  portal_unavailable: PORTAL_FAILED_LINE,
 };
 
 export function errorMessage(error: string | undefined) {
@@ -190,7 +225,11 @@ export const ACCOUNT_CSS = `
 .cancel{margin-top:24px}
 .cancel-btn{border-color:var(--np-danger);color:var(--np-danger)}
 .cancel .fine{margin-top:8px}
+.update-card{margin:4px 0 14px}
+.update-card .fine{margin:8px 0 0}
 .receipts ul{list-style:none;padding:0;margin:8px 0 12px}
+/* No row renders (every receipt lacks its flag): the disclosure stands alone, set apart from the cancel line. */
+.receipts>.np-disclosure:first-child{margin-top:28px}
 .receipts li{padding:8px 0;border-bottom:1px solid var(--np-line);font-size:14px}
 .test-marker{font-weight:800;color:var(--np-danger);font-size:12px;letter-spacing:.04em}
 `;

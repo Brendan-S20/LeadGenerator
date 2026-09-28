@@ -1,4 +1,5 @@
 import { ACCOUNT_STATE_COPY } from "@/app/_lib/accounts/copy";
+import { activeStateLine, pastDueLine, type AfterLastRetry, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 
 /**
  * The account page's status card: the state line, and for a canceled plan
@@ -17,6 +18,8 @@ export type AccountDisplayState = "none" | "claimed" | "active" | "paused" | "pa
 
 export interface AccountStatusView {
   readonly state: AccountDisplayState;
+  /** The state line, from `stateLine`, or null when none renders (unknown, no live flag on an active plan, a dropped past-due branch). */
+  readonly line: string | null;
   /** Canceled only: the approved `site_line` for this tenant's site. */
   readonly canceledSiteLine: string | null;
   /** Canceled only: `EXPORT_PROFILE` when we hold manager access, else null. */
@@ -25,10 +28,27 @@ export interface AccountStatusView {
   readonly exportSite: string | null;
 }
 
-/** The state line, or null for `unknown`, which says nothing. */
-export function stateLine(state: AccountDisplayState): string | null {
+/** What the state line reads from: the record's own live flag, and the page's provider read. */
+export interface StateLineContext {
+  readonly live: boolean | null;
+  readonly read: BillingRead | null;
+  readonly now?: Date;
+  /** Brendan's after-last-retry setting; defaults to the recorded constant. */
+  readonly afterLastRetry?: AfterLastRetry;
+}
+
+/**
+ * The state line, or null when none renders. `unknown` says nothing. Active
+ * is keyed on the record's own live flag (docs/03 INV-28, sprint hh ruling):
+ * live A, the test line, or nothing without a flag. Past due is 6.2's three
+ * branches from the provider read, the same in both modes and never waiting
+ * on the flag.
+ */
+export function stateLine(state: AccountDisplayState, ctx: StateLineContext): string | null {
   if (state === "none") return "Not claimed.";
   if (state === "unknown") return null;
+  if (state === "active") return activeStateLine(ctx.live);
+  if (state === "past_due") return ctx.afterLastRetry === undefined ? pastDueLine(ctx.read, undefined, ctx.now) : pastDueLine(ctx.read, ctx.afterLastRetry, ctx.now);
   return ACCOUNT_STATE_COPY[state];
 }
 
@@ -36,10 +56,12 @@ export function AccountStatusLine({ view }: { view: AccountStatusView }) {
   if (view.state === "unknown") return null;
   return (
     <>
-      <p className="state-line" data-state={view.state}>
-        <span className={`state-dot state-${view.state}`} aria-hidden="true" />
-        {stateLine(view.state)}
-      </p>
+      {view.line !== null ? (
+        <p className="state-line" data-state={view.state}>
+          <span className={`state-dot state-${view.state}`} aria-hidden="true" />
+          {view.line}
+        </p>
+      ) : null}
       {view.state === "canceled" ? (
         <div className="canceled-keeps">
           {view.canceledSiteLine ? <p className="np-body">{view.canceledSiteLine}</p> : null}

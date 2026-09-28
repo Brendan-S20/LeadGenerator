@@ -1,0 +1,33 @@
+import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import { receiptRows, renewalLine, type AfterLastRetry, type BillingRead, type ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
+import { PAUSE_UNKNOWN, pauseOfRead, type PauseRead } from "@/app/_lib/accounts/tenant-state";
+import { stateLine, type AccountDisplayState } from "./status";
+
+/**
+ * What the account page shows, from the two things it reads: the
+ * subscription record (with its own live flag) and the provider read. Pure,
+ * so the page and its tests compose the lines one way (docs/03 INV-28,
+ * "Ruling 2026-09-27 (sprint hh), the live billing lines and the past-due
+ * control").
+ */
+export interface AccountModel {
+  readonly displayState: AccountDisplayState;
+  readonly pause: PauseRead | null;
+  readonly line: string | null;
+  readonly renewal: string | null;
+  readonly receiptRows: readonly ReceiptRowView[];
+}
+
+export function accountModel(subscription: SubscriptionRecord, read: BillingRead | null, now: Date, afterLastRetry?: AfterLastRetry): AccountModel {
+  // Only an active plan can be paused (an operator pause, slice 6d); a
+  // failed read is unknown, and the page then claims neither paused nor active.
+  const pause = subscription.state === "active" && read ? pauseOfRead(read) : null;
+  const displayState: AccountDisplayState = pause === PAUSE_UNKNOWN ? "unknown" : pause ? "paused" : subscription.state;
+  return {
+    displayState,
+    pause,
+    line: stateLine(displayState, { live: subscription.live, read, now, ...(afterLastRetry !== undefined ? { afterLastRetry } : {}) }),
+    renewal: renewalLine({ record: subscription, read, hideRenewal: pause !== null, now }),
+    receiptRows: receiptRows(subscription.receipts, now),
+  };
+}
