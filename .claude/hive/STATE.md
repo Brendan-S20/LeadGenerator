@@ -26,7 +26,7 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-28-jj, built; merge of the stock takedown waits on Brendan.** Brendan: "Continue".
+**Sprint 2026-09-28-jj, closed 2026-09-28.** Brendan: "Continue".
 Pushed: SEO 10d (published render SEO 92, the 8 points are Lighthouse's own robots fetch blocked by
 the tenant CSP), footprint audit (no sourced threshold; 3 skeletons per theme), typed LocalBusiness
 subtype only when the listed service names the trade (INV-9 guard) and BreadcrumbList through real
@@ -34,12 +34,11 @@ pages, tenant favicon served from /_icon (tenant hosts 404 the product icon), fo
 standing Chromium test, `npm run preview:link`, the INV-10 purge guard and dry-run purge (0019,
 compliance PASS, execute waits on E1 to E8), and the rulings for all of it.
 
-Built and compliance-passed, NOT pushed (working tree): the INV-29 P3 stock takedown (removal only,
-reason code required, re-dress through promote, owed-notice tracking, /ops withdraw and needs
-attention), `stock_photo_removed` v1 behind STOCK_REMOVED_NOTICE_APPROVED false, Db.previewPurge,
-and the 0020 withdraw_reason adapter. Merge condition M1: Brendan applies 0019 then 0020 to the live
-project first (every stock read selects withdraw_reason). The queen's apply was blocked by the
-permission system on 2026-09-28; not routed around.
+Also pushed after 0019 and 0020 were applied live (Brendan allowed it in writing, E1 verified): the
+INV-29 P3 stock takedown (removal only, reason code required, re-dress through promote, owed-notice
+tracking, /ops withdraw and needs attention), `stock_photo_removed` v1 behind
+STOCK_REMOVED_NOTICE_APPROVED false (F1 to F6 before any flip), Db.previewPurge, and the 0020
+withdraw_reason adapter.
 
 Incident 2026-09-28: a platform walk ran `next start` with .env.local copied in and served one
 stored page read-only from the live project. No write, no generation, no email. Rule: every local

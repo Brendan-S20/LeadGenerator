@@ -332,8 +332,7 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   redirect single-slash; L5 crawler resolves names to private IPs; L6 files-mode session path;
   L7 Host header with '@'. All fixed and compliance-reviewed in sprint ii, except the M3
   checkout context postgres store, which lands with the Stripe checkout work above.
-- From sprint jj (2026-09-28): (1) Brendan applies 0019 then 0020 live (M1), then the queen records
-  E1 and pushes the stock takedown; (2) the notice flip for stock_photo_removed needs F1 to F6 in one
+- From sprint jj (2026-09-28): (1) ~~0019 and 0020 live, E1 recorded, takedown pushed~~ done 2026-09-28; (2) the notice flip for stock_photo_removed needs F1 to F6 in one
   reviewed commit (a required-reason migration, flip-time copy, a transitive INV-8 import scan or
   moving isSiteLinkOnly, EMAIL_FOOTER and noticeDate into src/lib, the audit-failed re-run warning,
   a delivering sender and Brendan's Reply-To line); (3) purge execute waits on E1 to E8, E6 date no
