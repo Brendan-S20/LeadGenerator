@@ -17,9 +17,15 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
  * shared cache holding one tenant's preview and replaying it to a visitor with
  * no token would defeat the gate without anyone editing this file.
  *
- * The one exception is `/_fonts/<hash>.woff2` (INV-30 B3), which passes on every
- * host before the gate: public font files, identical for every tenant, meant to
- * be cached. It is decided first, in `middleware` below.
+ * The two exceptions are `/_fonts/<hash>.woff2` (INV-30 B3) and
+ * `/_icon/v1/<theme>-<accent>-<initials>.svg` (the tenant favicon, BACKLOG
+ * 10c), which pass on every host before the gate: files whose answer depends
+ * only on the path, identical for every tenant, meant to be cached. Both are
+ * decided first, in `middleware` below.
+ *
+ * `/favicon.ico` is the product's icon (`src/app/favicon.ico`). It serves on
+ * the control host only; every other host answers it with the plain refusal,
+ * so a tenant's tab never shows our mark.
  */
 
 const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
@@ -34,9 +40,12 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 // here applies to every host, and `/_media/<id>/640.webp` is a `.webp`. The
 // `public/` pass-through is decided in code, on the control host only
 // (`isControlPublicAsset`). `/_fonts` is in the matcher for the same reason
-// and is decided in code on every host (`isFontFilePath`).
+// and is decided in code on every host (`isFontFilePath`), and so is `/_icon`
+// (`isIconFilePath`). `favicon.ico` is NOT excluded: it is the product's icon,
+// and excluding it served our mark on every tenant host. It is decided in code
+// (control host: served; any other host: refused).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/).*)"],
 };
 
 /** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
@@ -64,6 +73,32 @@ function isFontPath(pathname: string): boolean {
 export function isFontFilePath(pathname: string): boolean {
   return FONT_FILE_PATH.test(pathname);
 }
+
+/**
+ * The fixed path tenant favicons are served from on every host, BACKLOG 10c.
+ * Equal to `FAVICON_ROUTE` in `@/lib/design/favicon` (pinned by the middleware
+ * test; not imported, so the themes stay out of the Edge bundle).
+ */
+export const ICON_PATH_PREFIX = "/_icon";
+
+/**
+ * Exactly `/_icon/v1/<theme>-<accent>-<0 to 2 of A-Z 0-9>.svg`, the shape
+ * `faviconForPath` resolves (the test pins the two patterns equal). The route
+ * still 404s an unknown theme.
+ */
+const ICON_FILE_PATH = /^\/_icon\/v1\/([a-z]{1,24})-([a-z]{1,24})-([A-Z0-9]{0,2})\.svg$/;
+
+function isIconPath(pathname: string): boolean {
+  return pathname === ICON_PATH_PREFIX || pathname.startsWith(`${ICON_PATH_PREFIX}/`);
+}
+
+/** Whether a path is a tenant favicon the `/_icon/[...path]` route may answer. */
+export function isIconFilePath(pathname: string): boolean {
+  return ICON_FILE_PATH.test(pathname);
+}
+
+/** The product's own icon, `src/app/favicon.ico`. */
+export const PRODUCT_ICON_PATH = "/favicon.ico";
 
 /** The operator console's browser paths on the control host (`/ops`, `/ops/...`). */
 function isOpsPath(pathname: string): boolean {
@@ -131,6 +166,15 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return isFontFilePath(url.pathname) ? NextResponse.next() : refuse(false);
   }
 
+  // BACKLOG 10c: the tenant favicon, the same posture as a font file. Its
+  // answer depends only on the path (a theme id, an accent id and initials the
+  // page itself names), so it passes untouched on every host before the gate
+  // to `src/app/%5Ficon/[...path]/route.ts`, and anything else under `/_icon`
+  // is the plain refusal.
+  if (isIconPath(url.pathname)) {
+    return isIconFilePath(url.pathname) ? NextResponse.next() : refuse(false);
+  }
+
   if (isControlHost(host)) {
     // Stock bytes serve on a tenant host only, behind that tenant's gate.
     // Refused here by construction, not by the absence of a control route.
@@ -164,6 +208,15 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     }
     return res;
   }
+
+  // Not the control host: the product's icon is not this site's icon. A
+  // tenant page names its own in a <link rel="icon">, which browsers use in
+  // preference to /favicon.ico; a browser that asks here anyway gets the plain
+  // 404 rather than our mark in the tenant's tab. Not a redirect to the
+  // tenant's /_icon path: the middleware does not know a tenant's theme,
+  // accent or initials without reading its record, and would have to answer
+  // before the gate to be useful to a tab.
+  if (url.pathname === PRODUCT_ICON_PATH) return refuse(false);
 
   const slug = tenantSlugFromHost(host);
   if (slug !== null) {

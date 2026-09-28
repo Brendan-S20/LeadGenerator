@@ -5,9 +5,11 @@ import { NextRequest } from "next/server";
 import {
   config,
   FONT_PATH_PREFIX,
+  ICON_PATH_PREFIX,
   isControlHost,
   isControlPublicAsset,
   isFontFilePath,
+  isIconFilePath,
   isSameHostPath,
   middleware,
   tenantSlugFromHost,
@@ -15,6 +17,9 @@ import {
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { FONT_ROUTE } from "@/lib/design/fonts/faces";
 import { FONT_FILES } from "@/lib/design/fonts/manifest";
+import { FAVICON_ROUTE, faviconForPath, faviconPath } from "@/lib/design/favicon";
+import { THEME_IDS } from "@/lib/design/themes";
+import { ACCENTS, resolvePresentation } from "@/lib/design/variation";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 
@@ -588,5 +593,116 @@ describe("preview redirect stays on its host (L4)", () => {
     expect(location.host).toBe(host);
     expect(location.pathname).toBe("/roof-repair");
     expect(location.search).toBe("?utm=1");
+  });
+});
+
+/**
+ * BACKLOG 10c: the tenant favicon, `/_icon/v1/<theme>-<accent>-<initials>.svg`,
+ * on every host before the preview gate, the `/_fonts` posture; and the
+ * product's `/favicon.ico` on the control host only.
+ */
+describe("/_icon on every host, /favicon.ico on the control host only (10c)", () => {
+  const tenant = "vandenberg-roofing.customerready.app";
+  const HOSTS: Array<[string, string]> = [
+    ["the control domain", "app.customerready.app"],
+    ["localhost", "localhost"],
+    ["a vercel.app deployment host", "lead-generator-abc123-brendan-s20s-projects.vercel.app"],
+    ["a tenant preview host with no share token", tenant],
+    ["a custom domain", "vandenbergroofing.com"],
+    ["a nested tenant-root host", "a.b.customerready.app"],
+    ["the tenant root apex", "customerready.app"],
+  ];
+  const good = "/_icon/v1/ironwood-ember-VR.svg";
+
+  function expectPassThrough(res: Response, label: string): void {
+    expect(res.status, label).toBe(200);
+    expect(res.headers.get("x-middleware-next"), label).toBe("1");
+    expect(res.headers.get("x-middleware-rewrite"), label).toBeNull();
+    expect(res.headers.get("x-northlight-slug"), label).toBeNull();
+    expect(res.headers.get("x-northlight-host"), label).toBeNull();
+    expect(res.headers.get("Cache-Control"), label).toBeNull();
+    expect(res.headers.getSetCookie(), label).toEqual([]);
+  }
+
+  function expectRefused(res: Response, label: string): void {
+    expect(res.status, label).toBe(404);
+    expect(res.headers.get("x-middleware-next"), label).toBeNull();
+    expect(res.headers.get("x-middleware-rewrite"), label).toBeNull();
+    expect(res.headers.get("X-Robots-Tag"), label).toBe("noindex, nofollow");
+  }
+
+  it("uses the renderer's own icon path, and the matcher covers /_icon and /favicon.ico", () => {
+    expect(ICON_PATH_PREFIX).toBe(FAVICON_ROUTE);
+    const re = new RegExp(`^${config.matcher[0]}$`);
+    expect(re.test(good)).toBe(true);
+    expect(re.test("/favicon.ico")).toBe(true);
+  });
+
+  it("passes every icon the renderer can link: every theme, every accent", () => {
+    for (const theme of THEME_IDS) {
+      for (const option of ACCENTS[theme].options) {
+        const path = faviconPath(resolvePresentation(theme, { theme, accent: option.id }), "Vandenberg Roofing");
+        expect(isIconFilePath(path), path).toBe(true);
+        expect(faviconForPath(path), path).not.toBeNull();
+      }
+    }
+  });
+
+  it.each(HOSTS)("passes an icon through untouched on %s", async (_label, host) => {
+    expectPassThrough(await middleware(request(host, good)), host);
+    expectPassThrough(await middleware(request(host, "/_icon/v1/harbor-slate-.svg")), `${host} no initials`);
+  });
+
+  it("does not treat a share token on an icon URL as a claim, and ignores any cookie", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    expectPassThrough(await middleware(request(tenant, `${good}?k=${token}`)), "valid token");
+    expectPassThrough(await middleware(request(tenant, good, { cookie: `${PREVIEW_COOKIE}=garbage` })), "bad cookie");
+  });
+
+  const BAD = [
+    "/_icon",
+    "/_icon/",
+    "/_icon/v1",
+    "/_icon/v2/ironwood-ember-VR.svg",
+    "/_icon/v1/ironwood-ember-vr.svg",
+    "/_icon/v1/ironwood-ember-VRX.svg",
+    "/_icon/v1/ironwood-ember-VR.png",
+    "/_icon/v1/ironwood-ember-VR.svg/",
+    "/_icon/v1/ironwood-ember-VR.svg/x",
+    "/_icon/v1/x/ironwood-ember-VR.svg",
+    "/_icon/v1/Ironwood-ember-VR.svg",
+    "/_icon/v1/..%2Fsite%2Findex",
+    "/_icon/v1/ironwood-ember-VR%2Esvg",
+  ];
+
+  it.each(HOSTS)("refuses every other /_icon path on %s", async (_label, host) => {
+    for (const p of BAD) expectRefused(await middleware(request(host, p)), `${host} ${p}`);
+  });
+
+  it("never refuses a path the route would answer (the two shapes agree)", () => {
+    for (const p of [...BAD, good, "/_icon/v1/nosuchtheme-ember-VR.svg", "/_icon/v1/ironwood-retired-AB.svg"]) {
+      if (faviconForPath(p) !== null) expect(isIconFilePath(p), p).toBe(true);
+    }
+  });
+
+  it("a bad icon path on a tenant host is refused even with the tenant's own cookie, never rewritten into /site", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    expectRefused(await middleware(request(tenant, "/_icon/v1/nope.svg", { cookie: `${PREVIEW_COOKIE}=${token}` })), "own cookie");
+  });
+
+  it("/favicon.ico serves the product icon on the control host, untouched and unrewritten", async () => {
+    for (const host of ["app.customerready.app", "localhost"]) {
+      const res = await middleware(request(host, "/favicon.ico"));
+      expect(res.headers.get("x-middleware-next"), host).toBe("1");
+      expect(res.headers.get("x-middleware-rewrite"), host).toBeNull();
+    }
+  });
+
+  it("/favicon.ico is refused on every tenant, custom and unknown host, even with the tenant's own cookie", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    expectRefused(await middleware(request(tenant, "/favicon.ico", { cookie: `${PREVIEW_COOKIE}=${token}` })), "own cookie");
+    for (const host of [tenant, "vandenbergroofing.com", "a.b.customerready.app", "customerready.app"]) {
+      expectRefused(await middleware(request(host, "/favicon.ico")), host);
+    }
   });
 });

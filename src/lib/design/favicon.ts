@@ -42,14 +42,14 @@ export const FAVICON_VERSION = "v1";
 /**
  * Whether the renderer emits the icon link by default.
  *
- * False until `/_icon/v1/<file>.svg` is served on every host. A link to a path
- * nothing answers is worse than no link: Chromium logs the 404 as a console
- * error on every page load, which is a Lighthouse best practices failure the
- * missing icon was not. The platform flips this in the same change that adds
- * the route and the middleware pass-through; `renderSite`'s `favicon` option
+ * True since `/_icon/v1/<file>.svg` is served on every host
+ * (`src/app/%5Ficon/[...path]/route.ts` and the middleware's pass-through,
+ * sprint 2026-09-28-jj). A link to a path nothing answers is worse than no
+ * link: Chromium logs the 404 as a console error on every page load, so this
+ * was false until the route shipped. `renderSite`'s `favicon` option
  * overrides it either way.
  */
-export const FAVICON_SERVED = false;
+export const FAVICON_SERVED = true;
 
 /** Exactly `/_icon/v1/<theme>-<accent>-<0 to 2 of A-Z 0-9>.svg`. */
 const FAVICON_PATH = /^\/_icon\/v1\/([a-z]{1,24})-([a-z]{1,24})-([A-Z0-9]{0,2})\.svg$/;
