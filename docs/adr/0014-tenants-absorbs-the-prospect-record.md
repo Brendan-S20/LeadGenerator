@@ -81,3 +81,55 @@ should build that table instead.
   a customer's, for example a data-deletion request path for an uninvited business that must not
   touch customer rows, the containment argument for a separate table becomes stronger than the
   join argument against it. That is the trigger to revisit, and it is not true today.
+
+## Addendum 2026-09-28 (sprint jj): conditions 1 and 2 built in 0019
+
+Built by platform-engineer B in `supabase/migrations/0019_customer_view_and_purge_guard.sql`
+(not applied at writing; the queen applies it), `src/app/_lib/sites/status.ts`, `purge*.ts` and
+`/api/cron/purge`. Each point below is one a later agent could simplify away as redundant; each
+simplification reopens the worst outcome this schema has.
+
+1. **One customer predicate.** `is_customer(status, subscription_state)` is true when status has
+   left `preview` or the subscription state is anything but `none`. `customer_tenants` (security
+   invoker, service role only) is the one view that means customers; `isCustomer` in `status.ts` is
+   its TypeScript mirror and a parity test covers all 36 combinations. Do not write a second
+   predicate inline, and do not reduce it to `status <> 'preview'`: see point 2.
+2. **The guard reads every durable sign of a request, not `tenants.status`.** Nothing moves status
+   off `preview` and nothing writes `purge_after`; claim is recorded on `subscriptions`. So every
+   claimed or paying tenant today reads `status = 'preview'`. `tenant_purge_blockers` checks
+   status, domain, Stripe ids, owner, publish, the subscription's state, claim and billing history,
+   account sessions, confirmed facts, attestations, consent grants, action log, GBP connection,
+   photo requests and owner media. It is SECURITY DEFINER so RLS cannot hide a blocker. A future
+   table that records something a tenant asked for must add a blocker here and in `purge.ts`, or the
+   guard goes blind to it.
+3. **The BEFORE DELETE trigger ignores `purge_after`.** It fires for every role, owner and service
+   role included, and refuses only on blockers. That keeps early deletion of an unclaimed prospect on
+   request working, which is this ADR's own revisit trigger answered without a second table. Adding
+   a `purge_after` test to the trigger would break that path.
+4. **A 90-day `created_at` floor** in the purge query, beside the ADR's predicate. `purge_after` is
+   a writable column; INV-10's 90 days is a fact about the row's age and must not rest on it.
+5. **A subtransaction per tenant.** One refusal or failure is reported as `failed` and never aborts
+   the batch; the audit row and the delete commit or roll back together.
+6. **The audit names the slug by SHA-256 only** (`tenant_purges`, append-only). A readable slug list
+   would retain what INV-10 deletes. Retention of the audit table is with compliance.
+7. **Side doors shut.** No delete of a subscription carrying a claim or billing history, no
+   `subscriptions.state` back to `none`, no `tenants.status` back to `preview`, no TRUNCATE (trigger
+   and revoked grant) on either table. Without these, a purge could empty the evidence first and then
+   pass the guard.
+8. **Not scheduled; dry run is the default.** 0001's cron stays a comment, the route runs dry and is
+   not in `vercel.json`, and only `p_execute => true` deletes. Turning execution on is a separate
+   decision with compliance review. **That act is the one-way door here:** a purged tenant is gone.
+
+**Open.** Condition 3's per-send history table is not built. When it is, it must decide its purge
+behavior explicitly: `on delete restrict` makes every emailed prospect unpurgeable and defeats
+INV-10; a silent cascade may delete evidence compliance wants kept. Suppression is unaffected either
+way (no foreign key reaches it, INV-25). Also open: claim does not yet clear or extend `purge_after`
+as condition 2 asked. The blockers make that no longer load-bearing for safety, but the column is
+misleading on every claimed row, so nothing may read `purge_after` as meaning "still a prospect."
+A canceled customer stays blocked forever under this guard; any customer data retention rule is a
+separate path, never a loosening of this one.
+
+**Consequences.** $0 infrastructure at 100 and 1000 tenants (functions, triggers and one small audit
+table). Operator minutes stay zero once execution is scheduled; until then the purge costs nothing
+because it does nothing. Everything in 0019 is additive and reversible by hand as its footer lists,
+except rows already purged.

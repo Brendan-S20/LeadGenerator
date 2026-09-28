@@ -63,6 +63,10 @@ const DEFINERS: ReadonlyMap<string, ReadonlySet<Fenced>> = new Map<string, Reado
   [join(SRC, "app/_lib/sites/postgres.ts"), new Set<Fenced>(["listProspectSlugs", "listForOps"])],
   [join(SRC, "app/_lib/billing/store.ts"), new Set<Fenced>(["listSubscriptionSlugs", "listForOps"])],
   [join(SRC, "app/api/interest/store.ts"), new Set<Fenced>(["listInterestRecords", "listForOps"])],
+  // The files backend of the INV-10 purge (ADR-0014 condition 2) enumerates
+  // prospect directories to find expired previews. Its outputs are counts on
+  // the cron route and slugs only on the operator's command line.
+  [join(SRC, "app/_lib/sites/purge-files.ts"), new Set<Fenced>(["listProspectSlugs"])],
 ]);
 
 const SOURCE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
