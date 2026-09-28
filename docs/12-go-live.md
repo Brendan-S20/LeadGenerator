@@ -188,10 +188,18 @@ Billing runs on test keys today. When you are ready to charge:
 2. Create the three live prices (Foundation, Growth, Command) and set `STRIPE_PRICE_FOUNDATION`,
    `STRIPE_PRICE_GROWTH`, `STRIPE_PRICE_COMMAND`.
 3. Developers, API keys, the live secret key into `STRIPE_SECRET_KEY`.
-4. Developers, Webhooks, add endpoint `https://app.customerready.app/api/billing/webhook`, copy its
-   signing secret into `STRIPE_WEBHOOK_SECRET`.
-5. `BILLING_LIVE_ENABLED=true`. The code refuses a live key without this flag, so a live key set by
-   mistake can never charge or cancel anyone.
+4. Settings, Billing, Customer portal (test mode and live mode separately): turn on payment method
+   update only. Turn off cancel, plan switch, customer information and any pause feature. Invoice
+   history may stay on. Copy the configuration id into `STRIPE_PORTAL_CONFIGURATION_ID`. The code
+   checks this on every card-update request and refuses if anything else is on.
+5. Settings, Billing, Subscriptions and emails, "after the last retry": tell the queen which you
+   pick (cancel, mark unpaid, or leave past due). Each needs its own reviewed wording before live.
+6. Webhook endpoint: not yet. The old `/api/billing/webhook` route is a local test stand-in and now
+   refuses every request outside local development. The signed Stripe webhook route and Stripe
+   checkout are still to be built; the queen will give you the endpoint URL when they are.
+7. `BILLING_LIVE_ENABLED=true`, last. The code refuses a live key without this flag, so a live key
+   set by mistake can never charge or cancel anyone. Compliance's L10 list (docs/03, INV-28) must be
+   closed first.
 
 ---
 

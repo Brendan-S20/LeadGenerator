@@ -26,16 +26,22 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-27-hh, open.** Brendan: "Continue". Backlog that needs no Brendan input.
+None open. Prior: Sprint 2026-09-27-hh closed 2026-09-28 (Brendan: "Continue"). Landed and
+pushed, every piece compliance-reviewed: the owner image rule now lives in gateRenderedSite, closing
+every share-image, JSON-LD, CSS, preload and position bypass (ADR-0019 addendum); half a
+before/after pair withdrawn now finishes with its partner as ruled (pair line, rows per grant,
+partner untouched); Stripe customer portal for card updates with a configuration allowlist checked
+every session and the sessionId only from the account's own record; inspect returns live, next
+charge and retry dates; live-mode billing lines keyed on each object's own flag (0018 applied live,
+scratch suite 147/147); invoice.paid events and receipt rows; the unsigned billing webhook refuses
+outside files mode and a record's mode cannot be flipped by an event of the other mode; ops upload
+and stock confirms readable, danger buttons styled. ADR-0025 addenda. Suite 2846 passed.
 
-| Work | Owner | Paths | Wave |
-|---|---|---|---|
-| Move the owner image rule into gateRenderedSite (the 10 bypasses from the gg review: og/twitter image, parsed JSON-LD, preload and imagesrcset, CSS url(), poster, SVG image, bare relative _media, position check); delete the app copy | pipeline-engineer | `src/lib/pipeline/**`, `src/app/_lib/sites/served-gate.ts`, `src/app/_lib/photos/promote.ts` gate call only, `src/app/_lib/sites/regenerate.ts` gate call only | A |
-| Stripe billing portal session (update card) behind the same live gate as lifecycle | integrations-engineer | `src/lib/providers/billing/**` | A |
-| Wording: live-mode account and checkout lines (L10 gg4), past-due line with an update-card control (gg5) | growth | `docs/copy-funnel-spec.md` | A |
-| Half-pair withdraw ruling (backlog), then reviews | compliance-officer | `docs/03-compliance.md` | A, B |
-| /ops/uploads confirm text into the shared follow row; screenshot-uploads at 390 | designer | `src/app/control/ops/uploads/**` layout only, `src/app/control/ops/_components/ops-surface.ts`, `scripts/screenshot-uploads.tsx` | A |
-| Wire gg4 lines keyed on the billing record's live flag, gg5 update-card control, per approved wording | platform-engineer | `src/app/**` except the pipeline agent's two call sites | B |
+Open before BILLING_LIVE_ENABLED (L10): signed Stripe webhook route and Stripe createCheckoutSession
+(set client_reference_id to the tenant slug); ROSCA checkout screenshots and the gg4 live/test/missing
+screenshots reviewed by compliance; gg5 test-clock proof and portal screenshot; gg6 customer cancel
+through the live path; Brendan's after-last-retry choice (AFTER_LAST_RETRY) and its wording; a ruling
+on the mode lock for a test subscriber who later buys live.
 
 Prior: Sprint 2026-09-27-gg closed 2026-09-27 (Brendan: "complete anything remaining
 that does not need my input, then QA and adjust"). Landed and pushed: regenerate carries served owner

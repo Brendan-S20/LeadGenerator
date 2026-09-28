@@ -317,3 +317,9 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - Done in sprint gg, remove when next pruning: ADR-0017 amendment, ADR-0021 addendum, docs/05 owner
   slots, docs/07 frame nouns, storage hygiene, normalizeEmail dedupe (already done in sprint o),
   copy spec reconcile, owner-photo carry-forward, /ops/stock attestation layout.
+- From sprint hh: build the signed Stripe webhook route and Stripe createCheckoutSession (with
+  client_reference_id = tenant slug), then delete /api/billing/webhook; gg4 screenshots and ROSCA
+  checkout screenshots to compliance; gg5 test-clock proof; gg6 customer cancel via the live path;
+  ruling on the mode lock (a test subscriber later buying live); align the app's invoice.paid zod
+  with the provider's `in_` invoice id rule; the 10 src/app tests that assume files mode fail under
+  DATA_BACKEND=postgres (pre-existing), pin them to files explicitly.
