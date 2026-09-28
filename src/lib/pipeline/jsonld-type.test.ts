@@ -69,16 +69,16 @@ describe("INV-9: a subtype only when business_facts names the trade", () => {
     ["trades_replacement", "Siding replacement", "RoofingContractor", "HomeAndConstructionBusiness"],
     ["trades_replacement", "Window installation", "RoofingContractor", "HomeAndConstructionBusiness"],
     ["auto_marine", "Marine engine repair", "AutoRepair", "LocalBusiness"],
-    // Substring matches on an unrelated word.
+    // Words the old substring pick misread.
     ["trades_replacement", "Basement waterproofing", "RoofingContractor", "HomeAndConstructionBusiness"],
-    ["trades_emergency", "Residential drain service", "Dentist", "HomeAndConstructionBusiness"],
-    ["medical_dental", "Accident injury care", "Dentist", "MedicalBusiness"],
+    ["trades_emergency", "Residential drain service", "HomeAndConstructionBusiness", "HomeAndConstructionBusiness"],
+    ["medical_dental", "Accident injury care", "MedicalBusiness", "MedicalBusiness"],
     ["medical_dental", "Orthodontics", "MedicalBusiness", "MedicalBusiness"],
-    ["professional_b2b", "Flawless bookkeeping", "LegalService", "ProfessionalService"],
-    ["showroom_retail", "Lawn and garden equipment", "LegalService", "Store"],
+    ["professional_b2b", "Flawless bookkeeping", "ProfessionalService", "ProfessionalService"],
+    ["showroom_retail", "Lawn and garden equipment", "Store", "Store"],
     // A real word, the wrong pack.
     ["auto_marine", "Electrical system diagnostics", "Electrician", "LocalBusiness"],
-    ["trades_emergency", "Electric water heater replacement", "Electrician", "HomeAndConstructionBusiness"],
+    ["trades_emergency", "Electric water heater replacement", "HomeAndConstructionBusiness", "HomeAndConstructionBusiness"],
   ])("refuses %s %j: localBusinessType says %s, the page says %s", (pack, service, raw, expected) => {
     expect(localBusinessType(pack, service)).toBe(raw);
     expect(schemaOrgBusinessType(withPrimary(service), pack)).toBe(expected);

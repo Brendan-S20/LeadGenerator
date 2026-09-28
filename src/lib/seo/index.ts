@@ -31,22 +31,38 @@ const SUBTYPE_BY_PACK: Record<PackId, string> = {
   medical_dental: "MedicalBusiness",
 };
 
+/**
+ * Service words that name a trade, matched as whole words in the forms a
+ * service name uses. Substring matching read "Lawn care" as a law firm,
+ * "Residential siding" as a dentist and "Basement waterproofing" as a roofer.
+ * The same word forms as pipeline's `TRADE_SUBTYPE` evidence in dress.ts,
+ * which is the guard that decides what reaches a page; this is the pick.
+ */
+const TRADE_WORDS: readonly [RegExp, string][] = [
+  [/\bplumb(?:er|ers|ing)?\b/, "Plumber"],
+  [/\belectric(?:al|ian|ians)\b/, "Electrician"],
+  [/\b(?:hvac|heating|cooling|furnaces?)\b/, "HVACBusiness"],
+  [/\broof(?:s|ing|er|ers)?\b/, "RoofingContractor"],
+  [/\bdent(?:al|ist|ists|istry)\b/, "Dentist"],
+  [/\b(?:law|legal|attorneys?|lawyers?)\b/, "LegalService"],
+];
+
 export function localBusinessType(packId: PackId, primaryService?: string): string {
   const s = (primaryService ?? "").toLowerCase();
-  if (/plumb/.test(s)) return "Plumber";
-  if (/electric/.test(s)) return "Electrician";
-  if (/hvac|heating|cooling|furnace/.test(s)) return "HVACBusiness";
-  if (/roof/.test(s)) return "RoofingContractor";
-  if (/dent/.test(s)) return "Dentist";
-  if (/law|attorney|legal/.test(s)) return "LegalService";
+  for (const [words, type] of TRADE_WORDS) if (words.test(s)) return type;
   return SUBTYPE_BY_PACK[packId];
 }
 
 /**
  * BreadcrumbList for one page. [G] One of the two types with a documented
- * search feature for a local service site. `labelOf` names a crumb from the
- * plan's nav label, which is what the visitor sees; without it the crumb falls
- * back to the path segment with dashes as spaces.
+ * search feature for a local service site.
+ *
+ * A crumb is emitted only for a path that is a real page. `labelOf` is the
+ * lookup: it returns the page's nav label, or undefined for a path that is not
+ * a page, and such a path is skipped rather than listed as a crumb that would
+ * 404. Without `labelOf` nothing proves an intermediate path exists, so the
+ * trail is the site root and this page only. The page itself is always real,
+ * so it falls back to its last path segment with dashes as spaces.
  */
 export function breadcrumbJsonLd(
   page: Pick<SitePage, "path">,
@@ -57,10 +73,13 @@ export function breadcrumbJsonLd(
   const parts = page.path.split("/").filter(Boolean);
   const items = [{ name: siteName, url: siteUrl }];
   let acc = "";
-  for (const part of parts) {
+  parts.forEach((part, i) => {
     acc += `/${part}`;
-    items.push({ name: labelOf?.(acc) ?? part.replace(/-/g, " "), url: siteUrl + acc });
-  }
+    const label = labelOf?.(acc);
+    const last = i === parts.length - 1;
+    if (label !== undefined) items.push({ name: label, url: siteUrl + acc });
+    else if (last) items.push({ name: part.replace(/-/g, " "), url: siteUrl + acc });
+  });
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",

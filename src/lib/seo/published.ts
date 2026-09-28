@@ -1,3 +1,6 @@
+import type { BusinessFacts } from "@/lib/schemas/site";
+import type { PackId } from "@/lib/industry/packs";
+import { schemaOrgBusinessType } from "@/lib/pipeline/dress";
 import { parseDocument } from "./footprint";
 
 /**
@@ -26,8 +29,13 @@ export interface SeoFinding {
 export interface PublishedSeoContext {
   /** The origin the site is published on, for example `https://www.example.com`. */
   readonly siteUrl: string;
-  /** The schema.org subtype `localBusinessType` returns for this tenant. */
-  readonly expectedType: string;
+  /**
+   * The tenant's confirmed facts and pack. The expected `@type` is pipeline's
+   * `schemaOrgBusinessType`, the INV-9 guarded pick the page is built with,
+   * never `localBusinessType`'s raw pick.
+   */
+  readonly facts: BusinessFacts;
+  readonly packId: PackId;
 }
 
 const typesOf = (value: unknown): string[] => {
@@ -43,6 +51,7 @@ const typesOf = (value: unknown): string[] => {
 export function publishedSeoFindings(pages: readonly PublishedPage[], ctx: PublishedSeoContext): SeoFinding[] {
   const findings: SeoFinding[] = [];
   const host = new URL(ctx.siteUrl).host;
+  const expectedType = schemaOrgBusinessType(ctx.facts, ctx.packId);
   const titles = new Map<string, string[]>();
   const descriptions = new Map<string, string[]>();
 
@@ -81,11 +90,11 @@ export function publishedSeoFindings(pages: readonly PublishedPage[], ctx: Publi
 
     /* [G] LocalBusiness with the correct subtype. docs/08 section 3. */
     const types = typesOf(doc.jsonLd);
-    if (!types.includes(ctx.expectedType)) {
+    if (!types.includes(expectedType)) {
       findings.push({
         rule: "localbusiness-subtype",
         where,
-        detail: `JSON-LD types [${types.join(", ")}] do not include the tenant's subtype ${ctx.expectedType}.`,
+        detail: `JSON-LD types [${types.join(", ")}] do not include the tenant's subtype ${expectedType}.`,
       });
     }
     /* [G] BreadcrumbList is the other documented type. The home page is the
