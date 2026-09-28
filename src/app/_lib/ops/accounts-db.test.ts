@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
   inMemoryOpsAccounts,
   installOpsAccounts,
@@ -8,6 +8,19 @@ import {
   writeOpsAudit,
 } from "./accounts-db";
 import { hashOperatorSecret } from "./gate";
+
+// Pinned to files for the whole file: the selector below resolves the backend
+// per call, and a shell with DATA_BACKEND=postgres would otherwise build the
+// real postgres backing, which these files-mode cases do not describe.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 afterEach(() => installOpsAccounts(null));
 

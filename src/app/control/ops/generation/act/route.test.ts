@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -168,7 +168,14 @@ afterEach(() => {
   restore("OPS_SESSION_SIGNING_SECRET", savedSecret);
   restore("NORTHLIGHT_PROSPECTS_DIR", savedProspects);
   restore("NORTHLIGHT_SITES_DIR", savedSites);
-  restore("DATA_BACKEND", pinnedBackend);
+  // Re-pin, never restore, between tests: restoring here would hand every
+  // later test the caller's DATA_BACKEND (postgres in a live shell).
+  process.env.DATA_BACKEND = "files";
+});
+
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
 });
 
 /** The action of every audit row for a given action label, so an assertion is

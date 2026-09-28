@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -159,6 +159,12 @@ afterEach(() => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key];
   }
+  // Re-pin, never restore, between tests: restoring here would hand every
+  // later test the caller's DATA_BACKEND (postgres in a live shell).
+  process.env.DATA_BACKEND = "files";
+});
+
+afterAll(() => {
   if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
   else process.env.DATA_BACKEND = pinnedBackend;
 });

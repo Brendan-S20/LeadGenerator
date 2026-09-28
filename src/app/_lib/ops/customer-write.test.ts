@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionControls, type SubscriptionInspection } from "@/lib/providers/billing";
@@ -28,6 +28,19 @@ import {
   type LedgerRow,
   type LifecycleLedger,
 } from "./customer-write";
+
+// Pinned to files for the whole file: lifecycleLedger() resolves the backend per
+// call, and a shell with DATA_BACKEND=postgres would otherwise build the
+// real ops_audit ledger. The postgres selection has its own explicit cases.
+const pinnedBackend = vi.hoisted(() => {
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = "files";
+  return previous;
+});
+afterAll(() => {
+  if (pinnedBackend === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = pinnedBackend;
+});
 
 /**
  * Slice 6d's writer, driven directly with injected deps so each merge
