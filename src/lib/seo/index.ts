@@ -42,13 +42,24 @@ export function localBusinessType(packId: PackId, primaryService?: string): stri
   return SUBTYPE_BY_PACK[packId];
 }
 
-export function breadcrumbJsonLd(page: SitePage, siteUrl: string, siteName: string) {
+/**
+ * BreadcrumbList for one page. [G] One of the two types with a documented
+ * search feature for a local service site. `labelOf` names a crumb from the
+ * plan's nav label, which is what the visitor sees; without it the crumb falls
+ * back to the path segment with dashes as spaces.
+ */
+export function breadcrumbJsonLd(
+  page: Pick<SitePage, "path">,
+  siteUrl: string,
+  siteName: string,
+  labelOf?: (path: string) => string | undefined,
+) {
   const parts = page.path.split("/").filter(Boolean);
   const items = [{ name: siteName, url: siteUrl }];
   let acc = "";
   for (const part of parts) {
     acc += `/${part}`;
-    items.push({ name: part.replace(/-/g, " "), url: siteUrl + acc });
+    items.push({ name: labelOf?.(acc) ?? part.replace(/-/g, " "), url: siteUrl + acc });
   }
   return {
     "@context": "https://schema.org",
