@@ -4,11 +4,10 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
-import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionControls } from "@/lib/providers/billing";
+import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionControls, type SubscriptionInspection } from "@/lib/providers/billing";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
-import type { FullInspection } from "@/app/_lib/accounts/billing-lines";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { installOpsAccounts, inMemoryOpsAccounts, type ResolvedOpsSession } from "./accounts-db";
@@ -492,8 +491,8 @@ describe("L5: the notice follows the confirmation, and a failed send stays visib
 function voidFailsOnce(): SubscriptionControls {
   let canceled = false;
   return {
-    // Typed to the app's full inspection: the sprint hh fields are required in every double here.
-    inspect: async ({ sessionId }): Promise<FullInspection> => ({
+    // Typed to the provider's inspection, which requires the sprint hh fields.
+    inspect: async ({ sessionId }): Promise<SubscriptionInspection> => ({
       sessionId,
       status: canceled ? "canceled" : "active",
       paused: false,

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { CheckoutSessionResult, CheckoutSessionStatus } from "@/lib/providers";
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { checkoutSessionLive, contextLive, isHostedCheckoutUrl } from "./checkout-context";
-import { backWithoutPayingLine, checkoutLines, statusReaderOf, type CheckoutSessionStatus } from "./checkout-lines";
+import { backWithoutPayingLine, checkoutLines, statusReaderOf } from "./checkout-lines";
 import { CHECKOUT_BUTTON_LABEL, CHECKOUT_LEFT_LINE, LIVE_CHECKOUT_BANNER, LIVE_CHECKOUT_BUTTON_LABEL, TEST_MODE_BANNER } from "./copy";
 
 /**
@@ -32,13 +33,15 @@ describe("checkoutLines, three ways", () => {
 });
 
 describe("the session's own flag", () => {
-  it("a provider that reports live is read as is; the fake's sessions are test by its contract; anything else is unknown", async () => {
+  it("the session's own reported flag is read as is (the fake reports false); a result missing it is unknown", async () => {
     const fake = fakeBillingProvider({ logger: () => undefined });
     const result = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
-    expect(checkoutSessionLive(fake, result)).toBe(false);
-    expect(checkoutSessionLive({}, { sessionId: "cs_live_1", redirectPath: "https://checkout.stripe.com/c/pay/cs_live_1", live: true })).toBe(true);
-    expect(checkoutSessionLive(fake, { sessionId: "cs_live_1", redirectPath: "/x", live: true })).toBe(true);
-    expect(checkoutSessionLive({}, { sessionId: "cs_live_1", redirectPath: "https://checkout.stripe.com/c/pay/cs_live_1" })).toBeNull();
+    expect(checkoutSessionLive(result)).toBe(false);
+    expect(checkoutSessionLive({ sessionId: "cs_live_1", redirectPath: "https://checkout.stripe.com/c/pay/cs_live_1", live: true })).toBe(true);
+    expect(checkoutSessionLive({ sessionId: "cs_live_1", redirectPath: "/x", live: false })).toBe(false);
+    // A result that crosses the boundary without the flag (a mapping bug) is unknown, never guessed from the adapter.
+    const missing = { sessionId: "cs_live_1", redirectPath: "https://checkout.stripe.com/c/pay/cs_live_1" } as unknown as CheckoutSessionResult;
+    expect(checkoutSessionLive(missing)).toBeNull();
   });
 
   it("a context without the flag, or with a non-boolean, is unknown", () => {

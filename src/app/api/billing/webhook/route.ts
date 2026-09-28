@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseBillingEvent } from "@/app/_lib/billing/event-schema";
 import { ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
 import { handleBillingEvent } from "@/app/_lib/billing/webhook";
+import { selectDataBackend } from "@/app/_lib/data-backend";
 
 /**
  * The webhook surface a real billing provider would deliver to. TEST MODE
@@ -17,8 +18,18 @@ import { handleBillingEvent } from "@/app/_lib/billing/webhook";
  * produces a non-test event, and accepting one here would be the one place
  * a mislabeled "real" billing event could reach the state machine with no
  * signature check behind it at all.
+ *
+ * DEV FAKE ONLY. This route is unsigned and sits outside the middleware, and
+ * a test event's tenant, tier and amount come from the request body, so
+ * anyone who can reach it could move a customer's subscription. It therefore
+ * answers 404 to every request unless DATA_BACKEND is files (the local dev
+ * fake, which refuses to load on Vercel), before the body is read and before
+ * any provider or store is touched. REPLACED BY the signed Stripe webhook
+ * route once createCheckoutSession and webhook signature verification land;
+ * delete this route then, do not widen it.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  if (!devFakeBackend()) return new NextResponse(null, { status: 404 });
   ensureBillingAndEmailProviders();
 
   let body: unknown;
@@ -42,4 +53,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const result = await handleBillingEvent(event);
   return NextResponse.json({ ok: true, applied: result.applied, state: result.record.state });
+}
+
+/** True only when DATA_BACKEND is files. A misconfigured backend refuses too, never a guess. */
+function devFakeBackend(): boolean {
+  try {
+    return selectDataBackend() === "files";
+  } catch {
+    return false;
+  }
 }

@@ -73,6 +73,59 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
     expect(row?.account_id).toBe(account.id);
   });
 
+  it("sprint hh (0018): the live flag and invoice and flagged receipts store in the real table and read back", async () => {
+    await ensureTenant("acme-hvac", stack().db);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "owner@acme.example", claimedAt: "2026-09-21T00:00:00.000Z" });
+    expect((await loadSubscription("acme-hvac")).live).toBeNull();
+
+    await handleBillingEvent(event("checkout.completed", "2026-09-21T12:00:00.000Z", { tier: "growth" }));
+    const renewal: BillingEvent = {
+      type: "invoice.paid",
+      sessionId: "cs_test_1",
+      tenantSlug: "acme-hvac",
+      invoiceId: "in_test_2",
+      amountPaidCents: 29900,
+      currency: "usd",
+      tier: null,
+      billingReason: "subscription_cycle",
+      occurredAt: new Date("2026-10-21T12:00:00.000Z"),
+      test: true,
+    };
+    expect((await handleBillingEvent(renewal)).applied).toBe(true);
+    expect((await handleBillingEvent(renewal)).applied).toBe(false);
+
+    const record = await loadSubscription("acme-hvac");
+    expect(record.live).toBe(false);
+    expect(record.receipts).toEqual([
+      {
+        key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z",
+        type: "checkout.completed",
+        at: "2026-09-21T12:00:00.000Z",
+        tier: "growth",
+        priceUsd: expect.any(Number),
+        test: true,
+        live: false,
+      },
+      { key: "invoice.paid:in_test_2", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_test_2", amountPaidCents: 29900, currency: "usd", tier: null, live: false },
+    ]);
+
+    const liveInvoice = { key: "invoice.paid:in_live_3", type: "invoice.paid" as const, at: "2026-11-21T12:00:00.000Z", invoiceId: "in_live_3", amountPaidCents: 29900, currency: "usd", tier: "growth" as const, live: true };
+    await saveSubscription({ ...record, live: true, receipts: [...record.receipts, liveInvoice] });
+    const after = await loadSubscription("acme-hvac");
+    expect(after.live).toBe(true);
+    expect(after.receipts.at(-1)).toEqual(liveInvoice);
+
+    const [row] = await stack().sql<{ live: boolean | null; receipts: Array<{ type: string; live: boolean | null }> }>(
+      `select s.live, s.receipts from subscriptions s join tenants t on t.id = s.tenant_id where t.slug = 'acme-hvac'`,
+    );
+    expect(row?.live).toBe(true);
+    expect(row?.receipts.map((r) => [r.type, r.live])).toEqual([
+      ["checkout.completed", false],
+      ["invoice.paid", false],
+      ["invoice.paid", true],
+    ]);
+  });
+
   it("the table refuses a state or tier outside its CHECKs, and an account that does not exist", async () => {
     await ensureTenant("acme-hvac", stack().db);
     await expect(saveSubscription({ ...emptySubscription("acme-hvac"), state: "trialing" as never })).rejects.toThrow();

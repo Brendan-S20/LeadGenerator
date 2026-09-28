@@ -3,7 +3,7 @@ import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, listSubscriptionSlugs, loadSubscription, ReceiptNotStorableError, saveSubscription, type SubscriptionRecord } from "./store";
+import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, type SubscriptionRecord } from "./store";
 import { handleBillingEvent } from "./webhook";
 
 // The postgres backend's suite for subscriptions, against the in-memory fake
@@ -112,9 +112,18 @@ describe("subscription store, postgres", () => {
     expect(canceled.publishedAt).toBe("2026-09-21T12:00:00.000Z");
   });
 
-  it("sprint hh: an invoice receipt or a live receipt is refused before anything is written, until the db provider's receipts schema carries them", async () => {
+  it("sprint hh: invoice receipts and flagged receipts store and read back, with the record's own live flag", async () => {
     await saveSubscription(claimed());
-    const invoice = {
+    const checkoutRow = {
+      key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z",
+      type: "checkout.completed" as const,
+      at: "2026-09-21T12:00:00.000Z",
+      tier: "growth" as const,
+      priceUsd: 299,
+      test: true as const,
+      live: false,
+    };
+    const liveInvoice = {
       key: "invoice.paid:in_1",
       type: "invoice.paid" as const,
       at: "2026-10-21T12:00:00.000Z",
@@ -124,10 +133,44 @@ describe("subscription store, postgres", () => {
       tier: "growth" as const,
       live: true,
     };
-    await expect(saveSubscription({ ...claimed(), state: "active", processedEventKeys: ["k-invoice"], receipts: [invoice] })).rejects.toBeInstanceOf(ReceiptNotStorableError);
+    const untieredTestInvoice = { ...liveInvoice, key: "invoice.paid:in_2", invoiceId: "in_2", tier: null, live: false };
+    const unknownInvoice = { ...liveInvoice, key: "invoice.paid:in_3", invoiceId: "in_3", live: null };
+    const receipts = [checkoutRow, liveInvoice, untieredTestInvoice, unknownInvoice];
+    await saveSubscription({ ...claimed(), state: "active", live: true, processedEventKeys: ["k-invoice"], receipts });
     const after = await loadSubscription("acme-hvac");
-    expect(after.state).toBe("claimed");
-    expect(after.processedEventKeys).toEqual([]);
-    expect(after.receipts).toEqual([]);
+    expect(after.state).toBe("active");
+    expect(after.live).toBe(true);
+    expect(after.processedEventKeys).toEqual(["k-invoice"]);
+    expect(after.receipts).toEqual(receipts);
+
+    // A second save appends nothing (idempotent by key), and a test record reads false, not null.
+    await saveSubscription({ ...after, live: false });
+    const again = await loadSubscription("acme-hvac");
+    expect(again.receipts).toEqual(receipts);
+    expect(again.live).toBe(false);
+  });
+
+  it("sprint hh: a paid invoice event writes its row through the webhook, and a replay writes nothing", async () => {
+    await saveSubscription(claimed());
+    await handleBillingEvent({ type: "checkout.completed", sessionId: "cs_live_1", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-09-21T12:00:00.000Z"), test: false });
+    const paid: BillingEvent = {
+      type: "invoice.paid",
+      sessionId: "cs_live_1",
+      tenantSlug: "acme-hvac",
+      invoiceId: "in_1",
+      amountPaidCents: 12345,
+      currency: "usd",
+      tier: "foundation",
+      billingReason: "subscription_cycle",
+      occurredAt: new Date("2026-10-21T12:00:00.000Z"),
+      test: false,
+    };
+    expect((await handleBillingEvent(paid)).applied).toBe(true);
+    expect((await handleBillingEvent(paid)).applied).toBe(false);
+    const record = await loadSubscription("acme-hvac");
+    expect(record.live).toBe(true);
+    expect(record.receipts).toEqual([
+      { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 12345, currency: "usd", tier: "foundation", live: true },
+    ]);
   });
 });

@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { CheckoutSessionResult } from "@/lib/providers";
 import type { TierId } from "@/lib/providers/billing";
 
 /**
- * Display-only cache for the fake-checkout page: `CheckoutSessionResult`
- * (`src/lib/providers/types.ts`) carries only `sessionId` and `redirectPath`,
- * so nothing about which tier a session is for comes back from
+ * Display-only cache for the checkout page: `CheckoutSessionResult`
+ * (`src/lib/providers/types.ts`) carries `sessionId`, `redirectPath` and
+ * `live`, so nothing about which tier a session is for comes back from
  * `createCheckoutSession`. This is not a second source of truth for
  * settlement: `completeCheckout(sessionId)` validates and settles entirely
  * inside the provider's own session map (`src/lib/providers/billing/fake.ts`).
@@ -51,18 +52,15 @@ export function contextLive(ctx: CheckoutContext | null): boolean | null {
 }
 
 /**
- * The session's mode as its provider reported it. A provider that returns
- * `live` on the session (Stripe's `livemode`, once `CheckoutSessionResult`
- * carries it: integrations) is read as is. The fake returns none, and its
- * contract is that every session it opens is a TEST session
- * (`src/lib/providers/billing/fake.ts`: "`createCheckoutSession` opens a TEST
- * session"), so a session the fake adapter made is recorded false. Anything
- * else is null. Never the environment, the key or the host.
+ * The session's mode as its provider reported it on the result
+ * (`CheckoutSessionResult.live`: Stripe's `livemode` on the session, false
+ * for every session the fake opens), read as is. A result that arrives
+ * without a boolean there is null, unknown, never guessed from the adapter.
+ * Never the environment, the key or the host.
  */
-export function checkoutSessionLive(billing: object, result: object): boolean | null {
-  const reported = (result as { live?: unknown }).live;
-  if (typeof reported === "boolean") return reported;
-  return typeof (billing as { completeCheckout?: unknown }).completeCheckout === "function" ? false : null;
+export function checkoutSessionLive(result: CheckoutSessionResult): boolean | null {
+  const reported: unknown = result.live;
+  return typeof reported === "boolean" ? reported : null;
 }
 
 /** True for a provider's hosted checkout page: an absolute https URL (not a path into this app). */

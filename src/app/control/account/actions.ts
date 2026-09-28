@@ -52,7 +52,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
     tenantSlug: session.slug,
     tier,
     createdAt: new Date().toISOString(),
-    live: checkoutSessionLive(billing, result),
+    live: checkoutSessionLive(result),
     ...(hosted ? { hostedUrl: hosted } : {}),
   });
   redirect(publicPath(hosted ? `/checkout/${encodeURIComponent(result.sessionId)}` : result.redirectPath));

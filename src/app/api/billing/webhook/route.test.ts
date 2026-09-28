@@ -7,7 +7,7 @@ import { setProviders } from "@/lib/providers";
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "@/app/_lib/billing/store";
-import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { resetBillingBootstrapForTests } from "@/app/_lib/billing/bootstrap";
 import { POST } from "./route";
 
@@ -60,7 +60,9 @@ const EVENT = {
   test: true,
 };
 
-describe("POST /api/billing/webhook", () => {
+// The route serves only the files backend (the dev fake); route.postgres.test.ts
+// proves the refusal with the postgres store pinned.
+describe.runIf(TEST_BACKEND === "files")("POST /api/billing/webhook", () => {
   it("applies a valid TEST event and moves the subscription to active", async () => {
     await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
 
@@ -113,5 +115,29 @@ describe("POST /api/billing/webhook", () => {
     // No subscription record at all: default state "none", and
     // checkout.completed cannot legally move "none" to "active".
     await expect(POST(post(EVENT))).rejects.toThrow();
+  });
+
+  it("refuses every request, unread and unwritten, when the backend at request time is not files", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    const before = await loadSubscription("acme-hvac", root);
+    const previous = { backend: process.env.DATA_BACKEND, vercel: process.env.VERCEL };
+    try {
+      for (const env of [{ DATA_BACKEND: "postgres" }, { DATA_BACKEND: "files", VERCEL: "1" }, { DATA_BACKEND: "sqlite" }]) {
+        process.env.DATA_BACKEND = env.DATA_BACKEND;
+        if ("VERCEL" in env) process.env.VERCEL = env.VERCEL;
+        else delete process.env.VERCEL;
+        const req = post(EVENT);
+        const res = await POST(req);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe("");
+        expect(req.bodyUsed).toBe(false);
+      }
+    } finally {
+      if (previous.backend === undefined) delete process.env.DATA_BACKEND;
+      else process.env.DATA_BACKEND = previous.backend;
+      if (previous.vercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = previous.vercel;
+    }
+    expect(await loadSubscription("acme-hvac", root)).toEqual(before);
   });
 });

@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { BillingEvent } from "@/lib/providers/billing";
+import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
-import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
-import { handleBillingEvent, type InvoicePaidEvent } from "./webhook";
+import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { BillingModeMismatchError, handleBillingEvent } from "./webhook";
 
 let dir: string;
 let root: StoreRoot;
@@ -164,9 +164,8 @@ describe("handleBillingEvent, payment.failed", () => {
  * lines"): the record's live flag and each receipt's own flag are copied
  * from the event's object (`test` mirrors Stripe's `livemode`), never
  * defaulted; one receipt row per paid invoice, with its own amount and its
- * own price's tier. The invoice rows are files-mode here: the postgres store
- * refuses them until the db provider's receipts schema carries them
- * (postgres.test.ts proves the refusal).
+ * own price's tier. Both backends store the invoice rows (postgres.test.ts
+ * proves they read back from a real database).
  */
 describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () => {
   const invoicePaid = (over: Partial<InvoicePaidEvent> = {}): InvoicePaidEvent => ({
@@ -203,7 +202,7 @@ describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () =
     expect((await loadSubscription("acme-hvac", root)).live).toBeNull();
   });
 
-  describe.runIf(TEST_BACKEND === "files")("paid invoices (files store)", () => {
+  describe("paid invoices", () => {
     beforeEach(async () => {
       await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
       await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
@@ -247,12 +246,69 @@ describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () =
     });
   });
 
-  it.runIf(TEST_BACKEND === "files")("a test subscription's first invoice is not written twice: the checkout row already covers it", async () => {
+  it("a test subscription's first invoice is not written twice: the checkout row already covers it", async () => {
     await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     await handleBillingEvent(checkoutCompleted(), root);
     const { record } = await handleBillingEvent(invoicePaid({ sessionId: "cs_test_1", test: true, billingReason: "subscription_create" }), root);
     expect(record.receipts.map((r) => r.type)).toEqual(["checkout.completed"]);
     const renewal = await handleBillingEvent(invoicePaid({ sessionId: "cs_test_1", invoiceId: "in_9", test: true }), root);
     expect(renewal.record.receipts.at(-1)).toMatchObject({ type: "invoice.paid", live: false });
+  });
+});
+
+/**
+ * The mode lock (docs/03 INV-28 status, the sprint hh security finding): once
+ * a record's live flag is set, an event of the other mode is refused and
+ * changes nothing, so a forged test event cannot move a live customer and a
+ * live event cannot move a test record.
+ */
+describe("handleBillingEvent, the mode lock", () => {
+  const paid = (test: boolean): BillingEvent => ({
+    type: "invoice.paid",
+    sessionId: test ? "cs_test_1" : "cs_live_1",
+    tenantSlug: "acme-hvac",
+    invoiceId: test ? "in_test_9" : "in_live_9",
+    amountPaidCents: 100,
+    currency: "usd",
+    tier: "growth",
+    billingReason: "subscription_cycle",
+    occurredAt: new Date("2026-10-24T12:00:00.000Z"),
+    test,
+  });
+  const otherModeEvents = (test: boolean): BillingEvent[] => [
+    checkoutCompleted({ sessionId: "cs_other", test, occurredAt: new Date("2026-10-01T00:00:00.000Z") }),
+    { type: "payment.failed", sessionId: "cs_other", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-10-02T00:00:00.000Z"), test },
+    { type: "subscription.canceled", sessionId: "cs_other", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-10-03T00:00:00.000Z"), test },
+    paid(test),
+  ];
+
+  it("a test event cannot move a live record: refused by name, state, flag, ledger and receipts unchanged", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
+    await handleBillingEvent(paid(false), root);
+    const before = await loadSubscription("acme-hvac", root);
+    expect(before).toMatchObject({ state: "active", live: true });
+    for (const event of otherModeEvents(true)) {
+      await expect(handleBillingEvent(event, root)).rejects.toBeInstanceOf(BillingModeMismatchError);
+    }
+    expect(await loadSubscription("acme-hvac", root)).toEqual(before);
+  });
+
+  it("a live event cannot move a test record", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await handleBillingEvent(checkoutCompleted(), root);
+    const before = await loadSubscription("acme-hvac", root);
+    expect(before).toMatchObject({ state: "active", live: false });
+    for (const event of otherModeEvents(false)) {
+      await expect(handleBillingEvent(event, root)).rejects.toBeInstanceOf(BillingModeMismatchError);
+    }
+    expect(await loadSubscription("acme-hvac", root)).toEqual(before);
+  });
+
+  it("a record with no flag takes its first event's mode, and a replay of a processed event is still a quiet no-op", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    const first = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
+    expect(first.record.live).toBe(true);
+    expect((await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root)).applied).toBe(false);
   });
 });

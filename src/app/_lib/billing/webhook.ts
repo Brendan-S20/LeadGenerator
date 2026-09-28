@@ -1,4 +1,4 @@
-import type { BillingEvent, TierId } from "@/lib/providers/billing";
+import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { assertTransition } from "./state";
 import {
@@ -24,40 +24,27 @@ import {
  * deliveries of the literal same event (a retried webhook, a replayed curl)
  * carry the same `occurredAt` and dedupe; a genuinely new event for the same
  * session (a second, later payment failure) carries a new `occurredAt` and is
- * not deduped, which is correct.
+ * not deduped, which is correct. A paid invoice is keyed by its own invoice
+ * id instead, so a replay never writes a second receipt row.
  */
 
 /**
- * A paid invoice: a renewal, a recovered past-due charge, or a live
- * checkout's first invoice (Stripe's `invoice.paid`). DECLARED HERE, NOT YET
- * DELIVERED: the provider's `BillingEvent` union (`src/lib/providers/billing/
- * events.ts`, integrations-engineer) has no paid-invoice event, so no
- * adapter emits this today. This is the shape the app needs, stated in the
- * sprint hh handback; until the provider adds it, it reaches the handler
- * only from a test or the test-mode webhook route.
+ * An event whose mode is not the record's: a test event for a live record,
+ * or a live event for a test record. Refused before anything is written
+ * (docs/03 INV-28 status, the sprint hh security finding): once a record's
+ * `live` flag is set, only events of that same mode move it, so a forged or
+ * misrouted event of the other mode can change neither the state nor the
+ * flag. A record whose flag is null takes its first flag from its first event.
  */
-export interface InvoicePaidEvent {
-  readonly type: "invoice.paid";
-  readonly sessionId: string;
-  readonly tenantSlug: string;
-  /** The provider's invoice id: the receipt row's key, so a replay never writes a second row. */
-  readonly invoiceId: string;
-  /** `amount_paid`, integer minor units. */
-  readonly amountPaidCents: number;
-  /** Lowercase ISO code. */
-  readonly currency: string;
-  /** The tier of the invoice's OWN price, or null when that price maps to no tier. */
-  readonly tier: TierId | null;
-  /** Stripe's `billing_reason`: the first invoice of a subscription, a renewal, or anything else. */
-  readonly billingReason: "subscription_create" | "subscription_cycle" | "other";
-  /** When the invoice was paid. */
-  readonly occurredAt: Date;
-  /** Mirrors Stripe's `livemode` on the invoice, as `BillingEvent.test` does. */
-  readonly test: boolean;
+export class BillingModeMismatchError extends Error {
+  constructor(
+    readonly recordLive: boolean,
+    readonly eventLive: boolean,
+  ) {
+    super(`Billing event refused: a ${eventLive ? "live" : "test"} event for a ${recordLive ? "live" : "test"} subscription record. Nothing was written.`);
+    this.name = "BillingModeMismatchError";
+  }
 }
-
-/** Every event the handler takes: the provider's, plus the paid invoice the app needs from it. */
-export type AppBillingEvent = BillingEvent | InvoicePaidEvent;
 
 export interface HandleBillingEventResult {
   /** false when the event's key had already been processed: a no-op, not an error. */
@@ -65,13 +52,13 @@ export interface HandleBillingEventResult {
   record: SubscriptionRecord;
 }
 
-function eventKey(event: AppBillingEvent): string {
+function eventKey(event: BillingEvent): string {
   if (event.type === "invoice.paid") return `invoice.paid:${event.invoiceId}`;
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
 }
 
 export async function handleBillingEvent(
-  event: AppBillingEvent,
+  event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
 ): Promise<HandleBillingEventResult> {
   const record = await loadSubscription(event.tenantSlug, root);
@@ -80,6 +67,8 @@ export async function handleBillingEvent(
   if (record.processedEventKeys.includes(key)) {
     return { applied: false, record };
   }
+  const eventLive = !event.test;
+  if (record.live !== null && record.live !== eventLive) throw new BillingModeMismatchError(record.live, eventLive);
 
   switch (event.type) {
     case "checkout.completed": {
@@ -107,7 +96,7 @@ export async function handleBillingEvent(
   // The subscription's own mode, from the provider's `livemode` on this
   // event's object (every object of one subscription shares it), never from
   // the environment. The account page keys its mode-worded lines on it.
-  record.live = !event.test;
+  record.live = eventLive;
   record.processedEventKeys.push(key);
   await saveSubscription(record, root);
   return { applied: true, record };

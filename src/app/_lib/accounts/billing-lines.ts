@@ -28,23 +28,17 @@ import { noticeDate, RECEIPT_NOTICE } from "./notices";
  * the flag (condition (b)). A test record never renders a live line.
  */
 
-/**
- * The provider's read with the three sprint hh fields present. The provider
- * type still marks them optional for one wave; the app requires them, and an
- * inspection without them is read as unknown (`inspectionOf`), never as "no
- * charge" or "no retry".
- */
-export type FullInspection = SubscriptionInspection & {
-  readonly live: boolean;
-  readonly nextChargeAt: Date | null;
-  readonly nextPaymentAttemptAt: Date | null;
-};
-
 /** The provider read the page made: an inspection, or unknown (no session, a failed or refused read, a field missing). */
-export type BillingRead = { readonly kind: "read"; readonly inspection: FullInspection } | { readonly kind: "unknown" };
+export type BillingRead = { readonly kind: "read"; readonly inspection: SubscriptionInspection } | { readonly kind: "unknown" };
 
-/** True when the three sprint hh fields are present, so the inspection can key a line. */
-export function isFullInspection(inspection: SubscriptionInspection): inspection is FullInspection {
+/**
+ * A runtime guard, kept on purpose now that the provider's type requires the
+ * three sprint hh fields: an adapter's answer crosses no zod schema, so a
+ * value missing one (a mapping bug, a stale double) must still read as
+ * unknown, never as "no charge" or "no retry". True when `live` is a boolean
+ * and neither date field is undefined.
+ */
+export function isFullInspection(inspection: SubscriptionInspection): boolean {
   return typeof inspection.live === "boolean" && inspection.nextChargeAt !== undefined && inspection.nextPaymentAttemptAt !== undefined;
 }
 

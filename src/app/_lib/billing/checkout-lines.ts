@@ -1,3 +1,4 @@
+import type { BillingProvider, CheckoutSessionStatus } from "@/lib/providers";
 import { CHECKOUT_BUTTON_LABEL, CHECKOUT_LEFT_LINE, LIVE_CHECKOUT_BANNER, LIVE_CHECKOUT_BUTTON_LABEL, TEST_MODE_BANNER } from "./copy";
 
 /**
@@ -25,23 +26,20 @@ export function checkoutLines(live: boolean | null): CheckoutLines {
   return { banner: null, button: null };
 }
 
-/** A checkout session's status, as the provider reads it now. */
-export type CheckoutSessionStatus = "open" | "complete" | "expired";
-
 /**
- * The provider capability the back-without-paying line needs: a read of the
- * checkout session's status (Stripe: GET /v1/checkout/sessions/:id,
- * `status`). NOT YET PROVIDED: no billing adapter has it (integrations-engineer,
- * stated in the sprint hh handback). Until one does, the line never renders.
+ * The one provider capability the back-without-paying line needs: the
+ * provider's own read of the checkout session's status
+ * (`BillingProvider.checkoutSessionStatus`; Stripe: GET
+ * /v1/checkout/sessions/:id, `status`).
  */
 export interface CheckoutSessionStatusReader {
   checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
 }
 
-/** The reader, when the registered billing provider offers one. */
-export function statusReaderOf(billing: unknown): CheckoutSessionStatusReader | null {
-  const fn = (billing as { checkoutSessionStatus?: unknown } | null)?.checkoutSessionStatus;
-  return typeof fn === "function" ? (billing as CheckoutSessionStatusReader) : null;
+/** The reader, when the registered billing provider offers the read (both adapters do; the interface marks it optional). */
+export function statusReaderOf(billing: BillingProvider | null | undefined): CheckoutSessionStatusReader | null {
+  const read = billing?.checkoutSessionStatus;
+  return read ? { checkoutSessionStatus: (sessionId) => read.call(billing, sessionId) } : null;
 }
 
 /**

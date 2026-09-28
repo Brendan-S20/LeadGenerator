@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
-import type { ReceiptRow, SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionState } from "./state";
 
@@ -95,16 +95,6 @@ export interface InvoiceReceiptLine {
   readonly live: boolean | null;
 }
 
-/** A receipt the postgres store cannot hold yet: the db provider's `receipts` schema carries only test checkout rows. */
-export class ReceiptNotStorableError extends Error {
-  constructor(readonly key: string) {
-    super(
-      "The database store cannot hold this receipt row yet (an invoice row, or a live row): the db provider's receipts schema carries only test checkout rows. Nothing was written.",
-    );
-    this.name = "ReceiptNotStorableError";
-  }
-}
-
 export interface SubscriptionRecord {
   slug: string;
   state: SubscriptionState;
@@ -187,16 +177,12 @@ export async function loadSubscription(slug: string, root: StoreRoot = defaultSt
 
 export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
   if (BACKEND === "postgres") {
-    // Refused before any write: a row the provider cannot read back would
-    // make the whole record unreadable, and writing the event key first would
-    // let a retry skip the lost receipt.
-    const receipts = record.receipts.map(storableReceipt);
     const db = storeDb();
     await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
     // Ledgers after the scalars: each append is idempotent by key, so a
     // retried save re-appends nothing.
     for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
-    for (const receipt of receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
+    for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
     return;
   }
   mkdirSync(root.subscriptionsRoot, { recursive: true });
@@ -222,25 +208,8 @@ export async function listSubscriptionSlugs(root: StoreRoot = defaultStoreRoot()
     .sort();
 }
 
-/**
- * The row the db provider's `receipts` schema can hold today: a test checkout
- * row, with its `live` flag riding as an extra key the provider's schema does
- * not yet read back (so it reads as null, the safe side). Anything else
- * throws `ReceiptNotStorableError` (integrations: the provider's `Receipt`
- * schema needs the invoice row and the live flag).
- */
-function storableReceipt(receipt: ReceiptLine): ReceiptRow {
-  if (receipt.type !== "checkout.completed" || receipt.live === true) throw new ReceiptNotStorableError(receipt.key);
-  return receipt;
-}
-
-/**
- * The scalar columns. `live` rides beside them for migration 0018's
- * `subscriptions.live` column: the db provider's `SubscriptionFields` does
- * not carry it yet (integrations), so until it does the postgres store writes
- * no flag and reads null, which renders neither mode's lines.
- */
-function fieldsFromRecord(record: SubscriptionRecord): SubscriptionFields & { readonly live: boolean | null } {
+/** The scalar columns, `live` (0018's `subscriptions.live`) among them. */
+function fieldsFromRecord(record: SubscriptionRecord): SubscriptionFields {
   return {
     live: record.live,
     state: record.state,
@@ -271,10 +240,11 @@ function recordFromRow(slug: string, row: SubscriptionRow): SubscriptionRecord {
     canceledAt: row.canceledAt,
     publishedAt: row.publishedAt,
     activeSessionId: row.activeSessionId,
-    live: flagOf((row as { live?: unknown }).live),
+    live: row.live,
     processedEventKeys: [...row.processedEventKeys],
-    // As stored: a row's `live` rides through when the provider returns it,
-    // and a row without one reads as missing (no row renders), never a guess.
+    // As stored: the provider checks every row against its receipt schema on
+    // read, and a checkout row written before the flag existed reads without
+    // one (no row renders), never a guess.
     receipts: row.receipts.map((r) => ({ ...r })),
   };
 }

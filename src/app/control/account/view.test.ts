@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { tierById } from "@/lib/providers/billing";
+import { tierById, type SubscriptionInspection } from "@/lib/providers/billing";
 import {
   ACCOUNT_ACTIVE_LIVE,
   ACCOUNT_PRIVATE_LINK_LINE,
@@ -11,7 +11,7 @@ import {
   UPDATE_CARD_BUTTON,
   UPDATE_CARD_LINE,
 } from "@/app/_lib/accounts/copy";
-import type { AfterLastRetry, BillingRead, FullInspection } from "@/app/_lib/accounts/billing-lines";
+import type { AfterLastRetry, BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { emptySubscription, type ReceiptLine, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { accountModel } from "./model";
@@ -61,7 +61,7 @@ function record(live: boolean | null, over: Partial<SubscriptionRecord> = {}): S
   };
 }
 
-function inspection(over: Partial<FullInspection> = {}): BillingRead {
+function inspection(over: Partial<SubscriptionInspection> = {}): BillingRead {
   return {
     kind: "read",
     inspection: {

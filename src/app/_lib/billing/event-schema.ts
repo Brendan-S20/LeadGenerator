@@ -1,13 +1,11 @@
 import { z } from "zod";
-import type { BillingEvent } from "@/lib/providers/billing";
+import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { isTierId } from "@/lib/providers/billing";
-import type { AppBillingEvent, InvoicePaidEvent } from "./webhook";
 
 /**
  * Validates an untyped JSON body (the shape `/api/billing/webhook` receives)
- * into a `BillingEvent` (`src/lib/providers/billing/events.ts`), or the
- * app's `InvoicePaidEvent` (`./webhook.ts`, declared there until the
- * provider delivers it). That module has no zod schema of its own, plain
+ * into a `BillingEvent` (`src/lib/providers/billing/events.ts`), the paid
+ * invoice included. That module has no zod schema of its own, plain
  * TypeScript interfaces only, since nothing before this route ever crossed an
  * untyped boundary with one; this is the boundary, so this is where the
  * check belongs.
@@ -36,7 +34,7 @@ const RawInvoicePaid = z
   })
   .strict();
 
-export function parseBillingEvent(body: unknown): AppBillingEvent {
+export function parseBillingEvent(body: unknown): BillingEvent {
   if (typeof body === "object" && body !== null && (body as { type?: unknown }).type === "invoice.paid") {
     const raw = RawInvoicePaid.parse(body);
     return { ...raw, tier: raw.tier as InvoicePaidEvent["tier"], occurredAt: new Date(raw.occurredAt) };
