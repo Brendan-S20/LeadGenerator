@@ -332,3 +332,16 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   redirect single-slash; L5 crawler resolves names to private IPs; L6 files-mode session path;
   L7 Host header with '@'. All fixed and compliance-reviewed in sprint ii, except the M3
   checkout context postgres store, which lands with the Stripe checkout work above.
+- From sprint jj (2026-09-28): (1) Brendan applies 0019 then 0020 live (M1), then the queen records
+  E1 and pushes the stock takedown; (2) the notice flip for stock_photo_removed needs F1 to F6 in one
+  reviewed commit (a required-reason migration, flip-time copy, a transitive INV-8 import scan or
+  moving isSiteLinkOnly, EMAIL_FOOTER and noticeDate into src/lib, the audit-failed re-run warning,
+  a delivering sender and Brendan's Reply-To line); (3) purge execute waits on E1 to E8, E6 date no
+  earlier than 2026-12-20; (4) publish must re-render with the custom-domain siteUrl, drop
+  x-robots-tag noindex for published sites, and serve robots.txt and sitemap.xml per tenant host
+  (seo 10d); (5) B8: the site export carries /_fonts and /_icon; (6) the /ops takedown runs every
+  re-dress in one request: settle the request time limit before the console runs on Vercel;
+  (7) vandenberg-roofing's stored live page predates the rename ("Northlight" banner): regenerate
+  it; (8) growth: site_rebuilt v2 with the optional plan_line; (9) pipeline: F7 residuals; rerun
+  `npm run footprint` over recorded live generations once they exist; (10) 44 backlog lines above
+  were audited done on 2026-09-28 (see the sprint jj journal) and should be struck in one pass.

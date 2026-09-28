@@ -26,21 +26,25 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-28-jj, open.** Brendan: "Continue". Backlog audited against the code (45 stale
-lines were already done); this sprint takes the open items that need no Brendan input and matter
-before a site is sold. Brendan's go-live steps stay in docs/12-go-live.md (Stripe, Google Workspace
-and Anthropic last, as he decided).
+**Sprint 2026-09-28-jj, built; merge of the stock takedown waits on Brendan.** Brendan: "Continue".
+Pushed: SEO 10d (published render SEO 92, the 8 points are Lighthouse's own robots fetch blocked by
+the tenant CSP), footprint audit (no sourced threshold; 3 skeletons per theme), typed LocalBusiness
+subtype only when the listed service names the trade (INV-9 guard) and BreadcrumbList through real
+pages, tenant favicon served from /_icon (tenant hosts 404 the product icon), fold guarantee as a
+standing Chromium test, `npm run preview:link`, the INV-10 purge guard and dry-run purge (0019,
+compliance PASS, execute waits on E1 to E8), and the rulings for all of it.
 
-| Work | Owner | Paths | Wave |
-|---|---|---|---|
-| INV-29 P3 re-dress command (a withdrawn stock photo leaves no gap on a live site); 10b `npm run preview:link <slug>` | platform-engineer A | `src/app/_lib/media/**`, `scripts/redress*.ts`, `scripts/preview-link.ts`, `package.json` | A |
-| ADR-0014 conditions: status-aware site accessor and the INV-10 purge guard (a purge can never touch a paying tenant) | platform-engineer B | `src/app/_lib/sites/purge*.ts`, `src/app/_lib/sites/status*.ts`, `supabase/migrations/0019_*`, `src/app/api/cron/purge/**` | A |
-| INV-29 P3 customer email copy (stock photo withdrawn and replaced) | growth | `docs/copy-funnel-spec.md` | A |
-| 10c tenant favicon; 10k fold guarantee as a standing test | designer | `src/lib/render/**`, `src/lib/design/**` | A |
-| 10d Lighthouse SEO run with previewBanner false; template footprint audit across tenants | seo-engineer | `src/lib/seo/**`, `scripts/footprint-audit.ts`, `out/` | A |
-| P3 email template from growth's approved copy | integrations-engineer | `src/lib/providers/email/**` | B |
-| Rule 6 review of every wave | compliance-officer | `docs/03-compliance.md` | A, B |
+Built and compliance-passed, NOT pushed (working tree): the INV-29 P3 stock takedown (removal only,
+reason code required, re-dress through promote, owed-notice tracking, /ops withdraw and needs
+attention), `stock_photo_removed` v1 behind STOCK_REMOVED_NOTICE_APPROVED false, Db.previewPurge,
+and the 0020 withdraw_reason adapter. Merge condition M1: Brendan applies 0019 then 0020 to the live
+project first (every stock read selects withdraw_reason). The queen's apply was blocked by the
+permission system on 2026-09-28; not routed around.
 
+Incident 2026-09-28: a platform walk ran `next start` with .env.local copied in and served one
+stored page read-only from the live project. No write, no generation, no email. Rule: every local
+server or test run in this environment unsets SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, sets
+DATA_BACKEND=files, and never copies .env.local.
 
 Prior: Sprint 2026-09-28-ii closed 2026-09-28 (Brendan: "leave Stripe, Anthropic and Google
 Workspace for last; ensure everything else is completed and working; QA what we have and apply the
