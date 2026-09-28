@@ -5,7 +5,7 @@ import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/a
 import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import type { BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
-import { cancelAction, chooseTierAction, updateCardAction } from "./actions";
+import { cancelAction, chooseTierAction, signOutAction, updateCardAction } from "./actions";
 import { accountModel } from "./model";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
@@ -67,6 +67,7 @@ export default async function AccountPage({
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
       updateCardAction={updateCardAction}
+      signOutAction={signOutAction}
     />
   );
 }

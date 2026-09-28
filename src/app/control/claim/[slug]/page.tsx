@@ -1,5 +1,7 @@
-import { loadProspect } from "@/app/_lib/sites/store";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { checkClaimAccess } from "@/app/_lib/accounts/claim-access";
 import { CLAIM_PITCH, claimHeadline, claimSentLine, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
@@ -18,32 +20,38 @@ import { requestMagicLinkAction } from "./actions";
  * so the interactive picker lives on `/account` once the magic link has been
  * followed. This page's ladder is informational, the reason to hand over an
  * email, not itself the subscribe step.
+ *
+ * Gated by the preview share token, `?k=` (security review 2026-09-28, H1;
+ * ADR-0008): the page shows a prospect's facts and starts a sign-in, so it
+ * admits exactly who the preview admits. An unknown slug, a missing token and
+ * a bad, expired or other-slug token are one answer, `notFound()`, the same
+ * 404 with the same body. The token rides on to the server action as a bound
+ * argument and is verified there again; the preview's claim link carries it
+ * (`withClaimToken`, applied where the preview is served).
  */
+export const metadata: Metadata = {
+  // The token is in this page's address. No Referer leaves with it.
+  referrer: "no-referrer",
+  robots: { index: false, follow: false },
+};
+
 export default async function ClaimPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ sent?: string; error?: string }>;
+  searchParams: Promise<{ sent?: string; error?: string; k?: string | string[] }>;
 }) {
   const { slug } = await params;
   const q = await searchParams;
-  const prospect = await loadProspect(slug);
+  const token = typeof q.k === "string" ? q.k : null;
+  const access = await checkClaimAccess(slug, token);
+  if (!access.ok || token === null) notFound();
 
-  if (!prospect) {
-    return (
-      <main className="claim np-container-narrow">
-        <style>{CSS}</style>
-        <p className="np-eyebrow">CustomerReady</p>
-        <h1 className="np-h1">Not found here</h1>
-        <p className="np-body">There is no site to claim at this link. Check the link, or ask us to resend it.</p>
-      </main>
-    );
-  }
-
+  const prospect = access.prospect;
   const subscription = await loadSubscription(slug);
   const facts = prospect.facts;
-  const boundAction = requestMagicLinkAction.bind(null, slug);
+  const boundAction = requestMagicLinkAction.bind(null, slug, token);
 
   return (
     <main className="claim np-container-narrow">

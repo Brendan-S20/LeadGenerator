@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMagicLink } from "@/app/_lib/accounts/claim";
+import { claimPath } from "@/app/_lib/accounts/claim-access";
 import { originFromHeaders } from "@/app/_lib/origin";
 
 /**
@@ -15,15 +16,22 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
 }
 
-export async function requestMagicLinkAction(slug: string, formData: FormData): Promise<void> {
+/**
+ * The slug and the share token are bound arguments, which means they arrive
+ * from the browser and are untrusted: `requestMagicLink` verifies the token
+ * against the slug server side before anything else (security review
+ * 2026-09-28, H1). A refusal of the gate redirects to the bare claim path,
+ * which is the page's own 404, the same for every reason.
+ */
+export async function requestMagicLinkAction(slug: string, token: string, formData: FormData): Promise<void> {
   const email = String(formData.get("email") ?? "").trim();
-  const h = await headers();
-  const origin = originFromHeaders(h);
+  const origin = originFromHeaders(await headers());
 
-  const result = await requestMagicLink(slug, email, { origin });
+  const result = await requestMagicLink(slug, email, { origin, previewToken: token });
 
   if (!result.ok) {
-    redirect(publicPath(`/claim/${encodeURIComponent(slug)}?error=${result.reason}`));
+    if (result.reason === "unknown_slug") redirect(publicPath(`/claim/${encodeURIComponent(slug)}`));
+    redirect(publicPath(claimPath(slug, token, { error: result.reason })));
   }
-  redirect(publicPath(`/claim/${encodeURIComponent(slug)}?sent=1`));
+  redirect(publicPath(claimPath(slug, token, { sent: "1" })));
 }

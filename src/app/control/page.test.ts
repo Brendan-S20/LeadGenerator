@@ -52,6 +52,11 @@ vi.mock("@/app/_lib/billing/store", () => ({
 vi.mock("@/app/_lib/billing/checkout-context", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/billing/checkout-context")>()),
   loadCheckoutContext: () => ({ tier: "growth", live: false }),
+  // The checkout pages read the context through the account check (security review M3).
+  checkoutContextForAccount: () => ({ sessionId: "cs_test_fake_1", tenantSlug: "vandenberg-roofing", tier: "growth", live: false }),
+}));
+vi.mock("@/app/_lib/accounts/current-session", () => ({
+  currentSession: async () => ({ slug: "vandenberg-roofing", email: "owner@example.com" }),
 }));
 vi.mock("@/app/control/claim/[slug]/actions", () => ({ requestMagicLinkAction: async () => undefined }));
 vi.mock("@/app/control/checkout/fake/[sessionId]/actions", () => ({ approveCheckoutAction: async () => undefined }));
@@ -82,9 +87,13 @@ async function landing(): Promise<string> {
 
 async function claimSent(): Promise<string> {
   const { default: ClaimPage } = await import("./claim/[slug]/page");
+  // The claim page is gated by the preview share token (security review H1).
+  process.env.PREVIEW_SHARE_SECRET ??= "t".repeat(40);
+  const { mintPreviewToken } = await import("@/app/_lib/preview-token");
+  const k = await mintPreviewToken("vandenberg-roofing");
   return text(
     renderToStaticMarkup(
-      await ClaimPage({ params: Promise.resolve({ slug: "vandenberg-roofing" }), searchParams: Promise.resolve({ sent: "1" }) }),
+      await ClaimPage({ params: Promise.resolve({ slug: "vandenberg-roofing" }), searchParams: Promise.resolve({ sent: "1", k }) }),
     ),
   );
 }
@@ -92,7 +101,7 @@ async function claimSent(): Promise<string> {
 async function checkout(): Promise<string> {
   const { default: FakeCheckoutPage } = await import("./checkout/fake/[sessionId]/page");
   return text(
-    renderToStaticMarkup(await FakeCheckoutPage({ params: Promise.resolve({ sessionId: "cs_test" }), searchParams: Promise.resolve({}) })),
+    renderToStaticMarkup(await FakeCheckoutPage({ params: Promise.resolve({ sessionId: "cs_test_fake_1" }), searchParams: Promise.resolve({}) })),
   );
 }
 

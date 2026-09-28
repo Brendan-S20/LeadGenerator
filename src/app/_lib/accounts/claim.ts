@@ -1,34 +1,60 @@
-import { providers } from "@/lib/providers";
-import { loadProspect } from "@/app/_lib/sites/store";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
-import { assertTransition } from "@/app/_lib/billing/state";
-import { ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
-import { getOrCreateAccount, normalizeEmail } from "./store";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import { checkClaimAccess } from "./claim-access";
+import { customerEmailSender, sendCustomerEmail, type CustomerEmailSender } from "./customer-email";
 import { buildMagicLinkMessage } from "./magic-link-email";
+import type { MagicLinkUseStore } from "./magic-link-use";
+import { normalizeEmail } from "./store";
+import { takeSlots, type ThrottleRule } from "./throttle";
 import { claimHeadline } from "./copy";
 
 /**
- * Orchestrates claim step 1 and 2: attaching an account to a tenant's
- * subscription record, and mailing a magic link through
- * `providers().email!` (the "magic_link" template,
- * `src/lib/providers/email/templates.ts`). This is the one place that ties
- * `sites/store.ts` (the record gate, ADR-0012), `billing/store.ts` (the
- * subscription/tenant record) and `accounts/store.ts` (the account)
- * together.
+ * Claim step 1: mail a magic link for a tenant, and nothing else. Security
+ * review 2026-09-28, H1.
+ *
+ *   - Gated by the preview share token (`checkClaimAccess`), the same check
+ *     the preview host makes. A bad or missing token and an unknown slug are
+ *     the same `unknown_slug`, so the action's answer is the page's 404.
+ *   - Persists nothing about the claimant: no account row, no owner email, no
+ *     state change. The owner is written by `/account/verify` once the link
+ *     has been followed (`claim-owner.ts`), conditional on it still being
+ *     null. A stranger who types an address here can no longer lock the real
+ *     owner out; they can only mail a link to an inbox they name.
+ *   - Throttled per slug and per address (`MAGIC_LINK_THROTTLE`), on the
+ *     existing insert-if-absent store, so the form cannot be used to flood
+ *     an inbox or hammer one prospect.
+ *   - Sent through `customerEmailSender` (`transactionalEmailFromEnv`), never
+ *     a registry fake: `email_unavailable` when this deployment cannot send.
  */
 
 export type RequestMagicLinkResult =
   | { ok: true; email: string }
-  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" };
+  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "rate_limited" | "email_unavailable" };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_MAX = 254;
+
+/** Links per hour. Per slug covers the prospect, per address covers the inbox. */
+export const MAGIC_LINKS_PER_SLUG_PER_HOUR = 5;
+export const MAGIC_LINKS_PER_EMAIL_PER_HOUR = 5;
+
+export function magicLinkThrottle(slug: string, email: string): readonly ThrottleRule[] {
+  return [
+    { key: `magic-link:slug:${slug}`, limit: MAGIC_LINKS_PER_SLUG_PER_HOUR, windowSeconds: 3600 },
+    { key: `magic-link:email:${email}`, limit: MAGIC_LINKS_PER_EMAIL_PER_HOUR, windowSeconds: 3600 },
+  ];
+}
 
 export interface RequestMagicLinkOptions {
-  /** Origin the link is built against, e.g. "https://app.customerready.app" or
-   * "http://localhost:3000" in dev. Callers pass the request's own origin so
-   * a link mailed from a local dev server never points at production. */
+  /** Origin the link is built against, from `originFromHeaders` (which pins
+   * it to the control host set). */
   origin: string;
+  /** The preview share token the claim link carried (`k`). */
+  previewToken: string | null | undefined;
   now?: Date;
+  /** Defaults to `customerEmailSender()`. Null refuses `email_unavailable`. */
+  sender?: CustomerEmailSender | null;
+  /** Defaults to the backend's throttle store. */
+  throttleStore?: MagicLinkUseStore | null;
 }
 
 export async function requestMagicLink(
@@ -36,48 +62,42 @@ export async function requestMagicLink(
   rawEmail: string,
   opts: RequestMagicLinkOptions,
 ): Promise<RequestMagicLinkResult> {
-  const email = normalizeEmail(rawEmail);
-  if (!EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };
+  const now = opts.now ?? new Date();
 
-  const prospect = await loadProspect(slug);
-  if (!prospect) return { ok: false, reason: "unknown_slug" };
+  // The gate first, before anything about the input is looked at, so every
+  // refusal a stranger can provoke is the same one.
+  const access = await checkClaimAccess(slug, opts.previewToken, { now });
+  if (!access.ok) return { ok: false, reason: "unknown_slug" };
+
+  const email = normalizeEmail(rawEmail);
+  if (email.length > EMAIL_MAX || !EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };
 
   const subscription = await loadSubscription(slug);
   if (subscription.ownerEmail && subscription.ownerEmail !== email) {
     return { ok: false, reason: "email_mismatch" };
   }
 
-  const account = await getOrCreateAccount(email);
+  const sender = opts.sender === undefined ? customerEmailSender() : opts.sender;
+  if (!sender) return { ok: false, reason: "email_unavailable" };
 
-  if (subscription.state === "none") {
-    assertTransition("none", "claimed");
-    const next = { ...emptySubscription(slug), state: "claimed" as const };
-    next.ownerEmail = email;
-    next.accountId = account.id;
-    next.claimedAt = (opts.now ?? new Date()).toISOString();
-    await saveSubscription(next);
-  } else if (!subscription.ownerEmail) {
-    // Guarded elsewhere from ever happening (state != "none" implies claimed
-    // already stamped ownerEmail), kept as a defensive backfill rather than
-    // an assertion, since a hand-edited record should not crash a sign-in.
-    subscription.ownerEmail = email;
-    subscription.accountId = account.id;
-    await saveSubscription(subscription);
-  }
+  const throttle = await takeSlots(magicLinkThrottle(slug, email), {
+    now,
+    ...(opts.throttleStore !== undefined ? { store: opts.throttleStore } : {}),
+  });
+  if (!throttle.ok) return { ok: false, reason: "rate_limited" };
 
   // The approved magic_link wording (INV-28 ruling 2026-09-27 item 4), with
   // the business name from the prospect's confirmed facts.
   const message = await buildMagicLinkMessage({
     email,
     slug,
-    businessName: prospect.facts.displayName,
+    businessName: access.prospect.facts.displayName,
     origin: opts.origin,
-    now: opts.now ?? new Date(),
+    now,
   });
 
-  ensureBillingAndEmailProviders();
-  await providers().email!.send(message);
-
+  const sent = await sendCustomerEmail(message, sender);
+  if (!sent.ok) return { ok: false, reason: sent.reason };
   return { ok: true, email };
 }
 

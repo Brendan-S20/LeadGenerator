@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProviders, providers, type Providers } from "@/lib/providers";
-import { ensureBillingAndEmailProviders, resetBillingBootstrapForTests } from "./bootstrap";
+import { ensureBillingAndEmailProviders, ensureBillingProvider, resetBillingBootstrapForTests } from "./bootstrap";
 
 function baseProviders(overrides: Partial<Providers> = {}): Providers {
   return {
@@ -28,20 +28,23 @@ describe("ensureBillingAndEmailProviders", () => {
   // registry is a singleton for the life of this test file (Vitest isolates
   // module state per file, not per test). Every later test in this file
   // leaves the registry configured, so this ordering is load bearing.
-  it("establishes a baseline and fills in billing/email when nothing is configured yet", () => {
+  it("establishes a baseline and fills in billing when nothing is configured yet", () => {
     ensureBillingAndEmailProviders();
     const p = providers();
     expect(p.billing).toBeDefined();
-    expect(p.email).toBeDefined();
     expect(p.models).toBeDefined();
   });
 
-  it("fills in billing and email when the registry already exists but lacks them", () => {
+  it("fills in billing, and never the email slot, when the registry lacks them (security review M2)", () => {
     setProviders(baseProviders());
-    ensureBillingAndEmailProviders();
+    ensureBillingProvider();
     const p = providers();
     expect(p.billing).toBeDefined();
-    expect(p.email).toBeDefined();
+    // An outbox fake here resolved a customer's sign-in link like a delivered
+    // one on a real deployment. Customer mail reads customerEmailSender.
+    expect(p.email).toBeNull();
+    ensureBillingAndEmailProviders();
+    expect(providers().email).toBeNull();
   });
 
   it("does not replace an already-configured billing or email provider", () => {

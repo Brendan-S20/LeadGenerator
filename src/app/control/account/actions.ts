@@ -1,15 +1,17 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import { billingPortalFromEnv, isTierId } from "@/lib/providers/billing";
 import { accountReturnUrl, openCardUpdate } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
+import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
+import { ACCOUNT_SESSION_COOKIE, destroySession } from "@/app/_lib/accounts/session";
 import { originFromHeaders } from "@/app/_lib/origin";
 import { buildCanceledMessage } from "@/app/_lib/accounts/customer-notices";
 import { loadProspect } from "@/app/_lib/sites/store";
-import { currentFakeBilling, ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
+import { currentFakeBilling, ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
 import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
 import { loadSubscription } from "@/app/_lib/billing/store";
@@ -40,7 +42,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
     throw err;
   }
 
-  ensureBillingAndEmailProviders();
+  ensureBillingProvider();
   const billing = providers().billing!;
   const result = await billing.createCheckoutSession({ tenantSlug: session.slug, tier });
   // The session's own mode, recorded with it (docs/03 INV-28, sprint hh
@@ -81,8 +83,9 @@ export async function cancelAction(): Promise<void> {
   // The customer's own cancel notice, the approved `subscription_canceled`
   // wording (INV-28 ruling 2026-09-27 item 6). Sent from here and nowhere
   // else: never from a billing webhook. The cancel stands whether or not it
-  // can be sent (no watched reply-to, a missing fact); the page itself states
-  // the canceled plan either way.
+  // can be sent (no watched reply-to, a missing fact, no sender in this
+  // deployment: `email_unavailable`, security review 2026-09-28 M2); the page
+  // itself states the canceled plan either way and never says it emailed.
   const updated = await loadSubscription(session.slug);
   const prospect = await loadProspect(session.slug);
   if (prospect) {
@@ -92,7 +95,7 @@ export async function cancelAction(): Promise<void> {
       tier: updated.tier,
       test: true,
     });
-    if (built.ok) await providers().email!.send(built.message);
+    if (built.ok) await sendCustomerEmail(built.message);
   }
 
   redirect(publicPath("/account?canceled=1"));
@@ -120,4 +123,18 @@ export async function updateCardAction(_formData?: FormData): Promise<void> {
   });
   if (outcome.kind !== "redirect") redirect(publicPath("/account?error=portal_unavailable"));
   redirect(publicPath(outcome.url));
+}
+
+/**
+ * Sign out (security review 2026-09-28, L3). Ends the session server side
+ * (`destroySession`: the file removed, or the row's expiry moved to now) so a
+ * copied cookie stops working too, then clears the cookie with the same name,
+ * path and flags it was set with (`/account/verify`).
+ */
+export async function signOutAction(_formData?: FormData): Promise<void> {
+  const store = await cookies();
+  const id = store.get(ACCOUNT_SESSION_COOKIE)?.value;
+  if (id) await destroySession(id);
+  store.set({ name: ACCOUNT_SESSION_COOKIE, value: "", httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
+  redirect(publicPath("/account"));
 }

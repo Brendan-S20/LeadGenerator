@@ -1,6 +1,5 @@
 import { providers, setProviders, type Providers } from "@/lib/providers";
 import { fakeBillingProvider, type BillingEvent, type FakeBillingProvider } from "@/lib/providers/billing";
-import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
 import { ensureModelsProvider } from "@/app/_lib/sites/provider-bootstrap";
 import { handleBillingEvent } from "./webhook";
 
@@ -13,27 +12,32 @@ async function deliverToHandler(event: BillingEvent): Promise<void> {
 }
 
 /**
- * Ensures `providers().billing` and `providers().email` are configured with
- * the Phase 1 fakes, and registers this app's webhook handler with the
- * billing fake's single handler slot.
+ * Ensures `providers().billing` is configured (the Phase 1 fake when nothing
+ * is registered) and registers this app's webhook handler with the billing
+ * fake's single handler slot.
+ *
+ * It no longer touches `providers().email` (security review 2026-09-28, M2).
+ * It used to fill that slot with the outbox fake whenever it was empty, and
+ * every customer email read it, so on a deployment the claim link, the cancel
+ * notice and the receipt were written to a file and reported as sent. Customer
+ * mail now goes through `customerEmailSender` (`accounts/customer-email.ts`,
+ * `transactionalEmailFromEnv`): the fake only in files mode, null by name in
+ * postgres mode without SMTP.
  *
  * No app-wide provider bootstrap exists anywhere in this repository yet
  * (`sites/provider-bootstrap.ts` and `confirm/dev-bootstrap.ts` both say the
  * same thing in their own module comments), and `billing` is optional on
- * `Providers` specifically so this sprint's call sites can add it without
- * breaking every `setProviders` call that predates it. This module is
- * additive on top of whatever is already configured, never a replacement:
- * if nothing has run yet it establishes the same fixture-replay baseline the
- * site route uses (`ensureModelsProvider`), and either way it only fills in
- * `billing` and `email` when they are missing, using `??` so a real
- * registration (a future app-wide bootstrap, or a test) is never overridden.
+ * `Providers` specifically so call sites can add it without breaking every
+ * `setProviders` call that predates it. Additive, never a replacement: if
+ * nothing has run yet it establishes the fixture-replay baseline the site
+ * route uses (`ensureModelsProvider`), and it fills `billing` only when it is
+ * missing, so a real registration (or a test's) is never overridden.
  *
- * Idempotent: every claim, account and checkout call site calls this first,
- * the same shape as `ensureDevPlacesPortForConfirm`.
+ * Idempotent: every account and checkout call site calls this first.
  */
 let handlerRegistered = false;
 
-export function ensureBillingAndEmailProviders(): void {
+export function ensureBillingProvider(): void {
   let current: Providers;
   try {
     current = providers();
@@ -42,12 +46,8 @@ export function ensureBillingAndEmailProviders(): void {
     current = providers();
   }
 
-  if (!current.billing || !current.email) {
-    current = {
-      ...current,
-      billing: current.billing ?? fakeBillingProvider(),
-      email: current.email ?? fakeTransactionalEmailProvider(),
-    };
+  if (!current.billing) {
+    current = { ...current, billing: fakeBillingProvider() };
     setProviders(current);
   }
 
@@ -57,6 +57,13 @@ export function ensureBillingAndEmailProviders(): void {
   }
 }
 
+/**
+ * The prior name, kept for the billing webhook route (`src/app/api/billing/
+ * webhook/route.ts`, outside this module's owner's paths this sprint). Same
+ * function: billing only, email never filled.
+ */
+export const ensureBillingAndEmailProviders = ensureBillingProvider;
+
 /** Casts the currently configured billing provider to its TEST-only surface
  * (`completeCheckout`, `cancelSubscription`, `failPayment`). Safe today
  * because the only provider this sprint ever registers is the fake
@@ -65,7 +72,7 @@ export function ensureBillingAndEmailProviders(): void {
  * caller reaching here after a live provider is wired needs a different,
  * real cancellation path, not this cast widened to cover it. */
 export function currentFakeBilling(): FakeBillingProvider {
-  ensureBillingAndEmailProviders();
+  ensureBillingProvider();
   return providers().billing as FakeBillingProvider;
 }
 

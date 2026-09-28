@@ -37,6 +37,8 @@ export interface AccountViewProps {
   readonly chooseTierAction: FormAction;
   /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
   readonly updateCardAction: FormAction;
+  /** Ends the session server side and clears the cookie. Omitted, no control renders. */
+  readonly signOutAction?: FormAction;
 }
 
 export function AccountView({
@@ -51,6 +53,7 @@ export function AccountView({
   cancelAction,
   chooseTierAction,
   updateCardAction,
+  signOutAction,
 }: AccountViewProps) {
   return (
     <main className="account np-container-narrow">
@@ -60,7 +63,16 @@ export function AccountView({
           CustomerReady
         </a>
         <h1 className="np-h1">{businessName}</h1>
-        <p className="np-small signed-in-as">Signed in as {email}</p>
+        <div className="signed-in">
+          <p className="np-small signed-in-as">Signed in as {email}</p>
+          {signOutAction ? (
+            <form action={signOutAction}>
+              <button type="submit" className="np-btn np-btn-ghost sign-out-btn">
+                Sign out
+              </button>
+            </form>
+          ) : null}
+        </div>
       </header>
 
       {query.canceled && subscription.canceledAt ? (
@@ -207,6 +219,9 @@ export const ACCOUNT_CSS = `
 /* Same as the claim page: accent, so the one way back reads as a link. */
 .account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
 .account h1{margin:0 0 4px}
+.signed-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.signed-in .signed-in-as{margin:0;overflow-wrap:anywhere}
+.sign-out-btn{min-height:44px;padding:8px 14px;font-size:14px}
 .confirm{padding:12px 14px;border:1.5px solid var(--np-accent);border-radius:var(--np-radius-m);background:var(--np-surface-alt);margin:0 0 16px}
 .status{margin-bottom:24px}
 .state-line{margin:0 0 10px;font-weight:700;display:flex;align-items:flex-start;gap:9px}

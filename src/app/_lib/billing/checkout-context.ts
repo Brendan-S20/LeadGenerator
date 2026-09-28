@@ -73,10 +73,28 @@ export function isHostedCheckoutUrl(redirectPath: string): boolean {
   }
 }
 
+/**
+ * A provider checkout session id: Stripe's `cs_test_...` / `cs_live_...`, and
+ * the fake's `cs_test_fake_...`. The id arrives from the URL and is joined
+ * into a file path, so anything else (a slash, `..`, an encoded separator) is
+ * refused before any path is built. Security review 2026-09-28, M3.
+ */
+export const CHECKOUT_SESSION_ID_PATTERN = /^cs_(test|live)_[A-Za-z0-9_]+$/;
+
+export function isCheckoutSessionId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 255 && CHECKOUT_SESSION_ID_PATTERN.test(value);
+}
+
 function file(sessionId: string, root: StoreRoot): string {
+  if (!isCheckoutSessionId(sessionId)) throw new Error("refusing a checkout context path for a malformed session id");
   return join(root.checkoutContextRoot, `${sessionId}.json`);
 }
 
+/**
+ * Files only, deliberately, until Stripe lands (Brendan: Stripe last). A
+ * postgres backing for this cache is deferred with the Stripe checkout
+ * adapter; until then no hosted session exists to cache across instances.
+ */
 export function saveCheckoutContext(ctx: CheckoutContext, root: StoreRoot = defaultCheckoutContextRoot()): void {
   mkdirSync(root.checkoutContextRoot, { recursive: true });
   writeFileSync(file(ctx.sessionId, root), JSON.stringify(ctx, null, 2), "utf8");
@@ -86,7 +104,24 @@ export function loadCheckoutContext(
   sessionId: string,
   root: StoreRoot = defaultCheckoutContextRoot(),
 ): CheckoutContext | null {
+  if (!isCheckoutSessionId(sessionId)) return null;
   const f = file(sessionId, root);
   if (!existsSync(f)) return null;
   return JSON.parse(readFileSync(f, "utf8")) as CheckoutContext;
+}
+
+/**
+ * The context for `sessionId` only when it was opened for the signed-in
+ * account's own tenant, else null. Every checkout page and action reads the
+ * context through this, so a session id pasted from another customer's
+ * checkout shows nothing and settles nothing. Security review 2026-09-28, M3.
+ */
+export function checkoutContextForAccount(
+  sessionId: string,
+  accountSlug: string | null | undefined,
+  root: StoreRoot = defaultCheckoutContextRoot(),
+): CheckoutContext | null {
+  if (!accountSlug) return null;
+  const ctx = loadCheckoutContext(sessionId, root);
+  return ctx && ctx.tenantSlug === accountSlug ? ctx : null;
 }

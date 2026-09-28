@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,5 +56,24 @@ describe("account sessions", () => {
     const session = await createSession({ accountId: "acct_1", email: "o@x.com", slug: "acme" }, { root });
     await destroySession(session.id, root);
     expect(await readSession(session.id, root)).toBeNull();
+  });
+});
+
+describe("account sessions: the cookie value is never a path (security review L6)", () => {
+  it("a traversal id reads nothing and deletes nothing outside the sessions root", async () => {
+    const sessionsRoot = join(dir, "sessions");
+    mkdirSync(sessionsRoot, { recursive: true });
+    const outside = join(dir, "victim.json");
+    const forged = { id: "x", accountId: "acct_1", email: "o@x.com", slug: "acme", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    writeFileSync(outside, JSON.stringify(forged), "utf8");
+    expect(await readSession("../victim", { sessionsRoot })).toBeNull();
+    await destroySession("../victim", { sessionsRoot });
+    expect(existsSync(outside)).toBe(true);
+  });
+
+  it("refuses every id that is not a lowercase uuid before touching storage", async () => {
+    for (const bad of ["", "no-such-session", "../../etc/passwd", "A0000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000000/x", "%2e%2e"]) {
+      expect(await readSession(bad, root)).toBeNull();
+    }
   });
 });

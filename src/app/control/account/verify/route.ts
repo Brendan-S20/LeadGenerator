@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyMagicLinkToken } from "@/app/_lib/accounts/magic-link";
 import { consumeMagicLink } from "@/app/_lib/accounts/magic-link-use";
+import { claimOwnerIfUnowned } from "@/app/_lib/accounts/claim-owner";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
 import { ACCOUNT_SESSION_COOKIE, ACCOUNT_SESSION_MAX_AGE_SECONDS, createSession } from "@/app/_lib/accounts/session";
 import { loadSubscription } from "@/app/_lib/billing/store";
@@ -16,6 +17,12 @@ import { loadSubscription } from "@/app/_lib/billing/store";
  * session exists. A second use of the same link finds the record and signs
  * nobody in (`used`); with no record store for this backend it refuses
  * (`single_use_unavailable`) rather than fall back to a replayable link.
+ *
+ * The owner email is written here and nowhere on the claim form (security
+ * review 2026-09-28, H1): after the link's use is recorded, a tenant with no
+ * owner yet takes this link's address as its owner through
+ * `claimOwnerIfUnowned`, a write conditional on the owner still being null.
+ * Losing that race, or finding a different owner, signs nobody in.
  *
  * Every rejection redirects to `/account?error=<reason>` rather than
  * rendering here, so the failure copy lives in one place (`/account`'s own
@@ -41,6 +48,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   if (!use.ok) return redirectWithError(req, use.reason);
 
   const account = await getOrCreateAccount(verdict.email);
+  if (!subscription.ownerEmail) {
+    const owner = await claimOwnerIfUnowned({ slug: verdict.slug, email: verdict.email, accountId: account.id });
+    if (!owner.ok) return redirectWithError(req, owner.reason);
+  }
   const session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
 
   const res = NextResponse.redirect(new URL("/account", req.url), 303);

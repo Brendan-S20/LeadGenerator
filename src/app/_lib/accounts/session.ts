@@ -57,7 +57,21 @@ export interface AccountSession {
   expiresAt: string;
 }
 
+/**
+ * The shape every session id this module mints has: `crypto.randomUUID()`,
+ * lowercase. The cookie is attacker controlled, and in files mode its value is
+ * joined into a file path, so a value of any other shape (`../`, a slash, a
+ * NUL, an overlong string) is refused before any path is built or any row is
+ * queried. Security review 2026-09-28, L6.
+ */
+export const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function isSessionId(value: unknown): value is string {
+  return typeof value === "string" && SESSION_ID_PATTERN.test(value);
+}
+
 function file(id: string, root: StoreRoot): string {
+  if (!isSessionId(id)) throw new Error("refusing a session path for a malformed session id");
   return join(root.sessionsRoot, `${id}.json`);
 }
 
@@ -94,6 +108,7 @@ export async function createSession(
  * expired session's file is removed on read, so it cannot be found twice; in
  * postgres mode an expired row simply stops reading as live. */
 export async function readSession(id: string, root: StoreRoot = defaultSessionsRoot()): Promise<AccountSession | null> {
+  if (!isSessionId(id)) return null;
   if (BACKEND === "postgres") {
     const row = await storeDb().sessions.getLive(id, new Date());
     return row
@@ -113,6 +128,7 @@ export async function readSession(id: string, root: StoreRoot = defaultSessionsR
 
 /** Sign out. */
 export async function destroySession(id: string, root: StoreRoot = defaultSessionsRoot()): Promise<void> {
+  if (!isSessionId(id)) return;
   if (BACKEND === "postgres") {
     await storeDb().sessions.expire(id, new Date());
     return;

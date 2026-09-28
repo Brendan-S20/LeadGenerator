@@ -24,6 +24,7 @@ afterAll(() => {
 const { GET } = await import("./route");
 const { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } = await import("@/app/_lib/accounts/magic-link");
 const { ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
+const { loadSubscription } = await import("@/app/_lib/billing/store");
 
 const SECRET = "v".repeat(40);
 let dir: string;
@@ -115,5 +116,39 @@ describe("GET /account/verify: a magic link signs in once", () => {
     expect(outcome(await visit(tampered)).location).toBe("http://localhost:3000/account?error=bad_signature");
     // The genuine link was not burned by the forgery.
     expect(outcome(await visit(token)).setsSession).toBe(true);
+  });
+});
+
+describe("GET /account/verify: the owner email is written here, once (security review H1)", () => {
+  it("the first followed link on an unowned tenant makes its address the owner", async () => {
+    expect((await loadSubscription("vandenberg-roofing")).ownerEmail).toBeNull();
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    expect(outcome(await visit(token)).setsSession).toBe(true);
+    const record = await loadSubscription("vandenberg-roofing");
+    expect(record.ownerEmail).toBe("owner@example.com");
+    expect(record.state).toBe("claimed");
+    expect(record.accountId).not.toBeNull();
+  });
+
+  it("once owned, a link minted for another address signs nobody in and changes nothing", async () => {
+    const owner = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    const stranger = await mintMagicLinkToken("stranger@example.com", "vandenberg-roofing", { env: process.env });
+    expect(outcome(await visit(owner)).setsSession).toBe(true);
+    const res = outcome(await visit(stranger));
+    expect(res.location).toBe("http://localhost:3000/account?error=email_mismatch");
+    expect(res.setsSession).toBe(false);
+    expect(sessionFiles()).toHaveLength(1);
+    expect((await loadSubscription("vandenberg-roofing")).ownerEmail).toBe("owner@example.com");
+  });
+
+  it("two addresses' links followed at once on an unowned tenant: one owner, and only that address is signed in", async () => {
+    const a = await mintMagicLinkToken("a@example.com", "vandenberg-roofing", { env: process.env });
+    const b = await mintMagicLinkToken("b@example.com", "vandenberg-roofing", { env: process.env });
+    const results = (await Promise.all([visit(a), visit(b)])).map(outcome);
+    const owner = (await loadSubscription("vandenberg-roofing")).ownerEmail;
+    expect(owner === "a@example.com" || owner === "b@example.com").toBe(true);
+    const ownerIndex = owner === "a@example.com" ? 0 : 1;
+    expect(results[1 - ownerIndex]!.setsSession).toBe(false);
+    expect(sessionFiles().length).toBeLessThanOrEqual(1);
   });
 });

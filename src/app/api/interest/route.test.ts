@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
+import { INTEREST_MAX_BODY_BYTES, INTEREST_PER_CLIENT_PER_HOUR, INTEREST_PER_EMAIL_PER_HOUR } from "./limits";
 
 // Pinned to the files backend, before any store module loads, whatever
 // DATA_BACKEND the run carries: this suite asserts on the files the route writes. The postgres
@@ -20,22 +21,29 @@ afterAll(() => {
 });
 
 let dir: string;
+let throttleDir: string;
+let client = 0;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-interest-"));
+  throttleDir = mkdtempSync(join(tmpdir(), "northlight-interest-throttle-"));
   process.env.NORTHLIGHT_INTEREST_DIR = dir;
+  process.env.NORTHLIGHT_THROTTLE_DIR = throttleDir;
+  client += 1;
 });
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
+  rmSync(throttleDir, { recursive: true, force: true });
   delete process.env.NORTHLIGHT_INTEREST_DIR;
+  delete process.env.NORTHLIGHT_THROTTLE_DIR;
 });
 
-function postForm(fields: Record<string, string>): NextRequest {
+function postForm(fields: Record<string, string>, headers: Record<string, string> = {}): NextRequest {
   const body = new URLSearchParams(fields);
   return new NextRequest(new URL("http://app.customerready.app/api/interest"), {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": `203.0.113.${client}`, ...headers },
     body: body.toString(),
   });
 }
@@ -82,5 +90,57 @@ describe("POST /api/interest", () => {
   it("400s when email is missing entirely", async () => {
     const res = await POST(postForm({ businessName: "Acme" }));
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/interest: abuse limits (security review L1)", () => {
+  // Mid-window, so a run that straddles the top of an hour cannot open a fresh window mid-test.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-28T10:30:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("415s anything but a urlencoded form, and writes nothing", async () => {
+    const json = new NextRequest(new URL("http://app.customerready.app/api/interest"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ businessName: "Acme", email: "a@b.com" }),
+    });
+    expect((await POST(json)).status).toBe(415);
+    const multipart = new FormData();
+    multipart.set("businessName", "Acme");
+    multipart.set("email", "a@b.com");
+    const mp = new NextRequest(new URL("http://app.customerready.app/api/interest"), { method: "POST", body: multipart });
+    expect((await POST(mp)).status).toBe(415);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it("413s an oversized body, and writes nothing", async () => {
+    const res = await POST(postForm({ businessName: "Acme", email: "a@b.com", city: "x".repeat(INTEREST_MAX_BODY_BYTES) }));
+    expect(res.status).toBe(413);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it("400s a field over its cap", async () => {
+    expect((await POST(postForm({ businessName: "A".repeat(201), email: "a@b.com" }))).status).toBe(400);
+    expect((await POST(postForm({ businessName: "Acme", email: "a@b.com", city: "C".repeat(121) }))).status).toBe(400);
+    expect((await POST(postForm({ businessName: "Acme", email: `${"a".repeat(250)}@b.com` }))).status).toBe(400);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  it(`429s past ${INTEREST_PER_CLIENT_PER_HOUR} submissions from one client in an hour`, async () => {
+    for (let i = 0; i < INTEREST_PER_CLIENT_PER_HOUR; i += 1) {
+      expect((await POST(postForm({ businessName: "Acme", email: `a${i}@b.com` }))).status).toBe(303);
+    }
+    expect((await POST(postForm({ businessName: "Acme", email: "late@b.com" }))).status).toBe(429);
+    expect(readdirSync(dir)).toHaveLength(INTEREST_PER_CLIENT_PER_HOUR);
+  });
+
+  it(`429s past ${INTEREST_PER_EMAIL_PER_HOUR} submissions for one email in an hour, whatever the client`, async () => {
+    for (let i = 0; i < INTEREST_PER_EMAIL_PER_HOUR; i += 1) {
+      expect((await POST(postForm({ businessName: "Acme", email: "same@b.com" }, { "x-forwarded-for": `198.51.100.${i}` }))).status).toBe(303);
+    }
+    expect((await POST(postForm({ businessName: "Acme", email: "SAME@b.com" }, { "x-forwarded-for": "198.51.100.99" }))).status).toBe(429);
   });
 });

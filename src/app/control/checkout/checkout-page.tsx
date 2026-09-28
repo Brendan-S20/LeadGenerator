@@ -1,9 +1,11 @@
+import { notFound, redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
+import { currentSession } from "@/app/_lib/accounts/current-session";
 import { billingGateOf, tierById } from "@/lib/providers/billing";
-import { contextLive, loadCheckoutContext } from "@/app/_lib/billing/checkout-context";
+import { checkoutContextForAccount, contextLive } from "@/app/_lib/billing/checkout-context";
 import { backWithoutPayingLine, statusReaderOf } from "@/app/_lib/billing/checkout-lines";
 import { tierSummary } from "@/app/_lib/billing/copy";
-import { ensureBillingAndEmailProviders } from "@/app/_lib/billing/bootstrap";
+import { ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
 import { CheckoutView } from "./checkout-view";
 
 /**
@@ -13,6 +15,11 @@ import { CheckoutView } from "./checkout-view";
  * whose button continues to the provider's page). What renders is keyed on
  * the session's own flag in its checkout context, never on the route.
  * Called and awaited by each route page, so the page returns plain markup.
+ *
+ * Only the signed-in account's own session renders (security review
+ * 2026-09-28, M3): signed out goes to `/account`'s signed-out line; a
+ * malformed id, a missing context, or a session opened for another tenant is
+ * the same 404, so a pasted id reveals nothing about whose it is.
  */
 export async function renderCheckoutPage({
   sessionId,
@@ -25,13 +32,16 @@ export async function renderCheckoutPage({
   approve: (formData: FormData) => Promise<void>;
   continueToPayment: (formData: FormData) => Promise<void>;
 }) {
-  const context = loadCheckoutContext(sessionId);
+  const account = await currentSession();
+  if (!account) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
+  const context = checkoutContextForAccount(sessionId, account.slug);
+  if (!context) notFound();
   const live = contextLive(context);
-  const tier = context ? tierById(context.tier) : null;
+  const tier = tierById(context.tier);
   const summary = tier ? tierSummary(tier.id, { billingLive: billingGateOf() === "live" }) : null;
   // The provider read happens only on the cancel return; the line needs it.
   const returned = q.returned === "1";
-  if (returned) ensureBillingAndEmailProviders();
+  if (returned) ensureBillingProvider();
   const leftLine = returned ? await backWithoutPayingLine(sessionId, true, statusReaderOf(providers().billing)) : null;
   return (
     <CheckoutView
