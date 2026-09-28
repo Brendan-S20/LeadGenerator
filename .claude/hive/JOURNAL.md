@@ -2879,3 +2879,13 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-09-28, sprint ii, queen: close
 - QA's one blocker (store-await guard on generate.ts settlingOf passed bare to keepAlive) fixed by naming the promise before the hand-off; store-await and keepalive tests 12/12, tsc exit 0, style exit 0.
 - Committed in three parts (fonts as one commit per compliance's B2 condition; owner photos, GP4a and GP5; compliance and hive) and pushed. STATE closed sprint ii; BACKLOG stale lines struck after checking each in code.
+
+### 2026-09-28, sprint jj wave A, growth: INV-29 P3 stock photo notice, draft pending compliance
+- docs/copy-funnel-spec.md gains section 11 (`stock_photo_removed`, proposed name) in the docs/03 pinnable block shape, plus a header line; nothing else moved. Variants: `removed` (recommended; the skip rule already leaves no gap) and `replaced`, HELD on INV-29 bound 8 and ADR-0020 decision 3 (a re-dress never swaps). Payload is identifiers and codes only; no photo record field reaches the email.
+- For platform A: `withdrawStockPhotos` records no reason, so "why" is not a system fact. The withdraw needs a required closed code (`broke_photo_rules`, `rights_request`, `source_removed`), no free text. Also confirm the re-dress never calls billing (body.9 rests on it). For compliance: rule 6 read, the "stock" word under photo rule item 2, and the INV-8 union amendment.
+- Verified: em/en dash and the hook's AI-tell pattern grepped on the spec, 0 each; no style-hook block on either edit (no shell in this session to run scripts/check-style.sh by hand). Nothing staged or committed.
+
+### 2026-09-28, sprint jj wave A, compliance-officer: rule 6 on growth's INV-29 P3 notice
+- PASS WITH CONDITIONS. `stock_photo_removed` v1 approved with changes, pin `e3d648dd...51ef`: `replaced` struck (bound 8, ADR-0020 d3), "stock" kept (funnel item 2 is funnel-only), three codes kept and none added, `rights_request` gets its own "tell us" line instead of "You don't need to do anything", body.9 split into an optional `plan_line` (a `claimed` tenant may have no plan). Grade 4.3 to 5.1 by `readingGrade`, not 3.
+- INV-8 amended, union 9 to 10; payload fixed, no outcome field. `STOCK_REMOVED_NOTICE_APPROVED` flips only on SR1 to SR7 by test: platform owes the required reason code (SR1), served-version recipients (SR2), removal-only re-dress (SR3) and the no-billing scan (SR4).
+- Edit was disabled in this session, so docs/03 is unchanged: the three insertions are with the queen, style hook exit 0 on each, pin reproduced from the staged block. Growth: `site_rebuilt` v1 body.5 has the same no-plan presupposition, a v2 item.

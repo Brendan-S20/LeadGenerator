@@ -227,6 +227,19 @@ looking. The union is now nine templates, eight customer-facing and one internal
 **Verified 2026-09-27 at b173f73:** O1 to O6 hold as built, and O5 is met without an `ops_audit` row.
 See INV-28, status of wave 3, conditions W2 and W3.
 
+
+**Amendment 2026-09-28, `stock_photo_removed` joins the union: customer-facing, transactional.** It
+is INV-29 P3's notice that a stock photo came off a customer's live site. It goes only to the stored
+account address of a claimed tenant, about their own site, with Reply-To `NORTHLIGHT_REPLY_TO`, in
+fixed words pinned under INV-29 (ruling 2026-09-28), carrying nothing promotional, so it is
+transactional and INV-8's bar is not engaged. The conditions above bind it. `separation.test.ts`
+covers the name both ways, in the commit that adds it. Payload, and nothing else: `tenantSlug`;
+`stockPhotoId`, our library row id, never rendered and never the Pexels id; `positionId`; `reason`,
+one of the three closed codes; `withdrawnAt`; `businessName`; `siteUrl`; `plan`, a boolean; beside
+them the composed `subject` and `text`, `to` and `replyTo`. No outcome field (the `replaced` variant
+is struck), and no image, alt text, photographer, Pexels URL or id, media path or free text. The
+union is now ten templates, nine customer-facing and one internal.
+
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
@@ -3041,6 +3054,7 @@ removed once added.
 | `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
 | `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
+| `stock_photo_removed` | 1 | `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef` |
 
 **The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
 `customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
@@ -4099,6 +4113,118 @@ changed version line moves the version pin with it.
 
 **Enforcement: none yet.** No adapter exists. S1 to S8 are the enforcement, and no stock photo renders
 until they land. Same posture as INV-20, INV-24, INV-25, INV-26 and INV-27.
+
+**Ruling 2026-09-28 (sprint jj), P3's customer notice: approved with changes.** Reviewed from
+growth's draft, `docs/copy-funnel-spec.md` section 11, against P3, bound 8, INV-28 W2, ADR-0020
+decision 3, INV-8, INV-9's standard of truth, INV-10, the notice rules and the pin rule under INV-28
+(ruling 2026-09-27), and the tree: `withdrawStockPhotos` in `src/app/_lib/media/stock-store.ts`
+records `withdrawnBy` and `withdrawnAt` and no reason; every entry in `STOCK_POSITIONS` sits on `/`
+after `faq` and before `cta`; `ACCOUNT_STATE_COPY` has a `claimed` state with no plan.
+
+- **`replaced` is struck, not held.** Bound 8 and ADR-0020 decision 3 forbid a re-dress that adds or
+  swaps, and the queen has told platform to build removal only. A held branch in a pinned block is a
+  line waiting for a code path this invariant forbids. The outcome slot goes with it and body.6 is
+  fixed text. A swap returns only with bound 8's consent class, as a new version reviewed here.
+- **"stock" stays.** The funnel's photo rule item 2 binds funnel surfaces, and says so. This is a
+  notice to an account holder about his own site, P3 requires saying which photo came down, and
+  point 4 of "Our shape" wants him told that stock photos are not his. The fallback body.4 is not
+  adopted. The word does not travel into funnel copy on the strength of this ruling.
+- **The three codes are kept; none is added.** Each line claims nothing past its code. A code is the
+  operator's attestation of the reason actually acted on, like an approval's bound 3 attestation.
+  There is no code for taste: an in-use photo is not taken off live sites because we like it less.
+  A code for withdrawing a photo no tenant uses is platform's to propose and this office's to review;
+  it maps to no `reason_line` and is refused whenever any tenant uses the photo.
+- **`rights_request` is kept, with its own action line.** Its reason line is neutral and true: it
+  says nothing on whether the claim is valid, whether anyone infringed, or who is liable. The
+  exposure was the next line. Rights claims over free-library photos commonly go as demand letters
+  to the site's owner, not to us, and "You don't need to do anything" beside a rights reason can read
+  as advice to ignore one. That branch instead asks him to tell us if anyone contacts him. The claim
+  itself (letter, claimant, amount) goes to Brendan, never into a template, payload, `ops_audit` or
+  log; a claim that names a customer or asks for money goes to counsel before any reply beyond this
+  notice.
+- **body.9 is split and made optional.** "Your plan and your bill did not change" presupposes a plan,
+  and a `claimed` tenant may have none; to a canceled tenant it describes a bill he no longer has.
+  `plan_line` renders only when the stored subscription is `active`, `paused` or `past_due`, and
+  rests on SR4. "You don't need to do anything" is scoped to the photo, because unscoped it
+  contradicts a `past_due` tenant's card line.
+- **Grade and length, measured.** `readingGrade` from `src/lib/pipeline/qa.ts` on every composition:
+  4.3 to 5.1, 86 to 99 words with the footer line and the link. Growth's hand count of 3 understated
+  it; the notices run grade 4 to 8, so this sits in range. No em or en dash, no AI tell.
+
+Every other line stands for growth's reasons in section 11.4, checked against the tree: the withdraw
+stops the photo serving at once, so the withdraw date is the day it came off; every position is the
+full-width band between the questions section and the closing section of the home page; stock never
+fills an owner slot (bound 1), so "not one you sent us" is true; the notice sends only on the
+re-dress's `promoted`, so every sentence describes the site as it is at send time.
+
+**Approved verbatim as transactional notice `stock_photo_removed`, version 1**
+
+```text
+subject = We took a photo off your website
+body.1 = Hi,
+body.2 = We took a photo off {business_name}'s website on {withdrawn_on}.
+body.3 = {position_line}
+body.4 = It was a stock photo we added, not one you sent us.
+body.5 = {reason_line}
+body.6 = We did not put another photo in its place.
+body.7 = Your site:
+body.8 = {site_url}
+body.9 = {plan_line}
+body.10 = {action_line}
+body.11 = If you have a question, reply to this email.
+body.12 = CustomerReady, a product of The North.
+position_line.home_after_faq = It was the wide photo near the bottom of your home page.
+reason_line.broke_photo_rules = We looked at it again, and it broke one of our rules for photos on customer sites.
+reason_line.rights_request = We got a request about the rights to it, so we took it down.
+reason_line.source_removed = The photo library we got it from took it down, so we did too.
+plan_line.unchanged = Your plan and your bill did not change.
+action_line.none = You don't need to do anything about this photo.
+action_line.tell_us = If anyone contacts you about this photo, reply to this email and tell us.
+```
+
+Pin `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef`, computed the way the
+`site_rebuilt` pin reproduces. Facts: `{business_name}` from confirmed `business_facts`;
+`{withdrawn_on}` from the library row's `withdrawnAt` by the notice date rule; `position_line` from
+the placed image's `positionId`, `home_after_faq` for exactly `te-home-faq`, `tr-home-faq`,
+`am-home-faq`, `pb-home-faq` and `md-home-faq`; `reason_line` from the withdraw's recorded code;
+`{site_url}` as in `site_rebuilt`, passing `isSiteLinkOnly`, never a sign-in, `/u/` or photo link;
+`plan_line` optional, present only when `plan` is true (SR4); `action_line` is `tell_us` for
+`rights_request` and `none` for the other two codes. Reply-To `NORTHLIGHT_REPLY_TO`.
+
+**`STOCK_REMOVED_NOTICE_APPROVED` flips to true only in a commit where SR1 to SR7 hold, each by
+test.** Until then the P3 command may withdraw and re-dress, and every notice it owes lists as unsent
+under SR6.
+
+- **SR1, the reason is recorded.** The withdraw, CLI and console, requires exactly one of
+  `broke_photo_rules`, `rights_request`, `source_removed`, refuses a missing or other value and writes
+  nothing, and records the code on the library row (and on the console's `ops_audit` row). No
+  free-text field exists in the CLI, form, handler, payload, row or log.
+- **SR2, recipients.** A claimed tenant whose served version at the withdraw rendered the withdrawn
+  row, read from that version's placement record, not from a `media` row existing; to the stored
+  account address only; once per tenant per withdrawn photo, recorded, so a rerun sends nothing new;
+  only after that tenant's re-dress returns `promoted`. An unclaimed tenant gets nothing (INV-10).
+- **SR3, the re-dress removes and never adds or swaps.** The promoted version has no stock at the
+  withdrawn position, and places no library row the served version did not already carry. body.6
+  rests on it.
+- **SR4, no billing.** The re-dress and the notice path import nothing from
+  `src/lib/providers/billing/` and call no billing method, by scan. `plan` is read from the stored
+  subscription status, true only for `active`, `paused` or `past_due`.
+- **SR5, the composer.** Entries byte-equal to the block above, read from this document by its
+  marker, hashing to the pin. It throws, and nothing sends, on an unknown `positionId` or code, on
+  more than one withdrawn photo for one tenant in one send, on any missing fact, and on a site link
+  that fails `isSiteLinkOnly`. Nothing from the photo record reaches the text.
+- **SR6, an unsent notice is visible.** A tenant whose re-dress fails, or whose notice throws or
+  fails to send, lists in needs-attention by slug and photo until a promote and a send succeed. The
+  withdraw is never held for the notice: an urgent takedown comes down first. The command runs each
+  re-dress in the same run as the withdraw, and the target is INV-2's 48 hours from the withdraw.
+- **SR7, preflight.** Under `DATA_BACKEND=postgres` the send refuses `no_email_sender`,
+  `no_reply_to`, `no_recipient` and `notice_unapproved` by name, as L3 does; each refusal is an
+  unsent notice under SR6, not a silent drop.
+
+W2's "not routine until it is built" lifts only when the flag is true and a delivering sender and
+Brendan's `NORTHLIGHT_REPLY_TO` journal line (U2, U7, G1) are in place. The same presupposition in
+`site_rebuilt` version 1 body.5 is noted for growth as a version 2 with the same optional
+`plan_line`; not in this ruling's scope.
 
 ## INV-30: A generated page makes no third-party request on load, and its fonts are self-hosted
 
