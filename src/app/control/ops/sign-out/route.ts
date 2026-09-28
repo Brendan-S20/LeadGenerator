@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { revokeSignedOutSession } from "@/app/_lib/ops/accounts-db";
 import { checkOperatorSession, OPS_SESSION_COOKIE } from "@/app/_lib/ops/gate";
 import {
   clearOperatorSessionCookie,
@@ -11,11 +12,19 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 /**
  * `POST /ops/sign-out`, from the button in the ops layout.
  *
- * The session is stateless (`gate.ts`): nothing server side records it, so
- * there is nothing server side to end. Clearing the cookie is the whole of
- * sign-out. A copy of the cookie value taken before sign-out would still
- * verify until it expires; rotating `OPS_TOKEN` is what ends every session
- * at once.
+ * Two kinds of session reach here. A read session (the shared passphrase) is
+ * stateless (`gate.ts`): nothing server side records it, so clearing the
+ * cookie is the whole of its sign-out, and a copy of the cookie value taken
+ * before would still verify until it expires; rotating `OPS_TOKEN` is what
+ * ends every read session at once. A write session (a named operator) is a
+ * pointer at an `ops_sessions` row, and sign-out revokes that row as well as
+ * clearing the cookie (security review 2026-09-28, M4), so every page and
+ * route refuses a copy of the cookie from then on (`operatorSessionIsLive`).
+ * If the revoke cannot be written the cookie is still cleared and the miss
+ * is logged, with no session id; the row then expires on its own, as before.
+ *
+ * The gate here is the signature only, not the row: a session already revoked
+ * or disabled elsewhere must still be able to clear its own cookie.
  *
  * Gated like every other ops surface. Without a valid session this is the
  * same 404 the site viewer gives, which also makes it useless as a cross-site
@@ -50,8 +59,15 @@ export function GET(req: NextRequest): NextResponse {
   return refuse();
 }
 
-export function POST(req: NextRequest): NextResponse {
-  if (!checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null).ok) return refuse();
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const verdict = checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null);
+  if (!verdict.ok) return refuse();
+
+  if (verdict.capability === "write" && verdict.sessionId !== null) {
+    if (!(await revokeSignedOutSession(verdict.sessionId))) {
+      console.error("[ops] sign-out cleared the cookie but could not revoke the session row; it expires on its own");
+    }
+  }
 
   const origin = originOf(req);
   const secure = isSecureOrigin(origin);

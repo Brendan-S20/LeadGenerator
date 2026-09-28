@@ -15,7 +15,11 @@
  *       `/ops/sign-out`;
  *   (c) every exported handler of every route there other than
  *       `enter/route.ts` calls `checkOperatorSession`, imported from
- *       `gate.ts`, in its first statement;
+ *       `gate.ts`, in its first statement; and every read route (not a
+ *       named write route, not sign-out) calls `operatorSessionIsLive`,
+ *       imported from `require-operator.ts`, in its second, so a revoked,
+ *       expired or disabled named session is refused by its row exactly as
+ *       every page refuses it (security review 2026-09-28, M4);
  *   (d) every `page.tsx` there (and the layout) starts with
  *       `await requireOperator()`, imported from `require-operator.ts`;
  *   (e) no `searchParams` or `nextUrl` read (nor `useSearchParams`, nor a
@@ -27,7 +31,10 @@
  *       (`src/lib/providers/db/`) and tests; the sign-in path's import
  *       closure reaches no other db table and no provider but the db
  *       provider and the composition root that hands it out; and the
- *       sign-out path's closure reaches no db table and no provider at all;
+ *       sign-out path's closure reaches no db table and no provider but
+ *       those same two entries, which it needs only to revoke its own
+ *       `ops_sessions` row through `accounts-db.ts` (security review
+ *       2026-09-28, M4; `ops_sessions` is not a `Db` table);
  *   (g) ADR-0024: nothing under `src/app/_lib/ops` but `write-audit.ts` writes
  *       ops_audit through `writeOpsAudit` directly, and every named write
  *       route's POST hands the write to a console writer whose local call
@@ -86,6 +93,13 @@ const DB_TYPES = join(DB_DIR, "types.ts");
 
 /** The only provider entry points the sign-in path may import (clause f). */
 const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts")];
+/**
+ * The same two for sign-out, which revokes its own `ops_sessions` row through
+ * `accounts-db.ts` (security review 2026-09-28, M4) and reaches no `Db` table.
+ */
+const SIGN_OUT_PROVIDER_ENTRIES = SIGN_IN_PROVIDER_ENTRIES;
+/** The row check every read route makes second (clause c, M4). */
+const LIVE_CHECK = "operatorSessionIsLive";
 
 const WRITE_ROUTES: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, SIGN_OUT_ROUTE, ...NAMED_WRITE_ROUTES]);
 const WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -325,6 +339,10 @@ function ungatedHandlerViolations(file: string, source: string): string[] {
   // which reads the ops_sessions row and refuses a read-only, revoked, expired or
   // disabled session); every other route asserts a session (`checkOperatorSession`).
   const named = NAMED_WRITE_ROUTES.has(file);
+  // Sign-out gates on the signature only, so a session already revoked can
+  // still clear its own cookie; every other non-write route is a read and
+  // also checks the row.
+  const readRoute = !named && file !== SIGN_OUT_ROUTE;
   const guard = named ? "requireWriteOperator" : "checkOperatorSession";
   const guardModule = named ? REQUIRE_OPERATOR : GATE;
   const sf = parse(file, source);
@@ -347,9 +365,18 @@ function ungatedHandlerViolations(file: string, source: string): string[] {
     if (!first || !containsCallTo(first, guard)) {
       out.push(`${rel(file)}:${line} ${name} does not call ${guard} in its first statement`);
     }
+    if (readRoute) {
+      const second = body[1];
+      if (!second || !containsCallTo(second, LIVE_CHECK)) {
+        out.push(`${rel(file)}:${line} ${name} does not call ${LIVE_CHECK} in its second statement`);
+      }
+    }
   }
   if (handlers > 0 && !importsFrom(file, sf, guard, guardModule)) {
     out.push(`${rel(file)} does not import ${guard} from ${rel(guardModule)}`);
+  }
+  if (handlers > 0 && readRoute && !importsFrom(file, sf, LIVE_CHECK, REQUIRE_OPERATOR)) {
+    out.push(`${rel(file)} does not import ${LIVE_CHECK} from ${rel(REQUIRE_OPERATOR)}`);
   }
   return out;
 }
@@ -512,7 +539,9 @@ function signOutPathViolations(readFile: (file: string) => string = read): strin
   const forbidden = new Set(dbTables());
   const { files, providerEdges } = closureOf([SIGN_OUT_ROUTE], readFile);
   const out = files.flatMap((f) => tableReachViolations(f, readFile(f), forbidden));
-  for (const edge of providerEdges) out.push(`${rel(edge.from)} imports provider ${rel(edge.to)}`);
+  for (const edge of providerEdges) {
+    if (!SIGN_OUT_PROVIDER_ENTRIES.includes(edge.to)) out.push(`${rel(edge.from)} imports provider ${rel(edge.to)}`);
+  }
   return out;
 }
 
@@ -753,7 +782,7 @@ describe("INV-28 over the real tree", () => {
     expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
   });
 
-  it("(f) the sign-in path reaches no other db table and no other provider; sign-out reaches none", () => {
+  it("(f) the sign-in path reaches no other db table and no other provider; sign-out reaches no db table and only the db entry", () => {
     const v = [...signInPathViolations(), ...signOutPathViolations()];
     expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
   });
@@ -813,11 +842,18 @@ describe("each clause bites: planted sources fail", () => {
     expect(ungatedHandlerViolations(viewer, real)).toEqual([]);
     const readsFirst = real.replace(/(export async function GET\([\s\S]*?\{\n)/, "$1  await Promise.resolve(0);\n");
     expect(readsFirst).not.toBe(real);
-    expect(ungatedHandlerViolations(viewer, readsFirst)).toHaveLength(1);
-    expect(ungatedHandlerViolations(viewer, "export function HEAD() { return new Response(null); }\n")).toHaveLength(2);
-    expect(
-      ungatedHandlerViolations(viewer, "const checkOperatorSession = () => ({ ok: true });\nexport function GET() { if (!checkOperatorSession().ok) return null; }\n"),
-    ).toEqual([`${rel(viewer)} does not import checkOperatorSession from ${rel(GATE)}`]);
+    // Both checks move down a statement, so both are reported (M4 added the second).
+    expect(ungatedHandlerViolations(viewer, readsFirst)).toEqual([
+      expect.stringContaining("does not call checkOperatorSession in its first statement"),
+      expect.stringContaining("does not call operatorSessionIsLive in its second statement"),
+    ]);
+    // No check, no row check, neither imported.
+    expect(ungatedHandlerViolations(viewer, "export function HEAD() { return new Response(null); }\n")).toHaveLength(4);
+    const localGate = ungatedHandlerViolations(
+      viewer,
+      'const checkOperatorSession = () => ({ ok: true });\nimport { operatorSessionIsLive } from "@/app/_lib/ops/require-operator";\nexport async function GET() { const v = checkOperatorSession(); if (!(await operatorSessionIsLive(v))) return null; }\n',
+    );
+    expect(localGate).toEqual([`${rel(viewer)} does not import checkOperatorSession from ${rel(GATE)}`]);
     expect(ungatedHandlerViolations(SIGN_IN_ROUTE, "export function GET() {}\n")).toEqual([]);
   });
 
@@ -984,10 +1020,44 @@ describe("each clause bites: planted sources fail", () => {
     expect(signInPathViolations(planted(SIGN_IN_ROUTE, viaStore)).length).toBeGreaterThan(0);
   });
 
-  it("(f) the sign-out path touching gate state or any provider fails", () => {
+  it("(f) the sign-out path touching gate state, any Db table, or any other provider fails", () => {
     const touches = `import { storeDb } from "@/app/_lib/data-backend";\n${read(SIGN_OUT_ROUTE)}\nexport async function x() { await storeDb().opsSigninFailures.insert(); }\n`;
     const v = signOutPathViolations(planted(SIGN_OUT_ROUTE, touches));
     expect(v.some((line) => line.includes(`reaches db table ${GATE_STATE}`))).toBe(true);
-    expect(v.some((line) => line.includes("imports provider"))).toBe(true);
+    const sessionsTable = `import { storeDb } from "@/app/_lib/data-backend";\n${read(SIGN_OUT_ROUTE)}\nexport async function x() { await storeDb().sessions.insert(); }\n`;
+    expect(signOutPathViolations(planted(SIGN_OUT_ROUTE, sessionsTable)).some((line) => line.includes("reaches db table sessions"))).toBe(true);
+    const mails = `import { sendEmail } from "@/lib/providers/email";\n${read(SIGN_OUT_ROUTE)}`;
+    expect(signOutPathViolations(planted(SIGN_OUT_ROUTE, mails)).some((line) => line.includes("imports provider"))).toBe(true);
+  });
+
+  it("(f) the real sign-out closure reaches accounts-db, for the row revoke, and nothing past the db entry", () => {
+    const { files, providerEdges } = closureOf([SIGN_OUT_ROUTE]);
+    expect(files.map(rel)).toContain("src/app/_lib/ops/accounts-db.ts");
+    for (const edge of providerEdges) expect(SIGN_OUT_PROVIDER_ENTRIES).toContain(edge.to);
+  });
+
+  it("(c) a read route that checks only the signature, not the row, fails (M4)", () => {
+    const real = read(viewer);
+    expect(ungatedHandlerViolations(viewer, real)).toEqual([]);
+    const signatureOnly = real.replace("if (!(await operatorSessionIsLive(verdict))) return refuse();", "if (!verdict.ok) return refuse();");
+    expect(signatureOnly).not.toBe(real);
+    expect(ungatedHandlerViolations(viewer, signatureOnly)).toEqual([
+      expect.stringContaining("does not call operatorSessionIsLive in its second statement"),
+    ]);
+    const unimported = real.replace('import { operatorSessionIsLive } from "@/app/_lib/ops/require-operator";\n', "const operatorSessionIsLive = async () => true;\n");
+    expect(unimported).not.toBe(real);
+    expect(ungatedHandlerViolations(viewer, unimported)).toEqual([expect.stringContaining("does not import operatorSessionIsLive")]);
+    for (const route of [
+      join(OPS_ROUTES, "prospects/[slug]/site-media/[mediaId]/[file]/route.ts"),
+      join(OPS_ROUTES, "uploads/[slug]/[mediaId]/route.ts"),
+    ]) {
+      const src = read(route);
+      expect(ungatedHandlerViolations(route, src), rel(route)).toEqual([]);
+      const cut = src.replace("if (!(await operatorSessionIsLive(verdict))) return refuse();", "if (!verdict.ok) return refuse();");
+      expect(cut, rel(route)).not.toBe(src);
+      expect(ungatedHandlerViolations(route, cut), rel(route)).toHaveLength(1);
+    }
+    // Sign-out is exempt: a revoked session must still be able to clear its cookie.
+    expect(ungatedHandlerViolations(SIGN_OUT_ROUTE, read(SIGN_OUT_ROUTE))).toEqual([]);
   });
 });

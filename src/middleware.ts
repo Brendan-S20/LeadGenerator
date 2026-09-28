@@ -16,6 +16,10 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
  * and `Cache-Control: no-store`. The no-store matters as much as the token: a
  * shared cache holding one tenant's preview and replaying it to a visitor with
  * no token would defeat the gate without anyone editing this file.
+ *
+ * The one exception is `/_fonts/<hash>.woff2` (INV-30 B3), which passes on every
+ * host before the gate: public font files, identical for every tenant, meant to
+ * be cached. It is decided first, in `middleware` below.
  */
 
 const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
@@ -29,13 +33,42 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 // The same reason keeps static file extensions OUT of this matcher: a pattern
 // here applies to every host, and `/_media/<id>/640.webp` is a `.webp`. The
 // `public/` pass-through is decided in code, on the control host only
-// (`isControlPublicAsset`).
+// (`isControlPublicAsset`). `/_fonts` is in the matcher for the same reason
+// and is decided in code on every host (`isFontFilePath`).
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };
 
 /** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
 export const MEDIA_PATH_PREFIX = "/_media";
+
+/**
+ * The fixed path theme fonts are served from on every host, INV-30 B3. Equal to
+ * `FONT_ROUTE` in `@/lib/design/fonts/faces` (pinned by the middleware test;
+ * not imported, so the manifest stays out of the Edge bundle).
+ */
+export const FONT_PATH_PREFIX = "/_fonts";
+
+/** Exactly `/_fonts/<64 lowercase hex>.woff2`, the only shape a font URL has. */
+const FONT_FILE_PATH = /^\/_fonts\/[0-9a-f]{64}\.woff2$/;
+
+function isFontPath(pathname: string): boolean {
+  return pathname === FONT_PATH_PREFIX || pathname.startsWith(`${FONT_PATH_PREFIX}/`);
+}
+
+/**
+ * Whether a path is a theme font file the `/_fonts/[file]` route may answer.
+ * Only the shape is checked here; the route answers only a hash pinned in the
+ * design manifest and 404s the rest.
+ */
+export function isFontFilePath(pathname: string): boolean {
+  return FONT_FILE_PATH.test(pathname);
+}
+
+/** The operator console's browser paths on the control host (`/ops`, `/ops/...`). */
+function isOpsPath(pathname: string): boolean {
+  return pathname === "/ops" || pathname.startsWith("/ops/");
+}
 
 function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
@@ -85,6 +118,19 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
 
+  // INV-30 B3: theme fonts serve from the page's own origin on every host, the
+  // control host, a tenant preview host and a custom domain alike, so this
+  // runs before the host is even classified and before the preview gate. The
+  // files are public OFL fonts and the path names no tenant, so there is no
+  // token to ask for and nothing to reveal. A font file passes through
+  // untouched to `src/app/%5Ffonts/[file]/route.ts` (no rewrite, no tenant
+  // header, none of the preview's no-store, which would defeat the immutable
+  // cache). Anything else under `/_fonts` is the plain refusal, so the prefix
+  // can never be walked into the renderer or the control plane.
+  if (isFontPath(url.pathname)) {
+    return isFontFilePath(url.pathname) ? NextResponse.next() : refuse(false);
+  }
+
   if (isControlHost(host)) {
     // Stock bytes serve on a tenant host only, behind that tenant's gate.
     // Refused here by construction, not by the absence of a control route.
@@ -97,6 +143,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
       return res;
     }
+    const ops = isOpsPath(url.pathname);
     url.pathname = `/control${url.pathname}`;
     const res = NextResponse.rewrite(url);
     // The deployment address is a viewing convenience, never the canonical
@@ -104,6 +151,17 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     // search, and nothing served on a vercel.app host is ever meant to be
     // indexed. CONTROL_DOMAIN and localhost carry no such header.
     if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    // ADR-0008 decision 4 parity for the operator console (compliance F4,
+    // 2026-09-22): noindex and no-store ride every /ops response, admitted or
+    // refused. Set here, on the browser path and the control host only,
+    // because `next.config.ts` headers match the path before this rewrite and
+    // on every host, so the `/control/ops` rule that used to live there never
+    // matched anything (security review 2026-09-28, L2). Each ops route
+    // handler still sets both itself; this is the floor under the pages.
+    if (ops) {
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      res.headers.set("Cache-Control", "no-store, private");
+    }
     return res;
   }
 
@@ -182,7 +240,14 @@ async function gatedPreview(req: NextRequest, url: URL, slug: string): Promise<N
     // here means the host already parsed as a valid tenant label, so it is
     // safe to put in a URL. Next requires an absolute Location, so a relative
     // one is not an option.
+    // Security review 2026-09-28, L4: the Location is a path on this host or
+    // nothing. `//evil.example/` and `/\evil.example/` both parse as another
+    // host, so a Location that does not start with exactly one `/` followed by
+    // something other than `/` or `\` is refused, and so is any target whose
+    // origin is not the one this request arrived on. The cookie is not set.
+    if (!isSameHostPath(decision.location)) return refuse(false);
     const target = sameHostUrl(req, url, decision.location);
+    if (target === null) return refuse(false);
     const res = unpublishedHeaders(NextResponse.redirect(target, 307));
     res.cookies.set({
       name: PREVIEW_COOKIE,
@@ -199,15 +264,31 @@ async function gatedPreview(req: NextRequest, url: URL, slug: string): Promise<N
   return renderTenant(req, url, slug, { indexable: false });
 }
 
-/** Resolves a path against the host the request actually arrived on. */
-function sameHostUrl(req: NextRequest, url: URL, path: string): URL {
+/**
+ * A root-relative path that stays on this host: one `/`, then anything but a
+ * second `/` or a `\` (which URL parsing treats as `/`), and no control
+ * character. A bare `/` counts; an empty string, a scheme, `//host` and
+ * `/\host` do not.
+ */
+export function isSameHostPath(location: string): boolean {
+  return /^\/(?![/\\])/.test(location) && !/[\u0000-\u001f]/.test(location);
+}
+
+/**
+ * Resolves a path against the host the request actually arrived on, or null
+ * when the result would leave that origin. `isSameHostPath` is checked first;
+ * this is the second lock, on the parsed result rather than the string.
+ */
+function sameHostUrl(req: NextRequest, url: URL, path: string): URL | null {
   const host = req.headers.get("host") ?? url.host;
   const forwardedProto = req.headers.get("x-forwarded-proto");
   const proto =
     forwardedProto === "https" || forwardedProto === "http"
       ? forwardedProto
       : url.protocol.replace(":", "");
-  return new URL(path, `${proto}://${host}`);
+  const base = new URL(`${proto}://${host}`);
+  const target = new URL(path, base);
+  return target.origin === base.origin ? target : null;
 }
 
 function refuse(clearCookie: boolean): NextResponse {

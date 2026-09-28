@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { withClaimToken } from "@/app/_lib/accounts/claim-access";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { requestSite } from "@/app/_lib/sites/generate";
 import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_lib/sites/pages";
+import { TENANT_SITE_CSP } from "../csp";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -46,6 +49,10 @@ function htmlResponse(body: string, status: number): NextResponse {
       // route is published; the day a real `published_at` exists, this
       // becomes conditional on it and on nothing else.
       "x-robots-tag": "noindex, nofollow",
+      // Security review M1: a site document runs no script, so none may run.
+      // On every answer, the pending, retry and 404 pages included. `../csp.ts`.
+      "content-security-policy": TENANT_SITE_CSP,
+      "x-content-type-options": "nosniff",
     },
   });
 }
@@ -79,5 +86,9 @@ export async function GET(
   const activePath = `/${segments.join("/")}`;
   const html = outcome.pages[activePath];
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
-  return htmlResponse(html, 200);
+  // Security review H1: the claim page requires the preview share token, and
+  // a stored page cannot carry it, so the visitor's own cookie (verified by
+  // the middleware before this route is reached) is added to this slug's
+  // claim links per response. Nothing else in the document changes.
+  return htmlResponse(withClaimToken(html, slug, req.cookies.get(PREVIEW_COOKIE)?.value), 200);
 }

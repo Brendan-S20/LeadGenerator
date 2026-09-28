@@ -9,6 +9,7 @@ import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { saveProspect } from "@/app/_lib/sites/store";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { GET } from "./route";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
@@ -147,4 +148,150 @@ describe("/site, no slug", () => {
     expect(body).not.toContain("vandenbergroofing.com");
     expect(body).not.toContain("Tenant renderer");
   });
+});
+
+/**
+ * Security review 2026-09-28, M1: the tenant site document runs no script, so
+ * it is served under a policy that lets none run. These pin the header on
+ * every answer and that the rendered document needs nothing the policy
+ * refuses, so the policy cannot quietly break a page.
+ */
+describe("/site, content security policy (M1)", () => {
+  const SLOW = 60_000;
+
+  function directives(res: Response): Map<string, string> {
+    const csp = res.headers.get("content-security-policy") ?? "";
+    return new Map(
+      csp
+        .split(";")
+        .map((d) => d.trim())
+        .filter(Boolean)
+        .map((d) => {
+          const [name, ...rest] = d.split(/\s+/);
+          return [name as string, rest.join(" ")] as const;
+        }),
+    );
+  }
+
+  async function readyHome(slug: string): Promise<Response> {
+    const host = `${slug}.customerready.app`;
+    let res = await GET(request(host, "/", slug), params([]));
+    for (let i = 0; i < 40 && (await res.clone().text()).includes("being built"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      res = await GET(request(host, "/", slug), params([]));
+    }
+    return res;
+  }
+
+  it(
+    "a served page carries script-src 'none', object-src 'none', base-uri 'none' and a closed default",
+    async () => {
+      await seedProspect("vandenberg-roofing");
+      const res = await readyHome("vandenberg-roofing");
+      expect(res.status).toBe(200);
+      const d = directives(res);
+      expect(d.get("script-src")).toBe("'none'");
+      expect(d.get("object-src")).toBe("'none'");
+      expect(d.get("base-uri")).toBe("'none'");
+      expect(d.get("default-src")).toBe("'none'");
+      expect(d.get("frame-ancestors")).toBe("'none'");
+      expect(d.get("form-action")).toBe("'none'");
+      expect(d.get("font-src")).toBe("'self'");
+      expect(d.get("img-src")).toBe("'self'");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    },
+    SLOW,
+  );
+
+  it(
+    "the document needs nothing the policy refuses: only ld+json scripts, no handlers, fonts and images on its own origin",
+    async () => {
+      await seedProspect("vandenberg-roofing");
+      const html = await (await readyHome("vandenberg-roofing")).text();
+      const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1] ?? "");
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const attrs of scripts) expect(attrs).toMatch(/type="application\/ld\+json"/);
+      expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(html).not.toMatch(/<(?:form|iframe|object|embed)\b/i);
+      expect(html).not.toMatch(/<link\b[^>]*rel="stylesheet"/i);
+      // Every load position is root relative: /_fonts for fonts, /_media for images.
+      const fontUrls = [...html.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+      expect(fontUrls.length).toBeGreaterThan(0);
+      for (const u of fontUrls) expect(u).toMatch(/^\/_fonts\/[0-9a-f]{64}\.woff2$/);
+      for (const m of html.matchAll(/<link\b[^>]*rel="preload"[^>]*href="([^"]+)"/g)) expect(m[1]).toMatch(/^\/_fonts\//);
+      for (const m of html.matchAll(/\ssrc="([^"]+)"/g)) expect(m[1]).toMatch(/^\/(?!\/)/);
+    },
+    SLOW,
+  );
+
+  it("the refusal, missing-page and no-slug answers carry the same policy", async () => {
+    const none = await GET(request("ghost.customerready.app", "/", "ghost"), params([]));
+    const noSlug = await GET(request("vandenbergroofing.com", "/", null), params([]));
+    for (const res of [none, noSlug]) {
+      expect(directives(res).get("script-src")).toBe("'none'");
+      expect(directives(res).get("default-src")).toBe("'none'");
+    }
+  });
+});
+
+/**
+ * Security review H1 (platform A): the claim page requires the preview share
+ * token, and a stored page cannot carry it, so the preview response adds the
+ * visitor's own verified cookie to this slug's two claim links.
+ */
+describe("/site, claim links carry the visitor's share token (H1)", () => {
+  const SLOW = 60_000;
+  const SECRET = "0123456789abcdef0123456789abcdef";
+  let savedSecret: string | undefined;
+
+  beforeEach(() => {
+    savedSecret = process.env.PREVIEW_SHARE_SECRET;
+    process.env.PREVIEW_SHARE_SECRET = SECRET;
+  });
+  afterEach(() => {
+    if (savedSecret === undefined) delete process.env.PREVIEW_SHARE_SECRET;
+    else process.env.PREVIEW_SHARE_SECRET = savedSecret;
+  });
+
+  async function home(slug: string, cookie: string | null): Promise<string> {
+    const host = `${slug}.customerready.app`;
+    const make = () => {
+      const r = request(host, "/", slug);
+      return cookie === null ? r : new NextRequest(r.url, { headers: new Headers([...r.headers.entries(), ["cookie", `${PREVIEW_COOKIE}=${cookie}`]]) });
+    };
+    let res = await GET(make(), params([]));
+    for (let i = 0; i < 40 && (await res.clone().text()).includes("being built"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      res = await GET(make(), params([]));
+    }
+    expect(res.status).toBe(200);
+    return res.text();
+  }
+
+  it(
+    "the preview's claim link and its #report twin carry the cookie's token; nothing else changes",
+    async () => {
+      await seedProspect("vandenberg-roofing");
+      const token = await mintPreviewToken("vandenberg-roofing");
+      const plain = await home("vandenberg-roofing", null);
+      const withToken = await home("vandenberg-roofing", token);
+      const claims = [...withToken.matchAll(/href="([^"]*\/claim\/vandenberg-roofing[^"]*)"/g)].map((m) => m[1]);
+      expect(claims.length).toBe(2);
+      expect(claims[0]).toMatch(new RegExp(`/claim/vandenberg-roofing\\?k=${token.replace(/[.]/g, "\\.")}$`));
+      expect(claims[1]).toMatch(new RegExp(`/claim/vandenberg-roofing\\?k=${token.replace(/[.]/g, "\\.")}#report$`));
+      // The only difference from the stored bytes is the two query strings.
+      expect(withToken.split(`?k=${token}`).join("")).toBe(plain);
+    },
+    SLOW,
+  );
+
+  it(
+    "a cookie that is not url safe is never written into the document",
+    async () => {
+      await seedProspect("vandenberg-roofing");
+      const plain = await home("vandenberg-roofing", null);
+      expect(await home("vandenberg-roofing", 'x"><b>')).toBe(plain);
+    },
+    SLOW,
+  );
 });

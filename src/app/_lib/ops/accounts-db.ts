@@ -181,6 +181,25 @@ export function postgresOpsAccountsBacking(): OpsAccounts {
 }
 
 /**
+ * Sign-out's row write (security review 2026-09-28, M4): revoke the named
+ * session the signed-out cookie points at, so a copy of that cookie taken
+ * before sign-out stops admitting at once instead of living out its 12 hours.
+ * It touches only that session's own row, through `revokeSession`, which is
+ * idempotent and ignores an unknown id. Returns false, never throws, when
+ * there is no backing or the write fails: sign-out still clears the cookie,
+ * and the caller logs the miss.
+ */
+export async function revokeSignedOutSession(sessionId: string, accounts: OpsAccounts | null = opsAccounts()): Promise<boolean> {
+  if (accounts === null) return false;
+  try {
+    await accounts.revokeSession(sessionId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Append an operator-audit row, requiring the backing. Slices 3 to 6 call this
  * from every console write, after the acting operator is known. It throws when
  * the backing is unavailable rather than silently dropping the record: an

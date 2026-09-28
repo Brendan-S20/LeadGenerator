@@ -1,0 +1,40 @@
+/**
+ * The Content-Security-Policy every tenant site document is served with.
+ * Security review 2026-09-28, finding M1; INV-30.
+ *
+ * A generated site runs no JavaScript. Its one `<script>` is
+ * `type="application/ld+json"`, which is data and never executes, so
+ * `script-src 'none'` breaks nothing and turns any future markup injection
+ * (the JSON-LD breakout M1 proved, or anything like it) into inert text. The
+ * rest follows from what the renderer emits and INV-30's "no load from another
+ * host": styles are one inline `<style>` block, fonts are `/_fonts/...` and
+ * images are `/_media/...` on the page's own origin, there is no form, no
+ * frame, no plugin and no fetch. Everything not named is refused by
+ * `default-src 'none'`.
+ *
+ * `'self'` is the document's own URL origin. On the operator's sandboxed view
+ * (`/ops/prospects/<slug>/site`, which prepends `sandbox` to this) that is
+ * still the control host, so its fonts and its re-rooted media still load;
+ * the B6 network run proves both routes.
+ *
+ * Navigation is not governed here: links, `tel:`, `sms:`, `mailto:`, the
+ * canonical link and the pending page's meta refresh all keep working.
+ */
+export const TENANT_SITE_CSP = [
+  "default-src 'none'",
+  "script-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  "img-src 'self'",
+  "font-src 'self'",
+  "style-src 'unsafe-inline'",
+].join("; ");
+
+/**
+ * The operator's view of a stored site on the control host: `sandbox` (an
+ * opaque origin, so the tenant document cannot act as the ops console's
+ * origin) and then the same policy as the tenant host.
+ */
+export const OPS_SITE_CSP = `sandbox; ${TENANT_SITE_CSP}`;

@@ -42,8 +42,8 @@ function expectRefusal(res: Response): void {
 }
 
 describe("POST /ops/sign-out", () => {
-  it("clears the session cookie (expired, empty, same path) and lands on the sign-in form", () => {
-    const res = POST(postReq(`${OPS_SESSION_COOKIE}=${session()}`));
+  it("clears the session cookie (expired, empty, same path) and lands on the sign-in form", async () => {
+    const res = await POST(postReq(`${OPS_SESSION_COOKIE}=${session()}`));
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("http://localhost:3000/ops/enter");
     const cleared = res.headers.getSetCookie().find((c) => c.startsWith(`${OPS_SESSION_COOKIE}=`));
@@ -53,10 +53,10 @@ describe("POST /ops/sign-out", () => {
     expect(cleared).toMatch(/HttpOnly/i);
   });
 
-  it("is the standard 404 without a valid session, including the retired raw-token cookie", () => {
-    expectRefusal(POST(postReq()));
-    expectRefusal(POST(postReq(`${OPS_SESSION_COOKIE}=${TOKEN}`)));
-    expectRefusal(POST(postReq(`nl_ops=${TOKEN}`)));
+  it("is the standard 404 without a valid session, including the retired raw-token cookie", async () => {
+    expectRefusal(await POST(postReq()));
+    expectRefusal(await POST(postReq(`${OPS_SESSION_COOKIE}=${TOKEN}`)));
+    expectRefusal(await POST(postReq(`nl_ops=${TOKEN}`)));
   });
 });
 

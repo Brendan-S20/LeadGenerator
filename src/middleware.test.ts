@@ -2,8 +2,19 @@ import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, it, expect, beforeAll } from "vitest";
 import { NextRequest } from "next/server";
-import { config, isControlHost, isControlPublicAsset, middleware, tenantSlugFromHost } from "./middleware";
+import {
+  config,
+  FONT_PATH_PREFIX,
+  isControlHost,
+  isControlPublicAsset,
+  isFontFilePath,
+  isSameHostPath,
+  middleware,
+  tenantSlugFromHost,
+} from "./middleware";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
+import { FONT_ROUTE } from "@/lib/design/fonts/faces";
+import { FONT_FILES } from "@/lib/design/fonts/manifest";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 
@@ -404,5 +415,178 @@ describe("control host public assets", () => {
     const res = await middleware(request("vandenbergroofing.com", "/brand/customerready-logo.webp"));
     expect(res.status).toBe(404);
     expect(res.headers.get("x-middleware-next")).toBeNull();
+  });
+});
+
+/**
+ * INV-30 B3: `/_fonts/<hash>.woff2` from the page's own origin on every host,
+ * before the preview gate, with no token, no rewrite and no tenant header, and
+ * nothing else under `/_fonts` ever reaching the renderer or the control plane.
+ */
+describe("/_fonts on every host (INV-30 B3)", () => {
+  const tenant = "vandenberg-roofing.customerready.app";
+  const HOSTS: Array<[string, string]> = [
+    ["the control domain", "app.customerready.app"],
+    ["localhost", "localhost"],
+    ["a vercel.app deployment host", "lead-generator-abc123-brendan-s20s-projects.vercel.app"],
+    ["a tenant preview host with no share token", tenant],
+    ["a custom domain", "vandenbergroofing.com"],
+    ["a nested tenant-root host", "a.b.customerready.app"],
+    ["the tenant root apex", "customerready.app"],
+  ];
+  const good = `/_fonts/${FONT_FILES[0]!.sha256}.woff2`;
+
+  function expectPassThrough(res: Response, label: string): void {
+    expect(res.status, label).toBe(200);
+    expect(res.headers.get("x-middleware-next"), label).toBe("1");
+    expect(res.headers.get("x-middleware-rewrite"), label).toBeNull();
+    expect(res.headers.get("x-northlight-slug"), label).toBeNull();
+    expect(res.headers.get("x-northlight-host"), label).toBeNull();
+    // None of the preview's no-store: it would defeat the immutable cache,
+    // and a font is the same bytes for every tenant.
+    expect(res.headers.get("Cache-Control"), label).toBeNull();
+    expect(res.headers.getSetCookie(), label).toEqual([]);
+  }
+
+  function expectRefused(res: Response, label: string): void {
+    expect(res.status, label).toBe(404);
+    expect(res.headers.get("x-middleware-next"), label).toBeNull();
+    expect(res.headers.get("x-middleware-rewrite"), label).toBeNull();
+    expect(res.headers.get("X-Robots-Tag"), label).toBe("noindex, nofollow");
+  }
+
+  it("uses the renderer's own font path", () => {
+    expect(`${FONT_PATH_PREFIX}/`).toBe(FONT_ROUTE);
+  });
+
+  it("the matcher covers /_fonts", () => {
+    const re = new RegExp(`^${config.matcher[0]}$`);
+    expect(re.test(good)).toBe(true);
+  });
+
+  it.each(HOSTS)("passes a font file through untouched on %s", async (_label, host) => {
+    expectPassThrough(await middleware(request(host, good)), host);
+  });
+
+  it("passes every manifest file on a tenant preview host with no token", async () => {
+    for (const f of FONT_FILES) expectPassThrough(await middleware(request(tenant, `/_fonts/${f.sha256}.woff2`)), f.path);
+  });
+
+  it("passes on a tenant host whatever cookie is presented, and never clears or sets the preview cookie", async () => {
+    const other = await mintPreviewToken("alpha-plumbing");
+    expectPassThrough(await middleware(request(tenant, good, { cookie: `${PREVIEW_COOKIE}=${other}` })), "foreign cookie");
+    expectPassThrough(await middleware(request(tenant, good, { cookie: `${PREVIEW_COOKIE}=garbage` })), "bad cookie");
+  });
+
+  it("does not treat a share token on a font URL as a claim: no redirect, no cookie", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    expectPassThrough(await middleware(request(tenant, `${good}?k=${token}`)), "valid token");
+    expectPassThrough(await middleware(request(tenant, `${good}?k=1.abc.AAAA`)), "bad token");
+  });
+
+  it.each(HOSTS)("refuses every other /_fonts path on %s", async (_label, host) => {
+    const hash = FONT_FILES[0]!.sha256;
+    for (const p of [
+      "/_fonts",
+      "/_fonts/",
+      `/_fonts/${hash.toUpperCase()}.woff2`,
+      `/_fonts/${hash}.woff`,
+      `/_fonts/${hash}.woff2/`,
+      `/_fonts/${hash}.woff2/x`,
+      `/_fonts/${hash.slice(1)}.woff2`,
+      `/_fonts/x/${hash}.woff2`,
+      "/_fonts/manifest.ts",
+      "/_fonts/archivo/OFL.txt",
+      "/_fonts/..%2Fsite%2Findex",
+      `/_fonts/${hash}%2Ewoff2`,
+    ]) {
+      expectRefused(await middleware(request(host, p)), `${host} ${p}`);
+    }
+  });
+
+  it("a bad hash on a tenant host is refused even with the tenant's own cookie, never rewritten into /site", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(request(tenant, "/_fonts/deadbeef.woff2", { cookie: `${PREVIEW_COOKIE}=${token}` }));
+    expectRefused(res, "own cookie");
+  });
+
+  it("shape check: only /_fonts/<64 lowercase hex>.woff2", () => {
+    expect(isFontFilePath(good)).toBe(true);
+    expect(isFontFilePath(`${good}?x=1`)).toBe(false);
+    expect(isFontFilePath(good.replace("/_fonts/", "/_media/"))).toBe(false);
+    expect(isFontFilePath(`/site${good}`)).toBe(false);
+  });
+
+  it("pages on those hosts are unchanged: the tenant page still needs its token, the custom domain is still refused", async () => {
+    expectRefused(await middleware(request(tenant, "/")), "tenant page");
+    expectRefused(await middleware(request("vandenbergroofing.com", "/")), "custom domain page");
+  });
+});
+
+/**
+ * Security review 2026-09-28, L2. `next.config.ts` headers match the path
+ * before the middleware's rewrite, so its `/control/ops` rule never matched.
+ * The floor now lives here, on the browser path and the control host only.
+ */
+describe("operator console headers on the control host (L2)", () => {
+  const CONTROL = ["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
+
+  it.each(CONTROL)("every /ops path on %s is noindex and no-store", async (host) => {
+    for (const p of ["/ops", "/ops/enter", "/ops/prospects", "/ops/prospects/vandenberg-roofing/site", "/ops/uploads/x/y"]) {
+      const res = await middleware(request(host, p));
+      expect(res.headers.get("x-middleware-rewrite") ?? "", p).toContain(`/control${p}`);
+      expect(res.headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+      expect(res.headers.get("Cache-Control"), p).toBe("no-store, private");
+    }
+  });
+
+  it("a path that only starts with the letters is not the console", async () => {
+    const res = await middleware(request("localhost", "/opsx"));
+    expect(res.headers.get("Cache-Control")).toBeNull();
+    expect(res.headers.get("X-Robots-Tag")).toBeNull();
+  });
+
+  it("the front house on the control domain stays indexable and cacheable as before", async () => {
+    for (const p of ["/", "/claim"]) {
+      const res = await middleware(request("app.customerready.app", p));
+      expect(res.headers.get("X-Robots-Tag"), p).toBeNull();
+      expect(res.headers.get("Cache-Control"), p).toBeNull();
+    }
+  });
+});
+
+/**
+ * Security review 2026-09-28, L4. The preview redirect's Location is a path on
+ * the host the request arrived on, or the request is refused with no cookie.
+ */
+describe("preview redirect stays on its host (L4)", () => {
+  const host = "vandenberg-roofing.customerready.app";
+
+  it("accepts only a single leading slash", () => {
+    for (const ok of ["/", "/roof-repair", "/a/b?x=1", "/a//b", "/a\\b"]) expect(isSameHostPath(ok), ok).toBe(true);
+    for (const bad of ["", "//evil.example/", "/\\evil.example/", "\\\\evil.example", "https://evil.example/", "evil.example", "/\t/evil.example", "/\n/evil.example", "javascript:alert(1)"]) {
+      expect(isSameHostPath(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it.each(["//evil.example/", "/\\evil.example/", "//evil.example/roof-repair"])(
+    "refuses a valid token on %s instead of redirecting off host, and sets no cookie",
+    async (path) => {
+      const token = await mintPreviewToken("vandenberg-roofing");
+      const res = await middleware(request(host, `${path}?k=${token}`));
+      expect(res.status).toBe(404);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.cookies.get(PREVIEW_COOKIE)).toBeUndefined();
+    },
+  );
+
+  it("a normal path with a valid token still redirects on the same host", async () => {
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(request(host, `/roof-repair?k=${token}&utm=1`));
+    expect(res.status).toBe(307);
+    const location = new URL(res.headers.get("location") ?? "");
+    expect(location.host).toBe(host);
+    expect(location.pathname).toBe("/roof-repair");
+    expect(location.search).toBe("?utm=1");
   });
 });

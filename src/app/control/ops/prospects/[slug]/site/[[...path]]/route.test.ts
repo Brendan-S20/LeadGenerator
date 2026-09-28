@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { mintOperatorSession, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from "@/app/_lib/ops/gate";
 import { makeOpsFixture, writeProspect, writeSite, type OpsFixture } from "@/app/_lib/ops/testing";
 import { isGenerating, readFailure, readStoredSite } from "@/app/_lib/sites/store";
+import { OPS_SITE_CSP } from "@/app/site/csp";
 
 /**
  * The operator's stored-site view at its enforcement point: the route handler
@@ -129,7 +130,13 @@ describe("ops site view content", () => {
     expect(res.status).toBe(200);
     expectUnpublishedHeaders(res);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("content-security-policy")).toBe("sandbox");
+    // `sandbox` first, then the tenant site's own policy (security review M1).
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp.split(";")[0]).toBe("sandbox");
+    expect(csp).toBe(OPS_SITE_CSP);
+    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
     const body = await res.text();
     expect(body).toContain("<h1>Acme Roofing</h1>");
     expect(body).toContain('<a href="/ops/prospects/acme-roofing/site/about">About</a>');
@@ -157,5 +164,30 @@ describe("ops site view content", () => {
     expect(await readStoredSite("waiting-roofing", storeRoots)).toBeNull();
     expect(await readFailure("waiting-roofing", storeRoots)).toBeNull();
     expect(await isGenerating("waiting-roofing", storeRoots)).toBe(false);
+  });
+});
+
+/**
+ * Security review H1: the tenant site route adds the visitor's share token to
+ * the claim links per response. The operator's view is not that route and
+ * never does: operators mint their own links, and a preview cookie the
+ * operator's browser happens to hold is never copied into the page.
+ */
+describe("ops site view and claim links (H1)", () => {
+  it("serves the stored claim links as stored, even with a preview cookie present", async () => {
+    const claim = "https://app.customerready.app/claim/claimy-roofing";
+    await writeProspect(fixture.roots, "claimy-roofing");
+    await writeSite(fixture.roots, "claimy-roofing", {
+      pages: { "/": `<!doctype html><html><body><a href="${claim}">Claim This Site</a><a href="${claim}#report">Report</a></body></html>` },
+    });
+    const req = new NextRequest("http://localhost/control/ops/prospects/claimy-roofing/site", {
+      headers: { cookie: `${OPS_SESSION_COOKIE}=${session()}; nl_preview=1.9999999999.AAAAAAAAAAAAAAAAAAAAAA` },
+    });
+    const res = await GET(req, { params: Promise.resolve({ slug: "claimy-roofing" }) });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain(`href="${claim}"`);
+    expect(body).toContain(`href="${claim}#report"`);
+    expect(body).not.toContain("?k=");
   });
 });

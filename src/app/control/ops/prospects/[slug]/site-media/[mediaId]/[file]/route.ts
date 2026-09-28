@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkOperatorSession, OPS_SESSION_COOKIE } from "@/app/_lib/ops/gate";
+import { operatorSessionIsLive } from "@/app/_lib/ops/require-operator";
 import { resolveOpsSiteMedia } from "@/app/_lib/ops/site-media";
 import type { ServableVariant } from "@/app/_lib/media/serve";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -62,7 +63,9 @@ export async function GET(
   { params }: { params: Promise<{ slug: string; mediaId: string; file: string }> },
 ): Promise<NextResponse> {
   const verdict = checkOperatorSession(req.cookies.get(OPS_SESSION_COOKIE)?.value ?? null);
-  if (!verdict.ok) return refuse();
+  // The signature alone is not admission: a named session's row must be live
+  // (not revoked, not expired, operator not disabled), as every page requires.
+  if (!(await operatorSessionIsLive(verdict))) return refuse();
 
   const { slug, mediaId, file } = await params;
   try {

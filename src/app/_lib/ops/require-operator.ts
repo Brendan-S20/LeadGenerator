@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { checkOperatorSession, OPS_SESSION_COOKIE } from "./gate";
+import { checkOperatorSession, OPS_SESSION_COOKIE, type OpsVerdict } from "./gate";
 import { opsAccounts, type ResolvedOpsSession } from "./accounts-db";
 
 /**
@@ -14,9 +14,11 @@ import { opsAccounts, type ResolvedOpsSession } from "./accounts-db";
  * different guarantees and the second is the one worth having.
  *
  * Route handlers under `/control/ops` never pass through a layout, so each one
- * makes the same `checkOperatorSession` call on `req.cookies` itself (the
- * stored-site viewer, sign-out). The sign-in form is the one surface that does
- * not, because it is the way in.
+ * makes the same `checkOperatorSession` call on `req.cookies` itself and then
+ * the same row check through `operatorSessionIsLive` (the stored-site viewer,
+ * its media, the upload thumbnails). The sign-in form is the one surface that
+ * does not, because it is the way in; sign-out takes the signature only, so a
+ * revoked session can still clear its own cookie.
  *
  * `notFound()` rather than a 401, per ADR-0008's refusal posture and the note
  * in `gate.ts`. It throws, so callers write `await requireOperator()` and then
@@ -25,13 +27,26 @@ import { opsAccounts, type ResolvedOpsSession } from "./accounts-db";
 export async function requireOperator(): Promise<void> {
   const store = await cookies();
   const verdict = checkOperatorSession(store.get(OPS_SESSION_COOKIE)?.value ?? null);
-  if (!verdict.ok) notFound();
-  // A write session (a named operator) is a signed pointer at an ops_sessions
-  // row. The cookie signature is verified above; per-session revocation, the
-  // row's own expiry and operator disablement are enforced here by reading the
-  // row. A read session (shared passphrase) is stateless and needs no row.
-  // Fail closed to 404 if the backing cannot confirm a live session.
-  if (verdict.capability === "write" && (await resolveLiveWriteSession(verdict.sessionId)) === null) notFound();
+  if (!(await operatorSessionIsLive(verdict))) notFound();
+}
+
+/**
+ * The whole admission decision on a verdict a caller already took from
+ * `checkOperatorSession`: the page gate above and every read route handler
+ * under `/control/ops` make exactly this call, so a revoked session is refused
+ * everywhere at once (security review 2026-09-28, M4).
+ *
+ * A write session (a named operator) is a signed pointer at an ops_sessions
+ * row. The cookie signature is verified by the verdict; per-session
+ * revocation, the row's own expiry and operator disablement are enforced here
+ * by reading the row. A read session (shared passphrase) is stateless and
+ * needs no row. Fails closed to false if the backing cannot confirm a live
+ * session, including a thrown read.
+ */
+export async function operatorSessionIsLive(verdict: OpsVerdict): Promise<boolean> {
+  if (!verdict.ok) return false;
+  if (verdict.capability === "read") return true;
+  return (await resolveLiveWriteSession(verdict.sessionId)) !== null;
 }
 
 /**
