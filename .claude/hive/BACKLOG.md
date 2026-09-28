@@ -323,3 +323,11 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   ruling on the mode lock (a test subscriber later buying live); align the app's invoice.paid zod
   with the provider's `in_` invoice id rule; the 10 src/app tests that assume files mode fail under
   DATA_BACKEND=postgres (pre-existing), pin them to files explicitly.
+- Security review 2026-09-28 (sprint ii), routed in wave B: H1 /claim/<slug> ungated prospect oracle
+  and first-come ownerEmail lock; M1 JSON-LD script breakout (proven) plus gate script-close mismatch
+  and no CSP on the tenant site route; M2 customer emails bypass transactionalEmailFromEnv (fake
+  outbox on Vercel); M3 checkout context files-only, unvalidated sessionId, no account check on
+  approve; M4 three ops read routes and sign-out skip the ops_sessions row check; L1 /api/interest
+  caps and rate limit; L2 next.config ops headers never match; L3 customer sign-out; L4 preview
+  redirect single-slash; L5 crawler resolves names to private IPs; L6 files-mode session path;
+  L7 Host header with '@'.
