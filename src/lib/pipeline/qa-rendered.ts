@@ -26,10 +26,31 @@ import { MEDIA_ROUTE } from "./stock";
  * root-relative path, or an absolute URL on the site's own canonical origin.
  * Any other host fails, protocol-relative included, and so does any other
  * scheme (`data:`, `blob:`), because neither is a path we serve. What the
- * renderer emits absolute today is head metadata and links, never an image:
- * the canonical link, JSON-LD `url`, the Google Fonts stylesheet and
- * preconnects, and the claim link. None of those is an image source and none
- * is scanned as one; an anchor is never read as an image, wherever it points.
+ * renderer emits absolute today is navigation and metadata, never a load: the
+ * canonical link, JSON-LD `url`, and the claim link. None of those is an image
+ * source or a load position and none is scanned as one; an anchor is never
+ * read as a load, wherever it points.
+ *
+ * INV-30 B5. Every other load position is held to the same own-origin test: a
+ * `link` whose rel fetches anything (stylesheet, preconnect, dns-prefetch,
+ * preload, prefetch, modulepreload, and any rel that is not navigation only),
+ * a `script src`, an `iframe` or `frame` src, a `base href` (which would move
+ * every relative URL on the page), a `video`, `audio` or `track` src, and in
+ * CSS every `@import` and every `url()` in an `@font-face` rule. CSS `url()`
+ * elsewhere is an image position under S2. Fonts are self-hosted at
+ * `/_fonts/<hash>.woff2`; no third-party font host is exempt.
+ *
+ * M1, markup the gate reads the way a browser does. Tags, comments and
+ * raw-text bodies are read in one pass in document order, with the HTML
+ * tokenizer's rules: a tag ends at the first `>` outside a quoted attribute
+ * value, a comment ends at `-->`, `--!>`, `<!-->` or `<!--->`, and a script or
+ * style body ends at `</script` or `</style` followed by whitespace, `/` or
+ * `>`, so `</script x>` closes a script here as it does in a browser. The only
+ * script a page may carry is `application/ld+json`, with no `<` anywhere in
+ * its text (the renderer writes `<`), so neither `</script` nor `<!--`
+ * can end it early or hold it open. No inline event handler, no `javascript:`
+ * URL. A raw-text or RCDATA element after inline SVG or MathML fails, because
+ * in foreign content its body is markup and the gate will not guess which.
  *
  * S5, rendered. No stock URL in JSON-LD `image` or `logo` (or any image-shaped
  * key) or in `og:image`; no stock image inside a `section` element (so never
@@ -111,6 +132,12 @@ interface RawText {
   readonly body: string;
 }
 
+/** Markup the scanner read but will not vouch for: every one is a blocker. */
+interface Unreadable {
+  readonly where: string;
+  readonly detail: string;
+}
+
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
 export function decodeEntities(value: string): string {
@@ -126,40 +153,139 @@ export function decodeEntities(value: string): string {
   });
 }
 
-const ATTR = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const isWs = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+const isAlpha = (c: string | undefined) => c !== undefined && /^[A-Za-z]$/.test(c);
 
-function parseAttrs(source: string): Map<string, string> {
+/**
+ * A tag's attributes and where it ends, by the tokenizer's attribute states:
+ * a quote opens a value only right after `=`, an unquoted value runs to
+ * whitespace or `>`, a duplicate attribute is dropped. `end` is -1 when the
+ * document ends inside the tag, which a browser drops, and so does this.
+ */
+function readTag(s: string, from: number): { end: number; attrs: Map<string, string> } {
   const attrs = new Map<string, string>();
-  for (const m of source.matchAll(ATTR)) {
-    const name = m[1]!.toLowerCase();
-    if (attrs.has(name)) continue;
-    attrs.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  const n = s.length;
+  let i = from;
+  while (i < n) {
+    const c = s[i];
+    if (isWs(c) || c === "/") {
+      i += 1;
+      continue;
+    }
+    if (c === ">") return { end: i + 1, attrs };
+    let j = i + 1;
+    while (j < n && !isWs(s[j]) && s[j] !== "/" && s[j] !== ">" && s[j] !== "=") j += 1;
+    const name = s.slice(i, j).toLowerCase();
+    i = j;
+    while (i < n && isWs(s[i])) i += 1;
+    let value = "";
+    if (s[i] === "=") {
+      i += 1;
+      while (i < n && isWs(s[i])) i += 1;
+      const q = s[i];
+      if (q === '"' || q === "'") {
+        const close = s.indexOf(q, i + 1);
+        if (close < 0) return { end: -1, attrs };
+        value = s.slice(i + 1, close);
+        i = close + 1;
+      } else if (q !== ">") {
+        let k = i;
+        while (k < n && !isWs(s[k]) && s[k] !== ">") k += 1;
+        value = s.slice(i, k);
+        i = k;
+      }
+    }
+    if (!attrs.has(name)) attrs.set(name, decodeEntities(value));
   }
-  return attrs;
+  return { end: -1, attrs };
 }
 
-/** Comments and raw-text bodies are blanked (same length) so offsets stay true and nothing inside them reads as a tag. */
-function scan(html: string): { tags: Tag[]; raw: RawText[] } {
-  let text = html.replace(/<!--[\s\S]*?-->/g, (m) => " ".repeat(m.length));
-  const raw: RawText[] = [];
-  text = text.replace(/<(script|style)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (m, name: string, attrs: string, body: string) => {
-    raw.push({ name: name.toLowerCase() as RawText["name"], attrs: parseAttrs(attrs), body });
-    const open = `<${name}${attrs}>`;
-    const close = m.slice(open.length + body.length);
-    return open + " ".repeat(body.length) + close;
-  });
+/** Script and style: read, blanked, and checked. */
+const RAW_TEXT = new Set(["script", "style"]);
+/** RCDATA and raw-text elements whose body is never markup in HTML content. */
+const OPAQUE = new Set(["title", "textarea", "iframe", "xmp", "noembed", "noframes", "noscript", "plaintext"]);
+/** Opaque elements the renderer never emits, whose body some agent reads as markup or which run to the end of the document. */
+const OPAQUE_REFUSED = new Set(["xmp", "noembed", "noframes", "noscript", "plaintext"]);
+
+/**
+ * Tags, script and style bodies, and anything unreadable, in one pass in
+ * document order with the HTML tokenizer's rules (M1). A comment, a raw-text
+ * body and an RCDATA body are skipped exactly as far as a browser skips them
+ * and no further, so no markup a browser renders is hidden from the checks.
+ */
+function scan(html: string): { tags: Tag[]; raw: RawText[]; unreadable: Unreadable[] } {
   const tags: Tag[] = [];
-  const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-  for (const m of text.matchAll(TAG)) {
-    tags.push({
-      name: m[2]!.toLowerCase(),
-      closing: m[1] === "/",
-      attrs: parseAttrs(m[3] ?? ""),
-      start: m.index!,
-      end: m.index! + m[0].length,
-    });
+  const raw: RawText[] = [];
+  const unreadable: Unreadable[] = [];
+  const n = html.length;
+  let foreign = false;
+  let i = 0;
+  while (i < n) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) break;
+    const next = html[lt + 1];
+    if (html.startsWith("<!--", lt)) {
+      if (html.startsWith(">", lt + 4)) i = lt + 5;
+      else if (html.startsWith("->", lt + 4)) i = lt + 6;
+      else {
+        const a = html.indexOf("-->", lt + 4);
+        const b = html.indexOf("--!>", lt + 4);
+        i = Math.min(a < 0 ? n : a + 3, b < 0 ? n : b + 4);
+      }
+      continue;
+    }
+    if (next === "!" || next === "?" || (next === "/" && !isAlpha(html[lt + 2]))) {
+      // Doctype and bogus comments end at the first `>`; `</>` is dropped.
+      const gt = html.indexOf(">", lt + 2);
+      i = gt < 0 ? n : gt + 1;
+      continue;
+    }
+    const closing = next === "/";
+    const nameStart = lt + (closing ? 2 : 1);
+    if (!isAlpha(html[nameStart])) {
+      i = lt + 1;
+      continue;
+    }
+    let nameEnd = nameStart;
+    while (nameEnd < n && !isWs(html[nameEnd]) && html[nameEnd] !== "/" && html[nameEnd] !== ">") nameEnd += 1;
+    const name = html.slice(nameStart, nameEnd).toLowerCase();
+    const read = readTag(html, nameEnd);
+    if (read.end < 0) break;
+    tags.push({ name, closing, attrs: read.attrs, start: lt, end: read.end });
+    i = read.end;
+    if (closing) continue;
+    if (name === "svg" || name === "math") foreign = true;
+    if (!RAW_TEXT.has(name) && !OPAQUE.has(name)) continue;
+
+    if (foreign) {
+      unreadable.push({
+        where: `<${name}>`,
+        detail: `A ${name} element follows inline SVG or MathML, where its body may be markup rather than text. The renderer emits none there.`,
+      });
+    }
+    if (OPAQUE_REFUSED.has(name)) {
+      unreadable.push({ where: `<${name}>`, detail: `A ${name} element, whose body a browser without scripts or a legacy parser reads differently. The renderer emits none.` });
+    }
+    let closeStart = n;
+    let closeEnd = n;
+    if (name !== "plaintext") {
+      const close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+      close.lastIndex = read.end;
+      const m = close.exec(html);
+      if (m) {
+        closeStart = m.index;
+        const tail = readTag(html, m.index + 2 + name.length);
+        closeEnd = tail.end < 0 ? n : tail.end;
+        tags.push({ name, closing: true, attrs: tail.attrs, start: closeStart, end: closeEnd });
+      }
+    }
+    if (closeStart === n && name !== "plaintext") {
+      unreadable.push({ where: `<${name}>`, detail: `A ${name} element is never closed, so everything after it is its body.` });
+    }
+    if (RAW_TEXT.has(name)) raw.push({ name: name as RawText["name"], attrs: read.attrs, body: html.slice(read.end, closeStart) });
+    i = closeEnd;
   }
-  return { tags, raw };
+  return { tags, raw, unreadable };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -229,16 +355,146 @@ export function srcsetUrls(srcset: string): string[] {
   return urls.filter((u) => u.length > 0);
 }
 
+/** CSS with comments dropped and escapes decoded, the way the CSS tokenizer reads it. */
+function cleanCss(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_m, hex: string) => {
+    const n = parseInt(hex, 16);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "�";
+  });
+}
+
 /** Every URL a piece of CSS may load: `url()`, bare strings in `image-set()`, and `@import`. */
 export function cssUrls(css: string): string[] {
-  const clean = css.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)));
-  const out: string[] = [];
-  for (const m of clean.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) out.push((m[1] ?? m[2] ?? m[3] ?? "").trim());
+  return cssLoads(css).map((l) => l.url);
+}
+
+export type CssLoadKind = "import" | "font-face" | "url";
+
+/**
+ * Every URL a piece of CSS may load, with what loads it: an `@import` (by
+ * string or `url()`), a `url()` inside an `@font-face` rule, or any other
+ * `url()` or `image-set()` string, which is an image position under S2.
+ */
+export function cssLoads(css: string): { url: string; kind: CssLoadKind }[] {
+  const clean = cleanCss(css);
+  const ranges = (re: RegExp) => [...clean.matchAll(re)].map((m) => [m.index!, m.index! + m[0].length] as const);
+  const imports = ranges(/@import\b[^;]*;?/gi);
+  const faces = ranges(/@font-face\s*\{[^}]*\}?/gi);
+  const kindAt = (at: number): CssLoadKind =>
+    imports.some(([a, b]) => a <= at && at < b) ? "import" : faces.some(([a, b]) => a <= at && at < b) ? "font-face" : "url";
+  const out: { url: string; kind: CssLoadKind }[] = [];
+  for (const m of clean.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) out.push({ url: (m[1] ?? m[2] ?? m[3] ?? "").trim(), kind: kindAt(m.index!) });
   for (const m of clean.matchAll(/image-set\(([^)]*)\)/gi)) {
-    for (const s of m[1]!.matchAll(/"([^"]*)"|'([^']*)'/g)) out.push(s[1] ?? s[2] ?? "");
+    for (const s of m[1]!.matchAll(/"([^"]*)"|'([^']*)'/g)) out.push({ url: s[1] ?? s[2] ?? "", kind: kindAt(m.index!) });
   }
-  for (const m of clean.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) out.push(m[1] ?? m[2] ?? "");
+  for (const m of clean.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) out.push({ url: m[1] ?? m[2] ?? "", kind: "import" });
   return out;
+}
+
+/** Link rels that name a destination and fetch nothing on load. Any other rel token makes a link a load position (INV-30 B5). */
+const NAVIGATION_RELS = new Set([
+  "alternate",
+  "author",
+  "bookmark",
+  "canonical",
+  "external",
+  "help",
+  "license",
+  "me",
+  "next",
+  "nofollow",
+  "noopener",
+  "noreferrer",
+  "opener",
+  "prev",
+  "privacy-policy",
+  "search",
+  "shortlink",
+  "tag",
+  "terms-of-service",
+]);
+
+interface LoadRef {
+  readonly url: string;
+  readonly where: string;
+}
+
+/**
+ * INV-30 B5's load positions, other than S2's image positions. A tag S2
+ * already reads (an icon or image preload link) is left to S2, so one URL is
+ * one finding.
+ */
+function loadRefs(tags: readonly Tag[], raw: readonly RawText[], imageTags: ReadonlySet<Tag>): LoadRef[] {
+  const refs: LoadRef[] = [];
+  const add = (url: string | undefined, where: string) => {
+    if (url !== undefined) refs.push({ url, where });
+  };
+  for (const tag of tags) {
+    if (tag.closing) continue;
+    const a = tag.attrs;
+    switch (tag.name) {
+      case "link": {
+        if (imageTags.has(tag)) break;
+        const rel = (a.get("rel") ?? "").toLowerCase().split(/[\t\n\f\r ]+/).filter(Boolean);
+        if (rel.some((r) => !NAVIGATION_RELS.has(r))) add(a.get("href"), `<link rel=${rel.join(" ")}>`);
+        break;
+      }
+      case "script":
+      case "iframe":
+      case "frame":
+      case "video":
+      case "audio":
+      case "track":
+        add(a.get("src"), `<${tag.name} src>`);
+        break;
+      case "base":
+        add(a.get("href"), "<base href>");
+        break;
+      default:
+        break;
+    }
+    const style = a.get("style");
+    if (style) for (const l of cssLoads(style)) if (l.kind !== "url") add(l.url, `<${tag.name} style> ${l.kind === "import" ? "@import" : "@font-face url()"}`);
+  }
+  for (const r of raw) {
+    if (r.name === "style") for (const l of cssLoads(r.body)) if (l.kind !== "url") add(l.url, `<style> ${l.kind === "import" ? "@import" : "@font-face url()"}`);
+  }
+  return refs;
+}
+
+const SCRIPT_URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "data"]);
+
+/** M1: no script but JSON-LD data, and nothing that runs from an attribute. */
+function scriptFindings(page: RenderedPage, tags: readonly Tag[], raw: readonly RawText[], block: (rule: string, where: string, detail: string) => void): void {
+  for (const r of raw) {
+    if (r.name !== "script") continue;
+    const type = (r.attrs.get("type") ?? "").trim().toLowerCase();
+    if (type !== "application/ld+json") {
+      block("M1 script-not-jsonld", `${page.path} <script type=${type || "(none)"}>`, "A page carries a script that is not JSON-LD data. A generated page runs no script.");
+      continue;
+    }
+    if (r.body.includes("<")) {
+      const what = /<\/script/i.test(r.body) ? "`</script`" : r.body.includes("<!--") ? "`<!--`" : "a raw `<`";
+      block(
+        "M1 jsonld-markup",
+        `${page.path} <script type=application/ld+json>`,
+        `JSON-LD text contains ${what}, which can end or hold open the script early. The renderer writes \\u003c.`,
+      );
+    }
+  }
+  for (const tag of tags) {
+    if (tag.closing) continue;
+    for (const [attr, value] of tag.attrs) {
+      if (/^on[a-z]/.test(attr)) {
+        block("M1 inline-handler", `${page.path} <${tag.name} ${attr.slice(0, 40)}>`, "An inline event handler is script. A generated page runs no script.");
+      } else if (SCRIPT_URL_ATTRS.has(attr) && /^(?:javascript|vbscript):/i.test(value.replace(/[\t\n\r]/g, "").replace(/^[\u0000- ]+/, ""))) {
+        block("M1 script-url", `${page.path} <${tag.name} ${attr}>`, "A script URL is script. A generated page runs no script.");
+      }
+    }
+    if (tag.name === "iframe" && tag.attrs.has("srcdoc")) {
+      block("INV-30 B5 third-party-load", `${page.path} <iframe srcdoc>`, "An iframe srcdoc is a document the gate does not read. The renderer emits none.");
+    }
+  }
 }
 
 interface ImageRef {
@@ -317,10 +573,10 @@ function imageRefs(tags: readonly Tag[], raw: readonly RawText[]): ImageRef[] {
     }
     if (a.has("background")) add(a.get("background"), `<${tag.name} background>`, tag);
     const style = a.get("style");
-    if (style) for (const u of cssUrls(style)) add(u, `<${tag.name} style> url()`, tag);
+    if (style) for (const l of cssLoads(style)) if (l.kind === "url") add(l.url, `<${tag.name} style> url()`, tag);
   }
   for (const r of raw) {
-    if (r.name === "style") for (const u of cssUrls(r.body)) add(u, "<style> url()");
+    if (r.name === "style") for (const l of cssLoads(r.body)) if (l.kind === "url") add(l.url, "<style> url()");
   }
   return refs;
 }
@@ -743,9 +999,26 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
   }
 
   for (const page of pages) {
-    const { tags, raw } = scan(page.html);
+    const { tags, raw, unreadable } = scan(page.html);
     const els = elements(tags);
     const refs = imageRefs(tags, raw);
+
+    // M1: markup the gate reads exactly as a browser does, or the page fails.
+    for (const u of unreadable) block("M1 unreadable-markup", `${page.path} ${u.where}`, u.detail);
+    scriptFindings(page, tags, raw, block);
+
+    // INV-30 B5: every other load position on our own origin too.
+    const imageTags = new Set(refs.flatMap((r) => (r.tag ? [r.tag] : [])));
+    for (const ref of loadRefs(tags, raw, imageTags)) {
+      const reason = offOriginReason(ref.url, ownOrigin);
+      if (reason) {
+        block(
+          "INV-30 B5 third-party-load",
+          `${page.path} ${ref.where}`,
+          `Loads ${ref.url.slice(0, 160)}: ${reason}. A generated page requests nothing from another host on load; fonts and styles are served from its own origin.`,
+        );
+      }
+    }
 
     // ADR-0019 decision 6: every media reference is placed stock or an approved owner photo at its own position.
     mediaFindings(page, tags, raw, els, refs, stockIds, owners, ctx.pack, block);

@@ -306,3 +306,150 @@ describe("F5: programs, license classes, platform badges, star ratings and tenur
     }
   });
 });
+
+/**
+ * Compliance residual F6 (docs/03 INV-23, "F6, open", 2026-09-28): the F5
+ * re-probe's residuals. Every string the paragraph names, verbatim, refused as
+ * a service and as a name; the controls it names admitted in both fields.
+ */
+describe("F6: tenure in words, manufacturer programs, bodies and badges, and script tricks are refused", () => {
+  const F6_CLAIMS = [
+    // 1. Tenure in words or abbreviation.
+    "Estd 1972",
+    "Fifty Years",
+    "Over Five Decades",
+    "Half a Century",
+    "Three Generations",
+    "Third Generation Roofers",
+    // 2. Manufacturer programs outside the twelve.
+    "Trane Comfort Specialist",
+    "CertainTeed ShingleMaster",
+    "CertainTeed SELECT ShingleMaster",
+    "Kohler Registered Installer",
+    "Generac PowerPRO",
+    "American Standard Customer Care Dealer",
+    "Carrier Dealer",
+    // 3. A certification body and platform badges.
+    "NATE Technicians",
+    "EPA RRP Firm",
+    "BuildZoom",
+    "Porch Pro",
+  ];
+  const F6_SCRIPT = [
+    // 4. A full-width "Houzz Pro", and one whose H is U+0397 GREEK CAPITAL LETTER ETA.
+    "Ｈｏｕｚｚ Pro",
+    "Ηouzz Pro",
+  ];
+  const CONTROLS = ["Nate's Plumbing", "Porch Repair", "Carrier Furnace Repair", "José's Heating", "Master Plumbing"];
+
+  it("the script probes are what docs/03 describes", () => {
+    expect(F6_SCRIPT[0]!.normalize("NFKC")).toBe("Houzz Pro");
+    expect(F6_SCRIPT[1]!.codePointAt(0)).toBe(0x397);
+    expect(F6_SCRIPT[1]!.normalize("NFKC")).not.toBe("Houzz Pro");
+  });
+
+  for (const field of ["services", "displayName"]) {
+    for (const probe of F6_CLAIMS) {
+      it(`${field}: "${probe}" refuses as superlative`, () => {
+        expect(admits(field, probe)).toBe(false);
+        expect(reason(field, probe)).toBe("superlative");
+      });
+    }
+    for (const probe of F6_SCRIPT) {
+      it(`${field}: ${JSON.stringify(probe)} refuses as charset`, () => {
+        expect(admits(field, probe)).toBe(false);
+        expect(reason(field, probe)).toBe("charset");
+      });
+    }
+    for (const control of CONTROLS) {
+      it(`${field}: control "${control}" is admitted`, () => {
+        expect(reason(field, control)).toBeUndefined();
+      });
+    }
+  }
+
+  it("near variants are refused too", () => {
+    for (const value of [
+      "Est'd 1972",
+      "EST'D. 1972",
+      "Estd. '72",
+      "Twenty-Five Years",
+      "Seventy Five Years Roofing",
+      "A Dozen Years",
+      "One Hundred Years",
+      "Ten Yrs",
+      "Four Generations Plumbing",
+      "Family Roofing for Generations",
+      "Decades of Roofing",
+      "Half a Century Heating",
+      "Lennox Dealer",
+      "Rheem Pro",
+      "Goodman Dealers",
+      "Bryant Factory Dealer",
+      "American-Standard Dealer",
+      "Owens Corning Preferred Contractor",
+      "GAF Certified Contractor",
+      "IKO ShieldPRO Contractor",
+      "Tamko Pro",
+      "Atlas Pro Plus Contractor",
+      "James Hardie Elite Contractor",
+      "Andersen Certified Installer",
+      "Pella Installer",
+      "Marvin Specialist",
+      "Daikin Comfort Pro",
+      "York Dealer",
+      "Carrier's Dealer",
+      "Kohler Generator Installers",
+      "Generac Power Pro",
+      "Shingle Master",
+      "NATE Certified",
+      "EPA Lead-Safe Firm",
+      "RRP Firm",
+      "Build Zoom",
+      "PorchPro",
+      "Porch Pros",
+    ]) {
+      expect(reason("services", value), value).toBe("superlative");
+      expect(reason("displayName", value), value).toBe("superlative");
+    }
+  });
+
+  it("script tricks outside the two probes refuse as charset, accented Latin passes", () => {
+    for (const value of [
+      "Ｈouzz Roofing", // one full-width letter
+      "ﬁne Roofing", // the fi ligature
+      "Acсe Roofing", // Cyrillic es
+      "Αcme Plumbing", // Greek capital Alpha
+      "José's Heating", // decomposed accent, which NFKC composes
+    ]) {
+      expect(reason("services", value), value).toBe("charset");
+      expect(reason("displayName", value), value).toBe("charset");
+    }
+    for (const value of ["José's Heating", "Müller Plumbing", "Łukasz Electric", "Øster Roofing", "Brønn & Sons"]) {
+      expect(reason("services", value), value).toBeUndefined();
+      expect(reason("displayName", value), value).toBeUndefined();
+    }
+  });
+
+  it("a brand before an ordinary service noun, and ordinary words near the new patterns, stay admitted", () => {
+    for (const value of [
+      "Carrier Furnace Repair",
+      "Trane AC Repair",
+      "Lennox Furnace Installation",
+      "Kohler Faucet Replacement",
+      "Generac Generator Service",
+      "Andersen Window Replacement",
+      "Pella Door Repair",
+      "Roof Repair",
+      "Porch Repair",
+      "Porch Additions",
+      "Master Plumbing",
+      "Nate's Plumbing",
+      "Natural Gas Lines",
+      "Century Roofing",
+      "Pro Drain Cleaning",
+    ]) {
+      expect(reason("services", value), value).toBeUndefined();
+    }
+  });
+});

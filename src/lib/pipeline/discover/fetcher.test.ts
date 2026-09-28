@@ -21,7 +21,7 @@ function make(routes: Record<string, Route>, config: Partial<FetcherConfig> = {}
   const t = mapTransport(routes, { latencyMs: extra.latencyMs });
   const clock = fakeClock();
   const limiter = extra.limiter ?? new DomainLimiter();
-  const fetcher = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, clock, limiter, config });
+  const fetcher = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, resolver: t.resolver, clock, limiter, config });
   return { t, clock, limiter, fetcher };
 }
 
@@ -108,8 +108,8 @@ describe("rate limits are enforced in the fetcher", () => {
     }
     const t = mapTransport(routes, { latencyMs: 5 });
     const clock = fakeClock();
-    const one = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, clock, limiter });
-    const two = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, clock, limiter });
+    const one = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, resolver: t.resolver, clock, limiter });
+    const two = new PoliteFetcher({ scope: "acme-roofing.test", transport: t.transport, resolver: t.resolver, clock, limiter });
     await Promise.all([
       ...["a", "b", "c"].map((p) => one.get(`${HOST}/${p}`)),
       ...["a", "b", "c"].map((p) => two.get(`https://www.acme-roofing.test/${p}`)),
@@ -397,7 +397,7 @@ describe("the observer sees what the log records, and cannot change it", () => {
     const seen: string[] = [];
     const fetcher = new PoliteFetcher({
       scope: "acme-roofing.test",
-      transport: t.transport,
+      transport: t.transport, resolver: t.resolver,
       clock: fakeClock(),
       limiter: new DomainLimiter(),
       observer: {

@@ -5,7 +5,7 @@ import { carriesSuperlative, DiscoverResult, type FactCandidate, type FactField 
 import { CrawlRefusedError, discover, MapsContentInCrawlError, type DiscoverEvent } from "./discover";
 import { extractPage } from "./extract";
 import { DomainLimiter } from "./fetcher";
-import { fakeClock, mapTransport, siteTransport, type Route } from "./testing";
+import { fakeClock, mapTransport, publicResolver, siteTransport, type Route } from "./testing";
 
 /**
  * DISCOVER end to end over vendored fixture sites. Zero network: every request
@@ -16,7 +16,7 @@ function run(site: string, host: string, extra: { config?: Record<string, number
   const served = siteTransport(site, host, extra.overrides);
   const clock = fakeClock();
   const promise = discover(extra.origin ?? `https://${host}/`, {
-    transport: served.transport,
+    transport: served.transport, resolver: served.resolver,
     clock,
     limiter: new DomainLimiter(),
     config: extra.config,
@@ -375,7 +375,7 @@ describe("the event stream, for the operator CLI", () => {
     const served = siteTransport("great-lakes-electric", "great-lakes-electric.test");
     const events: DiscoverEvent[] = [];
     const result = await discover("https://great-lakes-electric.test/", {
-      transport: served.transport,
+      transport: served.transport, resolver: served.resolver,
       clock: fakeClock(),
       limiter: new DomainLimiter(),
       onEvent: (e) => events.push(e),
@@ -397,7 +397,7 @@ describe("the event stream, for the operator CLI", () => {
     const quiet = await run("lakeshore-roofing", "lakeshore-roofing.test").promise;
     const served = siteTransport("lakeshore-roofing", "lakeshore-roofing.test");
     const loud = await discover("https://lakeshore-roofing.test/", {
-      transport: served.transport,
+      transport: served.transport, resolver: served.resolver,
       clock: fakeClock(),
       limiter: new DomainLimiter(),
       onEvent: () => {
@@ -447,7 +447,7 @@ describe("robots.txt stops the crawl", () => {
       "https://closed-shop.test/robots.txt": { headers: { "content-type": "text/plain" }, body: "User-agent: *\nDisallow: /\n" },
       "https://closed-shop.test/": { headers: { "content-type": "text/html" }, body: "<title>Closed Shop</title>" },
     });
-    const result = await discover("https://closed-shop.test/", { transport: t.transport, clock: fakeClock(), limiter: new DomainLimiter() });
+    const result = await discover("https://closed-shop.test/", { transport: t.transport, resolver: t.resolver, clock: fakeClock(), limiter: new DomainLimiter() });
     expect(t.paths()).toEqual(["/robots.txt"]);
     expect(result.candidates).toEqual([]);
     expect(result.log.stoppedBy).toBe("robots_disallowed_home");
@@ -460,7 +460,7 @@ describe("robots.txt stops the crawl", () => {
         body: "User-agent: *\nAllow: /\n\nUser-agent: Northlight-Discover\nDisallow: /\n",
       },
     });
-    const result = await discover("https://closed-shop.test/", { transport: t.transport, clock: fakeClock(), limiter: new DomainLimiter() });
+    const result = await discover("https://closed-shop.test/", { transport: t.transport, resolver: t.resolver, clock: fakeClock(), limiter: new DomainLimiter() });
     expect(t.paths()).toEqual(["/robots.txt"]);
     expect(result.log.stoppedBy).toBe("robots_disallowed_home");
   });
@@ -476,7 +476,7 @@ describe("the Maps-content scanner runs on the output", () => {
       },
     });
   }
-  const opts = (t: ReturnType<typeof mapTransport>) => ({ transport: t.transport, clock: fakeClock(), limiter: new DomainLimiter() });
+  const opts = (t: ReturnType<typeof mapTransport>) => ({ transport: t.transport, resolver: t.resolver, clock: fakeClock(), limiter: new DomainLimiter() });
 
   it("a place id shape in an extracted value fails the crawl loudly", async () => {
     const t = homeWith({ "@type": "LocalBusiness", name: "ChIJN1t0tDeuEmsRUsoyG83frY4", telephone: "586-555-0100" });
@@ -551,14 +551,14 @@ describe("the origin is a pointer, consumed in process", () => {
       "ftp://acme.test/",
       "not a url",
     ]) {
-      await expect(discover(origin, { transport: t.transport, clock: fakeClock() }), origin).rejects.toBeInstanceOf(CrawlRefusedError);
+      await expect(discover(origin, { transport: t.transport, resolver: t.resolver, clock: fakeClock() }), origin).rejects.toBeInstanceOf(CrawlRefusedError);
     }
     expect(t.requests).toHaveLength(0);
   });
 
   it("a refusal never quotes the URL it was given", async () => {
     try {
-      await discover("https://www.facebook.com/secret-lead-path?id=4242", { transport: mapTransport({}).transport });
+      await discover("https://www.facebook.com/secret-lead-path?id=4242", { transport: mapTransport({}).transport, resolver: publicResolver });
       expect.unreachable();
     } catch (err) {
       expect(String((err as Error).message)).not.toContain("secret-lead-path");

@@ -7,12 +7,13 @@ import {
   type Refusal,
   type RobotsDecision,
 } from "@/lib/schemas/discover";
-import { refuseOrigin, registeredDomain, type OriginRefusal } from "./domain";
+import { refuseOrigin, registeredDomain, vetResolvedHost, type OriginRefusal, type Resolver } from "./domain";
 import { collate, extractPage, valueKey } from "./extract";
 import {
   loggedPath,
   PoliteFetcher,
   realClock,
+  resolverFor,
   type BudgetReason,
   type Clock,
   type DomainLimiter,
@@ -115,6 +116,8 @@ export type DiscoverEvent =
 
 export interface DiscoverOptions {
   transport?: Transport;
+  /** Required with an injected transport, so a test never resolves a real name; the system resolver otherwise. */
+  resolver?: Resolver;
   limiter?: DomainLimiter;
   clock?: Clock;
   config?: Partial<FetcherConfig>;
@@ -154,6 +157,12 @@ export async function discover(originUrl: string, options: DiscoverOptions = {})
   }
   const refusal = refuseOrigin(parsed);
   if (refusal) throw new CrawlRefusedError(refusal);
+  // L5: a public-looking name that resolves to a private address is refused
+  // before any request, as a private host. The fetcher checks again before
+  // every request and redirect hop, because a name can change its answer.
+  const resolver = resolverFor(options);
+  const vetted = await vetResolvedHost(parsed.hostname, resolver);
+  if (!vetted.ok && vetted.reason === "private_address") throw new CrawlRefusedError({ kind: "private_host" });
 
   // Scheme and host only. Everything else the caller handed in stops here.
   const origin = new URL("/", `${parsed.protocol}//${parsed.host}`);
@@ -171,6 +180,7 @@ export async function discover(originUrl: string, options: DiscoverOptions = {})
   const fetcher = new PoliteFetcher({
     scope,
     transport: options.transport,
+    resolver,
     limiter: options.limiter,
     clock,
     config: options.config,

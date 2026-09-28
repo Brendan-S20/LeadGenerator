@@ -11,7 +11,8 @@ import { generateSite } from "./run";
 import { loadFixtureProof } from "./fixture-proof";
 import { runQaGate } from "./qa";
 import { checkPlacedStock } from "./qa-stock";
-import { cssUrls, gateRenderedSite, offOriginReason, srcsetUrls } from "./qa-rendered";
+import { cssLoads, cssUrls, gateRenderedSite, offOriginReason, srcsetUrls } from "./qa-rendered";
+import { THEME_IDS } from "@/lib/design/themes";
 import { placeStock } from "./stock";
 import { libraryPhoto, memoryStockPort } from "./stock-testing";
 
@@ -80,21 +81,13 @@ describe("S2: no third-party image URL reaches a page", () => {
     expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
-  it("does not read head metadata or links as image sources: canonical, fonts, the claim link, an anchor to Pexels", () => {
+  it("does not read navigation as a load: canonical, the claim link, an anchor to Pexels", () => {
     const home = render("/");
     expect(home).toContain('rel="canonical"');
-    // A font stylesheet and its preconnects are links, not image sources.
-    // Planted here rather than read from the renderer, so the test holds
-    // whether or not a theme loads a third-party font (compliance's S2 font
-    // ruling, sprint 2026-09-28-ii).
-    const fonts =
-      '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">';
-    // An anchor is a link, not an image source, wherever it points.
+    // An anchor is a link, not a load, wherever it points.
     const linked = home
-      .replace("</head>", `${fonts}</head>`)
+      .replace("</head>", '<link rel="alternate" hreflang="es" href="https://elsewhere.example/es"></head>')
       .replace("</main>", `<p><a href="${stock[0]!.credit.pageUrl}">a link</a></p></main>`);
-    expect(linked).toContain("fonts.googleapis.com");
     expect(blockers(gateRenderedSite([{ path: "/", html: linked }], { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
@@ -209,5 +202,139 @@ describe("band integrity (S6 retired 2026-09-26; placement, row match and count 
     );
     const findings = checkPlacedStock(stock, written, facts(), plan.pack);
     expect(findings.map((f) => f.rule)).toContain("INV-29 stock-credit-in-copy");
+  });
+});
+
+describe("INV-30 B5: no third-party load of any kind reaches a page", () => {
+  const B5 = "INV-30 B5 third-party-load";
+
+  it("passes the rendered fixture in all five themes: self-hosted faces and one same-origin preload", () => {
+    for (const theme of THEME_IDS) {
+      const themed = { ...plan, theme };
+      const html = pages.map((p) => ({
+        path: p.path,
+        html: renderSite({ facts: facts(), plan: themed, pages, activePath: p.path, siteUrl: SITE, proof: proof(), previewBanner: true, stock }),
+      }));
+      const home = html.find((p) => p.path === "/")!.html;
+      expect(home, theme).toMatch(/<link rel="preload"[^>]*href="\/_fonts\/[^"]+\.woff2"/);
+      expect(home, theme).toContain("@font-face");
+      expect(home, theme).not.toMatch(/googleapis|gstatic/);
+      expect(blockers(gateRenderedSite(html, { siteUrl: SITE, stock, media })), theme).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["the old Google Fonts stylesheet link", '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">'],
+    ["a gstatic @font-face", "<style>@font-face{font-family:X;src:url(https://fonts.gstatic.com/s/inter/v13/x.woff2) format('woff2')}</style>"],
+    ["an @import by string", '<style>@import "https://fonts.googleapis.com/css2?family=Inter";</style>'],
+    ["an @import by url()", "<style>@import url(//cdn.example.com/site.css);</style>"],
+    ["a third-party preconnect", '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'],
+    ["a dns-prefetch", '<link rel="dns-prefetch" href="//fonts.googleapis.com">'],
+    ["a font preload off origin", '<link rel="preload" as="font" type="font/woff2" crossorigin href="https://fonts.gstatic.com/x.woff2">'],
+    ["a prefetch", '<link rel="prefetch" href="https://cdn.example.com/next.html">'],
+    ["a modulepreload", '<link rel="modulepreload" href="https://cdn.example.com/m.js">'],
+    ["an alternate stylesheet", '<link rel="alternate stylesheet" href="https://cdn.example.com/alt.css">'],
+    ["an uppercase rel", '<link REL="StyleSheet" HREF="HTTPS://CDN.EXAMPLE.COM/a.css">'],
+    ["a base href", '<base href="https://cdn.example.com/">'],
+    ["a script src", '<script type="application/ld+json" src="https://cdn.example.com/x.json"></script>'],
+  ])("fails %s in the head", (_label, snippet) => {
+    const findings = gateRenderedSite(plantHome(snippet, "head"), { siteUrl: SITE, stock, media });
+    expect(rules(findings)).toContain(B5);
+    expect(rules(findings)).not.toContain("INV-29 S2 third-party-image");
+  });
+
+  it.each([
+    ["an iframe src", '<iframe src="https://www.google.com/maps/embed?pb=x" title="map"></iframe>'],
+    ["an iframe srcdoc", '<iframe srcdoc="&lt;p&gt;x" title="x"></iframe>'],
+    ["a video src", '<video src="https://cdn.example.com/v.mp4"></video>'],
+    ["an @import in a style attribute", "<div style=\"@import url('https://cdn.example.com/a.css')\"></div>"],
+  ])("fails %s in the body", (_label, snippet) => {
+    expect(rules(gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media }))).toContain(B5);
+  });
+
+  it("allows a root-relative face, preload and stylesheet on the page's own origin", () => {
+    const own =
+      '<link rel="preload" as="font" type="font/woff2" crossorigin href="/_fonts/abc.woff2">' +
+      `<link rel="stylesheet" href="${SITE}/site.css"><style>@font-face{font-family:Y;src:url(/_fonts/def.woff2) format("woff2")}</style>`;
+    expect(blockers(gateRenderedSite(plantHome(own, "head"), { siteUrl: SITE, stock, media }))).toEqual([]);
+  });
+
+  it("classifies CSS loads: @import and @font-face apart from image url()", () => {
+    expect(
+      cssLoads("@import url(a.css); @font-face{src:url(/f.woff2)} .x{background:url(/i.webp)} @imp\\6f rt 'b.css';").map((l) => `${l.kind}:${l.url}`),
+    ).toEqual(["import:a.css", "font-face:/f.woff2", "url:/i.webp", "import:b.css"]);
+  });
+});
+
+describe("M1: the gate reads scripts, comments and tags the way a browser does", () => {
+  const RENDERED_JSONLD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+
+  /** The home page with its own JSON-LD text replaced by `body`, planted raw. */
+  function jsonld(body: string) {
+    return site().map((p) => (p.path === "/" ? { ...p, html: p.html.replace(RENDERED_JSONLD, `<script type="application/ld+json">${body}</script>`) } : p));
+  }
+
+  it("passes the renderer's own JSON-LD, which escapes the probe strings", () => {
+    const probe = "Acme</script x><svg onload=alert(document.domain)>";
+    const f = { ...facts(), displayName: probe, legalName: probe };
+    const html = renderSite({ facts: BusinessFacts.parse(f), plan, pages, activePath: "/", siteUrl: SITE, proof: proof(), previewBanner: true, stock });
+    expect(html.match(RENDERED_JSONLD)![0]).toContain("Acme\\u003c/script x\\u003e");
+    const findings = gateRenderedSite([{ path: "/", html }], { siteUrl: SITE, stock, media });
+    expect(findings.filter((x) => x.rule.startsWith("M1"))).toEqual([]);
+  });
+
+  it.each([
+    ["a close with an attribute", '{"name":"Acme</script x><svg onload=alert(document.domain)>"}'],
+    ["a close and a second script", '{"name":"</script><script>alert(1)</script>"}'],
+    ["a close with a slash", '{"name":"Acme</script/><img src=x onerror=alert(1)>"}'],
+    ["an uppercase close with a tab", '{"name":"Acme</SCRIPT\t><svg onload=alert(1)>"}'],
+    ["a comment opener", '{"name":"<!--","x":"<script>"}'],
+  ])("fails a probe planted raw in JSON-LD: %s", (_label, body) => {
+    const findings = gateRenderedSite(jsonld(body), { siteUrl: SITE, stock, media });
+    expect(findings.some((x) => x.rule.startsWith("M1") || x.rule === "jsonld unparseable"), JSON.stringify(rules(findings))).toBe(true);
+  });
+
+  it("closes a script where a browser does, so the injected markup after `</script x>` is read as markup", () => {
+    const findings = gateRenderedSite(jsonld('{"name":"Acme</script x><svg onload=alert(document.domain)>"}'), { siteUrl: SITE, stock, media });
+    expect(rules(findings)).toEqual(expect.arrayContaining(["M1 inline-handler", "jsonld unparseable"]));
+    const second = gateRenderedSite(jsonld('{"name":"</script><script>alert(1)</script>"}'), { siteUrl: SITE, stock, media });
+    expect(rules(second)).toContain("M1 script-not-jsonld");
+  });
+
+  it("does not let a comment inside a script body hide the markup after the script's real close", () => {
+    const findings = gateRenderedSite(jsonld('{"a":"<!--"}</script><img src="https://images.pexels.com/p.jpeg" alt=""><script type="application/ld+json">{"b":"-->"}'), {
+      siteUrl: SITE,
+      stock,
+      media,
+    });
+    expect(rules(findings)).toEqual(expect.arrayContaining(["M1 jsonld-markup", "INV-29 S2 third-party-image"]));
+  });
+
+  it("does not let a quoted attribute value open a script that hides markup", () => {
+    const planted = `<div title="<script>"></div><img src="https://images.pexels.com/p.jpeg" alt=""><div title="</script>"></div>`;
+    expect(rules(gateRenderedSite(plantHome(planted), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+  });
+
+  it("ends a comment at `--!>` as a browser does", () => {
+    const planted = `<!-- x --!><img src="https://images.pexels.com/p.jpeg" alt=""><!-- y -->`;
+    expect(rules(gateRenderedSite(plantHome(planted), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+  });
+
+  it("does not let RCDATA hide markup: a title closes at `</title`", () => {
+    const planted = `<title><script></title><img src="https://images.pexels.com/p.jpeg" alt=""><title></script></title>`;
+    expect(rules(gateRenderedSite(plantHome(planted, "head"), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+  });
+
+  it.each([
+    ["a classic script", "<script>alert(1)</script>"],
+    ["a module script", '<script type="module">import "/x.js"</script>'],
+    ["an inline handler", '<img src="/a.webp" alt="" onerror="alert(1)">'],
+    ["a javascript: URL", '<a href=" java\tscript:alert(1)">x</a>'],
+    ["an unclosed script", '<script type="application/ld+json">{}'],
+    ["a style after inline SVG", '<svg width="1" height="1"></svg><style>.x{}</style>'],
+    ["a noscript", '<noscript><img src="/a.webp" alt=""></noscript>'],
+  ])("fails %s", (_label, snippet) => {
+    const findings = gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media });
+    expect(rules(findings).some((r) => r.startsWith("M1")), JSON.stringify(rules(findings))).toBe(true);
   });
 });

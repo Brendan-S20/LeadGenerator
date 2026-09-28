@@ -48,7 +48,7 @@ export interface CliIo {
 }
 
 export interface CliDeps {
-  /** Test seam: transport, clock, limiter. Production passes nothing. */
+  /** Test seam: transport, resolver, clock, limiter. Production passes nothing. */
   discoverOptions?: Omit<DiscoverOptions, "onEvent">;
   /** Prospect store root. Defaults to `data/prospects` under the working directory. */
   root?: string;

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { EXIT, operatorUrl, runDiscoverCli, slugFromDomain } from "./cli";
 import { DomainLimiter } from "./fetcher";
-import { fakeClock, mapTransport, siteTransport } from "./testing";
+import { fakeClock, mapTransport, publicResolver, siteTransport } from "./testing";
 
 /**
  * The operator CLI, driven exactly as `scripts/discover-run.ts` drives it but
@@ -21,7 +21,7 @@ function capture() {
 }
 
 function deps(transport: ReturnType<typeof mapTransport>["transport"]) {
-  return { root, discoverOptions: { transport, clock: fakeClock(), limiter: new DomainLimiter() } };
+  return { root, discoverOptions: { transport, resolver: publicResolver, clock: fakeClock(), limiter: new DomainLimiter() } };
 }
 
 describe("npm run discover -- <url> [slug]", () => {

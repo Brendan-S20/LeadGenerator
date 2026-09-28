@@ -1,5 +1,6 @@
 import type { CrawlPage, DiscoveredVia, PageOutcome, RobotsDecision } from "@/lib/schemas/discover";
-import { hostLabel, refuseOrigin, registeredDomain } from "./domain";
+import type { LookupFunction } from "node:net";
+import { hostLabel, refuseOrigin, registeredDomain, systemResolver, vetResolvedHost, type Resolver } from "./domain";
 import { ALLOW_ALL, DISALLOW_ALL, parseRobots, ROBOTS_MAX_BYTES, type RobotsPolicy } from "./robots";
 
 /**
@@ -28,9 +29,17 @@ import { ALLOW_ALL, DISALLOW_ALL, parseRobots, ROBOTS_MAX_BYTES, type RobotsPoli
  *   scoped. A redirect off the registered domain ends that fetch: the page on
  *   the far side is not the business's own site.
  *
- * The transport is injectable so the tests run with zero network. The default
- * wraps the platform `fetch`, which is not a provider SDK; nothing here talks to
- * a model, a database, or any Google surface.
+ * - Every request, robots and redirect hops included, first resolves the host
+ *   and refuses it if any address is private, loopback, link-local, CGNAT,
+ *   unique-local, reserved or a metadata endpoint (security review L5). The
+ *   default transport then connects only to the addresses that check passed,
+ *   so a name cannot answer public to the check and private to the connect.
+ *
+ * The transport and the resolver are injectable so the tests run with zero
+ * network and zero DNS; injecting a transport without a resolver throws, so a
+ * test can never fall through to real DNS. The default transport is Node's own
+ * `http` and `https`, which are not a provider SDK; nothing here talks to a
+ * model, a database, or any Google surface.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -128,6 +137,8 @@ export interface TransportRequest {
   url: string;
   headers: Record<string, string>;
   signal: AbortSignal;
+  /** The addresses the resolver check passed for this URL's host. The default transport connects to these and no others. */
+  addresses?: readonly string[];
 }
 
 export interface TransportResponse {
@@ -136,35 +147,78 @@ export interface TransportResponse {
   body: AsyncIterable<Uint8Array> | null;
 }
 
-/** The boundary tests mock. It performs one HTTP GET and never follows a redirect itself. */
-export type Transport = (request: TransportRequest) => Promise<TransportResponse>;
+/**
+ * The boundary tests mock. It performs one HTTP GET and never follows a
+ * redirect itself. A fake network may carry its own fake name resolution as
+ * `resolver`, so a test double is one object and never falls through to DNS.
+ */
+export type Transport = ((request: TransportRequest) => Promise<TransportResponse>) & { readonly resolver?: Resolver };
 
-async function* streamChunks(stream: ReadableStream<Uint8Array>): AsyncIterable<Uint8Array> {
-  const reader = stream.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      if (value) yield value;
+/** A `lookup` that answers only with addresses already vetted, so the socket connects to exactly what the check saw. */
+export function pinnedLookup(addresses: readonly string[]): LookupFunction {
+  const entries = addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+  return ((_hostname: string, options: { all?: boolean } | number | undefined, callback: (...args: unknown[]) => void) => {
+    const cb = typeof options === "function" ? (options as (...args: unknown[]) => void) : callback;
+    const all = typeof options === "object" && options !== null && options.all === true;
+    const first = entries[0];
+    if (!first) {
+      cb(Object.assign(new Error("no vetted address"), { code: "ENOTFOUND" }));
+      return;
     }
-  } finally {
-    reader.cancel().catch(() => undefined);
-  }
+    if (all) cb(null, entries);
+    else cb(null, first.address, first.family);
+  }) as unknown as LookupFunction;
 }
 
+/**
+ * One GET over Node's `http` or `https`, never following a redirect, connecting
+ * only to `request.addresses` when given. TLS still verifies the certificate
+ * against the hostname, because the servername is the URL's host, not the
+ * address. No `Accept-Encoding` is sent, so the byte caps read the bytes the
+ * server sends and nothing is decompressed past them.
+ */
 export const fetchTransport: Transport = async (request) => {
-  const res = await fetch(request.url, {
-    method: "GET",
-    headers: request.headers,
-    redirect: "manual",
-    signal: request.signal,
+  const url = new URL(request.url);
+  const { request: send } = url.protocol === "https:" ? await import("node:https") : await import("node:http");
+  return new Promise<TransportResponse>((resolve, reject) => {
+    const req = send(
+      url,
+      {
+        method: "GET",
+        headers: request.headers,
+        signal: request.signal,
+        ...(request.addresses ? { lookup: pinnedLookup(request.addresses) } : {}),
+      },
+      (res) => {
+        resolve({
+          status: res.statusCode ?? 0,
+          header: (name) => {
+            const v = res.headers[name.toLowerCase()];
+            return v === undefined ? null : Array.isArray(v) ? v.join(", ") : String(v);
+          },
+          body: res as AsyncIterable<Uint8Array>,
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
   });
-  return {
-    status: res.status,
-    header: (name) => res.headers.get(name),
-    body: res.body ? streamChunks(res.body) : null,
-  };
 };
+
+/**
+ * The resolver a fetcher uses: the one injected, else the one the injected
+ * transport carries, else the system resolver, and that only for the default
+ * transport. A bare injected transport with no resolver throws, so no test
+ * reaches real DNS by omission.
+ */
+export function resolverFor(options: { transport?: Transport; resolver?: Resolver }): Resolver {
+  if (options.resolver) return options.resolver;
+  if (options.transport?.resolver) return options.transport.resolver;
+  if (options.transport && options.transport !== fetchTransport) {
+    throw new Error("An injected transport needs an injected resolver: DISCOVER never resolves real names in a test.");
+  }
+  return systemResolver;
+}
 
 /* -------------------------------------------------------------------------- */
 /* The per-domain lane                                                         */
@@ -236,6 +290,7 @@ type RawResult =
   | { kind: "over_cap"; status: number; bytes: number }
   | { kind: "timeout" }
   | { kind: "network_error" }
+  | { kind: "private_address" }
   | { kind: "budget"; reason: BudgetReason };
 
 class Timeout extends Error {}
@@ -281,6 +336,9 @@ export const SITEMAP_BYTE_CAP = 512 * 1024;
 
 type RequestKind = "page" | "robots" | "sitemap";
 
+/** A robots policy, a budget stop, or a host whose name resolved to a private address. */
+type RobotsOutcome = RobotsPolicy | { budget: BudgetReason } | { refused: "private_address" };
+
 function decode(body: Uint8Array, contentType: string | null): string {
   const label = /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1] ?? "utf-8";
   try {
@@ -315,6 +373,8 @@ export interface FetcherOptions {
   /** The registered domain this crawl is scoped to. Nothing off it is ever requested. */
   scope: string;
   transport?: Transport;
+  /** Required with an injected transport; the system resolver otherwise. */
+  resolver?: Resolver;
   limiter?: DomainLimiter;
   clock?: Clock;
   config?: Partial<FetcherConfig>;
@@ -335,11 +395,12 @@ export class PoliteFetcher {
   readonly config: FetcherConfig;
   readonly scope: string;
   private readonly transport: Transport;
+  private readonly resolver: Resolver;
   private readonly limiter: DomainLimiter;
   private readonly clock: Clock;
   private readonly observer: FetcherObserver;
   private readonly startedAt: number;
-  private readonly robots = new Map<string, Promise<RobotsPolicy | { budget: BudgetReason }>>();
+  private readonly robots = new Map<string, Promise<RobotsOutcome>>();
   private readonly robotsLog: RobotsDecision[] = [];
   private readonly pageLog: CrawlPage[] = [];
   private crawlDelayMs = 0;
@@ -352,6 +413,7 @@ export class PoliteFetcher {
     this.config = clampConfig(options.config);
     this.scope = options.scope;
     this.transport = options.transport ?? fetchTransport;
+    this.resolver = resolverFor(options);
     this.limiter = options.limiter ?? SHARED_LIMITER;
     this.clock = options.clock ?? realClock;
     this.observer = options.observer ?? {};
@@ -414,6 +476,11 @@ export class PoliteFetcher {
       if (this.totalBytes >= this.config.totalByteCap) return { kind: "budget", reason: "byte_cap" };
       if (wait > 0) await this.clock.sleep(wait);
 
+      // L5: resolve now, immediately before this request (and so again on
+      // every redirect hop), and refuse if any address is private.
+      const vetted = await vetResolvedHost(url.hostname, this.resolver);
+      if (!vetted.ok) return vetted.reason === "private_address" ? { kind: "private_address" } : { kind: "network_error" };
+
       requested = true;
       this.requestCount += 1;
       if (kind !== "robots") this.pageRequests += 1;
@@ -435,6 +502,7 @@ export class PoliteFetcher {
                     : "text/html,application/xhtml+xml",
             },
             signal: controller.signal,
+            addresses: vetted.addresses,
           }),
           controller.signal,
         );
@@ -516,7 +584,7 @@ export class PoliteFetcher {
    * unreachable and nothing is allowed. Returns null only when a crawl budget
    * ran out before the answer arrived, which the caller treats as a stop.
    */
-  private robotsFor(origin: URL): Promise<RobotsPolicy | { budget: BudgetReason }> {
+  private robotsFor(origin: URL): Promise<RobotsOutcome> {
     // The promise is cached, not the policy, so concurrent callers share one
     // robots.txt request instead of each sending their own.
     const key = origin.origin;
@@ -530,13 +598,18 @@ export class PoliteFetcher {
     return pending;
   }
 
-  private async loadRobots(origin: URL): Promise<RobotsPolicy | { budget: BudgetReason }> {
+  private async loadRobots(origin: URL): Promise<RobotsOutcome> {
     let url = new URL("/robots.txt", origin);
     let policy: RobotsPolicy = DISALLOW_ALL;
     let decision: RobotsDecision = { hostLabel: hostLabel(origin.hostname), state: "unreachable_disallow_all" };
     for (let hop = 0; hop <= this.config.maxRedirects; hop += 1) {
       const raw = await this.exchange(url, "robots", ROBOTS_MAX_BYTES);
       if (raw.kind === "budget") return { budget: raw.reason };
+      if (raw.kind === "private_address") {
+        this.robotsLog.push(decision);
+        notify(this.observer.robots, decision);
+        return { refused: "private_address" };
+      }
       if (raw.kind !== "response") break;
       decision = { ...decision, status: raw.status };
       if (raw.status >= 300 && raw.status < 400) {
@@ -574,7 +647,7 @@ export class PoliteFetcher {
     const origin = new URL(target);
     if (!this.inScope(origin)) return [];
     const policy = await this.robotsFor(origin);
-    if ("budget" in policy) return [];
+    if ("budget" in policy || "refused" in policy) return [];
     const out: string[] = [];
     for (const line of policy.sitemaps ?? []) {
       let u: URL;
@@ -625,6 +698,7 @@ export class PoliteFetcher {
     for (let hop = 0; hop <= this.config.maxRedirects; hop += 1) {
       const policy = await this.robotsFor(url);
       if ("budget" in policy) return done("budget_exhausted", { budget: policy.budget });
+      if ("refused" in policy) return done("private_address");
       if (!policy.isAllowed(url.pathname + url.search)) return done("robots_disallowed");
 
       const raw = await this.exchange(url, kind, byteCap);
@@ -635,6 +709,8 @@ export class PoliteFetcher {
           return done("timeout");
         case "network_error":
           return done("network_error");
+        case "private_address":
+          return done("private_address");
         case "refused_type":
           return done("skipped_content_type", { status: raw.status });
         case "over_cap":

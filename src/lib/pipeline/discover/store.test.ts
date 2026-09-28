@@ -19,7 +19,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 async function crawl(origin = "https://lakeshore-roofing.test/?utm_source=gmaps&lead=91") {
   const s = siteTransport("lakeshore-roofing", "lakeshore-roofing.test");
-  return discover(origin, { transport: s.transport, clock: fakeClock(), limiter: new DomainLimiter() });
+  return discover(origin, { transport: s.transport, resolver: s.resolver, clock: fakeClock(), limiter: new DomainLimiter() });
 }
 
 describe("writeCandidates", () => {

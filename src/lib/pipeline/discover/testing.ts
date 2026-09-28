@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Clock, Transport, TransportRequest, TransportResponse } from "./fetcher";
+import type { Resolver } from "./domain";
 
 /**
  * Test doubles for DISCOVER. The boundary is the transport: every test hands
@@ -59,6 +60,18 @@ function toResponse(served: Served): TransportResponse {
 }
 
 /**
+ * A resolver that never touches DNS. Every name answers with one public
+ * address, unless `overrides` names it; the transport ignores addresses, so
+ * this only decides what the L5 check sees.
+ */
+export function fakeResolver(overrides: Record<string, readonly string[]> = {}): Resolver {
+  return async (hostname) => overrides[hostname] ?? ["93.184.215.14"];
+}
+
+/** The resolver every fixture crawl uses: all names public, no DNS. */
+export const publicResolver: Resolver = fakeResolver();
+
+/**
  * A transport over a map of absolute URLs to responses. Unmapped URLs are a
  * 404. Records every request so a test can prove what was and was not asked
  * for, and tracks how many requests are in flight at once per host group.
@@ -67,7 +80,7 @@ export function mapTransport(routes: Record<string, Route>, options: { latencyMs
   const requests: RecordedRequest[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
-  const transport: Transport = async (request) => {
+  const transport: Transport = Object.assign(async (request: TransportRequest) => {
     const u = new URL(request.url);
     requests.push({ url: request.url, path: u.pathname + u.search, host: u.host, userAgent: request.headers["User-Agent"] ?? "" });
     inFlight += 1;
@@ -80,9 +93,10 @@ export function mapTransport(routes: Record<string, Route>, options: { latencyMs
     } finally {
       inFlight -= 1;
     }
-  };
+  }, { resolver: publicResolver });
   return {
     transport,
+    resolver: publicResolver,
     requests,
     get maxInFlight() {
       return maxInFlight;

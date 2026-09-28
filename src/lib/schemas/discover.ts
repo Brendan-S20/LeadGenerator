@@ -116,6 +116,49 @@ export const QA_BANNED_PHRASES: readonly string[] = Array.from(
   ),
 );
 
+const NUMBER_WORD = (() => {
+  const units = "one|two|three|four|five|six|seven|eight|nine";
+  const teens = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen";
+  const tens = "twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety";
+  return `(?:(?:a|one)\\s+hundred|hundred|(?:${tens})(?:[\\s-]+(?:${units}))?|${teens}|${units}|a\\s+dozen|dozen)`;
+})();
+
+/** F6 pattern 1: one to one hundred, or a dozen, in words, before years, decades or generations. */
+const TENURE_IN_WORDS = new RegExp(`\\b${NUMBER_WORD}\\s*\\+?[\\s-]+(?:years?|yrs?|decades?|generations?)\\b`, "i");
+
+/** F6 pattern 2's closed brand list, verbatim from docs/03. Multi-word brands take a space or a hyphen. */
+export const PROGRAM_BRANDS = [
+  "carrier",
+  "trane",
+  "lennox",
+  "rheem",
+  "ruud",
+  "goodman",
+  "bryant",
+  "american[\\s-]+standard",
+  "york",
+  "daikin",
+  "mitsubishi",
+  "generac",
+  "kohler",
+  "gaf",
+  "owens[\\s-]+corning",
+  "certain[\\s-]?teed",
+  "iko",
+  "tamko",
+  "atlas",
+  "james[\\s-]+hardie",
+  "andersen",
+  "pella",
+  "marvin",
+] as const;
+
+/** A listed brand, then at most two words, then a program noun: the noun is within three words of the brand. */
+const MANUFACTURER_PROGRAM = new RegExp(
+  `\\b(?:${PROGRAM_BRANDS.join("|")})(?:['\u2019]s)?\\b(?:[\\s/-]+[^\\s/-]+){0,2}?[\\s/-]+(?:dealers?|installers?|contractors?|specialists?|pros?|partners?|members?)\\b`,
+  "i",
+);
+
 /**
  * INV-23's own named refusals, which the QA list does not carry because it was
  * written for generated copy rather than for crawled values: superlatives and
@@ -191,7 +234,29 @@ const RANKING_AND_CLAIM_PATTERNS: readonly RegExp[] = [
   // Star ratings, numeric or spelled.
   /\b(?:\d(?:\.\d)?|one|two|three|four|five)[\s-]*stars?\b/i,
   // Tenure written as a label rather than through a structured founding date.
-  /\b(?:est\.?|established|founded)\s*(?:in\s+)?'?\d{2,4}\b/i,
+  /\b(?:est\.?|est['\u2019]?d\.?|established|founded)\s*(?:in\s+)?'?\d{2,4}\b/i,
+  // Compliance residual F6, 2026-09-28 (docs/03 INV-23, "F6, open"), pattern 1:
+  // tenure in words. A number word before years, decades or generations; half
+  // a century; and generations and decades on their own, which carry no other
+  // meaning in a name or a service.
+  TENURE_IN_WORDS,
+  /\bhalf\s+a\s+century\b/i,
+  /\bgenerations?\b/i,
+  /\bdecades?\b/i,
+  // F6 pattern 2: a manufacturer program. A closed brand list followed within
+  // three words by a program noun. A brand before an ordinary service noun
+  // ("Carrier Furnace Repair") is a service fact and stays admitted.
+  MANUFACTURER_PROGRAM,
+  /\bshingle[\s-]?master\b/i,
+  /\bpowerpro\b/i,
+  // F6 pattern 3: a certification body and platform badges. NATE is matched
+  // case-sensitively, so "Nate's Plumbing" survives; "Porch Repair" survives
+  // because only "Porch Pro" is the badge. EPA is the body behind RRP.
+  /\bNATE\b/,
+  /\brrp\b/i,
+  /\bepa\b/i,
+  /\bbuild\s?zoom\b/i,
+  /\bporch\s*pros?\b/i,
 ];
 
 function phraseRe(phrase: string): RegExp {
@@ -277,7 +342,13 @@ function atomicPhrase(rules: PhraseRules) {
     const fail = (reason: RefusalReason) => ctx.addIssue({ code: z.ZodIssueCode.custom, message: reason });
     if (value.trim().length === 0) return fail("empty");
     if (value !== value.trim() || /\s{2,}/.test(value)) return fail("format");
-    // Superlative first, so the log names the most serious cause when several apply.
+    // F6 pattern 4, before the claim screen, because a script trick is how a
+    // claim dodges it: a value NFKC would change (full-width "Ｈｏｕｚｚ", a
+    // ligature, a compatibility form) and any letter outside the Latin script
+    // (a Greek capital Eta for an H) refuse as charset. Accented Latin stays.
+    if (value !== value.normalize("NFKC")) return fail("charset");
+    if (/(?=\p{L})\P{Script=Latin}/u.test(value)) return fail("charset");
+    // Superlative next, so the log names the most serious cause when several apply.
     if (carriesSuperlative(value)) return fail("superlative");
     if (value.length > rules.maxChars) return fail("too_long");
     if (value.split(/\s+/).length > rules.maxWords) return fail("too_many_words");
@@ -444,6 +515,7 @@ export const PAGE_OUTCOMES = [
   "http_error",
   "timeout",
   "network_error",
+  "private_address",
   "redirect_offsite",
   "too_many_redirects",
   "budget_exhausted",

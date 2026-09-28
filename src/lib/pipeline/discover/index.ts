@@ -20,6 +20,7 @@ export {
   DEFAULT_FETCHER_CONFIG,
   defaultUserAgent,
   fetchTransport,
+  pinnedLookup,
   realClock,
   SITEMAP_BYTE_CAP,
   type Clock,
@@ -29,4 +30,4 @@ export {
   type TransportResponse,
 } from "./fetcher";
 export { parseRobots, ROBOTS_TOKENS } from "./robots";
-export { registeredDomain, refuseOrigin } from "./domain";
+export { registeredDomain, refuseOrigin, isPrivateAddress, systemResolver, vetResolvedHost, type Resolver } from "./domain";
