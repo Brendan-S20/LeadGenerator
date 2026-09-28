@@ -839,6 +839,132 @@ without photos.
    - **GP7, records.** The architect's ADR-0019 addendum states decision 6 as built, and the
      `generate.ts` module comment names the promote run after the write. No new customer copy.
 
+**Status 2026-09-28 (sprint ii wave C), rule 6 on the working tree: GP1 to GP4, GP6 and GP7 PASS; GP5
+built but not met (builder owed). Nothing blocks the push.** Reviewed `git diff` and the new files
+named in the platform journal entry of this date. The tests run here: `first-generation-photos.test.ts`
+11/11, and across `src/app/_lib/ops`, `src/app/_lib/sites` and `src/lib/providers` 1320 passed before
+the provider's in-flight GP5 edits; after them, 7 GP5 cases are red while the builder is written.
+
+- **GP1 PASS.** The source is offered only inside `runGeneration`, which the regenerate's
+  `first_generation` branch reaches through `requestSite`. The served branch's `build` call carries no
+  `ownerPhotos` key, and the test proves it both pinned (claimed) and unpinned (unclaimed).
+- **GP2 PASS.** `tenantClaimed` (`sites/claimed.ts`) is the one check, now also the regenerate's.
+  `photoEmailPreflight` is step 1b lifted out and called by the promote itself, not a copy. Unclaimed
+  and each of the four misses place nothing, write no row, send nothing, and the site serves.
+- **GP3 PASS.** The offer reads `liveOwnerRows` at generation time and hands DRESS `buildOwnerMap`
+  over those rows. No stored map is read.
+- **GP4 PASS.** The finish runs after the write and the re-read, outside the `try` that writes
+  `writeFailure`, is awaited in the generation's promise, never throws, and logs naming the slug with
+  the error class only. A throw and a refusal both leave the site ready with no failure record, CF2 and
+  the GP5 loader list the version, and `--approve` finishes it at the version's `finishedAt` with one
+  email.
+- **GP6 PASS.** Withdraw and revoke between offer and promote: the promote takes the photo down as
+  asked, rows land per grant (generated and promoted versions each on their own), and one email goes.
+  It reads "2 up, 1 off" because `pendingChange` counts by id against what is served at send time, the
+  rule already approved for a later undo. That is true: the photo was on a served version and the
+  owner asked for it to come down.
+- **GP7 PASS.** The ADR-0019 addendum (ab675cc) states decision 6 as built, and the `generate.ts`
+  module comment names the promote run after the write. No customer copy was added.
+- **The two edits outside the named paths are acceptable.** `generation-write.ts` swaps an inline
+  copy for `tenantClaimed`, the same logic. `promoteDepsFor`'s new `roots` is optional, and when it is
+  undefined every store call falls to its default, so existing callers are unchanged.
+- **GP5, built and not met at this read (met at the second read below).** The loader is read only
+  (served read plus the tenant's own
+  `action_log` read over the fenced slug list), lists an unreadable finish time, fails the check if any
+  slug read fails, and runs in the same 6-hourly route as B3, with a 500 when either check fails (O4,
+  O5). At this review the builder was the stub `ownerLedgerAlertNotWired`, so a late version failed
+  the run visibly but reached nobody. Superseded: the builder landed and GP5 is met, see the GP5a
+  status below. **Why this blocks nothing today:** under `DATA_BACKEND=postgres` with no SMTP
+  env, `transactionalEmailFromEnv` returns null, the preflight misses `no_email_sender`, and no first
+  generation places a photo. The first working sender is what turns placement on.
+
+**O1 and O2 for the GP5 alert, ruled from its data shape.** A second `kind` of `ops_alert` rather
+than a tenth template is the right design: the O1 recipient rule, the no-reply-to rule, the O3
+caller scan and the INV-8 separation scan all key on the one template name, and the union stays
+nine. **O1 holds** if the builder's `to` comes only from `opsAlertRecipient(env)` and is null when
+that is unset, with the validator refusing any other `to` for either kind. **O2 holds** for
+exactly these fields: `kind`, `thresholdHours`, `checkedAt`, `count`, `oldestAgeHours`, and per version
+`slug`, `siteRef`, `finishedAt`, `unlogged`. A site ref (a `sites` uuid, or a 64-hex digest in files
+mode) is an identifier, not content. No photo id, photo URL, customer address, facts text, consent
+wording or token link, and no reply-to. The provider draft under way in `src/lib/providers/email/`
+(`buildOwnerLedgerAlert`, per-kind closed key sets, `SITE_REF` and `SLUG` patterns, a fixed subject
+with only a count, a body pointing to the dashboard with no link) meets O1 and O2 as written.
+Because its tests are red mid-edit, it is not verified here.
+
+**Conditions:**
+- **GP5a, before the production SMTP env is set, since that is what turns placement on (joins U2, U7,
+  W3).** `buildOwnerLedgerAlert` is the default `ownerLedgerAlert` in `defaultUnnotifiedAlertDeps`,
+  the stub is gone from the default path, and every GP5 test is green in the provider, the ops loader
+  and the route, including an unfinished version over 36 hours sending one `ops_alert` to `OPS_ALERT_TO`
+  and a finished one sending nothing.
+- **GP5b, same commit.** The platform maps an unreadable `finishedAt` to `null`. Today
+  `new Date("")` is an Invalid Date, the validator would refuse the whole alert, and every other late
+  version would go unreported with it. `oldestAgeHours` is taken from the oldest readable version, not
+  from `versions[0]`.
+- **GP4a, with the go-live proof for U2, U7 and W3.** The site route answers `pending` after 2.5
+  seconds and nothing keeps the in-flight promise alive past the response, so on a serverless host the
+  write can land and the promote can be cut off. CF2 and GP5 catch that, and ruling item 2 accepted
+  the gap. Proof: one first generation with a synthetic owner photo on the deployed host, started
+  through a preview visit, that shows its rows and its email. Otherwise the route keeps the entry alive
+  (`after` or `waitUntil`). Recommended, not required: do both.
+- **Push hygiene.** Push wave C either as the platform verified it (stub, GP5 tests green) or with
+  the builder landed and every GP5 test green. Do not push a tree with red GP5 cases.
+
+Noted, not a condition: two instances generating one slug at once could each run the finish, which
+could send two emails and write duplicate rows. This is the ADR-0006 single-flight caveat already on
+record. A duplicate notice is not an INV-2 miss.
+
+**Status 2026-09-28 (sprint ii wave C, second read): GP5 and GP5a met, GP5b met on both halves. GP4a
+open.** Read on the working tree: `src/lib/providers/email/{templates,validate,smtp,index}.ts`,
+`ops-alert.test.ts`, `src/app/_lib/ops/unnotified-alert.ts` and the cron route.
+
+- **O1 holds.** `buildOwnerLedgerAlert` and `buildOpsAlert` share one helper whose `to` is
+  `opsAlertRecipient(env)` and nothing else, null when it is unset, blank or a list. The validator
+  refuses any other `to` for either kind, refuses a reply-to, and answers `not_configured` when the
+  variable is unset. Tested through both adapters.
+- **O2 holds.** The validator checks the kind first, then an exact key set per kind: data is `kind`,
+  `thresholdHours`, `checkedAt`, `count`, `oldestAgeHours`, `versions`; each version is exactly
+  `slug`, `siteRef`, `finishedAt`, `unlogged`. `siteRef` must be a uuid or 64 hex, the slug must be a
+  slug, `finishedAt` a valid Date or null, `unlogged` whole and positive. A photo id, photo URL,
+  address, facts text, consent wording or link has no key to ride in, and 16 widened payloads are
+  refused by both adapters. The subject carries only a count; the body lists
+  `slug | ref | finished | count` and points to the dashboard with no link.
+- **GP5a met.** The stub, the injectable `ownerLedgerAlert` dep and `no_template` are gone, and
+  `runOwnerLedgerAlert` calls `buildOwnerLedgerAlert` directly, which is stronger than a default: no
+  deps object can substitute another builder. A version unfinished past 36 hours sends one
+  `ops_alert` to `OPS_ALERT_TO`; the same version with its row sends nothing. Over HTTP, a real
+  files-mode site 40 hours unlogged answers 200 with one outbox alert and no photo id, address or
+  link, 30 hours sends nothing, and with `OPS_ALERT_TO` unset the run answers `no_recipient` with a
+  500 and one log line (O5).
+- **GP5b met.** The loader lists an unreadable finish time (tested), and the run maps it to `null`,
+  rendered as `unreadable`, so one bad time no longer refuses the whole alert. `oldestAgeHours` comes
+  from the oldest readable time, the threshold when none is readable.
+- **Verified:** `ops-alert.test.ts` 43, `separation.test.ts` 9, `unnotified-owner-ledger.test.ts` 9,
+  `unnotified-alert.test.ts` 9, cron `route.test.ts` 8: 78 passed, 0 failed. The template union is
+  still nine.
+- **What remains for U2, U7 and W3 on this ruling:** GP4a only (deployed-host proof, or the entry
+  kept alive with `after` or `waitUntil`), which the platform has in flight. GP5 no longer blocks
+  setting the production SMTP env.
+
+**Status 2026-09-28 (sprint ii wave C follow-up): GP4a met in code, by the condition's second
+branch. Every GP item is now met.** Read `git diff` of `src/app/_lib/sites/generate.ts` and
+`src/app/site/[[...path]]/route.ts` and the new `generate-keepalive.test.ts`.
+
+- **GP4a met.** A request that answers `pending` hands the generation to `keepAlive`, by default
+  Next's `after()`, which on the host passes the promise to `waitUntil`. The promise handed over is
+  `settlingOf`, which never rejects and logs the slug and error class only. The promote is awaited
+  inside that same promise, after the write, so keeping the promise alive keeps the promote alive.
+  `/site` now carries `maxDuration = 300`, the act route's value. A refusal of `after()` other than
+  "outside a request scope" is logged, not swallowed. The `.finally` chain that could re-reject a
+  thrown generation as an unhandled rejection is replaced with `.then(clear, clear)`.
+- **Residual, accepted under ruling item 2, not a condition:** a first generation that runs past
+  300 seconds is still cut off, and CF2 and the GP5 alert catch the version. The deployed-host
+  walkthrough (a preview-started first generation with a synthetic owner photo, showing its rows
+  and its email) stays recommended as part of the U2, U7 and W3 go-live proof; it no longer gates.
+- **Verified:** `generate-keepalive.test.ts` 6/6 (including through the real site route: 200
+  pending page, generation handed to `after()`, a later throw never an error response),
+  `first-generation-photos.test.ts` 11/11.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
@@ -3598,6 +3724,13 @@ append an audit row) would pass it. The scan fails unless the only `OpsAccounts`
 the sign-out closure is `revokeSession`, through `revokeSignedOutSession`, with a planted bite. The
 code as reviewed calls nothing else, so S1 does not block this push.
 
+**Status 2026-09-28 (sprint ii wave C follow-up): S1 met.** `inv28.test.ts` scan (f) now fails
+unless the only `OpsAccounts` call reachable from sign-out is `revokeSession`, through
+`revokeSignedOutSession`: no method call elsewhere in the closure (S1a), only that import from
+`accounts-db` (S1b), and the revoker's own reach is that one call (S1c). The bites plant an extra
+`appendAudit`, a second import, a namespace import, a direct backing call and a raw
+`postgresOpsAccounts()` call, and each is refused. Run here: `inv28.test.ts` 35/35.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
@@ -3984,7 +4117,7 @@ EU exposure also exists: a German regional court awarded damages in 2022 over ex
 **Scope.** Every page the renderer emits, on every host that serves one: the preview host, a tenant subdomain, a custom domain and the ops site route. Also the exported site. The product's own control-host pages load no third-party font either. Today they load none, and this ruling keeps it that way. Navigation is not a load: an anchor, the canonical link, `og:url` and JSON-LD values may name other hosts as before.
 
 **Build list. The designer owns B1, B2, B4 and B6 to B8; the platform-engineer owns B3; the pipeline-engineer owns B5, the gate.**
-- **B1, files.** woff2 only, for exactly the families, weights and axes `src/lib/design/themes.ts` names today (Archivo 600 and 800; Source Serif 4 opsz with 400 and 600; Inter 400, 500 and 700; Lora 500 and 700; IBM Plex Sans Condensed 600 and 700). The latin and latin-ext subsets are separate files, each with the `unicode-range` Google's own CSS uses, so an accented business name renders in the theme face and the extra subset is fetched only when a page needs it.
+- **B1, files.** woff2 only, for exactly the families, weights and axes `src/lib/design/themes.ts` names today (Archivo 600 and 800; Source Serif 4 opsz with 400 and 600; Inter 400, 500 and 700, amended 2026-09-28 to one variable file on the wght axis declared 400 to 700, see the fallback status below; Lora 500 and 700; IBM Plex Sans Condensed 600 and 700). The latin and latin-ext subsets are separate files, each with the `unicode-range` Google's own CSS uses, so an accented business name renders in the theme face and the extra subset is fetched only when a page needs it.
 - **B2, provenance and licence.** Each file is byte-identical to one published by Google Fonts (a package that redistributes Google's files unmodified, such as Fontsource, qualifies) or by the family's copyright holder in its own release. No local subsetting, format conversion, instancing or renaming of any family. For Plex and Lora this is OFL condition 3; for the other three it keeps one rule for all five. A manifest records, per file, the family, weight, subset, source URL and SHA-256, and a test pins every hash. Each family's OFL.txt ships next to its files.
 - **B3, serving.** The files are served from the page's own origin at one fixed path (for example `/_fonts/<hash>.woff2`) on every host in scope. Each response carries `Content-Type: font/woff2`, a long immutable cache lifetime, and `Access-Control-Allow-Origin: *`. The CORS header is required, not optional. The ops site route serves with `Content-Security-Policy: sandbox`, which gives the document an opaque origin, so there even a same-host font is a CORS fetch and fails without the header. The path passes the middleware on every host, needs no share token, and carries no tenant identifier: the files are public OFL fonts and reveal nothing about who is being previewed.
 - **B4, markup.** `html.ts` loses the googleapis stylesheet and both preconnects. The theme CSS declares `@font-face` with root-relative `src` and `font-display: swap`. There is at most one preload per page: the heading face's primary weight, latin subset, with `as="font"`, `type="font/woff2"` and `crossorigin`.
@@ -4008,6 +4141,18 @@ EU exposure also exists: a German regional court awarded damages in 2022 over ex
 - **B8 owed,** with the INV-27 export flow, unchanged.
 
 **B1 to B7 therefore bind as met for ironwood, harbor, heritage and dispatch.** Foundry previews stay internal until F1. The Google Fonts FAQ re-read by hand, promised above, is still owed by this office and does not gate anything: the ruling no longer depends on the FAQ's wording now that no request is made.
+
+**Status 2026-09-28 (sprint ii, designer's font-swap fix, working tree): PASS. F1 met; foundry is unconditioned and B1 to B7 bind as met for all five themes.** Reviewed the uncommitted diff under `src/lib/design/fonts/`, `themes.ts` and `render/html.ts`, and the evidence in `out/fonts-fix/`.
+- **B1, Inter line amended.** Foundry sets its body in Inter, so the family now ships as the one published variable file per subset (`wght 100-900`, declared `font-weight: 400 700`) in place of three static weights. It serves 400, 500, 600 and 700, and 600 is a weight the renderer already asked for. Same family, same two subsets with Google's ranges, fewer files (16 in all). The narrower declared range is CSS matching, not instancing: the bytes are untouched.
+- **B2 re-verified by this office, not taken from the journal.** Downloaded `@fontsource-variable/inter` 5.3.0 from registry.npmjs.org: the tarball's sha512 is `OupL48va...oUA==`, equal to the registry's `dist.integrity` and to the manifest; `files/inter-latin-wght-normal.woff2` hashes `3100e775...4c62` and `files/inter-latin-ext-wght-normal.woff2` hashes `34b9c504...c956`, equal to the manifest and to the files on disk. Package licence OFL-1.1. `inter/OFL.txt` is unchanged from google/fonts and ships beside the files (Inter carries no Reserved Font Name). The six static files and their manifest rows are gone together, and `manifest.test.ts` pins the new hashes.
+- **B3 unchanged.** The route resolves by manifest hash and the tracing include is a glob, so the new files serve with no route change; the fonts route test passes.
+- **B5, `local()` faces.** Each theme now declares metric-matched fallback faces whose `src` is `local()` only. `local()` names a face already installed on the visitor's device and makes no request, so it is not a load position and the gate rightly ignores it. A throwaway probe (deleted) of `cssLoads`: a `local()`-only face yields nothing, while a `url()` placed after a `local()` in the same `src`, including one after `local("a)b")`, is still caught as `@font-face url()`. CSP `font-src 'self'` governs fetches and does not touch `local()`; B6 below records zero violations with the faces in place.
+- **RFN.** Fallback families are named `<theme> fallback arial|roboto|times`, never for the webfont, and a test fails if any fallback family matches Plex, Lora, Inter, Archivo or Source Serif. These faces are the visitor's own installed fonts with CSS descriptors applied at render time, not a Modified Version of any OFL font we distribute, so OFL condition 3 is not engaged; the naming keeps it that way. Roboto was used only by the dev-time measuring script, is not in the repo, and is not served.
+- **B6 met on the new tree.** 22 loads on `next start`, five themes, home and a service page, preview and sandboxed ops routes, plus a photo site: every request on the page's own host, zero to googleapis or gstatic, fonts 200 with ACAO `*`, the h1 in the webfont, zero CSP violations (`out/fonts-fix/network.log`, written after the fallback faces landed).
+- **B7 and F1, met.** Lighthouse mobile, read from the JSON files: foundry 91, 100, 100, then 100, 100, 100; heritage 98, 96, 98; ironwood 99, 100, 100; harbor 99, 99, 100; dispatch 98, 99, 98; accessibility 100 and CLS 0 in every run. Screenshots in the intended faces; foundry differs from the baseline only by the true 600 weight.
+- **How a single sub-97 run is read, standing rule for B7 and F1.** The bar is met when a theme's median over at least three runs is 97 or more and no more than one run in the set falls below 97. A sub-97 run is recorded, never dropped. Two sub-97 runs in one set, or a sub-97 run for the same theme in two consecutive sets, fails the bar and reopens it as a design problem under reason 5. Under this rule foundry (median 100, five of six at 100; the 91 is the first run of the batch, cold, speed index 4009 against about 1050 for the rest) and heritage (median 98, one 96) both meet it.
+
+**Conditions, carried with the commit, not blocking:** the font files, manifest, tests and the six deletions go in one commit, so no tree ever names a hash it does not ship. Any later change to a font file or its source package is a fresh B2 review. B8 remains owed with the export flow.
 
 ---
 

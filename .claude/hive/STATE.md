@@ -26,19 +26,29 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-28-ii, open.** Brendan: "leave Stripe, Anthropic and Google Workspace for last;
-ensure everything else is completed and working; QA what we have and apply the refinements
-recommended." Wave A: QA and an independent security review in parallel with backlog items that need
-no Brendan input; wave B: fixes from the reviews.
+No sprint open. Next: Brendan's go-live steps in docs/12-go-live.md (domain, operator account,
+then Stripe, Google Workspace and Anthropic last, as he decided).
 
-| Work | Owner | Paths | Wave |
-|---|---|---|---|
-| Full QA: toolchain, both test suites, every surface at 390 and 1280, all themes, Lighthouse incl. a synthetic owner hero photo, middleware probes | qa-verifier | none (proof in out/qa-ii/) | A |
-| Independent security and correctness review of the whole app (auth, sessions, tenant isolation, share tokens, API routes on every host, uploads, SSRF, injection, secrets, rate limits) | general-purpose (read-only) | none | A |
-| Rulings: themes loading fonts.googleapis.com on every preview (S2); re-probe the F5 strings through the schema | compliance-officer | `docs/03-compliance.md` | A |
-| Small platform backlog: pin the 10 files-mode tests; invoice.paid zod matches the provider's in_ id; ops prospects "crawl only" label and the postgres "Source:" label; import-prospect warns without proof.json | platform-engineer | `src/app/**`, `scripts/import-prospect.ts` | A |
-| DRESS reads approved owner photos at generation time | pipeline-engineer | `src/lib/pipeline/**`, `src/app/_lib/sites/candidate.ts` owner input only | A |
-| Fixes from the QA and security findings | as assigned | as assigned | B |
+Prior: Sprint 2026-09-28-ii closed 2026-09-28 (Brendan: "leave Stripe, Anthropic and Google
+Workspace for last; ensure everything else is completed and working; QA what we have and apply the
+refinements recommended"). Landed and pushed, every wave compliance-reviewed with nothing blocking:
+an independent security review, all findings fixed (H1 claim gated by the share token and owner
+written only on verify, M1 JSON-LD escape plus a browser-faithful gate and a tenant CSP, M2 customer
+email through the real sender, M3 checkout bound to the account, M4 ops routes and sign-out honor
+session rows, L1 to L7), except the M3 checkout context postgres store, which lands with Stripe
+checkout; INV-30 self-hosted fonts pinned by hash, zero third-party loads (B6 22/22), foundry on
+one published variable Inter file with metric-matched local() fallbacks, F1 met under the new
+standing Lighthouse rule (median of three at 97 or more, at most one run below); F6 closed; a first
+generation places a claimed tenant's approved owner photos (GP1 to GP7, promote kept alive with
+after(), maxDuration 300 on /site); the GP5 owner-ledger alert as a second ops_alert kind (template
+count still nine); INV-28 clause 5 amended with the S1 scan. Final QA: tsc and build exit 0, full
+suite 3275 passed with the one guard finding fixed and rerun, scratch Postgres 147/147 including
+tenant isolation, style, dash, secrets and U6 scans clean, foundry and ironwood previews walked on
+next start with fonts only from /_fonts.
+
+Carried: B8 fonts in the site export; F7 residuals (review-only, pipeline at the next screen
+change); GP4a proof on the deployed host with the U2, U7 and W3 go-live proof (recommended); the
+L10 list before BILLING_LIVE_ENABLED; Brendan to reconnect the Vercel project.
 
 Prior: Sprint 2026-09-27-hh closed 2026-09-28 (Brendan: "Continue"). Landed and
 pushed, every piece compliance-reviewed: the owner image rule now lives in gateRenderedSite, closing

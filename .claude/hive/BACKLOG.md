@@ -139,17 +139,18 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   superseded, found at the cutover. Document the runbook step in docs/11 at minimum; decide
   whether the read-only ops console earns a first write control or stays read-only with a
   script in scripts/.
-- import-prospect warns (or refuses) when the prospect dir lacks proof.json (platform-engineer).
+- ~~import-prospect warns (or refuses) when the prospect dir lacks proof.json (platform-engineer).~~ done, sprint ii.
   Silent absence imported a tenant whose preview then 503'd at the QA gate under INV-22
   reviews-no-proof-feed, found at the cutover. The gate was right; the importer should say so
   at import time.
 
-- Compliance re-probe of the F5 strings directly through the schema (as done for F4) before the
-  first preview seeds from crawl candidates.
-- Ops prospects listing: a "crawl only" state label for candidates-only slugs (today reads
-  "unreadable / no facts.json"). src/app/_lib/ops/prospects.ts row().
-- Ops prospect pages still print "Source: data/prospects/" in postgres mode; the label should
-  name the live store (noted sprint l, still true after sprint n).
+- ~~Compliance re-probe of the F5 strings directly through the schema (as done for F4) before the
+  first preview seeds from crawl candidates.~~ done, sprint ii (F5 met, F6 closed; F7 residuals
+  review-only, pipeline-engineer folds them in at the next change to the screen).
+- ~~Ops prospects listing: a "crawl only" state label for candidates-only slugs (today reads
+  "unreadable / no facts.json"). src/app/_lib/ops/prospects.ts row().~~ done, sprint ii.
+- ~~Ops prospect pages still print "Source: data/prospects/" in postgres mode; the label should
+  name the live store (noted sprint l, still true after sprint n).~~ done, sprint ii.
 - ADR-0020 addendum (architect): the /_media served path and its no-store choice, the route's
   own second gate, unreadable-library-means-no-stock, and the T1 filter-before-pick order.
 - Compliance ruling owed: the themes load fonts.googleapis.com on every preview; S2 covers
@@ -320,9 +321,8 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
 - From sprint hh: build the signed Stripe webhook route and Stripe createCheckoutSession (with
   client_reference_id = tenant slug), then delete /api/billing/webhook; gg4 screenshots and ROSCA
   checkout screenshots to compliance; gg5 test-clock proof; gg6 customer cancel via the live path;
-  ruling on the mode lock (a test subscriber later buying live); align the app's invoice.paid zod
-  with the provider's `in_` invoice id rule; the 10 src/app tests that assume files mode fail under
-  DATA_BACKEND=postgres (pre-existing), pin them to files explicitly.
+  ruling on the mode lock (a test subscriber later buying live). (The invoice.paid `in_` id match
+  and pinning the 10 files-mode tests landed in sprint ii.)
 - Security review 2026-09-28 (sprint ii), routed in wave B: H1 /claim/<slug> ungated prospect oracle
   and first-come ownerEmail lock; M1 JSON-LD script breakout (proven) plus gate script-close mismatch
   and no CSP on the tenant site route; M2 customer emails bypass transactionalEmailFromEnv (fake
@@ -330,4 +330,5 @@ an action_log row with a consent_grant_id where INV-1 requires one, and the outb
   approve; M4 three ops read routes and sign-out skip the ops_sessions row check; L1 /api/interest
   caps and rate limit; L2 next.config ops headers never match; L3 customer sign-out; L4 preview
   redirect single-slash; L5 crawler resolves names to private IPs; L6 files-mode session path;
-  L7 Host header with '@'.
+  L7 Host header with '@'. All fixed and compliance-reviewed in sprint ii, except the M3
+  checkout context postgres store, which lands with the Stripe checkout work above.
