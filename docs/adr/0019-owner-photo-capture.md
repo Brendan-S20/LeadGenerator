@@ -156,3 +156,40 @@ reintroduce a second scanner beside it, since the ten sprint gg bypasses were ga
   a drawn owner photo unless the caller hands the gate its approved map").
 - **Consequences:** no cost or operator minutes; reversible, but a regression here serves a photo
   the owner withdrew, which INV-14 and the consent's "nowhere else" forbid.
+
+## Addendum 2026-09-28 (sprint ii): a first generation places approved owner photos (GP7)
+Decision 6's last sentence ("the next generation's DRESS stage reads approved rows") as ruled in
+docs/03 INV-14, "Ruling 2026-09-28, a first generation places approved owner photos", GP1 to GP7.
+The pipeline half landed in wave A (0132bd0): `generateSite` and `buildCandidate` accept an
+`OwnerPhotoSource`. The wiring in `generate.ts` and `regenerate.ts` is platform's, landing in sprint
+ii wave C. Until a caller offers a source, no generation places an owner photo and output is
+byte-identical to before; the rules below bind whatever offers one.
+
+- **First generation only (GP1).** A source is offered on generate-on-request and on the
+  regenerate's `first_generation` branch, where nothing is stored or served. Never on the served
+  branch, pinned or not: `buildCandidate` refuses pin plus source, but an unclaimed tenant's
+  regenerate is unpinned, so the guard is the branch. A served site takes photos only by promote.
+- **Claimed and preflighted, else none (GP2, GP3).** Only for a claimed tenant whose promote step 1b
+  email preflight passes, through the one exported function the promote uses, never a copy. The map
+  comes from the promote's step 2 builder over live approved rows, never a stored map. A miss
+  generates without photos and is not an error.
+- **Recorded as an unfinished promote.** DRESS places the map, `gateRenderedSite` gates it, the
+  version stores what was drawn as `ownerChange {added, removed: []}`, and the stored bytes are
+  re-gated with the same map.
+- **The promote finishes it (GP4, GP6).** `promoteOwnerPhotos` is awaited inside the generation's
+  own promise after the write and re-read, whenever the served version's `ownerChange` is
+  unfinished, whoever wrote it. Step 1 writes one `site_photos` action_log row per grant dated at
+  `generation.finishedAt`; step 7 sends the approved photos-up email and stamps `notified_at`. A
+  photo withdrawn or a grant revoked in between comes down in that promote, email net by id at send
+  time. A preview visit may therefore cause that email, for a claimed tenant only.
+- **A promote throw or refusal never becomes a failure record** next to a served site; it never
+  reaches `writeFailure`. The outcome is recorded naming the slug, CF2 lists the version, the
+  regenerate refuses `owner_ledger_pending`, and `photo-link --approve` on the placed ids finishes it.
+- **GP5.** Nobody watches a visit-started generation, so B3's scheduled check (`/api/cron/unnotified`)
+  also alerts on a served version whose `ownerChange` is unfinished 36 hours after
+  `generation.finishedAt`. Joins U2, U7 and W3 before a generation places a real owner's photo. The
+  `generate.ts` module comment names the promote run after the write.
+- **Consequences:** no model call, no new storage, one promote per first generation with photos; $0
+  per tenant. No operator step added; the alert fires only on a failure. Reversible by offering no
+  source, except a sent email. Do not reverse by accident: a source on the served branch, a stored
+  map, a fire-and-forget promote, or a promote error written as a failed generation.

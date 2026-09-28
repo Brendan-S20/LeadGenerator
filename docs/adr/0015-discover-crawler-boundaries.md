@@ -69,6 +69,39 @@ future agent could plausibly reverse while "improving" extraction coverage.
 - The lane is per process. A multi-instance deployment needs the lane in Postgres (ADR-0006) before
   crawls run on more than one instance; the same boundary ADR-0012 states for the file stores.
 - DNS rebinding to a private address is not caught; the default transport would need resolution-time
-  checks for that. Named here so it is not assumed.
+  checks for that. Named here so it is not assumed. Closed 2026-09-28, see the addendum below.
 - The user agent carries no contact URL until the product domain exists; `NORTHLIGHT_CRAWLER_CONTACT`
   appends one.
+
+## Addendum 2026-09-28 (sprint ii wave B): resolved addresses are vetted and the socket is pinned
+
+Security review L5, built by the pipeline-engineer in `discover/domain.ts`, `fetcher.ts` and
+`discover.ts`. Decision 9's name check stays in front; this adds what a name check cannot see.
+
+1. **Every hostname is resolved and every address judged,** at `discover()` entry and again
+   immediately before every request, robots.txt fetch and redirect hop. The name is refused if any
+   address, not only the first, is private, loopback, link-local (169.254.169.254 included), CGNAT
+   (100.64.0.0/10), unique-local (fd00:ec2::254 included), multicast, reserved, benchmarking,
+   documentation, or unparseable. IPv6 is allow-listed to global unicast 2000::/3, less 2001::/23 and
+   2001:db8::/32. IPv4-mapped, NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses are judged by the
+   IPv4 address inside them. Entry refuses as `private_host`; a request as page outcome
+   `private_address`; a failed or empty lookup as `network_error`.
+2. **The default transport is Node's `http` and `https` with `pinnedLookup`,** which answers the
+   socket's lookup only with the addresses step 1 passed, so a name cannot answer public to the check
+   and private to the connect. TLS still verifies against the URL's hostname. **Never switch the
+   default back to global `fetch`,** or to any client that resolves the name again itself: that
+   reopens rebinding to the metadata endpoint on whatever host runs the crawl. The export keeps the
+   name `fetchTransport` for history; the name is not a hint. A replacement must take the vetted
+   addresses and connect only to them.
+3. **The resolver is injectable and tests never reach real DNS.** `resolverFor` takes an injected
+   resolver, else the injected transport's own, else the system resolver, and that only for the
+   default transport. A bare injected transport throws. Do not soften that into a fallback.
+
+Pinned by `discover/resolve.test.ts` (every address vetted, entry refusal, the bare-transport throw,
+re-resolution per hop, a rebinding name caught between robots and page, the default transport
+reaching a name that exists nowhere through its pinned address); 13 L5 mutations went red.
+
+- **Cost and minutes:** one local lookup per request, $0 per tenant at any scale; no operator step.
+- **Reversible,** but a revert fails silently: nothing breaks, the SSRF path just reopens.
+- **Open:** no live DISCOVER run has gone through the new transport yet; the first one is the proof.
+  `.test` names stay open to the name check for fixtures and resolve nowhere publicly.
