@@ -22,6 +22,7 @@ import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
 import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
 import { fallbackFaceCss, fontFaceCss, fontPreload, priceWeight } from "@/lib/design/fonts/faces";
+import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 
 /**
@@ -93,6 +94,14 @@ export interface RenderInput {
    * did before owner photos existed, and so does any page none of them reach.
    */
   ownerPhotos?: OwnerPhotoMap;
+  /**
+   * Whether `<head>` links the tenant favicon, `/_icon/v1/...svg`, drawn from
+   * the theme, the resolved accent and the business's initials
+   * (`src/lib/design/favicon.ts`, BACKLOG 10c). Defaults to `FAVICON_SERVED`,
+   * which stays false until that path is served on every host, because a link
+   * nothing answers logs a console error on every load.
+   */
+  favicon?: boolean;
 }
 
 function esc(s: string): string {
@@ -2123,7 +2132,7 @@ ${stickyBar(facts, industry, page, pages)}
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.metaDescription)}">
 <meta name="theme-color" content="${present.accent.color.accent}">
-<link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
+<link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
