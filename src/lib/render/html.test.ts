@@ -5,6 +5,8 @@ import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site
 import type { StockImage } from "@/lib/photos/stock";
 import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
+import { THEME_IDS } from "@/lib/design/themes";
+import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import {
   DISCLOSURE_GBP,
   EXPORT_PROFILE,
@@ -18,6 +20,7 @@ import {
   formatHours,
   headingIsSerif,
   hoursInWeekOrder,
+  jsonForScript,
   renderSite,
   wrappedLines,
 } from "./html";
@@ -1093,5 +1096,102 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(wrappedLines("Master Electrician", 16)).toBe(2);
     expect(wrappedLines("Supercalifragilisticexpialidocious", 16)).toBe(3);
     expect(wrappedLines("", 16)).toBe(1);
+  });
+});
+
+/**
+ * INV-30 B4. A rendered page asks no host but its own for anything on load, and
+ * its fonts are the vendored files, named by hash under /_fonts/.
+ */
+describe("INV-30: fonts are self-hosted and nothing loads from Google", () => {
+  const themed = (theme: string, preview: boolean) =>
+    renderSite({
+      facts,
+      plan: SitePlan.parse({ ...plan, theme }),
+      pages,
+      activePath: "/",
+      siteUrl: "https://example.test",
+      previewBanner: preview,
+      proof: ProofFeed.parse({ reviews: [{ provenance: "invented_composite", ...body }] }),
+    });
+  const pinned = new Set(FONT_FILES.map((f) => f.sha256));
+
+  it.each(THEME_IDS)("%s names neither fonts.googleapis.com nor fonts.gstatic.com anywhere", (id) => {
+    for (const preview of [true, false]) {
+      const html = themed(id, preview);
+      expect(html).not.toContain("fonts.googleapis.com");
+      expect(html).not.toContain("fonts.gstatic.com");
+      expect(html).not.toMatch(/rel="(preconnect|dns-prefetch|stylesheet)"/);
+    }
+  });
+
+  it.each(THEME_IDS)("%s @font-face src values are all /_fonts/<hash>.woff2 in the manifest", (id) => {
+    const html = themed(id, false);
+    const faces = html.match(/@font-face\{[^}]*\}/g) ?? [];
+    expect(faces.length).toBeGreaterThan(0);
+    for (const face of faces) {
+      expect(face).toContain("font-display:swap");
+      const srcs = [...face.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]!);
+      expect(srcs.length).toBe(1);
+      const m = /^\/_fonts\/([0-9a-f]{64})\.woff2$/.exec(srcs[0]!);
+      expect(m).not.toBeNull();
+      expect(pinned.has(m![1]!)).toBe(true);
+    }
+  });
+
+  it.each(THEME_IDS)("%s carries exactly one preload, a same-origin woff2 font with crossorigin", (id) => {
+    const html = themed(id, false);
+    const preloads = html.match(/<link rel="preload"[^>]*>/g) ?? [];
+    expect(preloads).toHaveLength(1);
+    const link = preloads[0]!;
+    expect(link).toContain('as="font"');
+    expect(link).toContain('type="font/woff2"');
+    expect(link).toContain(" crossorigin");
+    const href = /href="([^"]*)"/.exec(link)![1]!;
+    expect(pinned.has(/^\/_fonts\/([0-9a-f]{64})\.woff2$/.exec(href)![1]!)).toBe(true);
+    // The preloaded file is one the page's own @font-face declares.
+    expect(html).toContain(`src:url(${href}) format("woff2")`);
+  });
+});
+
+/**
+ * Security finding M1, 2026-09-28. A business name is text the owner typed, and
+ * JSON.stringify leaves `</script>` intact, so a name could close the JSON-LD
+ * element and inject markup. Every JSON-LD block goes through jsonForScript.
+ */
+describe("M1: JSON-LD cannot break out of its script element", () => {
+  const PROBES = ["Acme</script x><svg onload=alert(1)>", "</script><script>alert(1)</script>"];
+  const ldBlocks = (html: string) =>
+    [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+
+  it.each(PROBES)("renders %s in the name, description and a service with no escape", (probe) => {
+    const hostile = BusinessFacts.parse({
+      ...facts,
+      displayName: probe,
+      description: probe,
+      services: [{ name: probe, description: probe }],
+    });
+    const html = renderSite({ facts: hostile, plan, pages, activePath: "/", siteUrl: "https://example.test" });
+    const blocks = ldBlocks(html);
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0]!;
+    expect(block.toLowerCase()).not.toContain("</script");
+    expect(block).not.toContain("<svg");
+    expect(block).not.toMatch(/[<>&\u2028\u2029]/);
+    const parsed = JSON.parse(block) as { name: string; makesOffer: Array<{ itemOffered: { name: string; description: string } }> };
+    expect(parsed.name).toBe(probe);
+    expect(parsed.makesOffer[0]!.itemOffered.name).toBe(probe);
+    expect(parsed.makesOffer[0]!.itemOffered.description).toBe(probe);
+    // Nowhere else on the page does the probe arrive as markup either.
+    expect(html).not.toContain("<svg onload");
+    expect(html).not.toContain("<script>alert(1)");
+  });
+
+  it("escapes <, >, & and the two line separators, and parses back to the same value", () => {
+    const value = { a: "x</script><!-- & \u2028 \u2029 >" };
+    const out = jsonForScript(value);
+    expect(out).not.toMatch(/[<>&\u2028\u2029]/);
+    expect(out).toContain("\\u003c/script\\u003e");
+    expect(JSON.parse(out)).toEqual(value);
   });
 });

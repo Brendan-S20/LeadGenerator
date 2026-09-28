@@ -323,8 +323,11 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
    fixed to the bottom of the screen on mobile. Tap targets are at least 44px.
 3. **No JavaScript.** Nothing on a brochure site needs it, and the performance budget is easier to
    hold when the answer is zero.
-4. **One webfont family per theme, `display=swap`, preconnected.** Two families is a second request
-   and a second chance to shift layout.
+4. **One webfont family per theme, self-hosted, `font-display: swap`, one preload.** Two families is a
+   second request and a second chance to shift layout. The files are the published woff2 files, byte
+   for byte, vendored in `src/lib/design/fonts/` with a hash-pinned manifest and each family's
+   OFL.txt, and served from the page's own origin at `/_fonts/<sha256>.woff2`. No page requests
+   anything from another host on load (INV-30).
 5. **WCAG AA or it does not ship.** Enforced by test, not by review.
 6. **Image slots degrade honestly.** Until real photography exists, a slot renders as a designed
    panel, never a stock photo of a stranger's house. The visitor is deciding whether these are real

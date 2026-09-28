@@ -356,9 +356,9 @@ describe("every presentation", () => {
        a type axis ever lands, this fails until its options are single family. */
     for (const p of allPresentations(id)) {
       const font = p.theme.font;
-      if (!font.google) continue;
-      expect(font.google.family).not.toContain(",");
-      const family = font.google.family.replace(/\+/g, " ");
+      if (!font.webfont) continue;
+      expect(font.webfont.family).not.toContain(",");
+      const family = font.webfont.family;
       expect(`${font.heading} ${font.body}`).toContain(family);
     }
   });

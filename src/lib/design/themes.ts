@@ -35,8 +35,13 @@ export interface Theme {
     inverse: string;
   };
   font: {
-    /** One family per theme. Google Fonts family name, or null for system only. */
-    google: { family: string; weights: string } | null;
+    /**
+     * One family per theme, or null for system only. Self-hosted from
+     * src/lib/design/fonts and served from the page's own origin (INV-30): the
+     * family, weights and axes here are exactly what that directory carries,
+     * and fonts/manifest.test.ts fails if the two disagree.
+     */
+    webfont: { family: string; weights: readonly number[]; axes?: "opsz" } | null;
     heading: string;
     body: string;
     headingWeight: number;
@@ -106,7 +111,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#4E5048",
     },
     font: {
-      google: { family: "Archivo", weights: "wght@600;800" },
+      webfont: { family: "Archivo", weights: [600, 800] },
       heading: `Archivo, ${SANS}`,
       body: SANS,
       headingWeight: 800,
@@ -140,7 +145,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#A8B7CA",
     },
     font: {
-      google: { family: "Source+Serif+4", weights: "opsz,wght@8..60,400;8..60,600" },
+      webfont: { family: "Source Serif 4", weights: [400, 600], axes: "opsz" },
       heading: `"Source Serif 4", Georgia, serif`,
       body: SANS,
       headingWeight: 600,
@@ -174,7 +179,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#A3B3AC",
     },
     font: {
-      google: { family: "Inter", weights: "wght@400;500;700" },
+      webfont: { family: "Inter", weights: [400, 500, 700] },
       heading: `Inter, ${SANS}`,
       body: `Inter, ${SANS}`,
       headingWeight: 700,
@@ -208,7 +213,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#BFAE95",
     },
     font: {
-      google: { family: "Lora", weights: "wght@500;700" },
+      webfont: { family: "Lora", weights: [500, 700] },
       heading: `Lora, Georgia, serif`,
       body: SANS,
       headingWeight: 700,
@@ -254,7 +259,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#A2B1B3",
     },
     font: {
-      google: { family: "IBM+Plex+Sans+Condensed", weights: "wght@600;700" },
+      webfont: { family: "IBM Plex Sans Condensed", weights: [600, 700] },
       heading: `"IBM Plex Sans Condensed", ${SANS}`,
       body: SANS,
       headingWeight: 700,

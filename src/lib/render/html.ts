@@ -21,6 +21,7 @@ import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
 import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
+import { fontFaceCss, fontPreload } from "@/lib/design/fonts/faces";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 
 /**
@@ -2017,6 +2018,24 @@ function stickyBar(
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * JSON for the inside of a script element. JSON.stringify alone is not safe
+ * there: a business name carrying `</script>` closes the element and whatever
+ * follows runs as markup (security finding M1, 2026-09-28). Escaping `<`, `>`
+ * and `&` as JSON unicode escapes keeps the text out of the HTML tokenizer's reach, and
+ * U+2028 and U+2029 are escaped because older parsers treat them as line ends.
+ * The output is still valid JSON and parses to the same value. Every JSON-LD
+ * block this renderer emits goes through here.
+ */
+export function jsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
   const page = pages.find((p) => p.path === activePath) ?? pages[0];
@@ -2039,9 +2058,11 @@ export function renderSite(input: RenderInput): string {
     )
     .join("");
 
-  const fontLink = t.font.google
-    ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${t.font.google.family}:${t.font.google.weights}&display=swap">`
-    : "";
+  /* Fonts are self-hosted and served from this page's own origin: no
+     stylesheet, preconnect or font request leaves for any other host on load.
+     INV-30 B4. One preload, the heading face; the rest are @font-face rules
+     the browser fetches only when a glyph on the page needs them. */
+  const fontLink = fontPreload(t);
 
   const ctx: Ctx = {
     t,
@@ -2105,8 +2126,8 @@ ${stickyBar(facts, industry, page, pages)}
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
-<script type="application/ld+json">${JSON.stringify(localBusinessJsonLd(facts, siteUrl))}</script>
+<style>${fontFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
+<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl))}</script>
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
 <a class="skip" href="#main">Skip to content</a>

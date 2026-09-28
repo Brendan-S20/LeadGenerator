@@ -55,9 +55,9 @@ describe("themes", () => {
 
   it.each(THEME_IDS)("%s loads at most one webfont family", (id) => {
     const font = theme(id).font;
-    if (!font.google) return;
-    expect(font.google.family).not.toContain(",");
-    const family = font.google.family.replace(/\+/g, " ");
+    if (!font.webfont) return;
+    expect(font.webfont.family).not.toContain(",");
+    const family = font.webfont.family;
     expect(`${font.heading} ${font.body}`).toContain(family);
   });
 
