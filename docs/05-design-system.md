@@ -294,6 +294,37 @@ where the nav wraps. Nothing here has height: the header measured the same befor
 72 renders (103 to 145px by theme), and the call bar still starts below the 844px fold. No
 JavaScript.
 
+### 5.2.3 The tab icon
+
+**Rule: every tenant site's browser tab shows the business's own mark, derived, never chosen. [I]**
+The icon is the header monogram (5.2.1) redrawn on a 32 unit grid: the same initials from
+`monogram`, the theme's own brand treatment (stamp, rule, plate, crest, tab), and the tenant's
+resolved accent (8.1). Nothing in it is picked by a model or at runtime. Its glyph pair is
+`accentInk` on `accent` for the filled marks and `accent` on `surface` for harbor and heritage, and
+`checkFavicon` holds it at AA over all 135 presentations. Implementation:
+`src/lib/design/favicon.ts`.
+
+**Rule: the icon is a same-origin path, `/_icon/v1/<theme>-<accent>-<initials>.svg`, not an inline
+`data:` URI. [M]** Measured 2026-09-28 in Chromium 1194: under the tenant CSP's `img-src 'self'` a
+`data:` icon is refused and logs a console error on every load, and the rendered gate (INV-29 S2)
+refuses `data:` in an icon link too. Both refusals are right, so neither was loosened for an icon.
+The path passes both, and on a page served with the tenant CSP it loaded with zero console errors
+and no `/favicon.ico` request. The answer depends only on the path, so it reveals nothing about
+whose site asked and can be cached immutably on every host; `v1` is bumped whenever the drawing
+changes. The glyph is SVG text in a system face of the theme's kind, because an SVG used as an image
+cannot load a webfont and embedding one would mean subsetting it, which INV-30 B2 forbids.
+
+**Rule: the link stays off until the route ships. [M]** `renderSite` emits it only when
+`FAVICON_SERVED` (or the `favicon` render option) is true. A link that
+nothing answers logs a 404 as a console error on every load in Chromium, which is worse than no
+link. The platform flips the constant in the same change that adds the route and its middleware
+pass on every host, the way `/_fonts` passes. The INV-27 export must carry the SVG file.
+
+**No apple-touch-icon yet. [I]** iOS home screen icons are PNG, and rasterising the initials on the
+server depends on which fonts the serving function has, which nobody has checked. A PNG with
+missing or substituted glyphs on a stranger's home screen is worse than the platform's default.
+It waits until the rasteriser is proven on the deployed runtime.
+
 ### 5.3 The variant vocabulary
 
 A theme composes from this list and may not invent outside it. Every variant here is used by a
@@ -384,11 +415,22 @@ What ships instead is structural:
   was always earning its place, and it releases at the end of the content, so it no longer sits on
   the footer either.
 - The hero carries `min-height: calc(100svh - var(--callbar-h))` on a phone, which is what
-  guarantees the clamp holds for a business with four facts as well as one with material. **This
-  depends on the header being at least 66px tall**, which every theme clears by 34px or more;
-  measured clearance on the thin fixture is 87px. A change to header height must be re-measured.
+  guarantees the clamp holds for a business with four facts as well as one with material. **It
+  holds only while the header, with the preview notice when there is one, is at least as tall as
+  the call bar.** That is a test, not a sentence: see below.
 - A short hero is **centered, not top aligned**. Top aligning a 300px hero inside a 778px box is a
   void with a button in it, which is worse than the overlap the rule exists to prevent.
+
+**The rule is a standing test: `src/lib/render/fold.test.ts`, in the default suite. [M]** It loads
+both fixtures, every page, in all five themes and all three hero motifs of each, without the notice
+(the harder case), the home page with it and again with owner photos filled, 165 loads in Chromium
+at 390x844 with the theme fonts served from the page's own origin. Every load must show zero
+elements on the first screen intersecting the bar's box, the bar wholly below the first screen,
+the header plus notice at least the bar's height, the bar pinned to the bottom (or released at the
+end of a short page) once scrolled into the content, and no horizontal overflow. Four planted
+regressions (a fixed bar, a 40px header, a bar that is not sticky, an overflowing footer) turn it
+red. Measured 2026-09-28: thinnest clearance of header over bar 37.4px. A change that fails it is
+a design problem to solve, not a threshold to move.
 
 Rules 2 and 3 are unaffected: the number is still in the header, still in the hero, and still in a
 bar fixed to the bottom of the screen for the whole scroll. What changed is that it no longer

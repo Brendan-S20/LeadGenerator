@@ -343,7 +343,8 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
 
 describe("JSON-LD as published: the subtype plus a second BreadcrumbList script (docs/08 section 3)", () => {
   const LD = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
-  const RENDERED_JSONLD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+  /* The whole JSON-LD head the renderer emits: the business script and, off the home page, the crumbs. */
+  const RENDERED_JSONLD = /<script type="application\/ld\+json">[\s\S]*?<\/script>(?:\n<script type="application\/ld\+json">[\s\S]*?<\/script>)?/;
 
   /** The head html.ts is asked to emit: the typed LocalBusiness, then, off the home page, the crumbs. */
   function publishedHead(path: string, f: BusinessFacts, labelOf: (p: string) => string | undefined, crumbJson = jsonForScript): string {
@@ -355,6 +356,14 @@ describe("JSON-LD as published: the subtype plus a second BreadcrumbList script 
   function published(f: BusinessFacts = facts(), labelOf = (p: string) => plan.pages.find((x) => x.path === p)?.navLabel, crumbJson = jsonForScript) {
     return site().map((p) => ({ ...p, html: p.html.replace(RENDERED_JSONLD, () => publishedHead(p.path, f, labelOf, crumbJson)) }));
   }
+
+  it("is what html.ts renders, byte for byte, on every fixture page", () => {
+    const labelOf = (p: string) => plan.pages.find((x) => x.path === p)?.navLabel;
+    for (const p of site()) {
+      expect(p.html.match(RENDERED_JSONLD)?.[0], p.path).toBe(publishedHead(p.path, facts(), labelOf));
+      expect([...p.html.matchAll(LD)].length, p.path).toBe(p.path === "/" ? 1 : 2);
+    }
+  });
 
   it("passes every fixture page, and a service page carries both scripts", () => {
     const out = published();

@@ -17,6 +17,7 @@ import {
   type PresentationRecord,
 } from "@/lib/design/variation";
 import { pack } from "@/lib/industry/packs";
+import { breadcrumbJsonLd } from "@/lib/seo";
 import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
@@ -2066,6 +2067,7 @@ export function renderSite(input: RenderInput): string {
         `<a href="${esc(spec.path)}"${spec.path === page.path ? ' aria-current="page"' : ""}>${esc(spec.navLabel)}</a>`,
     )
     .join("");
+  const crumbLabel = (path: string) => plan.pages.find((p) => p.path === path)?.navLabel;
 
   /* Fonts are self-hosted and served from this page's own origin: no
      stylesheet, preconnect or font request leaves for any other host on load.
@@ -2137,7 +2139,7 @@ ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
 ${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
-<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl))}</script>
+<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
 <a class="skip" href="#main">Skip to content</a>
