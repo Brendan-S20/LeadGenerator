@@ -287,11 +287,42 @@ describe("needs-attention, sprint ff wave 3: lifecycle and rebuild notices owed,
     expect(html).not.toContain("<form");
   });
 
+  it("INV-29 P3 SR6: a stock takedown whose re-dress or notice has not succeeded lists by slug and photo, counts in the total, and renders with no form", async () => {
+    await seed(fixture);
+    const PHOTO = "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+    const takedown: LedgerRow = {
+      action: "stock.withdraw",
+      target: PHOTO,
+      at: "2026-09-28T15:00:00.000Z",
+      detail: {
+        reason: "rights_request",
+        tenants: 3,
+        redress: { "a-ready": "promoted", "b-failed": "qa_failed", "c-done": "promoted" },
+        notices: { "a-ready": "unsent:notice_unapproved", "c-done": "sent" },
+        positions: { "a-ready": "tr-home-faq", "c-done": "tr-home-faq" },
+      },
+    };
+    const without = await collectDashboard(fixture.roots, { ...base, ledger: () => ledgerOf(rows) });
+    const view = await collectDashboard(fixture.roots, { ...base, ledger: () => ledgerOf([...rows, takedown]) });
+    const group = view.needsAttention.stockTakedown;
+    expect(group.modeled).toBe(true);
+    expect(group.rows.map((r) => [r.primary, r.secondary])).toEqual([
+      ["a-ready", "stock photo 5b0a7c1e came off the site; customer email not sent (unsent:notice_unapproved)"],
+      ["b-failed", "stock photo 5b0a7c1e withdrawn; site not rebuilt without it (qa_failed)"],
+    ]);
+    expect(group.rows[0]).toMatchObject({ href: "/ops/prospects/a-ready", cli: `npm run stock:redress -- ${PHOTO} --operator "First Last"` });
+    expect(view.needsAttention.total).toBe(without.needsAttention.total + 2);
+    const html = renderToStaticMarkup(createElement(NeedsAttention, { view }));
+    expect(html).toContain("Stock takedowns not finished");
+    expect(html).not.toContain("<form");
+  });
+
   it("without a ledger (files mode) both groups say not modeled, never zero", async () => {
     await seed(fixture);
     const view = await collectDashboard(fixture.roots, { ...base, ledger: () => null });
     expect(view.needsAttention.lifecycle).toEqual({ modeled: false, rows: [] });
     expect(view.needsAttention.rebuiltNotices).toEqual({ modeled: false, rows: [] });
+    expect(view.needsAttention.stockTakedown).toEqual({ modeled: false, rows: [] });
   });
 
   it("O5: a failed check shows as a problem, not as zero late rows", async () => {

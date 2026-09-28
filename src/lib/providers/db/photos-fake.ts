@@ -85,6 +85,12 @@ export interface FakePhotoTables {
    */
   seedActionLog(op: string, row: FakeActionLogSeed): void;
   counts(): { photoRequests: number; sitePhotoGrants: number; ownerMedia: number; sitePhotoActions: number };
+  /**
+   * The purge blockers these tables hold for one tenant, with 0019's labels
+   * in `tenant_purge_blockers`' order: `consent_grants`, `action_log`,
+   * `photo_requests`, `owner_media`. For the fake `previewPurge` only.
+   */
+  purgeBlockersOf(tenantId: string): string[];
 }
 
 /** One seeded `action_log` row (`FakeDbSeed.actionLog`). */
@@ -536,5 +542,14 @@ export function fakePhotoTables(ctx: FakePhotoContext): FakePhotoTables {
     sitePhotoActions,
     seedActionLog,
     counts: () => ({ photoRequests: requests.size, sitePhotoGrants: grants.size, ownerMedia: media.size, sitePhotoActions: actions.size }),
+    purgeBlockersOf: (tenantId) => {
+      const any = (rows: Iterable<{ readonly tenantId: string }>) => [...rows].some((r) => r.tenantId === tenantId);
+      const out: string[] = [];
+      if (any(grants.values())) out.push("consent_grants");
+      if (any(actions.values())) out.push("action_log");
+      if (any(requests.values())) out.push("photo_requests");
+      if (any(media.values())) out.push("owner_media");
+      return out;
+    },
   };
 }

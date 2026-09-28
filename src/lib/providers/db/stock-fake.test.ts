@@ -11,7 +11,8 @@ import { PACK_IDS } from "@/lib/industry/packs";
 import { DbError } from "./errors";
 import { fakeDb } from "./fake";
 import { STOCK_PACK_PATTERN } from "./rules";
-import { STOCK_MEDIA_SLOT, type StockMediaInsert, type StockPhotoInsert, type StockPhotoRow } from "./types";
+import { STOCK_WITHDRAW_REASONS as NOTICE_REASONS } from "../email/templates";
+import { STOCK_MEDIA_SLOT, STOCK_WITHDRAW_REASONS, type StockMediaInsert, type StockPhotoInsert, type StockPhotoRow } from "./types";
 
 const T0 = new Date("2026-09-25T12:00:00.000Z");
 const clock = () => {
@@ -211,6 +212,35 @@ describe("fakeDb stockPhotos: the three review moves, not_found and conflict", (
     const rejected = await db.stockPhotos.reject(ID_B, { reviewedBy: "Brendan Operator", reviewedAt: APPROVAL.reviewedAt });
     expect(rejected).toMatchObject({ status: "rejected", reviewAttestation: null });
     await dbError(db.stockPhotos.withdraw(ID_B, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt }), "conflict");
+  });
+
+  it("the withdraw codes are 0020's CHECK list and the stock_photo_removed notice's reason codes, the same three", () => {
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/0020_stock_withdraw_reason.sql"), "utf8");
+    const check = /withdraw_reason in \(([^)]*)\)/.exec(sql)?.[1] ?? "";
+    const inCheck = [...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
+    expect([...STOCK_WITHDRAW_REASONS].sort()).toEqual(inCheck);
+    expect([...STOCK_WITHDRAW_REASONS].sort()).toEqual([...NOTICE_REASONS].sort());
+  });
+
+  it("0020: withdraw records the reason code, a non-code writes nothing, no code reads null", async () => {
+    const { db } = seeded();
+    for (const id of [ID_A, ID_B, ID_C]) {
+      await db.stockPhotos.insertPending(photo(id));
+      await db.stockPhotos.approve(id, APPROVAL);
+    }
+    expect((await db.stockPhotos.getById(ID_A))?.withdrawReason).toBeNull();
+    for (const reason of ["taste", "Rights_Request", ""]) {
+      await dbError(db.stockPhotos.withdraw(ID_A, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason }), "invalid_request");
+    }
+    expect(await db.stockPhotos.getById(ID_A)).toMatchObject({ status: "approved", withdrawReason: null });
+    expect(await db.stockPhotos.withdraw(ID_A, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason: "source_removed" })).toMatchObject({
+      status: "withdrawn",
+      withdrawReason: "source_removed",
+    });
+    expect((await db.stockPhotos.getById(ID_A))?.withdrawReason).toBe("source_removed");
+    expect((await db.stockPhotos.withdraw(ID_B, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt })).withdrawReason).toBeNull();
+    await dbError(db.stockPhotos.withdraw(ID_A, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason: "rights_request" }), "conflict");
+    expect((await db.stockPhotos.getById(ID_A))?.withdrawReason).toBe("source_removed");
   });
 
   it("listApproved is one pack and kind, approved only, ordered by id; listAll is pack, subject, created", async () => {

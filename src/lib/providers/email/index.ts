@@ -18,6 +18,15 @@ export {
   type PhotoLinkEmailData,
   type PhotosUpEmailData,
   type SiteRebuiltEmailData,
+  type StockPhotoRemovedEmailData,
+  type StockWithdrawReason,
+  type StockRemovedPositionId,
+  STOCK_WITHDRAW_REASONS,
+  STOCK_REMOVED_POSITION_LINES,
+  isStockWithdrawReason,
+  isStockRemovedPositionId,
+  WATCHED_REPLY_TO_ENV,
+  watchedReplyToOf,
   type SubscriptionPausedByOperatorEmailData,
   type SubscriptionCanceledByOperatorEmailData,
   type ReplyToEmailMessage,
@@ -60,7 +69,22 @@ export { DEFAULT_OUTBOX_DIR, writeOutbox, type OutboxOptions, type OutboxRecord 
 
 export { fakeTransactionalEmailProvider, type FakeEmailOptions } from "./fake";
 
-export { sendProblemOf, replyToProblemOf, type SendProblem } from "./validate";
+export { sendProblemOf, replyToProblemOf, stockPhotoRemovedProblemOf, type SendProblem } from "./validate";
+
+export {
+  STOCK_REMOVED_NOTICE_APPROVED,
+  STOCK_PHOTO_REMOVED_VERSION,
+  STOCK_PHOTO_REMOVED_V1,
+  stockPhotoRemovedBlockLines,
+  stockPhotoRemovedCopy,
+  buildStockPhotoRemovedEmail,
+  type StockPhotoRemovedInput,
+  type StockPhotoRemovedPhoto,
+  type StockPhotoRemovedOptions,
+  type StockPhotoRemovedMessage,
+  type StockPhotoRemovedCopyFacts,
+  type StockPhotoRemovedCopy,
+} from "./stock-removed";
 
 export {
   smtpTransactionalEmailProvider,

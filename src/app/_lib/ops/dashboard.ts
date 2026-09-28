@@ -15,6 +15,7 @@ import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
+import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -30,11 +31,13 @@ import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/pro
  * The needs-attention queue is a surface, not an actuator (INV-28 clause 5,
  * ADR-0022 decision 2): each row names where an operator would look and what
  * would act on it, as text or a plain GET link to a confirm page; nothing here
- * posts. Seven groups: stock and owner photos pending review, generations in
+ * posts. Eight groups: stock and owner photos pending review, generations in
  * qa_failed, lifecycle notices owed (slice 6d, L5 and L6; the L10 list),
  * site_rebuilt notices owed (compliance condition G2), owner-photo changes on
- * the live version with no `action_log` row (compliance condition CF2), and
- * the 36-hour unnotified `action_log` rows (INV-2, B3). The last reads the
+ * the live version with no `action_log` row (compliance condition CF2),
+ * stock takedowns whose re-dress or customer notice has not succeeded (INV-29
+ * P3, SR6, from the same ops_audit ledger), and the 36-hour unnotified
+ * `action_log` rows (INV-2, B3). The last reads the
  * same loader as the 6-hourly alert (`./unnotified.ts`), lists every late row
  * whether or not the alert went (O5), and says when the alert cannot send or
  * the check failed.
@@ -93,6 +96,8 @@ export interface NeedsAttentionView {
   readonly rebuiltNotices: AttentionGroup;
   /** Owner-photo changes on the live version that no action_log row names (CF2, INV-1). */
   readonly ownerLedger: AttentionGroup;
+  /** Withdrawn stock photos whose re-dress or customer notice has not succeeded (INV-29 P3, SR6). Not modeled without the ops_audit ledger. */
+  readonly stockTakedown: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
@@ -484,7 +489,10 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     servedSite,
   );
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, unnotified];
+  // SR6: the same ops_audit reader, the takedown's own rows.
+  const stockTakedown: AttentionGroup = await loadStockTakedownAttentionForOps(ledger ? (input) => ledger.list(input) : null);
+
+  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, unnotified];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
@@ -492,6 +500,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     lifecycle,
     rebuiltNotices,
     ownerLedger,
+    stockTakedown,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };

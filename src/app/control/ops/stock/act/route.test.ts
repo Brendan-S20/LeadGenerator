@@ -124,7 +124,7 @@ describe("MUTATION PROOF: a read-only session cannot reach any stock write", () 
   const cases: Array<{ verb: string; fields: Record<string, string>; target: string }> = [
     { verb: "approve", fields: { action: "approve", id: PENDING_APPROVE, attest: "1" }, target: PENDING_APPROVE },
     { verb: "reject", fields: { action: "reject", id: PENDING_REJECT, confirm: "1" }, target: PENDING_REJECT },
-    { verb: "withdraw", fields: { action: "withdraw", id: APPROVED_WITHDRAW, confirm: "1" }, target: APPROVED_WITHDRAW },
+    { verb: "withdraw", fields: { action: "withdraw", id: APPROVED_WITHDRAW, confirm: "1", reason: "rights_request" }, target: APPROVED_WITHDRAW },
   ];
 
   for (const { verb, fields, target } of cases) {
@@ -179,13 +179,24 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     expect(rejectBytes.removals).toEqual([PENDING_REJECT]);
   });
 
-  it("withdraws an approved photo with confirm, recording stock.withdraw", async () => {
+  it("withdraws an approved photo with confirm and a reason code, recording one stock.withdraw row with the reason (INV-29 P3 SR1)", async () => {
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const res = await POST(actReq(writeCookie, { action: "withdraw", id: APPROVED_WITHDRAW, confirm: "1", reason: "rights_request", csrf }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=done&sites=0&open=0");
+    expect(await status(APPROVED_WITHDRAW)).toBe("withdrawn");
+    expect(auditRows.map((r) => r.action)).toEqual(["stock.withdraw"]);
+    expect(auditRows[0]).toMatchObject({ operatorId, target: APPROVED_WITHDRAW, detail: { reason: "rights_request", tenants: 0 } });
+  });
+
+  it("a confirmed withdraw with no reason code bounces to its confirm page and mutates nothing", async () => {
     shared.cookie = writeCookie;
     const csrf = opsCsrfToken(writeCookie) as string;
     const res = await POST(actReq(writeCookie, { action: "withdraw", id: APPROVED_WITHDRAW, confirm: "1", csrf }));
-    expect(res.status).toBe(303);
-    expect(await status(APPROVED_WITHDRAW)).toBe("withdrawn");
-    expect(auditRows.map((r) => r.action)).toEqual(["stock.withdraw"]);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/stock/confirm?action=withdraw&id=${APPROVED_WITHDRAW}&need=reason`);
+    expect(await status(APPROVED_WITHDRAW)).toBe("approved");
+    expect(auditRows).toEqual([]);
   });
 });
 

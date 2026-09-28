@@ -13,7 +13,7 @@ import {
   tenantMediaFrom,
 } from "./stock-record";
 import type { StockBytesHygiene } from "@/lib/providers/storage/types";
-import type { StockBytesStore, StockMediaRow, StockPhotoRow, StockTables } from "./stock-tables";
+import type { StockBytesStore, StockMediaRow, StockPhotoRow, StockTables, StockWithdrawal } from "./stock-tables";
 
 /**
  * The stock library's operations. ADR-0020 decision 3, INV-29 bounds 3 and 7,
@@ -331,7 +331,11 @@ export interface WithdrawDeps extends ReviewDeps {
  * whose sites a re-dress must drop it from (P3). Served pages are immutable
  * per version; the re-dress is what takes it off a site, never this.
  */
-export async function withdrawStockPhotos(ids: readonly string[], review: { readonly operator: string }, deps: WithdrawDeps): Promise<ReviewResult[]> {
+export async function withdrawStockPhotos(
+  ids: readonly string[],
+  review: { readonly operator: string; readonly reason?: string },
+  deps: WithdrawDeps,
+): Promise<ReviewResult[]> {
   const operator = operatorName(review.operator);
   const now = deps.now ?? (() => new Date());
   const out: ReviewResult[] = [];
@@ -341,7 +345,17 @@ export async function withdrawStockPhotos(ids: readonly string[], review: { read
       out.push(loaded);
       continue;
     }
-    await deps.tables.stockPhotos.withdraw(id, { withdrawnBy: operator, withdrawnAt: now().toISOString() });
+    // INV-29 P3 ruling SR1: the reason code rides with the withdrawal to the
+    // library row. JOIN POINT (integrations-engineer): `StockWithdrawal`
+    // gains `reason` and the adapters write it to 0020's `withdraw_reason`;
+    // until then the adapters build their columns by name and ignore it, and
+    // the takedown's ops_audit row is where the code is recorded.
+    const withdrawal: StockWithdrawal & { readonly reason?: string } = {
+      withdrawnBy: operator,
+      withdrawnAt: now().toISOString(),
+      ...(review.reason !== undefined ? { reason: review.reason } : {}),
+    };
+    await deps.tables.stockPhotos.withdraw(id, withdrawal);
     await deps.tables.stockMedia.markWithdrawn(id);
     const tenants = await deps.tenantsUsing(id);
     out.push({ id, outcome: "done", tenants });

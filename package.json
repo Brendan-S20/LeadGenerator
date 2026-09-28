@@ -14,6 +14,7 @@
     "handoff:ingest": "tsx scripts/handoff-ingest.ts",
     "discover": "tsx scripts/discover-run.ts",
     "stock": "tsx scripts/stock.ts",
+    "stock:redress": "tsx scripts/redress-stock.ts",
     "preview:link": "tsx scripts/preview-link.ts",
     "photo-link": "tsx scripts/photo-link.ts",
     "ops-account": "tsx scripts/ops-account.ts",

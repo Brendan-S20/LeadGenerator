@@ -5,10 +5,51 @@ import { memoryBytesStore, memoryStockTables, pexelsDouble } from "./testing";
 import { placeStockPhoto } from "./stock-store";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
 import { fakeDb } from "@/lib/providers/db";
+import type { TakedownWiring } from "./stock-takedown-wiring";
+import type { StockTables } from "./stock-tables";
 
 const KEY = "pexels-test-key-value-never-printed";
 
-function harness(overrides: Partial<StockCliDeps> = {}) {
+interface WiringLog {
+  audit: { operatorId: string; action: string; target: string; detail: Readonly<Record<string, unknown>> }[];
+  auditFails: boolean;
+  readServedThrows: boolean;
+}
+
+/**
+ * The takedown's wiring with no served site anywhere (every tenant is
+ * `nothing_served`) unless `readServedThrows`, one live operator named
+ * "Brendan Operator", and an in-memory ops_audit. The re-dress itself is
+ * proven in `stock-takedown.test.ts`; this pins the CLI around it.
+ */
+function testWiring(log: WiringLog): (tables: StockTables) => TakedownWiring {
+  return (tables) => ({
+    redress: {
+      stock: { stockMedia: tables.stockMedia },
+      sites: {
+        readServed: async () => {
+          if (log.readServedThrows) throw Object.assign(new Error("secret sql"), { name: "DbError" });
+          return null;
+        },
+        promote: async () => ({ outcome: "stale" as const }),
+        recordFailure: async () => undefined,
+      },
+      prospect: async () => null,
+      owner: { tables: null as never, review: null as never },
+      notice: { subscriptionState: async () => "none", recipient: async () => null, siteLink: async () => "", sender: { send: async () => ({ sent: true as const }) } },
+    },
+    tenantsUsing: (id) => tenantsUsingStockPhotoForOps(tables, id),
+    operatorId: async (name) => (name === "Brendan Operator" ? "op-1" : null),
+    audit: (operatorId) => async (entry) => {
+      if (log.auditFails) return false;
+      log.audit.push({ operatorId, ...entry });
+      return true;
+    },
+    ledger: async (id) => log.audit.filter((a) => a.target === id).map((a, i) => ({ action: a.action, target: a.target, detail: a.detail, at: `2026-09-28T00:00:0${i}.000Z` })),
+  });
+}
+
+function harness(overrides: Partial<StockCliDeps> = {}, wiring: WiringLog = { audit: [], auditFails: false, readServedThrows: false }) {
   const tables = memoryStockTables();
   const bytes = memoryBytesStore();
   const searches: string[] = [];
@@ -24,11 +65,12 @@ function harness(overrides: Partial<StockCliDeps> = {}) {
       return pexelsDouble({ searches });
     },
     tenantsUsing: tenantsUsingStockPhotoForOps,
+    takedown: testWiring(wiring),
     now: () => new Date("2026-09-25T15:00:00.000Z"),
     ...overrides,
   };
   const run = (argv: string[]) => runStockCli(argv, { out: (l) => out.push(l), err: (l) => err.push(l) }, deps);
-  return { tables, bytes, searches, out, err, run, providerCalls: () => providerCalls };
+  return { tables, bytes, searches, out, err, run, providerCalls: () => providerCalls, wiring };
 }
 
 const everything = (h: { out: string[]; err: string[] }) => [...h.out, ...h.err].join("\n");
@@ -177,17 +219,88 @@ describe("npm run stock -- approve | reject | withdraw", () => {
     expect(unwired.out).toContain(`  bytes KEPT     ${ids[0]} (StockStorageNotWiredError)`);
   });
 
-  it("withdraw lists the tenants using the photo, and works without PEXELS_API_KEY", async () => {
+  it("withdraw needs a reason code (SR1), lists the tenants using the photo with each re-dress outcome, audits, and works without PEXELS_API_KEY", async () => {
     const { h, ids } = await fetched();
     await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
     await placeStockPhoto("bravo-heating", ids[0]!, { tables: h.tables, env: { NODE_ENV: "production" } });
     await placeStockPhoto("alpha-drains", ids[0]!, { tables: h.tables, env: { NODE_ENV: "production" } });
     const keyless = harness({ env: { NODE_ENV: "production" }, tables: () => h.tables });
-    expect(await keyless.run(["withdraw", ids[0]!, "--operator", "Brendan Operator"])).toBe(0);
+    expect(await keyless.run(["withdraw", ids[0]!, "--operator", "Brendan Operator", "--reason", "rights_request"])).toBe(0);
+    expect(keyless.out).toContain(`  withdrawn      ${ids[0]} (rights_request)`);
     expect(keyless.out).toContain("  tenants using  2");
-    expect(keyless.out).toContain("    alpha-drains");
-    expect(keyless.out).toContain("    bravo-heating");
+    expect(keyless.out.some((l) => l.startsWith("    alpha-drains") && l.includes("nothing served"))).toBe(true);
+    expect(keyless.out.some((l) => l.startsWith("    bravo-heating") && l.includes("nothing served"))).toBe(true);
+    expect(keyless.out).toContain("  needs attention 0");
     expect(keyless.providerCalls()).toBe(0);
+    expect(keyless.wiring.audit).toHaveLength(1);
+    expect(keyless.wiring.audit[0]).toMatchObject({ operatorId: "op-1", action: "stock.withdraw", target: ids[0], detail: { reason: "rights_request", tenants: 2 } });
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("withdrawn");
+  });
+
+  it("SR1: withdraw without a reason, or with anything but the three codes, refuses, exit 2, writes nothing and never echoes the value", async () => {
+    const { h, ids } = await fetched();
+    await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
+    for (const extra of [[], ["--reason", "owner asked nicely"], ["--reason", "Rights_Request"], ["--reason", "other"], ["--reason"]]) {
+      const run = harness({ tables: () => h.tables });
+      expect(await run.run(["withdraw", ids[0]!, "--operator", "Brendan Operator", ...extra]), extra.join(" ")).toBe(2);
+      expect(everything(run)).not.toContain("owner asked nicely");
+      expect(everything(run)).not.toContain("Rights_Request");
+      expect(run.wiring.audit).toEqual([]);
+    }
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("approved");
+  });
+
+  it("--reason is refused on approve and reject", async () => {
+    const { h, ids } = await fetched();
+    expect(await h.run(["reject", ids[0]!, "--operator", "Brendan Operator", "--reason", "rights_request"])).toBe(2);
+    expect(await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest", "--reason", "rights_request"])).toBe(2);
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("pending");
+  });
+
+  it("withdraw by a name that is no live ops operator refuses, exit 2, and writes nothing", async () => {
+    const { h, ids } = await fetched();
+    await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
+    const stranger = harness({ tables: () => h.tables });
+    expect(await stranger.run(["withdraw", ids[0]!, "--operator", "Someone Else", "--reason", "rights_request"])).toBe(2);
+    expect(stranger.err.join("\n")).toContain("npm run ops-account -- create");
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("approved");
+  });
+
+  it("a tenant whose re-dress fails exits 1, is marked NEEDS ATTENTION, and prints the class, never the message", async () => {
+    const { h, ids } = await fetched();
+    await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
+    await placeStockPhoto("alpha-drains", ids[0]!, { tables: h.tables, env: { NODE_ENV: "production" } });
+    const failing = harness({ tables: () => h.tables }, { audit: [], auditFails: false, readServedThrows: true });
+    expect(await failing.run(["withdraw", ids[0]!, "--operator", "Brendan Operator", "--reason", "source_removed"])).toBe(1);
+    expect(failing.out.some((l) => l.includes("alpha-drains") && l.includes("failed:DbError") && l.includes("NEEDS ATTENTION"))).toBe(true);
+    expect(failing.out).toContain("  needs attention 1");
+    expect(everything(failing)).not.toContain("secret sql");
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("withdrawn");
+  });
+
+  it("an audit row that does not land leaves the withdrawal standing, exits 1 and says so", async () => {
+    const { h, ids } = await fetched();
+    await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
+    const noAudit = harness({ tables: () => h.tables }, { audit: [], auditFails: true, readServedThrows: false });
+    expect(await noAudit.run(["withdraw", ids[0]!, "--operator", "Brendan Operator", "--reason", "broke_photo_rules"])).toBe(1);
+    expect(noAudit.out.join("\n")).toContain("AUDIT ROW NOT WRITTEN");
+    expect((await h.tables.stockPhotos.getById(ids[0]!))?.status).toBe("withdrawn");
+  });
+
+  it("redress: one id; refuses a photo not withdrawn; re-runs a withdrawn one with its recorded reason", async () => {
+    const { h, ids } = await fetched();
+    await h.run(["approve", ids[0]!, "--operator", "Brendan Operator", "--attest"]);
+    const log: WiringLog = { audit: [], auditFails: false, readServedThrows: false };
+    const run = harness({ tables: () => h.tables }, log);
+    expect(await run.run(["redress", ids[0]!, ids[1]!, "--operator", "Brendan Operator"])).toBe(2);
+    expect(await run.run(["redress", ids[0]!, "--operator", "Brendan Operator"])).toBe(1);
+    expect(run.out.join("\n")).toContain("not_withdrawn");
+    expect(await run.run(["withdraw", ids[0]!, "--operator", "Brendan Operator", "--reason", "source_removed"])).toBe(0);
+    run.out.length = 0;
+    expect(await run.run(["redress", ids[0]!, "--operator", "Brendan Operator"])).toBe(0);
+    expect(run.out).toContain(`  re-dressed     ${ids[0]} (source_removed, from the record)`);
+    expect(await run.run(["redress", ids[0]!, "--operator", "Brendan Operator", "--reason", "rights_request"])).toBe(2);
+    expect(log.audit.map((a) => a.action)).toEqual(["stock.withdraw", "stock.redress"]);
   });
 
   it("with the db provider's stock tables (wave 2b), every verb reaches the library instead of the join point", async () => {
@@ -198,7 +311,7 @@ describe("npm run stock -- approve | reject | withdraw", () => {
   });
 
   it("usage errors exit 2", async () => {
-    for (const argv of [[], ["publish"], ["approve"], ["approve", "x", "--nope"], ["withdraw", "x", "--count", "2", "--operator", "A B"]]) {
+    for (const argv of [[], ["publish"], ["approve"], ["approve", "x", "--nope"], ["withdraw", "x", "--count", "2", "--operator", "A B"], ["redress"]]) {
       expect(await harness().run(argv), argv.join(" ")).toBe(2);
     }
   });

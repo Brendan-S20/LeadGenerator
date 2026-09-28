@@ -150,7 +150,40 @@ describe("EmailMessage template union", () => {
     }
   });
 
-  it("isEmailTemplateName recognizes the nine names and rejects everything else at runtime", () => {
+  it("the stock_photo_removed notice requires a reply-to and carries only its approved fields and closed codes", () => {
+    const removed: EmailMessage = {
+      to: "owner@example.com",
+      replyTo: "help@customerready.example",
+      template: "stock_photo_removed",
+      data: {
+        tenantSlug: "alpha",
+        stockPhotoId: "3f2b6a0e-9c1d-4e7a-8b5f-0a1b2c3d4e5f",
+        positionId: "te-home-faq",
+        reason: "rights_request",
+        withdrawnAt: new Date(),
+        businessName: "Alpha",
+        siteUrl: "https://alpha.customerready.app/",
+        plan: false,
+        subject: "S",
+        text: "T",
+      },
+    };
+    const data = (removed as Extract<EmailMessage, { template: "stock_photo_removed" }>).data;
+    // @ts-expect-error the notice without a reply-to does not typecheck (NORTHLIGHT_REPLY_TO, INV-29 ruling 2026-09-28).
+    const noReplyTo: EmailMessage = { to: "owner@example.com", template: "stock_photo_removed", data };
+    // @ts-expect-error a reason is one of the three closed codes, never free text (SR1).
+    const freeText: EmailMessage = { ...removed, template: "stock_photo_removed", data: { ...data, reason: "the owner asked" } };
+    // @ts-expect-error the replaced outcome is struck: no outcome field exists.
+    const outcome: EmailMessage = { ...removed, template: "stock_photo_removed", data: { ...data, outcome: "replaced" } };
+    // @ts-expect-error nothing from the photo record rides in the payload.
+    const alt: EmailMessage = { ...removed, template: "stock_photo_removed", data: { ...data, alt: "roof at dusk" } };
+    // @ts-expect-error a position outside the approved five does not typecheck.
+    const hero: EmailMessage = { ...removed, template: "stock_photo_removed", data: { ...data, positionId: "te-home-hero" } };
+    expect([removed, noReplyTo, freeText, outcome, alt, hero]).toHaveLength(6);
+    expect(requiresReplyTo("stock_photo_removed")).toBe(true);
+  });
+
+  it("isEmailTemplateName recognizes the ten names and rejects everything else at runtime", () => {
     for (const name of [
       "magic_link",
       "receipt",
@@ -160,6 +193,7 @@ describe("EmailMessage template union", () => {
       "site_rebuilt",
       "subscription_paused_by_operator",
       "subscription_canceled_by_operator",
+      "stock_photo_removed",
       "ops_alert",
     ]) {
       expect(isEmailTemplateName(name), name).toBe(true);
@@ -168,6 +202,7 @@ describe("EmailMessage template union", () => {
     expect(isEmailTemplateName("subscription_paused")).toBe(false);
     expect(isEmailTemplateName("preview_invite")).toBe(false);
     expect(isEmailTemplateName("cold_outreach")).toBe(false);
+    expect(isEmailTemplateName("stock_photo_replaced")).toBe(false);
     expect(isEmailTemplateName("")).toBe(false);
   });
 });

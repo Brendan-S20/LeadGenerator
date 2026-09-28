@@ -148,7 +148,30 @@ describe("INV-8: no template crosses", () => {
     expect(transactional).toContain("magic_link");
     // The internal ops alert (INV-8 amendment 2026-09-27c, O3) is covered by both scans below.
     expect(transactional).toContain("ops_alert");
+    // INV-8 amendment 2026-09-28: INV-29 P3's customer notice, covered both ways below.
+    expect(transactional).toContain("stock_photo_removed");
     expect(outbound).toContain("preview_invite");
+  });
+
+  it("the transactional union is exactly the ten INV-8 names, nine customer-facing and one internal", () => {
+    expect([...new Set(transactional)].sort()).toEqual([
+      "magic_link",
+      "ops_alert",
+      "photo_link",
+      "photos_up",
+      "receipt",
+      "site_rebuilt",
+      "stock_photo_removed",
+      "subscription_canceled",
+      "subscription_canceled_by_operator",
+      "subscription_paused_by_operator",
+    ]);
+  });
+
+  it("stock_photo_removed both ways: not an outbound name, and never a literal in providers/outbound", () => {
+    expect(outbound).not.toContain("stock_photo_removed");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("stock_photo_removed"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
   });
 
   it("the two unions share no name", () => {

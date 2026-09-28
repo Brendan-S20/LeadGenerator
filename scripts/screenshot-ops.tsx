@@ -24,6 +24,8 @@ import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { OPS_CSS } from "@/app/control/ops/_components/ops-surface";
 import { ActivityFeed, DASHBOARD_CSS, KpiTiles, NeedsAttention } from "@/app/control/ops/_components/dashboard-sections";
 import type { DashboardView } from "@/app/_lib/ops/dashboard";
+import { attentionView } from "@/app/_lib/media/stock-takedown-wiring";
+import { stockTakedownAttention } from "@/app/_lib/media/stock-takedown";
 import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } from "@/app/control/ops/prospects/[slug]/sections";
 import type { ProspectRow } from "@/app/_lib/ops/prospects";
 import type { TenantExtras } from "@/app/_lib/ops/tenant-detail";
@@ -149,6 +151,25 @@ const dashboard: DashboardView = {
       ],
       problem: null,
     },
+    // INV-29 P3 SR6: synthetic stock takedown rows, read through the real
+    // reader and view from ops_audit-shaped rows, as `collectDashboard` does.
+    stockTakedown: {
+      modeled: true,
+      rows: stockTakedownAttention([
+        {
+          action: "stock.withdraw",
+          target: "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d",
+          at: "2026-09-28T15:00:00.000Z",
+          detail: {
+            reason: "rights_request",
+            tenants: 2,
+            redress: { "vandenberg-roofing": "promoted", "lakeshore-electric": "refused:inputs_changed" },
+            notices: { "vandenberg-roofing": "unsent:notice_unapproved" },
+            positions: { "vandenberg-roofing": "tr-home-faq" },
+          },
+        },
+      ]).map(attentionView),
+    },
     unnotified: {
       modeled: true,
       rows: [
@@ -162,7 +183,7 @@ const dashboard: DashboardView = {
         },
       ],
     },
-    total: 8,
+    total: 10,
   },
   activity: [
     { kind: "owner_action", at: "2026-09-26T11:20:00.000Z", slug: "vandenberg-roofing", summary: "site_photos.promote on vandenberg-roofing", detail: "owner notified 2026-09-26T11:20:05.000Z" },

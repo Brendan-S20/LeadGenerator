@@ -22,6 +22,7 @@ describe("EmailError", () => {
       "not_configured",
       "invalid_request",
       "unknown_template",
+      "notice_unapproved",
       "outbox_write_failed",
       "unauthorized",
     ];

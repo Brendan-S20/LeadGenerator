@@ -28,6 +28,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { normalizeEmail } from "../outbound/normalize";
 import { createDbClient, type DbClient, type DbClientOptions } from "./client";
+import { PURGE_UNCLAIMED_PREVIEWS_RPC, previewPurgeArgs, previewPurgeRowsFrom } from "./preview-purge";
+import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
 import { postgresPhotoTables } from "./photos-postgres";
@@ -218,6 +220,7 @@ const ServedSiteRaw = ReadySiteRaw.extend({ plan_json: z.unknown() });
 
 /** The function 0013 creates; called as one RPC, never as separate writes. */
 export const PROMOTE_SITE_RPC = "promote_site";
+export { PURGE_UNCLAIMED_PREVIEWS_RPC };
 
 /** 0013's refusal codes. NL409 and 23505 are a lost compare-and-set; 40P01 rolled back whole and may be retried. */
 const PROMOTE_STALE_CODES: ReadonlySet<string> = new Set(["NL409", "23505"]);
@@ -359,7 +362,7 @@ const CalendarDate = z.string().regex(CALENDAR_DATE);
 const STOCK_PHOTO_COLS =
   "id, provider, provider_photo_id, pack, subject_id, kind, alt_text, content_type, width, height, provider_page_url, " +
   "photographer_name, photographer_url, license_name, terms_url, terms_version, terms_read_on, retrieved_at, source_url, " +
-  "source_sha256, storage_path, status, reviewed_at, reviewed_by, review_attestation, withdrawn_at, withdrawn_by, created_at";
+  "source_sha256, storage_path, status, reviewed_at, reviewed_by, review_attestation, withdrawn_at, withdrawn_by, withdraw_reason, created_at";
 
 const StockPhotoRaw = z.object({
   id: z.string(),
@@ -390,6 +393,7 @@ const StockPhotoRaw = z.object({
   review_attestation: z.string().nullable(),
   withdrawn_at: Timestamp.nullable(),
   withdrawn_by: z.string().nullable(),
+  withdraw_reason: z.enum(["broke_photo_rules", "rights_request", "source_removed"]).nullable(),
   created_at: Timestamp,
 });
 
@@ -422,6 +426,7 @@ function toStockPhoto(raw: z.infer<typeof StockPhotoRaw>): StockPhotoRow {
     reviewAttestation: raw.review_attestation,
     withdrawnAt: isoOrNull(raw.withdrawn_at),
     withdrawnBy: raw.withdrawn_by,
+    withdrawReason: raw.withdraw_reason,
     createdAt: iso(raw.created_at),
   };
 }
@@ -1663,6 +1668,27 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         }),
     },
 
+    // 0019, ADR-0014 condition 2, INV-10. The function deletes, behind its
+    // own trigger; this only calls it. A dry run goes as GET, which PostgREST
+    // runs in a READ ONLY transaction, so the database itself refuses any
+    // write a dry run might attempt, and a GET is repeat safe for the fetch
+    // layer's retry. An execute is one POST, never retried (a repeat after a
+    // landed run would purge the next batch): after a lost answer the caller
+    // runs a dry run to see what remains.
+    previewPurge: {
+      run: (args) =>
+        run("previewPurge.run", async () => {
+          const op = "previewPurge.run";
+          const { execute, limit } = previewPurgeArgs(op, args);
+          const params = { p_execute: execute, p_limit: limit };
+          const { data } = await exec(
+            op,
+            execute ? client.rpc(PURGE_UNCLAIMED_PREVIEWS_RPC, params) : client.rpc(PURGE_UNCLAIMED_PREVIEWS_RPC, params, { get: true }),
+          );
+          return previewPurgeRowsFrom(op, execute, limit, data);
+        }),
+    },
+
     // 0011, ADR-0020 decision 3. Not tenant data: no slug anywhere here.
     stockPhotos: {
       insertPending: (input) =>
@@ -1716,14 +1742,20 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         ),
 
       withdraw: (id, withdrawal) =>
-        run("stockPhotos.withdraw", () =>
+        run("stockPhotos.withdraw", async () =>
           moveStockPhoto(
             "stockPhotos.withdraw",
             id,
             "approved",
             // The approval's who, when and attestation are not in the body:
             // every tenant row copied them, and 0011's trigger keeps them.
-            { status: "withdrawn", withdrawn_by: withdrawal.withdrawnBy, withdrawn_at: withdrawal.withdrawnAt },
+            // The reason code (0020, SR1) is parsed first; a non-code writes nothing.
+            {
+              status: "withdrawn",
+              withdrawn_by: withdrawal.withdrawnBy,
+              withdrawn_at: withdrawal.withdrawnAt,
+              ...withdrawReasonColumn("stockPhotos.withdraw", withdrawal),
+            },
             { withdrawnBy: withdrawal.withdrawnBy, withdrawnAt: withdrawal.withdrawnAt },
           ),
         ),

@@ -838,6 +838,16 @@ export interface StockPhotoRow {
   readonly reviewAttestation: string | null;
   readonly withdrawnAt: string | null;
   readonly withdrawnBy: string | null;
+  /**
+   * The withdraw's closed reason code (0020, docs/03 INV-29 P3 ruling SR1),
+   * or null: never withdrawn, or withdrawn before 0020 recorded codes. Never
+   * free text: 0020's CHECK admits the three codes only, on a withdrawn row.
+   * Both adapters always set it (null when none). Optional in the type only
+   * so the row literals in src/app/_lib/media/testing.ts, stock-record.test.ts
+   * and scripts/screenshot-stock.tsx (platform's) still compile; once they
+   * carry `withdrawReason: null` this becomes required.
+   */
+  readonly withdrawReason?: StockWithdrawReason | null;
   readonly createdAt: string;
 }
 
@@ -849,7 +859,7 @@ export interface StockPhotoRow {
  */
 export type StockPhotoInsert = Omit<
   StockPhotoRow,
-  "status" | "reviewedAt" | "reviewedBy" | "reviewAttestation" | "withdrawnAt" | "withdrawnBy" | "createdAt"
+  "status" | "reviewedAt" | "reviewedBy" | "reviewAttestation" | "withdrawnAt" | "withdrawnBy" | "withdrawReason" | "createdAt"
 >;
 
 /** The named operator act, recorded on the row. */
@@ -865,9 +875,28 @@ export interface StockRejection {
   readonly reviewedAt: string;
 }
 
+/**
+ * Why a library photo was withdrawn: the closed list of docs/03 INV-29's P3
+ * ruling (SR1) and 0020's `stock_photos_withdraw_reason_code` CHECK. Each code
+ * is one `reason_line` of the pinned `stock_photo_removed` notice.
+ */
+export type StockWithdrawReason = "broke_photo_rules" | "rights_request" | "source_removed";
+
+export const STOCK_WITHDRAW_REASONS: readonly StockWithdrawReason[] = Object.freeze(["broke_photo_rules", "rights_request", "source_removed"]);
+
 export interface StockWithdrawal {
   readonly withdrawnBy: string;
   readonly withdrawnAt: string;
+  /**
+   * The operator's code, written to `withdraw_reason` with the move. Anything
+   * other than one of the three codes is `invalid_request` and nothing is
+   * written. Optional only because 0020 is deliberately not required by the
+   * database yet (deploy order) and existing callers predate it; the app
+   * refuses a withdraw without one before calling (`parseWithdrawReason`).
+   * Typed `string` so a code read from a CLI flag or a form reaches this
+   * check rather than a cast; the adapters parse it against the closed list.
+   */
+  readonly reason?: string;
 }
 
 export interface StockPhotosTable {
@@ -1345,6 +1374,51 @@ export interface MagicLinkUsesTable {
   consume(tokenHash: string, expiresAt: string): Promise<boolean>;
 }
 
+// ---------------------------------------------------------- preview purge
+//
+// Migration 0019, ADR-0014 condition 2, INV-10. One RPC to
+// `purge_unclaimed_previews(p_execute, p_limit)`. The deletion is the
+// database's, behind `tenants_purge_guard`; this interface adds no delete of
+// its own. The shape is the app's `PreviewPurgeTable`
+// (src/app/_lib/sites/purge.ts), which reads this namespace off `Db` by name;
+// `preview-purge.test.ts` holds the two assignable.
+
+export type PreviewPurgeOutcome = "would_purge" | "purged" | "skipped" | "failed";
+
+/** The default and the ceiling 0019 accepts for `p_limit`. */
+export const PREVIEW_PURGE_LIMIT_DEFAULT = 25;
+export const PREVIEW_PURGE_LIMIT_MAX = 500;
+
+/** One candidate the function considered. `reasons`: blocker labels (skipped), `sqlstate:<code>` (failed), else empty. */
+export interface PreviewPurgeRow {
+  readonly tenantId: string;
+  readonly slug: string;
+  /** ISO instant. */
+  readonly purgeAfter: string;
+  readonly outcome: PreviewPurgeOutcome;
+  readonly reasons: readonly string[];
+}
+
+export interface PreviewPurgeArgs {
+  /** Deletes only when exactly `true`. Absent, false, or anything else is a dry run. */
+  readonly execute?: boolean;
+  /** Candidates considered, an integer 1 to 500; default 25. Anything else is `invalid_request` and nothing runs. */
+  readonly limit?: number;
+}
+
+export interface PreviewPurgeTable {
+  /**
+   * A dry run (the default) reads through a read-only transaction and writes
+   * nothing, so the database itself refuses any write it might attempt; it
+   * is repeat safe and retried like any read. An execute is one POST, never
+   * retried: after a lost answer, run a dry run to see what remains. A
+   * trigger refusal inside the run comes back as a row with outcome
+   * `failed` and a `sqlstate:` reason, never as `purged`; a dry run that
+   * claims `purged` or `failed` is refused as `malformed_response`.
+   */
+  run(args?: PreviewPurgeArgs): Promise<readonly PreviewPurgeRow[]>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1380,4 +1454,6 @@ export interface Db {
   readonly sitePhotoActions: SitePhotoActionsTable & SitePhotoActionsOpsReads;
   /** The `magic_link_uses` table (0015). Not tenant data; service role insert and select only. */
   readonly magicLinkUses: MagicLinkUsesTable;
+  /** INV-10's purge of unclaimed previews (0019), one RPC. Dry run unless `execute` is exactly true. */
+  readonly previewPurge: PreviewPurgeTable;
 }

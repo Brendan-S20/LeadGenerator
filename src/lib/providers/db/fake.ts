@@ -34,6 +34,8 @@
 import { randomUUID } from "node:crypto";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
+import { withdrawReasonColumn } from "./stock-withdraw-reason";
+import { previewPurgeArgs } from "./preview-purge";
 import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import {
   CALENDAR_DATE,
@@ -223,6 +225,9 @@ interface SuppressionRecord {
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
+
+/** INV-10's retention floor, 0019's `interval '90 days'`. */
+const PREVIEW_PURGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
 function stamp(op: string, value: string): string {
   const time = new Date(value).getTime();
@@ -771,6 +776,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       reviewAttestation: null,
       withdrawnAt: null,
       withdrawnBy: null,
+      withdrawReason: null,
       createdAt: now().toISOString(),
     };
     stockPhotos.set(row.id, row);
@@ -916,6 +922,27 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   for (const row of seed.opsSigninFailures ?? []) insertOpsSigninFailure("seed.opsSigninFailures", row.failedAt);
   for (const row of seed.actionLog ?? []) photos.seedActionLog("seed.actionLog", row);
 
+  /** 0019's `tenant_purge_blockers`, in its order, for what the fake holds. */
+  function fakePurgeBlockers(t: TenantRow): string[] {
+    const b: string[] = [];
+    if (t.status !== "preview") b.push(`status:${t.status}`);
+    if (t.customDomain !== null) b.push("custom_domain");
+    if (t.ownerEmail !== null || t.ownerName !== null) b.push("owner");
+    if (t.publishedAt !== null) b.push("published");
+    const s = subscriptions.get(t.id);
+    if (s) {
+      if (s.state !== "none") b.push(`subscription:${s.state}`);
+      if (s.accountId !== null || s.ownerEmail !== null || s.claimedAt !== null) b.push("claim");
+      if (s.receipts.length > 0 || s.processedEventKeys.length > 0 || s.activeSessionId !== null || s.startedAt !== null || s.publishedAt !== null) {
+        b.push("billing_history");
+      }
+    }
+    if ([...sessions.values()].some((x) => x.slug === t.slug)) b.push("account_session");
+    b.push(...photos.purgeBlockersOf(t.id));
+    return b;
+  }
+
+  // ------------------------------------------------------------ interface
   // ------------------------------------------------------------ interface
 
   return {
@@ -1164,6 +1191,42 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     // 0015's shape: the primary key on the digest is the whole check. The
     // test-and-set below runs with no await between them, so two consumes
     // racing through the event loop cannot both find the key absent.
+    // 0019's purge, as a dry run always: the fake never deletes a tenant (the
+    // deletion is the database's, behind its trigger), so under `execute` it
+    // answers with what it did, which is nothing: `would_purge` and
+    // `skipped` rows, the same predicate, order, limit and blocker labels as
+    // `purge_unclaimed_previews`, for what the fake holds. Confirmed facts,
+    // attestations, Stripe ids and a Google connection have no fake table.
+    previewPurge: {
+      run: async (args) => {
+        const op = "previewPurge.run";
+        const { limit } = previewPurgeArgs(op, args);
+        const at = now().getTime();
+        const floor = at - PREVIEW_PURGE_RETENTION_MS;
+        const candidates = [...tenants.values()]
+          .filter(
+            (t) =>
+              t.status === "preview" &&
+              new Date(t.purgeAfter).getTime() < at &&
+              new Date(t.createdAt).getTime() <= floor &&
+              t.customDomain === null &&
+              (subscriptions.get(t.id)?.state ?? "none") === "none",
+          )
+          .sort((a, b) => new Date(a.purgeAfter).getTime() - new Date(b.purgeAfter).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+          .slice(0, limit);
+        return candidates.map((t) => {
+          const reasons = fakePurgeBlockers(t);
+          return {
+            tenantId: t.id,
+            slug: t.slug,
+            purgeAfter: new Date(t.purgeAfter).toISOString(),
+            outcome: reasons.length > 0 ? ("skipped" as const) : ("would_purge" as const),
+            reasons,
+          };
+        });
+      },
+    },
+
     magicLinkUses: {
       consume: async (tokenHash, expiresAt) => {
         const op = "magicLinkUses.consume";
@@ -1221,6 +1284,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             status: "withdrawn",
             withdrawnBy: withdrawal.withdrawnBy,
             withdrawnAt: isInstantString(withdrawal.withdrawnAt) ? stamp("stockPhotos.withdraw", withdrawal.withdrawnAt) : withdrawal.withdrawnAt,
+            withdrawReason: withdrawReasonColumn("stockPhotos.withdraw", withdrawal).withdraw_reason ?? null,
           },
           { withdrawnBy: withdrawal.withdrawnBy, withdrawnAt: withdrawal.withdrawnAt },
         ),

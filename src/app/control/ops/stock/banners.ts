@@ -37,3 +37,37 @@ export function bytesBanner(q: { readonly bytes?: unknown; readonly id?: unknown
   const retryHref = typeof id === "string" && UUID.test(id) ? `/ops/stock/confirm?action=reject&id=${id}` : null;
   return { text: BYTES_KEPT_BANNER, retryHref };
 }
+
+// ------------------------------------------------------------- takedown
+
+/**
+ * The three withdraw reason codes as the confirm page labels them (INV-29 P3
+ * ruling, SR1). The codes are `STOCK_WITHDRAW_REASONS`; the labels are
+ * operator facing only and never reach a customer.
+ */
+export const STOCK_WITHDRAW_REASON_LABELS: readonly (readonly ["broke_photo_rules" | "rights_request" | "source_removed", string])[] = [
+  ["broke_photo_rules", "It breaks our photo rules: a person, a logo or lettering, a building, a finished job, a before or after, or art."],
+  ["rights_request", "Someone asked about the rights to it."],
+  ["source_removed", "Pexels took it down."],
+];
+
+const count = (value: unknown): number | null => {
+  const v = first(value);
+  return typeof v === "string" && /^\d{1,5}$/.test(v) ? Number(v) : null;
+};
+
+/**
+ * The /ops/stock line after a withdraw, keyed by `takedown`, `sites` and
+ * `open` from `applyStockWrite`'s redirect. Null for none or a malformed one.
+ */
+export function takedownBanner(q: { readonly takedown?: unknown; readonly sites?: unknown; readonly open?: unknown }): string | null {
+  const kind = first(q.takedown);
+  const sites = count(q.sites);
+  const open = count(q.open);
+  if ((kind !== "done" && kind !== "attention") || sites === null || open === null) return null;
+  const on = `${sites} site${sites === 1 ? "" : "s"}`;
+  if (kind === "done") {
+    return `Withdrawn. It no longer loads anywhere, and all ${on} that used it are settled: rebuilt without it, or nothing was live.`;
+  }
+  return `Withdrawn. It no longer loads anywhere. ${open} item${open === 1 ? " needs" : "s need"} attention across ${on}: a site not rebuilt yet, or a customer email not sent. See Needs attention on the Overview.`;
+}

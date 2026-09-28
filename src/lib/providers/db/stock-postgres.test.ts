@@ -88,6 +88,7 @@ const photoRaw = (overrides: Record<string, unknown> = {}) => ({
   review_attestation: null,
   withdrawn_at: null,
   withdrawn_by: null,
+  withdraw_reason: null,
   created_at: T,
   ...overrides,
 });
@@ -243,6 +244,34 @@ describe("postgresDb stockPhotos: request shapes", () => {
     await db.stockPhotos.withdraw(PHOTO_ID, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt });
     expect(requests[0]?.params.get("status")).toBe("eq.approved");
     expect(requests[0]?.body).toEqual({ status: "withdrawn", withdrawn_by: "B O", withdrawn_at: APPROVAL.reviewedAt });
+  });
+
+  it("withdraw with a reason code writes withdraw_reason in the same PATCH and reads it back (0020, SR1)", async () => {
+    const { db, requests } = harness(() =>
+      json([photoRaw({ status: "withdrawn", reviewed_by: "B O", reviewed_at: T, review_attestation: "a", withdrawn_by: "B O", withdrawn_at: T, withdraw_reason: "rights_request" })]),
+    );
+    const row = await db.stockPhotos.withdraw(PHOTO_ID, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason: "rights_request" });
+    expect(row.withdrawReason).toBe("rights_request");
+    expect(requests[0]?.body).toEqual({ status: "withdrawn", withdrawn_by: "B O", withdrawn_at: APPROVAL.reviewedAt, withdraw_reason: "rights_request" });
+    expect(requests[0]?.params.get("select")).toContain("withdraw_reason");
+  });
+
+  it("a reason that is not one of the three codes sends nothing and never quotes the value", async () => {
+    const { db, requests } = harness(() => json([]));
+    for (const reason of ["taste", "RIGHTS_REQUEST", "", "letter from Jane Claimant"]) {
+      const error = await caught(db.stockPhotos.withdraw(PHOTO_ID, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason }));
+      expect(error.kind, reason).toBe("invalid_request");
+      expect(error.message).not.toContain("Jane Claimant");
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it("a row whose withdraw_reason is not a code, or is missing from the select, is malformed", async () => {
+    const free = harness(() => json(photoRaw({ withdraw_reason: "taste" })));
+    expect((await caught(free.db.stockPhotos.findByProviderPhoto("pexels", "1", "trades_emergency"))).kind).toBe("malformed_response");
+    const { withdraw_reason: _gone, ...without } = photoRaw();
+    const missing = harness(() => json(without));
+    expect((await caught(missing.db.stockPhotos.findByProviderPhoto("pexels", "1", "trades_emergency"))).kind).toBe("malformed_response");
   });
 
   it("zero rows updated is not_found when the id is unknown and conflict when the status is wrong", async () => {

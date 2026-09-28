@@ -14,6 +14,8 @@ export type EmailErrorKind =
   | "invalid_request"
   /** A `template` value outside the closed union, caught at the runtime boundary. */
   | "unknown_template"
+  /** A notice whose wording compliance has not yet approved to send (`STOCK_REMOVED_NOTICE_APPROVED`). Never retried. */
+  | "notice_unapproved"
   /** Writing the dev outbox file failed. */
   | "outbox_write_failed"
   /** 401 or 403. Key missing, restricted, or revoked. */

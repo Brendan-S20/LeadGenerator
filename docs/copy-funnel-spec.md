@@ -13,8 +13,9 @@ retired is marked retired. Compliance's later review, "Status 2026-09-27, the sp
 wave A reviewed before push", approved 8.2's panel title and 8.3's first cell and ruled the GG-P1
 lines (0, 1.1, 6). Those are recorded here too. 8.6's third answer re-cut is approved too (proposal
 A, same review). Sprint 2026-09-27-hh added growth's drafts of the live-mode lines (4.1, 6.1, L10-gg4)
-and the past-due card control (6.2, L10-gg5). Those three sections are the only lines pending
-compliance review. These words are the source of truth for every money-bearing surface, except that for the pinned notices
+and the past-due card control (6.2, L10-gg5). Sprint 2026-09-28-jj added section 11, growth's draft
+of the INV-29 P3 stock photo notice. Those four sections are the only lines pending compliance
+review. These words are the source of truth for every money-bearing surface, except that for the pinned notices
 `docs/03-compliance.md` is the source and the copies here are for reading.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
@@ -1860,6 +1861,164 @@ replacements, and all of them shipped: the hero headline and panel rows in 8.2, 
 section 2, and the owner block in section 1. Compliance also left two lines to growth, the panel
 title (8.2) and proof strip cell one (8.3). Its GG-P1 condition added three more, recorded in 8.2,
 section 6 and section 0, and found one more, recorded in 8.6.
+
+# 11. Stock photo taken off a site (`stock_photo_removed`, INV-29 P3)
+
+**[DRAFT, PENDING COMPLIANCE. Written by growth, sprint 2026-09-28-jj. Nothing here is approved,
+pinned or wired.]** The integrations-engineer builds the template in wave B from the text compliance
+approves, never from this draft. Once approved, the pinned block and its pin live in docs/03 and the
+copy here is for reading, as with `site_rebuilt` (section 7.1 note).
+
+INV-29 P3 owes each affected customer "a transactional email saying which photo came down and why"
+when a stock photo is withdrawn from sites that use it. W2 (docs/03, INV-28) restates it: a
+withdrawal that takes a placed photo off a live site owes the customer notice and a re-dress. This
+is that notice.
+
+**Who gets it.** The account address of a claimed tenant whose served site carried the withdrawn
+photo, sent once, after that tenant's re-dress promotes. An unclaimed prospect gets nothing, because
+there is no customer (INV-10), the same line G1 draws. It is transactional (INV-8): it goes to a
+person with an account, about his own site, and it carries nothing promotional. Reply-To is
+`NORTHLIGHT_REPLY_TO`, because the body tells him to reply. From-name exactly `CustomerReady`. Plain
+text, footer `EMAIL_FOOTER`, no personal sign-off. The template name is a proposal; adding it to the
+closed union needs an INV-8 amendment, as `site_rebuilt` did.
+
+**Sends only on the re-dress's `promoted` outcome for that tenant.** Never on a refusal, a QA failure,
+a byte-equal version or an unclaimed tenant. Every sentence describes the site as it is at send time.
+
+## 11.1 The draft block
+
+In the pinnable shape of docs/03 ("How the approved text is pinned"): `key = value`, `body.N` in
+order joined by one blank line, a `body.N` that is a single `{slot}` filled by exactly one branch.
+
+```text
+subject = We took a photo off your website
+body.1 = Hi,
+body.2 = We took a photo off {business_name}'s website on {withdrawn_on}.
+body.3 = {position_line}
+body.4 = It was a stock photo we added, not one you sent us.
+body.5 = {reason_line}
+body.6 = {outcome_line}
+body.7 = Your site:
+body.8 = {site_url}
+body.9 = Your plan and your bill did not change. You don't need to do anything.
+body.10 = If you have a question, reply to this email.
+body.11 = CustomerReady, a product of The North.
+position_line.home_after_faq = It was the wide photo near the bottom of your home page.
+reason_line.broke_photo_rules = We looked at it again, and it broke one of our rules for photos on customer sites.
+reason_line.rights_request = We got a request about the rights to it, so we took it down.
+reason_line.source_removed = The photo library we got it from took it down, so we did too.
+outcome_line.removed = We did not put another photo in its place.
+outcome_line.replaced = We put a different stock photo in its place.
+```
+
+About 85 words with the longest branches, footer excluded. About grade 3 by a hand Flesch-Kincaid
+count, under every notice in `docs/copy/transactional-notices.md` (grade 4 to 8). Not measured by
+the gate; the notices are not pack copy.
+
+## 11.2 The two variants P3 needs
+
+**`removed`, the one to ship.** `outcome_line.removed`. The re-dress drops the photo and puts nothing
+in its place. This already leaves no gap: docs/05 section 12's skip rule makes a band with no photo
+render nothing, and the page is byte for byte what it would be without stock (test-pinned). So "no
+gap on a live site" is met without a swap.
+
+**`replaced`, drafted because the brief asked, and HELD.** `outcome_line.replaced`. INV-29 bound 8
+says adding or swapping stock on a published site "is a change to a live customer site made by us",
+that the path "is not built in v1", and that when designed it records the customer's agreement as a
+consent class with an `action_log` row, reviewed by compliance. ADR-0020 decision 3 says the same in
+build terms: "a re-dress carries stock forward or removes it, never adds or swaps." A takedown
+removes something we put there; a swap puts something new on his site without asking. This branch
+is sendable only if compliance rules that a P3 re-dress may swap without bound 8's consent class, or
+once that class is built. Growth recommends `removed` only.
+
+## 11.3 Payload versus fixed copy
+
+Fixed copy, reviewed here and pinned in docs/03: the subject, every `body.N` line and every branch
+line above. No sentence is typed by an operator, a caller or a model.
+
+The payload carries identifiers and system facts only, the way the operator notices carry a reason
+code rather than a reason:
+
+| Field | What it is | Source |
+|---|---|---|
+| `tenantSlug` | identifier | the tenant row |
+| `stockPhotoId` | identifier, never rendered | the withdrawn `stock_photos` row |
+| `positionId` | identifier, selects `position_line` | the placed image's `positionId` (`STOCK_POSITIONS`) |
+| `reason` | closed code, selects `reason_line` | recorded with the withdraw (see gap below) |
+| `outcome` | `removed` or `replaced`, selects `outcome_line` | the re-dress result for this tenant |
+| `withdrawnAt` | date, fills `{withdrawn_on}` | the library row's `withdrawnAt` |
+| `businessName` | system fact, fills `{business_name}` | confirmed `business_facts` |
+| `siteUrl` | link, fills `{site_url}` | the served home URL, must pass `isSiteLinkOnly` |
+
+The provider receives the composed `subject` and `text` beside these, as `SiteRebuiltEmailData`
+does, so the provider tree holds no customer-facing sentence.
+
+**Nothing from the photo record reaches the email.** No image, no alt text, no photographer, no
+Pexels URL, no provider id, no media path. The alt text was considered for "which photo" and
+refused: it is written as alt, not as a sentence, and it is not fixed copy reviewed here. The
+position line identifies the photo, because a site carries at most one band today.
+
+**How each branch is chosen, and when the composer throws (nothing sends):**
+
+- `position_line`: every id in today's `STOCK_POSITIONS` (`te-home-faq`, `tr-home-faq`,
+  `am-home-faq`, `pb-home-faq`, `md-home-faq`) sits on page `/` after `faq`, and maps to
+  `home_after_faq`. Any position with no branch throws, so a new position can never send an
+  unreviewed location. More than one withdrawn photo for one tenant in one send throws until a
+  plural version is reviewed.
+- `reason_line`: from a closed code. **Gap, for the platform-engineer:** `withdrawStockPhotos`
+  records `withdrawnBy` and `withdrawnAt` only, so "why" is not a system fact today. The withdraw
+  (CLI and console) needs a required reason from exactly `broke_photo_rules`, `rights_request`,
+  `source_removed`, refused when missing or outside the list, with no free-text field anywhere, per
+  the 2026-09-27 closed-reasons ruling. Compliance may cut or add codes; each code is one line here.
+- `outcome_line`: `removed` when the promoted version has no stock at that position; `replaced` only
+  when it places a different approved library row there, and only if the hold above is lifted.
+- `{withdrawn_on}`: rule 6 of the notices, "Sunday, September 27" in America/Detroit, year only
+  when not the current one.
+- `{site_url}`: the G1 link rule. Never a sign-in link, a `/u/` link or any link to the photo.
+
+## 11.4 Why each sentence is true in every case
+
+- **"We took a photo off ... on {withdrawn_on}."** The withdraw stops the photo serving at once
+  (`resolveStockVariant` refuses a withdrawn row), so the date of the withdraw is the day it came off.
+  "We" is accurate: an operator did it. Active voice on purpose; this reader distrusts a vendor that
+  hides who acted.
+- **"It was the wide photo near the bottom of your home page."** The only stock position is a
+  full-bleed band on the home page after the questions section and before the closing section
+  (docs/05 section 12).
+- **"It was a stock photo we added, not one you sent us."** Stock enters at generation, by us, and
+  never fills an owner slot (bound 1). True for a customer who never sent a photo too. Without this
+  line an owner who sent photos reads "we took a photo off" as one of his, which is the worse
+  misreading.
+- **Reason lines.** Each is true when its code is chosen and claims nothing past the code.
+  `broke_photo_rules` does not say which rule, because bound 3 lists several and a named example
+  would be false for the others.
+- **"Your plan and your bill did not change. You don't need to do anything."** Verbatim from the
+  approved `site_rebuilt`. True if the re-dress, like the promote, writes site rows and never calls
+  the billing provider; the platform-engineer confirms that before this is approved.
+- **Not said, on purpose.** No "nothing else on your site changed": the re-dress rebuilds the site
+  and may finish other pending work in the same promote. No "sorry", no "to keep your site looking
+  its best", no promise that a photo will come back, no statement about fault or liability.
+
+## 11.5 Options, and which to send
+
+Subject lines:
+
+1. **"We took a photo off your website"** (recommended). Says who acted and what happened, true in
+   both variants, fits a phone preview, and parallels the approved "We rebuilt your website".
+2. "A photo is off your website". Shorter, but passive: it hides who took it off.
+3. "About a photo on your website". Vague, and a vague subject from a vendor reads like phishing.
+
+Openers (`body.2`):
+
+1. **"We took a photo off {business_name}'s website on {withdrawn_on}."** (recommended, same reason
+   as subject 1).
+2. "One photo is off {business_name}'s website as of {withdrawn_on}." Softer, and passive again.
+
+**The word "stock", for compliance.** The photo rule's item 2 above says funnel copy never uses the
+word "stock". This is a tenant notice, not funnel copy, and item 2's own text "never bars a truthful
+answer." P3 requires saying which photo came down, and "stock photo" is the plain word this owner
+already knows. If compliance keeps item 2 strict here, the fallback `body.4` is: "It was a photo we
+picked for your site, not one you sent us." It is true and says less.
 
 ---
 

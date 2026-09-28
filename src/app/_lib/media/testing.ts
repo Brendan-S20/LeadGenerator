@@ -100,7 +100,11 @@ export function memoryStockTables(options: { knownSlugs?: readonly string[]; now
       return move(id, "pending", { status: "rejected", reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt });
     },
     async withdraw(id, w) {
-      return move(id, "approved", { status: "withdrawn", withdrawnBy: w.withdrawnBy, withdrawnAt: w.withdrawnAt });
+      // Records the reason code as 0020's `withdraw_reason` would (INV-29 P3
+      // SR1), ahead of the db provider's row type carrying it.
+      const reason = (w as { reason?: unknown }).reason;
+      const patch = { status: "withdrawn", withdrawnBy: w.withdrawnBy, withdrawnAt: w.withdrawnAt, ...(typeof reason === "string" ? { withdrawReason: reason } : {}) };
+      return move(id, "approved", patch as Partial<StockPhotoRow>);
     },
     async listApproved(pack, kind) {
       return [...photos.values()]

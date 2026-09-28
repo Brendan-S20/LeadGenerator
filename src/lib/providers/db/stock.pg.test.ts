@@ -16,7 +16,8 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { runStockCli } from "@/app/_lib/media/stock-cli";
-import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import { stockTablesFrom, type StockTables } from "@/app/_lib/media/stock-tables";
+import type { TakedownWiring } from "@/app/_lib/media/stock-takedown-wiring";
 import { pexelsDouble } from "@/app/_lib/media/testing";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
 import { finishForStorage } from "../stock/provenance";
@@ -33,6 +34,39 @@ const ID_A = "5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
 const ID_B = "0a0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
 const ID_C = "fa0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
 const APPROVAL = { reviewedBy: "Brendan Operator", reviewedAt: "2026-09-25T13:00:00.000Z", attestation: "I attest bound 3 for Plumbing." };
+
+/**
+ * The P3 takedown's wiring for the CLI case, after the platform's own
+ * `testWiring` (src/app/_lib/media/stock-cli.test.ts): the library and tenant
+ * rows are this adapter's, over scratch Postgres; the served-site store, the
+ * operator lookup, the audit and the notice are doubles, with one named live
+ * operator. Nothing is served, so every tenant's re-dress reads "nothing served".
+ */
+function takedownWiring(audit: Array<Record<string, unknown>>): (tables: StockTables) => TakedownWiring {
+  return (tables) => ({
+    redress: {
+      stock: { stockMedia: tables.stockMedia },
+      sites: {
+        readServed: async () => null,
+        promote: async () => ({ outcome: "stale" as const }),
+        recordFailure: async () => undefined,
+      },
+      prospect: async () => null,
+      owner: { tables: null as never, review: null as never },
+      notice: { subscriptionState: async () => "none", recipient: async () => null, siteLink: async () => "", sender: { send: async () => ({ sent: true as const }) } },
+    },
+    tenantsUsing: (id) => tenantsUsingStockPhotoForOps(tables, id),
+    operatorId: async (name) => (name === "Brendan Operator" ? "op-1" : null),
+    audit: (operatorId) => async (entry) => {
+      audit.push({ operatorId, ...entry });
+      return true;
+    },
+    ledger: async (id) =>
+      audit
+        .filter((a) => a.target === id)
+        .map((a, i) => ({ action: a.action as string, target: a.target as string, detail: a.detail as never, at: `2026-09-28T00:00:0${i}.000Z` })),
+  });
+}
 
 function photo(id: string, overrides: Partial<StockPhotoInsert> = {}): StockPhotoInsert {
   const providerPhotoId = overrides.providerPhotoId ?? `20144${id.slice(0, 2)}`;
@@ -189,6 +223,40 @@ describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011"
     expect(row).toEqual({ status: "withdrawn", withdrawn_by: "Brendan Operator" });
   });
 
+  it("0020: withdraw writes each reason code and reads it back; a non-code writes nothing; no code reads null; the CHECKs hold", async () => {
+    const s = stack();
+    const ids = [ID_A, ID_B, ID_C];
+    const codes = ["broke_photo_rules", "rights_request", "source_removed"] as const;
+    for (const id of ids) await approved(s, id);
+    expect((await s.db.stockPhotos.getById(ID_A))?.withdrawReason).toBeNull();
+    for (const bad of ["taste", "Rights_Request", "", "the photographer emailed us"]) {
+      await dbError(() => s.db.stockPhotos.withdraw(ID_A, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason: bad }), "invalid_request");
+    }
+    expect(await s.sql(`select status, withdraw_reason from stock_photos where id = '${ID_A}'`)).toEqual([{ status: "approved", withdraw_reason: null }]);
+    for (const [i, id] of ids.entries()) {
+      const w = await s.db.stockPhotos.withdraw(id, { withdrawnBy: "Brendan Operator", withdrawnAt: APPROVAL.reviewedAt, reason: codes[i] });
+      expect(w).toMatchObject({ status: "withdrawn", withdrawReason: codes[i] });
+      expect((await s.db.stockPhotos.getById(id))?.withdrawReason).toBe(codes[i]);
+    }
+    expect((await s.db.stockPhotos.listAll()).map((r) => r.withdrawReason).sort()).toEqual([...codes].sort());
+    // Write-once by 0011's guard: a withdrawn row has no move left.
+    await dbError(() => s.db.stockPhotos.withdraw(ID_A, { withdrawnBy: "B O", withdrawnAt: APPROVAL.reviewedAt, reason: "source_removed" }), "conflict");
+    // The CHECKs, as the table owner: no free text, and only on a withdrawn row.
+    await expect(s.sqlAs("postgres", `update stock_photos set withdraw_reason = 'taste' where id = '${ID_A}';`)).rejects.toThrow();
+    await s.db.stockPhotos.insertPending(photo("1b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d", { providerPhotoId: "4411223" }));
+    await expect(
+      s.sqlAs("postgres", "update stock_photos set withdraw_reason = 'rights_request' where id = '1b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d';"),
+    ).rejects.toThrow();
+  });
+
+  it("a withdraw with no code, as every caller before 0020 made it, still lands and reads null", async () => {
+    const s = stack();
+    await approved(s, ID_A);
+    const w = await s.db.stockPhotos.withdraw(ID_A, { withdrawnBy: "Brendan Operator", withdrawnAt: APPROVAL.reviewedAt });
+    expect(w.withdrawReason).toBeNull();
+    expect(await s.sql(`select withdraw_reason from stock_photos where id = '${ID_A}'`)).toEqual([{ withdraw_reason: null }]);
+  });
+
   it("listApproved and listAll order as the fake does", async () => {
     const s = stack();
     await approved(s, ID_C, { subjectId: "night-sky" });
@@ -278,6 +346,7 @@ describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011"
       const jpeg = await sharp({ create: { width: 2400, height: 1600, channels: 3, background: { r: 70, g: 90, b: 110 } } }).jpeg().toBuffer();
       const out: string[] = [];
       const err: string[] = [];
+      const audit: Array<Record<string, unknown>> = [];
       const run = (argv: string[]) =>
         runStockCli(argv, { out: (l) => out.push(l), err: (l) => err.push(l) }, {
           env: { PEXELS_API_KEY: "test-key-never-printed", NODE_ENV: "production" },
@@ -285,6 +354,7 @@ describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011"
           bytes: () => bytes,
           provider: () => decodablePexels(jpeg),
           tenantsUsing: tenantsUsingStockPhotoForOps,
+          takedown: takedownWiring(audit),
           now: () => new Date("2026-09-25T15:00:00.000Z"),
         });
 
@@ -311,10 +381,17 @@ describe.skipIf(!config)("postgresDb stock tables on scratch Postgres with 0011"
       await placeStockPhoto("bravo-heating", first.id, { tables, env: { NODE_ENV: "production" } });
 
       out.length = 0;
-      expect(await run(["withdraw", first.id, "--operator", "Brendan Operator"])).toBe(0);
+      // SR1: the withdraw carries its code, and the adapter records it on the library row (0020).
+      expect(await run(["withdraw", first.id, "--operator", "Brendan Operator", "--reason", "rights_request"])).toBe(0);
+      expect(out).toContain(`  withdrawn      ${first.id} (rights_request)`);
       expect(out).toContain("  tenants using  2");
-      expect(out).toContain("    alpha-drains");
-      expect(out).toContain("    bravo-heating");
+      // Each tenant line carries its re-dress outcome after the slug.
+      expect(out.some((l) => l.startsWith("    alpha-drains"))).toBe(true);
+      expect(out.some((l) => l.startsWith("    bravo-heating"))).toBe(true);
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({ operatorId: "op-1", action: "stock.withdraw", target: first.id, detail: { reason: "rights_request" } });
+      expect(await s.sql(`select withdraw_reason from stock_photos where id = '${first.id}'`)).toEqual([{ withdraw_reason: "rights_request" }]);
+      expect((await tables.stockPhotos.getById(first.id))?.withdrawReason).toBe("rights_request");
       expect(err.join("\n")).not.toMatch(/NotWired/);
       const statuses = await s.sql<{ status: string }>("select status from stock_photos order by status");
       expect(statuses.map((r) => r.status)).toEqual(["rejected", "withdrawn"]);

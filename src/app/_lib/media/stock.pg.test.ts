@@ -162,7 +162,10 @@ describe.skipIf(!config)("migration 0011 on scratch Postgres", () => {
     const columns = await s.sql<{ column_name: string }>(
       "select column_name from information_schema.column_privileges where table_name = 'stock_photos' and grantee = 'service_role' and privilege_type = 'UPDATE' order by 1",
     );
-    expect(columns.map((c) => c.column_name)).toEqual(["review_attestation", "reviewed_at", "reviewed_by", "status", "withdrawn_at", "withdrawn_by"]);
+    // 0011's six, plus 0020's withdraw_reason (INV-29 P3 SR1). Sorted here, not by the collation.
+    expect(columns.map((c) => c.column_name).sort()).toEqual(
+      ["review_attestation", "reviewed_at", "reviewed_by", "status", "withdraw_reason", "withdrawn_at", "withdrawn_by"].sort(),
+    );
     for (const role of ["anon", "authenticated"]) {
       expect(await rejects(() => s.sqlAs(role, "select 1 from stock_photos;"))).toMatch(/permission denied/);
     }

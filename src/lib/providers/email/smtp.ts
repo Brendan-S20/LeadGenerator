@@ -186,7 +186,8 @@ const MAX_BACKOFF_MS = 4_000;
 
 /**
  * Renders the wire subject and body. Every template carries its words in the
- * payload: the photo emails (spec 9.7, U7), the G1 site notice, the two
+ * payload: the photo emails (spec 9.7, U7), the G1 site notice, INV-29 P3's
+ * stock photo notice (composed from its pinned block), the two
  * operator lifecycle notices, and the customer's own three notices
  * (`magic_link`, `receipt`, `subscription_canceled`, pinned by the INV-28
  * ruling of 2026-09-27). They ride through verbatim and no customer-facing
@@ -199,6 +200,7 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "photo_link":
     case "photos_up":
     case "site_rebuilt":
+    case "stock_photo_removed":
       return { subject: message.data.subject, text: message.data.text };
     case "receipt":
     case "subscription_canceled":

@@ -8,7 +8,7 @@ import type { PackId } from "@/lib/industry/packs";
 import { Fragment, type ReactNode } from "react";
 import { TableRegion } from "../_components/table-region";
 import { auditFailedBanner } from "../uploads/banners";
-import { BYTES_RETRY_LINE, bytesBanner } from "./banners";
+import { BYTES_RETRY_LINE, bytesBanner, takedownBanner } from "./banners";
 
 /**
  * /ops/stock. The stock library. ADR-0020 decision 3, ADR-0022 decision 6a,
@@ -206,7 +206,14 @@ function PhotoTable({
 }
 
 /** `audit`, `bytes` and `id` from `stock-write.ts`'s redirect. */
-type StockPageQuery = { audit?: string | string[]; bytes?: string | string[]; id?: string | string[] };
+type StockPageQuery = {
+  audit?: string | string[];
+  bytes?: string | string[];
+  id?: string | string[];
+  takedown?: string | string[];
+  sites?: string | string[];
+  open?: string | string[];
+};
 
 export default async function OpsStockPage({ searchParams }: { searchParams: Promise<StockPageQuery> }) {
   await requireOperator();
@@ -216,6 +223,7 @@ export default async function OpsStockPage({ searchParams }: { searchParams: Pro
   const q = await searchParams;
   const auditNote = auditFailedBanner(q.audit);
   const bytesNote = bytesBanner(q);
+  const takedownNote = takedownBanner(q);
   const view = await loadStockLibraryForOps();
   const session = await currentWriteSession();
   const cookieValue = session ? await opsSessionCookieValue() : null;
@@ -244,6 +252,12 @@ export default async function OpsStockPage({ searchParams }: { searchParams: Pro
               <a href={bytesNote.retryHref}>{BYTES_RETRY_LINE}</a>
             </>
           ) : null}
+        </p>
+      ) : null}
+
+      {takedownNote ? (
+        <p className="ops-banner" role="status">
+          {takedownNote}
         </p>
       ) : null}
 

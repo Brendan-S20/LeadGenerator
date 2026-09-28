@@ -214,6 +214,12 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         note="The live version put an owner photo up or took one down, and the ledger write after the swap failed, so no action_log row names it (CF2, INV-1). The owner has not been emailed and the 36-hour alert cannot see it. Re-running the photos promote for the slug writes the rows, then sends the email; the next regenerate refuses until then."
       />
       <AttentionTable
+        id="attn-stock-takedown"
+        title="Stock takedowns not finished"
+        group={needsAttention.stockTakedown}
+        note="A withdrawn stock photo whose site was not rebuilt without it (the frame no longer loads), or whose customer email did not send (INV-29 P3, SR6). Do what each row says first: a refused site needs a regenerate or the photo promote before the re-run can rebuild it. The re-run then rebuilds and retries the email; it never puts another photo in. An email marked position_refilled or no_position has no send path yet. Not modeled without the ops_audit ledger (files mode)."
+      />
+      <AttentionTable
         id="attn-inv2"
         title="Action log unnotified past 36 hours"
         group={needsAttention.unnotified}

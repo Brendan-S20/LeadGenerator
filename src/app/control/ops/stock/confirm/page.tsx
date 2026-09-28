@@ -5,6 +5,7 @@ import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import { CONFIRM_REASON_CSS, WithdrawReasonFields } from "./reason-fields";
 
 /**
  * /ops/stock/confirm. The explicit confirm step for the two destructive stock
@@ -19,6 +20,11 @@ import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
  * session sees the details and a note, but no form and no button: only a
  * write-capable session is shown a token, and the write handler refuses it
  * regardless.
+ *
+ * A withdraw is the INV-29 P3 takedown (docs/03 INV-29, "Ruling 2026-09-28
+ * (sprint jj)"). Its form carries a required reason select, the three codes
+ * with plain labels and no free-text field anywhere (SR1). `need=reason` in
+ * the URL is the handler's bounce for a POST without one.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -33,13 +39,14 @@ const CONFIRM_CSS = `
   border:1px solid var(--np-line);border-radius:var(--np-radius-s);text-decoration:none;font-weight:700}
 .ops-confirm code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .ops-confirm .ops-blast{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--np-danger);line-height:1.45}
+${CONFIRM_REASON_CSS}
 `;
 
 const WHAT: Readonly<Record<"reject" | "withdraw", string>> = {
   reject:
     "Reject moves this pending photo to rejected and deletes its stored copies. It can never be placed on a site. This cannot be undone from the console. For a photo already rejected, this only retries deleting its stored copies.",
   withdraw:
-    "Withdraw moves this approved photo to withdrawn and marks every tenant copy withdrawn, so no new placement can pick it, and the photo stops serving on every site using it at once.",
+    "Withdraw moves this approved photo to withdrawn and marks every tenant copy withdrawn, so no new placement can pick it, and the photo stops serving on every site using it at once. In the same step each of those sites is rebuilt without it, with no other photo put in its place.",
 };
 
 /**
@@ -60,7 +67,7 @@ async function countLiveSites(stockPhotoId: string): Promise<number | null> {
 export default async function OpsStockConfirmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ action?: string; id?: string }>;
+  searchParams: Promise<{ action?: string; id?: string; need?: string }>;
 }) {
   await requireOperator();
   const q = await searchParams;
@@ -93,12 +100,13 @@ export default async function OpsStockConfirmPage({
           <>
             <p className="ops-blast">
               {liveSites === null
-                ? "This photo comes off every site currently using it at once, before any re-dress."
-                : `This photo is live on ${liveSites} site${liveSites === 1 ? "" : "s"}. Withdrawing removes it from all of them at once, before any re-dress.`}
+                ? "This photo comes off every site currently using it at once."
+                : `This photo is live on ${liveSites} site${liveSites === 1 ? "" : "s"}. Withdrawing takes it off all of them at once.`}
             </p>
             <p className="ops-note" style={{ margin: "0 0 8px" }}>
-              The photo comes down now on every site using it, but the owner is not notified and the gap is not re-dressed yet
-              (INV-29 P3, a later task). Use this only when a photo must come down now, not for routine curation.
+              Each claimed customer is owed an email saying which photo came down and why. That email is not approved to send
+              yet, so each one lists as unsent under Needs attention on the Overview, beside any site that could not be rebuilt.
+              Until it is approved, use this only when a photo must come down now, not for routine curation.
             </p>
           </>
         ) : null}
@@ -114,6 +122,7 @@ export default async function OpsStockConfirmPage({
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="confirm" value="1" />
               <input type="hidden" name="csrf" value={csrf} />
+              {action === "withdraw" ? <WithdrawReasonFields need={q.need === "reason"} /> : null}
               <button type="submit">Yes, {action} this photo</button>
               <a className="ops-cancel" href="/ops/stock">
                 Cancel

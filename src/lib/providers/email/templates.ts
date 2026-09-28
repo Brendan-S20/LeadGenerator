@@ -235,6 +235,81 @@ export interface SubscriptionCanceledByOperatorEmailData {
   readonly test: boolean;
 }
 
+// --------------------------------------------------- stock_photo_removed
+//
+// INV-29 P3's customer notice (docs/03, INV-8 amendment 2026-09-28 and INV-29
+// "Ruling 2026-09-28 (sprint jj), P3's customer notice"): a stock photo came
+// off a claimed customer's live site. Transactional: the stored account
+// address only, about his own site, Reply-To `NORTHLIGHT_REPLY_TO`, fixed
+// pinned words. The words are composed in `./stock-removed.ts` from the
+// ruling's block; the send gate re-composes them from the payload and refuses
+// anything else (`./validate.ts`).
+
+/**
+ * Why a stock photo was withdrawn. CLOSED, the ruling's three codes, each one
+ * `reason_line.<code>` branch of the pinned block. Never free text: SR1 forbids
+ * a free-text reason anywhere on the path.
+ */
+export type StockWithdrawReason = "broke_photo_rules" | "rights_request" | "source_removed";
+
+export const STOCK_WITHDRAW_REASONS: readonly StockWithdrawReason[] = Object.freeze(["broke_photo_rules", "rights_request", "source_removed"]);
+
+export function isStockWithdrawReason(value: unknown): value is StockWithdrawReason {
+  return typeof value === "string" && (STOCK_WITHDRAW_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * The placed positions the notice can name, each mapped to its approved
+ * `position_line` branch. The ruling lists exactly these five for
+ * `home_after_faq`; a new stock position is a new approved line first.
+ */
+export type StockRemovedPositionId = "te-home-faq" | "tr-home-faq" | "am-home-faq" | "pb-home-faq" | "md-home-faq";
+
+export const STOCK_REMOVED_POSITION_LINES: Readonly<Record<StockRemovedPositionId, "home_after_faq">> = Object.freeze({
+  "te-home-faq": "home_after_faq",
+  "tr-home-faq": "home_after_faq",
+  "am-home-faq": "home_after_faq",
+  "pb-home-faq": "home_after_faq",
+  "md-home-faq": "home_after_faq",
+});
+
+export function isStockRemovedPositionId(value: unknown): value is StockRemovedPositionId {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(STOCK_REMOVED_POSITION_LINES, value);
+}
+
+/**
+ * The approved payload and nothing else (INV-8 amendment 2026-09-28). No
+ * outcome field, no image, alt text, photographer, Pexels URL or id, media
+ * path or free text. `stockPhotoId` is our library row id, kept for the
+ * outbox record and never rendered.
+ */
+export interface StockPhotoRemovedEmailData {
+  readonly tenantSlug: string;
+  readonly stockPhotoId: string;
+  readonly positionId: StockRemovedPositionId;
+  readonly reason: StockWithdrawReason;
+  readonly withdrawnAt: Date;
+  readonly businessName: string;
+  readonly siteUrl: string;
+  /** True only when the stored subscription is `active`, `paused` or `past_due` (SR4). */
+  readonly plan: boolean;
+  readonly subject: string;
+  readonly text: string;
+}
+
+/** The environment variable naming the watched inbox every reply-to notice names (INV-14 U2). */
+export const WATCHED_REPLY_TO_ENV = "NORTHLIGHT_REPLY_TO";
+
+/**
+ * The watched inbox, lowercased, or null when unset or not one plain address.
+ * The same rule as the app's `watchedReplyTo` (`src/app/_lib/photos/email.ts`),
+ * restated here because that module imports this tree; a test holds the two equal.
+ */
+export function watchedReplyToOf(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const value = env[WATCHED_REPLY_TO_ENV]?.trim().toLowerCase() ?? "";
+  return isSingleAddress(value) ? value : null;
+}
+
 // ------------------------------------------------------------- ops_alert
 //
 // INV-8 amendment 2026-09-27c, conditions O1 to O6: the one internal template.
@@ -393,6 +468,8 @@ export type EmailMessage =
       readonly template: "subscription_canceled_by_operator";
       readonly data: SubscriptionCanceledByOperatorEmailData;
     }
+  /** INV-29 P3: Reply-To is `NORTHLIGHT_REPLY_TO` exactly, checked at send time; sends only once `STOCK_REMOVED_NOTICE_APPROVED`. */
+  | { readonly to: string; readonly replyTo: string; readonly template: "stock_photo_removed"; readonly data: StockPhotoRemovedEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -410,6 +487,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "site_rebuilt",
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
+  "stock_photo_removed",
   "ops_alert",
 ]);
 
@@ -420,6 +498,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "site_rebuilt",
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
+  "stock_photo_removed",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

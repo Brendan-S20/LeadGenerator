@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { applyStockWrite, setStockRejectBytesForTests } from "./stock-write";
+import { applyStockWrite, setStockRejectBytesForTests, setStockTakedownWiringForTests } from "./stock-write";
+import { tenantsUsingStockPhotoForOps } from "./stock";
+import type { TakedownWiring } from "@/app/_lib/media/stock-takedown-wiring";
+import type { StockTables } from "@/app/_lib/media/stock-tables";
 import { opsCsrfToken } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry, type ResolvedOpsSession } from "./accounts-db";
@@ -32,11 +35,30 @@ const GATE: ResolvedOpsSession = {
 let base: Db;
 let audit: OpsAuditEntry[];
 
-function withdrawReq(): NextRequest {
-  return actReq("withdraw", PHOTO);
+function withdrawReq(reason: string | null = "rights_request"): NextRequest {
+  return actReq("withdraw", PHOTO, reason === null ? {} : { reason });
 }
 
-function actReq(action: string, id: string): NextRequest {
+/**
+ * The takedown's wiring with nothing served anywhere: every tenant using the
+ * photo is `nothing_served`. The re-dress itself is proven in
+ * `src/app/_lib/media/stock-takedown.test.ts`; this pins the console around it.
+ */
+const noSites = (tables: StockTables): TakedownWiring => ({
+  redress: {
+    stock: { stockMedia: tables.stockMedia },
+    sites: { readServed: async () => null, promote: async () => ({ outcome: "stale" as const }), recordFailure: async () => undefined },
+    prospect: async () => null,
+    owner: { tables: null as never, review: null as never },
+    notice: { subscriptionState: async () => "none", recipient: async () => null, siteLink: async () => "", sender: { send: async () => ({ sent: true as const }) } },
+  },
+  tenantsUsing: (id) => tenantsUsingStockPhotoForOps(tables, id),
+  operatorId: async () => "op-1",
+  audit: () => async () => true,
+  ledger: async () => [],
+});
+
+function actReq(action: string, id: string, extra: Record<string, string> = {}): NextRequest {
   const csrf = opsCsrfToken(COOKIE, { OPS_SESSION_SIGNING_SECRET: SECRET }) as string;
   return new NextRequest("http://localhost/control/ops/stock/act", {
     method: "POST",
@@ -46,7 +68,7 @@ function actReq(action: string, id: string): NextRequest {
       "content-type": "application/x-www-form-urlencoded",
       cookie: `${OPS_SESSION_COOKIE}=${COOKIE}`,
     },
-    body: new URLSearchParams({ action, id, confirm: "1", csrf }).toString(),
+    body: new URLSearchParams({ action, id, confirm: "1", csrf, ...extra }).toString(),
   });
 }
 
@@ -67,14 +89,65 @@ beforeEach(async () => {
   installAudit(async (e) => {
     audit.push(e);
   });
+  setStockTakedownWiringForTests(noSites);
 });
 
 afterEach(() => {
   installOpsAccounts(null);
   setStoreDbForTests(null);
   setStockRejectBytesForTests(null);
+  setStockTakedownWiringForTests(null);
   if (savedSecret === undefined) delete process.env.OPS_SESSION_SIGNING_SECRET;
   else process.env.OPS_SESSION_SIGNING_SECRET = savedSecret;
+});
+
+const WITHDRAWN_AT = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
+
+describe("SR1: the console withdraw requires one of the three reason codes", () => {
+  it("no reason, or anything but the three codes, bounces to the confirm page and writes nothing", async () => {
+    setStoreDbForTests(base);
+    for (const reason of [null, "", "other", "Rights_Request", "the owner asked"]) {
+      const res = await applyStockWrite(withdrawReq(reason), GATE);
+      expect(res.status, String(reason)).toBe(303);
+      expect(res.headers.get("location"), String(reason)).toBe(`http://localhost:3000/ops/stock/confirm?action=withdraw&id=${PHOTO}&need=reason`);
+    }
+    expect((await base.stockPhotos.getById(PHOTO))?.status).toBe("approved");
+    expect(audit).toEqual([]);
+  });
+
+  it("a reason on approve or reject is ignored, never recorded", async () => {
+    setStoreDbForTests(base);
+    await applyStockWrite(actReq("reject", PHOTO, { reason: "rights_request" }), GATE);
+    expect(JSON.stringify(audit)).not.toContain("rights_request");
+  });
+});
+
+describe("the console withdraw is the P3 takedown, and its one stock.withdraw row is the takedown's", () => {
+  it("a completed withdraw: the library row and reason, one row naming the operator, the reason and each tenant, and the counts in the redirect", async () => {
+    setStoreDbForTests(base);
+    const res = await applyStockWrite(withdrawReq("source_removed"), GATE);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=done&sites=0&open=0");
+    expect((await base.stockPhotos.getById(PHOTO))?.status).toBe("withdrawn");
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "stock.withdraw",
+        target: PHOTO,
+        detail: { pack: "trades_replacement", reason: "source_removed", withdrawnAt: WITHDRAWN_AT, tenants: 0, redress: {}, notices: {}, positions: {}, refs: {} },
+      },
+    ]);
+  });
+
+  it("each tenant using the photo is re-dressed in the same request and recorded by slug", async () => {
+    const { placeStockPhoto } = await import("@/app/_lib/media/stock-store");
+    const { ensureTenant } = await import("@/app/_lib/testing/store-backend");
+    await ensureTenant("alpha-drains", base);
+    await placeStockPhoto("alpha-drains", PHOTO, { tables: stockTablesFrom(base), env: { NODE_ENV: "production" } });
+    setStoreDbForTests(base);
+    const res = await applyStockWrite(withdrawReq(), GATE);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=done&sites=1&open=0");
+    expect(audit[0]!.detail).toMatchObject({ reason: "rights_request", tenants: 1, redress: { "alpha-drains": "nothing_served" } });
+  });
 });
 
 describe("condition 2: a withdraw whose library row moved is audited even when a later step throws", () => {
@@ -88,10 +161,15 @@ describe("condition 2: a withdraw whose library row moved is audited even when a
     );
     const res = await applyStockWrite(withdrawReq(), GATE);
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=attention&sites=0&open=1");
     expect((await base.stockPhotos.getById(PHOTO))?.status).toBe("withdrawn");
     expect(audit).toEqual([
-      { operatorId: "op-1", action: "stock.withdraw", target: PHOTO, detail: { pack: "trades_replacement", markTenantCopies: "threw", error: "Error" } },
+      {
+        operatorId: "op-1",
+        action: "stock.withdraw",
+        target: PHOTO,
+        detail: { pack: "trades_replacement", reason: "rights_request", withdrawnAt: WITHDRAWN_AT, markTenantCopies: "threw", error: "Error" },
+      },
     ]);
     expect(JSON.stringify(audit)).not.toContain("owner@example.test");
   });
@@ -105,9 +183,14 @@ describe("condition 2: a withdraw whose library row moved is audited even when a
       }),
     );
     const res = await applyStockWrite(withdrawReq(), GATE);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=attention&sites=0&open=1");
     expect(audit).toEqual([
-      { operatorId: "op-1", action: "stock.withdraw", target: PHOTO, detail: { pack: "trades_replacement", tenantsUsing: "threw", error: "Error" } },
+      {
+        operatorId: "op-1",
+        action: "stock.withdraw",
+        target: PHOTO,
+        detail: { pack: "trades_replacement", reason: "rights_request", withdrawnAt: WITHDRAWN_AT, tenantsUsing: "threw", error: "Error" },
+      },
     ]);
   });
 
@@ -125,12 +208,6 @@ describe("condition 2: a withdraw whose library row moved is audited even when a
     expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock");
     expect((await base.stockPhotos.getById(PHOTO))?.status).toBe("approved");
     expect(audit).toEqual([]);
-  });
-
-  it("a completed withdraw keeps its one row with the unchanged detail", async () => {
-    setStoreDbForTests(base);
-    await applyStockWrite(withdrawReq(), GATE);
-    expect(audit).toEqual([{ operatorId: "op-1", action: "stock.withdraw", target: PHOTO, detail: { pack: "trades_replacement" } }]);
   });
 });
 
@@ -150,7 +227,7 @@ describe("an audit-write failure never hides what the write did", () => {
     try {
       const res = await applyStockWrite(withdrawReq(), GATE);
       expect(res.status).toBe(303);
-      expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?audit=failed");
+      expect(res.headers.get("location")).toBe("http://localhost:3000/ops/stock?takedown=attention&sites=0&open=1&audit=failed");
       expect(logged.mock.calls).toEqual([["[ops] ops_audit row not written for stock.withdraw: Error"]]);
     } finally {
       logged.mockRestore();

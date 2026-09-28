@@ -11,16 +11,22 @@
  * a header-injection string). `null` means the message may be delivered.
  */
 
+import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import type { EmailErrorKind } from "./errors";
+import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
   isOperatorPauseReason,
   isSingleAddress,
+  isStockRemovedPositionId,
+  isStockWithdrawReason,
   OPS_ALERT_MAX_ROWS,
   OPS_ALERT_TO_ENV,
   opsAlertRecipient,
   requiresReplyTo,
+  watchedReplyToOf,
+  WATCHED_REPLY_TO_ENV,
   type EmailMessage,
 } from "./templates";
 
@@ -57,6 +63,84 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
 
   if (message.template === "ops_alert") return opsAlertProblemOf(message, env);
 
+  if (message.template === "stock_photo_removed") {
+    // The payload first, so a malformed notice is named as malformed even
+    // while the gate is shut; then the gate, last, for every notice.
+    const payloadProblem = stockPhotoRemovedProblemOf(message, env);
+    if (payloadProblem) return payloadProblem;
+    if (!STOCK_REMOVED_NOTICE_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The stock_photo_removed notice is not approved to send yet (STOCK_REMOVED_NOTICE_APPROVED is false, docs/03 INV-29 SR1 to SR7).",
+      };
+    }
+  }
+
+  return null;
+}
+
+const STOCK_REMOVED_MESSAGE_KEYS = ["data", "replyTo", "template", "to"];
+const STOCK_REMOVED_DATA_KEYS = [
+  "businessName",
+  "plan",
+  "positionId",
+  "reason",
+  "siteUrl",
+  "stockPhotoId",
+  "subject",
+  "tenantSlug",
+  "text",
+  "withdrawnAt",
+];
+/** Far enough past any withdraw that the date rule writes the year. */
+const YEAR_APART_MS = 400 * 24 * 60 * 60 * 1000;
+
+/**
+ * INV-29 P3's notice (INV-8 amendment 2026-09-28; the INV-29 ruling
+ * 2026-09-28, SR5). The message and its data carry exactly the approved
+ * fields and nothing else, past a cast too. Reply-To is `NORTHLIGHT_REPLY_TO`,
+ * read now, with no fallback. Every fact is well formed, the position and
+ * reason are approved codes, the link passes `isSiteLinkOnly`, and the
+ * subject and text are exactly the pinned composition of those facts, so no
+ * sentence can ride in that the ruling did not approve. Does not check the
+ * approval gate; `sendProblemOf` does, after this. Messages never quote a value.
+ */
+export function stockPhotoRemovedProblemOf(
+  message: Extract<EmailMessage, { template: "stock_photo_removed" }>,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): SendProblem | null {
+  const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The stock_photo_removed template ${why}.` });
+  if (!sameKeys(message, STOCK_REMOVED_MESSAGE_KEYS)) return invalid("carries exactly to, replyTo, template and data");
+  const expected = watchedReplyToOf(env);
+  if (expected === null) {
+    return { kind: "not_configured", message: `${WATCHED_REPLY_TO_ENV} is not set to one plain address, so no stock_photo_removed notice can be sent. There is no fallback.` };
+  }
+  if (message.replyTo !== expected) return invalid(`replies only to ${WATCHED_REPLY_TO_ENV}`);
+  if (!isSingleAddress(message.to.trim())) return invalid("goes to one plain account address");
+  const data = message.data as unknown;
+  if (data === null || typeof data !== "object" || !sameKeys(data, STOCK_REMOVED_DATA_KEYS)) {
+    return invalid("carries exactly its approved fields and nothing else");
+  }
+  const d = message.data;
+  if (typeof d.tenantSlug !== "string" || !SLUG.test(d.tenantSlug)) return invalid("needs a tenant slug");
+  if (typeof d.stockPhotoId !== "string" || !UUID.test(d.stockPhotoId)) return invalid("needs a library photo id");
+  if (!isStockRemovedPositionId(d.positionId)) return invalid("needs an approved position");
+  if (!isStockWithdrawReason(d.reason)) return invalid("needs a reason from the closed list");
+  if (!isDate(d.withdrawnAt)) return invalid("needs the withdraw time");
+  if (typeof d.businessName !== "string" || d.businessName.trim() === "" || /[\r\n{}]/.test(d.businessName)) return invalid("needs the business name");
+  if (typeof d.siteUrl !== "string" || !isSiteLinkOnly(d.siteUrl)) return invalid("carries only the site link");
+  if (typeof d.plan !== "boolean") return invalid("needs plan as true or false");
+  const facts = { businessName: d.businessName, withdrawnAt: d.withdrawnAt, positionId: d.positionId, reason: d.reason, siteUrl: d.siteUrl, plan: d.plan };
+  let composed: { subject: string; text: string }[];
+  try {
+    // The date rule's two forms, without the year and with it: which one the
+    // builder wrote depends on its own clock, and a notice built on December 31
+    // may send on January 1. Every other word is fixed by the facts.
+    composed = [stockPhotoRemovedCopy(facts, d.withdrawnAt), stockPhotoRemovedCopy(facts, new Date(d.withdrawnAt.getTime() + YEAR_APART_MS))];
+  } catch {
+    return invalid("needs facts the approved block can compose");
+  }
+  if (!composed.some((c) => c.subject === d.subject && c.text === d.text)) return invalid("carries exactly the approved words for its facts");
   return null;
 }
 

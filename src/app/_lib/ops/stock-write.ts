@@ -1,20 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { storeDb } from "@/app/_lib/data-backend";
-import {
-  approveStockPhotos,
-  rejectStockPhotos,
-  withdrawStockPhotos,
-  type ReviewResult,
-} from "@/app/_lib/media/stock-store";
-import { stockTablesFrom } from "@/app/_lib/media/stock-tables";
+import { approveStockPhotos, rejectStockPhotos, type ReviewResult } from "@/app/_lib/media/stock-store";
+import { stockTablesFrom, type StockTables } from "@/app/_lib/media/stock-tables";
+import { isStockWithdrawReason, noticeSettled, outcomeLabel, redressSettled, takedownStockPhoto, type StockWithdrawReason } from "@/app/_lib/media/stock-takedown";
+import { takedownWiring, type TakedownWiring } from "@/app/_lib/media/stock-takedown-wiring";
 import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import type { ResolvedOpsSession } from "./accounts-db";
-import { tenantsUsingStockPhotoForOps } from "./stock";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
-import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
+import { recordOpsAudit, withAuditFlag } from "./write-audit";
 
 /**
  * The stock library's console write, the first console write control (ADR-0022
@@ -35,14 +31,27 @@ import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write
  * consent_grant_id: a stock approval is operator-attested, not an action on a
  * customer's behalf).
  *
+ * WITHDRAW IS THE INV-29 P3 TAKEDOWN (sprint jj; docs/03 INV-29, "Ruling
+ * 2026-09-28 (sprint jj)", SR1 to SR7). The confirm form carries a required
+ * reason, one of the three codes and nothing else (SR1); a withdraw POST
+ * without one bounces back to the confirm page and writes nothing. With one,
+ * this calls `takedownStockPhoto` (`src/app/_lib/media/stock-takedown.ts`),
+ * the same function `npm run stock -- withdraw` calls: it withdraws the
+ * library row and every tenant copy, re-dresses every served site that drew
+ * the photo in the same request (removal only, bound 8), and sends each
+ * claimed customer's notice. The takedown writes the act's ONE ops_audit row
+ * itself (`stock.withdraw`: reason, each tenant's outcome and notice, and the
+ * step that threw if one did), through the `audit` writer this handler hands
+ * it, which is `recordOpsAudit` for this operator. So this handler writes no
+ * `stock.withdraw` row of its own. The redirect carries the outcome counts
+ * (`takedown=done|attention`) and `audit=failed` when the row did not land.
+ *
  * EVERY RECORDED WRITE IS AUDITED (condition 2, sprint 2026-09-27-ff). A
- * withdraw is three steps: the library row, then every tenant copy, then the
- * tenants-using read. Once the library row is withdrawn the photo has stopped
- * serving everywhere, so if a later step throws, that recorded write still gets
- * its ops_audit row, with the thrown step and the error's class (never its
- * message) in `detail`. approve and reject are one status write each, the last
- * step, so a throw there recorded nothing. The audit write never throws
- * (`recordOpsAudit`); a failure adds `audit=failed` to the redirect.
+ * withdraw's recorded write is the library row: once it has moved, the
+ * takedown audits whatever happens after (ADR-0024 decision 1). approve and
+ * reject are one status write each, the last step, so a throw there recorded
+ * nothing. The audit write never throws (`recordOpsAudit`); a failure adds
+ * `audit=failed` to the redirect.
  *
  * REJECT DELETES THE REJECTED BYTES (ADR-0021's hygiene track), after the
  * status write, through `rejectStockPhotos`. A delete that fails never undoes
@@ -54,6 +63,12 @@ import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write
  */
 
 let installedRejectBytes: Pick<StockBytesHygiene, "removeRejected"> | null = null;
+let installedTakedown: ((tables: StockTables) => TakedownWiring) | null = null;
+
+/** Test hook: the takedown's wiring (served sites, owner tables, notice sender), or `null` for this backend's. Never called from app code. */
+export function setStockTakedownWiringForTests(wiring: ((tables: StockTables) => TakedownWiring) | null): void {
+  installedTakedown = wiring;
+}
 
 /** Test hook: the bytes store reject deletes through, or `null` for the live bucket. Never called from app code. */
 export function setStockRejectBytesForTests(bytes: Pick<StockBytesHygiene, "removeRejected"> | null): void {
@@ -153,21 +168,15 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
   if (action === "approve" && body.get("attest") !== "1") {
     return seeOther(req, "/ops/stock");
   }
+  // SR1: a withdraw names exactly one of the three codes, or bounces back to
+  // its confirm page having written nothing. The value is never echoed.
+  if (action === "withdraw") {
+    const reason = body.get("reason");
+    if (!isStockWithdrawReason(reason)) return seeOther(req, `/ops/stock/confirm?action=withdraw&id=${id}&need=reason`);
+    return applyStockTakedown(req, gate, id, reason);
+  }
 
-  const base = stockTablesFrom(storeDb());
-  // The withdraw's first write is the library row. The tracker records that it
-  // landed, so a throw from the tenant copies or the tenants-using read after it
-  // is audited rather than dropped, without forking `withdrawStockPhotos`.
-  let libraryWithdrawn = false;
-  let tenantCopiesWithdrawn = false;
-  const tables: typeof base = {
-    stockPhotos: afterResolve(base.stockPhotos, "withdraw", () => {
-      libraryWithdrawn = true;
-    }),
-    stockMedia: afterResolve(base.stockMedia, "markWithdrawn", () => {
-      tenantCopiesWithdrawn = true;
-    }),
-  };
+  const tables = stockTablesFrom(storeDb());
   const operator = gate.operator.displayName;
   const entry = { operatorId: gate.operator.id, action: `stock.${action}`, target: id } as const;
   let result: ReviewResult | undefined;
@@ -177,22 +186,13 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
     pack = photo?.pack ?? null;
     if (action === "approve") {
       [result] = await approveStockPhotos([id], { operator, attest: true }, { tables });
-    } else if (action === "reject") {
-      [result] = await rejectStockPhotos([id], { operator }, { tables, bytes: rejectBytes() });
     } else {
-      [result] = await withdrawStockPhotos([id], { operator }, {
-        tables,
-        tenantsUsing: (photoId) => tenantsUsingStockPhotoForOps(tables, photoId),
-      });
+      [result] = await rejectStockPhotos([id], { operator }, { tables, bytes: rejectBytes() });
     }
-  } catch (err) {
+  } catch {
     // A refused name, a store fault before any write: nothing is claimed,
-    // nothing is audited. A withdraw whose library row already moved is a
-    // recorded write, so it is audited with the step that threw.
-    if (!libraryWithdrawn) return seeOther(req, "/ops/stock");
-    const step = tenantCopiesWithdrawn ? "tenantsUsing" : "markTenantCopies";
-    const audited = await recordOpsAudit({ ...entry, detail: { pack, [step]: "threw", error: thrownKind(err) } });
-    return seeOther(req, withAuditFlag("/ops/stock", audited));
+    // nothing is audited.
+    return seeOther(req, "/ops/stock");
   }
 
   // One ops_audit row per completed write, naming the operator, in addition to
@@ -214,4 +214,37 @@ export async function applyStockWrite(req: NextRequest, gate: ResolvedOpsSession
   }
 
   return seeOther(req, "/ops/stock");
+}
+
+/**
+ * The console withdraw: `takedownStockPhoto` with this operator's audit
+ * writer. A throw before the library row moved (a store fault) records
+ * nothing and writes no row; a withdraw that found nothing to move (unknown
+ * id, not approved) writes no row either. Every other outcome was audited by
+ * the takedown, and the redirect reports it.
+ */
+async function applyStockTakedown(req: NextRequest, gate: ResolvedOpsSession, id: string, reason: StockWithdrawReason): Promise<Response> {
+  const tables = stockTablesFrom(storeDb());
+  const wiring = (installedTakedown ?? ((t: StockTables) => takedownWiring(t)))(tables);
+  const operatorId = gate.operator.id;
+  let report: Awaited<ReturnType<typeof takedownStockPhoto>>;
+  try {
+    report = await takedownStockPhoto(
+      { stockPhotoId: id, operator: gate.operator.displayName, reason },
+      {
+        tables,
+        redress: wiring.redress,
+        tenantsUsing: wiring.tenantsUsing,
+        audit: (e) => recordOpsAudit({ operatorId, action: e.action, target: e.target, detail: e.detail }),
+      },
+    );
+  } catch {
+    return seeOther(req, "/ops/stock");
+  }
+  if (report.kind !== "done") return seeOther(req, "/ops/stock");
+  const tenants = report.tenants ?? [];
+  const attention =
+    tenants.filter((t) => !redressSettled(outcomeLabel(t.outcome)) || (t.notice !== null && !noticeSettled(t.notice))).length + (report.threw ? 1 : 0);
+  const outcome = attention > 0 ? "attention" : "done";
+  return seeOther(req, withAuditFlag(`/ops/stock?takedown=${outcome}&sites=${tenants.length}&open=${attention}`, report.audited));
 }

@@ -40,7 +40,9 @@
  *   (g) ADR-0024: nothing under `src/app/_lib/ops` but `write-audit.ts` writes
  *       ops_audit through `writeOpsAudit` directly, and every named write
  *       route's POST hands the write to a console writer whose local call
- *       closure reaches `recordOpsAudit`.
+ *       closure reaches `recordOpsAudit`; and (g3, sprint jj) every `audit:`
+ *       writer a console module injects into a shared function (the stock
+ *       withdraw's `takedownStockPhoto`) goes through `recordOpsAudit`.
  *
  * Test files are exempt from (a) to (e): Next serves none of them. The scan
  * parses with the TypeScript compiler, so comments never count, and it
@@ -746,6 +748,35 @@ function directAuditViolations(file: string, source: string): string[] {
   return out;
 }
 
+/**
+ * (g3), sprint jj: a console writer may hand the write to a shared function
+ * that writes its own ops_audit row through an injected `audit` writer (the
+ * stock withdraw hands `takedownStockPhoto` one). Every `audit:` property
+ * whose value is a function must then go through `recordOpsAudit`, or be the
+ * record-only writer shape (g1) already allows. Otherwise the handler would
+ * still reach `recordOpsAudit` on another path and (g2) would pass while the
+ * delegated write's row bypassed ADR-0024.
+ */
+function injectedAuditViolations(file: string, source: string): string[] {
+  if (file === WRITE_AUDIT || file === ACCOUNTS_DB || isTest(file)) return [];
+  const sf = parse(file, source);
+  const out: string[] = [];
+  walk(sf, (n) => {
+    if (!ts.isPropertyAssignment(n) || !ts.isIdentifier(n.name) || n.name.text !== "audit") return;
+    const init = n.initializer;
+    if (!ts.isArrowFunction(init) && !ts.isFunctionExpression(init)) return;
+    let records = false;
+    walk(init, (c) => {
+      if (ts.isCallExpression(c) && calleeName(c) === "recordOpsAudit") records = true;
+    });
+    if (records) return;
+    const body = ts.isArrowFunction(init) ? init.body : null;
+    if (body && ts.isCallExpression(body) && ts.isIdentifier(body.expression) && body.expression.text === "writeOpsAudit" && isRecordOnlyWriter(sf, body.expression)) return;
+    out.push(`${rel(file)}:${lineOf(sf, n)} hands a write an audit writer that does not go through recordOpsAudit (ADR-0024)`);
+  });
+  return out;
+}
+
 /** Top-level functions (declarations and const arrows or function expressions) by name. */
 function localFunctions(sf: ts.SourceFile): Map<string, ts.Node> {
   const out = new Map<string, ts.Node>();
@@ -936,7 +967,11 @@ describe("INV-28 over the real tree", () => {
   });
 
   it("(g) ADR-0024: no console module writes ops_audit directly, and every named write handler audits through recordOpsAudit", () => {
-    const v = [...scan(served(OPS_LIB), directAuditViolations), ...[...NAMED_WRITE_ROUTES].flatMap((r) => unauditedWriterViolations(r))];
+    const v = [
+      ...scan(served(OPS_LIB), directAuditViolations),
+      ...scan(served(OPS_LIB), injectedAuditViolations),
+      ...[...NAMED_WRITE_ROUTES].flatMap((r) => unauditedWriterViolations(r)),
+    ];
     expect(v, `ADR-0024 (an audit write never throws). Offending uses:\n  ${v.join("\n  ")}`).toEqual([]);
   });
 
@@ -1122,6 +1157,22 @@ describe("each clause bites: planted sources fail", () => {
     const stockWriter = join(OPS_LIB, "stock-write.ts");
     const stockStripped = read(stockWriter).replace(/recordOpsAudit\(/g, "Promise.resolve(");
     expect(unauditedWriterViolations(STOCK_ACT_ROUTE, planted(stockWriter, stockStripped)).length).toBeGreaterThan(0);
+  });
+
+  it("(g3) the stock withdraw's injected audit writer must be recordOpsAudit; a bypass is caught even while the handler reaches recordOpsAudit elsewhere", () => {
+    const stockWriter = join(OPS_LIB, "stock-write.ts");
+    const real = read(stockWriter);
+    expect(injectedAuditViolations(stockWriter, real)).toEqual([]);
+    const bypass = real.replace(/audit: \(e\) => recordOpsAudit\([^\n]*\),/, "audit: async () => true,");
+    expect(bypass).not.toBe(real);
+    // (g2) alone is fooled: approve and reject still reach recordOpsAudit.
+    expect(unauditedWriterViolations(STOCK_ACT_ROUTE, planted(stockWriter, bypass))).toEqual([]);
+    expect(injectedAuditViolations(stockWriter, bypass)).toEqual([expect.stringContaining("does not go through recordOpsAudit")]);
+    const direct = real.replace(/audit: \(e\) => recordOpsAudit\(/, "audit: (e) => writeOpsAudit(");
+    expect(injectedAuditViolations(stockWriter, direct)).toHaveLength(1);
+    // photo-write's record-only default writer stays allowed.
+    const photoWriter = join(OPS_LIB, "photo-write.ts");
+    expect(injectedAuditViolations(photoWriter, read(photoWriter))).toEqual([]);
   });
 
   it("(d) a page that loads before it gates, or never gates", () => {
