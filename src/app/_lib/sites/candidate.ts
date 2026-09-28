@@ -1,11 +1,16 @@
-import { generateSite } from "@/lib/pipeline/run";
-import type { QaReport } from "@/lib/pipeline/qa";
+import { generateSite, type OwnerPhotoSource } from "@/lib/pipeline/run";
+import type { Finding, QaReport } from "@/lib/pipeline/qa";
+import { mediaIdsInText } from "@/lib/pipeline/qa-rendered";
+import type { OwnerPhotoRender } from "@/lib/photos/owner";
+import type { SlotKind } from "@/lib/photos/slots";
+import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { derivePresentation } from "@/lib/design/derive";
 import type { PresentationRecord } from "@/lib/design/variation";
 import type { SitePlan } from "@/lib/schemas/site";
 import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "./inputs";
 import { renderFromInputs } from "./render";
+import { gateServedBytes } from "./served-gate";
 import type { FailureRecord, GenerationRecord, ProspectRecord, StoredSite } from "./store";
 
 /**
@@ -29,6 +34,24 @@ import type { FailureRecord, GenerationRecord, ProspectRecord, StoredSite } from
  * refuses throws `GenerationPinError` before the first model call, so the
  * caller can refuse with nothing spent. Without a pin the presentation is
  * derived from the tenant's seed and the plan's theme, exactly as before.
+ *
+ * OWNER PHOTOS (ADR-0019 decision 6: "with no served version yet, approval
+ * only records, and the next generation's DRESS stage reads approved rows").
+ * With `ownerPhotos`, DRESS places the caller's approved map and the stored
+ * inputs record what it drew, as `ownerPhotos` and as the version's
+ * `ownerChange.added`: this version put those photos up. That is the same
+ * record a promote leaves when its ledger write fails after the swap, so the
+ * promote's own machinery finishes it: `ownerLedgerMissing` names the ids,
+ * the promote's step 1 writes one site_photos action_log row per grant at
+ * this version's `generation.finishedAt` (INV-1), its step 7 sends the
+ * photos-up email and stamps `notified_at` (INV-2, INV-14 B5), CF2's
+ * needs-attention lists the version until then, and a regenerate refuses
+ * `owner_ledger_pending`. The caller that stores the version runs the
+ * promote right after the write lands. The stored bytes are gated again
+ * here, rendered from the stored inputs with the derived presentation, with
+ * the rendered gate's owner rule handed the same map. A first generation
+ * only: `pin` means a served site exists, whose photos the regenerate
+ * carries forward itself, so the two together are refused before any spend.
  */
 
 const TENANT_ROOT =
@@ -49,6 +72,13 @@ export interface CandidateRequest {
   readonly startedAt: Date;
   /** The served presentation to keep. Omitted, the presentation is derived. */
   readonly pin?: PresentationRecord;
+  /**
+   * Approved owner photos for a first generation, built by the caller from
+   * LIVE rows (approved, grant unrevoked, variant readable) through the
+   * promote's `buildOwnerMap`, never from a stored map. Omitted, none are
+   * placed and the stored map is empty, exactly as before.
+   */
+  readonly ownerPhotos?: OwnerPhotoSource;
   readonly now?: () => Date;
 }
 
@@ -71,6 +101,10 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
   const { slug, record, stockPort } = req;
   const seed = record.seed ?? slug;
   const siteUrl = `https://${slug}.${TENANT_ROOT}`;
+  if (req.ownerPhotos && req.pin) {
+    // Checked before the first model call, so a misuse spends nothing.
+    throw new Error("Owner photos are placed by a first generation only; a pinned regenerate carries served photos forward itself.");
+  }
   // Stock is wired only now that `/_media` serves it (src/app/_lib/media/
   // serve.ts): a band whose bytes 404 is worse than no band. With no port,
   // or an empty library, generateSite places nothing and makes no place
@@ -81,6 +115,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     siteUrl,
     ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
     ...(req.pin ? { pin: { presentation: req.pin } } : {}),
+    ...(req.ownerPhotos ? { ownerPhotos: req.ownerPhotos } : {}),
   });
   const finishedAt = now();
   const spend: Spend = {
@@ -121,6 +156,12 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
   // under the tenant's media ids; the tenant `media` rows DRESS minted are
   // its durable record. An empty placement renders no band, so the page
   // bytes match a site generated before stock existed.
+  // Owner photos (ADR-0019 decision 6): exactly what DRESS drew and the
+  // pipeline's gate passed, recorded as this version's owner change so the
+  // promote's ledger finish and email complete it (see the module comment).
+  const ownerMap = result.ownerPhotos ?? {};
+  const ownerEntries = Object.entries(ownerMap) as [SlotKind, OwnerPhotoRender][];
+  const ownerIds = ownerEntries.map(([, p]) => p.mediaId).sort();
   const inputs: StoredSiteInputs = {
     schema: SITE_INPUTS_SCHEMA,
     plan: result.plan,
@@ -133,9 +174,51 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     factsSha256: factsDigest(record.facts),
     proofSha256: proofDigest(record.proof),
     seed,
-    ownerPhotos: {},
+    ownerPhotos: ownerIds.length > 0 ? ownerMap : {},
+    ...(ownerIds.length > 0 ? { ownerChange: { added: ownerIds, removed: [] } } : {}),
   };
   const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
+
+  if (ownerIds.length > 0) {
+    // The pipeline gated its own render; what is stored renders from these
+    // inputs with the derived presentation. Gate those exact bytes with the
+    // same map (ADR-0019 decision 6), and hold them to drawing exactly it.
+    const owners: OwnerImage[] = ownerEntries.map(([kind, photo]) => ({
+      source: "owner",
+      slotKind: kind,
+      slotId: req.ownerPhotos?.slotIdOf?.(photo.mediaId) ?? kind,
+      mediaId: photo.mediaId,
+      alt: photo.alt,
+    }));
+    const placed: PlacedImage[] = [...inputs.stock, ...owners];
+    const gated = gateServedBytes({
+      inputs,
+      pages,
+      facts: record.facts,
+      ...(record.proof ? { proof: record.proof } : {}),
+      placed,
+      ownerPhotos: ownerMap,
+    });
+    const drawn = new Set(Object.values(pages).flatMap((html) => mediaIdsInText(html)).filter((id) => ownerIds.includes(id)));
+    const findings: Finding[] = [...gated.qa.findings];
+    if (drawn.size !== ownerIds.length) {
+      findings.push({
+        severity: "blocker",
+        rule: "ADR-0019 render-unstable",
+        where: "owner photos",
+        detail: "The stored pages draw a different set of owner photos from the map the pipeline placed.",
+      });
+    }
+    const blockers = findings.filter((f) => f.severity === "blocker");
+    if (blockers.length > 0) {
+      const failure: FailureRecord = {
+        error: `QA gate failed on the stored pages with owner photos: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
+        at: finishedAt.toISOString(),
+        qa: { findings },
+      };
+      return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: { passed: false, metrics: gated.qa.metrics, findings } };
+    }
+  }
 
   const generation: GenerationRecord = {
     channel: req.channel,

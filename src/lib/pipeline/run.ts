@@ -6,10 +6,14 @@ import { renderSite } from "@/lib/render/html";
 import type { StockImage } from "@/lib/photos/stock";
 import { placeStock, type StockLibraryPort, type StockPlacement, type StockSkip } from "./stock";
 import { checkPlacedStock } from "./qa-stock";
-import { gateRenderedSite } from "./qa-rendered";
+import { gateRenderedSite, mediaIdsInText } from "./qa-rendered";
 import { composePages } from "./dress";
 import { THEME_IDS, type ThemeId } from "@/lib/design/themes";
 import type { PresentationRecord } from "@/lib/design/variation";
+import type { PackId } from "@/lib/industry/packs";
+import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
+import type { SlotKind } from "@/lib/photos/slots";
+import type { OwnerImage } from "@/lib/photos/stock";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -44,6 +48,77 @@ export interface GenerationResult {
    * the pin existed.
    */
   presentation?: PresentationRecord;
+  /**
+   * Present only when the run was given owner photos
+   * (`GenerateSiteOptions.ownerPhotos`): the photos the renderer actually
+   * drew, a subset of the offered map, and exactly the map the rendered gate
+   * held the pages to. Store this as the version's owner map. An offered
+   * photo the plan has no position for is not in it and waits, unrendered
+   * (ADR-0019 decision 7). Absent when none were offered, so a run without
+   * owner photos returns exactly what it did before they existed.
+   */
+  ownerPhotos?: OwnerPhotoMap;
+}
+
+/**
+ * Approved owner photos for a first generation. ADR-0019 decision 6 ("with
+ * no served version yet, approval only records, and the next generation's
+ * DRESS stage reads approved rows") and decision 7 (the renderer places them
+ * from the fixed per-pack map; the model never sees a photo).
+ *
+ * THE MAP IS THE CALLER'S, AND THE GATE TRUSTS IT. The rendered gate's owner
+ * rule passes any photo in the map it is handed (ADR-0019 sprint hh
+ * addendum), so the caller builds it from LIVE rows: approved, the grant
+ * unrevoked, the 640 WebP variant readable, placed by the promote's own
+ * `buildOwnerMap`. Never from a stored version's map, which can still hold a
+ * photo withdrawn or a grant revoked since.
+ *
+ * A function of the pack, because the pack is PLAN's output: the photos were
+ * asked for against a pack's slots, and which of them has a position depends
+ * on the pack the plan chose. Called once, after PLAN and after a pin, before
+ * anything renders. The map it returns is copied, so a caller mutating its
+ * own object while the run is in flight cannot change what is drawn.
+ *
+ * Placing a photo on a site is a photo going up: INV-1's amendment wants one
+ * site_photos action_log row on its grant and INV-2 the photos-up email. The
+ * pipeline writes neither. It returns what it drew (`ownerPhotos` on the
+ * result); the caller that stores the version records it as that version's
+ * owner change, which the promote's ledger finish and email then complete.
+ */
+export interface OwnerPhotoSource {
+  readonly mapFor: (pack: PackId) => OwnerPhotoMap;
+  /**
+   * The owner slot id a media id was uploaded to, for the placed-image
+   * record the stock checks read (`OwnerImage.slotId`). Missing, the slot
+   * kind stands in, as the promote's gate does for a row it cannot find.
+   */
+  readonly slotIdOf?: (mediaId: string) => string | undefined;
+}
+
+/** A shallow copy of each entry, variant sets included, so the map drawn is the map gated. */
+function snapshotOwnerMap(map: OwnerPhotoMap): OwnerPhotoMap {
+  const out: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  for (const [kind, photo] of Object.entries(map ?? {}) as [SlotKind, OwnerPhotoRender | undefined][]) {
+    if (!photo) continue;
+    out[kind] = {
+      ...photo,
+      variants: { avif: { ...photo.variants.avif }, webp: { ...photo.variants.webp } },
+    };
+  }
+  return out;
+}
+
+/** Only the entries whose media id the pages drew. */
+function drawnOnly(map: OwnerPhotoMap, drawn: ReadonlySet<string>): OwnerPhotoMap {
+  const out: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  for (const [kind, photo] of Object.entries(map) as [SlotKind, OwnerPhotoRender][]) if (drawn.has(photo.mediaId)) out[kind] = photo;
+  return out;
+}
+
+function mediaIdsDrawn(rendered: readonly { html: string }[]): Set<string> {
+  const out = new Set<string>();
+  for (const page of rendered) for (const id of mediaIdsInText(page.html)) out.add(id);
+  return out;
 }
 
 /**
@@ -151,6 +226,14 @@ export interface GenerateSiteOptions {
    * pinned presentation. Omitted, the run is exactly the unpinned pipeline.
    */
   pin?: GenerationPin;
+  /**
+   * Approved owner photos to place (ADR-0019 decisions 6 and 7), for a first
+   * generation only: a regenerate carries served photos forward itself and
+   * never puts a new one up (docs/03 INV-14, the carry-forward review), so it
+   * never passes this. Omitted, no owner photo is drawn and the run is
+   * exactly the pipeline before this option existed.
+   */
+  ownerPhotos?: OwnerPhotoSource;
 }
 
 export async function generateSite(
@@ -212,33 +295,76 @@ export async function generateSite(
     : { images: [], media: [], skipped: [] };
 
   const surface = options.surface ?? "preview";
+  const renderAll = (owner: OwnerPhotoMap) =>
+    pages.map((page) => ({
+      path: page.path,
+      html: renderSite({
+        facts,
+        plan: planned.value,
+        pages,
+        activePath: page.path,
+        siteUrl: options.siteUrl ?? "https://preview.invalid",
+        ...(options.proof ? { proof: options.proof } : {}),
+        previewBanner: surface === "preview",
+        stock: placement.images,
+        ...(pinned ? { presentation: pinned } : {}),
+        // An empty map is omitted, so a run with no owner photos renders byte
+        // for byte as it did before they existed.
+        ...(Object.keys(owner).length > 0 ? { ownerPhotos: owner } : {}),
+      }),
+    }));
+
+  // DRESS: owner photo placement (ADR-0019 decisions 6 and 7). The caller's
+  // map, built from live approved rows, is offered to the renderer, which
+  // places each photo at its kind's fixed position or draws the plate; only
+  // what it drew is kept. The pages are then rendered from the kept map
+  // alone, and the gate below holds them to that same map: a photo is served
+  // only where the map the gate passed says it is. No model sees a photo.
+  const offered = options.ownerPhotos ? snapshotOwnerMap(options.ownerPhotos.mapFor(planned.value.pack)) : {};
+  const offeredIds = new Set(Object.values(offered).map((p) => (p as OwnerPhotoRender).mediaId));
+  let ownerPlaced: OwnerPhotoMap = {};
+  let unstable = false;
+  // QA over what will be served: every page rendered with its stock and owner
+  // photos and gated for image hosts (S2), stock placement in the markup (S5),
+  // the band's placement and media row, and the owner image rule. The caller
+  // renders again to store; the inputs that decide an image URL are the same
+  // ones passed here.
+  let rendered: { path: string; html: string }[];
+  if (offeredIds.size === 0) {
+    rendered = renderAll({});
+  } else {
+    const drawn = new Set([...mediaIdsDrawn(renderAll(offered))].filter((id) => offeredIds.has(id)));
+    ownerPlaced = drawnOnly(offered, drawn);
+    rendered = renderAll(ownerPlaced);
+    const drawnAgain = new Set([...mediaIdsDrawn(rendered)].filter((id) => offeredIds.has(id)));
+    unstable = drawnAgain.size !== drawn.size || [...drawn].some((id) => !drawnAgain.has(id));
+  }
+  const owners: OwnerImage[] = (Object.entries(ownerPlaced) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
+    source: "owner",
+    slotKind: kind,
+    slotId: options.ownerPhotos?.slotIdOf?.(photo.mediaId) ?? kind,
+    mediaId: photo.mediaId,
+    alt: photo.alt,
+  }));
+  const ownerCount = owners.length;
+
   const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface);
   qa.findings.push(...checkPlanFit(planned.value));
-  qa.findings.push(...checkPlacedStock(placement.images, pages, facts, planned.value.pack));
-
-  // QA over what will be served: every page rendered with its stock and
-  // gated for image hosts (S2), stock placement in the markup (S5) and the
-  // band's placement and media row. The caller renders again to store; the
-  // inputs that decide an image URL are the same ones passed here.
-  const rendered = pages.map((page) => ({
-    path: page.path,
-    html: renderSite({
-      facts,
-      plan: planned.value,
-      pages,
-      activePath: page.path,
-      siteUrl: options.siteUrl ?? "https://preview.invalid",
-      ...(options.proof ? { proof: options.proof } : {}),
-      previewBanner: surface === "preview",
-      stock: placement.images,
-      ...(pinned ? { presentation: pinned } : {}),
-    }),
-  }));
+  qa.findings.push(...checkPlacedStock([...placement.images, ...owners], pages, facts, planned.value.pack));
+  if (unstable) {
+    qa.findings.push({
+      severity: "blocker",
+      rule: "ADR-0019 render-unstable",
+      where: "owner photos",
+      detail: "The renderer drew a different set of owner photos from the kept map than from the offered map.",
+    });
+  }
   qa.findings.push(
     ...gateRenderedSite(rendered, {
       ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
       stock: placement.images,
       media: placement.media,
+      ...(ownerCount > 0 ? { ownerPhotos: ownerPlaced, pack: planned.value.pack } : {}),
     }),
   );
   qa.passed = qa.findings.every((f) => f.severity !== "blocker");
@@ -252,5 +378,6 @@ export async function generateSite(
     costUsd,
     ms: Date.now() - started,
     ...(pinned ? { presentation: { ...pinned } } : {}),
+    ...(options.ownerPhotos ? { ownerPhotos: ownerPlaced } : {}),
   };
 }

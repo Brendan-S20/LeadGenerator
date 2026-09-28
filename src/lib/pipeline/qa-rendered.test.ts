@@ -83,9 +83,18 @@ describe("S2: no third-party image URL reaches a page", () => {
   it("does not read head metadata or links as image sources: canonical, fonts, the claim link, an anchor to Pexels", () => {
     const home = render("/");
     expect(home).toContain('rel="canonical"');
-    expect(home).toContain("fonts.googleapis.com");
+    // A font stylesheet and its preconnects are links, not image sources.
+    // Planted here rather than read from the renderer, so the test holds
+    // whether or not a theme loads a third-party font (compliance's S2 font
+    // ruling, sprint 2026-09-28-ii).
+    const fonts =
+      '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">';
     // An anchor is a link, not an image source, wherever it points.
-    const linked = home.replace("</main>", `<p><a href="${stock[0]!.credit.pageUrl}">a link</a></p></main>`);
+    const linked = home
+      .replace("</head>", `${fonts}</head>`)
+      .replace("</main>", `<p><a href="${stock[0]!.credit.pageUrl}">a link</a></p></main>`);
+    expect(linked).toContain("fonts.googleapis.com");
     expect(blockers(gateRenderedSite([{ path: "/", html: linked }], { siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
