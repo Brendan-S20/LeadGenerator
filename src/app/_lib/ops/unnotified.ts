@@ -1,6 +1,7 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 import { reviewTablesFor } from "@/app/_lib/photos/wiring";
-import { listProspectSlugs } from "@/app/_lib/sites/store";
+import { listProspectSlugs, readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 import type { SitePhotoActionOpsRow, SitePhotoActionRow } from "@/lib/providers/db/types";
 import { thrownKind } from "./write-audit";
 
@@ -89,6 +90,96 @@ export async function loadUnnotifiedForOps(now: Date, read?: UnnotifiedReader): 
   try {
     const rows = await (read ?? defaultUnnotifiedReader())(unnotifiedCutoff(now));
     return { ok: true, rows: [...rows].sort((x, y) => x.performedAt.localeCompare(y.performedAt) || x.id.localeCompare(y.id)) };
+  } catch (err) {
+    return { ok: false, error: thrownKind(err) };
+  }
+}
+
+// ------------------------------------------------- GP5: unfinished changes
+
+/**
+ * GP5 (docs/03 INV-14, "Ruling 2026-09-28, a first generation places approved
+ * owner photos"): a served version whose owner-photo change has ids on no
+ * action_log row naming it (`ownerLedgerUnfinished`) 36 hours after its
+ * `generation.finishedAt`. INV-2's 48 hours run from that change, and the
+ * row check above cannot see a row that does not exist, so the scheduled
+ * check reads these too. A first generation started by a preview visit has
+ * nobody watching its promote, which is why the dashboard's CF2 group is not
+ * enough on its own.
+ *
+ * Per slug in both backends, over the fenced slug list, the served read and
+ * the tenant's own action_log read; a slug whose read fails fails the check,
+ * so an unfinished version there is never silently missing. Read only.
+ */
+export interface UnfinishedOwnerChange {
+  readonly slug: string;
+  /** The served version's ref. */
+  readonly ref: string;
+  /** The version's `generation.finishedAt`, from which INV-2's hours run. */
+  readonly finishedAt: string;
+  /** How many of the change's ids no row names. */
+  readonly unlogged: number;
+}
+
+export type UnfinishedOwnerChangeCheck =
+  | { readonly ok: true; readonly versions: readonly UnfinishedOwnerChange[] }
+  | { readonly ok: false; readonly error: string };
+
+/** The read, given the cutoff (an ISO instant): versions finished strictly before it, unfinished now. */
+export type UnfinishedOwnerChangeReader = (finishedBefore: string) => Promise<readonly UnfinishedOwnerChange[]>;
+
+export function perSlugUnfinishedOwnerChangeReader(
+  slugs: () => Promise<readonly string[]>,
+  served: (slug: string) => Promise<Pick<ServedSite, "ref" | "generation" | "inputs"> | null>,
+  actionsFor: (slug: string) => Promise<readonly SitePhotoActionRow[]>,
+): UnfinishedOwnerChangeReader {
+  return async (finishedBefore) => {
+    const cutoff = Date.parse(finishedBefore);
+    const out: UnfinishedOwnerChange[] = [];
+    for (const slug of await slugs()) {
+      const site = await served(slug);
+      const change = site?.inputs?.ownerChange;
+      if (!site || !change || (change.added.length === 0 && change.removed.length === 0)) continue;
+      // An unreadable finish time is listed, never hidden.
+      if (Date.parse(site.generation.finishedAt) >= cutoff) continue;
+      const actions = await actionsFor(slug);
+      if (!ownerLedgerUnfinished(site.ref, change, actions)) continue;
+      const missing = ownerLedgerMissing(site.ref, change, actions);
+      out.push({ slug, ref: site.ref, finishedAt: site.generation.finishedAt, unlogged: missing.added.length + missing.removed.length });
+    }
+    return out;
+  };
+}
+
+export function defaultUnfinishedOwnerChangeReader(backend: DataBackend = selectDataBackend()): UnfinishedOwnerChangeReader {
+  return perSlugUnfinishedOwnerChangeReader(
+    () => listProspectSlugs(),
+    (slug) => readServedSite(slug),
+    (slug) => reviewTablesFor(backend).siteActions.listBySlug(slug),
+  );
+}
+
+/**
+ * GP5b: oldest first by the INSTANT, never by the stored string (a readable
+ * time not in canonical form sorts wrong as text). A finish time that cannot
+ * be read has no age, so it sorts first, where the alert's capped list always
+ * shows it; the alert maps it to null. Ties by slug.
+ */
+function byFinish(x: UnfinishedOwnerChange, y: UnfinishedOwnerChange): number {
+  const a = Date.parse(x.finishedAt);
+  const b = Date.parse(y.finishedAt);
+  const aUnreadable = Number.isNaN(a);
+  const bUnreadable = Number.isNaN(b);
+  if (aUnreadable !== bUnreadable) return aUnreadable ? -1 : 1;
+  if (!aUnreadable && a !== b) return a - b;
+  return x.slug.localeCompare(y.slug);
+}
+
+/** Every served version with an owner change unfinished 36 hours after its finish at `now`, oldest first, or the failure by class. Never throws. */
+export async function loadUnfinishedOwnerChangesForOps(now: Date, read?: UnfinishedOwnerChangeReader): Promise<UnfinishedOwnerChangeCheck> {
+  try {
+    const versions = await (read ?? defaultUnfinishedOwnerChangeReader())(unnotifiedCutoff(now));
+    return { ok: true, versions: [...versions].sort(byFinish) };
   } catch (err) {
     return { ok: false, error: thrownKind(err) };
   }

@@ -8,6 +8,7 @@ import {
   promoteServedSite,
   readServedSite,
   recordPromoteFailure,
+  type StoreRoots,
 } from "@/app/_lib/sites/store";
 import { transactionalPhotoEmailSender, watchedReplyTo } from "./email";
 import { filesPhotoTables, filesReviewTables } from "./files";
@@ -132,21 +133,27 @@ export async function siteLinkFor(slug: string): Promise<string> {
   return `https://${slug}.${TENANT_ROOT}/?k=${await mintPreviewToken(slug)}`;
 }
 
-/** Everything the promote needs, for this process's backend. */
+/**
+ * Everything the promote needs, for this process's backend. `roots` is the
+ * site store the promote reads and swaps (files mode only; the default is the
+ * store's own): a first generation passes the roots it wrote to, so its
+ * promote reads the version it just stored (GP4).
+ */
 export function promoteDepsFor(
   backend: DataBackend = selectDataBackend(),
   env: Readonly<Record<string, string | undefined>> = process.env,
+  roots?: StoreRoots,
 ): PromoteDeps {
   return {
     tables: photoTablesFor(backend),
     review: reviewTablesFor(backend),
     bytes: ownerBytesFor(backend, env),
     sites: {
-      readServed: (slug) => readServedSite(slug),
-      promote: (slug, args) => promoteServedSite(slug, args),
-      recordFailure: (slug, failure) => recordPromoteFailure(slug, failure),
+      readServed: (slug) => readServedSite(slug, roots),
+      promote: (slug, args) => promoteServedSite(slug, args, roots),
+      recordFailure: (slug, failure) => recordPromoteFailure(slug, failure, roots),
     },
-    prospect: (slug) => loadProspect(slug),
+    prospect: (slug) => loadProspect(slug, roots),
     recipient: accountAddress,
     siteLink: siteLinkFor,
     email: transactionalPhotoEmailSender(),

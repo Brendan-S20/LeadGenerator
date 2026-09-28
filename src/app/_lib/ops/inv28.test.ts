@@ -34,7 +34,9 @@
  *       sign-out path's closure reaches no db table and no provider but
  *       those same two entries, which it needs only to revoke its own
  *       `ops_sessions` row through `accounts-db.ts` (security review
- *       2026-09-28, M4; `ops_sessions` is not a `Db` table);
+ *       2026-09-28, M4; `ops_sessions` is not a `Db` table); and (condition
+ *       S1) the only `OpsAccounts` method reachable from sign-out is
+ *       `revokeSession`, through `revokeSignedOutSession`;
  *   (g) ADR-0024: nothing under `src/app/_lib/ops` but `write-audit.ts` writes
  *       ops_audit through `writeOpsAudit` directly, and every named write
  *       route's POST hands the write to a console writer whose local call
@@ -545,6 +547,147 @@ function signOutPathViolations(readFile: (file: string) => string = read): strin
   return out;
 }
 
+// ------------------------------------------------ clause f, condition S1
+//
+// docs/03 INV-28, condition S1: the table check above pins which tables
+// sign-out reaches, not which account methods. The only `OpsAccounts` call
+// reachable from the sign-out closure is `revokeSession`, through
+// `revokeSignedOutSession`. Three parts:
+//   (S1a) no module in the closure but `accounts-db.ts` calls any `OpsAccounts`
+//         method (read from the interface, so a new method is covered on
+//         arrival), `revokeSession` included: the db entry sign-out may import
+//         hands out a raw backing, and calling it directly skips the wrapper;
+//   (S1b) no module in the closure imports anything from `accounts-db.ts` but
+//         `revokeSignedOutSession` (no `opsAccounts`, `writeOpsAudit`, backing
+//         constructor, namespace, re-export or dynamic import);
+//   (S1c) inside `accounts-db.ts`, `revokeSignedOutSession` (every call in it,
+//         nested functions included) and the local functions it reaches
+//         (the backing resolver behind its default parameter) call no
+//         `OpsAccounts` method but `revokeSession`, and it does call that one.
+//         In the reached helpers, a nested function body is a method
+//         implementation (the postgres backing's wrappers), which runs only
+//         when its method is called, and those calls are what this pins.
+
+const SIGN_OUT_REVOKER = "revokeSignedOutSession";
+const SIGN_OUT_ACCOUNT_CALL = "revokeSession";
+
+/** The `OpsAccounts` method names, from the interface in accounts-db.ts. */
+function opsAccountsMethods(readFile: (file: string) => string = read): Set<string> {
+  const sf = parse(ACCOUNTS_DB, readFile(ACCOUNTS_DB));
+  const iface = sf.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === "OpsAccounts");
+  const out = new Set<string>();
+  for (const m of iface?.members ?? []) {
+    if ((ts.isMethodSignature(m) || ts.isPropertySignature(m)) && m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))) out.add(m.name.text);
+  }
+  return out;
+}
+
+/** A call's name: `f()`, `x.f()`, `x?.f()` or `x["f"]()`. */
+function callName(call: ts.CallExpression): string | null {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  if (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression)) return callee.argumentExpression.text;
+  return null;
+}
+
+const isFunctionLike = (n: ts.Node) => ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n);
+
+/** Calls under `node`; below the root, nested function bodies are skipped when `nested` is false. */
+function callsUnder(node: ts.Node, nested: boolean): ts.CallExpression[] {
+  const out: ts.CallExpression[] = [];
+  const visit = (n: ts.Node, root: boolean) => {
+    if (!root && !nested && isFunctionLike(n)) return;
+    if (ts.isCallExpression(n)) out.push(n);
+    ts.forEachChild(n, (c) => visit(c, false));
+  };
+  visit(node, true);
+  return out;
+}
+
+function accountsImportViolations(file: string, sf: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const bad = (node: ts.Node, what: string) =>
+    out.push(`${rel(file)}:${lineOf(sf, node)} ${what} from ${rel(ACCOUNTS_DB)}; sign-out may import only ${SIGN_OUT_REVOKER} (INV-28 S1)`);
+  for (const s of sf.statements) {
+    if (ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier) && resolveLocal(file, s.moduleSpecifier.text) === ACCOUNTS_DB) {
+      const clause = s.importClause;
+      if (!clause || clause.isTypeOnly) {
+        if (!clause) bad(s, "imports for side effects");
+        continue;
+      }
+      if (clause.name) bad(s, "imports the default export");
+      const named = clause.namedBindings;
+      if (named && ts.isNamespaceImport(named)) bad(s, "imports the whole module");
+      if (named && ts.isNamedImports(named)) {
+        for (const e of named.elements) {
+          const imported = (e.propertyName ?? e.name).text;
+          if (!e.isTypeOnly && imported !== SIGN_OUT_REVOKER) bad(e, `imports ${imported}`);
+        }
+      }
+    } else if (ts.isExportDeclaration(s) && !s.isTypeOnly && s.moduleSpecifier && ts.isStringLiteral(s.moduleSpecifier)) {
+      if (resolveLocal(file, s.moduleSpecifier.text) === ACCOUNTS_DB) bad(s, "re-exports");
+    }
+  }
+  walk(sf, (n) => {
+    if (!ts.isCallExpression(n) || n.arguments.length === 0) return;
+    const [first] = n.arguments;
+    const dynamic = n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === "require");
+    if (dynamic && first && ts.isStringLiteralLike(first) && resolveLocal(file, first.text) === ACCOUNTS_DB) bad(n, "imports dynamically");
+  });
+  return out;
+}
+
+function signOutAccountCallViolations(readFile: (file: string) => string = read): string[] {
+  const methods = opsAccountsMethods(readFile);
+  if (!methods.has(SIGN_OUT_ACCOUNT_CALL)) return [`${rel(ACCOUNTS_DB)} OpsAccounts has no ${SIGN_OUT_ACCOUNT_CALL} this scan can read`];
+  const { files } = closureOf([SIGN_OUT_ROUTE], readFile);
+  const out: string[] = [];
+  for (const file of files) {
+    const sf = parse(file, readFile(file));
+    if (file !== ACCOUNTS_DB) {
+      out.push(...accountsImportViolations(file, sf));
+      for (const call of callsUnder(sf, true)) {
+        const name = callName(call);
+        if (name !== null && methods.has(name)) {
+          out.push(`${rel(file)}:${lineOf(sf, call)} calls OpsAccounts.${name}; sign-out reaches accounts only through ${SIGN_OUT_REVOKER} (INV-28 S1)`);
+        }
+      }
+      continue;
+    }
+    const locals = localFunctions(sf);
+    const revoker = locals.get(SIGN_OUT_REVOKER);
+    if (!revoker) {
+      out.push(`${rel(file)} does not define ${SIGN_OUT_REVOKER} as a function this scan can read`);
+      continue;
+    }
+    const reached: ts.CallExpression[] = [];
+    const seen = new Set<ts.Node>([revoker]);
+    const queue: Array<{ node: ts.Node; nested: boolean }> = [{ node: revoker, nested: true }];
+    while (queue.length > 0) {
+      const { node, nested } = queue.shift() as { node: ts.Node; nested: boolean };
+      for (const call of callsUnder(node, nested)) {
+        reached.push(call);
+        const name = callName(call);
+        const local = name !== null && ts.isIdentifier(call.expression) ? locals.get(name) : undefined;
+        if (local && !seen.has(local)) {
+          seen.add(local);
+          queue.push({ node: local, nested: false });
+        }
+      }
+    }
+    let revokes = 0;
+    for (const call of reached) {
+      const name = callName(call);
+      if (name === null || !methods.has(name)) continue;
+      if (name === SIGN_OUT_ACCOUNT_CALL) revokes += 1;
+      else out.push(`${rel(file)}:${lineOf(sf, call)} ${SIGN_OUT_REVOKER} reaches OpsAccounts.${name}; sign-out may call only ${SIGN_OUT_ACCOUNT_CALL} (INV-28 S1)`);
+    }
+    if (revokes === 0) out.push(`${rel(file)} ${SIGN_OUT_REVOKER} does not call ${SIGN_OUT_ACCOUNT_CALL}`);
+  }
+  return out;
+}
+
 // --------------------------------------------------------------- clause g
 //
 // ADR-0024, owed before slice 6's customer writer merged: every allowlisted
@@ -784,6 +927,11 @@ describe("INV-28 over the real tree", () => {
 
   it("(f) the sign-in path reaches no other db table and no other provider; sign-out reaches no db table and only the db entry", () => {
     const v = [...signInPathViolations(), ...signOutPathViolations()];
+    expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
+  });
+
+  it("(f) S1: the only OpsAccounts call reachable from sign-out is revokeSession, through revokeSignedOutSession", () => {
+    const v = signOutAccountCallViolations();
     expect(v, `${MESSAGE}:\n  ${v.join("\n  ")}`).toEqual([]);
   });
 
@@ -1028,6 +1176,45 @@ describe("each clause bites: planted sources fail", () => {
     expect(signOutPathViolations(planted(SIGN_OUT_ROUTE, sessionsTable)).some((line) => line.includes("reaches db table sessions"))).toBe(true);
     const mails = `import { sendEmail } from "@/lib/providers/email";\n${read(SIGN_OUT_ROUTE)}`;
     expect(signOutPathViolations(planted(SIGN_OUT_ROUTE, mails)).some((line) => line.includes("imports provider"))).toBe(true);
+  });
+
+  it("(f) S1: sign-out calling any other OpsAccounts method, importing anything else from accounts-db, or calling the backing directly fails", () => {
+    const route = read(SIGN_OUT_ROUTE);
+    const accounts = read(ACCOUNTS_DB);
+    const methods = opsAccountsMethods();
+    expect([...methods]).toEqual(expect.arrayContaining(["revokeSession", "insertWriteSession", "disableOperator", "appendAudit", "createOperator"]));
+    const hits = (target: string, source: string) => signOutAccountCallViolations(planted(target, source));
+
+    // (S1c) the revoker reaching another method, directly or through a local helper.
+    const REVOKE = "    await accounts.revokeSession(sessionId);\n";
+    expect(accounts).toContain(REVOKE);
+    const audits = accounts.replace(REVOKE, `${REVOKE}    await accounts.appendAudit({ operatorId: "x", action: "ops.sign_out" });\n`);
+    expect(hits(ACCOUNTS_DB, audits)).toEqual([expect.stringContaining("reaches OpsAccounts.appendAudit")]);
+    const nestedMint = accounts.replace(REVOKE, `${REVOKE}    await [1].reduce(async () => { await accounts.insertWriteSession({ operatorId: "x", expiresAt: new Date() }); }, Promise.resolve());\n`);
+    expect(hits(ACCOUNTS_DB, nestedMint)).toEqual([expect.stringContaining("reaches OpsAccounts.insertWriteSession")]);
+    const viaHelper = `${accounts.replace(REVOKE, `${REVOKE}    await disableAll(accounts);\n`)}\nasync function disableAll(a: OpsAccounts) { await a.disableOperator("x"); }\n`;
+    expect(hits(ACCOUNTS_DB, viaHelper)).toEqual([expect.stringContaining("reaches OpsAccounts.disableOperator")]);
+    const swapped = accounts.replace(REVOKE, "    await accounts.getLiveSession(sessionId);\n");
+    expect(hits(ACCOUNTS_DB, swapped)).toEqual([
+      expect.stringContaining("reaches OpsAccounts.getLiveSession"),
+      expect.stringContaining("does not call revokeSession"),
+    ]);
+
+    // (S1b) the route importing anything else from accounts-db.
+    const IMPORT = 'import { revokeSignedOutSession } from "@/app/_lib/ops/accounts-db";\n';
+    expect(route).toContain(IMPORT);
+    const auditImport = route.replace(IMPORT, 'import { revokeSignedOutSession, writeOpsAudit } from "@/app/_lib/ops/accounts-db";\n');
+    expect(hits(SIGN_OUT_ROUTE, auditImport)).toEqual([expect.stringContaining("imports writeOpsAudit")]);
+    const whole = route.replace(IMPORT, 'import * as accountsDb from "@/app/_lib/ops/accounts-db";\nconst revokeSignedOutSession = accountsDb.revokeSignedOutSession;\n');
+    expect(hits(SIGN_OUT_ROUTE, whole)).toEqual([expect.stringContaining("imports the whole module")]);
+
+    // (S1a) the route calling a method itself, even revokeSession, on a backing from accounts-db or the db entry.
+    const direct = `${route.replace(IMPORT, 'import { opsAccounts, revokeSignedOutSession } from "@/app/_lib/ops/accounts-db";\n')}\nexport async function x() { await opsAccounts()?.createOperator({ displayName: "x", secretScrypt: "y" }); }\n`;
+    const v = hits(SIGN_OUT_ROUTE, direct);
+    expect(v.some((line) => line.includes("imports opsAccounts"))).toBe(true);
+    expect(v.some((line) => line.includes("calls OpsAccounts.createOperator"))).toBe(true);
+    const raw = `import { postgresOpsAccounts } from "@/lib/providers/db";\n${route}\nexport async function x(id: string) { await postgresOpsAccounts().revokeSession(id); }\n`;
+    expect(hits(SIGN_OUT_ROUTE, raw)).toEqual([expect.stringContaining("calls OpsAccounts.revokeSession")]);
   });
 
   it("(f) the real sign-out closure reaches accounts-db, for the row revoke, and nothing past the db entry", () => {

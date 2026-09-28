@@ -1,5 +1,12 @@
 import type { NextRequest } from "next/server";
-import { cronAuthorized, defaultUnnotifiedAlertDeps, runUnnotifiedAlert, statusOf } from "@/app/_lib/ops/unnotified-alert";
+import {
+  cronAuthorized,
+  defaultUnnotifiedAlertDeps,
+  ownerLedgerStatusOf,
+  runOwnerLedgerAlert,
+  runUnnotifiedAlert,
+  statusOf,
+} from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
 
 /**
@@ -9,7 +16,10 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  *
  * Not a console write: it acts for no operator, writes nothing, and never sets
  * `notified_at`. It reads the late `action_log` rows through the ops loader and
- * sends at most one internal `ops_alert` to `OPS_ALERT_TO`. The FIRST thing it
+ * sends at most one internal `ops_alert` to `OPS_ALERT_TO`. It also runs GP5's
+ * check (served versions whose owner-photo change has no action_log row 36
+ * hours after it, `runOwnerLedgerAlert`); either check failing to reach the
+ * operator fails the run. The FIRST thing it
  * does is check the bearer secret; CRON_SECRET unset refuses every call (fail
  * closed), with the same 404 every other gate answers, before any read.
  *
@@ -37,6 +47,12 @@ export async function GET(req: NextRequest): Promise<Response> {
   const deps = defaultUnnotifiedAlertDeps();
   if (!cronAuthorized(req.headers.get("authorization"), deps.env)) return refused();
   const outcome = await runUnnotifiedAlert(deps);
-  const body = { status: outcome.status, ...("count" in outcome ? { count: outcome.count } : {}) };
-  return Response.json(body, { status: statusOf(outcome), headers: { "cache-control": "no-store, private" } });
+  const ledger = await runOwnerLedgerAlert(deps);
+  const body = {
+    status: outcome.status,
+    ...("count" in outcome ? { count: outcome.count } : {}),
+    ownerLedger: { status: ledger.status, ...("count" in ledger ? { count: ledger.count } : {}) },
+  };
+  const status = Math.max(statusOf(outcome), ownerLedgerStatusOf(ledger));
+  return Response.json(body, { status, headers: { "cache-control": "no-store, private" } });
 }

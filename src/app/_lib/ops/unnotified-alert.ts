@@ -1,6 +1,22 @@
 import { timingSafeEqual } from "node:crypto";
-import { buildOpsAlert, OPS_ALERT_MAX_ROWS, opsAlertRecipient, transactionalEmailFromEnv, type EmailMessage, type OpsAlertRow } from "@/lib/providers/email";
-import { loadUnnotifiedForOps, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
+import {
+  buildOpsAlert,
+  buildOwnerLedgerAlert,
+  OPS_ALERT_MAX_ROWS,
+  opsAlertRecipient,
+  transactionalEmailFromEnv,
+  type EmailMessage,
+  type OpsAlertRow,
+  type OwnerLedgerAlertData,
+  type OwnerLedgerAlertVersion,
+} from "@/lib/providers/email";
+import {
+  loadUnfinishedOwnerChangesForOps,
+  loadUnnotifiedForOps,
+  UNNOTIFIED_ALERT_HOURS,
+  type UnfinishedOwnerChangeReader,
+  type UnnotifiedReader,
+} from "./unnotified";
 import { thrownKind } from "./write-audit";
 
 /**
@@ -13,9 +29,12 @@ import { thrownKind } from "./write-audit";
  *   CRON_SECRET unset or blank refuses every call: there is no open mode.
  *   A refusal is the plain 404 every other gate here answers, and reads
  *   nothing.
- *   READ. `loadUnnotifiedForOps`, the one loader the dashboard reads too.
- *   SEND. Only when rows exist: one `ops_alert` built by `buildOpsAlert`, so
- *   the recipient is `OPS_ALERT_TO` and nothing a caller chooses (O1); the
+ *   READ. `loadUnnotifiedForOps`, the one loader the dashboard reads too;
+ *   and, GP5, `loadUnfinishedOwnerChangesForOps` for served versions whose
+ *   owner-photo change has no row 36 hours after it (`runOwnerLedgerAlert`).
+ *   SEND. Only when rows exist: one `ops_alert` built by `buildOpsAlert` (or,
+ *   for GP5, its `owner_ledger_unfinished` kind by `buildOwnerLedgerAlert`),
+ *   so the recipient is `OPS_ALERT_TO` and nothing a caller chooses (O1); the
  *   body is identifiers only (O2). No reply-to, no customer address, no link.
  *   NEVER A NOTICE. Nothing here writes: `notified_at` is never set, and the
  *   alert never counts as telling the owner (O4).
@@ -34,6 +53,8 @@ export interface UnnotifiedAlertDeps {
   /** The transactional sender, or null when none can deliver. */
   readonly sender: (env: Readonly<Record<string, string | undefined>>) => { send(message: EmailMessage): Promise<void> } | null;
   readonly log: (line: string) => void;
+  /** GP5. Omitted, the backend's reader (`defaultUnfinishedOwnerChangeReader`). */
+  readonly readUnfinished?: UnfinishedOwnerChangeReader;
 }
 
 export function defaultUnnotifiedAlertDeps(): UnnotifiedAlertDeps {
@@ -133,4 +154,76 @@ export function unnotifiedAlertReadiness(
     hasSender = false;
   }
   return { recipient: opsAlertRecipient(env) !== null, sender: hasSender, cronSecret: (env[CRON_SECRET_ENV]?.trim() ?? "") !== "" };
+}
+
+// ------------------------------------------------------------------ GP5
+
+/**
+ * GP5 (docs/03 INV-14, "Ruling 2026-09-28, a first generation places approved
+ * owner photos"): the same scheduled run also reports each served version
+ * whose owner-photo change is unfinished (no action_log row names some of its
+ * ids) 36 hours after its `generation.finishedAt` (`./unnotified.ts`). Those
+ * have no action_log id, so they go as the `owner_ledger_unfinished` kind of
+ * the one `ops_alert` template (`buildOwnerLedgerAlert`), named by tenant slug
+ * and site version ref, under the same O1 to O6 rules. A version whose stored
+ * finish time cannot be read is listed with a null time, never dropped.
+ */
+export type { OwnerLedgerAlertData, OwnerLedgerAlertVersion };
+
+export type OwnerLedgerAlertOutcome =
+  | { readonly status: "none_late" }
+  | { readonly status: "sent"; readonly count: number }
+  | { readonly status: "check_failed"; readonly error: string }
+  | { readonly status: "no_recipient"; readonly count: number }
+  | { readonly status: "no_sender"; readonly count: number }
+  | { readonly status: "send_failed"; readonly count: number; readonly error: string };
+
+export async function runOwnerLedgerAlert(deps: UnnotifiedAlertDeps): Promise<OwnerLedgerAlertOutcome> {
+  const checkedAt = deps.now();
+  const check = await loadUnfinishedOwnerChangesForOps(checkedAt, deps.readUnfinished);
+  if (!check.ok) {
+    deps.log(`[cron] owner ledger check failed: ${check.error}`);
+    return { status: "check_failed", error: check.error };
+  }
+  const versions = check.versions;
+  if (versions.length === 0) return { status: "none_late" };
+  const count = versions.length;
+  const listed: OwnerLedgerAlertVersion[] = versions.slice(0, OPS_ALERT_MAX_ROWS).map((v) => {
+    const finishedAt = new Date(v.finishedAt);
+    return { slug: v.slug, siteRef: v.ref, finishedAt: Number.isNaN(finishedAt.getTime()) ? null : finishedAt, unlogged: v.unlogged };
+  });
+  // GP5b: the oldest READABLE finish across every late version, not the
+  // capped list and not versions[0]: an unreadable one sorts first and has no age.
+  const readable = versions.flatMap((v) => {
+    const t = Date.parse(v.finishedAt);
+    return Number.isNaN(t) ? [] : [t];
+  });
+  const oldestAgeHours =
+    readable.length === 0 ? UNNOTIFIED_ALERT_HOURS : Math.max(UNNOTIFIED_ALERT_HOURS, Math.floor((checkedAt.getTime() - Math.min(...readable)) / HOUR_MS));
+  const message = buildOwnerLedgerAlert(
+    { kind: "owner_ledger_unfinished", thresholdHours: UNNOTIFIED_ALERT_HOURS, checkedAt, count, oldestAgeHours, versions: listed },
+    deps.env,
+  );
+  if (message === null) {
+    deps.log(`[cron] owner ledger alert not sent: OPS_ALERT_TO is not set (${count} unfinished)`);
+    return { status: "no_recipient", count };
+  }
+  const sender = deps.sender(deps.env);
+  if (sender === null) {
+    deps.log(`[cron] owner ledger alert not sent: no transactional sender (${count} unfinished)`);
+    return { status: "no_sender", count };
+  }
+  try {
+    await sender.send(message);
+  } catch (err) {
+    const error = thrownKind(err);
+    deps.log(`[cron] owner ledger alert send failed: ${error} (${count} unfinished)`);
+    return { status: "send_failed", count, error };
+  }
+  return { status: "sent", count };
+}
+
+/** The HTTP status for a GP5 outcome, as `statusOf` for the row check. */
+export function ownerLedgerStatusOf(outcome: OwnerLedgerAlertOutcome): number {
+  return outcome.status === "none_late" || outcome.status === "sent" ? 200 : 500;
 }

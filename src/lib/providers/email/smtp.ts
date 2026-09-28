@@ -37,7 +37,7 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import type { EmailMessage, OpsAlertData } from "./templates";
+import type { EmailMessage, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -213,10 +213,35 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
 /**
  * The internal ops alert (INV-8 amendment 2026-09-27c), rendered here from
  * identifiers alone so that no content can reach it (O2): counts, ages, and
- * per row the action_log id, tenant slug, action class and time. No address,
- * no link, no customer words. It goes to The North, never a customer.
+ * per row the action_log id, tenant slug, action class and time, or for GP5
+ * per version the tenant slug, version ref, finish time and unlogged count.
+ * No address, no link, no photo, no customer words. It goes to The North,
+ * never a customer.
  */
-function renderOpsAlert(data: OpsAlertData): { subject: string; text: string } {
+function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
+  return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
+}
+
+function renderOwnerLedgerAlert(data: OwnerLedgerAlertData): { subject: string; text: string } {
+  const versions = data.count === 1 ? "site version" : "site versions";
+  const subject = `CustomerReady ops alert: ${data.count} ${versions} with owner photo changes unlogged past ${data.thresholdHours} hours`;
+  const listed =
+    data.versions.length < data.count ? `The ${data.versions.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
+  const lines = [
+    `${data.count} served ${versions} put owner photos up or took them down, and ${data.count === 1 ? "has" : "have"} photo ids that no action_log row names, ${data.thresholdHours} or more hours after the version finished. The oldest is ${data.oldestAgeHours} hours old. Until the rows exist no owner notice can go, and INV-2 requires it within 48 hours. ${listed}`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "tenant | site version | finished at (UTC) | unlogged photo ids",
+    ...data.versions.map((v) => `${v.slug} | ${v.siteRef} | ${v.finishedAt === null ? "unreadable" : v.finishedAt.toISOString()} | ${v.unlogged}`),
+    "",
+    "The ops dashboard's needs-attention lists each one with the command that finishes it.",
+    "This alert does not notify any owner and never sets notified_at.",
+  ];
+  return { subject, text: lines.join("\n") };
+}
+
+function renderUnnotifiedAlert(data: OpsAlertData): { subject: string; text: string } {
   const rows = data.count === 1 ? "row" : "rows";
   const subject = `CustomerReady ops alert: ${data.count} action_log ${rows} unnotified past ${data.thresholdHours} hours`;
   const listed =

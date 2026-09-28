@@ -10,6 +10,10 @@
  *       separation scan covers the name (outbound/separation.test.ts).
  * O4 and O5 (cadence, visibility of a failed check) are the caller's; O6 is
  * `sitePhotoActions.listForOps` in the db provider.
+ *
+ * The second kind, `owner_ledger_unfinished` (INV-14 GP5, built by
+ * `buildOwnerLedgerAlert`), is held to the same three below: same recipient
+ * rule, its own closed key set, and the same caller scan.
  */
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -21,7 +25,16 @@ import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
 import { renderMail, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
-import { buildOpsAlert, OPS_ALERT_TO_ENV, opsAlertRecipient, requiresReplyTo, type EmailMessage, type OpsAlertData } from "./templates";
+import {
+  buildOpsAlert,
+  buildOwnerLedgerAlert,
+  OPS_ALERT_TO_ENV,
+  opsAlertRecipient,
+  requiresReplyTo,
+  type EmailMessage,
+  type OpsAlertData,
+  type OwnerLedgerAlertData,
+} from "./templates";
 
 const INBOX = "ops@thenorth.example";
 const ENV = { [OPS_ALERT_TO_ENV]: INBOX };
@@ -168,7 +181,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   const SRC = join(process.cwd(), "src");
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
-  const NAMES = /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+  const NAMES = /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];
@@ -192,7 +205,103 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   it("the scan is not vacuous: it finds the names where they are defined", () => {
     expect(NAMES.test(readFileSync(join(SRC, "lib/providers/email/templates.ts"), "utf8"))).toBe(true);
     expect(NAMES.test('import { buildOpsAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildOwnerLedgerAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('const t = "ops_alert";')).toBe(true);
     expect(NAMES.test("const opsAlertCount = 1;")).toBe(false);
+  });
+});
+
+// ------------------------------------------------------ owner_ledger_unfinished (GP5)
+
+const REF_FILES = "3f".repeat(32);
+const REF_PG = "0c0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d";
+
+const ledger = (over: Partial<OwnerLedgerAlertData> = {}): OwnerLedgerAlertData => ({
+  kind: "owner_ledger_unfinished",
+  thresholdHours: 36,
+  checkedAt: new Date("2026-09-28T18:00:00.000Z"),
+  count: 2,
+  oldestAgeHours: 48,
+  versions: [
+    { slug: "alpha-roofing", siteRef: REF_FILES, finishedAt: new Date("2026-09-26T18:00:00.000Z"), unlogged: 2 },
+    { slug: "bravo-heating", siteRef: REF_PG, finishedAt: null, unlogged: 1 },
+  ],
+  ...over,
+});
+
+const ledgerAlert = (over: Partial<OwnerLedgerAlertData> = {}, to = INBOX): EmailMessage => ({ to, template: "ops_alert", data: ledger(over) });
+
+describe("GP5 kind: buildOwnerLedgerAlert, O1 to O3", () => {
+  it("builds the ops_alert template to OPS_ALERT_TO only, with no reply-to, and nothing when it is unset or malformed", () => {
+    expect(buildOwnerLedgerAlert(ledger(), ENV)).toEqual({ to: INBOX, template: "ops_alert", data: ledger() });
+    expect(buildOwnerLedgerAlert(ledger(), { [OPS_ALERT_TO_ENV]: `  ${INBOX} ` })).toEqual({ to: INBOX, template: "ops_alert", data: ledger() });
+    for (const env of [{}, { [OPS_ALERT_TO_ENV]: "" }, { [OPS_ALERT_TO_ENV]: "a@b.example, c@d.example" }, { NORTHLIGHT_REPLY_TO: INBOX }]) {
+      expect(buildOwnerLedgerAlert(ledger(), env), JSON.stringify(env)).toBeNull();
+    }
+    expect(buildOwnerLedgerAlert.length).toBe(1);
+    expect(Object.keys(buildOwnerLedgerAlert(ledger(), ENV)!)).toEqual(["to", "template", "data"]);
+  });
+
+  it("sends through both adapters to the configured inbox", async () => {
+    const { smtp, fake, mails } = adapters(ENV);
+    await fake.send(buildOwnerLedgerAlert(ledger(), ENV)!);
+    await smtp.send(buildOwnerLedgerAlert(ledger(), ENV)!);
+    expect(mails.map((m) => [m.to, m.replyTo])).toEqual([[INBOX, undefined]]);
+    const [file] = readdirSync(dir);
+    expect(JSON.parse(readFileSync(join(dir, file!), "utf8"))).toMatchObject({ to: INBOX, replyTo: null, template: "ops_alert", data: { kind: "owner_ledger_unfinished" } });
+  });
+
+  it("renders slugs, version refs, finish times and counts; no address, link, photo or customer words", () => {
+    const { subject, text } = renderMail(ledgerAlert());
+    expect(subject).toBe("CustomerReady ops alert: 2 site versions with owner photo changes unlogged past 36 hours");
+    expect(text).toContain("The oldest is 48 hours old.");
+    expect(text).toContain(`alpha-roofing | ${REF_FILES} | 2026-09-26T18:00:00.000Z | 2`);
+    expect(text).toContain(`bravo-heating | ${REF_PG} | unreadable | 1`);
+    expect(text).toContain("never sets notified_at");
+    for (const forbidden of ["@", "http", "?", "/_media", String.fromCharCode(0x2014)]) {
+      expect(text, forbidden).not.toContain(forbidden);
+      expect(subject, forbidden).not.toContain(forbidden);
+    }
+    const one = renderMail(ledgerAlert({ count: 1, versions: [ledger().versions[0]!] }));
+    expect(one.subject).toBe("CustomerReady ops alert: 1 site version with owner photo changes unlogged past 36 hours");
+    expect(one.text).toContain("It is listed below.");
+    expect(renderMail(ledgerAlert({ count: 9 })).text).toContain("The 2 oldest are listed below.");
+  });
+
+  it("the B3 kind still renders as before (the two kinds do not bleed)", () => {
+    expect(renderMail(alert()).text).toContain(`${ID_1} | alpha-drains | site_photos`);
+    expect(renderMail(alert()).text).not.toContain("site version");
+    expect(renderMail(ledgerAlert()).text).not.toContain("action_log id |");
+  });
+
+  const v0 = () => ledger().versions[0]!;
+  const widenedLedger: Array<[string, EmailMessage]> = [
+    ["an owner address riding in the data", { ...ledgerAlert(), data: { ...ledger(), ownerEmail: "owner@alpha.example" } } as unknown as EmailMessage],
+    ["the B3 rows key on this kind", { ...ledgerAlert(), data: { ...ledger(), rows: [] } } as unknown as EmailMessage],
+    ["this kind's versions under the B3 kind", { ...ledgerAlert(), data: { ...ledger(), kind: "action_log_unnotified" } } as unknown as EmailMessage],
+    ["a photo URL riding on a version", ledgerAlert({ versions: [{ ...v0(), photoUrl: "/_media/alpha-roofing/m-crew-1.webp" } as never] })],
+    ["photo ids riding on a version", ledgerAlert({ versions: [{ ...v0(), added: ["m-crew-1"] } as never] })],
+    ["a photo URL as the ref", ledgerAlert({ versions: [{ ...v0(), siteRef: "https://alpha.customerready.app/_media/m.webp" }] })],
+    ["a free-text ref", ledgerAlert({ versions: [{ ...v0(), siteRef: "v-old" }] })],
+    ["an address as the slug", ledgerAlert({ versions: [{ ...v0(), slug: "owner@alpha.example" }] })],
+    ["a time that is not a time", ledgerAlert({ versions: [{ ...v0(), finishedAt: new Date(Number.NaN) }] })],
+    ["a time as a string", ledgerAlert({ versions: [{ ...v0(), finishedAt: "2026-09-26" as never }] })],
+    ["a zero unlogged count", ledgerAlert({ versions: [{ ...v0(), unlogged: 0 }] })],
+    ["a fractional unlogged count", ledgerAlert({ versions: [{ ...v0(), unlogged: 1.5 }] })],
+    ["no versions", ledgerAlert({ versions: [], count: 0 })],
+    ["a count below the versions listed", ledgerAlert({ count: 1 })],
+    ["an oldest age under the threshold", ledgerAlert({ oldestAgeHours: 12 })],
+    ["too many versions", ledgerAlert({ versions: Array.from({ length: 201 }, () => v0()), count: 201 })],
+  ];
+  for (const [label, message] of widenedLedger) {
+    it(`refused by both adapters: ${label}`, async () => {
+      await refusedByBoth(message, ENV, "invalid_request", label);
+    });
+  }
+
+  it("any other `to` is refused, and unset is not_configured", async () => {
+    await refusedByBoth(ledgerAlert({}, "owner@alpha.example"), ENV, "invalid_request", "a customer address");
+    await refusedByBoth(ledgerAlert(), {}, "not_configured", "unset");
+    await refusedByBoth({ ...ledgerAlert(), replyTo: INBOX } as unknown as EmailMessage, ENV, "invalid_request", "a reply-to");
   });
 });

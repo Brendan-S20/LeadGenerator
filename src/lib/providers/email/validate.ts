@@ -61,10 +61,14 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A served version ref: a `sites` row uuid (postgres) or a sha256 content digest (files mode). */
+const SITE_REF = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64})$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
 const ACTION_CLASS = /^[a-z][a-z_]{0,39}$/;
 const DATA_KEYS = ["checkedAt", "count", "kind", "oldestAgeHours", "rows", "thresholdHours"];
 const ROW_KEYS = ["actionClass", "actionId", "performedAt", "slug"];
+const LEDGER_DATA_KEYS = ["checkedAt", "count", "kind", "oldestAgeHours", "thresholdHours", "versions"];
+const VERSION_KEYS = ["finishedAt", "siteRef", "slug", "unlogged"];
 
 const sameKeys = (value: object, keys: readonly string[]) => {
   const own = Object.keys(value).sort();
@@ -79,7 +83,8 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
  * `not_configured` and nothing sends. O2: the data is identifiers and numbers
  * only, and its keys are exactly the declared ones, so a caller that widens
  * the payload with an address or a sentence is refused at runtime even past a
- * cast. Messages never quote a value.
+ * cast. Each kind has its own closed key set; an unknown kind is refused.
+ * Messages never quote a value.
  */
 function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert" }>, env: Readonly<Record<string, string | undefined>>): SendProblem | null {
   const expected = opsAlertRecipient(env);
@@ -91,23 +96,47 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   }
   const data = message.data as unknown;
   const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The ops_alert template ${why}.` });
-  if (data === null || typeof data !== "object" || !sameKeys(data, DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  if (data === null || typeof data !== "object") return invalid("carries exactly its declared fields and nothing else");
+  const kind = (data as { kind?: unknown }).kind;
+  if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
+  if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   const d = message.data;
-  if (d.kind !== "action_log_unnotified") return invalid("needs a known kind");
   if (!isCount(d.thresholdHours) || d.thresholdHours === 0) return invalid("needs a whole positive threshold in hours");
   if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
-  if (!Array.isArray(d.rows) || d.rows.length === 0 || d.rows.length > OPS_ALERT_MAX_ROWS) {
+  const listed: unknown = d.kind === "action_log_unnotified" ? d.rows : d.versions;
+  if (!Array.isArray(listed) || listed.length === 0 || listed.length > OPS_ALERT_MAX_ROWS) {
     return invalid(`lists between 1 and ${OPS_ALERT_MAX_ROWS} rows`);
   }
-  if (!isCount(d.count) || d.count < d.rows.length) return invalid("needs a whole count at least the number of rows listed");
+  if (!isCount(d.count) || d.count < listed.length) return invalid("needs a whole count at least the number of rows listed");
   if (!isCount(d.oldestAgeHours) || d.oldestAgeHours < d.thresholdHours) return invalid("needs the oldest age in whole hours, at or past the threshold");
-  for (const row of d.rows as readonly unknown[]) {
+  if (d.kind === "owner_ledger_unfinished") return ownerLedgerVersionsProblemOf(listed as readonly unknown[], invalid);
+  for (const row of listed as readonly unknown[]) {
     if (row === null || typeof row !== "object" || !sameKeys(row, ROW_KEYS)) return invalid("rows carry exactly an id, a slug, a class and a time");
     const r = row as { actionId: unknown; slug: unknown; actionClass: unknown; performedAt: unknown };
     if (typeof r.actionId !== "string" || !UUID.test(r.actionId)) return invalid("row ids are action_log uuids");
     if (typeof r.slug !== "string" || !SLUG.test(r.slug)) return invalid("row slugs are tenant slugs");
     if (typeof r.actionClass !== "string" || !ACTION_CLASS.test(r.actionClass)) return invalid("row classes are action_class values");
     if (!isDate(r.performedAt)) return invalid("row times are valid times");
+  }
+  return null;
+}
+
+/**
+ * GP5's rows: each version is a tenant slug, a site version ref, a finish time
+ * (a valid time, or null when the stored one could not be read) and a whole
+ * positive count of unlogged photo ids. Nothing else: a photo id, a photo URL
+ * or an address has no key to ride in.
+ */
+function ownerLedgerVersionsProblemOf(versions: readonly unknown[], invalid: (why: string) => SendProblem): SendProblem | null {
+  for (const version of versions) {
+    if (version === null || typeof version !== "object" || !sameKeys(version, VERSION_KEYS)) {
+      return invalid("versions carry exactly a slug, a site ref, a finish time and a count");
+    }
+    const v = version as { slug: unknown; siteRef: unknown; finishedAt: unknown; unlogged: unknown };
+    if (typeof v.slug !== "string" || !SLUG.test(v.slug)) return invalid("version slugs are tenant slugs");
+    if (typeof v.siteRef !== "string" || !SITE_REF.test(v.siteRef)) return invalid("version refs are site version refs");
+    if (v.finishedAt !== null && !isDate(v.finishedAt)) return invalid("version finish times are valid times or null");
+    if (!isCount(v.unlogged) || v.unlogged === 0) return invalid("version counts are whole and positive");
   }
   return null;
 }

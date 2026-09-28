@@ -36,6 +36,20 @@ import { TENANT_SITE_CSP } from "../csp";
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/**
+ * docs/03 INV-14, condition GP4a. A first request answers `pending` after 2.5
+ * seconds and hands the generation to `after()` (`requestSite`), which keeps
+ * this function alive until the write and the owner photo promote settle. The
+ * host still ends the function at this limit, `after()` work included, so it
+ * must cover a whole first generation: the generation budget the act route
+ * already sizes for (180 seconds at p95 on the API channel), plus the write,
+ * the re-read and the promote (variant reads, one action_log row per grant,
+ * one email). 300 is the act route's value and the Vercel Pro ceiling without
+ * Fluid compute, so it holds under either setting. A stored site answers in
+ * milliseconds, so the limit costs nothing on an ordinary page view. A
+ * function cut off here leaves the version for CF2 and the GP5 alert.
+ */
+export const maxDuration = 300;
 
 function htmlResponse(body: string, status: number): NextResponse {
   return new NextResponse(body, {

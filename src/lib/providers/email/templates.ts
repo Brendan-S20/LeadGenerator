@@ -238,12 +238,23 @@ export interface SubscriptionCanceledByOperatorEmailData {
 // ------------------------------------------------------------- ops_alert
 //
 // INV-8 amendment 2026-09-27c, conditions O1 to O6: the one internal template.
-// It goes to The North's own inbox, never a customer, and says which
-// `action_log` rows are still unnotified past the alert threshold (INV-14 B3,
-// INV-2). Unlike every customer notice it carries no payload copy: the
-// provider renders it from identifiers alone (`renderMail`), so no sentence of
-// customer content can ride in it. `sendProblemOf` refuses any key beyond the
-// ones declared here.
+// It goes to The North's own inbox, never a customer. It has two kinds, one
+// per scheduled check, and both obey the same O1 to O6 rules:
+//
+//   action_log_unnotified    `action_log` rows still unnotified past the alert
+//                            threshold (INV-14 B3, INV-2), by row id.
+//   owner_ledger_unfinished  served site versions whose owner-photo change has
+//                            ids no `action_log` row names, past the same
+//                            threshold after the version finished (INV-14
+//                            GP5). There is no row id to list, so each is
+//                            named by tenant slug and site version ref.
+//
+// Unlike every customer notice it carries no payload copy: the provider
+// renders it from identifiers alone (`renderMail`), so no sentence of customer
+// content can ride in it. `sendProblemOf` refuses any key beyond the ones
+// declared here, per kind. A second kind, not a tenth template: the recipient
+// rule, the no-reply-to rule, the O3 caller scan and the INV-8 separation
+// scan all key on the one template name, so a new check inherits them.
 
 /** The environment variable naming the one inbox an ops alert may go to (O1). */
 export const OPS_ALERT_TO_ENV = "OPS_ALERT_TO";
@@ -262,8 +273,9 @@ export interface OpsAlertRow {
   readonly performedAt: Date;
 }
 
+/** The B3 kind: unnotified `action_log` rows. */
 export interface OpsAlertData {
-  /** Which check this is. One today. */
+  /** Which check this is. */
   readonly kind: "action_log_unnotified";
   /** The age past which a row is listed, in whole hours (36 under O4). */
   readonly thresholdHours: number;
@@ -276,6 +288,43 @@ export interface OpsAlertData {
   /** Oldest first. */
   readonly rows: readonly OpsAlertRow[];
 }
+
+/**
+ * One served site version whose owner-photo change is unfinished (GP5), by
+ * identifiers only (O2): the tenant slug, the version ref (a `sites` row uuid
+ * in postgres, a 64-hex content digest in files mode), when it finished, and a
+ * count. Never a photo id, a photo URL, an address or any site content.
+ */
+export interface OwnerLedgerAlertVersion {
+  readonly slug: string;
+  /** The served version's ref. */
+  readonly siteRef: string;
+  /**
+   * The version's `generation.finishedAt`, or null when the stored time could
+   * not be read: such a version is listed, never hidden (`unnotified.ts`).
+   */
+  readonly finishedAt: Date | null;
+  /** How many of its owner-photo ids no action_log row names; at least 1. */
+  readonly unlogged: number;
+}
+
+/** The GP5 kind: served versions whose owner-photo ledger is unfinished. */
+export interface OwnerLedgerAlertData {
+  readonly kind: "owner_ledger_unfinished";
+  /** The age past which a version is listed, in whole hours (36 under O4). */
+  readonly thresholdHours: number;
+  /** When the check ran. */
+  readonly checkedAt: Date;
+  /** How many versions are over the threshold, which may exceed `versions.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  readonly count: number;
+  /** The oldest readable listed version's age at `checkedAt`, in whole hours; the threshold when none is readable. */
+  readonly oldestAgeHours: number;
+  /** Oldest first. */
+  readonly versions: readonly OwnerLedgerAlertVersion[];
+}
+
+/** Everything an `ops_alert` may carry: one of its kinds. */
+export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -295,6 +344,19 @@ export function opsAlertRecipient(env: Readonly<Record<string, string | undefine
  * surfaces it, O5, and sends nothing).
  */
 export function buildOpsAlert(data: OpsAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The GP5 alert (INV-14 GP5), under the same rules as `buildOpsAlert`: the
+ * recipient is `OPS_ALERT_TO` and nowhere else, the body is identifiers only,
+ * no reply-to. Null when the variable is unset or malformed.
+ */
+export function buildOwnerLedgerAlert(data: OwnerLedgerAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string | undefined>>): EmailMessage | null {
   const to = opsAlertRecipient(env);
   return to === null ? null : { to, template: "ops_alert", data };
 }
@@ -332,7 +394,7 @@ export type EmailMessage =
       readonly data: SubscriptionCanceledByOperatorEmailData;
     }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
-  | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertData };
+  | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
 export type EmailTemplateName = EmailMessage["template"];
 

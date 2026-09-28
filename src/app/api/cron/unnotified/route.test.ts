@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,9 +20,15 @@ const pinnedBackend = vi.hoisted(() => {
 
 import { GET } from "./route";
 import { config as middlewareConfig } from "@/middleware";
+import { setProviders } from "@/lib/providers";
+import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { BusinessFacts } from "@/lib/schemas/site";
+import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { requestSite } from "@/app/_lib/sites/generate";
+import { saveProspect } from "@/app/_lib/sites/store";
 
 const SECRET = "c".repeat(40);
-const KEYS = ["CRON_SECRET", "OPS_ALERT_TO", "NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR"] as const;
+const KEYS = ["CRON_SECRET", "OPS_ALERT_TO", "NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_PHOTOS_DIR", "NORTHLIGHT_OUTBOX_DIR"] as const;
 const saved: Record<string, string | undefined> = {};
 let dir: string;
 
@@ -38,6 +44,8 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-cron-"));
   process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
+  process.env.NORTHLIGHT_PHOTOS_DIR = join(dir, "photos");
+  process.env.NORTHLIGHT_OUTBOX_DIR = join(dir, "outbox");
   process.env.CRON_SECRET = SECRET;
   process.env.OPS_ALERT_TO = "alerts@thenorth.example";
 });
@@ -83,10 +91,10 @@ describe("the bearer gate, first, failing closed", () => {
     expect((await GET(get(`Bearer ${SECRET}`))).status).toBe(500);
   });
 
-  it("the right secret runs the check: nothing late is a 200 with the status word only", async () => {
+  it("the right secret runs both checks: nothing late is a 200 with the status words only", async () => {
     const res = await GET(get(`Bearer ${SECRET}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "none_late" });
+    expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
     expect(res.headers.get("cache-control")).toContain("no-store");
   });
 });
@@ -105,4 +113,79 @@ describe("the route is reached as itself, on a schedule of at least every 6 hour
     const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] };
     expect(vercel.crons).toEqual([{ path: "/api/cron/unnotified", schedule: "0 */6 * * *" }]);
   });
+});
+
+describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert", () => {
+  const VANDENBERG = join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing");
+  const SLUG = "alpha-roofing";
+  // Generates a real site on the files store: well past the 5 s default under load. Explicit, never skipped.
+  const SLOW = 120_000;
+
+  /** A served site whose version placed an owner photo `hoursAgo` hours ago and no action_log row names it. */
+  async function lateUnfinishedVersion(hoursAgo: number): Promise<void> {
+    const roots = { prospectsRoot: join(dir, "prospects"), sitesRoot: join(dir, "sites") };
+    const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+    const proofFile = join(VANDENBERG, "proof.json");
+    await saveProspect({ slug: SLUG, facts, proof: parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile) }, roots);
+    setProviders({ models: fakeModelProvider(VANDENBERG), places: null as never, gbp: null as never, domains: null as never, email: null as never, outbound: null as never });
+    const outcome = await requestSite(SLUG, { roots, stockPort: null, ownerPhotos: null, timeoutMs: 60_000 });
+    if (outcome.status !== "ready") throw new Error(`generation did not finish: ${outcome.status}`);
+    const siteDir = join(roots.sitesRoot, SLUG);
+    const inputs = JSON.parse(readFileSync(join(siteDir, "inputs.json"), "utf8")) as Record<string, unknown>;
+    writeFileSync(join(siteDir, "inputs.json"), JSON.stringify({ ...inputs, ownerChange: { added: ["m-crew-1"], removed: [] } }), "utf8");
+    const generation = JSON.parse(readFileSync(join(siteDir, "generation.json"), "utf8")) as Record<string, unknown>;
+    const finishedAt = new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+    writeFileSync(join(siteDir, "generation.json"), JSON.stringify({ ...generation, finishedAt }, null, 2), "utf8");
+  }
+
+  const outbox = () => {
+    try {
+      return readdirSync(join(dir, "outbox")).map((f) => JSON.parse(readFileSync(join(dir, "outbox", f), "utf8")) as Record<string, unknown>);
+    } catch {
+      return [];
+    }
+  };
+
+  it(
+    "40 hours unlogged: 200, one ops_alert to OPS_ALERT_TO naming the slug and version ref, no address or photo id; the body names neither",
+    async () => {
+      await lateUnfinishedVersion(40);
+      const res = await GET(get(`Bearer ${SECRET}`));
+      const body = await res.text();
+      expect(res.status).toBe(200);
+      expect(JSON.parse(body)).toEqual({ status: "none_late", ownerLedger: { status: "sent", count: 1 } });
+      expect(body).not.toContain(SLUG);
+      const mails = outbox();
+      expect(mails).toHaveLength(1);
+      expect(mails[0]).toMatchObject({ to: "alerts@thenorth.example", replyTo: null, template: "ops_alert" });
+      const data = mails[0]!.data as { kind: string; count: number; oldestAgeHours: number; versions: Array<Record<string, unknown>> };
+      expect(data).toMatchObject({ kind: "owner_ledger_unfinished", thresholdHours: 36, count: 1 });
+      expect(data.oldestAgeHours).toBeGreaterThanOrEqual(39);
+      expect(data.versions).toHaveLength(1);
+      expect(Object.keys(data.versions[0]!).sort()).toEqual(["finishedAt", "siteRef", "slug", "unlogged"]);
+      expect(data.versions[0]).toMatchObject({ slug: SLUG, unlogged: 1 });
+      expect(data.versions[0]!.siteRef).toMatch(/^[0-9a-f]{64}$/);
+      const raw = JSON.stringify(mails[0]!.data);
+      for (const forbidden of ["m-crew-1", "@", "http", "/_media"]) expect(raw, forbidden).not.toContain(forbidden);
+    },
+    SLOW,
+  );
+
+  it(
+    "30 hours unlogged is not yet late; 40 hours without OPS_ALERT_TO fails the run (500) and writes nothing",
+    async () => {
+      await lateUnfinishedVersion(30);
+      const young = await GET(get(`Bearer ${SECRET}`));
+      expect(young.status).toBe(200);
+      expect(await young.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
+
+      await lateUnfinishedVersion(40);
+      delete process.env.OPS_ALERT_TO;
+      const res = await GET(get(`Bearer ${SECRET}`));
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "no_recipient", count: 1 } });
+      expect(outbox()).toEqual([]);
+    },
+    SLOW,
+  );
 });

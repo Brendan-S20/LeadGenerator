@@ -26,10 +26,14 @@ import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
  * when either digest differs, because a rebuild against changed facts would
  * change more than the photos.
  *
- * `ownerPhotos` is the owner photo map this version was rendered with: empty
- * for a generation, the approved map for a promote. It is the record of what
- * a version shows, and it is how a re-run of approve knows there is nothing
- * new to put up.
+ * `ownerPhotos` is the owner photo map this version was rendered with: for a
+ * first generation, what DRESS drew from the approved map it was offered
+ * (only for a claimed tenant whose photos-up email can be sent, docs/03
+ * INV-14, "Ruling 2026-09-28, a first generation places approved owner
+ * photos"), else empty; for a promote, the approved map; for a regenerate,
+ * the served photos it carried forward. It is the record of what a version
+ * shows, and it is how a re-run of approve knows there is nothing new to put
+ * up.
  *
  * A site generated before this change has no stored inputs. The promote says
  * so and refuses; regenerating it (an operator act) stores them.
@@ -87,10 +91,13 @@ export const StoredSiteInputs = z
     seed: z.string().min(1),
     ownerPhotos: OwnerPhotoMapSchema,
     /**
-     * Set on a version a promote wrote: which owner media ids it put up and
-     * took down against the version it replaced. The action_log rows are
-     * written from this, so a promote whose row write failed after the swap
-     * can have them written by a re-run, exactly.
+     * Set on a version that put owner photos up or took them down: a promote
+     * (against the version it replaced), a regenerate carrying out a takedown
+     * the owner asked for (`removed` only), or a first generation that placed
+     * approved photos (`added` only, against nothing served). The action_log
+     * rows are written from this, by the promote: a promote whose row write
+     * failed after the swap, and a first generation, have them written by the
+     * promote that runs next (step 1), exactly.
      */
     ownerChange: z
       .object({

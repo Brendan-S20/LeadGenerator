@@ -38,7 +38,16 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *
  *   Nothing served (decision 1). A first generation: the caller's
  *   `firstGeneration` clears any `qa_failed` record and runs generate-on-
- *   request unchanged. Nothing can go down, and G1 does not reach it.
+ *   request unchanged. Nothing can go down, and G1 does not reach it. That
+ *   generation may place a claimed tenant's approved owner photos and runs
+ *   the promote after its write (`./generate.ts`, docs/03 INV-14, "Ruling
+ *   2026-09-28, a first generation places approved owner photos", GP1).
+ *
+ *   The served branch below NEVER offers the build an owner photo source,
+ *   pinned or not (GP1): `buildCandidate` refuses a pin plus a source, but an
+ *   unclaimed tenant's regenerate is unpinned, so the guard is this branch.
+ *   A served site takes new photos only by the photo promote; served photos
+ *   are carried forward by step 3.
  *
  *   Something served (decisions 2 to 7), in this order:
  *     1. Preflight, before any model call, nothing written. For a CLAIMED
@@ -313,7 +322,8 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     owners = pre.ready;
   }
 
-  // 2. The candidate. A claimed tenant keeps its look (INV-20).
+  // 2. The candidate. A claimed tenant keeps its look (INV-20). No owner
+  // photo source, ever, on this branch (GP1).
   const startedAt = now();
   const channel = deps.channel();
   const build = deps.build ?? buildCandidate;

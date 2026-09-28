@@ -31,7 +31,12 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  * INV-2 (notified_at, stamped when the email is handed to the provider); the
  * INV-14 ruling's slice B condition (no promote without that email). The CLI
  * runs it after approve, and after withdraw (slice B review condition B4) so
- * a takedown finishes in the same run.
+ * a takedown finishes in the same run. A first generation that placed
+ * approved photos runs it right after its write (`src/app/_lib/sites/
+ * first-generation-photos.ts`, docs/03 INV-14, "Ruling 2026-09-28, a first
+ * generation places approved owner photos", GP4), and offers its photo
+ * source only through this module's step 1b and step 2 (`photoEmailPreflight`,
+ * `liveOwnerRows`), never a copy.
  *
  * NO MODEL CALL. The new version is the served version's stored inputs
  * (`src/app/_lib/sites/inputs.ts`) rendered again with the approved photo
@@ -56,15 +61,16 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  *      `owner_ledger_pending` before any render or swap, because swapping in
  *      another version would leave those rows naming a version that is no
  *      longer the one CF2 reads.
- *   1b. Preflight, nothing else written: an email can be sent (sender wired,
- *      a watched reply-to, an account address, a site link), a site is
- *      served, it has stored inputs, and they were rendered against the facts
- *      and proof on record now. Any miss is a named refusal; the approval
- *      stands. Otherwise the run goes on, and step 7's one email covers both
- *      changes.
- *   2. The map: approved rows only, their grants unrevoked, their 640 WebP
- *      variant readable, placed in pack order by slot kind, a before and
- *      after only as a pair of the same job. What is already served keeps
+ *   1b. Preflight, nothing else written: an email can be sent
+ *      (`photoEmailPreflight`: sender wired, a watched reply-to, an account
+ *      address, a site link), a site is served, it has stored inputs, and
+ *      they were rendered against the facts and proof on record now. Any
+ *      miss is a named refusal; the approval stands. Otherwise the run goes
+ *      on, and step 7's one email covers both changes.
+ *   2. The map (`liveOwnerRows`, then `buildOwnerMap`): approved rows only,
+ *      their grants unrevoked, their 640 WebP variant readable, placed in
+ *      pack order by slot kind, a before and after only as a pair of the
+ *      same job. What is already served keeps
  *      its place. A served photo whose variant cannot be read refuses the
  *      run (`variants_unreadable`, ruling B1); a new one just waits.
  *   3. Render every page, and see which photos the renderer drew (it may
@@ -745,6 +751,102 @@ export async function finishOwnerChange(
   }
 }
 
+// ------------------------------------------- step 1b and step 2, shared
+
+/** Step 1b's four misses: no photo goes up when the photos-up email cannot be sent. */
+export type PhotoEmailMiss = "no_email_sender" | "no_reply_to" | "no_recipient" | "no_site_link";
+
+/** Everything the photos-up email needs, once step 1b passes. */
+export interface PhotoEmailReady {
+  readonly to: string;
+  readonly replyTo: string;
+  readonly siteUrl: string;
+  readonly email: PhotoEmailSender;
+}
+
+export type PhotoEmailPreflight =
+  | { readonly ok: true; readonly ready: PhotoEmailReady }
+  | { readonly ok: false; readonly reason: PhotoEmailMiss; readonly detail: string };
+
+/**
+ * Step 1b, the email preflight, read only: a transactional sender, a watched
+ * reply-to, the account address and a site link. The one copy, used by the
+ * promote and by a first generation before it offers a photo source (docs/03
+ * INV-14, "Ruling 2026-09-28, a first generation places approved owner
+ * photos", GP2): a photo goes up only when the email that tells the owner can
+ * be sent. A throw from the recipient read propagates, as it always has in
+ * the promote; the generation's caller turns any throw into "no photos".
+ */
+export async function photoEmailPreflight(
+  slug: string,
+  deps: Pick<PromoteDeps, "email" | "replyTo" | "recipient" | "siteLink">,
+): Promise<PhotoEmailPreflight> {
+  if (!deps.email) return { ok: false, reason: "no_email_sender", detail: "No transactional sender carries the photos-up email; no photo goes up without it." };
+  if (!deps.replyTo) return { ok: false, reason: "no_reply_to", detail: "NORTHLIGHT_REPLY_TO is not a watched inbox address; the takedown channel would not exist." };
+  const to = await deps.recipient(slug);
+  if (!to) return { ok: false, reason: "no_recipient", detail: "The tenant has no account address to tell." };
+  let siteUrl: string;
+  try {
+    siteUrl = await deps.siteLink(slug);
+  } catch {
+    return { ok: false, reason: "no_site_link", detail: "No link to the site can be made (the preview secret is not set)." };
+  }
+  return { ok: true, ready: { to, replyTo: deps.replyTo, siteUrl, email: deps.email } };
+}
+
+/** Step 2's live rows, or the served photo whose variant cannot be read now (ruling B1 refuses the run). */
+export type LiveOwnerRows =
+  | { readonly kind: "rows"; readonly usable: readonly OwnerMediaRow[]; readonly skipped: readonly SkippedPhoto[] }
+  | { readonly kind: "served_unreadable"; readonly mediaId: string };
+
+/**
+ * Step 2's reads, over LIVE rows and never a stored map: approved rows, their
+ * grants unrevoked, their 640 WebP variant readable. With a pack, a row whose
+ * slot is not the pack's is skipped `not_in_pack`; with none (a first
+ * generation, whose pack is PLAN's output), `buildOwnerMap` places only the
+ * pack's slots later. A served photo whose variant cannot be read stops the
+ * read (ruling B1), unless it is the partner of a half the owner asked down.
+ * The one builder, used by the promote and by a first generation's photo
+ * source (GP3).
+ */
+export async function liveOwnerRows(
+  slug: string,
+  deps: Pick<PromoteDeps, "tables" | "review" | "bytes">,
+  scope: { readonly pack: PackId | null; readonly served?: OwnerPhotoMap },
+): Promise<LiveOwnerRows> {
+  const servedMap = scope.served ?? {};
+  const servedIds = idsOf(servedMap);
+  const approved = await deps.review.ownerReview.listByStatus(slug, "approved");
+  const packSlots = scope.pack ? new Set(slotsFor(scope.pack).map((s) => s.id)) : null;
+  const usable: OwnerMediaRow[] = [];
+  const skipped: SkippedPhoto[] = [];
+  for (const row of approved) {
+    if (packSlots && !packSlots.has(row.slot)) {
+      skipped.push({ mediaId: row.id, why: "not_in_pack" });
+      continue;
+    }
+    const grant = await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId);
+    if (!grant || grant.revokedAt !== null) {
+      skipped.push({ mediaId: row.id, why: "grant_revoked" });
+      continue;
+    }
+    if (!(await ownerVariantReadable(row, deps.bytes))) {
+      // Ruling B1: a photo already on the served site is never taken down by
+      // a storage failure. A new photo may wait; a served one stops the run,
+      // unless it is the partner of a half the owner asked down: it is
+      // leaving anyway, and a storage failure never blocks a takedown he
+      // asked for (the half-pair ruling, item 1).
+      if (servedIds.has(row.id) && !(await pairPartnerAsked(slug, row.id, servedMap, deps.tables))) {
+        return { kind: "served_unreadable", mediaId: row.id };
+      }
+      skipped.push({ mediaId: row.id, why: "variants_missing" });
+      continue;
+    }
+    usable.push(row);
+  }
+  return { kind: "rows", usable, skipped };
+}
+
 // ------------------------------------------------------------ the promote
 
 export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promise<PromoteOutcome> {
@@ -766,16 +868,9 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   }
 
   // 1b. Preflight. Nothing else is written above the swap except a failure record.
-  if (!deps.email) return refuse("no_email_sender", "No transactional sender carries the photos-up email; no photo goes up without it.");
-  if (!deps.replyTo) return refuse("no_reply_to", "NORTHLIGHT_REPLY_TO is not a watched inbox address; the takedown channel would not exist.");
-  const to = await deps.recipient(slug);
-  if (!to) return refuse("no_recipient", "The tenant has no account address to tell.");
-  let siteUrl: string;
-  try {
-    siteUrl = await deps.siteLink(slug);
-  } catch {
-    return refuse("no_site_link", "No link to the site can be made (the preview secret is not set).");
-  }
+  const email = await photoEmailPreflight(slug, deps);
+  if (!email.ok) return refuse(email.reason, email.detail);
+  const { to, siteUrl } = email.ready;
 
   if (!served) return refuse("no_served_site", "Nothing is served yet. The approval stands; the next generation starts from it.");
   const inputs = served.inputs;
@@ -785,39 +880,19 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     return refuse("inputs_changed", "The facts, proof or seed on record changed since the served site was generated; a rebuild would change more than photos.");
   }
   const businessName = record.facts.displayName;
-  const ready = { to, replyTo: deps.replyTo, siteUrl, businessName, email: deps.email };
+  const ready = { ...email.ready, businessName };
 
   // 2. The map, from approved rows whose grant and variants hold.
   const servedMap = ownerMapOf(inputs);
   const servedIds = idsOf(servedMap);
-  const approved = await deps.review.ownerReview.listByStatus(slug, "approved");
-  const packSlots = new Set(slotsFor(inputs.plan.pack).map((s) => s.id));
-  const usable: OwnerMediaRow[] = [];
-  const skipped: SkippedPhoto[] = [];
-  for (const row of approved) {
-    if (!packSlots.has(row.slot)) {
-      skipped.push({ mediaId: row.id, why: "not_in_pack" });
-      continue;
-    }
-    const grant = await deps.tables.sitePhotoGrants.getById(slug, row.consentGrantId);
-    if (!grant || grant.revokedAt !== null) {
-      skipped.push({ mediaId: row.id, why: "grant_revoked" });
-      continue;
-    }
-    if (!(await ownerVariantReadable(row, deps.bytes))) {
-      // Ruling B1: a photo already on the served site is never taken down by
-      // a storage failure. A new photo may wait; a served one stops the run,
-      // unless it is the partner of a half the owner asked down: it is
-      // leaving anyway, and a storage failure never blocks a takedown he
-      // asked for (the half-pair ruling, item 1).
-      if (servedIds.has(row.id) && !(await pairPartnerAsked(slug, row.id, servedMap, deps.tables))) {
-        return refuse("variants_unreadable", `A photo on the served site (${row.id}) cannot be read from storage now; the served site was not changed. Re-run the same command when storage answers.`);
-      }
-      skipped.push({ mediaId: row.id, why: "variants_missing" });
-      continue;
-    }
-    usable.push(row);
+  const live = await liveOwnerRows(slug, deps, { pack: inputs.plan.pack, served: servedMap });
+  if (live.kind === "served_unreadable") {
+    return refuse(
+      "variants_unreadable",
+      `A photo on the served site (${live.mediaId}) cannot be read from storage now; the served site was not changed. Re-run the same command when storage answers.`,
+    );
   }
+  const { usable, skipped } = live;
   const offered = buildOwnerMap(inputs.plan.pack, usable, servedIds);
   const rowsById = new Map(usable.map((r) => [r.id, r]));
 

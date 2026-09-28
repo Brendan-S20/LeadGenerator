@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
-import { loadSubscription } from "@/app/_lib/billing/store";
+import { tenantClaimed } from "@/app/_lib/sites/claimed";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { accountAddress, promoteDepsFor, siteLinkFor } from "@/app/_lib/photos/wiring";
@@ -194,7 +194,8 @@ function sharedDeps(roots: StoreRoots | undefined, env: Env, backend: DataBacken
     promote: (slug, args) => promoteServedSite(slug, args, roots),
     recordDiscard: (slug, discard) => recordRegenerateDiscard(slug, discard, roots),
     // ADR-0023 decision 5: claimed means the subscription state is not `none`.
-    claimed: async (slug) => (await loadSubscription(slug)).state !== "none",
+    // The one check, shared with a first generation's photo source (GP2).
+    claimed: tenantClaimed,
     recipient: accountAddress,
     siteLink: siteLinkFor,
     email: transactionalEmailFromEnv(env),

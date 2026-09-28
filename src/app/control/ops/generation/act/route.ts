@@ -30,7 +30,10 @@ export const dynamic = "force-dynamic";
  * ADR-0023, latency: a regenerate waits for its candidate (a full generation
  * on the API channel, ADR-0009's budget is 180 seconds at p95) before it
  * answers. A function killed at this limit writes nothing: the served site is
- * untouched and the spend goes unrecorded, which the ADR accepts.
+ * untouched and the spend goes unrecorded, which the ADR accepts. A first
+ * generation that answers `pending` at 240 seconds is handed to `after()` by
+ * `requestSite` (docs/03 INV-14, GP4a) and may finish its write and promote
+ * inside the same limit.
  */
 export const maxDuration = 300;
 
