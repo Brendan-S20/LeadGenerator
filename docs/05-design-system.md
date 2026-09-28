@@ -328,6 +328,24 @@ the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
    for byte, vendored in `src/lib/design/fonts/` with a hash-pinned manifest and each family's
    OFL.txt, and served from the page's own origin at `/_fonts/<sha256>.woff2`. No page requests
    anything from another host on load (INV-30).
+   - **A theme whose body is set in its webfont ships the family as one variable `wght` file per
+     subset. [M]** Every face of a body family gates every text node, and each face that lands is a
+     full relayout after first paint. Foundry on three static Inter weights measured Lighthouse
+     mobile 86 to 99 (median 95.5, TBT up to 533 ms, ten runs); on the one published
+     `@fontsource-variable/inter` file, 91 to 100 (median 100, nine runs). Source:
+     `out/fonts-fix/lighthouse/`, sprint ii. Pinned by `fonts/manifest.test.ts`.
+   - **Every stack names a metric-matched local fallback right after the webfont. [M]**
+     `<theme> fallback arial|roboto|times`, declared with `local()` only (no request, no font byte
+     touched), scaled with `size-adjust` and pinned with `ascent-override`, `descent-override` and
+     `line-gap-override`. The values are measured in Chromium against real site copy by
+     `src/lib/design/fonts/fallback-measure.mjs`, which writes `fonts/fallback.ts`; re-run it when a
+     theme changes a family, a weight or its type scale. With fonts held 1.5 s, boxes that move on
+     the swap fell from 23 to 32 per home page to 0 in ironwood, heritage and dispatch, and foundry's
+     first screen stopped moving (28.8px to 0). Two strings within 1% of their line width still
+     rewrap. Source: `out/fonts-fix/swap.log`. The fallback family is never named for the webfont,
+     because Plex and Lora are Reserved Font Names.
+   - **Text asks a webfont only for weights the theme ships.** A missing weight is drawn with the
+     nearest face and differs by browser. Probe: `out/fonts-fix/weights.mjs`.
 5. **WCAG AA or it does not ship.** Enforced by test, not by review.
 6. **Image slots degrade honestly.** Until real photography exists, a slot renders as a designed
    panel, never a stock photo of a stranger's house. The visitor is deciding whether these are real

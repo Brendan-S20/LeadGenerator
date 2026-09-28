@@ -1,6 +1,7 @@
 import type { Theme } from "@/lib/design/themes";
+import { FALLBACK_LOCALS, FALLBACK_METRICS } from "./fallback";
 import { FONT_FILES } from "./manifest";
-import type { FontFile } from "./types";
+import type { FallbackMetrics, FontFile } from "./types";
 
 /**
  * Self-hosted theme fonts. INV-30 B4.
@@ -39,6 +40,45 @@ export function fontFaceCss(t: Theme): string {
 }
 
 /**
+ * The CSS family name of a theme's metric-matched fallback on one local face.
+ * Named for the theme, never for the webfont: "Plex" and "Lora" are Reserved
+ * Font Names under the OFL, and this family is a different font.
+ */
+export const fallbackFamily = (t: Pick<Theme, "id">, local: FallbackMetrics["faces"][number]["local"]): string => `${t.id} fallback ${local}`;
+
+/** The local faces a theme falls back to before its webfont lands, in stack order. */
+export function fallbackLocals(t: Theme): Array<FallbackMetrics["faces"][number]["local"]> {
+  const wf = t.font.webfont;
+  const m = wf ? FALLBACK_METRICS[wf.family] : undefined;
+  return m ? [...new Set(m.faces.map((f) => f.local))] : [];
+}
+
+/**
+ * Metric-matched fallback faces (INV-30 B7). Until the webfont arrives the page
+ * is set in a local face, and when it lands every line in it is laid out
+ * again. Each rule here names installed faces with `local()` (no request to
+ * any host), scales them with `size-adjust` to the webfont's measured average
+ * advance, and pins ascent, descent and line gap to the webfont's, so the
+ * swap changes the letterforms and moves almost nothing. Measured by
+ * fallback-measure.mjs in Chromium; the stacks in themes.ts name these families
+ * directly after the webfont. A 400 face serves weights to 500 and a 700 face
+ * serves 600 and up, by the CSS matching rules, so each role is measured at
+ * the weight the page asks for in it.
+ */
+export function fallbackFaceCss(t: Theme): string {
+  const wf = t.font.webfont;
+  const m = wf ? FALLBACK_METRICS[wf.family] : undefined;
+  if (!m) return "";
+  return m.faces
+    .map((f) => {
+      const names = FALLBACK_LOCALS[f.local][f.weight === 400 ? "regular" : "bold"];
+      const src = names.map((n) => `local("${n}")`).join(",");
+      return `@font-face{font-family:"${fallbackFamily(t, f.local)}";font-style:normal;font-weight:${f.weight};src:${src};size-adjust:${f.sizeAdjust}%;ascent-override:${f.ascentOverride}%;descent-override:${f.descentOverride}%;line-gap-override:${f.lineGapOverride}%}`;
+    })
+    .join("\n");
+}
+
+/**
  * The one preload a page gets: the heading face at the theme's heading weight,
  * latin subset. The heading is the largest text in the first viewport, so it is
  * the face whose swap a visitor would see. `crossorigin` is required even on
@@ -48,6 +88,20 @@ export function fontFaceCss(t: Theme): string {
 export function fontPreload(t: Theme): string {
   const f = primaryFace(t);
   return f ? `<link rel="preload" href="${fontHref(f)}" as="font" type="font/woff2" crossorigin>` : "";
+}
+
+/**
+ * The weight a price range asks of the heading face: the lightest weight the
+ * theme ships. The figures are set large in the heading family but sit under a
+ * bold service label, so they read lighter than a heading. Before sprint ii the
+ * rule asked for the heading weight and lost to `.prices td{font-weight:400}`,
+ * so the browser drew 400 with whichever shipped face was nearest: Archivo 600,
+ * Lora 500, Plex 600, Source Serif 400, Inter 400. This asks for exactly those
+ * faces, so nothing on the page changes and nothing asks for a weight that is
+ * not shipped. A system-only theme gets 400.
+ */
+export function priceWeight(t: Theme): number {
+  return t.font.webfont ? Math.min(...t.font.webfont.weights) : 400;
 }
 
 export function primaryFace(t: Theme): FontFile | undefined {

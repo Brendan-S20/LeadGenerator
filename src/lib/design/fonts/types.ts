@@ -32,3 +32,22 @@ export interface FontLicence {
   source: string;
   sha256: string;
 }
+
+/**
+ * A metric-matched local fallback for one webfont family, measured by
+ * fallback-measure.mjs. Percentages are the CSS descriptor values.
+ */
+export interface FallbackMetrics {
+  generic: "sans" | "serif";
+  faces: ReadonlyArray<{
+    /** Key into FALLBACK_LOCALS: which installed faces `local()` names. */
+    local: "arial" | "roboto" | "times";
+    /** The fallback face's `font-weight`: 400 takes weights to 500, 700 takes 600 and up. */
+    weight: 400 | 700;
+    measuredAt: { webfontWeight: number; px: number; case?: "upper" };
+    sizeAdjust: number;
+    ascentOverride: number;
+    descentOverride: number;
+    lineGapOverride: number;
+  }>;
+}

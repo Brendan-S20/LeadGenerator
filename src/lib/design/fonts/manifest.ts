@@ -132,129 +132,51 @@ export const FONT_FILES: readonly FontFile[] = [
   },
   {
     "family": "Inter",
-    "weight": "400",
+    "weight": "400 700",
     "weights": [
-      400
-    ],
-    "style": "normal",
-    "axes": null,
-    "subset": "latin",
-    "unicodeRange": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
-    "source": {
-      "package": "@fontsource/inter",
-      "version": "5.3.0",
-      "path": "files/inter-latin-400-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
-    },
-    "path": "inter/8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc.woff2",
-    "bytes": 23664,
-    "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
-  },
-  {
-    "family": "Inter",
-    "weight": "400",
-    "weights": [
-      400
-    ],
-    "style": "normal",
-    "axes": null,
-    "subset": "latin-ext",
-    "unicodeRange": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
-    "source": {
-      "package": "@fontsource/inter",
-      "version": "5.3.0",
-      "path": "files/inter-latin-ext-400-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
-    },
-    "path": "inter/6744a7f509ebc6ab220a6cd4ea77e898adf014f03d88dcda5d45d8a9feefb4e9.woff2",
-    "bytes": 35000,
-    "sha256": "6744a7f509ebc6ab220a6cd4ea77e898adf014f03d88dcda5d45d8a9feefb4e9"
-  },
-  {
-    "family": "Inter",
-    "weight": "500",
-    "weights": [
-      500
-    ],
-    "style": "normal",
-    "axes": null,
-    "subset": "latin",
-    "unicodeRange": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
-    "source": {
-      "package": "@fontsource/inter",
-      "version": "5.3.0",
-      "path": "files/inter-latin-500-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
-    },
-    "path": "inter/f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f.woff2",
-    "bytes": 24272,
-    "sha256": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f"
-  },
-  {
-    "family": "Inter",
-    "weight": "500",
-    "weights": [
-      500
-    ],
-    "style": "normal",
-    "axes": null,
-    "subset": "latin-ext",
-    "unicodeRange": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
-    "source": {
-      "package": "@fontsource/inter",
-      "version": "5.3.0",
-      "path": "files/inter-latin-ext-500-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
-    },
-    "path": "inter/2c6fbc42d315528beb06c1096df45487bf4186c4b78b8111d12c9c951f8acca2.woff2",
-    "bytes": 36024,
-    "sha256": "2c6fbc42d315528beb06c1096df45487bf4186c4b78b8111d12c9c951f8acca2"
-  },
-  {
-    "family": "Inter",
-    "weight": "700",
-    "weights": [
+      400,
+      500,
+      600,
       700
     ],
     "style": "normal",
-    "axes": null,
+    "axes": "wght 100-900",
     "subset": "latin",
     "unicodeRange": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
     "source": {
-      "package": "@fontsource/inter",
+      "package": "@fontsource-variable/inter",
       "version": "5.3.0",
-      "path": "files/inter-latin-700-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
+      "path": "files/inter-latin-wght-normal.woff2",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.0.tgz",
+      "integrity": "sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA=="
     },
-    "path": "inter/6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491.woff2",
-    "bytes": 24356,
-    "sha256": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491"
+    "path": "inter/3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62.woff2",
+    "bytes": 48256,
+    "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62"
   },
   {
     "family": "Inter",
-    "weight": "700",
+    "weight": "400 700",
     "weights": [
+      400,
+      500,
+      600,
       700
     ],
     "style": "normal",
-    "axes": null,
+    "axes": "wght 100-900",
     "subset": "latin-ext",
     "unicodeRange": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
     "source": {
-      "package": "@fontsource/inter",
+      "package": "@fontsource-variable/inter",
       "version": "5.3.0",
-      "path": "files/inter-latin-ext-700-normal.woff2",
-      "tarball": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.0.tgz",
-      "integrity": "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="
+      "path": "files/inter-latin-ext-wght-normal.woff2",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.0.tgz",
+      "integrity": "sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA=="
     },
-    "path": "inter/143f9504f1377012aa3e39c90c4354ef429cb0494b9ac0e1437f1a81e5412236.woff2",
-    "bytes": 36244,
-    "sha256": "143f9504f1377012aa3e39c90c4354ef429cb0494b9ac0e1437f1a81e5412236"
+    "path": "inter/34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956.woff2",
+    "bytes": 85068,
+    "sha256": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956"
   },
   {
     "family": "Lora",

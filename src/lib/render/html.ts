@@ -21,7 +21,7 @@ import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
 import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
-import { fontFaceCss, fontPreload } from "@/lib/design/fonts/faces";
+import { fallbackFaceCss, fontFaceCss, fontPreload, priceWeight } from "@/lib/design/fonts/faces";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 
 /**
@@ -1641,7 +1641,7 @@ ${
 ul{list-style:none;margin:0;padding:0}
 .items{display:grid;gap:var(--gap)}
 .items li p{margin-top:6px}
-.items h3 .meta{display:block;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.09em;text-transform:uppercase;margin-top:6px}
+.items h3 .meta{display:block;font-size:12px;font-weight:${t.font.headingWeight};color:var(--accent);letter-spacing:.09em;text-transform:uppercase;margin-top:6px}
 .items.cards li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--sh-plate)}
 .band.alt .items.cards li{border-color:transparent}
 .items.rules li{border-top:1px solid var(--line);padding-top:18px}
@@ -1735,8 +1735,8 @@ ul{list-style:none;margin:0;padding:0}
 .prices td{margin-top:6px}
 .p-label{display:block;font-weight:700;color:var(--ink)}
 .p-includes{display:block;font-size:14px;color:var(--ink-muted);margin-top:3px}
-.p-range{text-align:right;white-space:nowrap;font-family:${t.font.heading};font-weight:${t.font.headingWeight};color:var(--ink);font-size:var(--f-h3)}
-.p-range span{font-weight:400;color:var(--ink-muted);font-size:14px}
+.prices .p-range{white-space:nowrap;font-family:${t.font.heading};font-weight:${priceWeight(t)};color:var(--ink);font-size:var(--f-h3)}
+.p-range span{color:var(--ink-muted);font-size:14px}
 .drivers h3{margin-bottom:6px}
 
 /* people */
@@ -2126,7 +2126,8 @@ ${stickyBar(facts, industry, page, pages)}
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${fontFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
+<style>${fontFaceCss(t)}
+${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl))}</script>
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">

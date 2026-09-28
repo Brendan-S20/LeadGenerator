@@ -13,7 +13,7 @@
  *
  *   mkdir /tmp/fontsrc && cd /tmp/fontsrc && npm init -y
  *   npm install @fontsource/archivo@5.3.0 @fontsource-variable/source-serif-4@5.3.0 \
- *     @fontsource/inter@5.3.0 @fontsource/lora@5.3.0 @fontsource/ibm-plex-sans-condensed@5.3.0
+ *     @fontsource-variable/inter@5.3.0 @fontsource/lora@5.3.0 @fontsource/ibm-plex-sans-condensed@5.3.0
  *   mkdir ofl && for d in archivo sourceserif4 inter lora ibmplexsanscondensed; do
  *     curl -sSfL -o ofl/$d.txt https://raw.githubusercontent.com/google/fonts/<commit>/ofl/$d/OFL.txt; done
  *   node src/lib/design/fonts/vendor.mjs /tmp/fontsrc <commit>
@@ -50,7 +50,20 @@ const SPEC = [
        names, 400 to 600, and one file serves both. */
     faces: [{ weight: "400 600", weights: [400, 600], axes: "opsz 8-60, wght 200-900", css: "opsz.css", file: (s) => `files/source-serif-4-${s}-opsz-normal.woff2` }],
   },
-  { slug: "inter", family: "Inter", pkg: "@fontsource/inter", ofl: "inter", faces: [400, 500, 700].map(staticFace("inter")) },
+  {
+    slug: "inter",
+    family: "Inter",
+    pkg: "@fontsource-variable/inter",
+    ofl: "inter",
+    /* Foundry sets its body, not only its headings, in Inter, so every text
+       node on the page waits on this family. Three static weights meant three
+       swaps and three full relayouts (Lighthouse mobile 86 to 99 over ten
+       runs, median 95.5, TBT up to 533 ms, sprint ii). The variable file with
+       the wght axis is one request, one preload and one swap, it is smaller
+       than the three statics together, and it carries 600, which the renderer
+       asks for. Measured 91 to 100 over nine runs, median 100. */
+    faces: [{ weight: "400 700", weights: [400, 500, 600, 700], axes: "wght 100-900", css: "wght.css", file: (s) => `files/inter-${s}-wght-normal.woff2` }],
+  },
   { slug: "lora", family: "Lora", pkg: "@fontsource/lora", ofl: "lora", faces: [500, 700].map(staticFace("lora")) },
   {
     slug: "ibm-plex-sans-condensed",

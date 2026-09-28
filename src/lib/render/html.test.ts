@@ -5,7 +5,7 @@ import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site
 import type { StockImage } from "@/lib/photos/stock";
 import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
-import { THEME_IDS } from "@/lib/design/themes";
+import { THEME_IDS, theme } from "@/lib/design/themes";
 import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import {
   DISCLOSURE_GBP,
@@ -1127,8 +1127,17 @@ describe("INV-30: fonts are self-hosted and nothing loads from Google", () => {
 
   it.each(THEME_IDS)("%s @font-face src values are all /_fonts/<hash>.woff2 in the manifest", (id) => {
     const html = themed(id, false);
-    const faces = html.match(/@font-face\{[^}]*\}/g) ?? [];
+    const all = html.match(/@font-face\{[^}]*\}/g) ?? [];
+    // Metric-matched fallbacks name installed faces and fetch nothing (B7).
+    const fallbacks = all.filter((f) => f.includes(`font-family:"${id} fallback `));
+    const faces = all.filter((f) => !fallbacks.includes(f));
     expect(faces.length).toBeGreaterThan(0);
+    expect(fallbacks.length).toBeGreaterThan(0);
+    for (const face of fallbacks) {
+      expect(face).not.toMatch(/url\(/i);
+      expect(face).toMatch(/src:local\("[^"]+"\)(,local\("[^"]+"\))*;/);
+      expect(face).toMatch(/size-adjust:\d+(\.\d+)?%;ascent-override:\d+(\.\d+)?%;descent-override:\d+(\.\d+)?%;line-gap-override:0%/);
+    }
     for (const face of faces) {
       expect(face).toContain("font-display:swap");
       const srcs = [...face.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]!);
@@ -1137,6 +1146,21 @@ describe("INV-30: fonts are self-hosted and nothing loads from Google", () => {
       expect(m).not.toBeNull();
       expect(pinned.has(m![1]!)).toBe(true);
     }
+  });
+
+  it.each(THEME_IDS)("%s asks the heading face for shipped weights in the item meta and the price figures", (id) => {
+    // Both rules set text in the heading family. Before sprint ii they asked
+    // for 700 and 400, which four themes do not ship, and the browser drew the
+    // nearest face. Each now asks for the face it was already drawn in.
+    const t = theme(id);
+    const shipped = t.font.webfont!.weights;
+    const css = themed(id, false);
+    const meta = /\.items h3 \.meta\{[^}]*font-weight:(\d+)/.exec(css)!;
+    expect(Number(meta[1])).toBe(t.font.headingWeight);
+    expect(shipped).toContain(Number(meta[1]));
+    const price = /\.prices \.p-range\{[^}]*font-weight:(\d+)/.exec(css)!;
+    expect(shipped).toContain(Number(price[1]));
+    expect(/\.p-range span\{[^}]*\}/.exec(css)![0]).not.toContain("font-weight");
   });
 
   it.each(THEME_IDS)("%s carries exactly one preload, a same-origin woff2 font with crossorigin", (id) => {

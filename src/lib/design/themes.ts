@@ -41,7 +41,13 @@ export interface Theme {
      * family, weights and axes here are exactly what that directory carries,
      * and fonts/manifest.test.ts fails if the two disagree.
      */
-    webfont: { family: string; weights: readonly number[]; axes?: "opsz" } | null;
+    webfont: { family: string; weights: readonly number[]; axes?: "opsz" | "wght" } | null;
+    /**
+     * CSS stacks. A stack that starts with the webfont names the theme's
+     * metric-matched fallback families next (`<theme id> fallback <local>`,
+     * declared by fonts/faces.ts fallbackFaceCss), so the swap moves little,
+     * and then the plain system stack for a browser without the local face.
+     */
     heading: string;
     body: string;
     headingWeight: number;
@@ -112,7 +118,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     },
     font: {
       webfont: { family: "Archivo", weights: [600, 800] },
-      heading: `Archivo, ${SANS}`,
+      heading: `Archivo, "ironwood fallback arial", "ironwood fallback roboto", ${SANS}`,
       body: SANS,
       headingWeight: 800,
       headingTransform: "uppercase",
@@ -146,7 +152,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     },
     font: {
       webfont: { family: "Source Serif 4", weights: [400, 600], axes: "opsz" },
-      heading: `"Source Serif 4", Georgia, serif`,
+      heading: `"Source Serif 4", "harbor fallback times", Georgia, serif`,
       body: SANS,
       headingWeight: 600,
       headingTransform: "none",
@@ -179,9 +185,12 @@ export const THEMES: Record<ThemeId, Theme> = {
       inverse: "#A3B3AC",
     },
     font: {
-      webfont: { family: "Inter", weights: [400, 500, 700] },
-      heading: `Inter, ${SANS}`,
-      body: `Inter, ${SANS}`,
+      /* Body and headings are both Inter, so the family ships as one variable
+         file on the wght axis: one request, one preload, one swap. See
+         fonts/vendor.mjs for the measurement. */
+      webfont: { family: "Inter", weights: [400, 500, 600, 700], axes: "wght" },
+      heading: `Inter, "foundry fallback arial", "foundry fallback roboto", ${SANS}`,
+      body: `Inter, "foundry fallback arial", "foundry fallback roboto", ${SANS}`,
       headingWeight: 700,
       headingTransform: "none",
     },
@@ -214,7 +223,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     },
     font: {
       webfont: { family: "Lora", weights: [500, 700] },
-      heading: `Lora, Georgia, serif`,
+      heading: `Lora, "heritage fallback times", Georgia, serif`,
       body: SANS,
       headingWeight: 700,
       headingTransform: "none",
@@ -260,7 +269,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     },
     font: {
       webfont: { family: "IBM Plex Sans Condensed", weights: [600, 700] },
-      heading: `"IBM Plex Sans Condensed", ${SANS}`,
+      heading: `"IBM Plex Sans Condensed", "dispatch fallback arial", "dispatch fallback roboto", ${SANS}`,
       body: SANS,
       headingWeight: 700,
       headingTransform: "none",
