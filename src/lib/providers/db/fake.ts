@@ -62,11 +62,14 @@ import {
   pickReady,
   previewProofPasses,
   promoteOutputProblem,
+  RECEIPT_ROW,
+  receiptRowProblem,
   regenerateDiscardError,
   regenerateDiscardProblem,
   stockActorProblem,
   stockFloorsPass,
   stockStorageUnderOwnId,
+  subscriptionLiveProblem,
   suppressionEmailPasses,
 } from "./rules";
 import {
@@ -598,6 +601,10 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       "subscriptions_billing_anchor_day_check",
     );
     check(fields.accountId === null || accounts.has(fields.accountId), op, "subscriptions_account_id_fkey", "23503");
+    // 0018's column is a nullable boolean with no default; the postgres
+    // adapter refuses a missing flag before the write, and so does this.
+    const liveProblem = subscriptionLiveProblem((fields as { live?: unknown }).live);
+    if (liveProblem) throw new DbError("invalid_request", op, {}, liveProblem);
   }
 
   function normalizeFields(op: string, fields: SubscriptionFields): SubscriptionFields {
@@ -629,6 +636,13 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     };
     subscriptions.set(tenant.id, record);
     return subscriptionRow(record);
+  }
+
+  /** The postgres adapter's write check, on the same shared schema: the parsed row, or `invalid_request` before anything is kept. */
+  function storableReceipt(op: string, receipt: ReceiptRow): ReceiptRow {
+    const parsed = RECEIPT_ROW.safeParse(receipt);
+    if (!parsed.success) throw new DbError("invalid_request", op, {}, receiptRowProblem(receipt) ?? undefined);
+    return parsed.data;
   }
 
   function ledgerFor(op: string, slug: string): SubscriptionRecord {
@@ -888,11 +902,13 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       canceledAt: sub.canceledAt ?? null,
       publishedAt: sub.publishedAt ?? null,
       activeSessionId: sub.activeSessionId ?? null,
+      // Unknown unless the seed says: a row before 0018's flag was written.
+      live: sub.live ?? null,
     };
     upsertSubscription("seed.subscriptions", sub.slug, fields);
     const record = ledgerFor("seed.subscriptions", sub.slug);
     record.processedEventKeys = [...(sub.processedEventKeys ?? [])];
-    record.receipts = clone([...(sub.receipts ?? [])]);
+    record.receipts = (sub.receipts ?? []).map((receipt) => storableReceipt("seed.subscriptions", receipt));
   }
   for (const session of seed.sessions ?? []) insertSession("seed.sessions", session);
   for (const row of seed.interest ?? []) insertInterest("seed.interest", row);
@@ -1048,9 +1064,10 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         return { appended: true };
       },
       appendReceipt: async (slug, receipt) => {
+        const row = storableReceipt("subscriptions.appendReceipt", receipt);
         const record = ledgerFor("subscriptions.appendReceipt", slug);
-        if (record.receipts.some((r) => r.key === receipt.key)) return { appended: false };
-        record.receipts = [...record.receipts, clone(receipt)];
+        if (record.receipts.some((r) => r.key === row.key)) return { appended: false };
+        record.receipts = [...record.receipts, row];
         record.updatedAt = nextUpdatedAt(record.updatedAt);
         return { appended: true };
       },

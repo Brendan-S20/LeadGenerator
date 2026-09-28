@@ -3,7 +3,7 @@
  *
  * Two halves, in two states.
  *
- * CHECKOUT AND WEBHOOKS: NOT IMPLEMENTED. `createCheckoutSession` and
+ * CHECKOUT AND WEBHOOK DELIVERY: NOT IMPLEMENTED. `createCheckoutSession` and
  * `onEvent` throw `not_configured`, as they have since sprint 2026-09-21-e: a
  * live charge needs a compliance pass on the checkout, receipt and
  * cancellation copy (the mandated fee-and-free-GBP disclosure,
@@ -14,7 +14,33 @@
  *   subscription-mode Checkout Session's `url` would be `redirectPath`.
  *   Webhook mapping (see `./events.ts`): `checkout.session.completed` to
  *   `checkout.completed`, `customer.subscription.deleted` to
- *   `subscription.canceled`, `invoice.payment_failed` to `payment.failed`.
+ *   `subscription.canceled`, `invoice.payment_failed` to `payment.failed`,
+ *   `invoice.paid` to `invoice.paid` (the one mapped so far, below).
+ *   CONTRACT for whoever builds `createCheckoutSession`: it must set the
+ *   session's `client_reference_id` to the tenant slug. `invoicePaidEvent`
+ *   finds the tenant through it and refuses `unknown_session` without it.
+ *
+ * TWO READS FOR THE APP, IMPLEMENTED, GATED (sprint 2026-09-27-hh wave C).
+ * Both pass the lifecycle's gate at call time, and a live-mode id, session or
+ * invoice is `live_disabled` while live billing is off.
+ *   status  `checkoutSessionStatus(sessionId)`:
+ *           GET  /v1/checkout/sessions/:cs   (`status`, `livemode`)
+ *           `open`, `complete` or `expired`; a null or other status is
+ *           `malformed_response`, never a guess.
+ *   paid    `invoicePaidEvent(event)`: maps a Stripe `invoice.paid` event to
+ *           ours. The event body is NOT trusted: only its type and invoice id
+ *           are read. Signature verification does not exist yet
+ *           (STRIPE_WEBHOOK_SECRET), so everything else is re-read:
+ *           GET  /v1/invoices/:in   (`status` must be `paid`; `amount_paid`,
+ *                `currency`, `billing_reason`, `status_transitions.paid_at`,
+ *                `parent.subscription_details.subscription`, and the
+ *                subscription line's `pricing.price_details.price`, mapped to
+ *                a tier by STRIPE_PRICE_FOUNDATION, _GROWTH, _COMMAND, null
+ *                when it maps to none)
+ *           GET  /v1/checkout/sessions?subscription=:sub&limit=1
+ *                (the session id and our slug from `client_reference_id`)
+ *           Verified against docs.stripe.com on 2026-09-28 (`./stripe-invoice`);
+ *           unexercised against Stripe.
  *
  * SUBSCRIPTION LIFECYCLE: IMPLEMENTED, GATED (`subscriptions`, console slice
  * 6, ADR-0022 decision 6d). Cancel, pause collection, resume collection, for
@@ -107,7 +133,8 @@
  */
 
 import { z } from "zod";
-import type { BillingProvider } from "../types";
+import type { BillingProvider, CheckoutSessionStatus } from "../types";
+import type { InvoicePaidEvent } from "./events";
 import { BillingError, isRetryable, type BillingErrorKind, type BillingRefusalCode } from "./errors";
 import {
   assertCancelTiming,
@@ -136,6 +163,16 @@ import {
   type PortalSessionResult,
   type SubscriptionPortal,
 } from "./portal";
+import {
+  billingReasonOf,
+  CheckoutSessionList,
+  InvoicePaidEnvelope,
+  StripeInvoiceBody,
+  subscriptionOfInvoice,
+  subscriptionPriceOf,
+  tenantSlugOf,
+  tierOfPrice,
+} from "./stripe-invoice";
 
 /** The API version every request pins. Stripe's current version on 2026-09-27 (docs.stripe.com/api/versioning). */
 export const STRIPE_API_VERSION = "2026-08-26.dahlia";
@@ -173,6 +210,19 @@ export interface StripeBillingOptions {
 /** The Stripe adapter's own type: `subscriptions` is always present here, with its read and the card update portal. */
 export interface StripeBillingProvider extends BillingProvider {
   readonly subscriptions: SubscriptionControls & SubscriptionPortal;
+  /** The checkout session's status now. Gated as the lifecycle is. */
+  checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
+  /**
+   * A Stripe `invoice.paid` webhook event, mapped to ours. Reads only the
+   * event's type and invoice id, then re-reads the invoice and its checkout
+   * session from Stripe under our key. Refusals, all `BillingError`: the gate
+   * (`not_configured`, `live_disabled`); `invalid_request` for a body that is
+   * not an `invoice.paid` event, an invoice that is not `paid`, or one no
+   * subscription generated (code `no_subscription`); `unknown_session` when no
+   * checkout session of ours started the subscription; `malformed_response`
+   * when Stripe's answers disagree on mode or name no paid time.
+   */
+  invoicePaidEvent(event: unknown): Promise<InvoicePaidEvent>;
 }
 
 const NOT_IMPLEMENTED =
@@ -207,6 +257,13 @@ const SessionBody = z.object({
   subscription: z.union([z.string().regex(/^sub_[A-Za-z0-9_]+$/), SubscriptionBody]).nullable(),
   /** Read only by the portal. An opaque id, never logged. */
   customer: CustomerRef.nullable().optional(),
+});
+
+/** The status read keeps the id, the mode and the status only. A null status (Stripe's field is nullable) fails the parse. */
+const CheckoutStatusBody = z.object({
+  id: z.string(),
+  livemode: z.boolean(),
+  status: z.enum(["open", "complete", "expired"]),
 });
 
 /** The portal session read needs the customer and the mode only. */
@@ -289,7 +346,8 @@ interface Call {
   readonly path: string;
   /** GET and DELETE: the query. POST: the form body. */
   readonly params?: URLSearchParams;
-  readonly sessionId: string;
+  /** Ours and opaque, logged. Absent on the invoice read, before the session is known. */
+  readonly sessionId?: string;
   /** A 404 on this call means the session is unknown (the session read), not a malformed request. */
   readonly notFound?: BillingErrorKind;
   /** After a failure whose answer may have been lost, decides whether the call already took effect. */
@@ -531,6 +589,82 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (fromCancelAt) return fromCancelAt;
     const ends = (sub.items?.data ?? []).map((item) => item.current_period_end).filter((v): v is number => typeof v === "number");
     return ends.length > 0 ? new Date(Math.max(...ends) * 1000) : null;
+  }
+
+  async function checkoutSessionStatus(sessionIdArg: string): Promise<CheckoutSessionStatus> {
+    const sessionId = assertSessionId(sessionIdArg);
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    if (sessionId.startsWith("cs_live_") && !liveOn) throw liveDisabled();
+    const session = await request(
+      key,
+      mode,
+      { op: "readCheckoutStatus", method: "GET", path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, sessionId, notFound: "unknown_session" },
+      CheckoutStatusBody,
+    );
+    if (session.livemode && !liveOn) throw liveDisabled();
+    if (session.id !== sessionId) throw new BillingError("malformed_response", "Stripe answered for a different checkout session.", { sessionId });
+    return session.status;
+  }
+
+  async function invoicePaidEvent(event: unknown): Promise<InvoicePaidEvent> {
+    const envelope = InvoicePaidEnvelope.safeParse(event);
+    if (!envelope.success) throw new BillingError("invalid_request", "That is not a Stripe invoice.paid event with an invoice id.");
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    if (envelope.data.livemode === true && !liveOn) throw liveDisabled();
+
+    const invoiceId = envelope.data.data.object.id;
+    const invoice = await request(key, mode, { op: "retrieveInvoice", method: "GET", path: `/v1/invoices/${invoiceId}` }, StripeInvoiceBody);
+    if (invoice.livemode && !liveOn) throw liveDisabled();
+    if (invoice.id !== invoiceId) throw new BillingError("malformed_response", "Stripe answered for a different invoice.");
+    if (invoice.status !== "paid") {
+      log({ event: "billing.error", op: "retrieveInvoice", attempt: 1, ms: 0, errorKind: "invalid_request", mode });
+      throw new BillingError("invalid_request", "Stripe does not report that invoice as paid. No event was made.");
+    }
+    const paidAt = invoice.status_transitions.paid_at;
+    if (typeof paidAt !== "number") throw new BillingError("malformed_response", "Stripe named no paid time for a paid invoice.");
+    const subscriptionId = subscriptionOfInvoice(invoice);
+    if (subscriptionId === null) {
+      log({ event: "billing.error", op: "retrieveInvoice", attempt: 1, ms: 0, errorKind: "invalid_request", mode });
+      throw new BillingError("invalid_request", "That invoice was generated by no subscription. No event was made.", { code: "no_subscription" });
+    }
+
+    const sessions = await request(
+      key,
+      mode,
+      {
+        op: "findCheckoutSession",
+        method: "GET",
+        path: "/v1/checkout/sessions",
+        params: new URLSearchParams([
+          ["subscription", subscriptionId],
+          ["limit", "1"],
+        ]),
+      },
+      CheckoutSessionList,
+    );
+    const session = sessions.data[0];
+    if (!session) throw new BillingError("unknown_session", "No checkout session started that invoice's subscription.");
+    if (session.livemode && !liveOn) throw liveDisabled();
+    if (session.livemode !== invoice.livemode) throw new BillingError("malformed_response", "Stripe reported the invoice and its checkout session in different modes.", { sessionId: session.id });
+    const tenantSlug = tenantSlugOf(session.client_reference_id);
+    if (tenantSlug === null) throw new BillingError("unknown_session", "The checkout session behind that invoice names no tenant of ours.", { sessionId: session.id });
+
+    return {
+      type: "invoice.paid",
+      sessionId: session.id,
+      tenantSlug,
+      invoiceId: invoice.id,
+      amountPaidCents: invoice.amount_paid,
+      currency: invoice.currency,
+      tier: tierOfPrice(subscriptionPriceOf(invoice), e),
+      billingReason: billingReasonOf(invoice.billing_reason),
+      occurredAt: new Date(paidAt * 1000),
+      test: !invoice.livemode,
+    };
   }
 
   function portalRefusal(sessionId: string, mode: "test" | "live", message: string): never {
@@ -827,6 +961,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     onEvent() {
       throw new BillingError("not_configured", NOT_IMPLEMENTED);
     },
+    checkoutSessionStatus,
+    invoicePaidEvent,
     subscriptions,
   };
 }

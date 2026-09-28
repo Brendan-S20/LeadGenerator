@@ -513,16 +513,64 @@ export interface SubscriptionFields {
   readonly canceledAt: string | null;
   readonly publishedAt: string | null;
   readonly activeSessionId: string | null;
+  /**
+   * The subscription's own mode at the billing provider (0018,
+   * `subscriptions.live`): true live, false test, null unknown. Copied by the
+   * caller from the provider's `livemode` on the subscription's own objects,
+   * never from the environment, the key or the host (docs/03 INV-28, sprint
+   * hh ruling, the key and condition (a)). Required on every write: a whole
+   * write that left it out would keep whatever the column held, so both
+   * adapters refuse a missing flag rather than let the column decide. Null is
+   * a real value here, "not known", and is written as null.
+   */
+  readonly live: boolean | null;
 }
 
-/** `ReceiptLine` from the billing store, as stored in the `receipts` jsonb array. */
-export interface ReceiptRow {
+/**
+ * `ReceiptLine` from the billing store, as stored in the `receipts` jsonb
+ * array. One row per paid charge, each with its own mode flag. Both adapters
+ * validate a row against one shared schema (`RECEIPT_ROW` in `./rules`) before
+ * appending it and again when reading it back, so a row that could not be
+ * read back is never written.
+ */
+export type ReceiptRow = CheckoutReceiptRow | InvoiceReceiptRow;
+
+/** The first charge of a TEST checkout, as the checkout event recorded it. */
+export interface CheckoutReceiptRow {
   readonly key: string;
   readonly type: "checkout.completed";
   readonly at: string;
   readonly tier: TierId;
   readonly priceUsd: number;
   readonly test: true;
+  /**
+   * Absent or null on a row written before the flag existed. Typed as the
+   * app's `CheckoutReceiptLine` types it, but a TEST row that says `true` is a
+   * contradiction and both adapters refuse it (`invalid_request`).
+   */
+  readonly live?: boolean | null;
+}
+
+/**
+ * A paid invoice (a renewal, a recovered past-due charge, a live checkout's
+ * first invoice): the amount actually paid and the tier of the invoice's own
+ * price, never the tenant's current tier.
+ */
+export interface InvoiceReceiptRow {
+  readonly key: string;
+  readonly type: "invoice.paid";
+  /** When the invoice was paid, an ISO instant. */
+  readonly at: string;
+  /** The provider's invoice id (`in_...`). */
+  readonly invoiceId: string;
+  /** `amount_paid`, integer minor units. */
+  readonly amountPaidCents: number;
+  /** Lowercase ISO 4217 code, as the provider reports it. */
+  readonly currency: string;
+  /** Null when the invoice's price maps to no tier. */
+  readonly tier: TierId | null;
+  /** The invoice's own `livemode` (true live, false test), or null unknown. Always present on the row. */
+  readonly live: boolean | null;
 }
 
 export interface SubscriptionRow extends SubscriptionFields {

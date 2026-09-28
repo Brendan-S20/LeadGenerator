@@ -12,6 +12,12 @@
  *   checkout.completed      checkout.session.completed
  *   subscription.canceled   customer.subscription.deleted
  *   payment.failed          invoice.payment_failed
+ *   invoice.paid            invoice.paid   (sprint 2026-09-27-hh; the invoice
+ *                           object read against docs.stripe.com/api/invoices/object
+ *                           on 2026-09-28: `amount_paid`, `currency`,
+ *                           `billing_reason`, `status_transitions.paid_at`,
+ *                           `parent.subscription_details.subscription`, and
+ *                           each line's `pricing.price_details.price`)
  *
  * `test` mirrors Stripe's own `livemode` field on the object each event
  * wraps (`false` in Stripe's test mode, verified against
@@ -22,7 +28,7 @@
 
 import type { TierId } from "./tiers";
 
-export type BillingEventType = "checkout.completed" | "subscription.canceled" | "payment.failed";
+export type BillingEventType = "checkout.completed" | "subscription.canceled" | "payment.failed" | "invoice.paid";
 
 interface BillingEventBase {
   readonly sessionId: string;
@@ -45,6 +51,39 @@ export interface PaymentFailedEvent extends BillingEventBase {
   readonly type: "payment.failed";
 }
 
-export type BillingEvent = CheckoutCompletedEvent | SubscriptionCanceledEvent | PaymentFailedEvent;
+/** Stripe's `billing_reason`, folded to the two the app tells apart: the subscription's first invoice, a renewal, or anything else. */
+export type InvoiceBillingReason = "subscription_create" | "subscription_cycle" | "other";
+
+/**
+ * A paid invoice: a renewal, a recovered past-due charge, or a subscription's
+ * first invoice (Stripe's `invoice.paid`). Not a `BillingEventBase`: `tier`
+ * here is the tier of the invoice's OWN price, null when that price maps to
+ * no tier, never the tenant's current tier and never a guess.
+ *
+ * Every field is the provider's: the Stripe adapter reads them from the
+ * invoice it re-reads by id under our key (`invoicePaidEvent`), never from a
+ * webhook body; the fake from its own session (`payInvoice`). No customer
+ * name, email or card rides on it.
+ */
+export interface InvoicePaidEvent {
+  readonly type: "invoice.paid";
+  /** The checkout session that started the invoice's subscription. */
+  readonly sessionId: string;
+  readonly tenantSlug: string;
+  /** The provider's invoice id (`in_...`): a receipt's key, so a replay never writes a second row. */
+  readonly invoiceId: string;
+  /** `amount_paid`, integer minor units. */
+  readonly amountPaidCents: number;
+  /** Lowercase ISO 4217 code. */
+  readonly currency: string;
+  readonly tier: TierId | null;
+  readonly billingReason: InvoiceBillingReason;
+  /** When the invoice was paid (`status_transitions.paid_at`). */
+  readonly occurredAt: Date;
+  /** Mirrors the invoice's own `livemode`, as every other event's `test` does. */
+  readonly test: boolean;
+}
+
+export type BillingEvent = CheckoutCompletedEvent | SubscriptionCanceledEvent | PaymentFailedEvent | InvoicePaidEvent;
 
 export type BillingEventHandler = (event: BillingEvent) => void | Promise<void>;

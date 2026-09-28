@@ -98,7 +98,23 @@ export interface CheckoutSessionResult {
    * either way.
    */
   readonly redirectPath: string;
+  /**
+   * The session's own mode at the provider: Stripe's `livemode` on the
+   * Checkout Session it created, true live, false test. The fake opens TEST
+   * sessions only and always answers false. The checkout page keys its
+   * mode-worded lines on this, recorded when the session is created, never on
+   * the environment, the key or the host (docs/03 INV-28, sprint hh ruling).
+   */
+  readonly live: boolean;
 }
+
+/**
+ * A checkout session's status as the provider reads it now (Stripe's
+ * Checkout Session `status`): still open, paid and complete, or expired. The
+ * back-without-paying line renders only on `open` or `expired`
+ * (`src/app/_lib/billing/checkout-lines.ts`).
+ */
+export type CheckoutSessionStatus = "open" | "complete" | "expired";
 
 /**
  * Billing. `TIERS` (`./billing/tiers`) is the one place the pricing ladder is
@@ -129,6 +145,16 @@ export interface BillingProvider {
    * Make this required once that double carries it.
    */
   readonly subscriptions?: SubscriptionLifecycle;
+  /**
+   * Reads a checkout session's status now, behind the lifecycle's live gate:
+   * a live-mode key, session id or session refuses `live_disabled` while
+   * BILLING_LIVE_ENABLED is not `true`. Unknown session `unknown_session`;
+   * any other failure throws, and a caller reads a throw as "not known",
+   * never as open. Optional on this interface for the same reason as
+   * `subscriptions` (the app's sentinel doubles); both adapters set it and
+   * declare it required on their own types.
+   */
+  readonly checkoutSessionStatus?: (sessionId: string) => Promise<CheckoutSessionStatus>;
   /**
    * Registers the handler the app uses to react to billing events. Replaces
    * any handler registered before it: there is one webhook endpoint per

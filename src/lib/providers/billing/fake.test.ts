@@ -322,3 +322,98 @@ describe("fakeBillingProvider subscriptions (operator lifecycle, console slice 6
     expect(() => billing.stageInvoices(open.sessionId, { draftInvoices: 1 })).toThrow();
   });
 });
+
+describe("fakeBillingProvider, sprint hh wave C: live, checkout status and invoice.paid", () => {
+  const NOW = new Date("2026-09-27T12:00:00.000Z");
+
+  async function refusal(run: () => Promise<unknown>) {
+    const error = await run().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(isBillingError(error)).toBe(true);
+    return error as import("./errors").BillingError;
+  }
+
+  it("every session it opens answers live false, and every inspection live false with both dates present", async () => {
+    const billing = fakeBillingProvider({ now: () => NOW, logger: () => {} });
+    billing.onEvent(() => {});
+    const session = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" });
+    expect(session.live).toBe(false);
+    await billing.completeCheckout(session.sessionId);
+    const inspection = await billing.subscriptions.inspect({ sessionId: session.sessionId });
+    expect(inspection.live).toBe(false);
+    expect(inspection).toHaveProperty("nextChargeAt");
+    expect(inspection).toHaveProperty("nextPaymentAttemptAt", null);
+  });
+
+  it("checkoutSessionStatus: open, then complete; expired after expireCheckout, which then cannot be completed; unknown ids refused", async () => {
+    const billing = fakeBillingProvider({ now: () => NOW, logger: () => {} });
+    billing.onEvent(() => {});
+    const a = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" });
+    expect(await billing.checkoutSessionStatus(a.sessionId)).toBe("open");
+    await billing.completeCheckout(a.sessionId);
+    expect(await billing.checkoutSessionStatus(a.sessionId)).toBe("complete");
+    expect(() => billing.expireCheckout(a.sessionId)).toThrow();
+    const b = await billing.createCheckoutSession({ tenantSlug: "bravo-heating", tier: "command" });
+    billing.expireCheckout(b.sessionId);
+    expect(await billing.checkoutSessionStatus(b.sessionId)).toBe("expired");
+    expect((await refusal(() => billing.completeCheckout(b.sessionId))).kind).toBe("invalid_request");
+    expect((await refusal(() => billing.checkoutSessionStatus("cs_test_fake_never"))).kind).toBe("unknown_session");
+    expect((await refusal(() => billing.checkoutSessionStatus("not-a-session"))).kind).toBe("invalid_request");
+  });
+
+  it("invoicePaid delivers invoice.paid with the tier's price in cents, usd, subscription_cycle, TEST, and a fresh invoice id each time", async () => {
+    const billing = fakeBillingProvider({ now: () => NOW, logger: () => {} });
+    const { events, handler } = collector();
+    billing.onEvent(handler);
+    const session = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "command" });
+    await billing.completeCheckout(session.sessionId);
+    events.length = 0;
+    const first = await billing.invoicePaid(session.sessionId);
+    const second = await billing.invoicePaid(session.sessionId);
+    expect(events).toEqual([first, second]);
+    expect(first).toMatchObject({
+      type: "invoice.paid",
+      sessionId: session.sessionId,
+      tenantSlug: "alpha-roofing",
+      amountPaidCents: 54900,
+      currency: "usd",
+      tier: "command",
+      billingReason: "subscription_cycle",
+      occurredAt: NOW,
+      test: true,
+    });
+    expect(first.invoiceId).toMatch(/^in_test_fake_[a-z0-9]+$/);
+    expect(second.invoiceId).not.toBe(first.invoiceId);
+  });
+
+  it("invoicePaid after a failed payment pays the open invoice: past_due reads active again and the retry date clears", async () => {
+    const billing = fakeBillingProvider({ now: () => NOW, logger: () => {} });
+    billing.onEvent(() => {});
+    const { sessionId } = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" });
+    await billing.completeCheckout(sessionId);
+    await billing.failPayment(sessionId);
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "past_due", hasOpenInvoice: true });
+    await billing.invoicePaid(sessionId);
+    expect(await billing.subscriptions.inspect({ sessionId })).toMatchObject({ status: "active", hasOpenInvoice: false, nextPaymentAttemptAt: null });
+  });
+
+  it("invoicePaid is refused for an open session, a canceled subscription and paused collection, and delivers nothing", async () => {
+    const billing = fakeBillingProvider({ now: () => NOW, logger: () => {} });
+    const { events, handler } = collector();
+    billing.onEvent(handler);
+    const open = await billing.createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" });
+    expect((await refusal(() => billing.invoicePaid(open.sessionId))).code).toBe("no_subscription");
+    const paused = await billing.createCheckoutSession({ tenantSlug: "bravo-heating", tier: "growth" });
+    await billing.completeCheckout(paused.sessionId);
+    await billing.subscriptions.pause({ sessionId: paused.sessionId, resumesAt: null });
+    expect((await refusal(() => billing.invoicePaid(paused.sessionId))).kind).toBe("invalid_request");
+    const ended = await billing.createCheckoutSession({ tenantSlug: "charlie-electric", tier: "growth" });
+    await billing.completeCheckout(ended.sessionId);
+    await billing.subscriptions.cancel({ sessionId: ended.sessionId, timing: "immediately" });
+    events.length = 0;
+    expect((await refusal(() => billing.invoicePaid(ended.sessionId))).code).toBe("subscription_canceled");
+    expect(events).toEqual([]);
+  });
+});

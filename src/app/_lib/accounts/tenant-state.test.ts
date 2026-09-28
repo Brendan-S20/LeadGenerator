@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { BillingError, fakeBillingProvider, subscriptionLifecycleFromEnv, type FakeBillingProvider } from "@/lib/providers/billing";
+import { BillingError, fakeBillingProvider, subscriptionLifecycleFromEnv, type FakeBillingProvider, type SubscriptionInspection } from "@/lib/providers/billing";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { billingReadOf, PAUSE_UNKNOWN, pauseOf, type PauseDeps } from "./tenant-state";
 
@@ -90,7 +90,8 @@ describe("billingReadOf", () => {
     const partial = {
       inspect: async (a: { sessionId: string }) => {
         const { nextPaymentAttemptAt: _drop, ...rest } = await billing.subscriptions.inspect(a);
-        return rest;
+        // A provider answer missing a field the type now requires: the runtime guard still has to catch it.
+        return rest as unknown as SubscriptionInspection;
       },
     };
     expect(await billingReadOf(SLUG, deps({ controls: () => partial }))).toEqual({ kind: "unknown" });

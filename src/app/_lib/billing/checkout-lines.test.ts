@@ -78,8 +78,17 @@ describe("backWithoutPayingLine", () => {
     expect(await backWithoutPayingLine("cs_live_1", false, reader("open"))).toBeNull();
   });
 
-  it("no billing adapter offers the status read yet, so today the line never renders", () => {
-    expect(statusReaderOf(fakeBillingProvider({ logger: () => undefined }))).toBeNull();
+  it("sprint hh wave C: the fake adapter now offers the status read, so the line renders from the provider's own answer", async () => {
+    const fake = fakeBillingProvider({ logger: () => undefined });
+    fake.onEvent(() => undefined);
+    const reader = statusReaderOf(fake);
+    expect(reader).not.toBeNull();
+    const left = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
+    expect(await backWithoutPayingLine(left.sessionId, true, reader)).toBe(CHECKOUT_LEFT_LINE);
+    const paid = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
+    await fake.completeCheckout(paid.sessionId);
+    expect(await backWithoutPayingLine(paid.sessionId, true, reader)).toBeNull();
+    expect(await backWithoutPayingLine("cs_test_fake_unknown", true, reader)).toBeNull();
     expect(statusReaderOf(null)).toBeNull();
   });
 });

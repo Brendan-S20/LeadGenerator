@@ -32,11 +32,21 @@
  * so `subscriptions.portalSession` checks a return URL exactly as the Stripe
  * adapter does. Its answer is the deterministic local path
  * `/billing/fake-portal/<session id>`, `test: true`; nothing on it can cancel.
+ *
+ * Sprint hh wave C: every session answers `live: false` on create, and
+ * `checkoutSessionStatus` reads `open`, `complete` or `expired` (the last
+ * only after the test-only `expireCheckout`). `invoicePaid` is the test-only
+ * `invoice.paid`: the subscription's next invoice is paid, the open (failed)
+ * one first, delivered with the tier's price in cents, `usd`,
+ * `subscription_cycle` and `test: true`. The fake emits no `invoice.paid` for
+ * a checkout's first invoice: `checkout.completed` already carries the TEST
+ * first charge, and the app's handler skips a test `subscription_create`
+ * receipt anyway.
  */
 
-import type { BillingProvider, CheckoutSessionResult } from "../types";
+import type { BillingProvider, CheckoutSessionResult, CheckoutSessionStatus } from "../types";
 import { BillingError } from "./errors";
-import type { BillingEvent, BillingEventHandler } from "./events";
+import type { BillingEvent, BillingEventHandler, InvoicePaidEvent } from "./events";
 import {
   assertCancelTiming,
   assertResumesAt,
@@ -49,7 +59,7 @@ import {
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
-import { isTierId, type TierId } from "./tiers";
+import { isTierId, tierById, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
 interface StoredSubscription {
@@ -74,7 +84,7 @@ interface StoredSession {
   readonly sessionId: string;
   readonly tenantSlug: string;
   readonly tier: TierId;
-  status: "open" | "complete";
+  status: CheckoutSessionStatus;
   completedAt: Date | null;
   subscription: StoredSubscription | null;
 }
@@ -90,6 +100,21 @@ export interface FakeBillingOptions {
 
 export interface FakeBillingProvider extends BillingProvider {
   readonly subscriptions: SubscriptionControls & SubscriptionPortal;
+  /** The session's status now: `open` until `completeCheckout` (or `expireCheckout`). Unknown id `unknown_session`. */
+  checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
+  /** Test-only: an open session expires unpaid, as a Stripe session does after its expiry time. */
+  expireCheckout(sessionId: string): void;
+  /**
+   * Test-only: the subscription's next invoice is paid, as Stripe's
+   * `invoice.paid` reports it. With an open (failed) invoice, that one is
+   * paid (a retry on an updated card), and the subscription reads active
+   * again once none is open; else a renewal. Delivers `invoice.paid`
+   * (`subscription_cycle`, the session tier's price in cents, `usd`, TEST)
+   * and returns it. Refused `invalid_request` for a session with no
+   * subscription, a canceled one, or one whose collection is paused (no
+   * invoice is collected while paused).
+   */
+  invoicePaid(sessionId: string): Promise<InvoicePaidEvent>;
   /** Settles a TEST session, as a real Stripe test-mode checkout would settle once a test card is submitted. Delivers `checkout.completed`. */
   completeCheckout(sessionId: string): Promise<void>;
   /** Test-only: simulates the subscription lifecycle event Stripe would send when a completed session's subscription is canceled. */
@@ -155,7 +180,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         ms: Date.now() - started,
         sessionId: event.sessionId,
         tenantSlug: event.tenantSlug,
-        tier: event.tier,
+        tier: event.tier ?? undefined,
         errorKind: "not_configured",
       });
       throw new BillingError(
@@ -172,7 +197,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       ms: Date.now() - started,
       sessionId: event.sessionId,
       tenantSlug: event.tenantSlug,
-      tier: event.tier,
+      tier: event.tier ?? undefined,
     });
   }
 
@@ -372,15 +397,65 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         tenantSlug: trimmedSlug,
         tier,
       });
-      return { sessionId, redirectPath: `/checkout/fake/${encodeURIComponent(sessionId)}` };
+      return { sessionId, redirectPath: `/checkout/fake/${encodeURIComponent(sessionId)}`, live: false };
     },
 
     onEvent(next: BillingEventHandler): void {
       handler = next;
     },
 
+    async checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus> {
+      const session = requireSession(assertSessionId(sessionId));
+      log({ event: "billing.ok", op: "readCheckoutStatus", attempt: 1, ms: 0, sessionId: session.sessionId, mode: "test" });
+      return session.status;
+    },
+
+    expireCheckout(sessionId: string): void {
+      const session = requireSession(sessionId);
+      if (session.status !== "open") {
+        throw new BillingError("invalid_request", `TEST checkout session ${sessionId} is not open, so it cannot expire`, { sessionId });
+      }
+      session.status = "expired";
+    },
+
+    async invoicePaid(sessionId: string): Promise<InvoicePaidEvent> {
+      const session = requireSession(sessionId);
+      const sub = session.subscription;
+      if (session.status !== "complete" || !sub) {
+        throw new BillingError("invalid_request", `TEST session ${sessionId} started no subscription`, { sessionId, code: "no_subscription" });
+      }
+      if (sub.state === "canceled") {
+        throw new BillingError("invalid_request", `TEST session ${sessionId}'s subscription is canceled; no invoice of it is collected`, { sessionId, code: "subscription_canceled" });
+      }
+      if (sub.paused) {
+        throw new BillingError("invalid_request", `TEST session ${sessionId}'s collection is paused; no invoice is collected while paused`, { sessionId });
+      }
+      if (sub.openInvoices > 0) {
+        sub.openInvoices -= 1;
+        if (sub.openInvoices === 0) sub.retryAt = null;
+      }
+      counter += 1;
+      const event: InvoicePaidEvent = {
+        type: "invoice.paid",
+        sessionId: session.sessionId,
+        tenantSlug: session.tenantSlug,
+        invoiceId: `in_test_fake_${counter.toString(36)}${Math.random().toString(36).slice(2, 10)}`,
+        amountPaidCents: tierById(session.tier).priceUsd * 100,
+        currency: "usd",
+        tier: session.tier,
+        billingReason: "subscription_cycle",
+        occurredAt: now(),
+        test: true,
+      };
+      await deliver(event);
+      return event;
+    },
+
     async completeCheckout(sessionId: string): Promise<void> {
       const session = requireSession(sessionId);
+      if (session.status === "expired") {
+        throw new BillingError("invalid_request", `TEST checkout session ${sessionId} expired unpaid`, { sessionId });
+      }
       if (session.status === "complete") {
         throw new BillingError("already_completed", `TEST checkout session ${sessionId} was already completed`, {
           sessionId,

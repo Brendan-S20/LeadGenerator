@@ -13,7 +13,7 @@ import type { DbLogRecord } from "./log";
 import { fakeDb } from "./fake";
 import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb } from "./postgres";
 import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
-import { ACTION_LOG_CLASSES } from "./types";
+import { ACTION_LOG_CLASSES, type ReceiptRow, type SubscriptionFields } from "./types";
 
 const BASE = "https://abcdefghijklmnopqrst.supabase.co";
 const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
@@ -198,6 +198,40 @@ describe("postgresDb: sites", () => {
   });
 });
 
+const SUB_ROW = {
+  tenant_id: TENANT_ID,
+  state: "claimed",
+  owner_email: null,
+  account_id: null,
+  claimed_at: null,
+  tier: null,
+  started_at: null,
+  billing_anchor_day: null,
+  current_period_end: null,
+  canceled_at: null,
+  published_at: null,
+  active_session_id: null,
+  live: null,
+  processed_event_keys: [],
+  receipts: [],
+  updated_at: T,
+};
+
+const SUB_FIELDS: SubscriptionFields = {
+  state: "claimed",
+  ownerEmail: null,
+  accountId: null,
+  claimedAt: null,
+  tier: null,
+  startedAt: null,
+  billingAnchorDay: null,
+  currentPeriodEnd: null,
+  canceledAt: null,
+  publishedAt: null,
+  activeSessionId: null,
+  live: null,
+};
+
 describe("postgresDb: subscriptions ledger append", () => {
   it("compare-and-sets on updated_at, and a lost race re-reads before deciding", async () => {
     let reads = 0;
@@ -219,25 +253,75 @@ describe("postgresDb: subscriptions ledger append", () => {
     const { db, requests } = harness((req) =>
       req.table === "tenants"
         ? json({ id: TENANT_ID })
-        : json([{ tenant_id: TENANT_ID, state: "claimed", owner_email: null, account_id: null, claimed_at: null, tier: null, started_at: null, billing_anchor_day: null, current_period_end: null, canceled_at: null, published_at: null, active_session_id: null, processed_event_keys: ["k0"], receipts: [], updated_at: T }]),
+        : json([{ ...SUB_ROW, processed_event_keys: ["k0"] }]),
     );
-    const row = await db.subscriptions.upsert("acme-roofing", {
-      state: "claimed",
-      ownerEmail: null,
-      accountId: null,
-      claimedAt: null,
-      tier: null,
-      startedAt: null,
-      billingAnchorDay: null,
-      currentPeriodEnd: null,
-      canceledAt: null,
-      publishedAt: null,
-      activeSessionId: null,
-    });
+    const row = await db.subscriptions.upsert("acme-roofing", SUB_FIELDS);
     expect(row.processedEventKeys).toEqual(["k0"]);
     const post = requests.find((r) => r.method === "POST");
     expect(Object.keys(post?.body as object)).not.toContain("processed_event_keys");
     expect(Object.keys(post?.body as object)).not.toContain("receipts");
+  });
+
+  it("sprint hh, 0018: live is selected, written whole (null included) and read back as stored", async () => {
+    for (const live of [true, false, null] as const) {
+      const { db, requests } = harness((req) => (req.table === "tenants" ? json({ id: TENANT_ID }) : json([{ ...SUB_ROW, live }])));
+      const row = await db.subscriptions.upsert("acme-roofing", { ...SUB_FIELDS, live });
+      expect(row.live).toBe(live);
+      const post = requests.find((r) => r.method === "POST");
+      expect(post?.body).toHaveProperty("live", live);
+      expect(post?.params.get("select")).toContain("live");
+    }
+  });
+
+  it("sprint hh: a missing or non-boolean live flag is refused before any request, never left to the column", async () => {
+    for (const live of [undefined, "true", 1]) {
+      const { db, requests } = harness(() => json({ id: TENANT_ID }));
+      const fields = { ...SUB_FIELDS, live } as unknown as SubscriptionFields;
+      expect(await caught(db.subscriptions.upsert("acme-roofing", fields))).toMatchObject({ kind: "invalid_request", op: "subscriptions.upsert" });
+      expect(requests).toHaveLength(0);
+    }
+  });
+
+  it("sprint hh: a row whose live is not a boolean or null fails the read, never reads as a guess", async () => {
+    const { db } = harness(() => json({ ...SUB_ROW, live: "yes", tenants: { slug: "acme-roofing" } }));
+    expect(await caught(db.subscriptions.getBySlug("acme-roofing"))).toMatchObject({ kind: "malformed_response" });
+  });
+
+  it("sprint hh: an invoice.paid receipt appends as parsed (extra keys dropped) and reads back with its own live flag", async () => {
+    const invoice = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: "growth", live: true } as const;
+    const checkout = { key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z", type: "checkout.completed", at: "2026-09-21T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true, live: false } as const;
+    const { db, requests } = harness((req) =>
+      req.method === "GET" ? json({ tenant_id: TENANT_ID, processed_event_keys: [], receipts: [checkout], updated_at: T, tenants: { slug: "acme-roofing" } }) : json([{ tenant_id: TENANT_ID }]),
+    );
+    const extra = { ...invoice, customerEmail: "owner@example.com" } as unknown as ReceiptRow;
+    expect(await db.subscriptions.appendReceipt("acme-roofing", extra)).toEqual({ appended: true });
+    const patch = requests.find((r) => r.method === "PATCH");
+    expect(patch?.body).toMatchObject({ receipts: [checkout, invoice] });
+    expect(JSON.stringify(patch?.body)).not.toContain("owner@example.com");
+  });
+
+  it("sprint hh: a receipt the read could not parse back is refused before any request", async () => {
+    const good = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: null, live: null } as const;
+    const bad: unknown[] = [
+      { key: "k", type: "checkout.completed", at: T, tier: "growth", priceUsd: 299, test: true, live: true },
+      { ...good, live: undefined },
+      { ...good, amountPaidCents: 299.5 },
+      { ...good, amountPaidCents: -1 },
+      { ...good, currency: "USD" },
+      { ...good, invoiceId: "inv-1" },
+      { ...good, at: "yesterday" },
+      { ...good, tier: "platinum" },
+      { ...good, type: "refund" },
+    ];
+    for (const receipt of bad) {
+      const { db, requests } = harness(() => json({}));
+      expect(await caught(db.subscriptions.appendReceipt("acme-roofing", receipt as ReceiptRow))).toMatchObject({ kind: "invalid_request", op: "subscriptions.appendReceipt" });
+      expect(requests).toHaveLength(0);
+    }
+    const { db } = harness((req) =>
+      req.method === "GET" ? json({ tenant_id: TENANT_ID, processed_event_keys: [], receipts: [], updated_at: T, tenants: { slug: "acme-roofing" } }) : json([{ tenant_id: TENANT_ID }]),
+    );
+    expect(await db.subscriptions.appendReceipt("acme-roofing", good)).toEqual({ appended: true });
   });
 });
 

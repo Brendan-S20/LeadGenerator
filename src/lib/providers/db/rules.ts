@@ -11,6 +11,7 @@
  * and the queen's live run exercise.
  */
 
+import { z } from "zod";
 import {
   REGENERATE_DISCARD_REASONS,
   type GenerationOutput,
@@ -141,6 +142,57 @@ export const nonBlank = (value: string | null | undefined): boolean => typeof va
 /** An ISO 8601 instant that parses. */
 export function isInstantString(value: string | null | undefined): boolean {
   return typeof value === "string" && value.trim() !== "" && !Number.isNaN(new Date(value).getTime());
+}
+
+// ------------------------------------------------ subscriptions (0003, 0018)
+
+const TIER_ENUM = z.enum(["foundation", "growth", "command"]);
+
+/**
+ * The `receipts` jsonb element, both variants, as both adapters read it back
+ * and as both check it before appending (a row the read could not parse would
+ * make the whole subscription unreadable, so it is refused at the write).
+ * Unknown keys are stripped on read, so nothing but these fields travels on.
+ *
+ *   checkout.completed  a TEST checkout's first charge. `live` absent or null
+ *                       (written before the flag existed) or false; `true` on
+ *                       a TEST row is a contradiction and is refused.
+ *   invoice.paid        a paid invoice: its own amount, currency, tier (null
+ *                       when its price maps to none) and its own `live` flag,
+ *                       which must be present (true, false or null).
+ */
+export const RECEIPT_ROW = z.discriminatedUnion("type", [
+  z.object({
+    key: z.string().min(1),
+    type: z.literal("checkout.completed"),
+    at: z.string(),
+    tier: TIER_ENUM,
+    priceUsd: z.number(),
+    test: z.literal(true),
+    live: z.union([z.literal(false), z.null()]).optional(),
+  }),
+  z.object({
+    key: z.string().min(1),
+    type: z.literal("invoice.paid"),
+    at: z.string().refine((value) => isInstantString(value), "not an instant"),
+    invoiceId: z.string().regex(/^in_[A-Za-z0-9_]{1,200}$/),
+    amountPaidCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    currency: z.string().regex(/^[a-z]{3}$/),
+    tier: TIER_ENUM.nullable(),
+    live: z.boolean().nullable(),
+  }),
+]);
+
+/** Why a receipt row may not be appended, or null when it may. A fixed string, never the row's content. */
+export function receiptRowProblem(receipt: unknown): string | null {
+  return RECEIPT_ROW.safeParse(receipt).success
+    ? null
+    : "The receipt row is not a test checkout row (live absent, null or false) or an invoice.paid row with every field and its own live flag.";
+}
+
+/** Why a subscription write's `live` may not be written, or null. Undefined is refused: the caller must say true, false or null. */
+export function subscriptionLiveProblem(live: unknown): string | null {
+  return live === null || typeof live === "boolean" ? null : "live must be true, false or null (unknown); it is never left to the column.";
 }
 
 /** 0011's `stock_photos_floors`: at least 2400 wide, at most 20000, width over height 1.3 to 2.0. */

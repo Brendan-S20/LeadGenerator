@@ -14,6 +14,8 @@ export {
   type CheckoutCompletedEvent,
   type SubscriptionCanceledEvent,
   type PaymentFailedEvent,
+  type InvoicePaidEvent,
+  type InvoiceBillingReason,
 } from "./events";
 
 export {
@@ -70,3 +72,5 @@ export {
 export { fakeBillingProvider, type FakeBillingProvider, type FakeBillingOptions } from "./fake";
 
 export { STRIPE_API_VERSION, stripeBillingProvider, type StripeBillingOptions, type StripeBillingProvider } from "./stripe";
+
+export { STRIPE_PRICE_ENV, tierOfPrice } from "./stripe-invoice";

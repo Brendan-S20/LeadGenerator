@@ -42,6 +42,7 @@ const FIELDS: SubscriptionFields = {
   canceledAt: null,
   publishedAt: null,
   activeSessionId: null,
+  live: null,
 };
 
 async function expectDbError(promise: Promise<unknown>, kind: DbError["kind"], constraint?: string | null): Promise<DbError> {
@@ -280,6 +281,40 @@ describe("fakeDb: subscriptions", () => {
     await db.subscriptions.upsert("zz-last", FIELDS);
     await db.subscriptions.upsert("aa-first", FIELDS);
     expect((await db.subscriptions.listForOps()).map((r) => r.slug)).toEqual(["aa-first", "zz-last"]);
+  });
+
+  it("sprint hh, 0018: live round-trips true, false and null; a missing or non-boolean flag is refused like postgres", async () => {
+    const db = withTenants("acme-roofing");
+    for (const live of [true, false, null] as const) {
+      expect((await db.subscriptions.upsert("acme-roofing", { ...FIELDS, live })).live).toBe(live);
+      expect((await db.subscriptions.getBySlug("acme-roofing"))?.live).toBe(live);
+    }
+    for (const live of [undefined, "true", 0]) {
+      const error = await expectDbError(db.subscriptions.upsert("acme-roofing", { ...FIELDS, live } as unknown as SubscriptionFields), "invalid_request");
+      expect(error.op).toBe("subscriptions.upsert");
+    }
+    expect((await db.subscriptions.getBySlug("acme-roofing"))?.live).toBeNull();
+    const seeded = fakeDb({ seed: { tenants: [{ slug: "acme-roofing" }], subscriptions: [{ slug: "acme-roofing", state: "active" }] } });
+    expect((await seeded.subscriptions.getBySlug("acme-roofing"))?.live).toBeNull();
+  });
+
+  it("sprint hh: invoice.paid receipts append with their own flag; rows the postgres read would refuse are refused here too", async () => {
+    const db = withTenants("acme-roofing");
+    await db.subscriptions.upsert("acme-roofing", FIELDS);
+    const invoice: ReceiptRow = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: null, live: true };
+    const legacy: ReceiptRow = { key: "r0", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: 299, test: true };
+    expect(await db.subscriptions.appendReceipt("acme-roofing", legacy)).toEqual({ appended: true });
+    expect(await db.subscriptions.appendReceipt("acme-roofing", { ...invoice, extra: "dropped" } as ReceiptRow)).toEqual({ appended: true });
+    expect((await db.subscriptions.getBySlug("acme-roofing"))?.receipts).toEqual([legacy, invoice]);
+    const refused: unknown[] = [
+      { ...legacy, key: "r1", live: true },
+      { ...invoice, key: "k2", live: undefined },
+      { ...invoice, key: "k3", amountPaidCents: 1.5 },
+      { ...invoice, key: "k4", currency: "US" },
+      { ...invoice, key: "k5", invoiceId: "x" },
+    ];
+    for (const receipt of refused) await expectDbError(db.subscriptions.appendReceipt("acme-roofing", receipt as ReceiptRow), "invalid_request");
+    expect((await db.subscriptions.getBySlug("acme-roofing"))?.receipts).toHaveLength(2);
   });
 
   it("results are copies: mutating one does not reach the store", async () => {

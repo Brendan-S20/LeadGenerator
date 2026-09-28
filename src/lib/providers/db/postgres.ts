@@ -42,10 +42,13 @@ import {
   opsSigninFailureHorizon,
   pickLatestFailure,
   pickReady,
+  RECEIPT_ROW,
+  receiptRowProblem,
   regenerateDiscardError,
   regenerateDiscardProblem,
   SHA256_HEX,
   stockActorProblem,
+  subscriptionLiveProblem,
 } from "./rules";
 import {
   PROMOTE_FAILURE_CHANNEL,
@@ -246,18 +249,17 @@ function promotePages(pages: readonly SitePageInput[]): Record<string, unknown>[
 const OpsSiteRaw = SiteRaw.extend({ site_pages: z.array(z.object({ count: z.number().int() })) });
 const TenantOpsRaw = TenantRaw.extend({ sites: z.array(OpsSiteRaw) });
 
-const Receipt = z.object({
-  key: z.string(),
-  type: z.literal("checkout.completed"),
-  at: z.string(),
-  tier: z.enum(["foundation", "growth", "command"]),
-  priceUsd: z.number(),
-  test: z.literal(true),
-});
+/** One `receipts` element, either variant, read strictly (`./rules`, shared with the fake and the write check). */
+const Receipt = RECEIPT_ROW;
 
+/**
+ * `live` is 0018's column. Reading it needs 0018 applied: against a database
+ * without the column every subscription read fails (PostgREST 42703), by
+ * design, rather than reading a flag that does not exist as null.
+ */
 const SUB_COLS =
   "tenant_id, state, owner_email, account_id, claimed_at, tier, started_at, billing_anchor_day, current_period_end, " +
-  "canceled_at, published_at, active_session_id, processed_event_keys, receipts, updated_at";
+  "canceled_at, published_at, active_session_id, live, processed_event_keys, receipts, updated_at";
 
 const SubRaw = z.object({
   tenant_id: z.string(),
@@ -272,6 +274,7 @@ const SubRaw = z.object({
   canceled_at: Timestamp.nullable(),
   published_at: Timestamp.nullable(),
   active_session_id: z.string().nullable(),
+  live: z.boolean().nullable(),
   processed_event_keys: z.array(z.string()),
   receipts: z.array(Receipt),
   updated_at: Timestamp,
@@ -293,8 +296,9 @@ function toSubscription(raw: z.infer<typeof SubRaw>, slug: string): Subscription
     canceledAt: isoOrNull(raw.canceled_at),
     publishedAt: isoOrNull(raw.published_at),
     activeSessionId: raw.active_session_id,
+    live: raw.live,
     processedEventKeys: raw.processed_event_keys,
-    receipts: raw.receipts as ReceiptRow[],
+    receipts: raw.receipts satisfies ReceiptRow[],
     updatedAt: iso(raw.updated_at),
   };
 }
@@ -312,6 +316,7 @@ function subscriptionColumns(fields: SubscriptionFields): Record<string, unknown
     canceled_at: fields.canceledAt,
     published_at: fields.publishedAt,
     active_session_id: fields.activeSessionId,
+    live: fields.live,
   };
 }
 
@@ -1318,6 +1323,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
       upsert: (slug, fields) =>
         run("subscriptions.upsert", async () => {
           const op = "subscriptions.upsert";
+          const liveProblem = subscriptionLiveProblem((fields as { live?: unknown }).live);
+          if (liveProblem) throw new DbError("invalid_request", op, {}, liveProblem);
           const tenantId = await tenantIdFor(op, slug);
           const written = await rows(
             op,
@@ -1346,14 +1353,20 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         ),
 
       appendReceipt: (slug, receipt) =>
-        run("subscriptions.appendReceipt", () =>
-          appendLedger(
+        run("subscriptions.appendReceipt", () => {
+          // Checked before any read or write: a row the read schema cannot
+          // parse back would make the whole subscription unreadable.
+          // Only the parsed row is written, so no extra key rides along.
+          const parsed = RECEIPT_ROW.safeParse(receipt);
+          if (!parsed.success) throw new DbError("invalid_request", "subscriptions.appendReceipt", {}, receiptRowProblem(receipt) ?? undefined);
+          const row = parsed.data;
+          return appendLedger(
             "subscriptions.appendReceipt",
             slug,
-            (ledger) => ledger.receipts.some((r) => r.key === receipt.key),
-            (ledger) => ({ receipts: [...ledger.receipts, receipt] }),
-          ),
-        ),
+            (ledger) => ledger.receipts.some((r) => r.key === row.key),
+            (ledger) => ({ receipts: [...ledger.receipts, row] }),
+          );
+        }),
 
       listForOps: () =>
         run("subscriptions.listForOps", async () => {

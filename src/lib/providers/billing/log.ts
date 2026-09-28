@@ -23,7 +23,10 @@ export interface BillingLogRecord {
     | "resumeSubscription"
     | "inspectSubscription"
     | "readPortalConfiguration"
-    | "createPortalSession";
+    | "createPortalSession"
+    | "readCheckoutStatus"
+    | "retrieveInvoice"
+    | "findCheckoutSession";
   readonly attempt: number;
   readonly ms: number;
   readonly status?: number;
