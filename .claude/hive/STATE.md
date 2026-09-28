@@ -26,7 +26,21 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-None open. Prior: Sprint 2026-09-27-hh closed 2026-09-28 (Brendan: "Continue"). Landed and
+**Sprint 2026-09-28-ii, open.** Brendan: "leave Stripe, Anthropic and Google Workspace for last;
+ensure everything else is completed and working; QA what we have and apply the refinements
+recommended." Wave A: QA and an independent security review in parallel with backlog items that need
+no Brendan input; wave B: fixes from the reviews.
+
+| Work | Owner | Paths | Wave |
+|---|---|---|---|
+| Full QA: toolchain, both test suites, every surface at 390 and 1280, all themes, Lighthouse incl. a synthetic owner hero photo, middleware probes | qa-verifier | none (proof in out/qa-ii/) | A |
+| Independent security and correctness review of the whole app (auth, sessions, tenant isolation, share tokens, API routes on every host, uploads, SSRF, injection, secrets, rate limits) | general-purpose (read-only) | none | A |
+| Rulings: themes loading fonts.googleapis.com on every preview (S2); re-probe the F5 strings through the schema | compliance-officer | `docs/03-compliance.md` | A |
+| Small platform backlog: pin the 10 files-mode tests; invoice.paid zod matches the provider's in_ id; ops prospects "crawl only" label and the postgres "Source:" label; import-prospect warns without proof.json | platform-engineer | `src/app/**`, `scripts/import-prospect.ts` | A |
+| DRESS reads approved owner photos at generation time | pipeline-engineer | `src/lib/pipeline/**`, `src/app/_lib/sites/candidate.ts` owner input only | A |
+| Fixes from the QA and security findings | as assigned | as assigned | B |
+
+Prior: Sprint 2026-09-27-hh closed 2026-09-28 (Brendan: "Continue"). Landed and
 pushed, every piece compliance-reviewed: the owner image rule now lives in gateRenderedSite, closing
 every share-image, JSON-LD, CSS, preload and position bypass (ADR-0019 addendum); half a
 before/after pair withdrawn now finishes with its partner as ruled (pair line, rows per grant,
