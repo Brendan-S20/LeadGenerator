@@ -763,6 +763,16 @@ line when fewer than 2 are removed.
 
 This lifts the backlog item's hold when it lands; U2, U7 and W3 still gate the first real owner photo.
 
+**Status 2026-09-28 (sprint hh), rule 6 on 7a18cf0: PASS.** Built as ruled. `removalCause` is the one
+B1 check shared by the promote and the regenerate; the exemption reaches only the served pair's other
+half whose own half is withdrawn or grant-revoked, and the `variants_unreadable` exemption only that
+partner. The partner row, `reviewedAt`, grant and bytes are untouched; `pairPartners` rides on the
+partner's own grant's row, on `ownerChange` too, so the CF4 finish writes it. The pair lines are pinned
+verbatim against this document, the composer refuses one under 2 removed, and `pairLineHalf` decides
+at send time from a live read of the partner (approved, grant unrevoked, not served). Tests (a) to (j)
+pass, plus a partner-back-up case and an unreadable-partner regenerate case. The operator line is
+shown by `photo-link --withdraw` and the /ops/uploads confirm, and an unreadable read says so.
+
 ## INV-15: Generated location pages must earn their existence
 
 **Sources:** Google spam policies, scaled content abuse and doorway abuse, last updated 2026-08-28;
@@ -3464,6 +3474,29 @@ localhost refused under a live key. Carried to platform's wave B, not blocking t
 `live_disabled` included, renders Portal failure A; no "card updated" line on return. Condition 4, the
 test-clock proof and the 390 screenshot, is still owed and gg5 stays open. a88ca3c (owner image rule
 in `gateRenderedSite`): PASS, recorded under INV-14's standing slice B conditions, which it strengthens.
+
+**Status 2026-09-28 (sprint hh), rule 6 on 7a18cf0 and c382f2d, the live lines and the portal wiring:
+7a18cf0 PASS, c382f2d PASS WITH ONE CONDITION.** Every line is verbatim and chosen by its own object's
+flag: the record's for the active and renewal lines, each receipt's for its row, the checkout context's
+for 4.1; null renders neither, never hides cancel, the disclosures, the past-due line or the button,
+and a flagless or test session cannot reach Continue to Payment. Receipts show the invoice's own
+`amount_paid` and the tier of its own subscription-line price (null on no match, more than one, or
+`has_more`). `openCardUpdate` takes no request, reads the session id from the signed-in slug's record,
+and a forged form value is ignored (pinned); every refusal lands on Portal failure A. The Stripe
+`invoicePaidEvent` reads only the event type and invoice id and re-reads the invoice and its session.
+0018 is nullable, no default, no backfill. `AFTER_LAST_RETRY` null drops the read-failed and no-retry
+lines, which is compliant. **Condition, before L10:** `/api/billing/webhook` is unsigned, outside the
+middleware, and takes tenant, amount and tier from the body for test events, and `handleBillingEvent`
+writes `record.live` from every event, so a forged test POST can set a record's flag and move it from
+past due to active. Before BILLING_LIVE_ENABLED that route refuses under DATA_BACKEND=postgres (or goes
+when the signed Stripe route lands), the Stripe route hands only the envelope to `invoicePaidEvent`, and
+a record's flag, once set, is never changed by an event of the other mode (refuse). **Still owed.**
+gg4: the live, test and missing screenshots at 390 and 1280 reviewed here, the ROSCA (2) screenshots of
+a production-code session (Stripe `createCheckoutSession` is unbuilt), signed webhook delivery, and the
+postgres store holding invoice rows (it refuses them today, the safe side). gg5: condition 4 (test clock
+retry after a portal update, portal at 390), which settles "on" or "by", and Brendan's after-last-retry
+setting recorded with its date and that branch's needs. gg6: untouched, `cancelAction` through the
+Stripe adapter behind the live gate, proven in test mode.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
