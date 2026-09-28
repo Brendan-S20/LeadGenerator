@@ -4,7 +4,8 @@ import { BusinessFacts, type SitePage, type SitePlan } from "@/lib/schemas/site"
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { stockSubject } from "@/lib/industry/stock-subjects";
-import { renderSite } from "@/lib/render/html";
+import { jsonForScript, renderSite } from "@/lib/render/html";
+import { breadcrumbJsonLd } from "@/lib/seo";
 import type { StockImage } from "@/lib/photos/stock";
 import type { StockPlacedMedia } from "@/lib/schemas/stock";
 import { generateSite } from "./run";
@@ -15,6 +16,7 @@ import { cssLoads, cssUrls, gateRenderedSite, offOriginReason, srcsetUrls } from
 import { THEME_IDS } from "@/lib/design/themes";
 import { placeStock } from "./stock";
 import { libraryPhoto, memoryStockPort } from "./stock-testing";
+import { localBusinessJsonLd } from "./dress";
 
 /**
  * The rendered gate. INV-29 S2 (no third-party image host, proven with a
@@ -336,5 +338,54 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
   ])("fails %s", (_label, snippet) => {
     const findings = gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media });
     expect(rules(findings).some((r) => r.startsWith("M1")), JSON.stringify(rules(findings))).toBe(true);
+  });
+});
+
+describe("JSON-LD as published: the subtype plus a second BreadcrumbList script (docs/08 section 3)", () => {
+  const LD = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
+  const RENDERED_JSONLD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+
+  /** The head html.ts is asked to emit: the typed LocalBusiness, then, off the home page, the crumbs. */
+  function publishedHead(path: string, f: BusinessFacts, labelOf: (p: string) => string | undefined, crumbJson = jsonForScript): string {
+    const business = `<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(f, SITE, plan.pack))}</script>`;
+    if (path === "/") return business;
+    return `${business}\n<script type="application/ld+json">${crumbJson(breadcrumbJsonLd({ path }, SITE, f.displayName, labelOf))}</script>`;
+  }
+
+  function published(f: BusinessFacts = facts(), labelOf = (p: string) => plan.pages.find((x) => x.path === p)?.navLabel, crumbJson = jsonForScript) {
+    return site().map((p) => ({ ...p, html: p.html.replace(RENDERED_JSONLD, () => publishedHead(p.path, f, labelOf, crumbJson)) }));
+  }
+
+  it("passes every fixture page, and a service page carries both scripts", () => {
+    const out = published();
+    expect(blockers(gateRenderedSite(out, { siteUrl: SITE, stock, media }))).toEqual([]);
+    const inner = out.find((p) => p.path !== "/")!;
+    const types = [...inner.html.matchAll(LD)].map((m) => (JSON.parse(m[1]!) as { "@type": string })["@type"]);
+    expect(types).toEqual(["RoofingContractor", "BreadcrumbList"]);
+  });
+
+  it("M1 holds in the second script: a probe in a nav label and the name is escaped and round-trips", () => {
+    const probe = "Acme</script x><svg onload=alert(document.domain)><!--";
+    const f = BusinessFacts.parse({ ...facts(), displayName: probe, legalName: probe });
+    const out = published(f, () => probe);
+    const findings = gateRenderedSite(out, { siteUrl: SITE, stock, media });
+    expect(findings.filter((x) => x.rule.startsWith("M1") || x.rule === "jsonld unparseable")).toEqual([]);
+    const inner = out.find((p) => p.path !== "/")!;
+    const crumbs = [...inner.html.matchAll(LD)].map((m) => JSON.parse(m[1]!) as { itemListElement?: { name: string }[] })[1]!;
+    expect(crumbs.itemListElement!.map((i) => i.name)).toEqual([probe, probe]);
+  });
+
+  it("reads the second script too: the same probe written with bare JSON.stringify fails", () => {
+    const probe = "Acme</script x><svg onload=alert(document.domain)>";
+    const findings = gateRenderedSite(published(facts(), () => probe, (v) => JSON.stringify(v)), { siteUrl: SITE, stock, media });
+    expect(rules(findings)).toEqual(expect.arrayContaining(["M1 inline-handler", "jsonld unparseable"]));
+    // A raw `<` that closes nothing is still refused in the second script.
+    const opener = gateRenderedSite(published(facts(), () => "<!-- x", (v) => JSON.stringify(v)), { siteUrl: SITE, stock, media });
+    expect(rules(opener)).toContain("M1 jsonld-markup");
+  });
+
+  it("S5 holds in the second script: a stock image there fails", () => {
+    const withImage = (v: unknown) => jsonForScript({ ...(v as object), image: `${SITE}${stock[0]!.variants.webp[1280]}` });
+    expect(rules(gateRenderedSite(published(facts(), undefined, withImage), { siteUrl: SITE, stock, media }))).toContain("INV-29 S5 stock-in-jsonld");
   });
 });

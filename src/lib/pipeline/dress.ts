@@ -1,6 +1,7 @@
 import { Section, type BusinessFacts, type SitePage, type SitePlan } from "@/lib/schemas/site";
 import { theme } from "@/lib/design/themes";
 import type { PackId } from "@/lib/industry/packs";
+import { localBusinessType } from "@/lib/seo";
 import { isServicePagePath } from "./qa";
 
 /**
@@ -135,14 +136,74 @@ export function collectImageSlots(pages: SitePage[], facts: BusinessFacts): Imag
 }
 
 /**
+ * The type each pack may assert with no further evidence. Each names the
+ * category the pack is, never a trade, a licence or a credential. auto_marine
+ * gets plain LocalBusiness because the pack spans both cars and boats, so
+ * neither AutomotiveBusiness nor AutoRepair is true of every business in it.
+ */
+const PACK_GENERIC_TYPE: Record<PackId, string> = {
+  trades_emergency: "HomeAndConstructionBusiness",
+  trades_replacement: "HomeAndConstructionBusiness",
+  showroom_retail: "Store",
+  auto_marine: "LocalBusiness",
+  professional_b2b: "ProfessionalService",
+  medical_dental: "MedicalBusiness",
+};
+
+/**
+ * A trade subtype says what the business does ("Dentist" is a claim a dental
+ * board cares about), so it is only asserted when the confirmed primary
+ * service names that trade as a whole word, and only in a pack where the
+ * trade belongs. `localBusinessType` matches substrings, which reads
+ * "Residential siding" as a dentist, "Lawn care" as a law firm and "Basement
+ * waterproofing" as a roofer; this table is what stops those reaching a page.
+ */
+const TRADE_SUBTYPE: Record<string, { packs: readonly PackId[]; evidence: RegExp }> = {
+  Plumber: { packs: ["trades_emergency", "trades_replacement"], evidence: /\bplumb(?:er|ers|ing)?\b/i },
+  Electrician: { packs: ["trades_emergency", "trades_replacement"], evidence: /\belectric(?:al|ian|ians)\b/i },
+  HVACBusiness: { packs: ["trades_emergency", "trades_replacement"], evidence: /\b(?:hvac|heating|cooling|furnaces?)\b/i },
+  RoofingContractor: { packs: ["trades_emergency", "trades_replacement"], evidence: /\broof(?:s|ing|er|ers)?\b/i },
+  Dentist: { packs: ["medical_dental"], evidence: /\bdent(?:al|ist|ists|istry)\b/i },
+  LegalService: { packs: ["professional_b2b"], evidence: /\b(?:law|legal|attorneys?|lawyers?)\b/i },
+  AutoRepair: {
+    packs: ["auto_marine"],
+    evidence: /\b(?:auto|autos|automotive|cars?|trucks?|transmissions?|brakes?|collision|oil changes?)\b/i,
+  },
+};
+
+/**
+ * The schema.org `@type` for this business. docs/08 section 3 [G]: the
+ * correct subtype, not bare LocalBusiness. INV-9: a subtype is a statement
+ * about the business, so `localBusinessType`'s pick is kept only when the
+ * confirmed record backs it; otherwise the pack's category type. Every value
+ * this returns is a LocalBusiness descendant in the schema.org vocabulary
+ * (pinned in dress.test.ts).
+ */
+export function schemaOrgBusinessType(facts: BusinessFacts, packId: PackId): string {
+  const generic = PACK_GENERIC_TYPE[packId];
+  const primary = facts.services[0]?.name;
+  const backed = (type: string): boolean => {
+    if (type === generic) return true;
+    const rule = TRADE_SUBTYPE[type];
+    return rule !== undefined && primary !== undefined && rule.packs.includes(packId) && rule.evidence.test(primary);
+  };
+  /* The service-driven pick first, then the pack's own subtype on the same
+     evidence ("Independent auto repair" reads as a dentist to the first and
+     as AutoRepair to the second), then the category. */
+  for (const type of [localBusinessType(packId, primary), localBusinessType(packId)]) if (backed(type)) return type;
+  return generic;
+}
+
+/**
  * schema.org LocalBusiness, built only from confirmed facts. Search engines
  * treat this as an assertion by the business, so INV-9 applies here exactly as
- * it applies to body copy.
+ * it applies to body copy. With `packId`, the type is the subtype
+ * `schemaOrgBusinessType` backs; without it, plain LocalBusiness as before.
  */
-export function localBusinessJsonLd(facts: BusinessFacts, siteUrl: string): Record<string, unknown> {
+export function localBusinessJsonLd(facts: BusinessFacts, siteUrl: string, packId?: PackId): Record<string, unknown> {
   const json: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+    "@type": packId ? schemaOrgBusinessType(facts, packId) : "LocalBusiness",
     name: facts.displayName,
     legalName: facts.legalName,
     url: siteUrl,

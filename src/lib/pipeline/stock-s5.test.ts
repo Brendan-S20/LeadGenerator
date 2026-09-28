@@ -113,14 +113,18 @@ describe("INV-29 S5, placement", () => {
     expect(json).not.toHaveProperty("image");
     expect(json).not.toHaveProperty("logo");
     for (const page of renderAll()) {
-      const ld = page.html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!;
-      expect(ld).not.toContain("_media");
-      expect(ld.toLowerCase()).not.toContain("pexels");
+      // Every JSON-LD script, not only the first: a page may also carry a BreadcrumbList.
+      const scripts = [...page.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const ld of scripts) {
+        expect(ld).not.toContain("_media");
+        expect(ld.toLowerCase()).not.toContain("pexels");
+      }
     }
     // And the gate refuses it if anything ever puts it there.
     const planted = renderAll().map((p) =>
       p.path === "/"
-        ? { ...p, html: p.html.replace('"@type":"LocalBusiness",', `"@type":"LocalBusiness","image":"${SITE}${stock[0]!.variants.webp[1280]}","logo":{"url":"${stock[0]!.credit.pageUrl}"},`) }
+        ? { ...p, html: p.html.replace(/"@type":"(\w+)",/, `"@type":"$1","image":"${SITE}${stock[0]!.variants.webp[1280]}","logo":{"url":"${stock[0]!.credit.pageUrl}"},`) }
         : p,
     );
     const found = rules(gateRenderedSite(planted, { siteUrl: SITE, stock, media }));
