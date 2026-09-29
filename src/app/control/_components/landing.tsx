@@ -1,4 +1,11 @@
 import type { ReactNode } from "react";
+import { preload } from "react-dom";
+import { fallbackFaceCss, fontHref, primaryFace, themeFontFiles } from "@/lib/design/fonts/faces";
+import type { FontFile } from "@/lib/design/fonts/types";
+import type { Theme } from "@/lib/design/themes";
+import { THEMES, type ThemeId } from "@/lib/design/themes";
+import { fluid } from "@/lib/design/tokens";
+import { MOTIFS } from "@/lib/design/variation";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { FOUNDATION_PHOTO_SENTENCE, LADDER_LINE } from "@/app/_lib/billing/copy";
@@ -49,7 +56,7 @@ import {
 } from "./landing-copy";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { TierLadder } from "./tier-ladder";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
+import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The control host's landing page, v2 (docs/copy-funnel-spec.md section 12),
@@ -68,6 +75,10 @@ import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
  * `<details>`, and every button is a fragment link or a form post.
  */
 export function Landing({ state }: { state: LandingState }) {
+  // The display face is the largest text on the first screen, so it is the
+  // one file worth a preload (the same rule fonts/faces.ts fontPreload keeps
+  // for a tenant page). React hoists this into <head>.
+  if (DISPLAY_FACE) preload(fontHref(DISPLAY_FACE), { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const foundation = tierById("foundation");
   const photo = photoLinkShips(state.gate);
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
@@ -126,12 +137,22 @@ export function Landing({ state }: { state: LandingState }) {
 
   return (
     <>
+      {/* The stylesheets come first, before the header. They used to close
+          the fragment, after the footer, so a cold streamed load could paint
+          the header with the logo at its intrinsic 640px and then pull
+          `<main>` up when the rules arrived: the 0.115 CLS on `<main>` in the
+          live qa run (out/qa-live/lh-1.json). */}
+      <style>{LANDING_FONT_CSS}</style>
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{LANDING_CSS}</style>
       <SiteHeader />
 
-      <main>
+      <main className="lp">
         {/* 12.3 hero: result first, the price beside the button. No product
-            shot until FX2 (a servable, labeled sample). The ownership panel
-            sits beside it (12.1, as shipped). */}
+            shot until FX2 (a servable, labeled sample): the art beside the
+            words is a text-free wireframe in the foundry palette, no business,
+            no number, no words, hidden from assistive tech. The ownership
+            panel sits over its corner (12.1, as shipped). */}
         <section className="np-section hero">
           <div className="np-container hero-grid">
             <div className="hero-words">
@@ -148,37 +169,40 @@ export function Landing({ state }: { state: LandingState }) {
               </div>
               <p className="np-disclosure hero-disclosure">{DISCLOSURE_GBP}</p>
             </div>
-            <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
-              <p className="own-title">{OWN_PANEL_TITLE}</p>
-              <dl className="own-list">
-                <div className="own-row">
-                  <dt>
-                    <Icon name="globe" />
-                    Domain
-                  </dt>
-                  <dd>{DOMAIN_IF_WE_REGISTER}</dd>
-                </div>
-                <div className="own-row">
-                  <dt>
-                    <Icon name="site" />
-                    Site
-                  </dt>
-                  <dd>{PANEL_SITE_ROW}</dd>
-                </div>
-                <div className="own-row">
-                  <dt>
-                    <Icon name="pin" />
-                    Google profile
-                  </dt>
-                  <dd>{PANEL_PROFILE_ROW}</dd>
-                </div>
-              </dl>
-            </aside>
+            <div className="hero-visual">
+              <HeroArt />
+              <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
+                <p className="own-title">{OWN_PANEL_TITLE}</p>
+                <dl className="own-list">
+                  <div className="own-row">
+                    <dt>
+                      <Icon name="globe" />
+                      Domain
+                    </dt>
+                    <dd>{DOMAIN_IF_WE_REGISTER}</dd>
+                  </div>
+                  <div className="own-row">
+                    <dt>
+                      <Icon name="site" />
+                      Site
+                    </dt>
+                    <dd>{PANEL_SITE_ROW}</dd>
+                  </div>
+                  <div className="own-row">
+                    <dt>
+                      <Icon name="pin" />
+                      Google profile
+                    </dt>
+                    <dd>{PANEL_PROFILE_ROW}</dd>
+                  </div>
+                </dl>
+              </aside>
+            </div>
           </div>
         </section>
 
         {/* 8.3 proof strip, as shipped (12.1). */}
-        <section className="np-section on-ink tight">
+        <section className="np-section on-ink tight strip">
           <div className="np-container">
             <ul className="stats">
               <li className="stat-lead">
@@ -229,9 +253,14 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
+        {/* The five themes, drawn from their own tokens: palette, the display
+            face, the signature edge and texture, the header and hero
+            composition. Names only, no sentence (docs/05 section 10.2). */}
+        <ThemeShowcase />
+
         {/* 12.6: 8.5 steps 1 and 2 until version L, the pay step by the live
             gate, then after you pay. */}
-        <section className="np-section on-alt" id="how-it-works">
+        <section className="np-section" id="how-it-works">
           <div className="np-container">
             <h2 className="np-h1 sec-title">How it works</h2>
             <ol className="how-steps">
@@ -307,9 +336,6 @@ export function Landing({ state }: { state: LandingState }) {
         contact={state.contact}
         flags={{ samples: state.samplesGallery, terms: state.termsPage, privacy: state.privacyPage }}
       />
-
-      <style>{SITE_CHROME_CSS}</style>
-      <style>{LANDING_CSS}</style>
     </>
   );
 }
@@ -431,151 +457,562 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   ),
 };
 
-const LANDING_CSS = `
-.np main section[id]{scroll-margin-top:72px}
+
+/* -------------------------------------------------------------------------- */
+/* The hero art                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A laptop and a phone showing a generated site as a wireframe, in the foundry
+ * palette read from `THEMES`. Bars for headings, blocks for buttons, the
+ * theme's dot-grid panel and lift shadow, the call bar a phone page carries.
+ * No business name, no number, no word, no image file: it is empty elements
+ * and CSS, and the whole thing is `aria-hidden`. It is not a product shot
+ * (FX2), because it shows no site anyone could mistake for a real one.
+ */
+function HeroArt() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <div className="hv-laptop">
+        <div className="hv-lid">
+          <div className="hv-screen">
+            <SiteWire />
+          </div>
+        </div>
+        <div className="hv-base" />
+      </div>
+      <div className="hv-phone">
+        <div className="hv-screen">
+          <SiteWire phone />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SiteWire({ phone = false }: { phone?: boolean }) {
+  return (
+    <div className={phone ? "wf wf-phone" : "wf"}>
+      <div className="wf-head">
+        <i className="wf-plate" />
+        <i className="wf-nav" />
+        <i className="wf-nav" />
+        <i className="wf-nav" />
+        <i className="wf-call" />
+      </div>
+      <i className="wf-edge" />
+      <div className="wf-hero">
+        <div className="wf-copy">
+          <i className="wf-h" />
+          <i className="wf-h" />
+          <i className="wf-h" />
+          <i className="wf-l" />
+          <i className="wf-l" />
+          <div className="wf-btns">
+            <i className="wf-btn" />
+            <i className="wf-btn wf-ghost" />
+          </div>
+        </div>
+        <div className="wf-panel">
+          <i className="wf-mark" />
+        </div>
+      </div>
+      <div className="wf-cards">
+        <i className="wf-card" />
+        <i className="wf-card" />
+        <i className="wf-card" />
+      </div>
+      {phone ? <i className="wf-callbar" /> : null}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* The theme showcase                                                          */
+/* -------------------------------------------------------------------------- */
+
+const SHOWCASE: readonly ThemeId[] = ["ironwood", "heritage", "harbor", "dispatch", "foundry"];
+const SWATCHES = ["ink", "accent", "surface-alt", "line"] as const;
+
+/**
+ * The five themes as they are: each card is painted from the theme's own
+ * tokens (palette, heading face and weight, radius, the default motif's edge
+ * and texture) and composed the way that theme composes a first screen:
+ * ironwood's hazard bracket and numbered list, heritage's crest header and
+ * inverted hero, harbor's split with a ruled sheet, dispatch's rail and
+ * framed notice, foundry's glow and lifted panel. The only words are the five
+ * names, which are labels. The "Aa" specimen is generated content on an
+ * `aria-hidden` element, drawn in the theme's own display face.
+ */
+function ThemeShowcase() {
+  return (
+    <div className="np-section showcase">
+      <div className="np-container">
+        <ul className="th-row">
+          {SHOWCASE.map((id) => (
+            <li key={id} className={`th-card th-${id}`}>
+              <div className="th-screen" aria-hidden="true">
+                <div className="th-head">
+                  <i className="th-brand" />
+                  <i className="th-nav" />
+                  <i className="th-nav" />
+                  <i className="th-nav" />
+                </div>
+                <i className="th-edge" />
+                <div className="th-hero">
+                  <div className="th-copy">
+                    <span className="th-aa" />
+                    <i className="th-l" />
+                    <i className="th-l" />
+                    <i className="th-btn" />
+                  </div>
+                  <i className="th-panel" />
+                </div>
+                <div className="th-list">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+              <div className="th-meta">
+                <p className="th-name">{THEMES[id].label}</p>
+                <span className="th-swatches" aria-hidden="true">
+                  {SWATCHES.map((k) => (
+                    <i key={k} className={`sw sw-${k}`} />
+                  ))}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Each showcase card's custom properties, read from the theme and its default motif, never retyped. */
+function showcaseVars(id: ThemeId): string {
+  const t = THEMES[id];
+  const c = t.color;
+  const motif = MOTIFS[id].options.find((o) => o.id === MOTIFS[id].defaultId) ?? MOTIFS[id].options[0]!;
+  return `.th-${id}{--surface:${c.surface};--surface-alt:${c.surfaceAlt};--ink:${c.ink};--ink-muted:${c.inkMuted};--accent:${c.accent};--accent-ink:${c.accentInk};--line:${c.line};--edge:${motif.edge};--texture:${motif.texture};--texture-size:${motif.textureSize};--edge-h:${Math.max(3, Math.round(motif.edgeHeight * 0.7))}px;--th-font:${t.font.heading};--th-weight:${t.font.headingWeight};--th-radius:${Math.min(t.shape.radius, 8)}px;--th-border:${t.shape.borderWidth}px}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Type and styles                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The landing page's display face: Archivo 800, the vendored ironwood file,
+ * served from `/_fonts` (INV-30, no third-party load) with ironwood's
+ * metric-matched local fallbacks, so the swap moves almost nothing. Body copy
+ * stays on the system stack: one webfont family for the words, the way a
+ * tenant theme carries one. The four other faces are declared for the "Aa"
+ * specimens only; the showcase band is `content-visibility:auto`, so a
+ * browser does not ask for them until the band is near the screen.
+ */
+const DISPLAY = THEMES.ironwood;
+const DISPLAY_FACE = primaryFace(DISPLAY);
+export const LANDING_FONT_CSS = minifyCss(
+  [
+    faceRules(DISPLAY, { latinOnly: false }),
+    fallbackFaceCss(DISPLAY),
+    ...SHOWCASE.filter((id) => THEMES[id].font.webfont?.family !== DISPLAY.font.webfont?.family).map((id) =>
+      faceRules(THEMES[id], { latinOnly: true }),
+    ),
+  ].join("\n"),
+);
+
+/**
+ * The `@font-face` rules for the one weight a theme sets its headings in, in
+ * the format `fontFaceCss` writes, from the same vendored manifest. A specimen
+ * draws two latin letters, so it declares the latin file only.
+ */
+function faceRules(t: Theme, { latinOnly }: { latinOnly: boolean }): string {
+  return themeFontFiles(t)
+    .filter((f: FontFile) => f.weights.includes(t.font.headingWeight) && (!latinOnly || f.subset === "latin"))
+    .map(
+      (f) =>
+        `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:swap;src:url(${fontHref(f)}) format("woff2");unicode-range:${f.unicodeRange}}`,
+    )
+    .join("\n");
+}
+
+const F = THEMES.foundry.color;
+
+export const LANDING_CSS = minifyCss(`
+.lp{--lp-font:${DISPLAY.font.heading};--lp-display:${fluid(40, 62)};--lp-title:${fluid(30, 48)};
+  --lp-band:${fluid(64, 112)};--lp-card:0 1px 2px rgba(18,32,25,.05),0 18px 36px -26px rgba(18,32,25,.32);
+  --lp-tint:rgba(18,104,76,.09)}
+.np-header-row,.np-footer-row{max-width:1200px;padding-left:24px;padding-right:24px}
+.lp .np-container{max-width:1200px;padding:0 24px}
+.lp .np-section{padding:var(--lp-band) 0}
+.lp section[id]{scroll-margin-top:72px}
+
+/* Type: one display family, set heavy and tight. */
+.lp .np-display,.lp .sec-title,.lp .stat-figure,.lp .np-step-num,#pricing .tier .price{font-family:var(--lp-font);font-weight:800}
+.lp .np-display{font-size:var(--lp-display);line-height:1.03;letter-spacing:-.022em;word-spacing:.04em}
+.lp .sec-title{margin:0 0 clamp(28px,20px + 2vw,48px);font-size:var(--lp-title);line-height:1.08;letter-spacing:-.018em;
+  word-spacing:.03em;text-wrap:balance;max-width:22ch}
+.sec-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 64px;align-items:end;
+  margin-bottom:clamp(28px,20px + 2vw,48px)}
+.sec-head .sec-title{margin:0}
+.sec-lead{max-width:48ch}
+
+/* One icon language: a 24px stroke glyph on a tinted tile, everywhere. */
 .ico{flex:0 0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;
   stroke-linecap:round;stroke-linejoin:round}
-.sec-title{margin:0 0 28px;text-wrap:balance}
-.sec-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px 56px;align-items:end;
-  margin-bottom:30px}
-.sec-head .sec-title{margin:0}
-.sec-lead{max-width:52ch}
 
-/* Hero. A faint accent wash, no image: the words and the price are the
-   product until a labeled sample can be shown (FX2). */
-.hero{padding:64px 0 72px;background:
-  radial-gradient(900px 420px at 88% -10%,rgba(18,104,76,.10),transparent 65%),
-  radial-gradient(700px 360px at -10% 110%,rgba(18,104,76,.06),transparent 60%),var(--np-surface)}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:64px;align-items:center}
-.hero-eyebrow{margin-bottom:18px}
-.hero-grid h1{margin:0 0 20px;text-wrap:balance;max-width:16ch}
-.hero-sub{max-width:46ch;margin-bottom:30px}
-.hero-ask{display:flex;align-items:center;gap:18px 22px;flex-wrap:wrap}
-.hero-cta{min-width:200px;min-height:54px;font-size:17px;box-shadow:0 10px 24px -12px rgba(18,104,76,.7)}
-.hero-price{margin:0;font-size:15px;line-height:1.45;color:var(--np-ink-muted);max-width:30ch}
+/* Hero. */
+.lp .hero{position:relative;overflow:hidden;padding:${fluid(36, 88)} 0 ${fluid(56, 112)};
+  background:radial-gradient(900px 560px at 92% 8%,rgba(18,104,76,.13),transparent 62%),
+  radial-gradient(640px 420px at -4% 96%,rgba(18,104,76,.07),transparent 60%),var(--np-surface)}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(18,32,25,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(18,32,25,.05) 1px,transparent 1px);
+  background-size:44px 44px;
+  -webkit-mask-image:radial-gradient(ellipse 70% 80% at 78% 30%,#000 10%,transparent 70%);
+  mask-image:radial-gradient(ellipse 70% 80% at 78% 30%,#000 10%,transparent 70%)}
+.hero .np-container{position:relative}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:48px 56px;align-items:center}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:10px;margin-bottom:22px;padding:7px 14px 7px 10px;
+  border:1px solid var(--np-line);border-radius:999px;background:var(--np-surface);line-height:1.35}
+.hero-eyebrow::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--np-accent);
+  box-shadow:0 0 0 4px rgba(18,104,76,.14)}
+.hero-grid h1{margin:0 0 22px;text-wrap:balance}
+.hero-sub{max-width:44ch;margin-bottom:32px;font-size:${fluid(17, 20)};color:var(--np-ink-muted)}
+.hero-ask{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
+.hero-cta{min-width:210px;min-height:58px;padding:0 30px;font-size:17px;border-radius:12px;
+  box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 14px 28px -14px rgba(18,104,76,.8)}
+.hero-cta::after{content:"";width:8px;height:8px;margin-left:4px;border-right:2px solid currentColor;border-top:2px solid currentColor;
+  transform:rotate(45deg)}
+.hero-price{margin:0;font-size:15px;line-height:1.45;color:var(--np-ink-muted);max-width:30ch;padding-left:20px;
+  border-left:2px solid var(--np-line)}
 .hero-price-lead{display:block;font-size:19px;font-weight:800;color:var(--np-ink);letter-spacing:-.01em}
-.hero-disclosure{margin-top:18px;max-width:60ch}
+.hero-disclosure{margin-top:22px;max-width:58ch}
 
-.own-card{background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l);
-  padding:24px 24px 18px;box-shadow:0 30px 60px -36px rgba(18,32,25,.45),0 2px 6px -2px rgba(18,32,25,.08);
-  border-top:4px solid var(--np-accent)}
-.own-title{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
+/* The art: container units, so the wireframe scales with its frame. */
+.hero-visual{position:relative;min-width:0}
+.hero-art{position:relative;aspect-ratio:560/420;
+  --f-surface:${F.surface};--f-alt:${F.surfaceAlt};--f-ink:${F.ink};--f-muted:${F.inkMuted};--f-accent:${F.accent};--f-line:${F.line}}
+.hero-art::before{content:"";position:absolute;left:12%;right:4%;top:6%;bottom:2%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(18,104,76,.22),transparent);filter:blur(8px)}
+.hero-art i{display:block}
+.hv-laptop{position:absolute;left:0;top:0;width:90%}
+.hv-lid{position:relative;background:var(--np-ink);border-radius:18px 18px 6px 6px;padding:3.2% 3.2% 3.6%;
+  box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 44px 70px -40px rgba(18,32,25,.6),0 16px 30px -22px rgba(18,32,25,.45)}
+.hv-lid::before{content:"";position:absolute;top:1.3%;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#2E3B34}
+.hv-screen{position:relative;overflow:hidden;background:var(--f-surface);container-type:inline-size}
+.hv-laptop .hv-screen{aspect-ratio:16/10;border-radius:5px}
+.hv-base{position:relative;height:0;padding-bottom:3.4%;margin:0 -7%;border-radius:0 0 14px 14px;
+  background:linear-gradient(180deg,#DCE2D8,#AEB8B0);box-shadow:0 18px 30px -18px rgba(18,32,25,.5)}
+.hv-base::before{content:"";position:absolute;left:42%;right:42%;top:0;height:40%;border-radius:0 0 8px 8px;background:#BFC8C0}
+.hv-phone{position:absolute;right:0;bottom:0;width:27%;padding:2.2%;border-radius:clamp(18px,4cqw,30px);background:var(--np-ink);
+  box-shadow:0 0 0 1px rgba(255,255,255,.07) inset,0 40px 60px -30px rgba(18,32,25,.65),0 12px 24px -16px rgba(18,32,25,.5)}
+.hv-phone .hv-screen{aspect-ratio:9/19;border-radius:14px}
+.hv-phone::before{content:"";position:absolute;z-index:2;top:3.2%;left:50%;width:30%;height:2.4%;transform:translateX(-50%);
+  border-radius:99px;background:var(--np-ink)}
+
+/* The wireframe, foundry's first screen: plate header, glow, split hero,
+   dot-grid panel on a lift shadow, a row of cards. */
+.wf{position:absolute;inset:0;display:flex;flex-direction:column}
+.wf-head{flex:0 0 auto;height:7cqw;display:flex;align-items:center;gap:2.6cqw;padding:0 4.5cqw;border-bottom:1px solid var(--f-line)}
+.wf-plate{width:3.8cqw;height:3.8cqw;border-radius:1cqw;background:var(--f-accent)}
+.wf-nav{width:6.5cqw;height:1.1cqw;border-radius:1cqw;background:color-mix(in srgb,var(--f-ink) 22%,var(--f-surface))}
+.wf-nav:nth-child(2){margin-left:auto}
+.wf-call{width:11cqw;height:3.6cqw;border-radius:99px;background:var(--f-accent)}
+.wf-edge{flex:0 0 auto;height:.8cqw;background:linear-gradient(90deg,var(--f-accent),color-mix(in srgb,var(--f-accent) 52%,var(--f-surface)))}
+.wf-hero{flex:0 0 auto;display:grid;grid-template-columns:1.08fr .92fr;gap:4.5cqw;align-items:center;padding:5.2cqw 4.5cqw 4.4cqw;
+  background:radial-gradient(125% 92% at 6% -22%,color-mix(in srgb,var(--f-accent) 11%,var(--f-surface)) 0%,var(--f-surface) 64%)}
+.wf-copy{display:flex;flex-direction:column;gap:1.5cqw}
+.wf-h{height:3.3cqw;border-radius:.7cqw;background:var(--f-ink);transform-origin:left center}
+.wf-h:nth-child(1){width:94%}.wf-h:nth-child(2){width:80%}.wf-h:nth-child(3){width:52%}
+.wf-l{height:1.2cqw;border-radius:1cqw;background:color-mix(in srgb,var(--f-muted) 42%,var(--f-surface))}
+.wf-l:nth-child(4){width:92%;margin-top:1.4cqw}.wf-l:nth-child(5){width:70%}
+.wf-btns{display:flex;gap:1.6cqw;margin-top:2cqw}
+.wf-btn{width:15cqw;height:4.6cqw;border-radius:1.2cqw;background:var(--f-accent);box-shadow:0 1.2cqw 2.4cqw -1.4cqw var(--f-accent)}
+.wf-ghost{width:12cqw;background:transparent;box-shadow:inset 0 0 0 .28cqw color-mix(in srgb,var(--f-ink) 22%,var(--f-surface))}
+.wf-panel{position:relative;aspect-ratio:1/0.86;border-radius:2.4cqw;background-color:var(--f-alt);
+  background-image:radial-gradient(color-mix(in srgb,var(--f-ink) 24%,transparent) 1px,transparent 1px);background-size:2.3cqw 2.3cqw;
+  box-shadow:0 1px 2px rgba(16,24,20,.06),0 3cqw 6cqw -3cqw rgba(16,24,20,.28)}
+.wf-mark{position:absolute;left:50%;top:50%;width:10cqw;height:10cqw;margin:-5cqw 0 0 -5cqw;border-radius:50%;
+  background:var(--f-surface);box-shadow:0 0 0 1.6cqw color-mix(in srgb,var(--f-accent) 14%,transparent)}
+.wf-mark::after{content:"";position:absolute;inset:30%;border-radius:.8cqw;background:var(--f-accent)}
+.wf-cards{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2.6cqw;padding:0 4.5cqw}
+.wf-card{position:relative;height:13cqw;border:1px solid var(--f-line);border-radius:1.8cqw;background:var(--f-surface);
+  box-shadow:0 1.4cqw 2.8cqw -2cqw rgba(16,24,20,.3)}
+.wf-card::before{content:"";position:absolute;left:2.2cqw;top:2.2cqw;width:4cqw;height:4cqw;border-radius:1cqw;
+  background:color-mix(in srgb,var(--f-accent) 16%,var(--f-surface))}
+.wf-card::after{content:"";position:absolute;left:2.2cqw;right:2.2cqw;top:8cqw;height:1.1cqw;border-radius:1cqw;
+  background:color-mix(in srgb,var(--f-muted) 40%,var(--f-surface));box-shadow:0 2.2cqw 0 -.1cqw color-mix(in srgb,var(--f-muted) 26%,var(--f-surface))}
+/* The same site at phone width: stacked, a menu in place of the nav, and the call bar. */
+.wf-phone .wf-head{height:17cqw;padding:0 7cqw}
+.wf-phone .wf-plate{width:8cqw;height:8cqw;border-radius:2.2cqw}
+.wf-phone .wf-nav{display:none}
+.wf-phone .wf-call{margin-left:auto;width:10cqw;height:8cqw;border-radius:2cqw;background:transparent;
+  background-image:linear-gradient(var(--f-ink),var(--f-ink)),linear-gradient(var(--f-ink),var(--f-ink)),linear-gradient(var(--f-ink),var(--f-ink));
+  background-size:70% 1.4cqw;background-repeat:no-repeat;background-position:50% 22%,50% 50%,50% 78%}
+.wf-phone .wf-edge{height:2cqw}
+.wf-phone .wf-hero{grid-template-columns:1fr;gap:7cqw;padding:9cqw 7cqw 7cqw}
+.wf-phone .wf-copy{gap:3.2cqw}
+.wf-phone .wf-h{height:7.4cqw;border-radius:1.4cqw}
+.wf-phone .wf-l{height:2.6cqw}
+.wf-phone .wf-l:nth-child(4){margin-top:2.6cqw}
+.wf-phone .wf-btns{margin-top:4cqw}
+.wf-phone .wf-btn{width:100%;height:11cqw;border-radius:2.6cqw}
+.wf-phone .wf-ghost{display:none}
+.wf-phone .wf-panel{aspect-ratio:16/11;border-radius:4cqw;background-size:5cqw 5cqw}
+.wf-phone .wf-mark{width:20cqw;height:20cqw;margin:-10cqw 0 0 -10cqw}
+.wf-phone .wf-cards{grid-template-columns:1fr;padding:0 7cqw}
+.wf-phone .wf-card{height:30cqw;border-radius:4cqw}
+.wf-callbar{position:absolute;left:0;right:0;bottom:0;height:15cqw;background:var(--f-accent)}
+.wf-callbar::after{content:"";position:absolute;left:30%;right:30%;top:50%;height:2.6cqw;margin-top:-1.3cqw;border-radius:2cqw;
+  background:color-mix(in srgb,#FFFFFF 80%,var(--f-accent))}
+
+/* The ownership panel rides over the art's lower left corner. */
+.own-card{position:relative;z-index:2;width:min(380px,76%);margin:-24% 0 0 -8%;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:20px;padding:22px 24px 12px;
+  box-shadow:0 36px 64px -36px rgba(18,32,25,.55),0 2px 6px -2px rgba(18,32,25,.1)}
+.own-title{margin:0 0 4px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
 .own-list{margin:0}
 /* A dl group may hold only dt and dd, so the icon sits inside the dt and
    hangs in the row's left padding. */
-.own-row{position:relative;padding:16px 0 16px 38px;border-bottom:1px solid var(--np-line)}
+.own-row{position:relative;padding:14px 0 14px 50px;border-bottom:1px solid var(--np-line)}
 .own-row:last-child{border-bottom:0}
-.own-row .ico{position:absolute;left:0;top:17px;color:var(--np-accent)}
+.own-row .ico{position:absolute;left:0;top:14px;width:36px;height:36px;padding:7px;border-radius:10px;
+  background:var(--lp-tint);color:var(--np-accent)}
 .own-row dt{font-size:16px;font-weight:800}
-.own-row dd{margin:3px 0 0;font-size:14.5px;line-height:1.5;color:var(--np-ink-muted)}
+.own-row dd{margin:2px 0 0;font-size:14.5px;line-height:1.5;color:var(--np-ink-muted)}
 
-/* Proof strip, as shipped. */
-.stats{list-style:none;padding:0;margin:0;display:grid;gap:22px;grid-template-columns:repeat(3,1fr)}
-.stats li{display:flex;flex-direction:column;gap:4px}
-.stats .stat-lead{grid-column:1/-1;padding-bottom:20px;border-bottom:1px solid rgba(207,224,214,.28)}
-.stats .stat-lead .stat-figure{font-size:var(--np-h1)}
-.stat-figure{color:var(--np-surface);margin:0;text-wrap:balance}
-.stat-caption{color:var(--np-inverse)}
-.stats-disclosure{margin-top:26px;color:var(--np-inverse);max-width:70ch}
+/* Proof strip: the lead cell set large, three cells ruled beside it. */
+.lp .strip{padding:${fluid(40, 64)} 0;background:
+  radial-gradient(700px 300px at 0% 0%,rgba(207,224,214,.08),transparent 70%),var(--np-ink)}
+.stats{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1.9fr) repeat(3,minmax(0,1fr));align-items:start}
+.stats li{display:flex;flex-direction:column;gap:6px;padding:4px 28px;border-left:1px solid rgba(207,224,214,.2)}
+.stats .stat-lead{padding-left:0;border-left:0}
+.stat-figure{color:var(--np-surface);margin:0;font-size:${fluid(23, 28)};line-height:1.12;letter-spacing:-.012em;text-wrap:balance}
+.stats .stat-lead .stat-figure{font-size:${fluid(34, 48)};letter-spacing:-.02em}
+.stat-caption{color:var(--np-inverse);font-size:14px}
+.stats-disclosure{margin-top:32px;padding-top:20px;border-top:1px solid rgba(207,224,214,.16);color:var(--np-inverse);max-width:none}
 
 /* What you get. */
-.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;
-  grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
-.get-card{background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l);
-  padding:22px 22px 24px;display:flex;flex-direction:column;gap:10px}
-.get-card .ico{width:44px;height:44px;padding:10px;border-radius:12px;background:rgba(18,104,76,.09);
-  color:var(--np-accent);margin-bottom:6px}
-.get-lead{margin:0;font-size:17px;line-height:1.4;font-weight:700}
+.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.get-card{background:var(--np-surface);border:1px solid var(--np-line);border-radius:20px;padding:28px 26px 30px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:var(--lp-card)}
+.get-card .ico,.get-ladder .ico{width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
+.get-card .ico{margin-bottom:10px}
+.get-lead{margin:0;font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.005em}
 .get-rest{margin:0;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
-.get-ladder{margin-top:22px;display:flex;gap:16px;align-items:flex-start;background:var(--np-surface-alt);
-  border-left:4px solid var(--np-accent);border-radius:var(--np-radius-m);padding:18px 22px}
-.get-ladder .ico{color:var(--np-accent);margin-top:2px}
-.get-ladder-ship{margin:0 0 4px;font-size:16px;font-weight:700;line-height:1.5}
+.get-ladder{margin-top:24px;display:flex;gap:18px;align-items:center;background:var(--np-surface-alt);
+  border:1px solid var(--np-line);border-radius:20px;padding:20px 24px}
+.get-ladder-ship{margin:0 0 4px;font-size:16.5px;font-weight:700;line-height:1.5}
 
-/* How it works: four cards across at desktop, a rule joining the numbers. */
-.how-steps{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(4,minmax(0,1fr));
-  position:relative}
-.how-steps::before{content:"";position:absolute;left:40px;right:40px;top:40px;height:2px;background:var(--np-line)}
-.how-step{position:relative;background:var(--np-surface);border:1px solid var(--np-line);
-  border-radius:var(--np-radius-l);padding:22px;display:flex;flex-direction:column;gap:10px}
-.how-step .np-step-num{width:38px;height:38px;box-shadow:0 0 0 6px var(--np-surface)}
-.how-step .np-h3{margin-top:6px}
+/* The theme showcase: a full-bleed band of five cards. Skipped from layout
+   until it is near the screen, which also keeps the four specimen faces off
+   the first load. */
+.lp .showcase{background:var(--np-surface-alt);border-block:1px solid var(--np-line);padding:${fluid(40, 72)} 0;
+  content-visibility:auto;contain-intrinsic-size:auto 420px}
+.th-row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+.th-card{min-width:0;display:flex;flex-direction:column;gap:12px;padding:10px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:20px;box-shadow:var(--lp-card)}
+.th-screen{position:relative;height:208px;overflow:hidden;border-radius:12px;background:var(--surface);color:var(--ink);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 12%,transparent)}
+.th-screen i{display:block}
+.th-head{height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line)}
+.th-brand{width:12px;height:12px;border-radius:var(--th-radius);background:var(--accent)}
+.th-nav{width:16px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink) 34%,transparent)}
+.th-nav:nth-child(2){margin-left:auto}
+.th-edge{height:var(--edge-h);background:var(--edge)}
+.th-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 36%;gap:10px;align-items:center;padding:12px 10px}
+.th-copy{display:flex;flex-direction:column;gap:6px;min-width:0}
+.th-aa{display:block;height:44px;font-family:var(--th-font);font-weight:var(--th-weight);font-size:44px;line-height:1;
+  letter-spacing:-.02em;color:var(--ink);white-space:nowrap}
+.th-aa::before{content:"Aa"}
+.th-l{height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink-muted) 60%,transparent)}
+.th-l:nth-child(2){width:92%}.th-l:nth-child(3){width:64%}
+.th-btn{width:52px;height:13px;margin-top:4px;border-radius:var(--th-radius);background:var(--accent)}
+.th-panel{height:74px;border-radius:var(--th-radius);background-color:var(--surface-alt);background-image:var(--texture);
+  background-size:var(--texture-size);color:var(--ink)}
+.th-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 10px}
+.th-list i{height:30px;border:1px solid var(--line);border-radius:var(--th-radius);background:var(--surface)}
+.th-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 4px}
+.th-name{margin:0;font-size:15px;font-weight:800;letter-spacing:-.005em}
+.th-swatches{display:flex;padding-left:4px}
+.sw{width:18px;height:18px;margin-left:-5px;border-radius:50%;box-shadow:0 0 0 2px var(--np-surface),inset 0 0 0 1px rgba(18,32,25,.2)}
+.sw-ink{background:var(--ink)}.sw-accent{background:var(--accent)}.sw-surface-alt{background:var(--surface-alt)}.sw-line{background:var(--line)}
+${SHOWCASE.map(showcaseVars).join("\n")}
+/* Ironwood: the hazard rule brackets the hero down its left, stacked hero, numbered list. */
+.th-ironwood .th-hero{grid-template-columns:1fr;padding-left:calc(10px + var(--edge-h) + 6px)}
+.th-ironwood .th-hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--edge-h);background:var(--edge)}
+.th-ironwood .th-panel{display:none}
+.th-ironwood .th-list i{border-width:var(--th-border) 0 0;border-color:var(--accent);background:var(--surface-alt)}
+/* Heritage: the crest centred over an inverted, centred hero. */
+.th-heritage .th-head{justify-content:center;height:30px}
+.th-heritage .th-nav{display:none}
+.th-heritage .th-brand{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--accent)}
+.th-heritage .th-hero{grid-template-columns:1fr;background:var(--accent);padding:14px 10px 16px}
+.th-heritage .th-copy{align-items:center}
+.th-heritage .th-aa{color:var(--accent-ink)}
+.th-heritage .th-l{background:color-mix(in srgb,var(--accent-ink) 55%,transparent)}
+.th-heritage .th-btn{background:var(--accent-ink)}
+.th-heritage .th-panel{display:none}
+.th-heritage .th-list{margin-top:10px}
+.th-heritage .th-list i{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--line)}
+/* Harbor: split header and hero, a ruled sheet in the panel, a ruled list. */
+.th-harbor .th-list{grid-template-columns:1fr;gap:0}
+.th-harbor .th-list i{height:11px;border-width:0 0 1px;border-radius:0;background:none}
+/* Dispatch: an ink rail for a header, the hero as a framed notice, a table. */
+.th-dispatch .th-head{background:var(--ink);border-color:var(--ink)}
+.th-dispatch .th-nav{background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.th-dispatch .th-copy{padding:8px;border:var(--th-border) solid var(--ink);background:var(--surface);
+  box-shadow:4px 4px 0 color-mix(in srgb,var(--ink) 16%,transparent)}
+.th-dispatch .th-aa{font-size:38px;height:38px}
+.th-dispatch .th-list{grid-template-columns:1fr;gap:0}
+.th-dispatch .th-list i{height:11px;border-width:1px 0 0;border-radius:0;background:none}
+.th-dispatch .th-list i:nth-child(odd){background:var(--surface-alt)}
+/* Foundry: the corner glow, a lifted dot-grid panel, soft cards. */
+.th-foundry .th-hero{background:radial-gradient(125% 92% at 6% -22%,color-mix(in srgb,var(--accent) 11%,var(--surface)) 0%,var(--surface) 64%)}
+.th-foundry .th-panel{box-shadow:0 1px 2px rgba(16,24,20,.06),0 12px 24px -12px rgba(16,24,20,.3)}
+.th-foundry .th-list i{box-shadow:0 8px 14px -10px rgba(16,24,20,.35)}
+
+/* How it works: a drawn timeline joining four numbered cards. */
+.how-steps{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(4,minmax(0,1fr));position:relative}
+.how-steps::before{content:"";position:absolute;left:48px;right:48px;top:50px;height:2px;
+  background:repeating-linear-gradient(90deg,rgba(18,104,76,.4) 0 8px,transparent 8px 14px)}
+.how-step{position:relative;background:var(--np-surface);border:1px solid var(--np-line);border-radius:20px;padding:26px 24px 28px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:var(--lp-card)}
+.lp .how-step .np-step-num{width:48px;height:48px;font-size:19px;border-radius:14px;box-shadow:0 0 0 6px var(--np-surface)}
+.how-step .np-h3{margin-top:10px;font-size:19px}
 .how-body{margin:0;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
 
+/* Pricing, on the alternate surface so the cards lift off it. The ladder is
+   shared with /claim and /account; everything here is scoped to #pricing. */
+.lp #pricing{background:var(--np-surface-alt);border-top:1px solid var(--np-line)}
+#pricing .ladder-line{max-width:none;margin-bottom:24px;padding:16px 20px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-left:4px solid var(--np-accent);border-radius:14px}
+#pricing .tiers{gap:20px}
+#pricing .tier{padding:28px 26px;border:1px solid var(--np-line);border-radius:22px;background:var(--np-surface);box-shadow:var(--lp-card)}
+#pricing .tier .np-h3{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--np-accent)}
+#pricing .tier .price{font-size:${fluid(38, 50)};line-height:1;letter-spacing:-.025em;padding:6px 0 18px;border-bottom:1px solid var(--np-line)}
+#pricing .tier .terms{padding-top:6px}
+#pricing .tier .summary{font-size:14.5px;line-height:1.55}
+#pricing .tier a.np-btn{margin-top:16px;min-height:52px;border-radius:12px}
+#pricing .footer{margin-top:22px}
+
 /* The refusals, on ink. */
-.will-not{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:0 48px}
-.will-not li{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-top:1px solid rgba(207,224,214,.22)}
-.will-not .ico{color:var(--np-inverse);margin-top:1px}
-.will-not p{margin:0;font-size:16.5px;line-height:1.5;color:var(--np-surface)}
+.will-not{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px}
+.will-not li{display:flex;gap:16px;align-items:flex-start;padding:18px 0;border-top:1px solid rgba(207,224,214,.18)}
+.will-not .ico{width:40px;height:40px;padding:9px;border-radius:12px;background:rgba(207,224,214,.1);color:var(--np-inverse)}
+.will-not p{margin:0;padding-top:8px;font-size:16.5px;line-height:1.5;color:var(--np-surface)}
+.lp #will-not .sec-title{color:var(--np-surface)}
 
 /* Questions: a native accordion. */
-.faq-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px 56px;align-items:start}
+.faq-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);gap:24px 64px;align-items:start}
 .faq{border-top:1px solid var(--np-line)}
-.faq-grid .sec-title{position:sticky;top:96px}
+.faq-grid .sec-title{position:sticky;top:104px}
 .faq-item{border-bottom:1px solid var(--np-line)}
 .faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
-  gap:20px;padding:20px 4px;min-height:44px}
+  gap:20px;padding:22px 4px;min-height:44px}
 .faq-item summary::-webkit-details-marker{display:none}
-.faq-item summary::after{content:"";flex:0 0 auto;width:10px;height:10px;margin-right:6px;
-  border-right:2px solid var(--np-accent);border-bottom:2px solid var(--np-accent);transform:translateY(-3px) rotate(45deg)}
-.faq-item[open] summary::after{transform:translateY(3px) rotate(225deg)}
+.faq-item summary::after{content:"";flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--np-line);
+  background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat,
+  linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat;transition:transform .2s ease}
+.faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat;
+  border-color:var(--np-accent)}
 .faq-item summary:hover .faq-q{color:var(--np-accent)}
-.faq-q{font-size:17.5px;font-weight:700;line-height:1.4}
-.faq-a{padding:0 4px 22px;max-width:68ch;color:var(--np-ink-muted);line-height:1.6}
+.faq-q{font-size:18px;font-weight:700;line-height:1.4}
+.faq-a{padding:0 52px 24px 4px;max-width:70ch;color:var(--np-ink-muted);line-height:1.6}
 .faq-a p{margin:0 0 10px}
 .faq-a p:last-child{margin-bottom:0}
 .qa-exit{padding-left:12px;border-left:2px solid var(--np-line)}
 
-/* The ask. */
-.ask-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:32px 72px;align-items:start}
-.ask .np-h1{margin:8px 0 12px;color:var(--np-surface)}
+/* The ask, on ink, with the form as a raised panel. */
+.lp #get-started{background:radial-gradient(800px 420px at 100% 0%,rgba(207,224,214,.1),transparent 65%),var(--np-ink)}
+.ask-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:36px 80px;align-items:center}
+.ask .np-h1{margin:10px 0 14px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);
+  line-height:1.08;letter-spacing:-.018em;word-spacing:.03em}
 .ask .np-lead{max-width:40ch}
-.interest-form{background:rgba(251,250,245,.04);border:1px solid rgba(207,224,214,.22);border-radius:var(--np-radius-l);
-  padding:24px}
+.interest-form{background:rgba(251,250,245,.05);border:1px solid rgba(207,224,214,.22);border-radius:24px;padding:30px;
+  box-shadow:0 40px 80px -40px rgba(0,0,0,.6)}
+.interest-form .np-input{min-height:50px;border-radius:10px}
+.interest-form .np-btn{min-height:54px;border-radius:12px;font-size:17px}
 .fine{margin-top:14px}
 .np-section.on-ink .fine a{color:var(--np-surface);font-weight:700;text-decoration:underline}
 .interest-sent{grid-column:1/-1;max-width:52ch}
-.interest-sent .np-h1{margin:8px 0 10px;color:var(--np-surface)}
+.interest-sent .np-h1{margin:10px 0 12px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);letter-spacing:-.018em}
 
-@media (max-width:1000px){
+/* Motion, transform only, never opacity (docs/05 5.2.6), and only for a
+   reader who has not asked for less. The hero's two floating pieces settle
+   once on load; below the fold, cards rise as they enter on a scroll-driven
+   timeline, so nothing moves while the page is loading. */
+@media screen and (prefers-reduced-motion:no-preference){
+  .hv-phone{animation:lp-settle .9s cubic-bezier(.2,.7,.2,1) .1s both}
+  .hero-visual .own-card{animation:lp-settle .9s cubic-bezier(.2,.7,.2,1) .22s both}
+  .hv-laptop .wf-h{animation:lp-draw .8s cubic-bezier(.2,.7,.2,1) both}
+  .hv-laptop .wf-h:nth-child(2){animation-delay:.08s}.hv-laptop .wf-h:nth-child(3){animation-delay:.16s}
+  @supports (animation-timeline:view()){
+    .get-card,.th-card,.how-step,#pricing .tier{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+  }
+}
+@keyframes lp-settle{from{transform:translateY(22px)}to{transform:none}}
+@keyframes lp-draw{from{transform:scaleX(.12)}to{transform:none}}
+@keyframes lp-rise{from{transform:translateY(28px)}to{transform:none}}
+
+@media (max-width:1060px){
+  .th-row{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .th-card{grid-column:span 2}
+  .th-card:nth-child(n+4){grid-column:span 3}
   .how-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
   .how-steps::before{display:none}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:28px}
+  .stats .stat-lead{grid-column:1/-1;padding-bottom:24px;border-bottom:1px solid rgba(207,224,214,.2)}
+  .stats li:nth-child(2){padding-left:0;border-left:0}
 }
 @media (max-width:900px){
-  .hero{padding:32px 0 44px}
-  .hero-grid{grid-template-columns:1fr;gap:32px}
-  .hero-grid h1{max-width:none}
+  .hero-grid{grid-template-columns:1fr;gap:40px}
+  .hero-visual{max-width:600px}
   .sec-head,.faq-grid,.ask-grid{grid-template-columns:1fr}
-  .sec-head{gap:12px}
+  .sec-head{gap:14px}
   .faq-grid .sec-title{margin-bottom:4px;position:static}
   .will-not{grid-template-columns:1fr}
 }
 @media (max-width:640px){
-  .np-section{padding:44px 0}
-  .sec-title{margin-bottom:20px}
+  .np-header-row,.np-footer-row,.lp .np-container{padding-left:20px;padding-right:20px}
+  .hero-eyebrow{border-radius:14px;align-items:flex-start;font-size:10.5px}
+  .hero-eyebrow::before{margin-top:3px}
   .hero-ask{flex-direction:column;align-items:stretch}
   .hero-cta{width:100%}
   .hero-price{max-width:none}
-  .own-card{padding:18px 18px 10px}
-  .how-steps{grid-template-columns:1fr}
-  .stats{grid-template-columns:1fr;gap:0}
-  .stats li{padding:14px 0;border-bottom:1px solid rgba(207,224,214,.28)}
+  .own-card{width:calc(100% - 12px);margin:-14% 0 0 12px;padding:16px 18px 6px}
+  .hv-laptop{width:84%}
+  .hv-phone{width:30%}
+  .hero-art{aspect-ratio:560/400}
+  .stats{grid-template-columns:1fr;row-gap:0}
+  .stats li,.stats li:nth-child(2){padding:16px 0;border-left:0;border-bottom:1px solid rgba(207,224,214,.2)}
   .stats li:last-child{border-bottom:0;padding-bottom:0}
-  .stats .stat-lead{padding-bottom:14px}
-  .interest-form{padding:18px}
+  .stats .stat-lead{padding-top:0}
+  .th-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .th-card,.th-card:nth-child(n+4){grid-column:auto}
+  .th-card:last-child{grid-column:1/-1}
+  .th-screen{height:184px}
+  .th-aa{font-size:36px;height:36px}
+  .th-meta{flex-direction:column;align-items:flex-start;gap:8px}
+  .th-card:last-child .th-meta{flex-direction:row;align-items:center}
+  .interest-form{padding:20px}
   .faq-q{font-size:16.5px}
+  .faq-a{padding-right:4px}
   /* On a phone the icon and the number sit beside the words, not above
      them, so a card is as tall as its text. */
   .get-grid{gap:12px}
-  .get-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;row-gap:4px;padding:16px 18px}
+  .get-card{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:18px}
   .get-card .ico{grid-row:1/span 2;margin:0}
   .get-lead,.get-rest{grid-column:2}
-  .get-lead{font-size:16px}
-  .how-steps{gap:12px}
-  .how-step{display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:14px;row-gap:6px;padding:16px 18px}
+  .get-lead{font-size:16.5px}
+  .get-ladder{align-items:flex-start;padding:18px}
+  .how-steps{grid-template-columns:1fr;gap:12px}
+  .how-step{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:6px;padding:18px}
   .how-step .np-step-num{grid-row:1/span 4}
-  .how-step .np-h3{margin-top:7px}
+  .how-step .np-h3{margin-top:12px}
   .how-step .how-body{grid-column:2}
+  #pricing .tier{padding:22px 20px}
 }
-`;
+`);

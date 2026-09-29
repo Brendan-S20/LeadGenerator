@@ -1121,6 +1121,65 @@ every one. The re-cut owner block is in `out/screenshots/vandenberg-roofing-foun
 `out/screenshots/bare-listing-heritage/`, which is also the two-fixture rule: the block has to hold
 on the four-fact listing, not only on the one with material.
 
+### 10.2 The front house, v3 (sprint kk)
+
+Brendan: the landing "still feels basic and doesn't compete with competitors." Durable, B12,
+Broadly and Podium were rendered and read at 390 and 1280 (`out/kk-landing-v3/competitors/`). What
+they share: a display face set large and heavy, a product visual beside or under the headline,
+generous band spacing, and one confident price row. v3 takes the visual moves and adds no words:
+every rendered sentence is still a pinned kk3 line (`src/app/control/page.test.ts`).
+
+- **One display family, self-hosted.** Headlines, section titles, the proof figures, step numbers
+  and prices are set in Archivo 800, the vendored ironwood file, served from `/_fonts` (INV-30)
+  behind ironwood's metric-matched local fallbacks, and preloaded (React `preload`, sent as a
+  `Link` header). Body copy stays on the system stack. Display 40 to 62px, section titles 30 to
+  48px, bands 64 to 112px, all through `tokens.fluid`. Tracking stays near -0.02em: at -0.035em
+  Archivo 800's word spaces closed up ("yourfinished"), seen in a screenshot and fixed. [I]
+- **The hero art is a wireframe, not a product shot.** It shows a laptop and a phone running a
+  foundry first screen: bars for headings, blocks for buttons, the dot-grid panel on a lift
+  shadow, and the phone's call bar. It is drawn in empty elements and CSS in foundry's palette,
+  read from `THEMES`, and it carries no words, no name, no number and no image file. The whole
+  thing is `aria-hidden`. Foundry was chosen over ironwood because an orange button inside the
+  art would compete with the page's own green call to action. The ownership panel (12.1) sits
+  over the art's lower left corner. FX2 governs screenshots of samples. Whether it also reaches
+  a text-free wireframe is compliance's call, so it is flagged for review, not assumed.
+- **The theme showcase is a band of five cards painted from tokens.** Each card takes the theme's
+  palette, heading face and weight, radius, border width and default motif edge and texture, and
+  lays out that theme's own first screen: ironwood's bracket and numbered list, heritage's crest
+  over an inverted centred hero, harbor's split and ruled sheet, dispatch's rail and framed
+  notice, foundry's glow and lifted panel. The words are the five theme names. The "Aa"
+  specimen is CSS generated content on an `aria-hidden` element. The band is
+  `content-visibility:auto`, so the four specimen faces (Lora, Source Serif 4, Plex Condensed,
+  Inter, about 212 KB) are not requested until the band is near the screen. Measured: none of
+  the three Lighthouse runs requested them. [M]
+- **Rhythm.** Surface hero, ink strip, surface, alternate showcase, surface, alternate pricing,
+  ink refusals, surface questions, ink ask. No two neighbouring bands share a tone.
+- **One icon language.** A 24px stroke glyph on a tinted rounded tile, in every section. On ink
+  the tile is `inverse` at 10 percent, never `accent`.
+- **Pricing.** The ladder is shared with `/claim` and `/account`, so v3 restyles it only under
+  `#pricing`. The price is set in the display face, every tier gets the same treatment, and no
+  badge or accent border appears while `mayRecommend` allows none (PS5).
+- **Header and footer.** The header was already sticky. It now sits on a 94 percent surface with a
+  backdrop blur, and falls back to opaque where blur is unsupported. There is still no button in
+  it (12.2). The footer sets the name and the links on one row, with the two Google lines under a
+  rule.
+- **Motion.** Transform only, never opacity, and only under `prefers-reduced-motion:
+  no-preference` (5.2.6). The hero's phone and panel settle 22px once on load, and the laptop's
+  heading bars draw in. Below the fold, cards rise on a `view()` timeline under
+  `@supports (animation-timeline:view())`.
+- **The 0.115 CLS on `<main>` (qa-live run 1) was stylesheet order.** The chrome and landing
+  `<style>` tags rendered after `</footer>`, at bytes 27565 and 29601 of a 91583-byte streamed
+  document. A cold paint could lay out the header with the logo at its intrinsic 640px, then
+  pull `<main>` up once the rules arrived. The styles now come before `<SiteHeader />`. Measured
+  after: CLS 0.000 on all three runs. [M]
+- **Inline CSS ships twice** in an App Router page, once in the HTML and once in the RSC payload.
+  The landing and chrome sheets are minified at module load (`minifyCss`, comments out,
+  whitespace collapsed), and the specimen faces declare their latin file only. Measured: the
+  document went from 43.6 to 39.6 KB gzipped. [M]
+
+Proof: `out/kk-landing-v3/` has before and after at 390 and 1280, fold and full, plus per-section
+crops, and Lighthouse mobile x3 before and after.
+
 ## 11. What is not in the system yet
 
 - Real photography at volume, still the single largest remaining gap in how these sites look.

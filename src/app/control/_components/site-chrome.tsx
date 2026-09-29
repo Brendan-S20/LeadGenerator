@@ -169,39 +169,77 @@ export function SiteFooter({
  * base `.np-header`, `.np-signin` and `.np-footer` rules live in
  * `./product-surface`; these extend them.
  */
-export const SITE_CHROME_CSS = `
+/**
+ * Comments out, whitespace collapsed. An inline stylesheet ships twice in an
+ * App Router page (the HTML and the RSC payload), so every byte here is paid
+ * for twice on the first load.
+ */
+export function minifyCss(css: string): string {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{};])\s*/g, "$1")
+    .replace(/;}/g, "}")
+    .trim();
+}
+
+export const SITE_CHROME_CSS = minifyCss(`
+/* The header stays on screen (sticky, set in ./product-surface) on a
+   frosted surface, so a long page keeps its way home and its sign-in. Where
+   backdrop-filter is missing the surface is opaque. */
+.np-header{background:rgba(251,250,245,.94);border-bottom-color:rgba(220,226,216,.9);
+  -webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.np-header{background:var(--np-surface)}}
 .np-wordmark{display:inline-flex;align-items:center}
 .np-logo{height:28px;width:auto;max-width:52vw;display:block}
 .np-nav-group{display:flex;align-items:center;gap:6px}
 .np-nav ul,.np-menu ul{list-style:none;margin:0;padding:0}
-.np-nav-wide ul{display:flex;gap:4px}
-.np-nav a,.np-menu nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;
-  font-size:14px;font-weight:700;color:var(--np-ink);text-decoration:none;border-radius:4px}
-.np-nav a:hover,.np-menu nav a:hover,.np-signin:hover{text-decoration:underline}
-.np-signin{padding:0 12px}
+.np-nav-wide ul{display:flex;gap:2px}
+.np-nav a,.np-menu nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+  font-size:14.5px;font-weight:700;color:var(--np-ink);text-decoration:none;border-radius:10px}
+.np-nav a:hover,.np-menu nav a:hover{background:rgba(18,104,76,.08);color:var(--np-accent)}
+/* Sign in is a link like the others, not a button: 12.2 puts no button in
+   the header. A hairline divider sets it apart from the page links. */
+.np-signin{position:relative;padding:0 14px;margin-left:10px;border-radius:10px;font-size:14.5px}
+.np-signin::before{content:"";position:absolute;left:-8px;top:13px;bottom:13px;width:1px;background:var(--np-line)}
+.np-signin:hover{background:rgba(18,104,76,.08);color:var(--np-accent);text-decoration:none}
 .np-menu{display:none;position:relative}
 .np-menu summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;
-  padding:0 14px;font-size:14px;font-weight:700;border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
+  padding:0 14px;font-size:14px;font-weight:700;border:1px solid var(--np-line);border-radius:10px}
 .np-menu summary::-webkit-details-marker{display:none}
 .np-menu[open] summary{background:var(--np-surface-alt)}
-.np-menu nav{position:absolute;right:0;top:calc(100% + 6px);min-width:180px;background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:var(--np-radius-m);padding:6px;
-  box-shadow:0 18px 40px -20px rgba(18,32,25,.45)}
+.np-menu nav{position:absolute;right:0;top:calc(100% + 8px);min-width:200px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:14px;padding:6px;
+  box-shadow:0 24px 48px -24px rgba(18,32,25,.5)}
 .np-menu nav a{display:flex;width:100%}
 @media (max-width:640px){
   .np-logo{height:22px}
   .np-nav-wide{display:none}
   .np-menu{display:block}
+  .np-signin{margin-left:2px;padding:0 10px}
+  .np-signin::before{display:none}
 }
 
-.np-footer{text-align:left;padding:32px 0 40px;border-top:1px solid rgba(207,224,214,.18)}
-.np-footer-row{max-width:1120px;margin:0 auto;padding:0 20px;display:grid;gap:14px}
+/* The footer: the name and the links on one row at desktop, the two
+   Google lines under a rule, full width. */
+.np-footer{text-align:left;padding:56px 0 48px;border-top:1px solid rgba(207,224,214,.16);font-size:13.5px}
+.np-footer-row{max-width:1120px;margin:0 auto;padding:0 20px;display:grid;gap:14px 48px;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"line nav" "contact nav" "google google" "disclosure disclosure"}
 .np-footer p{margin:0}
-.np-footer-line{color:var(--np-surface);font-weight:700;font-size:14px}
+.np-footer-line{grid-area:line;color:var(--np-surface);font-weight:800;font-size:16px;letter-spacing:-.005em}
+.np-footer-contact{grid-area:contact;line-height:1.7}
+.np-footer-row>nav{grid-area:nav;align-self:start}
 .np-footer-contact span,.np-footer-contact a{display:inline-block;margin-right:10px}
-.np-footer-links{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px}
-.np-footer a{color:var(--np-surface);font-weight:700;text-decoration:underline;display:inline-flex;
+.np-footer-links{list-style:none;margin:-12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0 24px}
+.np-footer a{color:var(--np-surface);font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;
   align-items:center;min-height:44px}
-.np-footer-google{color:var(--np-surface);font-size:13px}
-.np-footer-disclosure{max-width:70ch;line-height:1.55}
-`;
+.np-footer-google{grid-area:google;margin-top:18px!important;padding-top:24px;border-top:1px solid rgba(207,224,214,.16);
+  color:var(--np-surface);font-size:13.5px}
+.np-footer-disclosure{grid-area:disclosure;max-width:78ch;line-height:1.6}
+@media (max-width:640px){
+  .np-footer{padding:40px 0 36px}
+  .np-footer-row{grid-template-columns:1fr;grid-template-areas:"line" "contact" "nav" "google" "disclosure"}
+  .np-footer-links{margin:0}
+}
+`);

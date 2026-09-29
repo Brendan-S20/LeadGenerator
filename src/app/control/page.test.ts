@@ -75,7 +75,9 @@ import {
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
 } from "./_components/landing-copy";
-import { firstSentence, Landing } from "./_components/landing";
+import { firstSentence, Landing, LANDING_CSS, LANDING_FONT_CSS } from "./_components/landing";
+import { SITE_CHROME_CSS } from "./_components/site-chrome";
+import { THEME_IDS, THEMES } from "@/lib/design/themes";
 import {
   landingStateFromEnv,
   liveCheckoutWouldOpen,
@@ -747,6 +749,9 @@ const LABELS = new Set<string>([
   "Footer",
   "CustomerReady",
   "CustomerReady, home",
+  // The theme showcase's card names (designer, sprint kk landing v3; docs/03
+  // kk5): product labels read from THEMES, never retyped.
+  ...THEME_IDS.map((id) => THEMES[id].label),
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
   "1",
   "2",
@@ -1195,3 +1200,95 @@ function sourceFiles(root: string): string[] {
   }
   return out;
 }
+
+/**
+ * docs/03 "Status 2026-09-29 (sprint kk5)": the hero wireframe and the theme
+ * showcase. The rendered-sentence check cannot see either condition: a digit
+ * in the art would pass it as a label, and CSS generated content is not in
+ * the markup at all.
+ */
+const HERO_ART_OPEN = '<div class="hero-art" aria-hidden="true">';
+
+/** The outer HTML of the div that opens at `open`, by counting div depth. */
+function divAt(html: string, open: string): string | null {
+  const start = html.indexOf(open);
+  if (start < 0) return null;
+  const tags = /<(\/?)div\b[^>]*>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index + m[0].length);
+  }
+  return null;
+}
+
+/** W1: every way the art could come to show a word, a number or a picture. Empty when it cannot. */
+function heroArtViolations(html: string): string[] {
+  const out: string[] = [];
+  const opens = html.match(/<[^>]*class="hero-art"[^>]*>/g) ?? [];
+  if (opens.length !== 1 || opens[0] !== HERO_ART_OPEN) out.push(`hero-art open tag: ${JSON.stringify(opens)}`);
+  const art = divAt(html, HERO_ART_OPEN);
+  if (art === null) return [...out, "hero-art not found"];
+  const words = art.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "").trim();
+  if (words !== "") out.push(`text node: ${words}`);
+  for (const m of art.matchAll(/<(img|picture|svg|text|tspan|foreignObject|source|canvas|video|iframe|object)\b/gi)) out.push(`element: ${m[1]}`);
+  for (const m of art.matchAll(/\s(alt|title|aria-label|aria-labelledby|aria-describedby|role|src|srcset|href)="/gi)) out.push(`attribute: ${m[1]}`);
+  // aria-hidden stays on the root and nothing inside undoes it.
+  if (/aria-hidden="false"/.test(art)) out.push("aria-hidden undone inside");
+  return out;
+}
+
+/** S1: every non-empty CSS `content:` value, other than exactly "Aa". Not `align-content` or `justify-content`. */
+function cssContentViolations(css: string): string[] {
+  return [...css.matchAll(/(?<![-\w])content\s*:\s*([^;}]*)/g)]
+    .map((m) => (m[1] as string).trim())
+    .filter((v) => !['""', "''", '"Aa"', "'Aa'"].includes(v));
+}
+
+function styleBlocks(html: string): string[] {
+  return [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => text(m[1] as string));
+}
+
+describe("kk5 W1: the hero art is a wireframe, never a product shot", () => {
+  it("renders no text node, no image, picture or svg text, and stays aria-hidden, in every branch and both form states", async () => {
+    for (const html of [await landing(), await landing("1"), view(ALL_ON), view({ ...ALL_ON, sent: true })]) {
+      expect(heroArtViolations(html)).toEqual([]);
+    }
+  });
+
+  it("the check bites: a word, a digit, an image, svg text, a label, or a dropped aria-hidden is caught", () => {
+    const html = view();
+    const inside = (s: string) => html.replace(HERO_ART_OPEN, HERO_ART_OPEN + s);
+    expect(heroArtViolations(inside("<i>Roofing</i>"))).toEqual(["text node: Roofing"]);
+    expect(heroArtViolations(inside("<i>5</i>"))).toEqual(["text node: 5"]);
+    expect(heroArtViolations(inside('<img src="/x.webp" alt=""/>'))).toEqual(["element: img", "attribute: src", "attribute: alt"]);
+    expect(heroArtViolations(inside("<picture></picture>"))).toEqual(["element: picture"]);
+    expect(heroArtViolations(inside("<svg><text></text></svg>"))).toEqual(["element: svg", "element: text"]);
+    expect(heroArtViolations(inside('<i aria-label="A finished site"></i>'))).toEqual(["attribute: aria-label"]);
+    expect(heroArtViolations(html.replace(HERO_ART_OPEN, '<div class="hero-art">')).length).toBeGreaterThan(0);
+  });
+});
+
+describe("kk5 S1: CSS generated content in the landing and chrome sheets is only the specimen", () => {
+  it('every non-empty content value is exactly "Aa", in the sheets and as rendered', async () => {
+    for (const css of [LANDING_CSS, LANDING_FONT_CSS, SITE_CHROME_CSS]) expect(cssContentViolations(css)).toEqual([]);
+    for (const html of [await landing(), await landing("1")]) {
+      const blocks = styleBlocks(html);
+      expect(blocks.join("")).toContain(LANDING_CSS);
+      expect(blocks.join("")).toContain(SITE_CHROME_CSS);
+      for (const css of blocks) expect(cssContentViolations(css)).toEqual([]);
+    }
+    // The specimen is there, so the rule is not passing on an empty sheet.
+    expect(LANDING_CSS).toContain('content:"Aa"');
+  });
+
+  it("the check bites: any other string, a counter or an attr() is caught; align-content and justify-content are not content", () => {
+    expect(cssContentViolations('.a{content:"Licensed"}')).toEqual(['"Licensed"']);
+    expect(cssContentViolations(".a::before{content:'5 stars'}")).toEqual(["'5 stars'"]);
+    expect(cssContentViolations(".a::before{content:counter(x)}")).toEqual(["counter(x)"]);
+    expect(cssContentViolations(".a::before{content:attr(data-x)}")).toEqual(["attr(data-x)"]);
+    expect(cssContentViolations('.a{justify-content:space-between;align-content:start}.b::after{content:""}')).toEqual([]);
+    expect(cssContentViolations(LANDING_CSS.replace('content:"Aa"', 'content:"Aa Roofing"'))).toEqual(['"Aa Roofing"']);
+  });
+});
