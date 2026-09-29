@@ -10,7 +10,9 @@
  *
  * How a send happens, and the only way it can:
  *   const message = await composeOutbound({ template, to, data }, deps);
- *   const result = await provider.send({ message, recipientSource, prospect: facts });
+ *   const result = await provider.send({ message, recipientSource, prospect: record });
+ *   (`record` is read from the store for this prospect and carries a boolean
+ *   `sample`; never a literal, which `send-sites.test.ts` refuses, O-SG1)
  *   if (!result.sent) { ...the address is suppressed; record it, move on }
  *
  * Deliberately NOT exported: `createOutboundEmailProvider` and

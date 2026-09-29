@@ -394,6 +394,8 @@ The route is reviewed here under rule 6 with screenshots at 390 and 1280 before 
 - **The licence skip in `runQaGate`** (`field === "licenses" && facts.sample === true`) **is refused.** SG7 says a sample shows nothing a real tenant with the same facts would not get, and a real roofer with these facts gets no site at all. The skip also makes K3-S1's fourth sentence false for that sample. SG3's "Omitting the line instead is allowed" applies only where the pack passes without the line. The fix: remove the skip, and replace `kettlebrook-roofing` with a trade whose pack passes with no street, under SG2 and G1 from the start. From now on no check in `runQaGate` or `gateServedBytes` is skipped or relaxed for `sample: true`, and a test pins that.
 - **Accepted:** the street refusal in `sampleFactViolations`, the `SG3 sample-street` page check, and the three streets removed. G2 is met by removal, which is the alternative it named, and each README records it.
 
+**Status 2026-09-29 (sprint kk4, rule 6, working tree): O-SG1 MET.** `OutboundProspect.sample` is a required boolean; `prospect: {}` and a flagless `BusinessFacts` fail tsc (pinned by `@ts-expect-error` in `sample-refusal.test.ts`). Under a live transport `send()` refuses any prospect whose flag is not a boolean (`{}`, the real fixture without a flag, a flag that is undefined, null, "false" or 0, a null prospect, a bare slug), `invalid_request`, after compose, source and address and before copy, gate and delivery, so the INV-25 order holds; "an empty record" is on the refused side. The fake still accepts a cast `{}`, behind the gate, and reaches no inbox: acceptable. `send-sites.test.ts` reads the AST and refuses a literal, cast, satisfies, spread, imported constant, args built elsewhere and a destructured or element-access `send`; 17 planted refusals bite and a planted file fails the tree scan. Today there is no non-test outbound send site. Run here, files mode, keys unset: outbound, suppression, variation and separation suites 187 passed, 10 skipped (scratch Postgres); no tsc error in the outbound tree or the proof suite; style 0 on all seven files. Two items carry to backlog 11, before the first real send, reviewed here with it: (a) the scan trusts a value arriving through a function parameter, so the reviewer of the first send site checks that function's callers, or the scan extends to them; (b) the store read that supplies `sample` derives it the way `refuseSampleTenant` does (flag or a `SAMPLE_FIXTURES` slug), never `facts.sample ?? false` alone.
+
 
 
 **F2, the landing product shot.**
@@ -4862,6 +4864,51 @@ imported and not pinned again.
 **12.12, footer.** K3-G1. Approved: "CustomerReady is not affiliated with Google." It may render now, with the first line and the links.
 
 **Found in passing, not in section 12: L10-kk2.** The approved Foundation ship line "A site written for your business from the facts you confirm." rests on a confirmation that no purchase path records. Before `BILLING_LIVE_ENABLED`, one of two things happens. Either the claim path gains an explicit confirm act that writes `fact_attestations` before checkout, or growth re-cuts the ship line, reviewed here, with PS7's checkout and TM2 in the same commit.
+
+## Ruling 2026-09-29 (sprint kk4): landing v3 additions, `docs/copy-funnel-spec.md` section 13
+
+Read against INV-5, INV-9, INV-10 (SG1 to SG9), INV-11, INV-16, INV-30, PS1 to PS11, the kk3 ruling
+above, the B7/F1 run rule under INV-30, and hard rules 10 and 11. Checked in the code at HEAD, not the
+working tree: `runQaGate` holds reading grade and word budget on the home page only, banned phrases on
+every section of every page, `requiredData` and the pack's required sections as blockers, and a
+pricing or fees section with no number as a blocker. It checks only claims the writer declares; it
+cannot find an undeclared one. The pipeline's uncommitted `qa.ts` change extends reading grade to every
+page and keeps the word budget on the home page by design, so K3-D4 and K3-Q3 stay off even after it
+lands. Pinned in the form `Approved: "..."`; a section 13 line not quoted here is not approved.
+Constants named are imported, never retyped.
+
+**13.2, who we build for.**
+- Approved: "Who we build for" Approved: "Each kind of business gets its own page order and its own must-haves."
+- Approved: "Plumbing, drains, emergency heating and cooling, locksmiths." Approved: "The site has a section on when you answer calls. We don't build it without that." Changed: "near the top" is the pack's order, not a gate check.
+- Approved: "Roofing, siding, windows, concrete, remodeling." Approved: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license." Changed: `licenses` passes with an entry that has no number unless its kind reads as builder or M&A, and the renderer shows a licence only with a number.
+- Approved: "Auto repair, collision, marine service." Approved: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." Changed: `warranty` is a free string, so "in months and miles" is unenforced, and no check finds the fee's figure on the page.
+- Approved: "Flooring, furniture, kitchen and bath, lighting." Approved: "The site shows your hours and the brands you carry." Hours render from facts in the required showroom section.
+- **The counsel hold.** It covers law only. The item is the MRPC lettering, and the MRPC governs lawyers. The `tallypine-bookkeeping` sample stays in the gallery, under G1 to G5 unchanged. This line may ship: Approved: "Bookkeeping." Approved: "The site names who does the work and posts your fees." (people and bios, priceRanges and a fees section with a number, all blockers). "Accounting" and "insurance" are refused: the CPA title rules and R 500.1379 are unread here, and the pack's insurer and SEC 206(4)-1 rules are not enforced by the gate. **Condition PB1, before `BILLING_LIVE_ENABLED` and before any outbound send to a professional business:** claim and checkout refuse, by test, a `professional_b2b` tenant whose business is law, insurance or financial advice, until counsel confirms the MRPC item and this office registers the other two rules.
+
+**13.3, five designs.** Each line checked against `themes.ts` (surface, heading face, `headingTransform`, radius, list, heritage's centered crest), the `pack theme-mismatch` blocker and ADR-0010 (3 accents x 3 motifs x 3 rhythms per theme, counted in code: 27 each).
+- Approved: "Five designs, made by hand" Approved: "The software picks the design that fits your trade. It does not make up colors or layouts. Each design comes in 27 versions."
+- Approved: "A dark page with heavy capitals. For roofing, concrete, auto and marine."
+- Approved: "A warm white page with serif headings. For showrooms and offices." Only with the bookkeeping line; without it: Approved: "A warm white page with serif headings. For showrooms."
+- Approved: "A white page with rounded cards. It fits almost any business."
+- Approved: "Warm paper and a centered crest. For family businesses with a long history."
+- Approved: "Tight type and price tables. For call-out trades, where your hours decide the call."
+- Conditions: swatches read the theme tokens in code, no accent, no business; "27" and 13.5's "135" are computed from the option sets, or a test fails when the sets change.
+
+**13.4, listing and website: PASS.** Approved: "Your Google listing and your website are two different things" Approved: "Your Google Business Profile." Approved: "No plan includes work on your profile today." Approved: "Your website." Approved: "We build the site and host it." Imported: `DISCLOSURE_GBP`'s first sentence, `FAQ_RANKINGS.first`, `FAQ_RANKINGS.before` and `RANKINGS_NOTHING_MOVES`, K3-N1. The profile sentence comes off in the commit that ships profile work; the block inherits `RANKINGS_NOTHING_MOVES`' coupling.
+
+**13.5, checked before you see it.** Approved: "Checked before you see it"
+- Row 1 (accessibility 100) **refused, INV-16.** An unnamed score of 100 reads to a buyer as "accessible", which is the claim INV-16 bars. Row 3 stays because it names the one test it reports.
+- Row 2. Approved: "Phone speed score, middle of three runs, for each design." **Condition C1:** the number prints only from a fresh run on the shipping build, five designs, three runs each, read under the B7/F1 rule, and the page prints that run's date; the run's files are cited in the commit and read here first. The 2026-09-28 figures do not ship (foundry had six runs, and the kk visuals postdate them).
+- Row 3, "135 of 135". Approved: "Versions of our designs that pass the AA contrast test for readable text." Verified: `variation.test.ts` passes here today.
+- Row 4, "0". Approved: "Files your site loads from another company's server." **C2:** re-measured in C1's pass on the shipping build (the 22-load record is 2026-09-28); off in any commit that adds an outside load.
+- Row 5, "Grade 7". Approved: "The reading level we write your home page to. Past grade 9, it fails." True at HEAD for the four trade packs. Off if the bookkeeping line ships (that pack is grade 8, fails past 10) until re-cut here.
+- Approved: "We measured these on a test site we built. We have no customer sites to measure yet."
+
+**13.6, questions: PASS; the implied comparison is fair.** It names and describes no vendor, each question is one a buyer can check in his own contract, each of our answers is an approved constant true today, and each question rests on a primary text re-read 2026-09-29 (Hibu domain and copy licence, Birdeye 90 days). Approved: "Questions to ask anyone selling you a website" Approved: "Who is the domain registered to?" then `DOMAIN_IF_WE_REGISTER`. Approved: "How much notice do I give to cancel?" then `FAQ_CANCEL.a` (L10-gg6 before live billing). Approved: "If I leave, do I keep the writing, or a license to use it?" then `OFFER_EXPORT_SITE`, alone. Approved: "Can I see the price without a sales call?" Approved: "Yes. It's on this page." Only on a page that shows the price. Not adjacent to the ladder or the cards (8.4). The sources are re-read before any re-cut. Broadly's $350 never ships; the analyst corrects the landscape.
+
+**13.7, what our check turns away.** Approved: "What our check turns away" Approved: "A roofing site with no price ranges." Approved: "An auto shop site built without the shop's diagnostic fee." (changed: no check finds the figure on the page). Approved: "A home page longer than we allow for that kind of business." (changed: 745 is four packs' ceiling, not the gate's). Approved: "Stock lines like “quality workmanship” and “years of experience.”" (both universal, every section, every page). "A claim we can't trace to a fact about your business." **refused**: the gate checks declared claims only, and K3-N4 already carries the promise. Approved: "A site that fails any of these is not shown to you."
+
+**K3-D4 and K3-Q3 stay off** until every page is checked for both reading level and length. Growth's alternative is true today and may render in D4's place: Approved: "Your home page is checked for reading level and length before you see it."
 
 
 ---

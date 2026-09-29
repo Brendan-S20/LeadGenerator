@@ -128,13 +128,22 @@ export type OutboundSendResult =
 
 /**
  * The business a send is about, as INV-10 SG1 needs it: the record's sample
- * flag. Pass the prospect's `BusinessFacts` as they are; the shape is
- * structural so this tree never imports the site schema. A sample carries
- * `sample: true` by construction (`SampleBusinessFacts` will not load one
- * without it) and `send()` refuses it before anything else happens.
+ * flag. The shape is structural so this tree never imports the site schema.
+ * A sample carries `sample: true` by construction (`SampleBusinessFacts` will
+ * not load one without it) and `send()` refuses it before anything else
+ * happens.
+ *
+ * Required, and a boolean (docs/03 INV-10, sprint kk3, condition O-SG1): an
+ * optional flag let `prospect: {}` compile and pass, which left the refusal
+ * resting on the caller. Now `{}` does not compile, a live transport refuses
+ * any prospect whose flag is not a boolean at runtime (the belt for a cast),
+ * and `send-sites.test.ts` pins that every non-test send passes a value read
+ * from the store, never a literal. A real record's stored `BusinessFacts`
+ * leave the flag absent, so the store read that feeds a send must carry it
+ * as a boolean (the owner of that read decides where; see the journal).
  */
 export interface OutboundProspect {
-  readonly sample?: boolean;
+  readonly sample: boolean;
 }
 
 export interface OutboundSendArgs {

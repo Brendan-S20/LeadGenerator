@@ -8,6 +8,7 @@ import {
   fakeOutboundEmailProvider,
   type OutboundEmailProvider,
   type OutboundOutboxRecord,
+  type OutboundProspect,
 } from "@/lib/providers/outbound";
 import { listProspectSlugs, loadProspect, saveProspect, type StoreRoots } from "@/app/_lib/sites/store";
 import { facts } from "@/app/_lib/ops/testing";
@@ -51,6 +52,14 @@ const ORIGIN = "https://customerready.app";
 const SECRET = "inv25-proof-unsubscribe-secret-0123456789";
 const COMPOSE_ENV = { OUTBOUND_POSTAL_ADDRESS: "PO Box 4100, Ferndale, MI 48220" };
 
+/**
+ * The prospect every send here names: a real business, flag present and
+ * false. O-SG1 made the flag a required boolean, so the empty record this
+ * suite used to pass no longer compiles. A test harness, so a literal; a
+ * non-test send reads it from the store (`send-sites.test.ts`).
+ */
+const REAL_PROSPECT: OutboundProspect = { sample: false };
+
 export function defineInv25ProofSuite(label: string, backing: Inv25Backing): void {
   let dir: string;
   let root: SuppressionStoreRoot;
@@ -92,7 +101,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
   }
 
   async function sendTo(to: string) {
-    return provider.send({ message: await compose(to), recipientSource: "owner_provided", prospect: {} });
+    return provider.send({ message: await compose(to), recipientSource: "owner_provided", prospect: REAL_PROSPECT });
   }
 
   function outbox(): OutboundOutboxRecord[] {
@@ -133,7 +142,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
       const message = await compose("owner@example.com");
       await optOutVia(message.footer.unsubscribeUrl);
 
-      const result = await provider.send({ message, recipientSource: "owner_provided", prospect: {} });
+      const result = await provider.send({ message, recipientSource: "owner_provided", prospect: REAL_PROSPECT });
       expect(result).toEqual({ sent: false, reason: "suppressed" });
       expect(outbox()).toEqual([]);
     });

@@ -40,6 +40,16 @@ const REAL = BusinessFacts.parse(
   JSON.parse(readFileSync(join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing/facts.json"), "utf8")),
 );
 
+/**
+ * The loaded facts, typed as the prospect they are. `BusinessFacts.sample` is
+ * optional in the schema, so the type alone cannot say a loaded sample carries
+ * it; this asserts it at runtime instead of casting past it.
+ */
+function flagged<T extends { readonly sample?: boolean }>(facts: T): T & OutboundProspect {
+  if (typeof facts.sample !== "boolean") throw new Error("test setup: these facts carry no boolean sample flag");
+  return facts as T & OutboundProspect;
+}
+
 /** Counts every suppression read and every delivery, so "before" is measured, not assumed. */
 function rig(options: { live?: boolean; suppressed?: string[] } = {}) {
   const asked: string[] = [];
@@ -78,7 +88,7 @@ describe("INV-10 SG1: outbound send() refuses a sample before anything else", ()
         const { provider, asked, delivered, logs } = rig({ live });
         const message = await compose(facts.email ?? "office@example.com");
 
-        const thrown = await provider.send({ message, recipientSource: "owner_provided", prospect: facts }).then(
+        const thrown = await provider.send({ message, recipientSource: "owner_provided", prospect: flagged(facts) }).then(
           () => null,
           (err: unknown) => err,
         );
@@ -111,9 +121,8 @@ describe("INV-10 SG1: outbound send() refuses a sample before anything else", ()
 
 describe("a real prospect's send is unchanged", () => {
   const prospects: Array<[string, OutboundProspect]> = [
-    ["a real fixture's full facts (no flag)", REAL],
     ["sample: false", { sample: false }],
-    ["an empty record", {}],
+    ["a real fixture's full facts carrying sample: false", { ...REAL, sample: false }],
   ];
 
   for (const [label, prospect] of prospects) {
@@ -133,7 +142,84 @@ describe("a real prospect's send is unchanged", () => {
       expect(asked).toEqual(["owner@w.test"]);
       expect(delivered).toEqual([]);
     });
+
+    it(`${label}, live transport: the flag check passes, so the next step (placeholder copy) is what refuses`, async () => {
+      const { provider, asked, delivered } = rig({ live: true });
+      const err = await provider.send({ message: await compose("owner@w.test"), recipientSource: "own_site_crawl", prospect }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(isOutboundError(err) && err.kind).toBe("copy_not_approved");
+      expect(asked).toEqual([]);
+      expect(delivered).toEqual([]);
+    });
   }
+});
+
+describe("O-SG1: the sample flag is a required boolean", () => {
+  it("`prospect: {}` does not compile (tsc proves these lines, not vitest)", () => {
+    const args: OutboundSendArgs = {
+      message: {} as OutboundMessage,
+      recipientSource: "owner_provided",
+      // @ts-expect-error O-SG1: a prospect without a boolean `sample` is not an OutboundProspect.
+      prospect: {},
+    };
+    // Nor does a flagless record, which is what a real record's stored facts are today.
+    // @ts-expect-error O-SG1: `BusinessFacts.sample` is optional, so the parsed facts alone are not a prospect.
+    const fromFacts: OutboundProspect = REAL;
+    expect([args.prospect, fromFacts]).toHaveLength(2);
+  });
+
+  /**
+   * Under a live transport, anything without a boolean flag is refused
+   * invalid_request after the compose, source and address checks and before
+   * the copy check, the gate and delivery (the INV-25 order). "An empty
+   * record" sat on the sending side before O-SG1; it is here now.
+   */
+  const refused: Array<[string, unknown]> = [
+    ["an empty record", {}],
+    ["a real fixture's full facts (no flag)", REAL],
+    ["sample: undefined", { sample: undefined }],
+    ["sample: null", { sample: null }],
+    ['sample: "false"', { sample: "false" }],
+    ["sample: 0", { sample: 0 }],
+    ["null", null],
+    ["a bare slug string", "vandenberg-roofing"],
+  ];
+
+  for (const [label, prospect] of refused) {
+    it(`live transport: ${label} fails invalid_request, no suppression read, no delivery`, async () => {
+      const { provider, asked, delivered, logs } = rig({ live: true });
+      const args = { message: await compose("owner@w.test"), recipientSource: "owner_provided", prospect } as unknown as OutboundSendArgs;
+      const err = await provider.send(args).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(isOutboundError(err) && err.kind).toBe("invalid_request");
+      expect(asked).toEqual([]);
+      expect(delivered).toEqual([]);
+      expect(logs.map((l) => [l.outcome, l.errorKind])).toEqual([["failed", "invalid_request"]]);
+    });
+  }
+
+  it("the flag check sits after the compose check: an uncomposed message with an empty record fails not_composed", async () => {
+    const { provider, asked } = rig({ live: true });
+    const args = { message: {} as OutboundMessage, recipientSource: "owner_provided", prospect: {} } as unknown as OutboundSendArgs;
+    const err = await provider.send(args).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(isOutboundError(err) && err.kind).toBe("not_composed");
+    expect(asked).toEqual([]);
+  });
+
+  it("the fake reaches no inbox, so an empty record (by cast) still sends there, behind the gate", async () => {
+    const { provider, asked, delivered } = rig();
+    const args = { message: await compose("owner@w.test"), recipientSource: "owner_provided", prospect: {} } as unknown as OutboundSendArgs;
+    expect(await provider.send(args)).toEqual({ sent: true, messageId: "m1" });
+    expect(asked).toEqual(["owner@w.test"]);
+    expect(delivered).toHaveLength(1);
+  });
 });
 
 describe("a live transport will not carry a send that names no prospect", () => {

@@ -14,9 +14,10 @@
  *   1. the message was produced by `composeOutbound` (footer guaranteed);
  *   2. the recipient source is a member of the closed enum;
  *   3. the recipient is normalized and has an address shape;
- *   4. a live transport only carries a send that names its prospect (the
- *      type requires one; this is the runtime belt for a cast, so a real
- *      inbox never gets mail step 0 could not see), and only growth-approved
+ *   4. a live transport only carries a send that names its prospect with a
+ *      boolean sample flag (the type requires one; this is the runtime belt
+ *      for a cast, so a real inbox never gets mail step 0 could not see, and
+ *      `{}` or a flagless record is refused, O-SG1), and only growth-approved
  *      copy;
  *   5. the gate is asked about the normalized address, with a deadline, and
  *      any answer other than a plain `false` stops the send. `true` resolves
@@ -60,6 +61,11 @@ function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> 
     timer = setTimeout(() => reject(new OutboundError("timeout", `${what} exceeded ${ms}ms`)), ms);
   });
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+/** O-SG1: an object whose `sample` is `true` or `false`. Absent, null, a string or a number is not a flag. */
+function hasBooleanSampleFlag(prospect: unknown): boolean {
+  return typeof prospect === "object" && prospect !== null && typeof (prospect as { sample?: unknown }).sample === "boolean";
 }
 
 export function createOutboundEmailProvider(options: OutboundProviderOptions): OutboundEmailProvider {
@@ -116,8 +122,8 @@ export function createOutboundEmailProvider(options: OutboundProviderOptions): O
       if (!ADDRESS_SHAPE.test(to)) {
         return fail("invalid_request", "the recipient needs a usable email address");
       }
-      if (transport.live && (typeof prospect !== "object" || prospect === null)) {
-        return fail("invalid_request", "a live send names its prospect's facts, so a sample can be refused (INV-10 SG1)");
+      if (transport.live && !hasBooleanSampleFlag(prospect)) {
+        return fail("invalid_request", "a live send names its prospect with a boolean sample flag, so a sample can be refused (INV-10 SG1, O-SG1)");
       }
       if (transport.live && message.copyStatus !== "approved") {
         return fail("copy_not_approved", "this template's copy is placeholder pending growth review; a live transport will not carry it");

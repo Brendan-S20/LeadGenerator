@@ -11,7 +11,7 @@ import { normalizeEmail } from "./normalize";
 import type { OutboundOutboxRecord } from "./outbox";
 import { createOutboundEmailProvider } from "./send";
 import type { OutboundTemplateInput } from "./templates";
-import type { OutboundMessage, RecipientSource, SuppressionGate } from "./types";
+import type { OutboundMessage, OutboundProspect, RecipientSource, SuppressionGate } from "./types";
 
 const hmac = (email: string) => createHmac("sha256", "test-only-outbound-unsubscribe-secret").update(email).digest("base64url");
 const composeDeps: ComposeDeps = {
@@ -21,8 +21,8 @@ const composeDeps: ComposeDeps = {
 };
 const sender = { fromName: "CustomerReady", fromAddress: "hello@try-customerready.test", replyTo: "brendan@try-customerready.test" };
 
-/** A real prospect's SG1 view: the flag absent, as on every non-sample record. */
-const PROSPECT = {};
+/** A real prospect's SG1 view: the flag present and false (O-SG1: it is a required boolean). */
+const PROSPECT: OutboundProspect = { sample: false };
 
 function invite(to: string): OutboundTemplateInput {
   return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
