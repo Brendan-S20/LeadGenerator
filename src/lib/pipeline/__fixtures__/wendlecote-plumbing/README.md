@@ -27,4 +27,9 @@ Date: 2026-09-29. Checked by pipeline-engineer (sprint kk). Name checked: "Wendl
 
 Two names were tried first and dropped: Sixpenny (a national furniture brand, sixpenny.com, so a mark in the name) and Quenlow (one letter from Quenlo, a web shop and a software product).
 
-Result: PASS on every check run here (no Michigan business with the same or a near name, no same-name business in the same trade, no brand, mark or person of note in the name). Open before the gallery serves: the LARA business entity search, by a person.
+## SG3 street check
+
+Street: none. This record never carried one; the site names the town, Wyandotte, and no street.
+SG3 asks that a sample's street not exist in its municipality, checked by a person against the city's or county's street or parcel records. The queen decided on 2026-09-29 (sprint kk) to remove street addresses from every sample instead, the alternative docs/03 INV-10 G2 names. A made-up street can be somebody's real one, and no pattern can check it. `sampleFactViolations` now refuses a sample with a street field or a street address in any fact, and the QA gate refuses one in any page's copy (rule `SG3 sample-street`).
+
+Result: PASS on every check run here (no Michigan business with the same or a near name, no same-name business in the same trade, no brand, mark or person of note in the name). Open before the gallery serves: the LARA business entity search, by a person. No street record check is owed: the sample carries no street.

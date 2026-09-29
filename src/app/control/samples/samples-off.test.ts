@@ -14,7 +14,7 @@ describe("the sample routes while SAMPLES_GALLERY_APPROVED is off", () => {
   });
 
   it("every sample page is the plain 404, with the noindex header", async () => {
-    for (const [slug, path] of [["kettlebrook-roofing", undefined], ["kettlebrook-roofing", ["roof-repair"]], ["nope", undefined]] as const) {
+    for (const [slug, path] of [["quarrenby-marine", undefined], ["quarrenby-marine", ["winterizing"]], ["nope", undefined]] as const) {
       const res = await GET(new Request("https://customerready.app/samples/x"), {
         params: Promise.resolve({ slug, ...(path ? { path: [...path] } : {}) }),
       });

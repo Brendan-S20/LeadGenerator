@@ -1,18 +1,18 @@
 {
   "path": "/contact",
-  "title": "Contact Kettlebrook Roofing | (248) 555-0114",
-  "metaDescription": "Call Kettlebrook Roofing at (248) 555-0114. 1180 Tinderwick Lane, Clawson, MI 48017. Open weekdays, Saturday by appointment.",
+  "title": "Contact Quarrenby Marine Service | (586) 555-0156",
+  "metaDescription": "Quarrenby Marine Service in Harrison Township, MI. Call (586) 555-0156. Open weekdays 8 to 5 and Saturday mornings.",
   "sections": [
     {
       "kind": "hero",
       "takeaways": [],
       "eyebrow": "Contact",
-      "heading": "Call, or ask for an estimate",
-      "body": "We call back the same business day and come out to look within five business days.",
+      "heading": "Book a time or call the shop",
+      "body": "Rosa writes every estimate and sends the videos. Price questions go to her.",
       "claims": [
         {
-          "text": "same business day, five business days",
-          "sourceField": "responsePromise"
+          "text": "Rosa writes every estimate",
+          "sourceField": "people"
         }
       ],
       "items": [],
@@ -24,8 +24,8 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Call (248) 555-0114",
-          "href": "tel:+12485550114",
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
           "kind": "call"
         }
       ]
@@ -33,8 +33,8 @@
     {
       "kind": "contact",
       "takeaways": [],
-      "eyebrow": "Office",
-      "heading": "Kettlebrook Roofing",
+      "eyebrow": "The shop",
+      "heading": "Quarrenby Marine Service",
       "claims": [],
       "items": [],
       "bullets": [],
@@ -48,8 +48,8 @@
     {
       "kind": "service_area",
       "takeaways": [],
-      "eyebrow": "Service area",
-      "heading": "Towns we work in",
+      "eyebrow": "Nearby",
+      "heading": "Where our customers trailer in from",
       "claims": [
         {
           "text": "service area",
@@ -58,12 +58,12 @@
       ],
       "items": [],
       "bullets": [
-        "Clawson",
-        "Royal Oak",
-        "Troy",
-        "Madison Heights",
-        "Berkley",
-        "Birmingham"
+        "Harrison Township",
+        "Clinton Township",
+        "Mount Clemens",
+        "Chesterfield",
+        "New Baltimore",
+        "St. Clair Shores"
       ],
       "prices": [],
       "gallery": [],
@@ -86,8 +86,8 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Call (248) 555-0114",
-          "href": "tel:+12485550114",
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
           "kind": "call"
         }
       ]

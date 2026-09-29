@@ -64,7 +64,10 @@ describe("the sample list and the SG1 flag agree", () => {
   it("spreads the samples across the rotation packs, with no medical or dental sample", () => {
     const packs = new Set(SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).plan.pack));
     expect(packs.has("medical_dental")).toBe(false);
-    for (const p of ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b"]) {
+    // No trades_replacement sample: that pack requires a licence line, a
+    // builder or M&A licence line requires a street (INV-11), and a sample
+    // carries no street. docs/03 INV-10, status kk3.
+    for (const p of ["trades_emergency", "showroom_retail", "auto_marine", "professional_b2b"]) {
       expect(packs.has(p as never)).toBe(true);
     }
   });
@@ -106,10 +109,10 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug)
     expect(text).toMatch(/business entity search/i);
     expect(text).toMatch(/web search/i);
     expect(text).toMatch(/^Result: /m);
-    if (facts.street) {
-      expect(text).toContain(facts.street.replace(/^\d+\s+/, ""));
-      expect(text).toMatch(/street check/i);
-    }
+    // SG3, the street: removed from every sample rather than checked against
+    // city records (queen, sprint kk; docs/03 INV-10 G2's alternative).
+    expect(facts.street).toBeUndefined();
+    expect(text).toMatch(/^## SG3 street check\n\nStreet: none\./m);
   });
 
   it("was recorded through the handoff channel, not written by hand into the fixture", () => {
@@ -226,6 +229,41 @@ describe("SG1 refusals on the pipeline", () => {
     const s = sample();
     const report = runQaGate(s.pages, { ...s.facts, phone: "(248) 884-0114" }, s.plan.pack, s.proof, "preview");
     expect(blockers(report.findings).map((f) => f.rule)).toContain("SG3 sample-fictional-values");
+  });
+
+  it("the QA gate blocks a sample with a street, in the facts or in the copy (SG3)", () => {
+    const s = sample();
+    const withStreet = runQaGate(s.pages, { ...s.facts, street: "1180 Harlow Lane" }, s.plan.pack, s.proof, "preview");
+    expect(blockers(withStreet.findings).map((f) => f.where)).toContain("business_facts.street");
+    const contact = s.pages.find((p) => p.path === "/contact")!;
+    const planted = { ...contact, metaDescription: `${contact.metaDescription} 1180 Harlow Lane, ${s.facts.city}.` };
+    const inCopy = runQaGate(s.pages.map((p) => (p.path === "/contact" ? planted : p)), s.facts, s.plan.pack, s.proof, "preview");
+    expect(blockers(inCopy.findings)).toContainEqual(expect.objectContaining({ rule: "SG3 sample-street", where: "/contact" }));
+  });
+
+  it("no check is skipped or relaxed for a sample: the flag only adds SG blockers (docs/03 INV-10, kk3)", () => {
+    // Each sample, and the private roofing fixture as a would-be sample with
+    // its street and licence line gone (the case the refused licence skip
+    // passed), gates the same with the flag as without it, apart from SG rules.
+    const nonSg = (fs: Array<{ rule: string; where: string; severity: string }>) =>
+      fs.filter((f) => !f.rule.startsWith("SG")).map((f) => `${f.severity} ${f.rule} ${f.where}`).sort();
+    const cases = SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug));
+    const dir = join(SAMPLE_FIXTURE_ROOT, "vandenberg-roofing");
+    const { street: _street, ...vb } = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    const vbPages = readdirSync(join(dir, "pages"))
+      .filter((n) => n.endsWith(".json") && !n.includes("hallucinated"))
+      .map((n) => JSON.parse(readFileSync(join(dir, "pages", n), "utf8")) as SitePage);
+    const vbCase = { facts: { ...vb, licenses: [] }, pages: vbPages, plan: { pack: "trades_replacement" as const }, proof: { reviews: [] } };
+    let sawBlocker = false;
+    for (const c of [...cases, vbCase]) {
+      const { sample: _flag, ...real } = c.facts as BusinessFacts;
+      const flagged = runQaGate(c.pages, { ...real, sample: true }, c.plan.pack, c.proof, "preview");
+      const unflagged = runQaGate(c.pages, real as BusinessFacts, c.plan.pack, c.proof, "preview");
+      expect(nonSg(flagged.findings)).toEqual(nonSg(unflagged.findings));
+      if (nonSg(flagged.findings).some((f) => f.startsWith("blocker pack missing-required-data business_facts.licenses"))) sawBlocker = true;
+    }
+    // The would-be roofing sample is blocked for its missing licence line, flag or no flag.
+    expect(sawBlocker).toBe(true);
   });
 
   it("a claim may not cite the sample flag as its source", () => {

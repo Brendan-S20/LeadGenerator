@@ -1,0 +1,178 @@
+{
+  "path": "/spring-commissioning",
+  "title": "Spring Commissioning in Harrison Township, MI",
+  "metaDescription": "Spring boat commissioning in Harrison Township, $195 to $325. Battery test, fluids, impeller check and a test tank run before you launch.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Spring commissioning: $195 to $325.",
+        "Every engine runs in the test tank before it goes back to you.",
+        "Impeller: $280 to $520 if it needs replacing."
+      ],
+      "eyebrow": "Harrison Township, MI",
+      "heading": "Ready to launch, with a test tank run to prove it",
+      "body": "Spring commissioning runs $195 to $325. We test the battery, check the fluids and the impeller. Under The Test Tank Rule, you get a video of the engine running before you launch.",
+      "claims": [
+        {
+          "text": "$195 to $325",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "The Test Tank Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "spring-commissioning-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we check",
+      "claims": [],
+      "items": [
+        {
+          "title": "The battery",
+          "text": "A load test, not just a voltage reading.",
+          "honest": false
+        },
+        {
+          "title": "Fluids",
+          "text": "Engine oil, lower unit oil and steering fluid.",
+          "honest": false
+        },
+        {
+          "title": "The impeller",
+          "text": "The part that pumps cooling water. A worn one can overheat the engine.",
+          "honest": false
+        },
+        {
+          "title": "A test tank run",
+          "text": "We run it in water and send you the video.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Spring commissioning",
+          "low": 195,
+          "high": 325,
+          "includes": "Battery test, fluids, impeller check and a test tank run"
+        },
+        {
+          "label": "Water pump impeller replaced",
+          "low": 280,
+          "high": 520,
+          "includes": "Impeller, gaskets and labor"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do I need a new impeller every year?",
+          "text": "No. Many last two or three seasons. We look at it and tell you what we see.",
+          "honest": true
+        },
+        {
+          "title": "Can I launch the same day?",
+          "text": "Often in the busy weeks, no. Book early in the spring.",
+          "honest": false
+        },
+        {
+          "title": "Who does the work?",
+          "text": "Luka Brandvold and Marcus Oyelaran, depending on the engine.",
+          "honest": false
+        },
+        {
+          "title": "How long is the warranty?",
+          "text": "12 months on parts and labor, from the day you pick up the boat.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book spring commissioning",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

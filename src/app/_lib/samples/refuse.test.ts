@@ -26,7 +26,7 @@ import { refuseSampleTenant } from "./refuse";
  * `refuseSampleTenant` line at the entry point turns its test here red.
  */
 
-const SAMPLE = "kettlebrook-roofing";
+const SAMPLE = "quarrenby-marine";
 const sample = loadSampleFixture(SAMPLE);
 const tmp = mkdtempSync(join(tmpdir(), "sample-refusal-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));

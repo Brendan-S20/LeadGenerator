@@ -1,0 +1,176 @@
+{
+  "path": "/winterizing",
+  "title": "Boat Winterizing in Harrison Township, MI",
+  "metaDescription": "Outboard winterizing in Harrison Township, $225 to $375 for one engine. Fogging, fuel stabilizer, lower unit oil and a written check sheet.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "One engine: $225 to $375.",
+        "You get a written check sheet with every job.",
+        "Book before the first hard freeze."
+      ],
+      "eyebrow": "Harrison Township, MI",
+      "heading": "Winterizing with the price posted before you drop off",
+      "body": "One engine runs $225 to $375, with a written check sheet. Under The Test Tank Rule, if we find a problem you get a video and a price before we fix it.",
+      "claims": [
+        {
+          "text": "$225 to $375",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "posted price range per engine",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "The Test Tank Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "winterizing-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What winterizing includes",
+      "claims": [],
+      "items": [
+        {
+          "title": "Fogging",
+          "text": "Coats the inside of the engine so it does not rust over winter.",
+          "honest": false
+        },
+        {
+          "title": "Fuel stabilizer",
+          "text": "Keeps the fuel from going stale in the tank.",
+          "honest": false
+        },
+        {
+          "title": "Lower unit oil",
+          "text": "Old oil out, new oil in. Milky oil means water got in, and we will tell you.",
+          "honest": false
+        },
+        {
+          "title": "Water drained",
+          "text": "So nothing cracks when it freezes.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Outboard winterizing, one engine",
+          "low": 225,
+          "high": 375,
+          "includes": "Fogging, fuel stabilizer, lower unit oil, water drained and a written check sheet"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Why a range and not one price?",
+          "text": "Engine size changes the oil and the time. Two engines cost more than one.",
+          "honest": true
+        },
+        {
+          "title": "What if you find a problem?",
+          "text": "You get a video and a price by text. Nothing gets fixed until you say yes.",
+          "honest": false
+        },
+        {
+          "title": "Who does the winterizing?",
+          "text": "Marcus Oyelaran does most of our winterizing work.",
+          "honest": false
+        },
+        {
+          "title": "When should I book?",
+          "text": "Before the first hard freeze. Water left in the engine can crack it.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book winterizing",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

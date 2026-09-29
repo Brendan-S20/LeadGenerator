@@ -1,0 +1,77 @@
+{
+  "tone": "plainspoken",
+  "theme": "dispatch",
+  "pack": "auto_marine",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Quarrenby Marine Service",
+      "navLabel": "Home",
+      "purpose": "Get a boat owner near Harrison Township to book, by showing the diagnosis fee, the test tank rule and who works on the engine.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "specialties",
+        "services",
+        "diagnostic_policy",
+        "team",
+        "warranty",
+        "pricing",
+        "booking",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/outboard-repair",
+      "title": "Outboard Repair",
+      "navLabel": "Outboards",
+      "purpose": "The owner with an outboard that will not start or runs rough, who is afraid of being sold a repair.",
+      "sections": [
+        "hero",
+        "diagnostic_policy",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/winterizing",
+      "title": "Boat Winterizing",
+      "navLabel": "Winterizing",
+      "purpose": "Posted winterizing prices per engine and what the job includes.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/spring-commissioning",
+      "title": "Spring Commissioning",
+      "navLabel": "Spring",
+      "purpose": "Getting the boat ready to launch, with prices and what gets checked.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Town, hours, phone and how to book.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

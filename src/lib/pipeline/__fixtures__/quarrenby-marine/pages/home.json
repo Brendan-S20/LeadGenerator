@@ -1,0 +1,403 @@
+{
+  "path": "/",
+  "title": "Outboard Repair in Harrison Township | Quarrenby Marine Service",
+  "metaDescription": "Outboard and sterndrive repair in Harrison Township. $145 diagnosis that comes off the bill, a test tank video before and after, 12 month warranty.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Harrison Township, MI",
+      "heading": "See your engine run before we fix it, and after",
+      "body": "Quarrenby is a three bay marine shop in Harrison Township. Under The Test Tank Rule, we text you a video of your engine running, with a price, before we touch it.",
+      "claims": [
+        {
+          "text": "three bay marine repair shop in Harrison Township",
+          "sourceField": "description"
+        },
+        {
+          "text": "The Test Tank Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-shop",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "Posted, not hidden",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "$145",
+          "label": "diagnosis, off the bill if we fix it",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "value": "12 months",
+          "label": "parts and labor warranty",
+          "sourceField": "warranty"
+        },
+        {
+          "value": "3",
+          "label": "named people in the shop",
+          "sourceField": "people"
+        },
+        {
+          "value": "2014",
+          "label": "the year we opened",
+          "sourceField": "yearFounded"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "specialties",
+      "takeaways": [],
+      "eyebrow": "What we work on",
+      "heading": "Do we work on your boat?",
+      "body": "Mostly outboards, pontoons and fishing boats up to 26 feet that come in on a trailer.",
+      "claims": [
+        {
+          "text": "specialties",
+          "sourceField": "specialties"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Four-stroke outboards, 25 to 300 horsepower",
+        "Sterndrives on boats up to 26 feet",
+        "Pontoons and aluminum fishing boats",
+        "Boats that come in on a trailer"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we fix",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Outboard repair",
+          "text": "No-starts, rough running, fuel systems and lower units.",
+          "meta": "$145 diagnosis",
+          "honest": false
+        },
+        {
+          "title": "Winterizing",
+          "text": "Fogging, fuel stabilizer, lower unit oil and water drained.",
+          "meta": "$225 to $375",
+          "honest": false
+        },
+        {
+          "title": "Spring commissioning",
+          "text": "Battery test, fluids, impeller check and a test tank run.",
+          "meta": "$195 to $325",
+          "honest": false
+        },
+        {
+          "title": "Sterndrive service",
+          "text": "Bellows, gimbal bearings and drive oil on boats up to 26 feet.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "diagnostic_policy",
+      "takeaways": [],
+      "eyebrow": "The $145 diagnosis",
+      "heading": "What a diagnosis costs, and what you get for it",
+      "body": "$145 for a no-start or running problem, with a written finding. If we do the repair, the $145 comes off the bill. If you say no, you pay the $145 and nothing else.",
+      "claims": [
+        {
+          "text": "$145, comes off the bill",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "text": "nothing gets fixed until you say yes",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [
+        {
+          "title": "We find the problem",
+          "text": "A test tank run, a compression check and a look at the fuel system.",
+          "honest": false
+        },
+        {
+          "title": "You get a video and a price",
+          "text": "Texted to your phone, with the parts, the labor and the total.",
+          "honest": false
+        },
+        {
+          "title": "You decide",
+          "text": "Say yes, say no, or ask what can wait. Saying no costs nothing beyond the $145.",
+          "honest": false
+        },
+        {
+          "title": "We run it again",
+          "text": "A second test tank video before you pick up the boat.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "team",
+      "takeaways": [],
+      "eyebrow": "The people",
+      "heading": "Who you deal with, by name",
+      "claims": [
+        {
+          "text": "Rosa Tenneson, Luka Brandvold, Marcus Oyelaran",
+          "sourceField": "people"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Rosa Tenneson",
+          "role": "Owner and service writer",
+          "years": 16,
+          "bio": "Rosa writes every estimate and sends the videos. If you have a question about a price, she is the one who answers it."
+        },
+        {
+          "name": "Luka Brandvold",
+          "role": "Technician, outboards",
+          "years": 12,
+          "bio": "Luka handles no-starts, fuel systems and lower units."
+        },
+        {
+          "name": "Marcus Oyelaran",
+          "role": "Technician, sterndrives and winterizing",
+          "years": 9,
+          "bio": "Marcus does most of the sterndrive and winterizing work."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "warranty",
+      "takeaways": [],
+      "eyebrow": "Warranty",
+      "heading": "What the warranty covers",
+      "body": "12 months on parts and labor for repairs we do. The clock starts the day you pick up the boat, not the day you drop it off.",
+      "claims": [
+        {
+          "text": "12 months on parts and labor",
+          "sourceField": "warranty"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What common jobs cost",
+      "body": "Ranges for one engine on most boats we see. Your price comes by text, with a video, before we start.",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Outboard winterizing, one engine",
+          "low": 225,
+          "high": 375,
+          "includes": "Fogging, fuel stabilizer, lower unit oil, water drained and a written check sheet"
+        },
+        {
+          "label": "Spring commissioning",
+          "low": 195,
+          "high": 325,
+          "includes": "Battery test, fluids, impeller check and a test tank run"
+        },
+        {
+          "label": "Water pump impeller replaced",
+          "low": 280,
+          "high": 520,
+          "includes": "Impeller, gaskets and labor"
+        },
+        {
+          "label": "Lower unit reseal",
+          "low": 450,
+          "high": 900,
+          "includes": "Seals, gaskets, new oil and a pressure test"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Engine size, and how many engines the boat has",
+        "Whether seized bolts have to be drilled out",
+        "Parts prices, which we show you on the estimate"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "booking",
+      "takeaways": [],
+      "eyebrow": "Hours",
+      "heading": "Book a time",
+      "body": "Monday to Friday 8 a.m. to 5 p.m. Saturday 8 a.m. to noon. Closed Sunday. Bring the boat on its trailer.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions boat owners ask us",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do I have to fix everything you find?",
+          "text": "No. You say yes or no to each item. Ask what can wait and we will tell you.",
+          "honest": true
+        },
+        {
+          "title": "Can I winterize the engine myself?",
+          "text": "Yes, if you are handy and have the manual. Many owners do. We are here if you would rather not.",
+          "honest": true
+        },
+        {
+          "title": "Do you come to my dock?",
+          "text": "No. The boat comes to the shop on its trailer, so we can run it in the test tank.",
+          "honest": false
+        },
+        {
+          "title": "What does the $145 cover?",
+          "text": "Finding the problem on a no-start or running fault, with a written finding. It comes off the bill if we do the repair.",
+          "honest": false
+        },
+        {
+          "title": "How long is the warranty?",
+          "text": "12 months on parts and labor, from the day you pick up the boat.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a time, or call with a question",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

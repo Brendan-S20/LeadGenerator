@@ -96,6 +96,29 @@ function stringValues(value: unknown): string[] {
   return [];
 }
 
+/** Suffixes that make a house number and a name a street line, spelled out or abbreviated. */
+const STREET_SUFFIX =
+  "Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Trail|Trl|Terrace|Ter|Circle|Cir|Square|Sq|Pike|Row";
+
+/** A house number, an optional direction, one to four capitalized words, a suffix. */
+const NUMBERED_STREET = new RegExp(
+  `\\b\\d{1,6}(?:-\\d{1,4})? (?:[NSEW]\\.? |North |South |East |West )?(?:[A-Z0-9][A-Za-z0-9'.-]* ){1,4}(?:${STREET_SUFFIX})\\b\\.?`,
+);
+
+/**
+ * A named street with no number: "on Woodward Avenue", "Main Street". Only the
+ * spelled-out suffixes that are rarely anything else, so "St. Clair Shores",
+ * "Dr. Patel", "Food Court" and a methodology called "The Kettlebrook Way" do
+ * not read as streets.
+ */
+const NAMED_STREET = /\b(?:[A-Z][A-Za-z'-]+ ){1,3}(?:Street|Avenue|Road|Lane|Boulevard|Highway|Parkway)\b/;
+
+/** The first street address in the text, or null. Used on a sample's facts and on its rendered copy. */
+export function streetAddressIn(text: string): string | null {
+  const m = NUMBERED_STREET.exec(text) ?? NAMED_STREET.exec(text);
+  return m ? m[0].trim() : null;
+}
+
 export interface SampleViolation {
   readonly field: string;
   readonly detail: string;
@@ -104,8 +127,10 @@ export interface SampleViolation {
 /**
  * SG3 as a mechanical check over a sample's facts. Empty means every value that
  * could reach a real line, inbox, licence register or mark holder is fictional
- * by construction. The street is the one SG3 value no pattern can check: it is
- * recorded, with the check behind it, in the fixture's README (SG2, SG9).
+ * by construction. A sample carries no street at all: the one SG3 value no
+ * pattern can check (a street that does not exist in that municipality, per
+ * its own records) is removed rather than checked by a person, queen's
+ * decision sprint kk, docs/03 INV-10 G2's stated alternative. The town stays.
  */
 export function sampleFactViolations(facts: BusinessFacts): SampleViolation[] {
   const out: SampleViolation[] = [];
@@ -133,6 +158,10 @@ export function sampleFactViolations(facts: BusinessFacts): SampleViolation[] {
     }
   });
 
+  if (facts.street !== undefined && facts.street.trim() !== "") {
+    add("street", `"${facts.street}" is a street line. A sample names its town and no street: a made-up street can be somebody's real one.`);
+  }
+
   if (facts.certifications.length > 0) {
     add("certifications", "A sample carries no certification, real or invented. An invented one is INV-9's named harm; a real one is someone else's mark.");
   }
@@ -155,6 +184,13 @@ export function sampleFactViolations(facts: BusinessFacts): SampleViolation[] {
   const credential = /\b(certif\w*|accredit\w*|awards?|award-winning|licensed|licensure|bonded|member of|a\+ rated|bbb)\b/i.exec(text);
   if (credential) {
     add("text", `"${credential[0]}" appears in the sample's facts. A sample states no credential, award or membership in any field.`);
+  }
+
+  // The same harm in prose: a street written into a description, directions
+  // or a differentiator. The street field is excluded here, it is refused above.
+  const street = streetAddressIn(stringValues({ ...facts, street: undefined }).join("\n"));
+  if (street) {
+    add("text", `"${street}" reads as a street address. A sample names its town and no street, in any field.`);
   }
 
   // Brands carried are the one place a real manufacturer's mark would sit on a

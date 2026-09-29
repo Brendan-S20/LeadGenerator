@@ -1,0 +1,134 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000107",
+  "sample": true,
+  "legalName": "Quarrenby Marine Service",
+  "displayName": "Quarrenby Marine Service",
+  "phone": "(586) 555-0156",
+  "email": "shop@example.net",
+  "city": "Harrison Township",
+  "region": "MI",
+  "postalCode": "48045",
+  "serviceArea": [
+    "Harrison Township",
+    "Clinton Township",
+    "Mount Clemens",
+    "Chesterfield",
+    "New Baltimore",
+    "St. Clair Shores"
+  ],
+  "hours": {
+    "mon": "8:00-17:00",
+    "tue": "8:00-17:00",
+    "wed": "8:00-17:00",
+    "thu": "8:00-17:00",
+    "fri": "8:00-17:00",
+    "sat": "8:00-12:00",
+    "sun": "closed"
+  },
+  "services": [
+    {
+      "name": "Outboard repair",
+      "description": "No-starts, rough running, fuel systems and lower units on four-stroke outboards."
+    },
+    {
+      "name": "Winterizing",
+      "description": "Fogging, fuel stabilizer, lower unit oil and water drained before the first hard freeze."
+    },
+    {
+      "name": "Spring commissioning",
+      "description": "Battery test, fluids, impeller check and a test tank run before you launch."
+    },
+    {
+      "name": "Sterndrive service",
+      "description": "Bellows, gimbal bearings and drive oil on boats up to 26 feet."
+    }
+  ],
+  "description": "Three bay marine repair shop in Harrison Township. Mostly outboards, pontoons and fishing boats up to 26 feet that come in on a trailer.",
+  "differentiators": [
+    "We run the engine in a test tank and text you a video before and after the repair",
+    "Nothing gets fixed until you say yes",
+    "Winterizing is a posted price range per engine, so you know the cost before you drop off the boat"
+  ],
+  "yearFounded": 2014,
+  "diagnosticFee": "$145 for a no-start or running problem, with a written finding. It comes off the bill if we do the repair.",
+  "warranty": "12 months on parts and labor for repairs we do, counted from the day you pick up the boat",
+  "specialties": [
+    "Four-stroke outboards, 25 to 300 horsepower",
+    "Sterndrives on boats up to 26 feet",
+    "Pontoons and aluminum fishing boats",
+    "Boats that come in on a trailer"
+  ],
+  "priceRanges": [
+    {
+      "label": "Outboard winterizing, one engine",
+      "low": 225,
+      "high": 375,
+      "includes": "Fogging, fuel stabilizer, lower unit oil, water drained and a written check sheet"
+    },
+    {
+      "label": "Spring commissioning",
+      "low": 195,
+      "high": 325,
+      "includes": "Battery test, fluids, impeller check and a test tank run"
+    },
+    {
+      "label": "Water pump impeller replaced",
+      "low": 280,
+      "high": 520,
+      "includes": "Impeller, gaskets and labor"
+    },
+    {
+      "label": "Lower unit reseal",
+      "low": 450,
+      "high": 900,
+      "includes": "Seals, gaskets, new oil and a pressure test"
+    }
+  ],
+  "priceDrivers": [
+    "Engine size, and how many engines the boat has",
+    "Whether seized bolts have to be drilled out",
+    "Parts prices, which we show you on the estimate"
+  ],
+  "people": [
+    {
+      "name": "Rosa Tenneson",
+      "role": "Owner and service writer",
+      "years": 16,
+      "bio": "Rosa writes every estimate and sends the videos. If you have a question about a price, she is the one who answers it."
+    },
+    {
+      "name": "Luka Brandvold",
+      "role": "Technician, outboards",
+      "years": 12,
+      "bio": "Luka handles no-starts, fuel systems and lower units."
+    },
+    {
+      "name": "Marcus Oyelaran",
+      "role": "Technician, sterndrives and winterizing",
+      "years": 9,
+      "bio": "Marcus does most of the sterndrive and winterizing work."
+    }
+  ],
+  "methodology": {
+    "name": "The Test Tank Rule",
+    "promise": "You see the engine run before we fix it and after.",
+    "steps": [
+      {
+        "title": "We find the problem",
+        "text": "A test tank run, a compression check and a look at the fuel system."
+      },
+      {
+        "title": "You get a video and a price",
+        "text": "Texted to your phone, with the parts, the labor and the total."
+      },
+      {
+        "title": "You decide",
+        "text": "Say yes, say no, or ask what can wait. Saying no costs nothing beyond the $145."
+      },
+      {
+        "title": "We run it again",
+        "text": "A second test tank video before you pick up the boat."
+      }
+    ]
+  }
+}

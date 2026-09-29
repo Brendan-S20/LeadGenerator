@@ -10,6 +10,7 @@ import {
   isSampleRecord,
   refuseSample,
   sampleFactViolations,
+  streetAddressIn,
 } from "./sample";
 
 /**
@@ -123,6 +124,35 @@ describe("SG3: contact and credential values are fictional by construction", () 
   it("allows a licence line with no number, or no licence line", () => {
     expect(fields({ ...base(), licenses: [{ kind: "Michigan Residential Builder" }] })).toEqual([]);
     expect(fields({ ...base(), licenses: [] })).toEqual([]);
+  });
+
+  it("refuses a street line: a sample names its town and no street", () => {
+    expect(fields({ ...base(), street: "1180 Harlow Lane" })).toContain("street");
+    expect(fields({ ...base(), street: "Unit 4" })).toContain("street");
+    expect(fields({ ...base(), street: "  " })).not.toContain("street");
+    expect(SampleBusinessFacts.safeParse({ ...base(), street: "1180 Harlow Lane" }).success).toBe(false);
+  });
+
+  it.each([
+    ["description", "Find us at 1180 Harlow Lane in Clawson."],
+    ["description", "Shop at 7720 W. Fenmore Ave. in Dearborn."],
+    ["description", "Just off 12 Mile Rd, next to the hardware store."],
+    ["responsePromise", "The yard is on Woodward Avenue."],
+    ["warranty", "Drop-off at 412-B Main Street."],
+  ])("refuses a street address in prose (%s: %s)", (field, value) => {
+    expect(fields({ ...base(), [field]: value } as BusinessFacts)).toContain("text");
+  });
+
+  it.each([
+    "Road test, scan and a look underneath.",
+    "Serving Roseville, St. Clair Shores and Warren.",
+    "Ask Dr. Patel about the schedule.",
+    "The Testbrook Way: we go up on the roof first.",
+    "640 roofs since 2009, 8 years of warranty.",
+    "Free parking in our own lot behind the building.",
+  ])("does not read ordinary copy as a street: %s", (text) => {
+    expect(streetAddressIn(text)).toBeNull();
+    expect(fields({ ...base(), description: text })).toEqual([]);
   });
 
   it("refuses any certification, real or invented", () => {

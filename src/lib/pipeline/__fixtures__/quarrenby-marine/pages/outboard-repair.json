@@ -1,0 +1,220 @@
+{
+  "path": "/outboard-repair",
+  "title": "Outboard Repair in Harrison Township, MI",
+  "metaDescription": "Outboard will not start or runs rough? $145 diagnosis in Harrison Township, off the bill if we do the repair. Video and price by text first.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Diagnosis: $145, off the bill if we do the repair.",
+        "You get a video and a price by text before any work.",
+        "Say no and you pay the $145 and nothing else.",
+        "Luka Brandvold handles outboard no-starts and fuel systems."
+      ],
+      "eyebrow": "Harrison Township, MI",
+      "heading": "An outboard that will not start, and a straight answer about it",
+      "body": "$145 gets you a test tank run, a compression check and a written finding. Under The Test Tank Rule, nothing gets fixed until you see a video and say yes.",
+      "claims": [
+        {
+          "text": "$145 diagnosis",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "text": "The Test Tank Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "outboard-repair-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "diagnostic_policy",
+      "takeaways": [],
+      "eyebrow": "The rule",
+      "heading": "How The Test Tank Rule works",
+      "claims": [
+        {
+          "text": "The Test Tank Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "We find the problem",
+          "text": "A test tank run, a compression check and a look at the fuel system.",
+          "honest": false
+        },
+        {
+          "title": "You get a video and a price",
+          "text": "Texted to your phone, with the parts, the labor and the total.",
+          "honest": false
+        },
+        {
+          "title": "You decide",
+          "text": "Say yes, say no, or ask what can wait. Saying no costs nothing beyond the $145.",
+          "honest": false
+        },
+        {
+          "title": "We run it again",
+          "text": "A second test tank video before you pick up the boat.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What the $145 covers",
+      "claims": [],
+      "items": [
+        {
+          "title": "A test tank run",
+          "text": "We run the engine in water to see and hear the fault.",
+          "honest": false
+        },
+        {
+          "title": "A compression check",
+          "text": "It tells us if the engine is healthy inside.",
+          "honest": false
+        },
+        {
+          "title": "A fuel system check",
+          "text": "Old fuel and clogged filters cause most no-starts we see.",
+          "honest": false
+        },
+        {
+          "title": "A written finding",
+          "text": "What is wrong, sent by text with a video and a price.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Water pump impeller replaced",
+          "low": 280,
+          "high": 520,
+          "includes": "Impeller, gaskets and labor"
+        },
+        {
+          "label": "Lower unit reseal",
+          "low": 450,
+          "high": 900,
+          "includes": "Seals, gaskets, new oil and a pressure test"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Is it always something big?",
+          "text": "No. Old fuel, a clogged filter or a weak battery cause many no-starts. The finding will say which.",
+          "honest": true
+        },
+        {
+          "title": "Can I run it on a hose at home?",
+          "text": "For a quick check, yes. A test tank shows more, because the engine runs under load in water.",
+          "honest": false
+        },
+        {
+          "title": "Do I have to fix it here?",
+          "text": "No. You get the written finding either way. Take it anywhere.",
+          "honest": false
+        },
+        {
+          "title": "Who works on outboards?",
+          "text": "Luka Brandvold, who handles no-starts, fuel systems and lower units.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a diagnosis",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (586) 555-0156",
+          "href": "tel:+15865550156",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

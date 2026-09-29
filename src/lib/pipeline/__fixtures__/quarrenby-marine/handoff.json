@@ -3,8 +3,8 @@
   "costUsd": 0,
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
-  "slug": "kettlebrook-roofing",
-  "recordedAt": "2026-09-29T02:40:39.356Z",
+  "slug": "quarrenby-marine",
+  "recordedAt": "2026-09-29T12:07:32.628Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
@@ -17,42 +17,42 @@
       "index": 1,
       "id": "01-plan",
       "stage": "plan",
-      "promptHash": "eb20e2aa54dff855",
+      "promptHash": "0f68fc4aa25d4217",
       "responseFile": "01-plan.response.json"
     },
     {
       "index": 2,
       "id": "02-write-home",
       "stage": "write",
-      "promptHash": "3699109fde6803c6",
+      "promptHash": "543a4d55481015f8",
       "responseFile": "02-write-home.response.json"
     },
     {
       "index": 3,
-      "id": "03-write-roof-replacement",
+      "id": "03-write-outboard-repair",
       "stage": "write",
-      "promptHash": "f54d2fec075ea1b9",
-      "responseFile": "03-write-roof-replacement.response.json"
+      "promptHash": "0d0018fc819933ad",
+      "responseFile": "03-write-outboard-repair.response.json"
     },
     {
       "index": 4,
-      "id": "04-write-roof-repair",
+      "id": "04-write-winterizing",
       "stage": "write",
-      "promptHash": "eb89954bb697c3e0",
-      "responseFile": "04-write-roof-repair.response.json"
+      "promptHash": "77c3504f40fe55e0",
+      "responseFile": "04-write-winterizing.response.json"
     },
     {
       "index": 5,
-      "id": "05-write-gutters",
+      "id": "05-write-spring-commissioning",
       "stage": "write",
-      "promptHash": "56b17d85e235edee",
-      "responseFile": "05-write-gutters.response.json"
+      "promptHash": "a2a4474e758aa10c",
+      "responseFile": "05-write-spring-commissioning.response.json"
     },
     {
       "index": 6,
       "id": "06-write-contact",
       "stage": "write",
-      "promptHash": "9c295dc3876fa7a8",
+      "promptHash": "8dde9d767434d78c",
       "responseFile": "06-write-contact.response.json"
     }
   ]

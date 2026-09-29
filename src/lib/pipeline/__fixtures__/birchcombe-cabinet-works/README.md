@@ -23,9 +23,9 @@ Date: 2026-09-29. Checked by pipeline-engineer (sprint kk). Name checked: "Birch
 
 ## SG3 street check
 
-Street: "412 Cobblemere Street", Ferndale. Web search for the street name with the town: "Cobblemere" Ferndale: 3 results, all a tabletop game adventure character; no street.
-The SG3 check against Ferndale's own or the county's street or parcel records has NOT been done: it needs a person, and a Google Maps Platform lookup is not allowed (INV-21). Owed before the gallery serves this sample.
+Street: none. Removed 2026-09-29 (sprint kk): "412 Cobblemere Street" is gone from facts.json and from the contact page's meta description, the only two places it appeared. The site names the town, Ferndale, and no street. The web search recorded for the old street is no longer relevant and was dropped.
+SG3 asks that a sample's street not exist in its municipality, checked by a person against the city's or county's street or parcel records. The queen decided on 2026-09-29 (sprint kk) to remove street addresses from every sample instead, the alternative docs/03 INV-10 G2 names. A made-up street can be somebody's real one, and no pattern can check it. `sampleFactViolations` now refuses a sample with a street field or a street address in any fact, and the QA gate refuses one in any page's copy (rule `SG3 sample-street`).
 
 Brands: the two lines are the sample's own house lines, named with its own cleared name, so no third-party mark and no dealer relationship is implied. SampleBusinessFacts enforces that shape.
 
-Result: PASS on every check run here (no Michigan business with the same or a near name, no same-name business in the same trade, no brand, mark or person of note in the name). Open before the gallery serves: the LARA business entity search and the street record check, by a person.
+Result: PASS on every check run here (no Michigan business with the same or a near name, no same-name business in the same trade, no brand, mark or person of note in the name). Open before the gallery serves: the LARA business entity search, by a person. No street record check is owed: the sample carries no street.

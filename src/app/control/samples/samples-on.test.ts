@@ -86,7 +86,7 @@ describe("/samples, the gallery, SG4(c) and SG8", () => {
     expect(html).not.toContain('data-sample="vandenberg-roofing"');
     expect(html).toContain(`<p class="sample-label">${SAMPLE_LABEL}</p>`);
     expect(html).toContain('href="/samples/test-sample-roofing"');
-    expect(html).toContain("Roofing");
+    expect(html).toContain("Auto repair");
   });
 
   it("calls no sample a customer, client, launch, result or case study, and quotes nobody (SG8)", async () => {

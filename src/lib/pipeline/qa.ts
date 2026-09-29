@@ -7,7 +7,7 @@ import {
   pack,
   type PackId,
 } from "@/lib/industry/packs";
-import { sampleFactViolations } from "@/lib/schemas/sample";
+import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
 
 /**
  * The QA gate. Stage 6 of the pipeline.
@@ -157,6 +157,14 @@ function servicePages(pages: SitePage[]): SitePage[] {
  * made up, which is the opposite of a fact about it (SG1).
  */
 const NOT_A_FACT = new Set(["sample"]);
+
+/** Every string value on a page, keys excluded. */
+function pageStrings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(pageStrings);
+  if (value && typeof value === "object") return Object.values(value).flatMap(pageStrings);
+  return [];
+}
 
 function populatedFields(facts: BusinessFacts): Set<string> {
   const out = new Set<string>();
@@ -547,6 +555,20 @@ export function runQaGate(
     // holder is fictional by construction, checked on every run.
     for (const v of sampleFactViolations(facts)) {
       findings.push({ severity: "blocker", rule: "SG3 sample-fictional-values", where: `business_facts.${v.field}`, detail: v.detail });
+    }
+    // SG3, the street: a sample names its town and no street. The facts are
+    // checked above; this catches a street written into the copy with no fact
+    // behind it, in a meta description, a directions line or a body.
+    for (const page of pages) {
+      const street = streetAddressIn(pageStrings(page).join("\n"));
+      if (street) {
+        findings.push({
+          severity: "blocker",
+          rule: "SG3 sample-street",
+          where: page.path,
+          detail: `"${street}" reads as a street address. A sample names its town and no street: a made-up street can be somebody's real one.`,
+        });
+      }
     }
     // SG7: no review-shaped content on a sample, invented or otherwise. A
     // reviews section renders the way it does for a buyer with no reviews.

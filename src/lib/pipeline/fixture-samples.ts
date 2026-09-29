@@ -20,12 +20,12 @@ import { checkPlanFit, runQaGate, type QaReport } from "./qa";
  * a made-up {trade} business".
  */
 export const SAMPLE_FIXTURES = [
-  { slug: "kettlebrook-roofing", trade: "roofing" },
   { slug: "wendlecote-plumbing", trade: "plumbing" },
   { slug: "varrowmere-electric", trade: "electrical" },
   { slug: "thornquay-auto-repair", trade: "auto repair" },
   { slug: "birchcombe-cabinet-works", trade: "cabinet" },
   { slug: "tallypine-bookkeeping", trade: "bookkeeping" },
+  { slug: "quarrenby-marine", trade: "marine repair" },
 ] as const satisfies ReadonlyArray<{ slug: string; trade: string }>;
 
 export type SampleSlug = (typeof SAMPLE_FIXTURES)[number]["slug"];

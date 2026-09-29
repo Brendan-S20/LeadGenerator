@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/app/_lib/accounts/current-session", () => ({
-  currentSession: async () => ({ slug: "kettlebrook-roofing", email: "owner@example.com" }),
+  currentSession: async () => ({ slug: "quarrenby-marine", email: "owner@example.com" }),
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription }));
 vi.mock("@/app/_lib/billing/bootstrap", () => ({ ensureBillingProvider, currentFakeBilling: vi.fn() }));
