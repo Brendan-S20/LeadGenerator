@@ -75,7 +75,17 @@ import {
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
 } from "./_components/landing-copy";
-import { firstSentence, Landing, LANDING_CSS, LANDING_FONT_CSS } from "./_components/landing";
+import { CONTRAST_FIGURE, firstSentence, Landing, LANDING_CSS, LANDING_FONT_CSS, versionsPerDesign } from "./_components/landing";
+import {
+  LANDING_PROOF_RUN,
+  median,
+  meetsF1,
+  offHostRow,
+  proofDateLabel,
+  speedFigure,
+  speedRow,
+  type ProofRun,
+} from "./_components/landing-proof";
 import { SITE_CHROME_CSS } from "./_components/site-chrome";
 import { THEME_IDS, THEMES } from "@/lib/design/themes";
 import {
@@ -90,6 +100,12 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
+
+/** Text left between the two export sentences once every tag is stripped (KK8-P1). */
+function betweenPairText(slice: string): string {
+  return slice.replace(/<[^>]*>/g, "").trim();
+}
+
 
 /**
  * The priced surfaces against docs/03-compliance.md, INV-28 "Ruling 2026-09-27
@@ -126,6 +142,8 @@ const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").r
 const RULING = DOC.slice(DOC.indexOf("**Ruling 2026-09-27 (sprint gg)"), DOC.indexOf("## INV-29:"));
 /** docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy", to the pre-launch checklist. */
 const KK3 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk3): landing v2 copy"), DOC.indexOf("## Pre-launch checklist"));
+/** docs/03 "Ruling 2026-09-29 (sprint kk4)": landing v3 additions, section 13, to the kk5 status. */
+const KK4 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk4)"), DOC.indexOf("**Status 2026-09-29 (sprint kk5"));
 
 /** The line is quoted in the sprint gg ruling, word for word. */
 function approved(text: string): void {
@@ -489,9 +507,23 @@ describe("the INV-26 amendment (sprint gg): offer surfaces render EXPORT_SITE_NO
     for (const html of [await landing(), await claimSent()]) {
       expect(html).toContain(EXPORT_SITE_NO_DOMAIN);
       expect(html).not.toContain(EXPORT_SITE);
-      // The pair: profile first, then the site sentence, never merged.
-      expect(html.indexOf(EXPORT_PROFILE)).toBeLessThan(html.indexOf(EXPORT_SITE_NO_DOMAIN));
+      // The pair: profile first, then the site sentence, never merged. The
+      // profile sentence never runs alone (INV-26); the site sentence may, as
+      // kk4's 13.6 answer ("OFFER_EXPORT_SITE, alone"), so the order is read
+      // at every profile sentence, not at the first site sentence on the page.
+      const profiles = [...html.matchAll(new RegExp(EXPORT_PROFILE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))].map((m) => m.index as number);
+      expect(profiles.length).toBeGreaterThan(0);
+      for (const at of profiles) {
+        const next = html.indexOf(EXPORT_SITE_NO_DOMAIN, at);
+        expect(next, "a site sentence follows the profile sentence").toBeGreaterThan(at);
+        expect(betweenPairText(html.slice(at + EXPORT_PROFILE.length, next)), "and nothing but markup sits between them").toBe("");
+      }
     }
+  });
+
+  it("the pair check refuses text joined to the profile sentence inside its own element (KK8-P1)", () => {
+    expect(betweenPairText(" and</p><p>")).toBe("and");
+    expect(betweenPairText("</p>\n  <p>")).toBe("");
   });
 
   it("no offer surface imports EXPORT_SITE directly: they read the switch", () => {
@@ -612,6 +644,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
     // none of its own. The photo sentence is FOUNDATION_PHOTO_SENTENCE, on the
     // card and in step 4.
     expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
+      // kk4, pinned: 13.2's heading, then 13.4's build line and its imported
+      // RANKINGS_NOTHING_MOVES, both above How it works.
+      "Who we build for",
+      "We build the site and host it",
+      "We don't change anything on your current site, and the site we build for you stays at a private link",
       "We build it first",
       "We send you a link so you can add photos from your phone",
       "We send you a link so you can add photos from your phone",
@@ -753,6 +790,9 @@ const LABELS = new Set<string>([
   // kk5): product labels read from THEMES, never retyped.
   ...THEME_IDS.map((id) => THEMES[id].label),
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
+  // 13.5's figures and the run's date, computed from the design system and
+  // from LANDING_PROOF_RUN, never typed (kk4 C1, C2 and the 13.3 condition).
+  ...proofLabels(LANDING_PROOF_RUN),
   "1",
   "2",
   "3",
@@ -761,7 +801,51 @@ const LABELS = new Set<string>([
   "6",
 ]);
 
+/** Every kk4 line the page renders or may render, each a constant in landing-copy.ts. */
+const K4_LINES: string[] = [
+  COPY.WHO_HEADING,
+  COPY.WHO_LEAD,
+  ...COPY.WHO_ROWS.flatMap((r) => [r.kinds, r.site]),
+  COPY.DESIGNS_HEADING,
+  ...Object.values(COPY.DESIGN_CAPTIONS),
+  COPY.HARBOR_CAPTION_NO_OFFICES,
+  COPY.LISTING_HEADING,
+  COPY.LISTING_PROFILE.label,
+  COPY.LISTING_PROFILE.noWork,
+  COPY.LISTING_SITE.label,
+  COPY.LISTING_SITE.build,
+  COPY.CHECKED_HEADING,
+  COPY.CHECKED_SPEED,
+  COPY.CHECKED_CONTRAST,
+  COPY.CHECKED_OFFHOST,
+  COPY.CHECKED_NOTE,
+  COPY.ASK_HEADING,
+  COPY.ASK_DOMAIN,
+  COPY.ASK_NOTICE,
+  COPY.ASK_WRITING,
+  COPY.ASK_PRICE.q,
+  COPY.ASK_PRICE.a,
+  COPY.TURNS_AWAY_HEADING,
+  ...COPY.TURNS_AWAY,
+  COPY.TURNS_AWAY_CLOSE,
+  COPY.GET_CHECKED_HOME,
+];
+const PINNED_KK4 = [...KK4.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string).filter((l) => l !== "...");
+
+/** The labels 13.5 prints: the figures, each design's median, the run's date. Empty while the rows are off. */
+function proofLabels(run: ProofRun | null): string[] {
+  const out: string[] = CONTRAST_FIGURE ? [CONTRAST_FIGURE] : [];
+  const speed = speedRow(run);
+  if (speed) out.push(speedFigure(speed), ...speed.map((r) => String(r.median)));
+  if (offHostRow(run)) out.push("0");
+  if (run && (speed || offHostRow(run))) out.push(proofDateLabel(run.date));
+  return out;
+}
+
 const CORPUS = [
+  ...K4_LINES,
+  // 13.3's lead at the count the option sets give today.
+  COPY.designsLead(versionsPerDesign() ?? -1),
   ...K3_LINES,
   ...IMPORTED.flatMap(([, values]) => values),
   ...GG_LINES,
@@ -1290,5 +1374,163 @@ describe("kk5 S1: CSS generated content in the landing and chrome sheets is only
     expect(cssContentViolations(".a::before{content:attr(data-x)}")).toEqual(["attr(data-x)"]);
     expect(cssContentViolations('.a{justify-content:space-between;align-content:start}.b::after{content:""}')).toEqual([]);
     expect(cssContentViolations(LANDING_CSS.replace('content:"Aa"', 'content:"Aa Roofing"'))).toEqual(['"Aa Roofing"']);
+  });
+});
+
+/**
+ * docs/03 "Ruling 2026-09-29 (sprint kk4)": section 13. Every line is a kk4
+ * pin; the counts are computed; the measured rows print only from a complete
+ * run read under the F1 rule; the refused lines never render.
+ */
+describe("kk4: section 13, pinned lines, computed counts, measured rows", () => {
+  it("the ruling is where the test reads it, and every kk4 line the page uses is quoted there as Approved", () => {
+    expect(KK4.length).toBeGreaterThan(3000);
+    for (const line of K4_LINES) expect(PINNED_KK4, line).toContain(line);
+  });
+
+  it("13.3's 27 and 13.5's 135 are computed from the option sets, and are the numbers the ruling pinned", () => {
+    const n = versionsPerDesign();
+    expect(n).toBe(27);
+    expect(PINNED_KK4).toContain(COPY.designsLead(n as number));
+    expect(CONTRAST_FIGURE).toBe("135 of 135");
+    expect(KK4).toContain(`"${CONTRAST_FIGURE}"`);
+    // A lead at any other count is not pinned, so a change to the sets fails here and in the page check.
+    expect(PINNED_KK4).not.toContain(COPY.designsLead(36));
+  });
+
+  it("13.1 order: who after the strip, listing after what you get, designs after listing, checked after how, ask after the refusals", async () => {
+    const html = await landing();
+    const at = (s: string) => html.indexOf(s);
+    const order = [
+      'class="stats"',
+      'id="who-we-build-for"',
+      'id="what-you-get"',
+      'id="listing"',
+      'id="designs"',
+      'id="how-it-works"',
+      'id="checked"',
+      'id="pricing"',
+      'id="will-not"',
+      'id="ask-anyone"',
+      'id="questions"',
+      'id="get-started"',
+    ].map(at);
+    for (const i of order) expect(i).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("13.6 is never next to the ladder or the cards: a whole band sits between them", async () => {
+    const html = await landing();
+    const sections = [...html.matchAll(/<section class="[^"]*" id="([^"]+)"/g)].map((m) => m[1]);
+    const ask = sections.indexOf("ask-anyone");
+    const pricing = sections.indexOf("pricing");
+    expect(Math.abs(ask - pricing)).toBeGreaterThan(1);
+    expect(html.slice(html.indexOf('id="ask-anyone"'), html.indexOf('id="questions"'))).not.toContain("tier-ladder");
+  });
+
+  it("13.2 carries bookkeeping, so Harbor names offices and row 5 stays off", async () => {
+    const html = text(await landing());
+    expect(html).toContain("Bookkeeping.");
+    expect(html).toContain(COPY.DESIGN_CAPTIONS.harbor);
+    expect(html).not.toContain(COPY.HARBOR_CAPTION_NO_OFFICES + "<");
+    expect(html).not.toContain("Grade 7");
+    expect(html).not.toContain("The reading level we write your home page to");
+  });
+
+  it("the refused lines never render: row 1, the traceable-claim line, accounting and insurance", async () => {
+    for (const html of [text(await landing()), text(view(ALL_ON))]) {
+      expect(html).not.toMatch(/Accessibility score/i);
+      expect(html).not.toContain("A claim we can't trace to a fact about your business.");
+      expect(html).not.toMatch(/Bookkeeping, accounting|\binsurance\b/i);
+      expect(html).not.toMatch(/Lighthouse/);
+    }
+  });
+
+  it("K3-D4 stays off; growth's home-page line renders in its place", async () => {
+    const html = await landing();
+    expect(html).toContain(`<p class="get-lead">${COPY.GET_CHECKED_HOME}</p>`);
+    const on = text(view({ qaEveryPageConfirmed: true }));
+    expect(on).not.toContain(COPY.GET_CHECKED_HOME);
+  });
+
+  it("the F1 rule: median 97 or more, at most one run under 97, at least three runs", () => {
+    expect(meetsF1([91, 100, 100])).toBe(true);
+    expect(meetsF1([96, 98, 98])).toBe(true);
+    expect(meetsF1([96, 96, 100])).toBe(false);
+    expect(meetsF1([97, 96, 95])).toBe(false);
+    expect(meetsF1([100, 100])).toBe(false);
+    expect(median([91, 100, 99])).toBe(99);
+  });
+
+  it("the measured rows print only from a complete run that meets the bar, with its date; never otherwise", () => {
+    const full = { ironwood: [99, 100, 100], harbor: [99, 99, 100], foundry: [100, 100, 96], heritage: [98, 98, 97], dispatch: [98, 99, 98] };
+    const good: ProofRun = { date: "2026-09-29", build: "x", runDir: "x", speed: full, priorSubBar: [], loads: 40, offHostRequests: 0 };
+    expect(speedRow(good)?.map((r) => r.median)).toEqual([100, 99, 100, 98, 98]);
+    expect(speedFigure(speedRow(good)!)).toBe("98 to 100");
+    expect(offHostRow(good)).toBe(true);
+    expect(speedRow({ ...good, speed: { ...full, heritage: [96, 96, 99] } })).toBeNull();
+    expect(speedRow({ ...good, speed: { ...full, dispatch: [99, 99] } })).toBeNull();
+    // A sub-97 run in this set and the one before it fails, even with a passing median.
+    expect(speedRow({ ...good, priorSubBar: ["foundry"] })).toBeNull();
+    expect(speedRow({ ...good, priorSubBar: ["ironwood"] })).not.toBeNull();
+    expect(offHostRow({ ...good, offHostRequests: 1 })).toBe(false);
+    expect(offHostRow({ ...good, loads: 0 })).toBe(false);
+    expect(speedRow(null)).toBeNull();
+    expect(offHostRow(null)).toBe(false);
+    expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
+  });
+
+  it("today's record: heritage misses the bar on consecutive sets, so row 2 is off; row 4 prints 0 with the run's date", async () => {
+    expect(speedRow()).toBeNull();
+    expect(offHostRow()).toBe(true);
+    const html = text(await landing());
+    expect(html).not.toContain(COPY.CHECKED_SPEED);
+    expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
+    expect(html).toContain('<time dateTime="2026-09-29">September 29, 2026</time>');
+  });
+
+  it("the page renders exactly the record: rows, figures and date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
+    const html = text(await landing());
+    const speed = speedRow();
+    expect(html.includes(COPY.CHECKED_SPEED)).toBe(speed !== null);
+    expect(html.includes(COPY.CHECKED_OFFHOST)).toBe(offHostRow());
+    if (speed) expect(html).toContain(`<p class="chk-figure">${speedFigure(speed)}</p>`);
+    if (LANDING_PROOF_RUN && (speed || offHostRow())) {
+      expect(html).toContain(`<time dateTime="${LANDING_PROOF_RUN.date}">${proofDateLabel(LANDING_PROOF_RUN.date)}</time>`);
+      expect(html).toContain(COPY.CHECKED_NOTE);
+    } else {
+      expect(html).not.toContain(COPY.CHECKED_NOTE);
+    }
+  });
+
+  it("the record agrees with the run files, wherever the run files are present (compliance reads them before push)", () => {
+    const run = LANDING_PROOF_RUN;
+    if (!run) return;
+    expect(run.runDir).toMatch(/^out\//);
+    const dir = join(process.cwd(), run.runDir);
+    if (!existsSync(dir)) return; // out/ is gitignored; the check runs where the files are.
+    const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8")) as {
+      date: string;
+      speed: Record<string, number[]>;
+      loads: number;
+      offHostRequests: number;
+      priorSubBar: string[];
+      runs: { theme: string; file: string; performance: number }[];
+    };
+    expect(summary.date).toBe(run.date);
+    expect(summary.loads).toBe(run.loads);
+    expect(summary.offHostRequests).toBe(run.offHostRequests);
+    expect([...summary.priorSubBar].sort()).toEqual([...run.priorSubBar].sort());
+    for (const id of THEME_IDS) {
+      expect(summary.speed[id], id).toEqual([...run.speed[id]]);
+      // And each number is the one in its Lighthouse file.
+      const files = summary.runs.filter((r) => r.theme === id);
+      expect(files.length, id).toBe(run.speed[id].length);
+      for (const f of files) {
+        const lh = JSON.parse(readFileSync(join(dir, f.file), "utf8")) as { categories: { performance: { score: number } } };
+        expect(Math.round(lh.categories.performance.score * 100), f.file).toBe(f.performance);
+      }
+      expect(files.map((f) => f.performance)).toEqual([...run.speed[id]]);
+    }
   });
 });

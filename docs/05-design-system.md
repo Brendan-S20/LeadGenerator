@@ -1180,6 +1180,17 @@ every rendered sentence is still a pinned kk3 line (`src/app/control/page.test.t
 Proof: `out/kk-landing-v3/` has before and after at 390 and 1280, fold and full, plus per-section
 crops, and Lighthouse mobile x3 before and after.
 
+**Section 13 (sprint kk4), same surface.** Five pinned bands. Who we build for comes after the strip:
+five cards, each with its pack's own mark from the trade icon set. Listing and website comes after
+what you get: two cards and the K3-N1 refusal. The designs band takes its heading, lead and
+captions, and "27" is counted from the option sets. Checked comes after how it works, on ink, with
+the turns-away panel beside it. Questions to ask anyone comes after the refusals, so a whole band
+separates it from the ladder. The tones still alternate. "135 of 135" is computed from
+`everyPresentation` and `checkPresentation`. The speed row and the "0" row print only from
+`landing-proof.ts`, a record of one run on the shipping build, read under the B7/F1 rule and
+checked by test against the run files. On 2026-09-29 heritage had a sub-97 run in two consecutive
+sets, so the speed row is off and heritage's speed is reopened as a design problem. [M]
+
 ## 11. What is not in the system yet
 
 - Real photography at volume, still the single largest remaining gap in how these sites look.

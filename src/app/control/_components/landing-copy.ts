@@ -270,3 +270,82 @@ export const FAQ_RANKINGS = {
     "A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
   after: "If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.",
 } as const;
+
+// ---------------------------------------------------------------------------
+// Landing v3 additions, docs/03 "Ruling 2026-09-29 (sprint kk4)", growth's
+// docs/copy-funnel-spec.md section 13. Each line is quoted there as
+// `Approved: "..."`, one constant each; `../page.test.ts` finds every one.
+// Lines the ruling refuses are not here: 13.5 row 1 (accessibility, INV-16),
+// 13.7's traceable-claim line, "Accounting" and "insurance" in 13.2.
+// ---------------------------------------------------------------------------
+
+/** 13.2, heading and lead. */
+export const WHO_HEADING = "Who we build for";
+export const WHO_LEAD = "Each kind of business gets its own page order and its own must-haves.";
+/**
+ * 13.2 rows, in the order of `WHO_PACKS` in ./landing.tsx, the pack each
+ * names. The second line of each is a
+ * `requiredData` or required-section blocker in `runQaGate` (the ruling's
+ * "Changed" notes say which words it had to lose). Bookkeeping ships because
+ * the counsel hold covers law only; PB1 (claim and checkout refuse law,
+ * insurance and financial advice before `BILLING_LIVE_ENABLED`) is platform's.
+ */
+export const WHO_ROWS = [
+  { kinds: "Plumbing, drains, emergency heating and cooling, locksmiths.", site: "The site has a section on when you answer calls. We don't build it without that." },
+  { kinds: "Roofing, siding, windows, concrete, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license." },
+  { kinds: "Auto repair, collision, marine service.", site: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." },
+  { kinds: "Flooring, furniture, kitchen and bath, lighting.", site: "The site shows your hours and the brands you carry." },
+  { kinds: "Bookkeeping.", site: "The site names who does the work and posts your fees." },
+] as const;
+
+/** 13.3, heading. */
+export const DESIGNS_HEADING = "Five designs, made by hand";
+/**
+ * 13.3 lead. The count is ADR-0010's accents x motifs x rhythms, computed
+ * from the option sets by the caller, never typed: when the sets change the
+ * sentence changes and the pin test fails until it is ruled.
+ */
+export function designsLead(versionsPerDesign: number): string {
+  return "The software picks the design that fits your trade. It does not make up colors or layouts. Each design comes in " + String(versionsPerDesign) + " versions.";
+}
+/** 13.3 captions, one per theme. Harbor's names offices only while the bookkeeping row renders. */
+export const DESIGN_CAPTIONS = {
+  ironwood: "A dark page with heavy capitals. For roofing, concrete, auto and marine.",
+  harbor: "A warm white page with serif headings. For showrooms and offices.",
+  foundry: "A white page with rounded cards. It fits almost any business.",
+  heritage: "Warm paper and a centered crest. For family businesses with a long history.",
+  dispatch: "Tight type and price tables. For call-out trades, where your hours decide the call.",
+} as const;
+export const HARBOR_CAPTION_NO_OFFICES = "A warm white page with serif headings. For showrooms.";
+
+/** 13.4. The imported lines (DISCLOSURE_GBP's first sentence, FAQ_RANKINGS.first and .before, RANKINGS_NOTHING_MOVES, K3-N1) are not retyped here. */
+export const LISTING_HEADING = "Your Google listing and your website are two different things";
+/** Comes off in the commit that ships profile work. */
+export const LISTING_PROFILE = { label: "Your Google Business Profile.", noWork: "No plan includes work on your profile today." } as const;
+export const LISTING_SITE = { label: "Your website.", build: "We build the site and host it." } as const;
+
+/** 13.5. Row 1 refused (INV-16). Row 5 is off while the bookkeeping row ships. */
+export const CHECKED_HEADING = "Checked before you see it";
+/** Row 2, C1: prints only from a fresh run on the shipping build (`./landing-proof`). */
+export const CHECKED_SPEED = "Phone speed score, middle of three runs, for each design.";
+/** Row 3, computed from `everyPresentation` and `checkPresentation`. */
+export const CHECKED_CONTRAST = "Versions of our designs that pass the AA contrast test for readable text.";
+/** Row 4, C2: off in any commit that adds an outside load. */
+export const CHECKED_OFFHOST = "Files your site loads from another company's server.";
+export const CHECKED_NOTE = "We measured these on a test site we built. We have no customer sites to measure yet.";
+
+/** 13.6. Never adjacent to the ladder or the cards (8.4). Answers are imported constants. */
+export const ASK_HEADING = "Questions to ask anyone selling you a website";
+export const ASK_DOMAIN = "Who is the domain registered to?";
+export const ASK_NOTICE = "How much notice do I give to cancel?";
+export const ASK_WRITING = "If I leave, do I keep the writing, or a license to use it?";
+/** Only on a page that shows the price. */
+export const ASK_PRICE = { q: "Can I see the price without a sales call?", a: "Yes. It's on this page." } as const;
+
+/** 13.7, merged into 13.5 (the spec allows it). The traceable-claim line is refused. */
+export const TURNS_AWAY_HEADING = "What our check turns away";
+export const TURNS_AWAY = ["A roofing site with no price ranges.", "An auto shop site built without the shop's diagnostic fee.", "A home page longer than we allow for that kind of business.", "Stock lines like “quality workmanship” and “years of experience.”"] as const;
+export const TURNS_AWAY_CLOSE = "A site that fails any of these is not shown to you.";
+
+/** Growth's alternative, true today, in K3-D4's place while `QA_EVERY_PAGE_CONFIRMED` is off. */
+export const GET_CHECKED_HOME = "Your home page is checked for reading level and length before you see it.";

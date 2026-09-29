@@ -3,9 +3,12 @@ import { preload } from "react-dom";
 import { fallbackFaceCss, fontHref, primaryFace, themeFontFiles } from "@/lib/design/fonts/faces";
 import type { FontFile } from "@/lib/design/fonts/types";
 import type { Theme } from "@/lib/design/themes";
-import { THEMES, type ThemeId } from "@/lib/design/themes";
+import { THEME_IDS, THEMES, type ThemeId } from "@/lib/design/themes";
 import { fluid } from "@/lib/design/tokens";
-import { MOTIFS } from "@/lib/design/variation";
+import { MOTIFS, everyPresentation, optionsFor } from "@/lib/design/variation";
+import { checkPresentation } from "@/lib/design/contrast";
+import { iconSvg, packIcon } from "@/lib/design/icons";
+import type { PackId } from "@/lib/industry/packs";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { FOUNDATION_PHOTO_SENTENCE, LADDER_LINE } from "@/app/_lib/billing/copy";
@@ -53,7 +56,32 @@ import {
   WILL_NOT_AFTER_DOMAIN,
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
+  ASK_DOMAIN,
+  ASK_HEADING,
+  ASK_NOTICE,
+  ASK_PRICE,
+  ASK_WRITING,
+  CHECKED_CONTRAST,
+  CHECKED_HEADING,
+  CHECKED_NOTE,
+  CHECKED_OFFHOST,
+  CHECKED_SPEED,
+  DESIGN_CAPTIONS,
+  DESIGNS_HEADING,
+  designsLead,
+  GET_CHECKED_HOME,
+  HARBOR_CAPTION_NO_OFFICES,
+  LISTING_HEADING,
+  LISTING_PROFILE,
+  LISTING_SITE,
+  TURNS_AWAY,
+  TURNS_AWAY_CLOSE,
+  TURNS_AWAY_HEADING,
+  WHO_HEADING,
+  WHO_LEAD,
+  WHO_ROWS,
 } from "./landing-copy";
+import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { TierLadder } from "./tier-ladder";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -88,7 +116,8 @@ export function Landing({ state }: { state: LandingState }) {
     { icon: "site", text: GET_WEBSITE },
     ...(state.pageSetConfirmed ? [{ icon: "pages" as const, text: GET_PAGES }] : []),
     { icon: "phone", text: state.phoneEveryPageConfirmed ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY },
-    ...(state.qaEveryPageConfirmed ? [{ icon: "check" as const, text: GET_CHECKED }] : []),
+    // K3-D4 while every page is checked; growth's home-page line, true today, in its place until then (kk4).
+    { icon: "check" as const, text: state.qaEveryPageConfirmed ? GET_CHECKED : GET_CHECKED_HOME },
     { icon: "lock", text: GET_HOSTING },
     ...(photo ? [{ icon: "camera" as const, text: GET_PHOTO_LINK }] : []),
   ];
@@ -226,6 +255,9 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
+        {/* 13.2, after the strip (spec 13.1). */}
+        <WhoWeBuildFor />
+
         {/* 12.5. The ladder lines render here and again above the cards, on
             purpose (approved). */}
         <section className="np-section" id="what-you-get">
@@ -253,9 +285,11 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* The five themes, drawn from their own tokens: palette, the display
-            face, the signature edge and texture, the header and hero
-            composition. Names only, no sentence (docs/05 section 10.2). */}
+        {/* 13.4, after what you get. */}
+        <ListingAndSite />
+
+        {/* 13.3: the five themes, drawn from their own tokens, with the
+            pinned heading, lead and captions (docs/05 section 10.2). */}
         <ThemeShowcase />
 
         {/* 12.6: 8.5 steps 1 and 2 until version L, the pay step by the live
@@ -280,6 +314,9 @@ export function Landing({ state }: { state: LandingState }) {
             </ol>
           </div>
         </section>
+
+        {/* 13.5 with 13.7 merged in, after how it works. */}
+        <CheckedBeforeYouSee />
 
         {/* 12.7: the one line above the ladder, then the ladder as approved. */}
         <section className="np-section" id="pricing">
@@ -306,6 +343,10 @@ export function Landing({ state }: { state: LandingState }) {
             </ul>
           </div>
         </section>
+
+        {/* 13.6, after the refusals and never beside the ladder or the cards
+            (8.4): the refusals band sits between them. */}
+        <AskAnyone />
 
         {/* 12.10, as an accordion with no script. */}
         <section className="np-section" id="questions">
@@ -459,6 +500,168 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
 
 
 /* -------------------------------------------------------------------------- */
+/* Section 13                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** 13.2's rows in order, the pack each names. Its icon is the pack's own mark from the trade icon set. */
+const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine", "showroom_retail", "professional_b2b"];
+/** Whether 13.2 carries the bookkeeping row, which Harbor's caption and 13.5 row 5 couple to. */
+const BOOKKEEPING_LISTED = WHO_PACKS.includes("professional_b2b");
+
+function PackIcon({ pack }: { pack: PackId }) {
+  // The same inline SVG a tenant site draws: aria-hidden, focusable false, no text.
+  return <span className="tile" dangerouslySetInnerHTML={{ __html: iconSvg(packIcon(pack)) }} />;
+}
+
+function WhoWeBuildFor() {
+  return (
+    <section className="np-section" id="who-we-build-for">
+      <div className="np-container">
+        <div className="sec-head">
+          <h2 className="np-h1 sec-title">{WHO_HEADING}</h2>
+          <p className="np-lead sec-lead">{WHO_LEAD}</p>
+        </div>
+        <ul className="who-grid">
+          {WHO_ROWS.map((row, i) => (
+            <li key={row.kinds} className="who-card">
+              <PackIcon pack={WHO_PACKS[i] as PackId} />
+              <p className="who-kinds">{row.kinds}</p>
+              <p className="who-site">{row.site}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function ListingAndSite() {
+  return (
+    <section className="np-section" id="listing">
+      <div className="np-container">
+        <h2 className="np-h1 sec-title">{LISTING_HEADING}</h2>
+        <div className="ls-grid">
+          <div className="ls-card">
+            <Icon name="pin" />
+            <h3 className="np-h3">{LISTING_PROFILE.label}</h3>
+            <p>{firstSentence(DISCLOSURE_GBP)}</p>
+            <p>{FAQ_RANKINGS.first}</p>
+            <p className="ls-strong">{LISTING_PROFILE.noWork}</p>
+          </div>
+          <div className="ls-card">
+            <Icon name="site" />
+            <h3 className="np-h3">{LISTING_SITE.label}</h3>
+            <p className="ls-strong">{LISTING_SITE.build}</p>
+            <p>{`${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES}`}</p>
+          </div>
+        </div>
+        <div className="ls-note">
+          <Icon name="no" />
+          <p>{WILL_NOT_BEFORE_DOMAIN[0]}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 13.5. Row 2 and row 4 print only from `LANDING_PROOF_RUN` (C1, C2); row 3
+ * is computed here from every presentation the design system can render.
+ * Row 1 is refused (INV-16); row 5 is off while the bookkeeping row ships.
+ */
+const PRESENTATIONS = everyPresentation();
+const AA_PASSING = PRESENTATIONS.filter((p) => checkPresentation(p).length === 0).length;
+/** "135 of 135", or null the day one fails: the row never prints a partial count. */
+export const CONTRAST_FIGURE = AA_PASSING === PRESENTATIONS.length ? `${AA_PASSING} of ${PRESENTATIONS.length}` : null;
+
+function CheckedBeforeYouSee() {
+  const speed = speedRow();
+  const offHost = offHostRow();
+  const measured = speed !== null || offHost;
+  return (
+    <section className="np-section on-ink" id="checked">
+      <div className="np-container chk-grid">
+        <div className="chk-main">
+          <h2 className="np-h1 sec-title">{CHECKED_HEADING}</h2>
+          <ul className="chk-rows">
+            {speed ? (
+              <li className="chk-row">
+                <p className="chk-figure">{speedFigure(speed)}</p>
+                <p className="chk-caption">{CHECKED_SPEED}</p>
+                <ul className="chk-designs">
+                  {speed.map((r) => (
+                    <li key={r.theme}>
+                      <span className="chk-design">{THEMES[r.theme].label}</span> <span className="chk-score">{String(r.median)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ) : null}
+            {CONTRAST_FIGURE ? (
+              <li className="chk-row">
+                <p className="chk-figure">{CONTRAST_FIGURE}</p>
+                <p className="chk-caption">{CHECKED_CONTRAST}</p>
+              </li>
+            ) : null}
+            {offHost ? (
+              <li className="chk-row">
+                <p className="chk-figure">0</p>
+                <p className="chk-caption">{CHECKED_OFFHOST}</p>
+              </li>
+            ) : null}
+          </ul>
+          {measured && LANDING_PROOF_RUN ? (
+            <div className="chk-note">
+              <p>{CHECKED_NOTE}</p>
+              <p>
+                <time dateTime={LANDING_PROOF_RUN.date}>{proofDateLabel(LANDING_PROOF_RUN.date)}</time>
+              </p>
+            </div>
+          ) : null}
+        </div>
+        <div className="chk-away">
+          <h3 className="np-h3">{TURNS_AWAY_HEADING}</h3>
+          <ul>
+            {TURNS_AWAY.map((line) => (
+              <li key={line}>
+                <Icon name="no" />
+                <p>{line}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="chk-close">{TURNS_AWAY_CLOSE}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AskAnyone() {
+  const rows: { q: string; a: string }[] = [
+    { q: ASK_DOMAIN, a: DOMAIN_IF_WE_REGISTER },
+    { q: ASK_NOTICE, a: FAQ_CANCEL.a },
+    { q: ASK_WRITING, a: OFFER_EXPORT_SITE },
+    // "Only on a page that shows the price": this page renders the ladder.
+    { q: ASK_PRICE.q, a: ASK_PRICE.a },
+  ];
+  return (
+    <section className="np-section" id="ask-anyone">
+      <div className="np-container">
+        <h2 className="np-h1 sec-title">{ASK_HEADING}</h2>
+        <ul className="ask-list">
+          {rows.map((r) => (
+            <li key={r.q} className="ask-item">
+              <p className="ask-q">{r.q}</p>
+              <p className="ask-a">{r.a}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* The hero art                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -544,10 +747,21 @@ const SWATCHES = ["ink", "accent", "surface-alt", "line"] as const;
  * names, which are labels. The "Aa" specimen is generated content on an
  * `aria-hidden` element, drawn in the theme's own display face.
  */
+/** ADR-0010's versions per design, counted from the option sets. Null if the designs ever differ. */
+export function versionsPerDesign(): number | null {
+  const counts = THEME_IDS.map((id) => optionsFor("accent", id).length * optionsFor("motif", id).length * optionsFor("rhythm", id).length);
+  return counts.every((n) => n === counts[0]) ? (counts[0] as number) : null;
+}
+
 function ThemeShowcase() {
+  const versions = versionsPerDesign();
   return (
-    <div className="np-section showcase">
+    <section className="np-section showcase" id="designs">
       <div className="np-container">
+        <div className="sec-head">
+          <h2 className="np-h1 sec-title">{DESIGNS_HEADING}</h2>
+          {versions !== null ? <p className="np-lead sec-lead">{designsLead(versions)}</p> : null}
+        </div>
         <ul className="th-row">
           {SHOWCASE.map((id) => (
             <li key={id} className={`th-card th-${id}`}>
@@ -582,12 +796,18 @@ function ThemeShowcase() {
                   ))}
                 </span>
               </div>
+              <p className="th-caption">{designCaption(id)}</p>
             </li>
           ))}
         </ul>
       </div>
-    </div>
+    </section>
   );
+}
+
+/** 13.3's caption. Harbor names offices only while 13.2 lists bookkeeping (the ruling's coupling). */
+function designCaption(id: ThemeId): string {
+  return id === "harbor" && !BOOKKEEPING_LISTED ? HARBOR_CAPTION_NO_OFFICES : DESIGN_CAPTIONS[id];
 }
 
 /** Each showcase card's custom properties, read from the theme and its default motif, never retyped. */
@@ -795,7 +1015,7 @@ export const LANDING_CSS = minifyCss(`
 .stats-disclosure{margin-top:32px;padding-top:20px;border-top:1px solid rgba(207,224,214,.16);color:var(--np-inverse);max-width:none}
 
 /* What you get. */
-.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(196px,1fr))}
 .get-card{background:var(--np-surface);border:1px solid var(--np-line);border-radius:20px;padding:28px 26px 30px;
   display:flex;flex-direction:column;gap:10px;box-shadow:var(--lp-card)}
 .get-card .ico,.get-ladder .ico{width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
@@ -810,7 +1030,7 @@ export const LANDING_CSS = minifyCss(`
    until it is near the screen, which also keeps the four specimen faces off
    the first load. */
 .lp .showcase{background:var(--np-surface-alt);border-block:1px solid var(--np-line);padding:${fluid(40, 72)} 0;
-  content-visibility:auto;contain-intrinsic-size:auto 420px}
+  content-visibility:auto;contain-intrinsic-size:auto 640px}
 .th-row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
 .th-card{min-width:0;display:flex;flex-direction:column;gap:12px;padding:10px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:20px;box-shadow:var(--lp-card)}
@@ -940,6 +1160,90 @@ ${SHOWCASE.map(showcaseVars).join("\n")}
 .interest-sent{grid-column:1/-1;max-width:52ch}
 .interest-sent .np-h1{margin:10px 0 12px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);letter-spacing:-.018em}
 
+/* Band tones with section 13 in: surface, ink, surface, alt, surface, alt,
+   surface, ink, alt, ink, surface, alt, ink. No two neighbours match. */
+.lp #what-you-get,.lp #questions{background:var(--np-surface-alt)}
+#what-you-get .get-ladder{background:var(--np-surface)}
+.tile{display:inline-flex;flex:0 0 auto;width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
+.tile .ico{width:24px;height:24px}
+
+/* 13.2 who we build for: five packs, the pack's own trade mark on each. */
+.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.who-card{display:flex;flex-direction:column;gap:10px;padding:24px 22px 26px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:20px;box-shadow:var(--lp-card)}
+.who-card .tile{margin-bottom:8px}
+.who-kinds{margin:0;font-size:16.5px;line-height:1.4;font-weight:800;letter-spacing:-.005em}
+.who-site{margin:0;font-size:14.5px;line-height:1.55;color:var(--np-ink-muted)}
+
+/* 13.4 listing and website: two things, side by side, then the refusal. */
+.ls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.ls-card{padding:30px 30px 32px;border:1px solid var(--np-line);border-radius:22px;background:var(--np-surface);box-shadow:var(--lp-card)}
+.ls-card .ico{width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent);margin-bottom:16px}
+.ls-card .np-h3{margin:0 0 10px;font-size:21px}
+.ls-card p{margin:0 0 10px;font-size:15.5px;line-height:1.6;color:var(--np-ink-muted)}
+.ls-card p:last-child{margin-bottom:0}
+.ls-card .ls-strong{color:var(--np-ink);font-weight:700}
+.ls-note{display:flex;align-items:center;gap:14px;margin-top:20px;padding:16px 20px;border-radius:16px;
+  background:var(--np-surface-alt);border:1px solid var(--np-line)}
+.ls-note .ico{width:40px;height:40px;padding:9px;border-radius:12px;background:var(--np-surface);color:var(--np-accent)}
+.ls-note p{margin:0;font-weight:700;font-size:16px}
+
+/* 13.3 captions under the cards. */
+.th-caption{margin:0;padding:0 6px 6px;font-size:13.5px;line-height:1.5;color:var(--np-ink-muted)}
+
+/* 13.5 checked, on ink, with 13.7 as the panel beside it. */
+.chk-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.95fr);gap:40px 72px;align-items:start}
+.lp #checked .sec-title{color:var(--np-surface)}
+.chk-rows{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.chk-row{display:grid;grid-template-columns:250px minmax(0,1fr);gap:4px 28px;align-items:baseline;padding:22px 0;
+  border-top:1px solid rgba(207,224,214,.18)}
+.chk-row:last-child{border-bottom:1px solid rgba(207,224,214,.18)}
+.chk-figure{margin:0;font-family:var(--lp-font);font-weight:800;font-size:${fluid(34, 46)};line-height:1;letter-spacing:-.02em;color:var(--np-surface);white-space:nowrap}
+.chk-caption{margin:0;font-size:15.5px;line-height:1.5;color:var(--np-inverse)}
+.chk-designs{grid-column:2;list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chk-designs li{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid rgba(207,224,214,.24);border-radius:999px;font-size:13px}
+.chk-design{color:var(--np-inverse)}
+.chk-score{color:var(--np-surface);font-weight:800}
+.chk-note{margin-top:20px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;line-height:1.55;color:var(--np-inverse)}
+.chk-note p{margin:0}
+.chk-note time{color:var(--np-surface);font-weight:700}
+.chk-away{padding:28px;border-radius:22px;background:rgba(251,250,245,.05);border:1px solid rgba(207,224,214,.2)}
+.chk-away .np-h3{margin:0 0 8px;color:var(--np-surface);font-size:21px}
+.chk-away ul{list-style:none;margin:0;padding:0}
+.chk-away li{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid rgba(207,224,214,.16)}
+.chk-away li .ico{width:36px;height:36px;padding:7px;border-radius:10px;background:rgba(207,224,214,.1);color:var(--np-inverse)}
+.chk-away li p{margin:0;padding-top:6px;font-size:15.5px;line-height:1.5;color:var(--np-surface)}
+.chk-close{margin:16px 0 0;font-weight:700;color:var(--np-surface);font-size:15.5px}
+
+/* 13.6 questions to ask anyone. */
+.ask-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.ask-item{position:relative;padding:26px 28px 28px 28px;border:1px solid var(--np-line);border-radius:20px;background:var(--np-surface);box-shadow:var(--lp-card)}
+.ask-item::before{content:"";position:absolute;left:0;top:26px;bottom:26px;width:4px;border-radius:0 4px 4px 0;background:var(--np-accent)}
+.ask-q{margin:0 0 10px;font-family:var(--lp-font);font-weight:800;font-size:${fluid(19, 22)};line-height:1.25;letter-spacing:-.01em}
+.ask-a{margin:0;font-size:15.5px;line-height:1.6;color:var(--np-ink-muted)}
+
+@media (max-width:1060px){
+  .who-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .who-card{grid-column:span 2}
+  .who-card:nth-child(n+4){grid-column:span 3}
+  .chk-grid{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .ls-grid,.ask-list{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .who-grid{grid-template-columns:1fr;gap:12px}
+  .who-card,.who-card:nth-child(n+4){grid-column:auto;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:18px}
+  .who-card .tile{grid-row:1/span 2;margin:0}
+  .who-kinds,.who-site{grid-column:2}
+  .ls-card{padding:22px 20px}
+  .chk-row{grid-template-columns:1fr;gap:8px;padding:18px 0}
+  .chk-designs{grid-column:1}
+  .chk-away{padding:20px}
+  .ask-item{padding:20px 20px 22px 24px}
+  .ask-item::before{top:20px;bottom:20px}
+}
+
 /* Motion, transform only, never opacity (docs/05 5.2.6), and only for a
    reader who has not asked for less. The hero's two floating pieces settle
    once on load; below the fold, cards rise as they enter on a scroll-driven
@@ -950,7 +1254,7 @@ ${SHOWCASE.map(showcaseVars).join("\n")}
   .hv-laptop .wf-h{animation:lp-draw .8s cubic-bezier(.2,.7,.2,1) both}
   .hv-laptop .wf-h:nth-child(2){animation-delay:.08s}.hv-laptop .wf-h:nth-child(3){animation-delay:.16s}
   @supports (animation-timeline:view()){
-    .get-card,.th-card,.how-step,#pricing .tier{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+    .get-card,.th-card,.how-step,#pricing .tier,.who-card,.ls-card,.ask-item{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
   }
 }
 @keyframes lp-settle{from{transform:translateY(22px)}to{transform:none}}
