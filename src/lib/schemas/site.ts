@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { THEME_IDS } from "@/lib/design/themes";
 import { PACK_IDS } from "@/lib/industry/packs";
+import { FREE_OFFER_KINDS } from "@/lib/industry/offers";
 
 /**
  * Structured output contracts for the generation pipeline.
@@ -352,6 +353,27 @@ export const BusinessFacts = z.object({
   insuranceAccepted: z.array(z.string()).default([]),
   specialties: z.array(z.string()).default([]),
   gallery: z.array(GalleryItem).default([]),
+
+  /**
+   * Offers and capabilities. INV-9, docs/07 "Offers and capability claims",
+   * src/lib/industry/offers.ts.
+   *
+   * "Free" and "text us" are promises the business has to keep, so copy may
+   * state one only when the owner confirmed it here. A free offer's `terms` are
+   * its conditions, placed beside the offer (16 CFR 251.1(c)). `acceptsTexts`
+   * says the phone on record takes texts and a person answers them.
+   *
+   * Both are optional with no default, on purpose, like `sample`: absent on a
+   * record means no offer and no texts, and a record stored before the fields
+   * existed parses to the same value it had. A `.default([])` here would add a
+   * key to every parsed record, change `factsDigest` for every stored site and
+   * make promote and the stock takedown refuse them as changed since
+   * generation. Read them as `facts.freeOffers ?? []` and `=== true`.
+   */
+  freeOffers: z
+    .array(z.object({ kind: z.enum(FREE_OFFER_KINDS), terms: z.string().max(160).optional() }))
+    .optional(),
+  acceptsTexts: z.boolean().optional(),
 });
 export type BusinessFacts = z.infer<typeof BusinessFacts>;
 

@@ -5,7 +5,8 @@ import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/a
 import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import type { BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
-import { cancelAction, chooseTierAction, signOutAction, updateCardAction } from "./actions";
+import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { accountModel } from "./model";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
@@ -23,7 +24,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -53,6 +54,10 @@ export default async function AccountPage({
     subscription.state === "active" || subscription.state === "past_due" ? await billingReadOf(session.slug) : null;
   const model = accountModel(subscription, read, new Date());
   const statusView = await statusViewFor(session.slug, model.displayState, model.line);
+  // L10-kk2: the confirm step, only where a plan can be chosen. `off`, with no
+  // read, while FACT_CONFIRM_STEP_ENABLED is false.
+  const factsGate: FactsGate =
+    subscription.state === "claimed" || subscription.state === "canceled" ? await loadFactsGate(session.slug) : { kind: "off" };
 
   return (
     <AccountView
@@ -68,6 +73,9 @@ export default async function AccountPage({
       chooseTierAction={chooseTierAction}
       updateCardAction={updateCardAction}
       signOutAction={signOutAction}
+      factsGate={factsGate}
+      confirmFactsAction={confirmFactsAction}
+      reportFactsAction={reportFactsAction}
     />
   );
 }

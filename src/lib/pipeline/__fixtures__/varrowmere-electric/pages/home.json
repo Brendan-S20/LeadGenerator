@@ -32,11 +32,6 @@
           "label": "Call Now (586) 555-0133",
           "href": "tel:+15865550133",
           "kind": "call"
-        },
-        {
-          "label": "Text Us",
-          "href": "sms:+15865550133",
-          "kind": "text"
         }
       ]
     },
@@ -318,11 +313,6 @@
           "label": "Call Now (586) 555-0133",
           "href": "tel:+15865550133",
           "kind": "call"
-        },
-        {
-          "label": "Text Us",
-          "href": "sms:+15865550133",
-          "kind": "text"
         }
       ]
     }

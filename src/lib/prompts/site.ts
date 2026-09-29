@@ -1,5 +1,5 @@
 import type { BusinessFacts, SitePlan } from "@/lib/schemas/site";
-import { pack } from "@/lib/industry/packs";
+import { ctaFor, pack } from "@/lib/industry/packs";
 
 /**
  * Prompts are code. They are reviewed, versioned, and tested against fixtures
@@ -50,6 +50,21 @@ failure available to you, because it lands on this business's own website under
 their name and the liability is theirs.
 
 When you lack material, write less. A short honest page beats a long invented one.
+`.trim();
+
+/**
+ * Offers and capabilities, stated per page call rather than in the cached
+ * system prompt because the gate that enforces it reads the record per
+ * business. INV-9, src/lib/industry/offers.ts.
+ */
+export const OFFER_RULE = `
+OFFERS: call something free only when freeOffers in the CONFIRMED FACTS lists
+that kind, and write "text us" or link a text only when acceptsTexts is true.
+Write 24/7, same day, a response time, emergency service, licensed, certified,
+insured, bonded, a warranty, a guarantee, financing, no obligation, walk-ins or
+accepting new patients or clients only when the CONFIRMED FACTS say it. Words
+like these are claims even in a button, a heading, a question or a meta
+description. When the record is silent, leave them out.
 `.trim();
 
 export const REVIEW_PROVENANCE_RULE = `
@@ -165,12 +180,21 @@ export function writeUser(
   spec: SitePlan["pages"][number],
 ): string {
   const industry = pack(plan.pack);
+  // The actions this business's record supports, never the pack's raw labels:
+  // an offer ("free") or a capability ("text us") appears only when the record
+  // carries it, and every one it does not carry is banned by name. INV-9.
+  const cta = ctaFor(plan.pack, facts);
+  const primary = cta.primaryTerms
+    ? `PRIMARY ACTION: ${cta.primary}. Write its conditions, exactly as recorded, on the same page as the action: ${cta.primaryTerms}`
+    : `PRIMARY ACTION: ${cta.primary}.`;
+  const secondary = cta.secondary.length > 0 ? `SECONDARY: ${cta.secondary.join(", ")}.` : "SECONDARY: none.";
   return [
     `CONFIRMED FACTS\n${JSON.stringify(facts, null, 2)}`,
     `INDUSTRY PACK: ${industry.label}`,
     `WHAT THIS BUYER IS AFRAID OF: ${industry.coreFear}`,
-    `PRIMARY ACTION: ${industry.cta.primary}. SECONDARY: ${industry.cta.secondary.join(", ")}.`,
-    `BANNED CTA LABELS: ${industry.cta.banned.join(", ")}`,
+    `${primary} ${secondary}`,
+    `BANNED CTA LABELS: ${cta.banned.join(", ")}`,
+    OFFER_RULE,
     `WORD BUDGET FOR THE HOME PAGE: ${industry.words.min} to ${industry.words.max}, target ${industry.words.target}`,
     `READING GRADE CEILING: ${industry.readingGrade}`,
     `BANNED PHRASES: ${industry.bannedCopy.join("; ")}`,

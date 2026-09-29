@@ -11,7 +11,9 @@ A pack is not a skin. It carries eight things:
 1. **Core fear**, stated in one sentence. Everything else derives from it.
 2. **Home section order.** Cut from the tail when facts are thin, never from the head.
 3. **Required sections.** Missing one fails the build. This is how onboarding learns what to collect.
-4. **Primary and secondary conversion actions**, plus banned CTA labels.
+4. **Primary and secondary conversion actions**, plus banned CTA labels. The defaults are true of
+   every business in the pack. An offer ("free") or a capability ("text us") is a per-business fact,
+   chosen by `ctaFor` only when the record carries it. See "Offers and capability claims" below.
 5. **Word budget and reading grade ceiling**, from the conversion evidence.
 6. **Allowed themes.** The planner picks within the set.
 7. **Imagery direction**, fed to the sourcing step.
@@ -26,10 +28,10 @@ A pack is not a skin. It carries eight things:
 | Pack | Core fear | Dominant action | Non-negotiable |
 |---|---|---|---|
 | **trades_emergency** | Nobody will actually come out | Call | Availability promise, reviews, service area |
-| **trades_replacement** | Ripped off, damage hidden, price triples | Free estimate | License number, before and after with towns, price ranges |
+| **trades_replacement** | Ripped off, damage hidden, price triples | Estimate (free only when the record says so) | License number, before and after with towns, price ranges |
 | **showroom_retail** | Wasted trip, wrong choice | Visit or book | Browsable catalog, showroom logistics, brands carried |
 | **auto_marine** | Sold repairs I do not need | Book appointment | Specialties, named techs, approval policy, diagnostic fee |
-| **professional_b2b** | Out of their depth, unaffordable | Consultation | Practitioner bios, fee structure, jurisdiction disclaimers |
+| **professional_b2b** | Out of their depth, unaffordable | Consultation (free only when the record says so) | Practitioner bios, fee structure, jurisdiction disclaimers |
 | **medical_dental** | Pain, cost, wrong insurance | Request appointment | Insurance accepted, team, office interior, new patient info |
 
 ### trades_emergency
@@ -88,6 +90,78 @@ form. No urgency components at all.
 
 Dental sits below the healthcare median at 4.3 percent conversion while mobile drives roughly seven
 times the traffic of desktop. **[M]** That gap is a measurable opportunity, not a mystery.
+
+---
+
+## Offers and capability claims (INV-9, audit 2026-09-29)
+
+**Implementation: `src/lib/industry/offers.ts`** (`unsupportedOffers`, `unsupportedAction`,
+`FREE_OFFER_KINDS`) and `ctaFor` and `SECTION_FACTS` in `packs.ts`. Tests: `offers.test.ts`,
+`packs.test.ts`.
+
+"Free estimate", "24/7", "same-day", "licensed and insured" and "text us" are promises the business
+has to keep. INV-9's claims array only traces sentences the model marks as claims, and these phrases
+arrive unmarked, in a button label, a heading or a meta description. Two pack defaults stated an offer
+for every business in the pack, and the sample sites carried them: `tallypine-bookkeeping` says "free
+consultation" on every page and `vandenberg-roofing` says "Get My Free Estimate" eight times. Neither
+record says either business offers anything free. The hostile `bare-listing` page says "Licensed,
+bonded, insured. 24/7 emergency service." in its meta description against a record holding none of
+it, and the gate did not see it.
+
+**The rule.** An offer or capability phrase appears in generated copy only when the confirmed record
+states it. Questions and negated phrases are not claims and are skipped.
+
+- **Free** needs the proposed structured field `freeOffers` with the matching kind (estimate,
+  consultation, inspection, diagnostic, second opinion, service call), and its `terms` render beside
+  the offer. A free-text differentiator is not enough, because a condition inside a sentence cannot
+  be placed at the outset of the offer.
+- **Text us**, and any `sms:` action, needs the proposed `acceptsTexts: true`. A text link to a number
+  that cannot take texts is a dead end the customer never hears about.
+- **Everything else** needs the same kind of statement, not negated, in the named fields, or a
+  populated field where the field is the claim. The table is in `offers.ts`: always open (responsePromise,
+  or 00:00 to 24:00 on all seven days), same-day, response time (the same number and unit), emergency
+  service, licensed (licenses or a person's credential), certified, insured (insuranceLiability),
+  bonded, warranty (warranty), guarantee or money-back, financing (financing) and its terms ("no money
+  down", "0% APR", which must appear in the financing record), no obligation or no pressure, accepting
+  new patients or clients, walk-ins welcome.
+
+**The audit, every label and default in the packs:**
+
+| Where | Text | Finding | Change |
+|---|---|---|---|
+| trades_replacement primary | "Get My Free Estimate" | Offer, no fact | "Get My Estimate"; the free label is `cta.offer`, used only with `freeOffers` estimate |
+| professional_b2b primary | "Get a Free Consultation" | Offer, no fact | "Book a Consultation"; free label only with `freeOffers` consultation |
+| trades_emergency secondary | "Text Us" (and the renderer's `sms:` call bar link) | Capability, no fact | Moved to `cta.gated`, used only with `acceptsTexts` |
+| auto_marine "Get a Quote", "Book Appointment" | | No offer; a quote and a booking by phone are true of every shop | None |
+| showroom "Book a Showroom Visit", "Get Directions" | | No offer | None. "Get Directions" needs a street; showroom does not require one yet |
+| "See Price Ranges", "See Our Fees", "Check My Insurance" | | Gated already by `requiredData` (priceRanges, insuranceAccepted) | None |
+| trades_emergency rules 1 and 2 | availability, response time | Stated in prose only | Now mechanical through `always_open`, `same_day`, `response_time`, `emergency` |
+| Sections with no fact behind them | financing, warranty, gallery, brands, team, results and others | A section can be written with nothing true to say | `SECTION_FACTS` maps each kind to its fields; `results` maps to none, so it stays out until a field records outcomes |
+
+**Sources and labels.** 16 CFR 251.1 (the FTC Guide on "free"), read 2026-09-29 at law.cornell.edu:
+(a)(2) free offers "must be made with extreme care so as to avoid any possibility that consumers will
+be misled or deceived"; (c) conditions "should be set forth clearly and conspicuously at the outset of
+the offer". Michigan Consumer Protection Act, MCL 445.903(1), read 2026-09-29 at
+legislature.mi.gov: (c) representing that services have "characteristics ... or benefits ... that
+they do not have"; (g) "Advertising or representing goods or services with intent not to dispose of
+those goods or services as advertised or represented"; (bb) a representation that makes a person
+reasonably believe "the represented or suggested state of affairs to be other than it actually is".
+Scope: *Smith v Globe Life* (1999) and *Liss v Lewiston-Richards* (2007) exempted licensed trades,
+residential builders included, from the MCPA; press and law firm reports say *Attorney General v Eli
+Lilly & Co*, Mich. Sup. Ct. No. 165961, overruled both, so the exemption now turns on the specific
+conduct. **The opinion itself was not read and the two secondary reports disagree on the decision
+date. Flagged for counsel.** MCL 339.2411(2), the residential builder discipline list, was read and
+has no advertising subsection, so none is encoded. The conversion side is docs/06 section 9: "Free"
+carried the gain in one head-to-head **[C]**, and the rule that holds is to state the commitment
+level accurately **[I]**. That the scan's patterns catch the phrasings generators produce is **[I]**:
+`offers.test.ts` pins that it passes the five other recorded sample sites apart from their text links
+and fails the unsupported phrases above. It is a floor, not legal advice.
+
+**Waiting on pipeline-engineer** (interface in the journal, 2026-09-29): the two BusinessFacts
+fields, WRITE reading `ctaFor` instead of `cta.primary`, the QA gate calling `unsupportedOffers` on
+every page string and `unsupportedAction` on every action, the renderer's call bar reading
+`ctaFor(...).secondary`, the planner and gate honoring `SECTION_FACTS`, and re-recording the
+tallypine, vandenberg, wendlecote and varrowmere pages.
 
 ---
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM } from "./site";
+import { OFFER_RULE, PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM, writeUser } from "./site";
 import { THEME_IDS } from "@/lib/design/themes";
-import { REVIEW_PROVENANCE } from "@/lib/schemas/site";
+import { BusinessFacts, REVIEW_PROVENANCE, SitePlan } from "@/lib/schemas/site";
+import { PACK_IDS } from "@/lib/industry/packs";
 
 /**
  * The planner picks a theme id from prose, so the prose is the enumeration.
@@ -74,5 +75,74 @@ describe("the review provenance rule", () => {
       /placeholder\s+the\s+site\s+fills\s+from\s+the\s+business's\s+real\s+records/i,
     );
     expect(REVIEW_PROVENANCE_RULE).toMatch(/never\s+write\s+a\s+rating\s+average\s+or\s+a\s+review\s+total/i);
+  });
+});
+
+describe("writeUser: the actions come from the record through ctaFor (INV-9)", () => {
+  const facts = BusinessFacts.parse({
+    tenantId: "00000000-0000-4000-8000-0000000000ab",
+    legalName: "Test Co LLC",
+    displayName: "Test Co",
+    phone: "(313) 555-0100",
+  });
+  const planFor = (pack: SitePlan["pack"]): SitePlan =>
+    SitePlan.parse({
+      tone: "plainspoken",
+      theme: "foundry",
+      pack,
+      pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Calls", sections: ["hero"] }],
+    });
+  const prompt = (pack: SitePlan["pack"], f: BusinessFacts = facts) => {
+    const plan = planFor(pack);
+    return writeUser(f, plan, plan.pages[0]!);
+  };
+  const line = (text: string, head: string) => text.split("\n").find((l) => l.startsWith(head)) ?? "";
+
+  it("never prints an empty secondary list", () => {
+    for (const pack of PACK_IDS) {
+      expect(prompt(pack), pack).not.toMatch(/SECONDARY: \./);
+      expect(line(prompt(pack), "PRIMARY ACTION:"), pack).toMatch(/SECONDARY: \S/);
+    }
+    expect(line(prompt("trades_emergency"), "PRIMARY ACTION:")).toBe("PRIMARY ACTION: Call Now. SECONDARY: none.");
+  });
+
+  it("offers Text Us only with acceptsTexts, and bans it by name otherwise", () => {
+    expect(line(prompt("trades_emergency"), "BANNED CTA LABELS:")).toContain("Text Us");
+    const yes = prompt("trades_emergency", { ...facts, acceptsTexts: true });
+    expect(line(yes, "PRIMARY ACTION:")).toBe("PRIMARY ACTION: Call Now. SECONDARY: Text Us.");
+    expect(line(yes, "BANNED CTA LABELS:")).not.toContain("Text Us");
+  });
+
+  it("uses the neutral primary with no free offer on record, and bans the free one", () => {
+    expect(line(prompt("trades_replacement"), "PRIMARY ACTION:")).toMatch(/^PRIMARY ACTION: Get My Estimate\. /);
+    expect(line(prompt("trades_replacement"), "BANNED CTA LABELS:")).toContain("Get My Free Estimate");
+    expect(line(prompt("professional_b2b"), "PRIMARY ACTION:")).toMatch(/^PRIMARY ACTION: Book a Consultation\. /);
+    // Named only where it is banned.
+    const rest = prompt("professional_b2b").split("\n").filter((l) => !l.startsWith("BANNED CTA LABELS:")).join("\n");
+    expect(rest).not.toMatch(/free consultation/i);
+  });
+
+  it("uses the free label with its terms once the record carries them", () => {
+    const withOffer = { ...facts, freeOffers: [{ kind: "estimate" as const, terms: "For homes within 20 miles of Dearborn." }] };
+    const text = prompt("trades_replacement", withOffer);
+    expect(line(text, "PRIMARY ACTION:")).toContain("PRIMARY ACTION: Get My Free Estimate.");
+    expect(line(text, "PRIMARY ACTION:")).toContain("For homes within 20 miles of Dearborn.");
+    expect(line(text, "BANNED CTA LABELS:")).not.toContain("Get My Free Estimate");
+  });
+
+  it("carries the offer rule on every page call, free of em dashes", () => {
+    for (const pack of PACK_IDS) expect(prompt(pack)).toContain(OFFER_RULE);
+    expect(OFFER_RULE).not.toContain("\u2014");
+    expect(OFFER_RULE).toMatch(/freeOffers/);
+    expect(OFFER_RULE).toMatch(/acceptsTexts/);
+    // Ruling kk7: the gate enforces new patients and clients, so the rule names them.
+    expect(OFFER_RULE.replace(/\s+/g, " ")).toContain("accepting new patients or clients");
+  });
+
+  it("prints no offer field for a record that has none, so a stored record's prompt is unchanged by the fields existing", () => {
+    const text = prompt("trades_replacement");
+    const block = text.slice(0, text.indexOf("\n\nINDUSTRY PACK"));
+    expect(block).not.toContain('"freeOffers"');
+    expect(block).not.toContain('"acceptsTexts"');
   });
 });

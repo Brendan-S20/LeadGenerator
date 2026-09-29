@@ -2697,6 +2697,204 @@ samples serve.
 
 ---
 
+# 13. Landing v3 additions (draft pending compliance)
+
+**[DRAFT, PENDING COMPLIANCE. Written by growth, sprint 2026-09-29-kk. Nothing here is approved,
+pinned or wired.]** Brendan, 2026-09-29: the landing page "still feels basic and doesn't compete with
+competitors." The designer is upgrading visuals with the kk3-pinned copy. This section drafts new
+sections that competitor pages carry and that we can show truthfully with zero customers.
+
+What competitor pages have (read in `out/audit-kk/competitors/`, fetched 2026-09-29): an industry grid
+(Durable, "Built for your business"), a "What's included" inventory (Durable), a plan comparison table
+(Podium), FAQ groups such as "Contracts, Cancellation & Guarantee" (Broadly), and customer counts and
+logos ("Over 100,000 businesses trust Podium"). Counts, logos and testimonials are barred to us. The
+rest can be done honestly, below.
+
+Rules that bind this section, beyond section 12's:
+
+- Every line is pinned by compliance before it renders (kk3 posture). Brackets mean an approved
+  constant, imported, never retyped.
+- No invented fact, count, testimonial or logo. Every number cites a file in this repo and a date.
+- No named competitor. The Hibu twelve-month claim is banned and is not used, named or unnamed.
+- No image of a site renders here unless it is a sample under SG1 to SG9 with the SG4(a) bar in frame,
+  after `SAMPLES_GALLERY_APPROVED` flips.
+- Reading grade five to seven. Word budget: these sections add about 330 words. With them, answers 8 to
+  10 move to `/faq` (12.10) to stay near the audit's 850.
+
+## 13.1 Placement
+
+| After | New section | Why there |
+|---|---|---|
+| Proof strip | 13.2 Who we build for | Durable puts its industry grid second. "Who it's for" is audit F4 |
+| Sample sites, or in their place while the flag is off | 13.3 Five designs | Shows the look without a business in it |
+| What you get the day you pay | 13.4 Google listing and website | Explains the profile line the ladder marks Coming |
+| How it works | 13.5 Checked before you see it | Proof of the "checked" step |
+| What we will not do | 13.6 Questions to ask | Far from the ladder: 8.4 bars "compare to" framing near it |
+| 13.6 | 13.7 What our check turns away | Optional; merge into 13.5 if the page runs long |
+
+## 13.2 Who we build for
+
+**Status: ready for compliance.** Source: `src/lib/industry/packs.ts`. Each line names the pack's
+`examples` and its `requiredData`, which `runQaGate` blocks on (`src/lib/pipeline/qa.ts`, the
+"pack missing-required-data" blocker, every surface).
+
+Heading options: **A (recommended): "Who we build for"**. B: "Trades we build for" (false for a
+showroom).
+
+> Each kind of business gets its own page order and its own must-haves.
+>
+> **Plumbing, drains, emergency heating and cooling, locksmiths.** The site says when you answer, near
+> the top. We don't build it without that.
+>
+> **Roofing, siding, windows, concrete, remodeling.** The site shows your price ranges, your license
+> number and your past jobs. We don't build it without them.
+>
+> **Auto repair, collision, marine service.** The site posts your diagnostic fee, your warranty in
+> months and miles, and your techs by name.
+>
+> **Flooring, furniture, kitchen and bath, lighting.** The site shows your hours and the brands you
+> carry.
+
+Evidence: `trades_emergency` home order puts `availability` third, a required section, and
+`responsePromise` is required data (both blockers). Not claimed, because only the prompt enforces them:
+the "Call Now" label (`src/lib/prompts/site.ts` line 172) and "never an implied 24/7" (no gate check).
+`trades_replacement` requires `priceRanges`,
+`licenses`, `gallery` ("past jobs", not "photos": the kk renderer draws gallery entries as text job
+cards); `auto_marine` requires `diagnosticFee`, `warranty` (months, miles), `people`; `showroom_retail`
+requires `brands`, `hours`.
+
+Left off, on purpose: `professional_b2b` (docs/03 pre-launch list: counsel confirms MRPC lettering
+"before the professional pack ships"), and `medical_dental` (outside the "contractors and local shops"
+eyebrow; its HIPAA rules do not fit one line). Conflict for the queen: the gallery's
+`tallypine-bookkeeping` is `professional_b2b`. Either compliance rules the counsel item covers law only
+and this line is added, "**Bookkeeping, accounting, insurance.** The site names who does the work and
+posts your fees.", or that sample leaves the gallery.
+
+## 13.3 Five designs
+
+**Status: ready for compliance.** Source: `src/lib/design/themes.ts` (`bestFor`, surface, type,
+`headingTransform`, list layout), ADR-0007, ADR-0010.
+
+Visual: five swatch cards drawn from each theme's own tokens (surface, ink, heading face, set in the
+theme's name). No business name, no screenshot, so no gallery flag. Accent colors are left off: the
+accent axis has three options per theme, so one swatch color would be false for two of them.
+
+> **Five designs, made by hand**
+>
+> The software picks the design that fits your trade. It does not make up colors or layouts. Each
+> design comes in 27 versions.
+>
+> **Ironwood.** A dark page with heavy capitals. For roofing, concrete, auto and marine.
+>
+> **Harbor.** A warm white page with serif headings. For showrooms and offices.
+>
+> **Foundry.** A white page with rounded cards. It fits almost any business.
+>
+> **Heritage.** Warm paper and a centered crest. For family businesses with a long history.
+>
+> **Dispatch.** Tight type and price tables. For call-out trades, where your hours decide the call.
+
+Coupling: a caption names only kinds of business that 13.2 lists (Harbor loses "offices" if the
+bookkeeping line is not added). "27 versions" is ADR-0010's 3 x 3 x 3 and changes with it.
+
+## 13.4 Your Google listing and your website
+
+**Status: ready for compliance.** Mostly approved text, imported. New words: the heading, the two
+labels, and one sentence. "We build the site and host it." was the gg-approved 8.2 headline's
+second sentence; K3-H2 replaced that headline, so it needs its own pin.
+
+> **Your Google listing and your website are two different things**
+>
+> **Your Google Business Profile.** [DISCLOSURE_GBP, first sentence] [8.6 rankings answer, paragraph 1,
+> verbatim] No plan includes work on your profile today.
+>
+> **Your website.** We build the site and host it. [8.6 rankings answer, paragraph 2, first three
+> sentences, verbatim]
+>
+> [K3-N1]
+
+The new sentence is PS6: the ladder labels profile work Coming, so this block must not read as if we
+manage it. Coupling: it comes off in the commit that ships profile work. If this block ships, FAQ 6 may
+shorten to its last sentence.
+
+## 13.5 Checked before you see it
+
+**Status: ready for compliance, with one re-measure owed.** Heading options: **A (recommended):
+"Checked before you see it"**. B: "Built to a standard".
+
+| Number | Caption | Source, date |
+|---|---|---|
+| 100 | Accessibility score on phones, in every test run, all five designs. | `out/fonts-fix/lighthouse/summary.txt`, 18 Lighthouse mobile runs, 2026-09-28 |
+| 98 to 100 | Phone speed score, middle of three runs, for each design. | Same file: medians ironwood 100, foundry 100, harbor 99, heritage 98, dispatch 98. One foundry run of 91 is recorded, not dropped |
+| 135 of 135 | Versions of our designs that pass the AA contrast test for readable text. | `src/lib/design/variation.test.ts`, "passes WCAG AA on every pair it renders, in every presentation"; 135/135, designer journal 2026-09-29 |
+| 0 | Files your site loads from another company's server. | `out/fonts-b6/summary.json`, 22 page loads, offHost 0, 2026-09-28; enforced by the INV-30 B5 gate in `src/lib/pipeline/qa-rendered.ts` and `src/app/site/csp.ts` |
+| Grade 7 | The reading level we write your home page to. Past grade 9, it fails. | `src/lib/pipeline/qa.ts` lines 682 to 696; `packs.ts` `readingGrade` 7 for all four 13.2 packs |
+
+> We measured these on a test site we built. We have no customer sites to measure yet.
+
+Conditions: (1) the Lighthouse rows are re-run on the build that ships, all five designs, three runs
+each (the F1 rule), because the kk visual work landed after 2026-09-28; the page prints that run's
+numbers and date. (2) The "0" row comes off in any commit that adds an outside load, for example call
+tracking for the Coming report. (3) Lighthouse is not named on the page, to avoid any Google
+association; the source table names it for the office.
+
+**Finding: K3-D4 and K3-Q3 cannot ship as written.** `runQaGate` computes reading grade and word count
+on the home page only (`qa.ts` lines 205 to 208). "Every page is checked for reading level and length"
+is false today. Either the pipeline extends both checks to every page, or D4 reads "Your home page is
+checked for reading level and length before you see it." The row above already says home page.
+
+## 13.6 Questions to ask anyone selling you a website
+
+**Status: ready for compliance.** Recommended over a category table. It makes no claim about any
+vendor, so nothing on it goes stale. The buyer checks his own contract.
+
+> **Questions to ask anyone selling you a website**
+>
+> **Who is the domain registered to?** [DOMAIN_IF_WE_REGISTER]
+>
+> **How much notice do I give to cancel?** "Cancel from your account. No fee, no notice period." (8.6,
+> approved)
+>
+> **If I leave, do I keep the writing, or a license to use it?** [OFFER_EXPORT_SITE] ("The site and
+> the writing are yours. Ask and we export them to you.")
+>
+> **Can I see the price without a sales call?** Yes. It's on this page.
+
+Why each question (for the office, never rendered), each re-read 2026-09-29: "The Domain Name we
+provide you for your website will be registered to us." (https://hibu.com/legal/general-terms);
+"written notice of non-renewal is provided to BirdEye at least 90 days prior to the date of renewal"
+(https://birdeye.com/terms/, section 2.3, updated May 13, 2026); "we grant you a non-exclusive,
+worldwide and perpetual right to use ... any written copy" (Hibu, same page, now "provided you paid for
+the Service in full in advance"). Price without a call: six of nine bundle vendors publish none
+(`docs/research/competitive-landscape.md` 1.2, 2026-09-21).
+
+Refused, the category table ("typical agency / DIY builder / us"): "typical" has no source; the agency
+facts are [reported]; "DIY builders do nothing for your Google profile" is false for Wix (published
+partnership, landscape 0.3); and **Broadly's $350 setup fee is gone**. Its page read 2026-09-29 says
+"No, Broadly has no setup fees, hidden charges, or per-user fees." Landscape 1.1, 1.2, 4.5 and 5.4
+are stale on this; the analyst should correct them, and "$0 setup, $350 less than Broadly" must never
+ship.
+
+## 13.7 What our check turns away
+
+**Status: ready for compliance. Optional.** Each line is a blocker in `runQaGate`.
+
+> **What our check turns away**
+>
+> - A roofing site with no price ranges.
+> - An auto shop site with no diagnostic fee on it.
+> - A home page over 745 words.
+> - Stock lines like "quality workmanship" and "years of experience."
+> - A claim we can't trace to a fact about your business.
+>
+> A site that fails any of these is not shown to you.
+
+Evidence: `packs.ts` `requiredData` (`priceRanges`, `diagnosticFee`), `words.max` 745 and
+`bannedCopy`; `qa.ts` blockers "pack missing-required-data", "copy word-budget", "copy banned-phrase"
+(every section of every page), "INV-9 unsourced-claim".
+
+---
+
 ## Out of scope for this document
 
 Cold outbound copy (subject lines, openers, the preview link email) is **not** in this spec and must

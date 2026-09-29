@@ -28,7 +28,7 @@
       "imageSlot": "hero-house",
       "actions": [
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         },
@@ -419,7 +419,7 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         },

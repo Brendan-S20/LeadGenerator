@@ -1,6 +1,6 @@
 import { SitePage, SitePlan, type BusinessFacts, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
-import { checkPlanFit, runQaGate, type QaReport, type QaSurface } from "./qa";
+import { checkPlanFit, populatedFields, runQaGate, type QaReport, type QaSurface } from "./qa";
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
 import { renderSite } from "@/lib/render/html";
 import type { StockImage } from "@/lib/photos/stock";
@@ -10,7 +10,7 @@ import { gateRenderedSite, mediaIdsInText } from "./qa-rendered";
 import { composePages } from "./dress";
 import { THEME_IDS, type ThemeId } from "@/lib/design/themes";
 import type { PresentationRecord } from "@/lib/design/variation";
-import type { PackId } from "@/lib/industry/packs";
+import { SECTION_FACTS, type PackId } from "@/lib/industry/packs";
 import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
 import type { OwnerImage } from "@/lib/photos/stock";
@@ -237,6 +237,28 @@ export interface GenerateSiteOptions {
   ownerPhotos?: OwnerPhotoSource;
 }
 
+/**
+ * The plan with every section the record cannot back taken out, before WRITE
+ * sees it. A kind listed in SECTION_FACTS is written from those fields, and
+ * with none populated it has nothing true to say (`results` has no field at
+ * all), so the planner's choice of it is dropped here rather than written and
+ * refused. The QA gate refuses the same sections on the written pages, which
+ * is the backstop for a writer that adds one. A page left with no section is
+ * dropped with it; a plan is never cut to no pages, the gate answers that.
+ */
+export function backedPlan(plan: SitePlan, facts: BusinessFacts): SitePlan {
+  // One definition of "populated", the gate's, so the plan and the gate agree.
+  const known = populatedFields(facts);
+  const backed = (kind: SitePlan["pages"][number]["sections"][number]): boolean => {
+    const fields = SECTION_FACTS[kind];
+    return !fields || fields.some((f) => known.has(f));
+  };
+  const pages = plan.pages
+    .map((page) => ({ ...page, sections: page.sections.filter(backed) }))
+    .filter((page) => page.sections.length > 0);
+  return pages.length > 0 ? { ...plan, pages } : plan;
+}
+
 export async function generateSite(
   facts: BusinessFacts,
   options: GenerateSiteOptions = {},
@@ -263,7 +285,8 @@ export async function generateSite(
   // The model's theme choice is discarded, not merged; plan fit below judges
   // the pinned theme against the pack, so a pin the pack does not allow fails
   // the gate rather than being quietly swapped for one it does.
-  const planned = pinned ? { ...modelPlan, value: { ...modelPlan.value, theme: pinned.theme } } : modelPlan;
+  const themed = pinned ? { ...modelPlan.value, theme: pinned.theme } : modelPlan.value;
+  const planned = { ...modelPlan, value: backedPlan(themed, facts) };
 
   // Pages share a cached prompt prefix. That caching is the difference between
   // roughly eighteen cents and sixty cents per site.

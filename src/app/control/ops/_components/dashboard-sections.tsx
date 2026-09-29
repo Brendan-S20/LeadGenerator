@@ -219,6 +219,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         group={needsAttention.stockTakedown}
         note="A withdrawn stock photo whose site was not rebuilt without it (the frame no longer loads), or whose customer email did not send (INV-29 P3, SR6). Do what each row says first: a refused site needs a regenerate or the photo promote before the re-run can rebuild it. The re-run then rebuilds and retries the email; it never puts another photo in. An email marked position_refilled or no_position has no send path yet. Not modeled without the ops_audit ledger (files mode)."
       />
+      {needsAttention.factCorrections ? (
+        <AttentionTable
+          id="attn-fact-reports"
+          title="Owner fact reports"
+          group={needsAttention.factCorrections}
+          note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Not modeled in postgres mode until the db provider carries the fact tables."
+        />
+      ) : null}
       <AttentionTable
         id="attn-inv2"
         title="Action log unnotified past 36 hours"

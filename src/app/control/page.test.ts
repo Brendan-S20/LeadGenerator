@@ -1480,13 +1480,21 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
   });
 
-  it("today's record: heritage misses the bar on consecutive sets, so row 2 is off; row 4 prints 0 with the run's date", async () => {
-    expect(speedRow()).toBeNull();
+  it("today's record (KK8-R1 pass on the offer-work build): every design meets the bar, so row 2 prints 99 to 100 with each median; row 4 prints 0; the run's date", async () => {
+    const speed = speedRow();
+    expect(speed?.map((r) => [r.theme, r.median])).toEqual([
+      ["ironwood", 100],
+      ["harbor", 99],
+      ["foundry", 100],
+      ["heritage", 100],
+      ["dispatch", 100],
+    ]);
     expect(offHostRow()).toBe(true);
     const html = text(await landing());
-    expect(html).not.toContain(COPY.CHECKED_SPEED);
+    expect(html).toContain(`<p class="chk-figure">99 to 100</p><p class="chk-caption">${COPY.CHECKED_SPEED}</p>`);
     expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
     expect(html).toContain('<time dateTime="2026-09-29">September 29, 2026</time>');
+    expect(LANDING_PROOF_RUN?.runDir).toBe("out/kk-landing-v5/proof");
   });
 
   it("the page renders exactly the record: rows, figures and date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {

@@ -4966,6 +4966,13 @@ Each of these needs a phrase in `description` or `differentiators`. `bare-listin
 
 **KK6 conditions: met.** M1: both keys are in the keys, the labels, the lines and both CHECKs in 0021. M2: `view.tsx:240` is gated, and `facts-flag-off.test.ts:80` asserts "Something went wrong." N1: `attestations-cli.ts:74` redacts. F1 to F3 and F5 still stand before the flag flips.
 
+**Status 2026-09-29 (sprint kk9, KK8-R1, C1 and C2 on the offer-work build): PASS. The whole working tree may merge as one change.** Read `out/kk-landing-v5/proof/` in full. The fifteen Lighthouse 13.5.0 JSONs (mobile, simulated, one host each at port 4840, fetched 22:45:21 to 22:48:04 UTC) give ironwood 100, 100, 100; harbor 99, 99, 99; foundry 100, 99, 100; heritage 99, 100, 100; dispatch 100, 100, 99. Accessibility is 100 and CLS 0 in every run, and no Lighthouse load makes an off-host request. `network-log.json` has 60 loads, 204 requests, all 200, 0 off host and 0 CSP entries. With the Lighthouse loads that makes 75 loads and 258 requests.
+- **C1 met; row 2 prints "99 to 100".** No run is under 97, so ironwood, harbor and heritage, carried from the kk4 set, do not trip the consecutive-set clause. `priorSubBar` names those three, which is correct. No other preview-site set was taken between kk4 and this one.
+- **C2 and KK8-R1 met; row 4 stays "0".** The export survives at the scratchpad `ship5`. Its `src` matches the working tree byte for byte, and its 29 untracked files hash to the fingerprint. The only files changed after the export are the record, its test and the journal, and no render path reads any of them.
+- **The record matches the files**, and `page.test.ts` pins it. Files mode, keys unset: 5 files, 225 passed. kk6 M1 and M2 and kk7 M1 to M4 are met, and `supabase/migrations/0021_fact_confirmation.sql` carries both keys.
+- **KK9-C1, the commit.** The commit message cites `out/kk-landing-v5/proof` and the fingerprint line. `out/` is gitignored, so the run files are kept until the next pass replaces the record.
+- **C2-R missed, not a block.** The log still has no origin or time for each load. The date holds anyway, because the log's file time (22:45:18) falls between `started-at` and the first Lighthouse fetch on the same server. The next pass that replaces `LANDING_PROOF_RUN` writes both into each load. Without them, row 4 goes off.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan

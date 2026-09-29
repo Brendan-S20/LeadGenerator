@@ -17,7 +17,7 @@
       "imageSlot": "roof-detail",
       "actions": [
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         },
@@ -205,7 +205,7 @@
       "body": "Same week, up on the roof, photos before a price.",
       "actions": [
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         },

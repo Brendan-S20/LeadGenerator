@@ -3,11 +3,18 @@ import { theme, type ThemeId } from "@/lib/design/themes";
 import {
   BANNED_HEADINGS,
   PROHIBITED_OFFERS,
+  SECTION_FACTS,
   UNIVERSAL_BANNED_COPY,
+  ctaFor,
   pack,
   type PackId,
 } from "@/lib/industry/packs";
+import { freeOfferKind, unsupportedAction, unsupportedOffers, type UnsupportedOffer } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
+import { bannedPhrasePattern } from "./banned-phrase";
+
+/** Re-exported: the gate's matcher is the one DISCOVER uses too. */
+export { bannedPhrasePattern };
 
 /**
  * The QA gate. Stage 6 of the pipeline.
@@ -24,7 +31,10 @@ import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
  * Scope, stated exactly: reading grade is gated on every page; banned phrases
  * on every section of every page and on each page's title and meta
  * description; the word budget on the home page only, because the packs define
- * a home budget and no other, and no per-page number has a source yet.
+ * a home budget and no other, and no per-page number has a source yet. Offer
+ * and capability phrases (src/lib/industry/offers.ts) on every string a reader
+ * sees, titles and meta descriptions included, and on every action's target;
+ * a section kind listed in SECTION_FACTS only with a populated field behind it.
  */
 
 export type Severity = "blocker" | "warning";
@@ -159,51 +169,6 @@ function pageCopy(page: SitePage): string {
 /* Banned phrase matching                                                      */
 /* -------------------------------------------------------------------------- */
 
-/** A letter or digit in any script. A phrase may not start or end inside one. */
-const WORD_CHAR = "[\\p{L}\\p{N}]";
-/**
- * Between two words of a phrase: any run of spaces or hyphens, typed or
- * typographic. Not a line break: the gate joins a section's fields with one,
- * and a heading ending "number" above an item starting "One" is not a phrase.
- */
-const JOINER = "[\\t \\u00A0\\u202F\\-\\u2010-\\u2013]+";
-/** An apostrophe, straight or curly. */
-const APOSTROPHE = "['\\u2018\\u2019\\u02BC]";
-/**
- * Endings a phrase's last word may carry and still be the phrase. Substring
- * matching caught "cures" and "unbeatably"; whole-word matching keeps them with
- * this closed list and nothing else, so "premiere" is not "premier".
- */
-const INFLECTION = "(?:s|es|d|ed|ly)?";
-
-const patternCache = new Map<string, RegExp>();
-
-/**
- * The matcher for one banned phrase: whole words, case-insensitive and
- * Unicode-aware, so "cure" never matches "secure" or "manicure". Inside the
- * phrase a space and a hyphen are the same joiner ("top notch", "top-notch",
- * "state of the art"), an apostrophe matches its curly forms, and a comma is
- * optional ("fast friendly service").
- */
-export function bannedPhrasePattern(phrase: string): RegExp {
-  const key = phrase.toLowerCase();
-  const cached = patternCache.get(key);
-  if (cached) return cached;
-  const body = key
-    .trim()
-    .split(/[\s\-]+/)
-    .map((word) =>
-      word
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        .replace(/['\u2018\u2019\u02BC]/g, APOSTROPHE)
-        .replace(/,/g, ",?"),
-    )
-    .join(JOINER);
-  const re = new RegExp(`(?<!${WORD_CHAR})${body}${INFLECTION}(?!${WORD_CHAR})`, "iu");
-  patternCache.set(key, re);
-  return re;
-}
-
 /** The phrases that apply to a pack, one per spelling variant ("top notch" and "top-notch" are one). */
 export function bannedPhrases(extra: readonly string[] = []): string[] {
   const seen = new Map<string, string>();
@@ -289,14 +254,88 @@ function pageStrings(value: unknown): string[] {
   return [];
 }
 
-function populatedFields(facts: BusinessFacts): Set<string> {
+/**
+ * Fields of the record that hold something. `false` states nothing a claim can
+ * rest on (`acceptsTexts: false` is the absence of the capability), and `{}`
+ * is an empty record (`hours: {}` names no hour).
+ */
+export function populatedFields(facts: BusinessFacts): Set<string> {
   const out = new Set<string>();
   for (const [key, value] of Object.entries(facts)) {
     if (NOT_A_FACT.has(key)) continue;
-    if (value === undefined || value === null) continue;
+    if (value === undefined || value === null || value === false) continue;
     if (Array.isArray(value) && value.length === 0) continue;
     if (typeof value === "string" && value.trim() === "") continue;
+    if (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) continue;
     out.add(key);
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Offers and capabilities. INV-9, docs/07 "Offers and capability claims".     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Keys whose values are identifiers or targets, not words a reader sees. Every
+ * other string on a section is copy, so a field added to Section later is
+ * scanned by default rather than skipped by default.
+ */
+const NOT_COPY = new Set(["kind", "sourceField", "href", "path", "imageSlot", "beforeSlot", "afterSlot", "photoSlot", "provenance"]);
+
+/** Every string a reader can see in a value, one per line, identifier keys excluded. */
+function copyStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const v of value) copyStrings(v, out);
+  else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) if (!NOT_COPY.has(k)) copyStrings(v, out);
+  }
+  return out;
+}
+
+function offerFinding(hit: UnsupportedOffer, where: string, on: string): Finding {
+  return {
+    severity: "blocker",
+    rule: "INV-9 unsupported-offer",
+    where,
+    detail: `${on} "${hit.match}" (${hit.claim}) with no fact behind it. Needs ${hit.needs}. ${hit.source}. Drop the phrase; never add a fact to keep it.`,
+  };
+}
+
+/** Whitespace-folded and lowercased, so terms wrapped or recased by the writer still count as present. */
+function folded(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * A supported free offer whose record carries terms must show them on the same
+ * page. 16 CFR 251.1(c): the conditions of a free offer sit at its outset, not
+ * behind a click. Offers with no terms on record need nothing here.
+ */
+function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts): Finding[] {
+  const offers = facts.freeOffers ?? [];
+  if (!offers.some((o) => o.terms && o.terms.trim() !== "")) return [];
+  const withoutOffers: BusinessFacts = { ...facts, freeOffers: [] };
+  const copy = [page.title, page.metaDescription, ...page.sections.flatMap((s) => copyStrings(s))].join("\n");
+  const pageText = folded(copy);
+  const out: Finding[] = [];
+  const seen = new Set<string>();
+  // The free phrases on this page, found by asking the scan with the offers
+  // taken away; each one it names is an offer the record then has to carry.
+  for (const hit of unsupportedOffers(copy, withoutOffers)) {
+    if (hit.claim !== "free_offer") continue;
+    const kind = freeOfferKind(hit.match);
+    const terms = offers.find((o) => o.kind === kind)?.terms?.trim();
+    if (!terms || seen.has(kind)) continue;
+    seen.add(kind);
+    if (!pageText.includes(folded(terms))) {
+      out.push({
+        severity: "blocker",
+        rule: "INV-9 free-offer-terms",
+        where: page.path,
+        detail: `"${hit.match}" is on this page but its terms on record ("${terms}") are not. 16 CFR 251.1(c): the conditions sit with the offer.`,
+      });
+    }
   }
   return out;
 }
@@ -324,6 +363,11 @@ export function runQaGate(
   const findings: Finding[] = [];
   const known = populatedFields(facts);
   const industry = packId ? pack(packId) : null;
+  // The pack's bans plus every offer or capability label this record does not
+  // carry ("Get My Free Estimate" with no free estimate on record, "Text Us"
+  // with no acceptsTexts). Never `industry.cta.banned` alone.
+  const bannedLabels = packId ? ctaFor(packId, facts).banned.map((b) => b.toLowerCase()) : [];
+  const packBanned = new Set((industry?.cta.banned ?? []).map((b) => b.toLowerCase()));
 
   const home = pages.find((p) => p.path === "/") ?? pages[0];
   const homeCopy = home ? pageCopy(home) : "";
@@ -340,11 +384,46 @@ export function runQaGate(
       ["metaDescription", page.metaDescription],
     ] as const) {
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
+      for (const hit of unsupportedOffers(text, facts)) {
+        findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
+      }
     }
+    findings.push(...freeOfferTermsFindings(page, facts));
 
     for (const [i, section] of page.sections.entries()) {
       const where = `${page.path} section[${i}] (${section.kind})`;
       const text = sectionText(section);
+
+      // INV-9, the unmarked claims. An offer or capability phrase ("free
+      // estimate", "24/7", "licensed and insured", "text us") asserts a fact
+      // whether or not the writer filed it as a claim, so every string a reader
+      // sees on the section is read, the claims' own text included.
+      const offerHits = unsupportedOffers(copyStrings(section).join("\n"), facts);
+      for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
+      const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
+      for (const action of section.actions) {
+        const hit = unsupportedAction(action, facts);
+        if (!hit || offerSeen.has(`${hit.claim}:${hit.match.toLowerCase()}`)) continue;
+        // An sms: link under a "Text Us" label is one defect, already named by
+        // the label. Under any other label the target is the only tell.
+        if (unsupportedOffers(action.label, facts).some((h) => h.claim === hit.claim)) continue;
+        findings.push(offerFinding(hit, `${where} action "${action.label}"`, "Links"));
+      }
+
+      // A section of a kind written from named fields has nothing true to say
+      // when none of them holds anything. `results` maps to no field at all.
+      const backing = SECTION_FACTS[section.kind];
+      if (backing && !backing.some((f) => known.has(f))) {
+        findings.push({
+          severity: "blocker",
+          rule: "INV-9 section-without-facts",
+          where,
+          detail:
+            backing.length === 0
+              ? `No business_facts field records what a "${section.kind}" section states, so it can only be invented. Remove it.`
+              : `A "${section.kind}" section is written from ${backing.map((f) => `business_facts.${f}`).join(" or ")}, and none is populated. Remove it.`,
+        });
+      }
 
       // INV-9. Every claim must trace to a populated field of the confirmed record.
       for (const claim of section.claims) {
@@ -381,12 +460,15 @@ export function runQaGate(
       }
 
       for (const action of section.actions) {
-        if (industry && industry.cta.banned.some((b) => action.label.toLowerCase() === b.toLowerCase())) {
+        const label = action.label.trim().toLowerCase();
+        if (bannedLabels.includes(label)) {
           findings.push({
             severity: "blocker",
             rule: "cta banned-label",
             where,
-            detail: `"${action.label}" describes what the form does, not what the buyer gets. This pack forbids it.`,
+            detail: packBanned.has(label)
+              ? `"${action.label}" describes what the form does, not what the buyer gets. This pack forbids it.`
+              : `"${action.label}" states an offer or capability this business's record does not carry. INV-9: use the pack's neutral label or drop the action.`,
           });
         }
       }

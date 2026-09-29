@@ -11,8 +11,9 @@
  * docs/03-compliance.md.
  */
 
-import type { SectionKind } from "@/lib/schemas/site";
+import type { BusinessFacts, SectionKind } from "@/lib/schemas/site";
 import type { ThemeId } from "@/lib/design/themes";
+import type { FactsForOffers, FreeOfferKind, OfferFacts } from "./offers";
 
 export const PACK_IDS = [
   "trades_emergency",
@@ -32,8 +33,23 @@ export interface IndustryPack {
   examples: string[];
   /** Section order for the home page. Cut from the tail, never the head. */
   home: SectionKind[];
-  /** Conversion actions, and label text this pack must never use. */
-  cta: { primary: string; secondary: string[]; banned: string[] };
+  /**
+   * Conversion actions, and label text this pack must never use.
+   *
+   * `primary` and `secondary` are true of every business in the pack, so they
+   * state no offer. An offer ("free") or a capability ("text us") is a fact
+   * about one business and lives in `offer` or `gated`, chosen by `ctaFor`
+   * only when the confirmed record carries it. INV-9, src/lib/industry/offers.ts.
+   */
+  cta: {
+    primary: string;
+    /** The offer variant of the primary, used only when facts.freeOffers carries `kind`. */
+    offer?: { label: string; kind: FreeOfferKind };
+    secondary: string[];
+    /** Secondary actions that state a capability, used only when the named fact is true. */
+    gated?: Array<{ label: string; requires: keyof Pick<OfferFacts, "acceptsTexts"> }>;
+    banned: string[];
+  };
   /** Sections that must be present, or the QA gate fails the build. */
   required: SectionKind[];
   /** Home page copy budget in words. Unbounce, roughly 41,000 landing pages. */
@@ -72,7 +88,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
     home: ["hero", "trust_bar", "availability", "services", "reviews", "service_area", "process", "faq", "cta"],
     cta: {
       primary: "Call Now",
-      secondary: ["Text Us"],
+      secondary: [],
+      // A text link to a number that cannot take texts is a dead end the caller
+      // never hears about, at the moment they are standing in water.
+      gated: [{ label: "Text Us", requires: "acceptsTexts" }],
       banned: [...UNIVERSAL_BANNED_CTA, "Request Information", "Schedule a Consultation"],
     },
     required: ["hero", "trust_bar", "availability", "reviews", "service_area"],
@@ -115,7 +134,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "cta",
     ],
     cta: {
-      primary: "Get My Free Estimate",
+      // docs/06 section 9: "Free" carried the gain [C], and the rule that holds is
+      // to state the commitment accurately. Free only when the record says so.
+      primary: "Get My Estimate",
+      offer: { label: "Get My Free Estimate", kind: "estimate" },
       secondary: ["Call", "See Price Ranges"],
       banned: [...UNIVERSAL_BANNED_CTA, "Request Information"],
     },
@@ -240,7 +262,8 @@ export const PACKS: Record<PackId, IndustryPack> = {
     examples: ["Law", "Accounting", "Insurance", "Consulting", "Financial advice"],
     home: ["hero", "trust_bar", "services", "bios", "results", "reviews", "process", "fees", "faq", "cta"],
     cta: {
-      primary: "Get a Free Consultation",
+      primary: "Book a Consultation",
+      offer: { label: "Get a Free Consultation", kind: "consultation" },
       secondary: ["Call", "See Our Fees"],
       banned: [...UNIVERSAL_BANNED_CTA, "Submit Inquiry"],
     },
@@ -331,6 +354,68 @@ export const PACKS: Record<PackId, IndustryPack> = {
 export function pack(id: PackId): IndustryPack {
   return PACKS[id];
 }
+
+export interface ResolvedCta {
+  primary: string;
+  /** The free offer's conditions, placed beside the primary action. 16 CFR 251.1(c). */
+  primaryTerms?: string;
+  secondary: string[];
+  /** The pack's bans plus every offer or capability label this record does not support. */
+  banned: string[];
+}
+
+/**
+ * The conversion actions for one business. The prompt, the gate and the
+ * renderer read this, never `cta.primary` alone, so an offer label reaches a
+ * page only when the confirmed record carries the offer. With no record of an
+ * offer this returns the neutral label, which is true of everyone in the pack.
+ */
+export function ctaFor(id: PackId, facts: FactsForOffers): ResolvedCta {
+  const { cta } = PACKS[id];
+  const want = cta.offer;
+  const offer = want ? (facts.freeOffers ?? []).find((o) => o.kind === want.kind) : undefined;
+  const gated = cta.gated ?? [];
+  const allowed = gated.filter((g) => facts[g.requires] === true).map((g) => g.label);
+  const refused = [
+    ...(want && !offer ? [want.label] : []),
+    ...gated.filter((g) => facts[g.requires] !== true).map((g) => g.label),
+  ];
+  const terms = offer?.terms?.trim();
+  return {
+    primary: want && offer ? want.label : cta.primary,
+    ...(terms ? { primaryTerms: terms } : {}),
+    secondary: [...cta.secondary, ...allowed],
+    banned: [...cta.banned, ...refused],
+  };
+}
+
+/**
+ * The business_facts fields a section kind is written from. A section of a
+ * listed kind has nothing true to say when none of its fields is populated, so
+ * the planner drops it and the gate refuses it (pipeline-engineer wires both).
+ * Kinds not listed are structural or written from the universal fields.
+ *
+ * `results` maps to nothing on purpose: no field records outcomes, verdicts or
+ * recoveries, so a results section today can only be invented, and in law any
+ * dollar figure also needs the MRPC 7.1 disclaimer. It stays out of every site
+ * until a sourced field exists.
+ */
+export const SECTION_FACTS: Partial<Record<SectionKind, readonly (keyof BusinessFacts)[]>> = {
+  availability: ["responsePromise"],
+  pricing: ["priceRanges", "diagnosticFee"],
+  fees: ["priceRanges"],
+  financing: ["financing"],
+  warranty: ["warranty"],
+  gallery: ["gallery"],
+  brands: ["brands"],
+  showroom: ["hours"],
+  specialties: ["specialties"],
+  diagnostic_policy: ["diagnosticFee"],
+  bios: ["people"],
+  team: ["people"],
+  insurance: ["insuranceAccepted"],
+  results: [],
+};
 
 /**
  * Universal banned copy.

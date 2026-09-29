@@ -27,11 +27,6 @@
           "label": "Call (734) 555-0127",
           "href": "tel:+17345550127",
           "kind": "call"
-        },
-        {
-          "label": "Text Us",
-          "href": "sms:+17345550127",
-          "kind": "text"
         }
       ]
     },

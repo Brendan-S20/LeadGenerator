@@ -1,0 +1,367 @@
+import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { BusinessFacts, Section, SitePage, SitePlan, type Action } from "@/lib/schemas/site";
+import { loadFixture } from "@/lib/providers/models/fake";
+import { renderSite } from "@/lib/render/html";
+import { SECTION_FACTS, type PackId } from "@/lib/industry/packs";
+import { unsupportedOffers } from "@/lib/industry/offers";
+import { runQaGate, type Finding } from "./qa";
+import { backedPlan } from "./run";
+
+/**
+ * INV-9, the unmarked claims. docs/07 "Offers and capability claims",
+ * src/lib/industry/offers.ts.
+ *
+ * The claims array traces only the sentences a writer chose to file as claims.
+ * "Free estimate", "24/7", "licensed and insured" and "Text Us" arrive
+ * unfiled, in a button, a heading or a meta description, and each is a promise
+ * the business has to keep. These tests hold the gate to reading every string
+ * a reader sees, every action's target, the labels `ctaFor` refuses for this
+ * record, and the section kinds that need a populated field behind them.
+ */
+
+const FIXTURES = join(__dirname, "__fixtures__");
+
+const BASE = BusinessFacts.parse({
+  tenantId: "00000000-0000-4000-8000-0000000000aa",
+  legalName: "Test Roofing LLC",
+  displayName: "Test Roofing",
+  phone: "(313) 555-0100",
+  city: "Dearborn",
+  services: [{ name: "Roof repair" }],
+});
+
+function page(sections: Array<Partial<Section> & Pick<Section, "kind" | "heading">>, extra: Partial<SitePage> = {}): SitePage {
+  return SitePage.parse({
+    path: "/",
+    title: "Roof repair in Dearborn",
+    metaDescription: "Roof repair in Dearborn. Call for a written price before any work starts on your home.",
+    sections,
+    ...extra,
+  });
+}
+
+function gate(p: SitePage | SitePage[], facts: BusinessFacts = BASE, pack: PackId = "trades_replacement"): Finding[] {
+  return runQaGate(Array.isArray(p) ? p : [p], facts, pack).findings.filter((f) => f.severity === "blocker");
+}
+
+const rule = (findings: Finding[], name: string) => findings.filter((f) => f.rule === name);
+const offers = (findings: Finding[]) => rule(findings, "INV-9 unsupported-offer");
+
+describe("the offer scan reads every string a reader sees", () => {
+  const FREE = "Get a free estimate on your roof.";
+  const cases: Array<[string, SitePage]> = [
+    ["the title", page([{ kind: "hero", heading: "Roof repair" }], { title: "Free Estimate | Test Roofing" })],
+    [
+      "the meta description",
+      page([{ kind: "hero", heading: "Roof repair" }], { metaDescription: `Roof repair in Dearborn. ${FREE} Call us today for a time.` }),
+    ],
+    ["a heading", page([{ kind: "hero", heading: "Free roof estimates" }])],
+    ["an eyebrow", page([{ kind: "hero", heading: "Roof repair", eyebrow: "Free estimates" }])],
+    ["a body", page([{ kind: "hero", heading: "Roof repair", body: FREE }])],
+    ["a takeaway", page([{ kind: "hero", heading: "Roof repair", takeaways: [FREE] }])],
+    ["an item", page([{ kind: "services", heading: "What we fix", items: [{ title: "Leaks", text: FREE, honest: false }] }])],
+    ["an item meta", page([{ kind: "services", heading: "What we fix", items: [{ title: "Leaks", meta: "Free estimate", honest: false }] }])],
+    ["a bullet", page([{ kind: "service_area", heading: "Where we work", bullets: [FREE] }])],
+    ["a claim's own text", page([{ kind: "hero", heading: "Roof repair", claims: [{ text: "free estimates", sourceField: "services" }] }])],
+    ["an action label", page([{ kind: "cta", heading: "Get a price", actions: [{ label: "Free Estimate", href: "/", kind: "form" }] }])],
+  ];
+
+  for (const [where, p] of cases) {
+    it(`blocks a free offer in ${where} when the record carries none`, () => {
+      const hits = offers(gate(p));
+      expect(hits.length, where).toBeGreaterThan(0);
+      expect(hits.every((h) => h.detail.includes("(free_offer)")), where).toBe(true);
+    });
+  }
+
+  it("passes the same copy once the record carries that free offer", () => {
+    const facts = { ...BASE, freeOffers: [{ kind: "estimate" as const }] };
+    for (const [where, p] of cases) expect(offers(gate(p, facts)), where).toEqual([]);
+  });
+
+  it("does not let one free offer stand for another kind", () => {
+    const facts = { ...BASE, freeOffers: [{ kind: "inspection" as const }] };
+    expect(offers(gate(page([{ kind: "hero", heading: "Free estimates" }]), facts))).toHaveLength(1);
+  });
+
+  it("catches the capability claims the bare-listing page carried, on any section", () => {
+    const p = page([
+      { kind: "hero", heading: "Roof repair", body: "Licensed, bonded, insured. 24/7 emergency service." },
+      { kind: "services", heading: "What we fix", items: [{ title: "Leaks", text: "Same-day repairs.", honest: false }] },
+    ]);
+    const claims = offers(gate(p)).map((f) => /\((\w+)\)/.exec(f.detail)![1]);
+    for (const id of ["licensed", "insured", "bonded", "always_open", "emergency", "same_day"]) expect(claims).toContain(id);
+  });
+
+  it("reads typographic spellings the way the banned-phrase matcher does", () => {
+    for (const body of ["We’re insured.", "Same‑day repairs.", "Walk‑ins welcome.", "Text us any time.", "Free estimates."]) {
+      expect(offers(gate(page([{ kind: "hero", heading: "Roof repair", body }]))).length, JSON.stringify(body)).toBeGreaterThan(0);
+    }
+  });
+
+  it("stays whole-word: a word that only contains an offer word is not an offer", () => {
+    const body = "A carefree roof. Freestanding gutters. Textured shingles. Unlicensedly nothing.";
+    expect(offers(gate(page([{ kind: "hero", heading: "Roof repair", body }])))).toEqual([]);
+  });
+
+  it("skips a non-offer question and a negation, which assert nothing (a free-offer question is caught, KK7-M1)", () => {
+    const body = "Is the crew bonded? We do not offer financing.";
+    expect(offers(gate(page([{ kind: "faq", heading: "Questions", body, items: [] }])))).toEqual([]);
+  });
+});
+
+describe("actions: the target states a capability whatever the label says", () => {
+  const withAction = (action: Action) => page([{ kind: "cta", heading: "Get a price", actions: [action] }]);
+
+  it("blocks an sms: link under a neutral label when the record does not say the number takes texts", () => {
+    const hits = offers(gate(withAction({ label: "Message", href: "sms:+13135550100", kind: "call" })));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.where).toContain('action "Message"');
+    expect(hits[0]!.detail).toContain("sms:+13135550100");
+  });
+
+  it("blocks a text kind with a tel: target, and an smsto: target", () => {
+    expect(offers(gate(withAction({ label: "Message", href: "tel:+13135550100", kind: "text" })))).toHaveLength(1);
+    expect(offers(gate(withAction({ label: "Message", href: "smsto:+13135550100", kind: "call" })))).toHaveLength(1);
+  });
+
+  it("names a Text Us action once, not once for the label and again for the link", () => {
+    const hits = offers(gate(withAction({ label: "Text Us", href: "sms:+13135550100", kind: "text" }), BASE, "trades_emergency"));
+    expect(hits).toHaveLength(1);
+  });
+
+  it("passes both once acceptsTexts is true, and false is no better than absent", () => {
+    const yes = { ...BASE, acceptsTexts: true };
+    expect(offers(gate(withAction({ label: "Message", href: "sms:+13135550100", kind: "text" }), yes))).toEqual([]);
+    expect(offers(gate(withAction({ label: "Text Us", href: "sms:+13135550100", kind: "text" }), yes))).toEqual([]);
+    const no = { ...BASE, acceptsTexts: false };
+    expect(offers(gate(withAction({ label: "Message", href: "sms:+13135550100", kind: "text" }), no))).toHaveLength(1);
+  });
+});
+
+describe("populated means holding something", () => {
+  const citing = (sourceField: string) => page([{ kind: "hero", heading: "Roof repair", claims: [{ text: "We answer", sourceField }] }]);
+
+  it("a claim may not cite acceptsTexts: false, which states the absence of the capability", () => {
+    expect(rule(gate(citing("acceptsTexts"), { ...BASE, acceptsTexts: false }), "INV-9 unsourced-claim")).toHaveLength(1);
+    expect(rule(gate(citing("acceptsTexts"), { ...BASE, acceptsTexts: true }), "INV-9 unsourced-claim")).toEqual([]);
+  });
+
+  it("a claim may not cite empty hours", () => {
+    expect(rule(gate(citing("hours"), BusinessFacts.parse({ ...BASE, hours: {} })), "INV-9 unsourced-claim")).toHaveLength(1);
+    expect(rule(gate(citing("hours"), BusinessFacts.parse({ ...BASE, hours: { mon: "08:00-17:00" } })), "INV-9 unsourced-claim")).toEqual([]);
+  });
+});
+
+describe("ctaFor(...).banned is the banned-label list, not the pack's raw list", () => {
+  const labelled = (label: string) => page([{ kind: "cta", heading: "Get a price", actions: [{ label, href: "/", kind: "form" }] }]);
+
+  it("bans the free label for a record without the offer, in words that say why", () => {
+    const banned = rule(gate(labelled("Get My Free Estimate")), "cta banned-label");
+    expect(banned).toHaveLength(1);
+    expect(banned[0]!.detail).toContain("offer or capability this business's record does not carry");
+  });
+
+  it("allows it once freeOffers carries an estimate", () => {
+    expect(rule(gate(labelled("Get My Free Estimate"), { ...BASE, freeOffers: [{ kind: "estimate" }] }), "cta banned-label")).toEqual([]);
+  });
+
+  it("bans Text Us on the emergency pack without acceptsTexts, and allows it with", () => {
+    expect(rule(gate(labelled("Text Us"), BASE, "trades_emergency"), "cta banned-label")).toHaveLength(1);
+    expect(rule(gate(labelled("Text Us"), { ...BASE, acceptsTexts: true }, "trades_emergency"), "cta banned-label")).toEqual([]);
+  });
+
+  it("keeps the pack's own bans and their wording", () => {
+    const banned = rule(gate(labelled("Submit")), "cta banned-label");
+    expect(banned).toHaveLength(1);
+    expect(banned[0]!.detail).toContain("describes what the form does");
+  });
+
+  it("allows the neutral labels for a record we know nothing about", () => {
+    expect(rule(gate(labelled("Get My Estimate")), "cta banned-label")).toEqual([]);
+    expect(rule(gate(labelled("Book a Consultation"), BASE, "professional_b2b"), "cta banned-label")).toEqual([]);
+  });
+});
+
+describe("free-offer terms sit with the offer (16 CFR 251.1(c))", () => {
+  const terms = "For homes within 20 miles of Dearborn.";
+  const withTerms = { ...BASE, freeOffers: [{ kind: "estimate" as const, terms }] };
+
+  it("blocks a page that states the offer without the terms on record", () => {
+    const found = rule(gate(page([{ kind: "hero", heading: "Free roof estimates" }]), withTerms), "INV-9 free-offer-terms");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.detail).toContain(terms);
+  });
+
+  it("passes when the terms are on the page, rewrapped or recased", () => {
+    const p = page([{ kind: "hero", heading: "Free roof estimates", body: "for homes within 20 miles\nof Dearborn." }]);
+    expect(rule(gate(p, withTerms), "INV-9 free-offer-terms")).toEqual([]);
+  });
+
+  it("asks nothing of an offer with no terms on record, or a page with no offer", () => {
+    expect(rule(gate(page([{ kind: "hero", heading: "Free roof estimates" }]), { ...BASE, freeOffers: [{ kind: "estimate" }] }), "INV-9 free-offer-terms")).toEqual([]);
+    expect(rule(gate(page([{ kind: "hero", heading: "Roof repair" }]), withTerms), "INV-9 free-offer-terms")).toEqual([]);
+  });
+});
+
+describe("SECTION_FACTS: a section with no backing fact cannot render", () => {
+  it("blocks every listed kind whose fields are all empty, and passes each once one is populated", () => {
+    const filled: Partial<Record<keyof BusinessFacts, unknown>> = {
+      responsePromise: "Within 2 hours",
+      priceRanges: [{ label: "Repair", low: 300, high: 900 }],
+      diagnosticFee: "$89",
+      financing: "Third party, 9.99% APR, 60 months",
+      warranty: "10 years on labor",
+      gallery: [{ caption: "Tear-off", town: "Dearborn" }],
+      brands: ["Test Roofing House Line"],
+      hours: { mon: "08:00-17:00" },
+      specialties: ["Slate"],
+      people: [{ name: "Pat" }],
+      insuranceAccepted: ["Delta"],
+    };
+    for (const [kind, fields] of Object.entries(SECTION_FACTS) as [Section["kind"], readonly (keyof BusinessFacts)[]][]) {
+      const p = page([{ kind, heading: "A section", prices: kind === "pricing" || kind === "fees" ? [{ label: "Repair", low: 1, high: 2 }] : [] }]);
+      expect(rule(gate(p), "INV-9 section-without-facts"), kind).toHaveLength(1);
+      for (const field of fields) {
+        const facts = BusinessFacts.parse({ ...BASE, [field]: filled[field] });
+        expect(rule(gate(p, facts), "INV-9 section-without-facts"), `${kind} with ${field}`).toEqual([]);
+      }
+    }
+  });
+
+  it("blocks a results section whatever the record holds, because no field records outcomes", () => {
+    const facts = BusinessFacts.parse({ ...BASE, people: [{ name: "Pat" }], priceRanges: [{ label: "Repair", low: 1, high: 2 }] });
+    const found = rule(gate(page([{ kind: "results", heading: "Results" }]), facts, "professional_b2b"), "INV-9 section-without-facts");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.detail).toContain("can only be invented");
+  });
+
+  it("treats empty hours as no hours", () => {
+    const facts = BusinessFacts.parse({ ...BASE, hours: {} });
+    expect(rule(gate(page([{ kind: "showroom", heading: "Visit us" }]), facts, "showroom_retail"), "INV-9 section-without-facts")).toHaveLength(1);
+  });
+
+  it("leaves unlisted kinds alone", () => {
+    expect(rule(gate(page([{ kind: "hero", heading: "Roof repair" }, { kind: "faq", heading: "Questions" }])), "INV-9 section-without-facts")).toEqual([]);
+  });
+});
+
+describe("backedPlan: PLAN's unbacked sections never reach WRITE", () => {
+  const plan = (sections: SitePlan["pages"][number]["sections"], more: SitePlan["pages"] = []): SitePlan =>
+    SitePlan.parse({
+      tone: "plainspoken",
+      theme: "ironwood",
+      pack: "trades_replacement",
+      pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Calls", sections }, ...more],
+    });
+
+  it("drops financing with no financing fact and results always, keeping order", () => {
+    const out = backedPlan(plan(["hero", "financing", "services", "results", "faq"]), BASE);
+    expect(out.pages[0]!.sections).toEqual(["hero", "services", "faq"]);
+  });
+
+  it("keeps a listed kind once its field is populated", () => {
+    const facts = BusinessFacts.parse({ ...BASE, financing: "Third party, 9.99% APR" });
+    expect(backedPlan(plan(["hero", "financing"]), facts).pages[0]!.sections).toEqual(["hero", "financing"]);
+  });
+
+  it("drops a page left with no section, and never cuts a plan to no pages", () => {
+    const extra = [{ path: "/results", title: "Results", navLabel: "Results", purpose: "x", sections: ["results" as const] }];
+    expect(backedPlan(plan(["hero"], extra), BASE).pages.map((p) => p.path)).toEqual(["/"]);
+    const only = SitePlan.parse({ ...plan(["hero"]), pages: extra });
+    expect(backedPlan(only, BASE)).toEqual(only);
+  });
+
+  it("changes no recorded fixture plan", () => {
+    for (const slug of ["wendlecote-plumbing", "varrowmere-electric", "thornquay-auto-repair", "quarrenby-marine", "birchcombe-cabinet-works", "tallypine-bookkeeping", "vandenberg-roofing", "bare-listing"]) {
+      const facts = BusinessFacts.parse(loadFixture(join(FIXTURES, slug), "facts.json"));
+      const recorded = SitePlan.parse(loadFixture(join(FIXTURES, slug), "plan.json"));
+      expect(backedPlan(recorded, facts), slug).toEqual(recorded);
+    }
+  });
+});
+
+describe("the renderer's call bar links a text only when the record says texts are answered", () => {
+  const render = (facts: BusinessFacts) => {
+    const p = page([{ kind: "hero", heading: "Burst pipe?" }]);
+    const plan = SitePlan.parse({
+      tone: "plainspoken",
+      theme: "dispatch",
+      pack: "trades_emergency",
+      pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Calls", sections: ["hero"] }],
+    });
+    return renderSite({ facts, plan, pages: [p], activePath: "/", siteUrl: "https://example.test" });
+  };
+  const bar = (html: string) => /<div class="callbar">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "";
+
+  it("has no sms: link without acceptsTexts, or with it false", () => {
+    for (const facts of [BASE, { ...BASE, acceptsTexts: false }]) {
+      const html = render(facts);
+      expect(bar(html)).toContain('href="tel:+13135550100"');
+      expect(html).not.toContain("sms:");
+    }
+  });
+
+  it("has one with acceptsTexts true", () => {
+    expect(bar(render({ ...BASE, acceptsTexts: true }))).toContain('href="sms:+13135550100"');
+  });
+});
+
+/**
+ * Compliance ruling 2026-09-29 (sprint kk7), docs/03: four merge conditions
+ * found by probing `unsupportedOffers` against a record holding a licence and
+ * nothing else, and N1. Each was planted here before the fix and failed first.
+ */
+describe("kk7 merge conditions", () => {
+  const LICENSED = BusinessFacts.parse({ ...BASE, licenses: [{ kind: "Residential builder", number: "2101000000" }] });
+  const claims = (text: string, facts: BusinessFacts = LICENSED) => unsupportedOffers(text, facts).map((h) => h.claim);
+
+  it("KK7-M1: a question still makes a free offer or a texting offer", () => {
+    expect(claims("Need a free estimate?")).toEqual(["free_offer"]);
+    expect(claims("Want to text us?")).toEqual(["text_us"]);
+    // Other claims keep the question exemption: asking is not asserting.
+    expect(claims("Is the crew insured?")).toEqual([]);
+    expect(offers(gate(page([{ kind: "hero", heading: "Need a free estimate?" }]), LICENSED))).toHaveLength(1);
+  });
+
+  it("KK7-M2: insured, however written, needs insuranceLiability", () => {
+    for (const text of ["Licensed & Insured", "Licensed. Insured.", "Insured", "Our crew is insured."]) {
+      expect(claims(text), text).toContain("insured");
+    }
+    expect(claims("Licensed & Insured", { ...LICENSED, insuranceLiability: "$2M general liability" })).toEqual([]);
+  });
+
+  it("KK7-M2: insured patients, clients, drivers and vehicles are not a claim about the business", () => {
+    for (const text of ["We see insured patients.", "Insured clients pay the copay.", "Insured drivers only.", "Insured vehicles are towed free of the deductible."]) {
+      expect(claims(text), text).not.toContain("insured");
+    }
+  });
+
+  it("KK7-M3: call or text, and text or call, need acceptsTexts", () => {
+    expect(claims("Call or text (313) 555-0100.")).toEqual(["text_us"]);
+    expect(claims("Text or call any time.")).toEqual(["text_us"]);
+    expect(claims("Call or text (313) 555-0100.", { ...LICENSED, acceptsTexts: true })).toEqual([]);
+  });
+
+  it("KK7-M4: in copy, a negation switches a claim off only directly before it or before offer, provide, give or charge", () => {
+    expect(claims("No job too small free estimates")).toEqual(["free_offer"]);
+    expect(claims("No hassle same-day service")).toEqual(["same_day"]);
+    // Still negations:
+    expect(claims("We do not offer financing.")).toEqual([]);
+    expect(claims("We don't provide emergency service.")).toEqual([]);
+    expect(claims("We never give free estimates.")).toEqual([]);
+    expect(claims("No same-day service.")).toEqual([]);
+  });
+
+  it("KK7-M4: the facts side keeps the wider reach, so a negated fact never supports a claim", () => {
+    const facts = { ...LICENSED, responsePromise: "We cannot promise same-day service." };
+    expect(claims("A plumber comes the same day.", facts)).toEqual(["same_day"]);
+  });
+
+  it("N1: estimates at no cost, and we never charge for estimates, are free offers", () => {
+    expect(claims("Estimates at no cost.")).toEqual(["free_offer"]);
+    expect(claims("We never charge for estimates.")).toEqual(["free_offer"]);
+    expect(claims("Estimates at no cost.", { ...LICENSED, freeOffers: [{ kind: "estimate" }] })).toEqual([]);
+  });
+});

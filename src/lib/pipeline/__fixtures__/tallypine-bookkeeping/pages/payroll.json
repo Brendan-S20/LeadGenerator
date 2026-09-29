@@ -37,7 +37,7 @@
       "imageSlot": "payroll-detail",
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },
@@ -151,7 +151,7 @@
     {
       "kind": "cta",
       "takeaways": [],
-      "heading": "Book a free consultation about payroll",
+      "heading": "Book a consultation about payroll",
       "claims": [],
       "items": [],
       "bullets": [],
@@ -162,7 +162,7 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },

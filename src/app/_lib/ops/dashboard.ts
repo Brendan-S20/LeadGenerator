@@ -16,6 +16,8 @@ import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
+import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
+import { redactLiveLinks } from "./outbox";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -31,13 +33,15 @@ import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedow
  * The needs-attention queue is a surface, not an actuator (INV-28 clause 5,
  * ADR-0022 decision 2): each row names where an operator would look and what
  * would act on it, as text or a plain GET link to a confirm page; nothing here
- * posts. Eight groups: stock and owner photos pending review, generations in
+ * posts. Nine groups: stock and owner photos pending review, generations in
  * qa_failed, lifecycle notices owed (slice 6d, L5 and L6; the L10 list),
  * site_rebuilt notices owed (compliance condition G2), owner-photo changes on
  * the live version with no `action_log` row (compliance condition CF2),
  * stock takedowns whose re-dress or customer notice has not succeeded (INV-29
- * P3, SR6, from the same ops_audit ledger), and the 36-hour unnotified
- * `action_log` rows (INV-2, B3). The last reads the
+ * P3, SR6, from the same ops_audit ledger), owner reports that a fact on
+ * their site is wrong (L10-kk2; each holds that tenant's checkout until an
+ * operator resolves it with the fact-corrections command), and the 36-hour
+ * unnotified `action_log` rows (INV-2, B3). The last reads the
  * same loader as the 6-hourly alert (`./unnotified.ts`), lists every late row
  * whether or not the alert went (O5), and says when the alert cannot send or
  * the check failed.
@@ -98,6 +102,13 @@ export interface NeedsAttentionView {
   readonly ownerLedger: AttentionGroup;
   /** Withdrawn stock photos whose re-dress or customer notice has not succeeded (INV-29 P3, SR6). Not modeled without the ops_audit ledger. */
   readonly stockTakedown: AttentionGroup;
+  /**
+   * Owner reports that a fact on their site is wrong, still open (L10-kk2).
+   * Each holds that tenant's checkout. Always set by `collectDashboard`;
+   * optional only so a hand-built view (scripts/screenshot-ops.tsx) still
+   * compiles without it.
+   */
+  readonly factCorrections?: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
@@ -145,6 +156,12 @@ export interface DashboardDeps {
   /** Where the alert's readiness is read (OPS_ALERT_TO, the sender, CRON_SECRET). */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly alertSender?: (env: Readonly<Record<string, string | undefined>>) => unknown | null;
+  /**
+   * One tenant's owner fact reports (L10-kk2), or null when this backend has
+   * no store for them (postgres before the provider tables land). Defaults to
+   * the attestation store's per-tenant read.
+   */
+  readonly factCorrectionsFor?: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -284,6 +301,51 @@ async function rebuiltGroup(ledger: LifecycleLedger | null, servedRef: (slug: st
     });
   }
   return { modeled: true, rows };
+}
+
+/**
+ * L10-kk2: every open owner report that a fact is wrong, one row each, read
+ * per tenant over the listed prospects (no new cross-tenant read). The row
+ * carries what the operator needs to act: the facts named and the owner's
+ * note, with any credential-bearing link cut to its origin (INV-14 B2). The
+ * note is the owner's words for the operator, shown here and in the CLI, and
+ * nowhere a page is built from. What acts on it is the fact-corrections
+ * command, never a control here (INV-28 clause 5).
+ */
+async function factCorrectionsGroup(
+  prospects: readonly ProspectRow[],
+  read: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null,
+): Promise<AttentionGroup> {
+  if (!read) return { modeled: false, rows: [] };
+  const rows: AttentionRow[] = [];
+  const unread: string[] = [];
+  for (const p of prospects) {
+    let open: FactCorrectionRecord[];
+    try {
+      open = openCorrections(await read(p.slug));
+    } catch {
+      unread.push(p.slug);
+      continue;
+    }
+    for (const c of open) {
+      const named = c.fields.length > 0 ? `wrong: ${c.fields.join(", ")}` : "no fact named";
+      const note = c.note ? `; note: "${redactLiveLinks(c.note.replace(/\n/g, " / "))}"` : "";
+      rows.push({
+        slug: p.slug,
+        primary: p.businessName ?? p.slug,
+        secondary: `Owner report ${c.id}, ${named}${note}. Checkout is held for this tenant.`,
+        at: c.reportedAt,
+        href: `/ops/prospects/${p.slug}`,
+        cli: `correct the record and regenerate if a fact is wrong, then: npm run facts:corrections -- resolve ${p.slug} ${c.id} --outcome facts_updated|no_change_needed --operator "First Last"`,
+      });
+    }
+  }
+  rows.sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
+  const problem =
+    unread.length === 0
+      ? null
+      : `The fact reports of ${unread.length} tenant${unread.length === 1 ? "" : "s"} could not be read (${unread.join(", ")}), so an open report there cannot be ruled out. Nothing listed does not mean none.`;
+  return { modeled: true, rows, problem };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -492,7 +554,24 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
   // SR6: the same ops_audit reader, the takedown's own rows.
   const stockTakedown: AttentionGroup = await loadStockTakedownAttentionForOps(ledger ? (input) => ledger.list(input) : null);
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, unnotified];
+  const correctionsRead =
+    deps.factCorrectionsFor !== undefined
+      ? deps.factCorrectionsFor
+      : (() => {
+          try {
+            const store = attestationStoreFor(backend);
+            return store ? (slug: string) => store.corrections.listBySlug(slug) : null;
+          } catch (err) {
+            // The store could not be opened at all: every tenant reads as
+            // unread, so the group says so rather than showing nothing.
+            return async () => {
+              throw err;
+            };
+          }
+        })();
+  const factCorrections = await factCorrectionsGroup(prospects, correctionsRead);
+
+  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, unnotified];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
@@ -501,6 +580,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     rebuiltNotices,
     ownerLedger,
     stockTakedown,
+    factCorrections,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };

@@ -16,6 +16,8 @@ import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
+import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -36,6 +38,12 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   refuseSampleTenant(session.slug, "checkout");
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
+
+  // L10-kk2: no plan until the owner has confirmed the facts the site states,
+  // and none while a report that a fact is wrong is open. `off` (the flag is
+  // false) reads nothing and refuses nothing.
+  const factsRefusal = checkoutRefusal(await loadFactsGate(session.slug));
+  if (factsRefusal) redirect(publicPath(`/account?error=${factsRefusal}`));
 
   const subscription = await loadSubscription(session.slug);
   try {
@@ -140,4 +148,46 @@ export async function signOutAction(_formData?: FormData): Promise<void> {
   if (id) await destroySession(id);
   store.set({ name: ACCOUNT_SESSION_COOKIE, value: "", httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
   redirect(publicPath("/account"));
+}
+
+/**
+ * The confirm step's "Confirm These Facts" (L10-kk2). The slug and the account
+ * are the session's, never the form's; the form carries only the fact version
+ * the page showed and the box. Refused, back to /account with the step's error
+ * line, unless the version is still current and the box was ticked.
+ */
+export async function confirmFactsAction(formData: FormData): Promise<void> {
+  const session = await currentSession();
+  if (!session) redirect(publicPath("/account?error=signed_out"));
+  refuseSampleTenant(session.slug, "claim");
+  if (!FACT_CONFIRM_STEP_ENABLED) redirect(publicPath("/account"));
+
+  const result = await confirmFacts(session.slug, {
+    factsVersion: String(formData.get("factsVersion") ?? ""),
+    attested: formData.get("attest") === "yes",
+    accountId: session.accountId,
+  });
+  if (!result.ok) redirect(publicPath(`/account?error=${result.error}`));
+  redirect(publicPath("/account?facts=confirmed"));
+}
+
+/**
+ * The confirm step's report (L10-kk2): which facts are wrong and a note for
+ * the operator. Never edits a fact. Holds this tenant's checkout until an
+ * operator resolves it.
+ */
+export async function reportFactsAction(formData: FormData): Promise<void> {
+  const session = await currentSession();
+  if (!session) redirect(publicPath("/account?error=signed_out"));
+  refuseSampleTenant(session.slug, "claim");
+  if (!FACT_CONFIRM_STEP_ENABLED) redirect(publicPath("/account"));
+
+  const result = await reportFacts(session.slug, {
+    factsVersion: String(formData.get("factsVersion") ?? ""),
+    fields: formData.getAll("wrong").map((v) => String(v)),
+    note: String(formData.get("note") ?? ""),
+    accountId: session.accountId,
+  });
+  if (!result.ok) redirect(publicPath(`/account?error=${result.error}`));
+  redirect(publicPath("/account?facts=reported"));
 }

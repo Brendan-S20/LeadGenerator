@@ -33,7 +33,7 @@
       "imageSlot": "catch-up-bookkeeping-detail",
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },
@@ -147,7 +147,7 @@
     {
       "kind": "cta",
       "takeaways": [],
-      "heading": "Book a free consultation",
+      "heading": "Book a consultation",
       "claims": [],
       "items": [],
       "bullets": [],
@@ -158,7 +158,7 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },

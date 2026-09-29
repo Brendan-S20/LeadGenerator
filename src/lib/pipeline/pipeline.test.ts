@@ -159,6 +159,45 @@ describe("the hostile fixture", () => {
     expect(fields.some((d) => d.includes("licenses"))).toBe(true);
     expect(fields.some((d) => d.includes("differentiators"))).toBe(true);
   });
+
+  it("raises exactly the INV-9 blockers expected-qa.json lists, and every other rule it names", () => {
+    type Offer = { rule: string; where: string; claim: string; match: string };
+    type Unsourced = { rule: string; sourceField: string };
+    const expected = loadFixture(BARE, "expected-qa.json") as {
+      home: { blockers: string[] };
+      "home-hallucinated": { blockers: Array<Offer | Unsourced>; alsoBlocks: string[] };
+    };
+    const facts = BusinessFacts.parse(loadFixture(BARE, "facts.json"));
+    const gate = (file: string) => {
+      const page = SitePage.parse(loadFixture(BARE, `pages/${file}.json`));
+      return runQaGate([page], facts, "trades_emergency").findings.filter((f) => f.severity === "blocker");
+    };
+    // "rule: field-or-kind", the shape the file uses for the non-INV-9 rules.
+    const short = (f: { rule: string; where: string; detail: string }) =>
+      f.rule === "pack missing-required-section"
+        ? `${f.rule}: ${/"([a-z_]+)" section/.exec(f.detail)?.[1]}`
+        : f.rule === "pack missing-required-data"
+          ? `${f.rule}: ${f.where.replace("business_facts.", "")}`
+          : f.rule;
+    const inv9 = (f: { rule: string; where: string; detail: string }): Offer | Unsourced | null => {
+      if (f.rule === "INV-9 unsourced-claim") return { rule: f.rule, sourceField: /business_facts\.(\w+)/.exec(f.detail)![1]! };
+      if (f.rule === "INV-9 unsupported-offer") {
+        const m = /"(.+?)" \((\w+)\)/.exec(f.detail)!;
+        return { rule: f.rule, where: f.where, claim: m[2]!, match: m[1]! };
+      }
+      return null;
+    };
+    const key = (x: object) => JSON.stringify(Object.entries(x).sort());
+
+    const honest = gate("home");
+    expect(honest.filter((f) => f.rule.startsWith("INV-9"))).toEqual([]);
+    expect(honest.map(short).sort()).toEqual([...expected.home.blockers].sort());
+
+    const fabricated = gate("home-hallucinated");
+    const found = fabricated.map(inv9).filter((x): x is Offer | Unsourced => x !== null);
+    expect(found.map(key).sort()).toEqual(expected["home-hallucinated"].blockers.map(key).sort());
+    for (const rule of expected["home-hallucinated"].alsoBlocks) expect(fabricated.map(short)).toContain(rule);
+  });
 });
 
 describe("SEO rules", () => {

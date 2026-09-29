@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PACKS, UNIVERSAL_BANNED_COPY } from "@/lib/industry/packs";
+import { bannedPhrasePattern } from "@/lib/pipeline/banned-phrase";
 
 /**
  * DISCOVER's output contract. INV-23: a crawl of a prospect's own website
@@ -259,19 +260,23 @@ const RANKING_AND_CLAIM_PATTERNS: readonly RegExp[] = [
   /\bporch\s*pros?\b/i,
 ];
 
-function phraseRe(phrase: string): RegExp {
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i");
-}
+/**
+ * The QA gate's own matcher, not a second one: whole words and phrases,
+ * Unicode letter edges, a space and any hyphen interchangeable inside a phrase,
+ * curly apostrophes, an optional comma, and the closed ending list (s, es, d,
+ * ed, ly). A value the gate would refuse in copy is refused here the same way,
+ * and a change to one is a change to both.
+ */
+const BANNED_PHRASE_RES: readonly RegExp[] = QA_BANNED_PHRASES.map(bannedPhrasePattern);
 
-const BANNED_PHRASE_RES: readonly RegExp[] = QA_BANNED_PHRASES.map(phraseRe);
+/** True when a value carries a QA-banned phrase, matched exactly as the QA gate matches it. */
+export function carriesBannedPhrase(value: string): boolean {
+  return BANNED_PHRASE_RES.some((re) => re.test(value));
+}
 
 /** True when a value carries a QA-banned phrase or an INV-23 ranking or claim term. */
 export function carriesSuperlative(value: string): boolean {
-  return (
-    BANNED_PHRASE_RES.some((re) => re.test(value)) ||
-    RANKING_AND_CLAIM_PATTERNS.some((re) => re.test(value))
-  );
+  return carriesBannedPhrase(value) || RANKING_AND_CLAIM_PATTERNS.some((re) => re.test(value));
 }
 
 /* -------------------------------------------------------------------------- */

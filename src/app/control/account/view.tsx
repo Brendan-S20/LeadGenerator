@@ -4,6 +4,10 @@ import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation, PORTAL_FAILED_LINE, UPDATE_CARD_BUTTON, UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
+import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
+import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
+import { FactsStep } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
 
 /**
@@ -32,13 +36,22 @@ export interface AccountViewProps {
   /** The receipt rows that render, each chosen by its own receipt's flag (`receiptRows`). */
   readonly receiptRows: readonly ReceiptRowView[];
   readonly statusView: AccountStatusView;
-  readonly query: { readonly error?: string; readonly canceled?: string };
+  readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string };
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
   /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
   readonly updateCardAction: FormAction;
   /** Ends the session server side and clears the cookie. Omitted, no control renders. */
   readonly signOutAction?: FormAction;
+  /**
+   * The confirm step's state (L10-kk2). Omitted or `off` while
+   * `FACT_CONFIRM_STEP_ENABLED` is false: the page renders exactly as it did
+   * before the step existed. Otherwise the step renders above the plans, and
+   * the plan buttons render only once the current facts are confirmed.
+   */
+  readonly factsGate?: FactsGate;
+  readonly confirmFactsAction?: FormAction;
+  readonly reportFactsAction?: FormAction;
 }
 
 export function AccountView({
@@ -54,7 +67,14 @@ export function AccountView({
   chooseTierAction,
   updateCardAction,
   signOutAction,
+  factsGate,
+  confirmFactsAction,
+  reportFactsAction,
 }: AccountViewProps) {
+  const choosable = subscription.state === "claimed" || subscription.state === "canceled";
+  const step = choosable && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
+  // With the step on, a plan button renders only for confirmed facts.
+  const plansOpen = !factsGate || checkoutAllowed(factsGate);
   return (
     <main className="account np-container-narrow">
       <style>{ACCOUNT_CSS}</style>
@@ -109,10 +129,23 @@ export function AccountView({
         )}
       </section>
 
-      {(subscription.state === "claimed" || subscription.state === "canceled") && (
+      {step && confirmFactsAction && reportFactsAction ? (
+        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} />
+      ) : null}
+
+      {choosable && (
         <section className="pick">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
-          <TierLadder onAction={chooseTierAction} />
+          {plansOpen ? (
+            <TierLadder onAction={chooseTierAction} />
+          ) : (
+            <>
+              {/* L10-kk2: the ladder stays informational, with no button,
+                  until the owner has confirmed the facts above. */}
+              {factsGate?.kind === "needs_confirmation" ? <p className="np-small plans-wait">{FACTS_PLANS_WAIT_LINE}</p> : null}
+              <TierLadder />
+            </>
+          )}
         </section>
       )}
 
@@ -201,6 +234,10 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   nothing_to_cancel: "There's nothing to cancel yet.",
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.
   portal_unavailable: PORTAL_FAILED_LINE,
+  // L10-kk2, placeholders, only while FACT_CONFIRM_STEP_ENABLED is true
+  // (KK6-M2): with the flag off a facts code typed into the address bar gets
+  // the generic line it always got, never unapproved text.
+  ...(FACT_CONFIRM_STEP_ENABLED ? FACTS_ERROR_LINES : {}),
 };
 
 export function errorMessage(error: string | undefined) {
@@ -237,6 +274,7 @@ export const ACCOUNT_CSS = `
 .published p{margin:6px 0}
 .preview-link a{word-break:break-all}
 .pick h2, .receipts h2{margin:28px 0 12px}
+.plans-wait{margin:0 0 12px}
 .cancel{margin-top:24px}
 .cancel-btn{border-color:var(--np-danger);color:var(--np-danger)}
 .cancel .fine{margin-top:8px}

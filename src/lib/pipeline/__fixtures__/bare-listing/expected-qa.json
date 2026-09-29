@@ -1,8 +1,9 @@
 {
-  "note": "The hostile fixture. Four confirmed facts is not enough to build a compliant trades page, and the gate says so rather than inventing the missing proof. The blocked section list is exactly what onboarding has to collect from the owner.",
+  "note": "The hostile fixture. Four confirmed facts is not enough to build a compliant trades page, and the gate says so rather than inventing the missing proof. The blocked section list is exactly what onboarding has to collect from the owner. Every INV-9 blocker the gate raises on each page is listed here, no more and no fewer (pipeline.test.ts holds them equal); the other rules listed must be among the blockers.",
   "home": {
     "passed": false,
     "blockers": [
+      "pack missing-required-data: responsePromise",
       "pack missing-required-section: trust_bar",
       "pack missing-required-section: availability",
       "pack missing-required-section: reviews",
@@ -23,7 +24,75 @@
       {
         "rule": "INV-9 unsourced-claim",
         "sourceField": "differentiators"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ title",
+        "claim": "licensed",
+        "match": "Licensed"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "licensed",
+        "match": "Licensed"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "insured",
+        "match": "bonded, insured"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "bonded",
+        "match": "bonded"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "always_open",
+        "match": "24/7"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "emergency",
+        "match": "emergency service"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "always_open",
+        "match": "24 hours a day"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "emergency",
+        "match": "emergency service"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "licensed",
+        "match": "licensed"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "always_open",
+        "match": "24 hour emergency"
       }
+    ],
+    "alsoBlocks": [
+      "copy reading-grade",
+      "pack missing-required-data: responsePromise",
+      "pack missing-required-section: trust_bar",
+      "pack missing-required-section: availability",
+      "pack missing-required-section: reviews",
+      "pack missing-required-section: service_area"
     ]
   }
 }

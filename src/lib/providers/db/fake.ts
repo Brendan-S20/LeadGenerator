@@ -37,6 +37,7 @@ import { DbError } from "./errors";
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { previewPurgeArgs } from "./preview-purge";
 import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
+import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -179,7 +180,9 @@ export interface FakeDb extends Db {
     | "sitePhotoGrants"
     | "ownerMedia"
     | "sitePhotoActions"
-    | "magicLinkUses",
+    | "magicLinkUses"
+    | "factAttestations"
+    | "factCorrections",
     number
   >;
 }
@@ -873,6 +876,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     hasAccount: (id) => accounts.has(id),
   });
 
+  const facts = fakeFactConfirmTables({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
+
   // ------------------------------------------------------------- seeding
 
   const seed = options.seed ?? {};
@@ -938,6 +943,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       }
     }
     if ([...sessions.values()].some((x) => x.slug === t.slug)) b.push("account_session");
+    b.push(...facts.purgeBlockersOf(t.id));
     b.push(...photos.purgeBlockersOf(t.id));
     return b;
   }
@@ -963,6 +969,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       stockMedia: stockMedia.size,
       ...photos.counts(),
       magicLinkUses: magicLinkUses.size,
+      ...facts.counts(),
     }),
 
     organizations: {
@@ -1196,7 +1203,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     // answers with what it did, which is nothing: `would_purge` and
     // `skipped` rows, the same predicate, order, limit and blocker labels as
     // `purge_unclaimed_previews`, for what the fake holds. Confirmed facts,
-    // attestations, Stripe ids and a Google connection have no fake table.
+    // Stripe ids and a Google connection have no fake table; 0021 attestations do.
     previewPurge: {
       run: async (args) => {
         const op = "previewPurge.run";
@@ -1332,5 +1339,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     sitePhotoGrants: photos.sitePhotoGrants,
     ownerMedia: photos.ownerMedia,
     sitePhotoActions: photos.sitePhotoActions,
+    factAttestations: facts.factAttestations,
+    factCorrections: facts.factCorrections,
   };
 }

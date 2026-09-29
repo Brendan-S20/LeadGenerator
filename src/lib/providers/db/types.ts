@@ -1419,6 +1419,158 @@ export interface PreviewPurgeTable {
   run(args?: PreviewPurgeArgs): Promise<readonly PreviewPurgeRow[]>;
 }
 
+// ------------------------------------------------------- fact confirmation
+//
+// Migration 0021, compliance item L10-kk2, INV-9, ADR-0004's ledger
+// discipline. Tenant data: every method takes the slug and touches that
+// tenant's rows only. The shapes are the app's `FactAttestationsTable` and
+// `FactCorrectionsTable` (src/app/_lib/sites/attestations.ts), which reads
+// both namespaces off `Db` by name; `fact-confirm-fake.test.ts` holds the two
+// assignable and pins the key list to the app's and to 0021's CHECKs.
+//
+// Neither namespace stores a fact's value. An attestation carries the sha256
+// of the value the owner confirmed and nothing else about it; the insert
+// shape is strict, so an extra property (a value, say) is refused, not
+// dropped. Neither namespace can delete: both tables are append-only in the
+// schema, and the one change a correction admits is its resolution, once.
+
+/** 0021's field list, in the app's display order. Every `BusinessFacts` key except `tenantId` and `sample`. */
+export const FACT_CONFIRM_FIELDS = [
+  "displayName",
+  "legalName",
+  "phone",
+  "email",
+  "street",
+  "city",
+  "region",
+  "postalCode",
+  "serviceArea",
+  "hours",
+  "services",
+  "description",
+  "yearFounded",
+  "licenses",
+  "insuranceLiability",
+  "certifications",
+  "warranty",
+  "financing",
+  "responsePromise",
+  "freeOffers",
+  "acceptsTexts",
+  "diagnosticFee",
+  "jobsCompleted",
+  "priceRanges",
+  "priceDrivers",
+  "differentiators",
+  "methodology",
+  "people",
+  "brands",
+  "insuranceAccepted",
+  "specialties",
+  "gallery",
+] as const;
+
+export type FactConfirmField = (typeof FACT_CONFIRM_FIELDS)[number];
+
+/** 0021's cap on a correction's note, in characters. */
+export const FACT_CORRECTION_NOTE_MAX = 1000;
+
+export const FACT_CORRECTION_RESOLUTIONS = ["facts_updated", "no_change_needed"] as const;
+export type FactCorrectionResolution = (typeof FACT_CORRECTION_RESOLUTIONS)[number];
+
+/** One `fact_attestations` row of a confirmation, as written. */
+export interface FactAttestationInsert {
+  /** A lowercase uuid shared by every row of one confirmation. */
+  readonly confirmationId: string;
+  /** sha256 of the canonical facts the owner was shown, shared by every row. */
+  readonly factsVersion: string;
+  readonly field: FactConfirmField;
+  /** This path records operator provenance only (PV3); never a Google value. */
+  readonly provenance: "operator";
+  /** No Places suggestion is shown on this path (INV-21). */
+  readonly suggestionShown: false;
+  readonly suggestionMatch: "no_suggestion_shown";
+  /** sha256 of the fact's canonical value. Never the value. */
+  readonly confirmedValueSha256: string;
+  readonly attestationWording: string;
+  /** The signed-in owner's account id. */
+  readonly actor: string;
+  /** ISO instant; every row of one confirmation carries the same one. */
+  readonly createdAt: string;
+}
+
+export interface FactAttestationRow extends FactAttestationInsert {
+  readonly id: string;
+}
+
+export interface FactAttestationsTable {
+  /**
+   * Inserts every row of one confirmation as ONE PostgREST request: a single
+   * bulk INSERT, which PostgREST runs as one statement in one transaction, so
+   * a row the schema refuses aborts every row with it. All or none. Refused
+   * with `invalid_request` before any request when the rows are empty, name
+   * two confirmation ids, versions, actors, times or wordings, name a field
+   * twice or outside 0021's list, or carry any property beyond the insert
+   * shape. `not_found` for an unknown slug. Repeat safe: the ids are minted
+   * here and the insert ignores duplicates, so a retried request whose first
+   * attempt landed changes nothing and still resolves.
+   */
+  insertConfirmation(slug: string, rows: readonly FactAttestationInsert[]): Promise<void>;
+  /**
+   * This tenant's rows that carry a `facts_version` (the CONFIRM wizard's
+   * rows carry none and never appear), oldest first: by `createdAt`, then
+   * confirmation id, then the field's position in `FACT_CONFIRM_FIELDS`. An
+   * unknown slug is an empty list.
+   */
+  listBySlug(slug: string): Promise<FactAttestationRow[]>;
+}
+
+export interface FactCorrectionInsert {
+  readonly factsVersion: string;
+  /** Distinct fields from 0021's list; may be empty when the note says something. */
+  readonly fields: readonly FactConfirmField[];
+  /** For the operator only. At most `FACT_CORRECTION_NOTE_MAX` characters. */
+  readonly note: string;
+  /** The signed-in owner's account id. */
+  readonly reportedBy: string;
+  readonly reportedAt: string;
+}
+
+export interface FactCorrectionResolveAct {
+  readonly resolvedBy: string;
+  readonly resolvedAt: string;
+  readonly resolution: FactCorrectionResolution;
+}
+
+export interface FactCorrectionRow extends FactCorrectionInsert {
+  readonly id: string;
+  readonly resolvedAt: string | null;
+  readonly resolvedBy: string | null;
+  readonly resolution: FactCorrectionResolution | null;
+}
+
+export interface FactCorrectionsTable {
+  /**
+   * One row, open. `invalid_request` for a bad shape (an unknown or repeated
+   * field, a note over the cap, a report that names no field and says
+   * nothing, a bad version or time), `not_found` for an unknown slug. Repeat
+   * safe the same way `insertConfirmation` is.
+   */
+  insert(slug: string, input: FactCorrectionInsert): Promise<FactCorrectionRow>;
+  /** This tenant's corrections, oldest first (`reportedAt`, then id). An unknown slug is an empty list. */
+  listBySlug(slug: string): Promise<FactCorrectionRow[]>;
+  /**
+   * Sets the resolution once, as one conditional update (open rows of this
+   * tenant only). `not_found` for an unknown slug, a malformed id, an unknown
+   * id, or another tenant's id: the three are indistinguishable on purpose.
+   * `conflict` for a correction already resolved by a different act. The
+   * same act replayed (a retried request whose first attempt landed) returns
+   * the stored row: it is one resolution, not a second. `invalid_request`
+   * for a bad act, before any request.
+   */
+  resolve(slug: string, id: string, act: FactCorrectionResolveAct): Promise<FactCorrectionRow>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1456,4 +1608,8 @@ export interface Db {
   readonly magicLinkUses: MagicLinkUsesTable;
   /** INV-10's purge of unclaimed previews (0019), one RPC. Dry run unless `execute` is exactly true. */
   readonly previewPurge: PreviewPurgeTable;
+  /** `fact_attestations` rows that carry a fact version (0021): the owner's confirmations. Append-only. */
+  readonly factAttestations: FactAttestationsTable;
+  /** `fact_corrections` (0021): the owner's reports that a fact is wrong. Resolved once, never deleted. */
+  readonly factCorrections: FactCorrectionsTable;
 }

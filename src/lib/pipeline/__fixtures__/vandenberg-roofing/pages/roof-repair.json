@@ -24,7 +24,7 @@
           "kind": "call"
         },
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         }
@@ -172,7 +172,7 @@
           "kind": "call"
         },
         {
-          "label": "Get My Free Estimate",
+          "label": "Get My Estimate",
           "href": "/contact",
           "kind": "form"
         }

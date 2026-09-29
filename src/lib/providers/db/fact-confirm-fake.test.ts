@@ -1,0 +1,107 @@
+/**
+ * `factAttestations` and `factCorrections` (0021, L10-kk2) on the fake: the
+ * shared contract, plus what only the fake can show without a cluster. The
+ * provider's shapes are held assignable to the app's
+ * (src/app/_lib/sites/attestations.ts reads both namespaces off `Db` by
+ * name), the field list is pinned to the app's and to 0021's two CHECK lists,
+ * and the app's own guarded store runs over the fake end to end.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  CONFIRMABLE_FACT_KEYS,
+  CORRECTION_NOTE_MAX,
+  CORRECTION_RESOLUTIONS,
+  currentConfirmation,
+  guardedAttestationStore,
+  openCorrections,
+  postgresAttestationStore,
+  recordConfirmation,
+  type FactAttestationsTable as AppFactAttestationsTable,
+  type FactCorrectionsTable as AppFactCorrectionsTable,
+} from "@/app/_lib/sites/attestations";
+import { A, confirmation, factConfirmContract, report, V1 } from "./fact-confirm-contract";
+import { fakeDb, FAKE_NORTH_ORG_ID } from "./fake";
+import {
+  FACT_CONFIRM_FIELDS,
+  FACT_CORRECTION_NOTE_MAX,
+  FACT_CORRECTION_RESOLUTIONS,
+  type FactAttestationsTable,
+  type FactCorrectionsTable,
+} from "./types";
+
+describe("fact confirmation on the fake", () => {
+  factConfirmContract({
+    db: () => fakeDb(),
+    async seed(db, slugs) {
+      for (const slug of slugs) await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug });
+    },
+  });
+});
+
+describe("the provider's fact confirmation surface is the app's", () => {
+  it("both tables are assignable to the app's declared shapes", () => {
+    expectTypeOf<FactAttestationsTable>().toMatchTypeOf<AppFactAttestationsTable>();
+    expectTypeOf<FactCorrectionsTable>().toMatchTypeOf<AppFactCorrectionsTable>();
+  });
+
+  it("the field list, the note cap and the resolutions match the app's, in order", () => {
+    expect([...FACT_CONFIRM_FIELDS]).toEqual([...CONFIRMABLE_FACT_KEYS]);
+    expect(FACT_CORRECTION_NOTE_MAX).toBe(CORRECTION_NOTE_MAX);
+    expect([...FACT_CORRECTION_RESOLUTIONS]).toEqual([...CORRECTION_RESOLUTIONS]);
+  });
+
+  it("the field list is exactly both of 0021's CHECK lists, and the cap and resolutions are 0021's", () => {
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/0021_fact_confirmation.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+    const lists = [...sql.matchAll(/(?:field in \(|fields <@ array\[)([^)\]]+)[)\]]/g)].map((m) => [...m[1]!.matchAll(/'([A-Za-z]+)'/g)].map((k) => k[1]));
+    expect(lists).toHaveLength(2);
+    for (const list of lists) expect(list).toEqual([...FACT_CONFIRM_FIELDS]);
+    expect(sql).toContain(`length(note) <= ${FACT_CORRECTION_NOTE_MAX}`);
+    expect(sql).toContain(`resolution in (${FACT_CORRECTION_RESOLUTIONS.map((r) => `'${r}'`).join(",")})`);
+  });
+
+  it("the app's guarded store picks both tables up off the fake by name and records, reads and resolves through them", async () => {
+    const db = fakeDb();
+    await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: A });
+    const inner = postgresAttestationStore(db);
+    expect(inner).not.toBeNull();
+    const store = guardedAttestationStore(inner!);
+    const facts = { displayName: "Alpha Roofing", phone: "(555) 010-0100", hours: [{ day: "mon", open: "08:00", close: "17:00" }] };
+    const { confirmationId } = await recordConfirmation(A, { facts, factsVersion: V1, actor: "acct_owner_a", wording: "I checked every fact above." }, store);
+    expect(currentConfirmation(await store.attestations.listBySlug(A), facts, V1)).toMatchObject({ confirmationId, actor: "acct_owner_a" });
+    const reported = await store.corrections.insert(A, report());
+    expect(openCorrections(await store.corrections.listBySlug(A)).map((c) => c.id)).toEqual([reported.id]);
+    await store.corrections.resolve(A, reported.id, { resolvedBy: "Brendan North", resolvedAt: "2026-09-29T16:00:00.000Z", resolution: "no_change_needed" });
+    expect(openCorrections(await store.corrections.listBySlug(A))).toEqual([]);
+    // What the fake holds carries a digest per fact, never the value.
+    expect(JSON.stringify(await db.factAttestations.listBySlug(A))).not.toContain("555");
+  });
+});
+
+describe("the fake's fact confirmation bookkeeping", () => {
+  it("counts both tables, and a refused confirmation adds nothing", async () => {
+    const db = fakeDb();
+    await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: A });
+    await db.factAttestations.insertConfirmation(A, confirmation(["phone", "email", "hours"]));
+    await db.factCorrections.insert(A, report());
+    const bad = confirmation(["phone", "email"]);
+    await expect(db.factAttestations.insertConfirmation(A, [bad[0]!, { ...bad[1]!, factsVersion: "b".repeat(64) }])).rejects.toMatchObject({ kind: "invalid_request" });
+    expect(db.counts()).toMatchObject({ factAttestations: 3, factCorrections: 1 });
+  });
+
+  it("an attestation is 0019's fact_attestations purge blocker; a lone report is not a blocker label", async () => {
+    let clock = new Date("2026-06-01T00:00:00.000Z");
+    const db = fakeDb({ now: () => clock });
+    await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: A, purgeAfter: "2026-07-01T00:00:00.000Z" });
+    await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "bravo-heating", purgeAfter: "2026-07-01T00:00:00.000Z" });
+    await db.factAttestations.insertConfirmation(A, confirmation(["phone"]));
+    await db.factCorrections.insert("bravo-heating", report());
+    clock = new Date("2027-01-01T00:00:00.000Z");
+    const bySlug = Object.fromEntries((await db.previewPurge.run({ limit: 10 })).map((r) => [r.slug, r]));
+    expect(bySlug[A]).toMatchObject({ outcome: "skipped", reasons: ["fact_attestations"] });
+    // 0019's blocker list has no fact_corrections label; 0021's restrict FK refuses the delete itself.
+    expect(bySlug["bravo-heating"]).toMatchObject({ outcome: "would_purge", reasons: [] });
+  });
+});

@@ -7,6 +7,7 @@
 - Licence line: none. Certifications, awards, memberships, manufacturer programs, insurers, lenders: none.
 - Reviews: none. `proof.json` is an empty feed only where the pack places a reviews section, so the gate can see it is empty (SG7).
 - Recorded through the handoff channel (ADR-0009), passing the schemas and the QA gate with no warning. The responses were authored by pipeline-engineer in its working session (sprint kk), not in a fresh session as the prompt asks, so treat the copy as a demo recording, not as representative model output for prompt tuning. Cost and latency: not measured.
+- Re-recorded 2026-09-29 (sprint kk, INV-9 offer audit) through handoff:emit/ingest. The write prompt now carries the actions `ctaFor` resolves from the record and the OFFERS rule (INV-9, docs/07 "Offers and capability claims"), so every write call was reissued. The "Text Us" action and its sms: link are gone from every page, because the record carries no `acceptsTexts`. No fact was added to keep them. The replies are otherwise the earlier ones, and the gate passes them with no warning. Recorded again the same day through the same channel after compliance ruling kk7 added new patients or clients to the OFFERS rule: every write call reissued, each answered with the same reply, no page or plan changed.
 
 ## SG2 name check
 

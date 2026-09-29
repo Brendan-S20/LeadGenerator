@@ -108,10 +108,12 @@ describe("teardown rules", () => {
       page({
         kind: "cta",
         heading: "Get a number on it",
-        actions: [{ label: "Get My Free Estimate", href: "/free-estimate", kind: "form" }],
+        // The neutral label: "Free" is an offer, allowed only from the record (INV-9).
+        actions: [{ label: "Get My Estimate", href: "/estimate", kind: "form" }],
       }),
     );
     expect(found).toContain("link internal-404");
+    expect(found).not.toContain("INV-9 unsupported-offer");
   });
 
   it("blocks a trades site with no published price ranges", () => {

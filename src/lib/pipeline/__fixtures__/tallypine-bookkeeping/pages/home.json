@@ -33,7 +33,7 @@
       "imageSlot": "hero-office",
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },
@@ -311,7 +311,7 @@
     {
       "kind": "cta",
       "takeaways": [],
-      "heading": "Book a free consultation",
+      "heading": "Book a consultation",
       "body": "Tell us how many accounts and transactions you have, and we will quote a flat monthly fee.",
       "claims": [
         {
@@ -328,7 +328,7 @@
       "priceDrivers": [],
       "actions": [
         {
-          "label": "Get a Free Consultation",
+          "label": "Book a Consultation",
           "href": "/contact",
           "kind": "form"
         },

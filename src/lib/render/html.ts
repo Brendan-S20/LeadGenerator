@@ -16,7 +16,7 @@ import {
   type Presentation,
   type PresentationRecord,
 } from "@/lib/design/variation";
-import { pack } from "@/lib/industry/packs";
+import { ctaFor, pack } from "@/lib/industry/packs";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
@@ -2353,7 +2353,9 @@ function stickyBar(
     links.push(`<a href="${esc(href)}">${label}</a>`);
   };
 
-  if (industry.cta.secondary.includes("Text Us")) {
+  // Only when the record says the number takes texts. A text link to a line
+  // that cannot receive one is a dead end the caller never hears about. INV-9.
+  if (ctaFor(industry.id, facts).secondary.includes("Text Us")) {
     links.push(`<a href="sms:+1${digits}">Text</a>`);
   }
   if (industry.id === "medical_dental") {

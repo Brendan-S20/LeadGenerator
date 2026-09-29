@@ -38,24 +38,28 @@ export interface ProofRun {
 }
 
 /**
- * The kk4 pass, 2026-09-29, read by compliance from its files before push.
- * Result under the rule: heritage ran 98, 95, 97 here and 98, 96, 98 in the
- * 2026-09-28 set, a sub-97 run in two consecutive sets, so the bar reopens
- * for heritage as a design problem and row 2 does not print. Row 4 prints:
- * 75 loads, 258 requests, none off the page's own host, no CSP entry.
+ * The KK8-R1 pass, 2026-09-29, on the build that ships the INV-9 offer work:
+ * the whole working tree exported with no env file (out/kk-landing-v5/proof,
+ * build-fingerprint.txt). It replaces the kk4 pass (out/kk-landing-v3/proof,
+ * where heritage ran 98, 95, 97 after 98, 96, 98 and row 2 stayed off).
+ * Under the rule every design meets the bar here: no run under 97, so the
+ * consecutive-set clause (ironwood, harbor and heritage had one in the kk4
+ * set) does not bite, and row 2 prints. Row 4 prints: 75 loads, 258
+ * requests, none off the page's own host, no CSP entry. Compliance reads the
+ * run files before this ships (C1).
  */
 export const LANDING_PROOF_RUN: ProofRun | null = {
   date: "2026-09-29",
-  build: "HEAD 9d6a367 plus the landing files only; renderer, packs and QA gate at HEAD",
-  runDir: "out/kk-landing-v3/proof",
+  build: "The working tree on HEAD fe814b0 with the INV-9 offer work uncommitted; see build-fingerprint.txt",
+  runDir: "out/kk-landing-v5/proof",
   speed: {
-    ironwood: [95, 99, 99],
-    harbor: [98, 99, 92],
-    foundry: [99, 100, 100],
-    heritage: [98, 95, 97],
-    dispatch: [99, 99, 98],
+    ironwood: [100, 100, 100],
+    harbor: [99, 99, 99],
+    foundry: [100, 99, 100],
+    heritage: [99, 100, 100],
+    dispatch: [100, 100, 99],
   },
-  priorSubBar: ["foundry", "heritage"],
+  priorSubBar: ["ironwood", "harbor", "heritage"],
   loads: 75,
   offHostRequests: 0,
 };

@@ -33,6 +33,7 @@ import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
 import { postgresPhotoTables } from "./photos-postgres";
+import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1136,6 +1137,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   const photos = postgresPhotoTables({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
+  // ---- the owner's confirm step (0021), in its own module
+
+  const facts = postgresFactConfirmTables({ client, run, exec, rows, one, pageAll, tenantIdFor });
+
   // ---- the interface
 
   return {
@@ -1881,6 +1886,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     sitePhotoGrants: photos.sitePhotoGrants,
     ownerMedia: photos.ownerMedia,
     sitePhotoActions: photos.sitePhotoActions,
+    factAttestations: facts.factAttestations,
+    factCorrections: facts.factCorrections,
   };
 }
 

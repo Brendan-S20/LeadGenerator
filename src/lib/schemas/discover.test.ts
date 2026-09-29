@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PACKS, UNIVERSAL_BANNED_COPY } from "@/lib/industry/packs";
-import { carriesSuperlative, FactCandidate, QA_BANNED_PHRASES } from "./discover";
+import { carriesBannedPhrase, carriesSuperlative, FactCandidate, QA_BANNED_PHRASES } from "./discover";
+import { bannedPhrasePattern, runQaGate } from "@/lib/pipeline/qa";
+import { BusinessFacts, SitePage } from "./site";
 
 /**
  * INV-23 by construction. A `FactCandidate` must be structurally incapable of
@@ -450,6 +452,73 @@ describe("F6: tenure in words, manufacturer programs, bodies and badges, and scr
       "Pro Drain Cleaning",
     ]) {
       expect(reason("services", value), value).toBeUndefined();
+    }
+  });
+});
+
+describe("one banned-phrase matcher, shared with the QA gate", () => {
+  /** What the QA gate says about a string: does any banned-phrase finding fire on it as a page heading. */
+  const gateRefuses = (value: string): boolean => {
+    const facts = BusinessFacts.parse({ tenantId: "00000000-0000-4000-8000-0000000000ad", legalName: "T", displayName: "T" });
+    // Every pack, so every pack's own list is in play, the union QA_BANNED_PHRASES is built from.
+    return Object.keys(PACKS).some((id) => {
+      const page = SitePage.parse({
+        path: "/",
+        title: "Home page",
+        metaDescription: "A plain description of a plain local business, long enough to parse.",
+        sections: [{ kind: "hero", heading: value }],
+      });
+      return runQaGate([page], facts, id as keyof typeof PACKS).findings.some((f) => f.rule === "copy banned-phrase");
+    });
+  };
+
+  const CORPUS = [
+    // Spellings the old ASCII matcher missed and the gate refuses.
+    "Top\u2011Notch Roofing",
+    "Top Notch Roofing",
+    "Top-Notch Roofing",
+    "State of the Art Dental",
+    "Cures Dental",
+    "Unbeatably Priced Tires",
+    "We\u2019ll Pay Your Deductible",
+    "Fast Friendly Service",
+    "Award Winning Kitchens",
+    // Words that only contain a phrase, admitted by both.
+    "Premiere Flooring",
+    "Secure Roofing",
+    "Procure Supply",
+    "Manicure Studio",
+    "Toppernotch Co",
+    // Ordinary values, admitted by both.
+    "Roof Repair",
+    "Drain Cleaning",
+    "Dearborn",
+  ];
+
+  it("admits and refuses exactly what the gate admits and refuses, on every phrase and the corpus", () => {
+    for (const value of [...CORPUS, ...QA_BANNED_PHRASES.map((p) => `Acme ${p} Co`)]) {
+      expect(carriesBannedPhrase(value), value).toBe(gateRefuses(value));
+    }
+  });
+
+  it("is the gate's matcher: each phrase's pattern is bannedPhrasePattern's, not a retyped one", () => {
+    for (const phrase of QA_BANNED_PHRASES) {
+      const re = bannedPhrasePattern(phrase);
+      expect(carriesBannedPhrase(`Acme ${phrase} Co`), phrase).toBe(re.test(`Acme ${phrase} Co`));
+    }
+  });
+
+  it("refuses the typographic, inflected and apostrophe variants the old matcher admitted", () => {
+    for (const value of ["Top\u2011Notch Roofing", "Cures Dental", "Unbeatably Priced Tires", "We\u2019ll Pay Your Deductible"]) {
+      expect(carriesSuperlative(value), value).toBe(true);
+      expect(admits("services", value), value).toBe(false);
+    }
+  });
+
+  it("still admits a word that only contains a banned phrase", () => {
+    for (const value of ["Premiere Flooring", "Secure Roofing", "Manicure Studio"]) {
+      expect(carriesSuperlative(value), value).toBe(false);
+      expect(admits("displayName", value), value).toBe(true);
     }
   });
 });

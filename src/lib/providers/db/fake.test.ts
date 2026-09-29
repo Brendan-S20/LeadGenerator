@@ -516,6 +516,9 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
       for (const method of Object.keys(table)) if (/^list/.test(method)) lists.push(`${namespace}.${method}`);
     }
     expect(lists.sort()).toEqual([
+      // One tenant's confirmations and reports, slug first (0021).
+      "factAttestations.listBySlug",
+      "factCorrections.listBySlug",
       "interest.listForOps",
       // One link's photos, slug first (0012).
       "ownerMedia.listByRequest",
@@ -537,6 +540,8 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
     ]);
     // The tenant-data lists not named listForOps take the slug first.
     expect(db.stockMedia.listBySlug.length).toBe(1);
+    expect(db.factAttestations.listBySlug.length).toBe(1);
+    expect(db.factCorrections.listBySlug.length).toBe(1);
     expect(db.ownerMedia.listByRequest.length).toBe(2);
     expect(db.ownerMedia.listByStatus.length).toBe(2);
     expect(db.sitePhotoActions.listBySlug.length).toBe(1);
