@@ -253,7 +253,7 @@ async function preStockSite(slug: string, seed: string): Promise<{ pages: Record
   const proofFile = join(VANDENBERG, "proof.json");
   const proof = parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile);
   const result = await generateSite(facts, { proof, surface: "preview" });
-  const presentation = derivePresentation(seed, result.plan.theme);
+  const presentation = derivePresentation(seed, result.plan.theme, result.plan.pack);
   const pages: Record<string, string> = {};
   for (const page of result.pages) {
     pages[page.path] = renderSite({

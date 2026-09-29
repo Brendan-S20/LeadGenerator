@@ -1,6 +1,6 @@
 # CustomerReady: the design standard
 
-**Version 0.5. 2026-09-21.**
+**Version 0.6. 2026-09-29** (sprint kk: sites without photographs).
 
 Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
 measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
@@ -136,6 +136,22 @@ Note what this does in a dark theme. `ironwood` has a light `ink`, so its invert
 band with dark cards in the middle of a near black site. The rule is about changing value, not
 about going darker.
 
+**Amended 2026-09-29, sprint kk: light and dark, not one dark band. [I], Brendan's direction ("the
+test website feels very bland") and a look at both fixtures at 390 and 1280.** The rhythm anchor
+still picks the first dark band (reviews led, open, or close, section 8.1), and every third band
+from it in both directions flips too, so a long page reads light, tint, dark, light, tint, dark.
+No two dark bands are ever closer than two bands apart, the close is accent and never flips, and a
+page of fewer than four bands still stays flat. `toneFor` in `html.ts`; pinned in
+`src/lib/render/no-photos.test.ts`. Vandenberg's home page went from one change of value between
+the trust bar and the close to three.
+
+**Rule: use the width at 1280. [I], same direction.** From 1040px the band kinds whose content is a
+list or a paragraph (services, faq, financing, warranty, availability, about, summary, insurance,
+diagnostic policy, specialties, brands, and the close) set their heading in a column of its own
+beside the content (`.band.side`, 5 to 7), instead of above it with the right 40 percent of the
+screen empty. Grids that already use the width keep their heading above. A band with no content
+under its heading does not take the side layout. The close sets its actions at the right edge.
+
 **Rule: the inverted band is safe for every section kind, not only reviews. [M]** Which band takes
 the flip is now derived per tenant (section 8), so it lands on lists, tables, prices, hours,
 galleries and a call to action as well. Everything those sections draw in `accent` or in `ink`
@@ -145,6 +161,25 @@ on `ink` fails 1.4.11 on the control's own edge. Measured: Lighthouse caught `ir
 list at **1.84:1** against its own inverted band the first time an amber accent was in play. It had
 been 3.0 with the original orange, which is how it survived four sprints. The lesson is the general
 one: an axis that moves a colour is also a test of every rule that assumed the old one.
+
+### 4.2 Steps are a drawn timeline
+
+**Rule: a `process` or `new_patient` list is an ordered timeline. [I], sprint kk.** Numbered nodes
+(`accent-ink` on `accent`, the tested pair) on one rule: down the list on a phone, across it from
+1040px, round nodes in the three round signatures and square in the other two. On an inverted band
+the nodes and rule go to `surface`. Markup is an `<ol>`, so the order is in the document, not only
+in the drawing.
+
+### 4.3 The service area is a route, never a map
+
+**Rule: the confirmed town list draws as stops on one line. [I], sprint kk.** `routeDiagram` in
+`html.ts` reads `facts.serviceArea` in stored order and draws a schematic, like a bus route: a line
+and a stop per town, the first and last filled. It is CSS and text only. There is no map provider
+(INV-30 would forbid the load anyway), no pin, no centre, no distance and no compass, because a
+drawn centre reads as the business's premises and a service area business may not show one. Every
+town is real text in an `<ol>`, so a screen reader hears the same list the bullets used to be.
+Bullets that only repeat towns on the route are dropped; any other bullet stays. Fewer than two
+towns is not a route and draws nothing.
 
 ## 5. The themes
 
@@ -324,6 +359,48 @@ pass on every host, the way `/_fonts` passes. The INV-27 export must carry the S
 server depends on which fonts the serving function has, which nobody has checked. A PNG with
 missing or substituted glyphs on a stranger's home screen is worse than the platform's default.
 It waits until the rasteriser is proven on the deployed runtime.
+
+### 5.2.4 The trade icon set
+
+**Rule: icons are a fixed, hand drawn set, picked by a lookup table, never by the model. [I], sprint
+kk.** `src/lib/design/icons.ts`: thirty line drawings on a 24 unit grid, stroke only in
+`currentColor`, and one table per industry pack mapping whole words of a service name to an icon,
+with the pack's own mark when nothing matches (a truck for emergency trades, a house for
+replacement, a car, a tag, a document, a cross). Whole words, because substring matching reads
+"proofing" as a roof and "Lawn" as law. The same table gives the trade noun the type plate sets
+(7.0). Where they draw: beside each item title in a `services` or `specialties` band, as the band's
+mark on a services band with no items, and cut into the type plate. Every icon is `aria-hidden`
+and not focusable, beside a text label that says the same thing, and it is drawn in `accent` on the
+page and `surface` on an inverted band, pairs `checkPresentation` already holds at 4.5, above the
+3:1 WCAG 1.4.11 asks of a graphic. Held by `src/lib/design/icons.test.ts`.
+
+### 5.2.5 Grain
+
+**Rule: each signature owns one grain, drawn by inline SVG, on three grounds only. [I] for the
+look, [M] for the contrast.** A flat fill is the plainest tell that a page was generated.
+`src/lib/design/grain.ts`: a seeded `feTurbulence` per signature (grit for `stencil`, paper tooth
+for `keyline`, soft noise for `lift`, laid lines for `crest`, carbon speck for `ticket`), drawn in
+an `<svg class="grain">` on the hero, the inverted bands and the close. Not on every band: that
+would be a turbulence raster the height of the page. No image, no request and no `data:` URI, so
+the tenant CSP, INV-30 and the rendered gate's S2 all hold without an exception; the only `url()`
+is the filter's own fragment. The grain is drawn in the text colour of its ground, so the worst
+pixel moves the ground the grain's opacity toward the text. `checkPresentation` measures every
+text pair on a grained ground at that worst pixel, at 4.5, over all 135 presentations. Measured:
+`ironwood` at 0.14 put the safety accent at 3.87 on the grained hero and at 0.10 at 4.39, so it
+ships at 0.08; the other four are 0.08 to 0.10. Lighthouse mobile after the change: performance
+100 and accessibility 100 on both fixtures (out/kk-sites/lighthouse/).
+
+### 5.2.6 Reveals
+
+**Rule: motion is CSS scroll-driven, transform only, and only for a reader who has not asked for
+less. [I], sprint kk.** Items, cards, jobs, people and route stops rise 28px as they enter; the
+timeline and route rules draw along their length. All of it sits under
+`@media (prefers-reduced-motion:no-preference)` and `@supports (animation-timeline:view())`, so
+where either fails nothing moves and nothing is hidden. No opacity is ever animated: a half faded
+glyph is a contrast failure for as long as it is half faded, and axe measures it that way. No
+script (the tenant CSP is `script-src 'none'`). Measured: a pseudo-element's own `view()` timeline
+stayed inactive in Chromium and held the drawn rules at scale 0, so each rule reads a named
+timeline its host declares (`--kk-host`). CLS stayed 0.
 
 ### 5.3 The variant vocabulary
 
@@ -512,10 +589,44 @@ selection see the same section they always did; nothing in either is aware the c
 is a placeholder. Off preview, the empty band was already the pre-existing behavior for a populated
 feed with no nameable aggregate, so no new pacing case was introduced.
 
+## 7.0 The type plate
+
+**Rule: a hero with no photograph is a sign, not an empty panel. [I], sprint kk.** The trade and
+the town, set large in the theme's heading face on the accent, with the trade's icon (5.2.4) cut
+in where the monogram used to be, and lettered in the theme's signature: a hazard band for
+`stencil`, a dateline under a hairline for `keyline`, a pill for `lift`, an engraved card with the
+town between rules for `crest` (on the page surface, since that hero is itself on the accent), and
+a one line docket in the strip for `ticket`. Nothing on it is new copy or a new fact: the trade
+word is the lookup table's noun for the first confirmed service that names a trade ("Roofing" for
+"Roof replacement"), else the first confirmed service name if it fits a sign (24 characters), else
+nothing; on a service page it is that page's own service; the town is `city, region`. Where the
+hero's eyebrow already carries the town, the plate drops it. It prints no phone number: the count
+stays header, hero and bar (docs/06), measured equal on all 35 fixture pages before and after.
+
+A hero **with** a photo slot draws the plate in the slot until the owner's photo arrives, and in a
+preview the plate still names the photo it is waiting for. A hero **without** one is the lean
+case, the median prospect: the plate is drawn anyway, which fills the empty right half at 1280, and
+on a phone it leads and grows into the first screen, which answers the note that used to close
+section 11 ("roughly 280px of empty above the business name at 390"). The lean hero keeps 150px of
+bottom padding on a phone so the plate only grows into what is above the fold and the call button
+stays on the first screen with the notice on; `dispatch` keeps its notice card first and lets the
+strip under it take the room, because its strip is not a wall. The fold test (6.1) passes with it
+in all five themes and every motif.
+
 ## 7. The empty photo slot
 
 Real photography is still the largest gap in how these sites look, so the state that matters most
 is the empty one. The rule until then:
+
+**Rule: no placeholder pile-up. With no owner photographs, a gallery draws one plate at most, and
+only in a preview; every job is a text card. [I], sprint kk, Brendan: "the images are still not
+populating".** Four empty before and after frames in a row read as four broken images, however
+well each frame is drawn. The gallery now draws one waiting plate, addressed to the owner, and the
+jobs beside it (from 1040px) or under it as cards: town, scope and date, each read from
+`facts.gallery`, never from the plan. A plan entry the record does not carry is dropped, not drawn
+(INV-9). A published page with no photographs draws no frame at all, only the cards. When the
+owner's pair arrives it takes the plate's place and the first job's card goes, for the reason in
+7.1. The bullets below describe the one plate.
 
 **Rule: an empty slot is a drawn panel, and in a preview it names the photograph that belongs in
 it, in the owner's words. [I]** A gallery of grey rectangles reads as a page whose images failed to
@@ -527,7 +638,7 @@ all. What ships instead:
   tag plate on each side, and the theme's own texture as the fill.
 - The job around it is real. Caption, town and date are confirmed facts, so the only thing missing
   is the picture.
-- One line under the grid names the two photographs, pulled from the asks in
+- One line under the plate names the two photographs, pulled from the asks in
   `src/lib/photos/slots.ts` so the preview and the upload page say the same words. It renders only
   when `previewBanner` is on, because it is written to the owner, not to their customer.
 - The hero slot is the same idea at a larger size: texture, the monogram cut into it, and a plate
@@ -757,6 +868,25 @@ feature exists to answer, and with two motifs half of all pairs share one. Three
 first screen at roughly one in thirty per pack, which is the number ADR-0010 committed to. Every
 option carries a one sentence note in the source saying what the move *is*; an option that cannot
 be described in a sentence is a parameter sweep and does not ship.
+
+### 8.1.1 The accent pack filter
+
+**Rule: derivation draws the accent only from the accents built for the tenant's pack. [I], sprint
+kk.** An `AccentOption` may name `packs`; derivation (`derivePresentation(seed, theme, pack)`)
+runs rendezvous over `accentIdsFor(theme, pack)`, the options that admit the pack. Today two
+options are narrowed: `foundry` rose, built for the consumer end, derives only for
+`showroom_retail` and `medical_dental` (on Vandenberg Roofing it read as a salon), and `ironwood`
+marine cyan only for `auto_marine`. The theme's default is never filtered out, and a filter that
+would leave fewer than two options is not applied, so every pack keeps a choice and a theme
+rendered outside its pack's allowlist still renders.
+
+It is still deterministic and still rendezvous (8.3): a tenant whose unfiltered pick survives the
+filter keeps it exactly, and only the holders of a filtered option move, onto their next highest.
+The filter narrows derivation only; `resolvePresentation` resolves a pinned record against the full
+set, so no stored site changes (INV-20), and a caller with no pack derives exactly what it always
+did, which is why the golden table did not move. Nothing is chosen by a model: the pack is the
+plan's `pack`, already decided by the pipeline. Held by `src/lib/design/grain-accents.test.ts`
+over 2000 seeds, every theme and every pack.
 
 ### 8.2 What variation may never touch
 
@@ -1001,10 +1131,9 @@ on the four-fact listing, not only on the one with material.
 - Logo and photo derived accent selection. Extraction will pick the nearest member of the
   pre-tested accent set, never a rendered colour, and it waits on storage, on EXIF stripping, and
   on the INV-6 ruling in `docs/03-compliance.md`
-- A thin hero is vertically centred in a full screen box, which on the four fact fixture leaves
-  roughly 280px of empty above the business name at 390. Centring is deliberate and load bearing
-  for the call bar clearance in 6.1, but the emptiness is a real note and the answer is probably
-  content, not layout
+- A four fact site at 1280 still has a services band that is a heading and one sentence, and a
+  contact band that sets the number twice under a heading that is the number. The type plate and
+  the grain answer the first screen; below it the answer is material, not layout
 
 ## 12. The stock atmosphere band
 

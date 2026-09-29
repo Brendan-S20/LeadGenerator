@@ -1,6 +1,7 @@
 import { contrastRatio, type Finding } from "@/lib/pipeline/qa";
 import type { Presentation } from "./variation";
 import { presentationColor } from "./variation";
+import { blend, grainFor } from "./grain";
 
 /**
  * Contrast, checked on what is actually rendered.
@@ -34,6 +35,10 @@ export function checkPresentation(p: Presentation): Finding[] {
     [c.inverse, c.ink, `${id}: prose on the inverted band`],
     /* The closing band and the call bar put page-surface buttons on the accent. */
     [c.ink, c.surface, `${id}: the closing band's solid button`],
+    /* Grain (docs/05 5.5), on the three grounds that carry it, measured at
+       the worst pixel: the ground moved the theme's full grain opacity toward
+       the colour of the text on it. */
+    ...grainPairs(p, id),
     /* No row for the stock band. It had one, the credit line in `ink-muted`
        on `surface`, until the INV-29 bound 6 amendment of 2026-09-26 retired
        the visible credit. The band now sets no text, so it adds no pair. */
@@ -51,4 +56,32 @@ export function checkPresentation(p: Presentation): Finding[] {
     }
   }
   return findings;
+}
+
+/**
+ * The text pairs on a grained ground, against the worst pixel of grain. The
+ * grain is drawn in the text colour of its ground, so every pixel of it moves
+ * the ground toward the text: this is the lowest contrast any glyph can sit on.
+ */
+function grainPairs(p: Presentation, id: string): Array<[string, string, string]> {
+  const c = presentationColor(p);
+  const g = grainFor(p.theme).opacity;
+  const hero = p.theme.layout.heroInverted
+    ? blend(c.accent, c.accentInk, g)
+    : blend(c.surface, c.ink, g);
+  const heroText: Array<[string, string]> = p.theme.layout.heroInverted
+    ? [[c.accentInk, "hero text on the grained accent hero"]]
+    : [
+        [c.ink, "hero text on the grained hero"],
+        [c.inkMuted, "secondary hero text on the grained hero"],
+        [c.accent, "accent marks on the grained hero"],
+      ];
+  const invert = blend(c.ink, c.surface, g);
+  const final = blend(c.accent, c.accentInk, g);
+  return [
+    ...heroText.map(([fg, label]): [string, string, string] => [fg, hero, `${id}: ${label}`]),
+    [c.surface, invert, `${id}: marks on the grained inverted band`],
+    [c.inverse, invert, `${id}: prose on the grained inverted band`],
+    [c.accentInk, final, `${id}: text on the grained closing band`],
+  ];
 }

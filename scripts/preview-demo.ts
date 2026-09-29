@@ -87,7 +87,7 @@ async function main() {
 
   /* The tenant's presentation, derived from its identity and nothing else.
      Pure, no model, no network. ADR-0010, INV-17. */
-  const presentation = derivePresentation(seed, plan.theme);
+  const presentation = derivePresentation(seed, plan.theme, plan.pack);
   const resolved = resolvePresentation(plan.theme, presentation);
   /* Both checks run. `checkTheme` judges the theme's own palette; once an
      accent alternate exists that is no longer the colour on the screen, so the

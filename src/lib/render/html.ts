@@ -24,6 +24,8 @@ import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-pos
 import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
 import { fallbackFaceCss, fontFaceCss, fontPreload, priceWeight } from "@/lib/design/fonts/faces";
 import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
+import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
+import { grainFor, grainSvg } from "@/lib/design/grain";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 
 /**
@@ -522,6 +524,10 @@ interface Ctx {
   proof?: ProofFeed;
   /** The owner photos this page draws, in document order. Absent when no map was passed. */
   photos?: OwnerPhotoPage;
+  /** The path of the page being rendered, so a service page's hero plate can name its own service. */
+  path: string;
+  /** Grain layers drawn so far on this page, so each filter id is unique. */
+  grains: number;
 }
 
 /**
@@ -572,23 +578,66 @@ const HERO_SIZES: Record<Theme["layout"]["hero"], string> = {
  * behind all of this without a layout change.
  */
 function visual(ctx: Ctx, section: Section): string {
-  if (!section.imageSlot) return "";
-  const photo = ctx.photos?.hero();
-  if (photo) {
-    /* The filled panel is the photograph and nothing on it: the name, the
-       monogram and the ask were standing in for it. Text over an image nobody
-       has seen needs a contrast proof per theme, which is why the stock band
-       carries none either. */
-    return `<div class="visual photo">${ownerPicture(photo, HERO_SIZES[ctx.t.layout.hero], true)}</div>`;
+  if (section.imageSlot) {
+    const photo = ctx.photos?.hero();
+    if (photo) {
+      /* The filled panel is the photograph and nothing on it: the trade, the
+         town and the ask were standing in for it. Text over an image nobody
+         has seen needs a contrast proof per theme, which is why the stock band
+         carries none either. */
+      return `<div class="visual photo">${ownerPicture(photo, HERO_SIZES[ctx.t.layout.hero], true)}</div>`;
+    }
   }
-  const { facts } = ctx;
-  const ask = slotAsk(ctx, ["hero", "crew", "interior", "exterior"]);
-  return `<div class="visual" role="img" aria-label="${esc(facts.displayName)}">
+  /* The town is already the hero's eyebrow in the themes that set one, a few
+     pixels from the plate; printed twice it reads as a template stutter. */
+  const eyebrowTown = Boolean(ctx.t.layout.eyebrows && ctx.facts.city && section.eyebrow?.toLowerCase().includes(ctx.facts.city.toLowerCase()));
+  return typePlate(ctx, section.imageSlot ? slotAsk(ctx, ["hero", "crew", "interior", "exterior"]) : undefined, eyebrowTown);
+}
+
+/** A slug of a confirmed service name, the way the pipeline names a service page's path. */
+const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/**
+ * The type plate. docs/05 section 7.0, sprint kk.
+ *
+ * The hero of a business with no photographs used to be a panel with the
+ * monogram cut into it, or, where the hero had no image slot at all, nothing:
+ * an empty right half at 1280 and a screen of blank above the name at 390.
+ * It is now the trade and the town set as a sign, large, in the theme's own
+ * heading face and signature, with the trade's drawn icon cut into it where
+ * the monogram was. Nothing on it is new copy. The trade word is the lookup
+ * table's noun for a confirmed service ("Roofing" for "Roof replacement") or
+ * a confirmed service name as stored; on a service page it is that page's own
+ * service; the town is `city` and `region` from the record. The model chose
+ * none of it and wrote none of it (hard rule 9, INV-9).
+ *
+ * In a preview whose hero has a photo slot the plate still names the photo it
+ * is waiting for, in the owner's words, the way the old panel did. A hero with
+ * no photo slot has no ask: no owner photo could ever land there.
+ */
+function typePlate(ctx: Ctx, ask: string | undefined, townInEyebrow = false): string {
+  const { facts, industry } = ctx;
+  const service = ctx.path === "/" ? undefined : facts.services.find((s) => ctx.path.slice(1).split("/").some((seg) => seg.includes(slugOf(s.name)) && slugOf(s.name).length > 0));
+  const mark = service ? { word: service.name.length <= 24 ? service.name : undefined, icon: iconFor(industry.id, service.name) } : tradeMark(industry.id, facts.services);
+  const place = [facts.city, facts.region].filter(Boolean).join(", ");
+  const town = townInEyebrow && mark.word ? "" : place;
+  const label = [mark.word, place].filter(Boolean).join(", ") || facts.displayName;
+  /* Three sizes by length, so "Roofing" sets like a sign and "Garage doors"
+     still fits a 390 phone on one line. */
+  const n = mark.word?.length ?? 0;
+  const size = n > 13 ? " long" : n > 8 ? " mid" : "";
+  return `<div class="visual tplate" role="img" aria-label="${esc(label)}">
     <span class="visual-tex" aria-hidden="true"></span>
-    <span class="visual-mark" aria-hidden="true">${esc(monogram(facts.displayName))}</span>
-    <span class="visual-name">${esc(facts.displayName)}</span>
+    <span class="visual-mark" aria-hidden="true">${iconSvg(mark.icon, "vm-ico")}</span>
+    <span class="tp-body">${mark.word ? `<span class="tp-word${size}">${esc(mark.word)}</span>` : ""}${town ? `<span class="tp-town">${esc(town)}</span>` : ""}</span>
     ${ask ? `<span class="visual-note">${esc(ask)}</span>` : ""}
   </div>`;
+}
+
+/** One grain layer for a ground, with a page-unique filter id. docs/05 5.5. */
+function grain(ctx: Ctx): string {
+  ctx.grains += 1;
+  return grainSvg(ctx.t, `grain-${ctx.grains}`);
 }
 
 function hero(ctx: Ctx, section: Section): string {
@@ -610,19 +659,23 @@ function hero(ctx: Ctx, section: Section): string {
   // The signature edge, full bleed, once per page, directly under the header.
   // It is the first colour a prospect sees after the business name and it is a
   // different object in every theme.
-  const edge = `<span class="hero-edge" aria-hidden="true"></span>`;
+  const edge = `${grain(ctx)}<span class="hero-edge" aria-hidden="true"></span>`;
   const vis = visual(ctx, section);
+  /* A hero with no photo slot is the lean case, the median prospect: its type
+     plate leads on a phone and takes the room a centred short hero left empty
+     above the name (docs/05 7.0). */
+  const lean = section.imageSlot ? "" : " lean";
 
   if (t.layout.hero === "split") {
-    return `<section class="hero split">${edge}<div class="wrap grid">${copy}${vis}</div></section>`;
+    return `<section class="hero split${lean}">${edge}<div class="wrap grid">${copy}${vis}</div></section>`;
   }
   if (t.layout.hero === "panel") {
-    return `<section class="hero panel">${edge}<div class="wrap">${copy}${vis}</div></section>`;
+    return `<section class="hero panel${lean}">${edge}<div class="wrap">${copy}${vis}</div></section>`;
   }
   if (t.layout.hero === "card") {
-    return `<section class="hero card">${edge}<div class="wrap">${copy}${vis}</div></section>`;
+    return `<section class="hero card${lean}">${edge}<div class="wrap">${copy}${vis}</div></section>`;
   }
-  return `<section class="hero stacked">${edge}<div class="wrap">${copy}${vis}</div></section>`;
+  return `<section class="hero stacked${lean}">${edge}<div class="wrap">${copy}${vis}</div></section>`;
 }
 
 function trustBar(section: Section): string {
@@ -636,15 +689,26 @@ function trustBar(section: Section): string {
   </div></section>`;
 }
 
-function itemList(t: Theme, section: Section): string {
+/** The section kinds whose items are services, and so carry the trade icon for their title. */
+const ICON_KINDS = new Set<string>(["services", "specialties"]);
+
+function itemList(ctx: Ctx, section: Section): string {
+  const { t } = ctx;
   if (section.items.length === 0) return "";
-  const style = section.kind === "process" || section.kind === "new_patient" ? "numbered" : t.layout.list;
+  /* Steps are a drawn timeline: numbered nodes on a rule that runs down the
+     list on a phone and across it at desktop width (docs/05 4.2). */
+  const steps = section.kind === "process" || section.kind === "new_patient";
+  const style = steps ? "numbered" : t.layout.list;
+  const icons = ICON_KINDS.has(section.kind);
   const entries = section.items
     .map((item, i) => {
       const n = String(i + 1).padStart(2, "0");
       const meta = item.meta ? `<span class="meta">${esc(item.meta)}</span>` : "";
       const text = item.text ? `<p>${esc(item.text)}</p>` : "";
-      const head = `<h3>${esc(item.title)}${meta}</h3>`;
+      /* The icon is picked by the lookup table from the service's own title,
+         never by the model, and it is decoration beside that title. */
+      const ico = icons ? iconSvg(iconFor(ctx.industry.id, item.title), "ico svc-ico") : "";
+      const head = `<h3>${ico}${esc(item.title)}${meta}</h3>`;
       if (style === "numbered") {
         return `<li><span class="num" aria-hidden="true">${n}</span><div>${head}${text}</div></li>`;
       }
@@ -654,7 +718,25 @@ function itemList(t: Theme, section: Section): string {
       return `<li>${head}${text}</li>`;
     })
     .join("");
-  return `<ul class="items ${style}">${entries}</ul>`;
+  const tag = steps ? "ol" : "ul";
+  return `<${tag} class="items ${style}${steps ? " timeline" : ""}${icons ? " with-ico" : ""}">${entries}</${tag}>`;
+}
+
+/**
+ * The service area as a route diagram. docs/05 4.3, sprint kk.
+ *
+ * The confirmed town list, in the order it is stored, drawn as stops on one
+ * line: a schematic, like a bus route, never a map. There is no map provider
+ * (INV-30), no pin, no centre and no distance, because a drawn centre reads as
+ * the business's premises and a service area business may not have one it
+ * shows. Every town is real text, so the list reads the same to a screen
+ * reader as it did as bullets. Fewer than two towns is not a route, and draws
+ * nothing.
+ */
+function routeDiagram(ctx: Ctx): string {
+  const towns = ctx.facts.serviceArea.filter((s) => s.trim().length > 0);
+  if (towns.length < 2) return "";
+  return `<ol class="route">${towns.map((town) => `<li><span class="stop" aria-hidden="true"></span><span class="town">${esc(town)}</span></li>`).join("")}</ol>`;
 }
 
 function bulletList(section: Section): string {
@@ -734,42 +816,55 @@ function reviewsBlock(ctx: Ctx): string {
  * grid says so in the owner's words rather than leaving them to guess.
  */
 function galleryBlock(ctx: Ctx, section: Section): string {
-  if (section.gallery.length === 0) return "";
-  /* ADR-0019 decision 7. A filled pair takes the first frame, in pack order,
-     and drops that frame's caption, town and date: they describe a confirmed
-     job the photographs may not show. Half a pair never renders. The frames
-     still waiting keep their plates, and the owner's note stays while any
-     frame is still waiting. */
-  const pair = ctx.photos?.pair();
-  const waiting = pair ? section.gallery.slice(1) : section.gallery;
+  /* Only jobs on the confirmed record reach a card, and a card prints the
+     record's own caption, town and date (INV-9). A gallery entry the plan
+     carries that the record does not is dropped here, not drawn. */
+  const same = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+  const jobs = section.gallery
+    .map((g) => ctx.facts.gallery.find((f) => same(f.caption, g.caption) && same(f.town, g.town)))
+    .filter((g): g is NonNullable<typeof g> => Boolean(g));
+  /* ADR-0019 decision 7. A filled pair takes the first job, in pack order,
+     and that job's card does not render: its caption, town and date describe
+     a confirmed job the photographs may not show, and a card beside the pair
+     would read as its caption. Half a pair never renders. */
+  const pair = section.gallery.length > 0 ? ctx.photos?.pair() : undefined;
+  /* The owner's approved pair draws whether or not a confirmed job matched:
+     it was asked for as a before and an after, not as any job. */
+  if (jobs.length === 0 && !pair) return "";
+  const cards = pair ? jobs.slice(1) : jobs;
+  const sizes = "(min-width:1140px) 275px, (min-width:760px) 25vw, 50vw";
   const before = slotAsk(ctx, ["job_before"]);
   const after = slotAsk(ctx, ["job_after"]);
-  const note =
-    before && after && waiting.length > 0
-      ? `<p class="slot-note"><span class="slot-dot" aria-hidden="true"></span>These frames are waiting on your photos: ${esc(before.toLowerCase())}, and ${esc(after.toLowerCase())}.</p>`
-      : "";
-  const sizes = "(min-width:1140px) 275px, (min-width:760px) 25vw, 50vw";
-  const filled = pair
+  /* No placeholder pile-up (sprint kk, docs/05 7): with no pair there is one
+     plate at most, never a row of empty frames, and only in a preview, where
+     it is addressed to the owner and says which two photographs fill it. A
+     published page with no photographs shows the jobs as text and nothing
+     that looks like an image that failed to load. */
+  const plate = pair
     ? `<figure class="job filled">
       <div class="pair">
         <div class="shot before photo">${ownerPicture(pair.before, sizes, false)}<span class="shot-tag">Before</span></div>
         <div class="shot after photo">${ownerPicture(pair.after, sizes, false)}<span class="shot-tag">After</span></div>
       </div>
     </figure>`
-    : "";
-  return `<div class="gallery">
-    ${filled}${waiting
-      .map(
-        (g) => `<figure class="job">
+    : before && after
+      ? `<figure class="job waiting">
       <div class="pair">
         <div class="shot before"><span class="shot-tag">Before</span></div>
         <div class="shot after"><span class="shot-tag">After</span></div>
       </div>
-      <figcaption><strong>${esc(g.caption)}</strong><span>${esc(g.town)}${g.date ? ` &middot; ${esc(g.date)}` : ""}</span></figcaption>
-    </figure>`,
-      )
-      .join("")}
-  </div>${note}`;
+      <figcaption class="slot-note"><span class="slot-dot" aria-hidden="true"></span>This frame is waiting on your photos: ${esc(before.toLowerCase())}, and ${esc(after.toLowerCase())}.</figcaption>
+    </figure>`
+      : "";
+  const list =
+    cards.length > 0
+      ? `<ul class="jobs">${cards
+          .map(
+            (g) => `<li class="jobcard"><span class="jc-town">${esc(g.town)}</span><strong>${esc(g.caption)}</strong>${g.date ? `<span class="jc-date">${esc(g.date)}</span>` : ""}</li>`,
+          )
+          .join("")}</ul>`
+      : "";
+  return `<div class="gallery${plate ? " has-plate" : ""}">${plate}${list}</div>`;
 }
 
 function pricingBlock(section: Section): string {
@@ -891,7 +986,7 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
  * so two roofers on the same theme do not have their dark band in the same place
  * in the scroll. The thin-page exemption holds under every option.
  */
-function toneFor(sections: Section[], rhythm: Presentation["rhythm"]): (kind: string) => boolean {
+export function toneFor(sections: Section[], rhythm: Presentation["rhythm"]): (kind: string) => boolean {
   const bands = sections.filter((s) => s.kind !== "hero" && s.kind !== "trust_bar");
   if (bands.length < 4) return () => false;
   let target: string | undefined;
@@ -906,8 +1001,40 @@ function toneFor(sections: Section[], rhythm: Presentation["rhythm"]): (kind: st
   } else {
     target = ["reviews", "process", "proof", "team"].find((k) => bands.some((s) => s.kind === k));
   }
-  return (kind: string) => kind === target;
+  /* Light and dark, not one dark band (sprint kk, docs/05 4.1). The anchor
+     band flips, and so does every third band from it in both directions, so a
+     long page reads light, tint, dark, light, tint, dark and no two dark bands
+     are ever closer than two bands apart. The close is accent and never flips. */
+  const anchor = bands.findIndex((s) => s.kind === target);
+  if (anchor < 0) return () => false;
+  const dark = new Set<string>(
+    bands.filter((s, i) => s.kind !== "cta" && (((i - anchor) % 3) + 3) % 3 === 0).map((s) => s.kind),
+  );
+  return (kind: string) => dark.has(kind);
 }
+
+/**
+ * The band kinds that set their heading beside their content from 1040px
+ * rather than above it (sprint kk, docs/05 4.1, "use the width"). These are
+ * the bands whose content is a list or a paragraph and sat in the left 60
+ * percent of a 1280 screen with nothing beside it. Grids that already use the
+ * width (reviews, prices, people, the gallery, the timeline, the route, the
+ * contact block) keep their heading above.
+ */
+const SIDE_HEAD = new Set<string>([
+  "services",
+  "faq",
+  "financing",
+  "warranty",
+  "availability",
+  "about",
+  "summary",
+  "insurance",
+  "diagnostic_policy",
+  "specialties",
+  "brands",
+  "cta",
+]);
 
 function band(
   ctx: Ctx,
@@ -930,6 +1057,7 @@ function band(
   const method = section.kind === "process" ? methodologyBadge(facts) : "";
 
   let inner = "";
+  let mark = "";
   switch (section.kind) {
     case "summary":
       inner = "";
@@ -942,7 +1070,7 @@ function band(
       break;
     case "pricing":
     case "fees":
-      inner = pricingBlock(section) + itemList(t, section);
+      inner = pricingBlock(section) + itemList(ctx, section);
       break;
     case "team":
     case "bios":
@@ -951,21 +1079,41 @@ function band(
     case "contact":
     case "showroom":
     case "office":
-      inner = contactBlock(facts, placeShot(ctx, section)) + itemList(t, section);
+      inner = contactBlock(facts, placeShot(ctx, section)) + itemList(ctx, section);
       break;
+    case "service_area": {
+      /* The route carries the town names. Bullets that only repeat towns
+         already on it are dropped; any other bullet stays. */
+      const route = routeDiagram(ctx);
+      const towns = new Set(facts.serviceArea.map((s) => s.trim().toLowerCase()));
+      const rest = route ? section.bullets.filter((b) => !towns.has(b.trim().toLowerCase())) : section.bullets;
+      inner = route + itemList(ctx, section) + bulletList({ ...section, bullets: rest });
+      break;
+    }
     default:
-      inner = itemList(t, section) + bulletList(section);
+      inner = itemList(ctx, section) + bulletList(section);
+      /* A services band with no items is the four fact business: one
+         service, named in the heading. It carries that service's icon as
+         its mark, so the band is not a heading over nothing. */
+      if (ICON_KINDS.has(section.kind) && section.items.length === 0 && facts.services.length > 0) {
+        mark = iconSvg(iconFor(ctx.industry.id, facts.services[0]!.name), "ico band-mark");
+      }
   }
 
-  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}">
+  const tail = `${inner}${actionsHtml(section)}`;
+  const side = SIDE_HEAD.has(section.kind) && tail.trim() ? " side" : "";
+  /* Grain on the grounds that carry the most colour, docs/05 5.5. */
+  const grained = inverted || isCta ? grain(ctx) : "";
+  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}">${grained}
     <div class="wrap">
-      ${rule}${eyebrow(t, section.eyebrow)}
+      <div class="band-head">
+      ${rule}${eyebrow(t, section.eyebrow)}${mark}
       <h2>${esc(section.heading)}</h2>
       ${body}
       ${method}
       ${takeaways}
-      ${inner}
-      ${actionsHtml(section)}
+      </div>${tail.trim() ? `
+      <div class="band-body">${tail}</div>` : ""}
     </div>
   </section>`;
 }
@@ -1225,6 +1373,157 @@ function stylesheet(p: Presentation): string {
 .ps-item+.ps-item{border-top:1px dashed var(--line)}`,
   }[sig];
 
+  /* The type plate in each signature. Same markup, five ways of lettering a
+     sign; every pair is one checkPresentation already holds. */
+  const plateCss = {
+    /* Stencil: a hazard band across the top of the plate, the town on a
+       reversed tag. */
+    stencil: `.tplate::after{content:"";position:absolute;left:0;right:0;top:0;height:12px;background:repeating-linear-gradient(135deg, var(--accent-ink) 0 10px, transparent 10px 20px);opacity:.9}`,
+    /* Keyline: a ruled sheet. The town sits under a hairline across the full
+       measure, set like a dateline, with no chip. */
+    keyline: `.tplate .tp-town{align-self:stretch;background:none;color:inherit;padding:12px 0 0;border-top:1px solid color-mix(in srgb, currentColor 55%, transparent);letter-spacing:.16em}`,
+    /* Lift: a raised plate and a pill for the town. */
+    lift: `.tplate .tp-town{border-radius:999px;padding:7px 14px}
+.visual.tplate{box-shadow:var(--sh-raised)}`,
+    /* Crest: a centred engraved card on the page surface, double keyline,
+       the trade in the accent and the town between two short rules. The hero
+       here is itself on the accent, so the plate is the reverse of it. */
+    crest: `.hero .visual.tplate{align-items:center;text-align:center;background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent), inset 0 0 0 6px var(--surface), inset 0 0 0 7px var(--accent)}
+.tplate .tp-body{align-items:center}
+.tplate .tp-word{color:var(--accent)}
+.tplate .tp-town{display:flex;align-items:center;gap:10px;background:none;color:var(--ink);padding:0}
+.tplate .tp-town::before,.tplate .tp-town::after{content:"";width:22px;height:1px;background:currentColor}
+.hero .tplate .visual-note{align-self:center}`,
+    /* Ticket: the plate is the strip under the notice, lettered in one line
+       like a docket, the town in a dashed stub. */
+    ticket: `.tplate .tp-body{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:8px 14px}
+.tplate .tp-town{background:none;color:inherit;border:1px dashed color-mix(in srgb, currentColor 65%, transparent);padding:4px 8px}
+.hero.card .visual.tplate{flex-wrap:wrap;justify-content:flex-start;align-content:flex-end}
+/* The notice stays posted at the top of the lean hero and the strip under it
+   takes the rest of the first screen, rather than a dark wall above the name. */
+@media (max-width:759px){.hero.card.lean .visual{order:0;margin:14px 0 0}}
+.hero.card .tp-word,.hero.card .tp-word.mid,.hero.card .tp-word.long{font-size:clamp(26px, 7vw, 40px);line-height:1}`,
+  }[sig];
+
+  /* Sprint kk: the components that replace the placeholder pile-up and give
+     the scroll its rhythm. docs/05 sections 4.1 to 4.3, 5.4, 5.5 and 7. */
+  const round = sig === "lift" || sig === "keyline" || sig === "crest";
+  const cardJobs = t.layout.list === "cards";
+  const kkCss = `
+/* Trade icons (5.4). Accent on the page, surface on an inverted band, accent
+   again on a card that sits on the inverted band. */
+.ico{display:block;width:30px;height:30px;color:var(--accent);margin-bottom:12px;flex:0 0 auto}
+.band-mark{width:52px;height:52px;margin-bottom:16px}
+/* In a reference table the icon sits in the title's own line, left of it. */
+.items.table .svc-ico{display:inline-block;vertical-align:-6px;width:26px;height:26px;margin:0 10px 0 0}
+.band.invert .ico{color:var(--surface)}
+.band.invert .items.cards .ico{color:var(--accent)}
+
+/* Jobs as text (7). The record's caption, town and date, ruled or carded in
+   the theme's own list language, never an empty frame. */
+.gallery{display:grid;gap:var(--gap)}
+.jobs{display:grid;grid-template-columns:1fr;${cardJobs ? "gap:12px" : "gap:0;border-top:1px solid var(--line)"}}
+.jobcard{display:flex;flex-direction:column;gap:4px;${cardJobs ? "padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--sh-plate)" : "padding:15px 0;border-bottom:1px solid var(--line)"}}
+.band.alt .jobcard{${cardJobs ? "border-color:transparent" : ""}}
+.jc-town{font-size:11px;line-height:1.3;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--accent)}
+.jobcard strong{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:var(--f-h3);line-height:1.22;letter-spacing:-.01em;color:var(--ink)}
+.jc-date{font-size:14px;color:var(--ink-muted)}
+.job.waiting .slot-note{margin-top:12px}
+.band.invert .jobs,.band.invert .jobcard{border-color:color-mix(in srgb, var(--surface) 34%, transparent)}
+.band.invert .jc-town,.band.invert .jobcard strong{color:var(--surface)}
+.band.invert .jc-date{color:var(--inverse)}
+${cardJobs ? `.band.invert .jobcard{background:var(--surface);border-color:transparent}
+.band.invert .jobcard strong{color:var(--ink)}
+.band.invert .jc-town{color:var(--accent)}
+.band.invert .jc-date{color:var(--ink-muted)}` : ""}
+
+/* The service area route (4.3). A schematic line of stops, never a map, no
+   centre and no pin. */
+.route{position:relative;display:grid;grid-template-columns:1fr;gap:0}
+.route::before{content:"";position:absolute;left:7px;top:20px;bottom:20px;width:2px;background:var(--accent);transform-origin:top}
+.route li{position:relative;display:flex;align-items:center;gap:16px;min-height:40px}
+.stop{position:relative;flex:0 0 auto;width:16px;height:16px;background:var(--surface);border:3px solid var(--accent);border-radius:${round && sig !== "crest" ? "50%" : "0"}${sig === "crest" ? ";transform:rotate(45deg) scale(.86)" : ""}}
+.band.alt .stop{background:var(--surface-alt)}
+.route li:first-child .stop,.route li:last-child .stop{background:var(--accent)}
+.town{font-weight:600;color:var(--ink);line-height:1.3}
+.route+*{margin-top:var(--gap)}
+.band.invert .route::before,.band.invert .route li::before{background:var(--surface)}
+.band.invert .stop{background:var(--ink);border-color:var(--surface)}
+.band.invert .route li:first-child .stop,.band.invert .route li:last-child .stop{background:var(--surface)}
+.band.invert .town{color:var(--surface)}
+
+/* Steps as a drawn timeline (4.2): numbered nodes on one rule, down the list
+   on a phone and across it from 1040px. */
+.items.timeline{gap:0}
+.items.timeline li{position:relative;padding-bottom:calc(var(--gap) + 4px)}
+.items.timeline li:last-child{padding-bottom:0}
+.items.timeline .num{position:relative;z-index:1;flex:0 0 44px;width:44px;height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;letter-spacing:0;background:var(--accent);color:var(--accent-ink);border-radius:${round ? "50%" : "0"}}
+.items.timeline li:not(:last-child)::before{content:"";position:absolute;left:21px;top:44px;bottom:0;width:2px;background:var(--accent);transform-origin:top}
+.items.timeline li>div{padding-top:10px}
+.band.invert .items.timeline .num{background:var(--surface);color:var(--ink)}
+.band.invert .items.timeline li::before{background:var(--surface)}
+
+@media (min-width:760px){
+  .jobs{grid-template-columns:repeat(2,1fr);column-gap:var(--gap)}
+  .items.timeline{grid-template-columns:1fr}
+  .route{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));row-gap:28px}
+  .route::before{display:none}
+  .route li{flex-direction:column;align-items:flex-start;gap:12px;min-height:0}
+  .route li::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--accent);transform-origin:left}
+  .route li:first-child::before{left:8px}
+  .route li:last-child::before{right:auto;width:8px}
+}
+@media (min-width:1040px){
+  /* Use the width: the gallery sets its one plate beside the jobs, and a
+     gallery with no plate runs its jobs four across. */
+  .gallery.has-plate{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start;column-gap:48px}
+  .gallery:not(.has-plate) .jobs{grid-template-columns:repeat(4,1fr)}
+  .items.timeline{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;column-gap:var(--gap)}
+  .items.timeline li{flex-direction:column;gap:16px;padding-bottom:0}
+  .items.timeline li:not(:last-child)::before{left:52px;right:calc(-1 * var(--gap) + 8px);top:21px;bottom:auto;width:auto;height:2px;transform-origin:left}
+  .items.timeline li>div{padding-top:0}
+  /* The side head: heading and lead in a column of their own, the content
+     beside them, on the band kinds that used to leave the right of a 1280
+     screen empty. */
+  .band.side>.wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:72px;align-items:start}
+  .band.side .band-body{margin-top:0}
+  .band.side .items.cards,.band.side .items{grid-template-columns:repeat(2,1fr)}
+  .band.side.k-faq .items,.band.side .items.table{grid-template-columns:1fr}
+  .band.side .plain{grid-template-columns:repeat(2,1fr)}
+  .band.final.side .band-body{align-self:center;justify-self:end}
+  .band.final.side .actions{justify-content:flex-end}
+}
+
+/* Reveals, CSS only and only for a reader who has not asked for less
+   motion. Scroll driven, so there is no script (the tenant CSP has
+   script-src 'none'); where view timelines are not supported nothing moves
+   and nothing is hidden. Transform only, never opacity: a half faded glyph
+   would be a contrast failure for as long as it is half faded. */
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()){
+    .tail .items>li,.tail .review,.tail .jobcard,.tail .job,.tail .person,.tail .route li{animation:kk-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+    /* A pseudo-element's own view() timeline measured inactive in Chromium
+       and held the rule at scale 0, so each line reads the view timeline its
+       host names. */
+    .tail .items.timeline li,.tail .route,.tail .route li{view-timeline-name:--kk-host}
+    .tail .items.timeline li::before,.tail .route::before{animation:kk-draw-down linear both;animation-timeline:--kk-host;animation-range:entry 20% cover 45%}
+    @keyframes kk-rise{from{translate:0 28px}}
+    @keyframes kk-draw-down{from{scale:1 0}}
+    @keyframes kk-draw-across{from{scale:0 1}}
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (min-width:760px){
+  @supports (animation-timeline:view()){
+    .tail .route li::before{animation:kk-draw-across linear both;animation-timeline:--kk-host;animation-range:entry 20% cover 45%}
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (min-width:1040px){
+  @supports (animation-timeline:view()){
+    .tail .items.timeline li::before{animation-name:kk-draw-across}
+  }
+}
+`;
+
   const inRow = `.proofstrip{grid-auto-flow:column;grid-auto-columns:max-content;grid-template-columns:none;justify-content:start}`;
   /* Stencil is the one signature that draws a closed box around the plate, so
      it is the one that shows an empty right hand third when the plate is two
@@ -1459,7 +1758,6 @@ body[data-header="rail"] .hcall{background:var(--surface);color:var(--ink)}
 .hero.card .visual{margin-top:14px;min-height:88px;flex-direction:row;align-items:flex-end;gap:12px;padding:15px;background:linear-gradient(135deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 72%, var(--accent)) 100%)}
 /* The name wraps beside the chip rather than truncating. Docs/05 5.2.1: a
    business name cut off mid word is the one thing that cannot look generated. */
-.hero.card .visual-name{font-size:17px;min-width:0;line-height:1.2}
 .hero.card .visual-note{margin-left:auto;white-space:nowrap}
 .hero.card .visual-mark{font-size:88px;top:-14px;right:8px;opacity:.14}
 /* The proof plate. Value over label, hairline between cells: the numbers are
@@ -1532,7 +1830,39 @@ ${p.motif.heroCss}
 .visual{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:8px;min-height:240px;padding:20px;border-radius:var(--radius);background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 66%, var(--ink)) 100%);color:var(--accent-ink);overflow:hidden}
 .visual-tex{position:absolute;inset:0;background-image:var(--tex);background-size:var(--tex-size);opacity:.55;pointer-events:none}
 .visual-mark{position:absolute;right:-4px;top:-26px;font-family:${t.font.heading};font-size:150px;line-height:1;font-weight:${t.font.headingWeight};letter-spacing:-.04em;opacity:.17}
-.visual-name{position:relative;font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:22px;text-transform:${t.font.headingTransform}}
+.visual-mark .vm-ico{display:block;width:1em;height:1em}
+/* The type plate (docs/05 7.0). The trade and the town set as a sign in the
+   theme's heading face, on the accent, with the trade's icon cut in where the
+   monogram was. accent-ink on accent is the pair checkPresentation holds; the
+   town chip reverses it. */
+.visual.tplate{justify-content:flex-end;background:var(--accent);color:var(--accent-ink)}
+.tp-body{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:14px;min-width:0;max-width:100%}
+.tp-word{font-family:${t.font.heading};font-weight:${t.font.headingWeight};text-transform:${t.font.headingTransform};font-size:clamp(40px, 12vw, 88px);line-height:.94;letter-spacing:-.035em;overflow-wrap:anywhere}
+.tp-word.mid{font-size:clamp(32px, 9.2vw, 68px)}
+.tp-word.long{font-size:clamp(26px, 7vw, 46px);line-height:1.02;letter-spacing:-.02em}
+.tp-town{font-size:12px;line-height:1.3;letter-spacing:.14em;text-transform:uppercase;font-weight:700;padding:6px 10px;background:var(--accent-ink);color:var(--accent)}
+${plateCss}
+/* The lean hero, no photo slot, on a phone: the plate leads and takes the
+   room a centred short hero used to leave empty above the name. */
+@media (max-width:759px){
+  /* The hero box runs past the fold by the header's height (6.1), so the
+     plate may only grow into what is on the first screen: the bottom padding
+     keeps the copy and its call button above 844 with the notice on. */
+  .hero.lean{padding-bottom:150px}
+  .hero.lean>.wrap{flex:1 1 auto;display:flex;flex-direction:column;gap:0}
+  .hero.lean .visual{order:-1;flex:1 1 auto;margin:0 0 26px;min-height:190px}
+}
+@media (min-width:760px){
+  .hero.split .visual.tplate{min-height:360px}
+  .hero.stacked .visual.tplate,.hero.panel .visual.tplate{min-height:260px}
+}
+/* Grain, docs/05 5.5: drawn in the text colour of its ground, so the worst
+   pixel is what checkPresentation measures. */
+.grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${grainFor(t).opacity};color:var(--ink)}
+.hero>.wrap,.band>.wrap{position:relative}
+.band.invert .grain{color:var(--surface)}
+.band.final .grain{color:var(--accent-ink)}
+${t.layout.heroInverted ? ".hero .grain{color:var(--accent-ink)}" : ""}
 .visual-note{position:relative;display:inline-flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:6px 11px;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:calc(var(--radius) / 2)}
 .visual-note::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
 
@@ -1550,7 +1880,13 @@ ${p.motif.heroCss}
 .band.alt{background:var(--surface-alt)}
 .band:last-of-type{border-bottom:0}
 .band-lead{margin-top:14px;font-size:var(--f-lead)}
-.band h2+.items,.band h2+.plain,.band h2+.reviews,.band h2+.gallery,.band h2+.pricing,.band h2+.people,.band h2+.contact-grid,.band-lead+*{margin-top:var(--gap)}
+/* A band is its head (marker, eyebrow, heading, lead, method, takeaways) and
+   its body. The body sits a gap under the head, or beside it from 1040px on
+   the kinds that use the width (docs/05 4.1). */
+.band-lead+*{margin-top:var(--gap)}
+.band-body{margin-top:var(--gap)}
+.band-body>:first-child{margin-top:0}
+.rev-summary+.reviews{margin-top:18px}
 ${
   sig === "lift"
     ? `/* A banded section is a plate laid over the page, not a stripe painted on
@@ -1656,7 +1992,7 @@ ${
 }
 
 /* lists */
-ul{list-style:none;margin:0;padding:0}
+ul,ol{list-style:none;margin:0;padding:0}
 .items{display:grid;gap:var(--gap)}
 .items li p{margin-top:6px}
 .items h3 .meta{display:block;font-size:12px;font-weight:${t.font.headingWeight};color:var(--accent);letter-spacing:.09em;text-transform:uppercase;margin-top:6px}
@@ -1953,7 +2289,6 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
   .hero.card .visual{min-height:124px;padding:20px 24px;max-width:900px;margin:14px auto 0}
   .plain{grid-template-columns:repeat(3,1fr)}
   .reviews{grid-template-columns:repeat(3,1fr)}
-  .gallery{grid-template-columns:repeat(2,1fr)}
   .people{grid-template-columns:repeat(3,1fr)}
   .contact-grid{grid-template-columns:1fr 1fr}
   .fgrid{grid-template-columns:2fr 1fr 1fr}
@@ -1977,6 +2312,7 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
   .k-services .items.cards{grid-template-columns:repeat(2,1fr)}
 }
 .btn:hover,.hcall:hover{filter:brightness(1.06)}
+${kkCss}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
 }
@@ -2089,6 +2425,8 @@ export function renderSite(input: RenderInput): string {
     industry,
     preview: input.previewBanner === true,
     proof,
+    path: page.path,
+    grains: 0,
     ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };
 

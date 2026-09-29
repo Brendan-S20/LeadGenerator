@@ -1,6 +1,7 @@
+import type { PackId } from "@/lib/industry/packs";
 import type { ThemeId } from "./themes";
 import {
-  ACCENTS,
+  accentIdsFor,
   MOTIFS,
   RHYTHMS,
   type PresentationRecord,
@@ -97,11 +98,18 @@ export function rendezvous(seed: string, axisId: AxisId, optionIds: readonly str
  * That is INV-18, and it is what keeps ADR-0007's bound on the model's design
  * authority intact while the fleet still looks like a fleet of different
  * businesses.
+ *
+ * `pack` narrows the accent set to the accents built for that pack (sprint kk,
+ * docs/05 8.1.1). Optional so a caller that has no pack derives exactly what it
+ * always did; every production caller has one and should pass it.
  */
-export function derivePresentation(seed: string, themeId: ThemeId): PresentationRecord {
+export function derivePresentation(seed: string, themeId: ThemeId, pack?: PackId): PresentationRecord {
   return {
     theme: themeId,
-    accent: rendezvous(seed, "accent", ACCENTS[themeId].options.map((o) => o.id)),
+    /* The pack filter, docs/05 8.1.1. Rendezvous over the filtered set: a
+       tenant whose unfiltered pick survives the filter keeps it exactly, and
+       only the holders of a filtered option move, onto their next highest. */
+    accent: rendezvous(seed, "accent", accentIdsFor(themeId, pack)),
     motif: rendezvous(seed, "motif", MOTIFS[themeId].options.map((o) => o.id)),
     rhythm: rendezvous(seed, "rhythm", RHYTHMS.options.map((o) => o.id)),
   };

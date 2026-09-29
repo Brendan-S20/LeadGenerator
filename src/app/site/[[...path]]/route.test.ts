@@ -215,7 +215,11 @@ describe("/site, content security policy (M1)", () => {
       expect(html).not.toMatch(/<(?:form|iframe|object|embed)\b/i);
       expect(html).not.toMatch(/<link\b[^>]*rel="stylesheet"/i);
       // Every load position is root relative: /_fonts for fonts, /_media for images.
-      const fontUrls = [...html.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+      // A bare fragment such as url(#grain-1) names an element in this document
+      // (the theme grain filter) and fetches nothing; every other url() is a load.
+      const cssUrls = [...html.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1] ?? "");
+      for (const u of cssUrls.filter((v) => v.startsWith("#"))) expect(u).toMatch(/^#[a-z0-9-]+$/);
+      const fontUrls = cssUrls.filter((v) => !v.startsWith("#"));
       expect(fontUrls.length).toBeGreaterThan(0);
       for (const u of fontUrls) expect(u).toMatch(/^\/_fonts\/[0-9a-f]{64}\.woff2$/);
       for (const m of html.matchAll(/<link\b[^>]*rel="preload"[^>]*href="([^"]+)"/g)) expect(m[1]).toMatch(/^\/_fonts\//);

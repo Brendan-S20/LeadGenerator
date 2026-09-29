@@ -1,3 +1,4 @@
+import type { PackId } from "@/lib/industry/packs";
 import type { Theme, ThemeId } from "./themes";
 import { THEME_IDS, theme as getTheme } from "./themes";
 
@@ -117,6 +118,12 @@ export interface AccentOption {
   /** Why this colour belongs to this theme, for review. */
   note: string;
   color: Record<VariableColorKey, string>;
+  /**
+   * The packs this accent may be derived for. Absent: every pack. The pack
+   * filter (docs/05 section 8.1.1) narrows the set derivation draws from, never
+   * the set a pinned record resolves against, so no stored site changes.
+   */
+  packs?: readonly PackId[];
 }
 
 interface OptionSet<T extends { id: string }> {
@@ -146,6 +153,9 @@ export const ACCENTS: Record<ThemeId, OptionSet<AccentOption>> = {
         label: "Marine cyan",
         note: "Equipment livery, and the one cool option for the marine end of the pack. 9.08.",
         color: { accent: "#63C2D6", accentInk: "#04161B" },
+        /* Built for the marine end of auto and marine. On a roofer or an
+           electrician it read as a pool company. */
+        packs: ["auto_marine"],
       },
     ],
   },
@@ -192,6 +202,10 @@ export const ACCENTS: Record<ThemeId, OptionSet<AccentOption>> = {
         label: "Rose",
         note: "Warm, for the consumer end: cleaning, grooming, salons. The only warm in this theme. 5.83.",
         color: { accent: "#B03A5B", accentInk: "#FFFFFF" },
+        /* Built for the consumer end. On Vandenberg Roofing it read as a salon
+           (sprint kk audit), so it is derived only where a shop or a practice
+           is the business. */
+        packs: ["showroom_retail", "medical_dental"],
       },
     ],
   },
@@ -650,6 +664,21 @@ export function resolvePresentation(
 /** The presentation a theme renders with when nothing has been derived or pinned. */
 export function defaultPresentation(themeId: ThemeId): Presentation {
   return resolvePresentation(themeId);
+}
+
+/**
+ * The accent ids derivation may draw from for a theme and a pack: the options
+ * whose `packs` admit the pack, in set order. Without a pack, every option.
+ * The theme's own default is never filtered out, and a filter that would leave
+ * fewer than two options is not applied, so every pack keeps a choice and a
+ * theme rendered outside its pack's allowlist still renders. docs/05 8.1.1.
+ */
+export function accentIdsFor(themeId: ThemeId, pack?: PackId): string[] {
+  const set = ACCENTS[themeId];
+  const all = set.options.map((o) => o.id);
+  if (!pack) return all;
+  const fit = set.options.filter((o) => o.id === set.defaultId || !o.packs || o.packs.includes(pack)).map((o) => o.id);
+  return fit.length >= 2 ? fit : all;
 }
 
 /** Every option id on an axis for a theme, in set order. Used by the tests. */

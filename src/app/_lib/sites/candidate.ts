@@ -146,7 +146,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     if (!result.presentation) throw new Error("A pinned generation returned no presentation; the served look cannot be kept.");
     presentation = result.presentation;
   } else {
-    presentation = derivePresentation(seed, result.plan.theme);
+    presentation = derivePresentation(seed, result.plan.theme, result.plan.pack);
   }
 
   // What the pages are rendered from, stored beside them so a later owner

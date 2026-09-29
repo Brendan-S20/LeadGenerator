@@ -757,9 +757,18 @@ describe("owner photos in owner slots", () => {
     crew: photo("crew", 4),
     interior: photo("interior", 5, [640, 1280]),
   };
+  /* Both jobs are on the confirmed record, so both reach a card (INV-9: a job
+     the record does not carry is never drawn). */
+  const photoFacts = BusinessFacts.parse({
+    ...facts,
+    gallery: [
+      { caption: "Full tear off, cedar to architectural", town: "Grosse Pointe Park", date: "June 2026" },
+      { caption: "Storm damage, two slopes replaced", town: "St. Clair Shores", date: "May 2026" },
+    ],
+  });
   const at = (activePath: string, ownerPhotos?: OwnerPhotoMap, previewBanner = true) =>
     renderSite({
-      facts,
+      facts: photoFacts,
       plan: photoPlan,
       pages: photoPages,
       activePath,
@@ -792,9 +801,14 @@ describe("owner photos in owner slots", () => {
     const pairOnly: OwnerPhotoMap = { job_before: full.job_before, job_after: full.job_after };
     const html = at("/", pairOnly);
     const without = at("/");
-    const firstJob = without.match(/<figure class="job">[\s\S]*?<\/figure>/)![0];
+    /* Without the pair: the one waiting plate, and every job as a card. With
+       it: the pair in the plate's place, and the first job's card gone with
+       the caption the pair may not show. Put both back and it is the page. */
+    const waiting = without.match(/<figure class="job waiting">[\s\S]*?<\/figure>/)![0];
+    const firstCard = without.match(/<li class="jobcard">[\s\S]*?<\/li>/)![0];
     const stripped = html
-      .replace(/<figure class="job filled">[\s\S]*?<\/figure>/, firstJob)
+      .replace(/<figure class="job filled">[\s\S]*?<\/figure>/, waiting)
+      .replace('<ul class="jobs">', `<ul class="jobs">${firstCard}`)
       .replace(/\n\/\* Owner photos\.[\s\S]*?<\/style>/, "</style>");
     expect(stripped).toBe(without);
   });
@@ -832,9 +846,11 @@ describe("owner photos in owner slots", () => {
     expect(filled).not.toContain("<figcaption");
     expect(html).not.toContain("Full tear off, cedar to architectural");
     expect(html).not.toContain("Grosse Pointe Park");
-    /* The frame still waiting keeps its plate, its caption and the owner's note. */
+    /* The other job stays, as a text card; with the pair drawn there is no
+       empty frame left to wait, so no plate and no note. */
     expect(html).toContain("Storm damage, two slopes replaced");
-    expect(html).toContain("These frames are waiting on your photos");
+    expect(html).not.toContain('class="job waiting"');
+    expect(html).not.toContain("waiting on your photos");
   });
 
   it("never renders half a pair", () => {
@@ -881,7 +897,7 @@ describe("owner photos in owner slots", () => {
   it("draws the same photos on a published render, and the owner-addressed note only in preview", () => {
     const live = at("/", full, false);
     expect(imgs(live)).toHaveLength(4);
-    expect(live).not.toContain("These frames are waiting on your photos");
+    expect(live).not.toContain("waiting on your photos");
   });
 });
 
