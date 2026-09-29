@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { DataBackend } from "@/app/_lib/data-backend";
 import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
@@ -377,6 +378,8 @@ async function deliverLink(io: PhotoLinkCliIo, slug: string, url: string, deps: 
   if (!recipient) return printInstead("the claimed account has no email address");
 
   const business = (await deps.tenant.businessName(slug)) ?? slug;
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(slug, "transactional_email");
   try {
     await mail.sender.send(composeLinkEmail({ to: recipient, replyTo: mail.replyTo, businessName: business, linkUrl: url }));
   } catch (err) {

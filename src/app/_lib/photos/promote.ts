@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { randomUUID } from "node:crypto";
 import type { Finding } from "@/lib/pipeline/qa";
 import type { RenderedGateContext } from "@/lib/pipeline/qa-rendered";
@@ -693,6 +694,8 @@ async function notify(
     // the rows stay unnotified for INV-2's alert to reach the operator.
     return { rows: pending.length, notified: false, error: "no_true_change" };
   }
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(slug, "transactional_email");
   try {
     // The pair line needs both halves counted off (the composer refuses it
     // with fewer than 2 removed); the counts still tell the truth by id.

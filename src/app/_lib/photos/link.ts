@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { randomUUID } from "node:crypto";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
@@ -60,6 +61,8 @@ export function isPackId(value: string): value is PackId {
 }
 
 export async function mintPhotoLink(slug: string, deps: MintDeps): Promise<MintOutcome> {
+  // SG1: nobody owns a made-up sample, so nobody gets a photo link for one.
+  refuseSampleTenant(slug, "photo_link");
   if (!(await deps.tenant.exists(slug))) return { kind: "unknown_tenant" };
 
   const sub = await deps.tenant.subscription(slug);

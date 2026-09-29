@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { loadProspect, promoteServedSite, readServedSite, recordPromoteFailure } from "@/app/_lib/sites/store";
@@ -101,6 +102,8 @@ export function transactionalStockRemovedSender(
       } catch {
         return { sent: false, refusal: "compose_refused" };
       }
+      // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+      refuseSampleTenant(payload.tenantSlug, "transactional_email");
       try {
         await email.send(message);
       } catch (err) {

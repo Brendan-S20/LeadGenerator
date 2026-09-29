@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { join } from "node:path";
 import { BusinessFacts, FixtureProofFeed, SitePlan } from "@/lib/schemas/site";
 import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { REGENERATE_DISCARD_REASONS, type RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { parseStoredInputs } from "./inputs";
 import type {
@@ -34,6 +35,8 @@ export function loadProspect(slug: string, roots: StoreRoots): ProspectRecord | 
   if (!existsSync(factsFile)) return null;
 
   const facts = BusinessFacts.parse(JSON.parse(readFileSync(factsFile, "utf8")) as unknown);
+  // SG1: a flagged record in the store is refused on read, not served.
+  refuseSampleTenant(slug, "tenant_store", facts);
   const proof = loadFixtureProof(dir);
   const seed = readSeed(dir);
 

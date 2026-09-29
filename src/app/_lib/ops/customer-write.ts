@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend } from "@/app/_lib/data-backend";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -769,6 +770,8 @@ async function sendNotice(
   slug: string,
   deps: CustomerWriteDeps,
 ): Promise<{ notice: NoticeOutcome; noticeError?: string }> {
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(slug, "transactional_email");
   let message: EmailMessage;
   try {
     message = composeFor(facts, ok, slug, deps);
@@ -930,6 +933,8 @@ async function resend(
   }
   let notice: NoticeOutcome = "sent";
   let noticeError: string | undefined;
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(slug, "transactional_email");
   try {
     await pre.sender.send(message);
   } catch (err) {

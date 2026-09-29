@@ -15,6 +15,7 @@ import { currentFakeBilling, ensureBillingProvider } from "@/app/_lib/billing/bo
 import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -31,6 +32,8 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
 
+  // SG1: a made-up sample never reaches checkout. First act once the tenant is known.
+  refuseSampleTenant(session.slug, "checkout");
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
 
@@ -95,7 +98,7 @@ export async function cancelAction(): Promise<void> {
       tier: updated.tier,
       test: true,
     });
-    if (built.ok) await sendCustomerEmail(built.message);
+    if (built.ok) await sendCustomerEmail(session.slug, built.message);
   }
 
   redirect(publicPath("/account?canceled=1"));

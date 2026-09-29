@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
@@ -518,6 +519,8 @@ async function deliverLinkEmail(slug: string, url: string, deps: PhotoWriteDeps)
   const recipient = await mail.recipient(slug);
   if (!recipient) return false;
   const business = (await deps.tenant.businessName(slug)) ?? slug;
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(slug, "transactional_email");
   try {
     await mail.sender.send(composeLinkEmail({ to: recipient, replyTo: mail.replyTo, businessName: business, linkUrl: url }));
     return true;

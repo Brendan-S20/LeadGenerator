@@ -23,7 +23,7 @@ describe("customerEmailSender", () => {
   });
 
   it("sendCustomerEmail refuses by name with no sender", async () => {
-    expect(await sendCustomerEmail({} as never, null)).toEqual({ ok: false, reason: "email_unavailable" });
+    expect(await sendCustomerEmail("a-real-roofer", {} as never, null)).toEqual({ ok: false, reason: "email_unavailable" });
   });
 });
 

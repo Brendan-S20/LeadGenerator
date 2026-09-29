@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { isGenerationPinError } from "@/lib/pipeline/run";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import type { RenderedGateContext } from "@/lib/pipeline/qa-rendered";
@@ -560,6 +561,8 @@ async function preflightOwnerPhotos(
 
 async function sendNotice(record: ProspectRecord, createdAt: string, notice: NoticeReady | null, now: () => Date): Promise<NoticeOutcome> {
   if (!notice) return { status: "not_claimed" };
+  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(record.slug, "transactional_email", record.facts);
   try {
     const message = composeSiteRebuiltEmail(
       { to: notice.to, replyTo: notice.replyTo, businessName: record.facts.displayName, rebuiltAt: createdAt, siteUrl: notice.siteUrl },

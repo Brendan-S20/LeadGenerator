@@ -507,6 +507,51 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
 });
 
 /**
+ * Sprint kk landing v2 structure: the shared header and footer (spec 12.2 and
+ * 12.12), the anchors the nav points at, and no link to a surface whose flag
+ * is off. Words are unchanged except the chrome's labels.
+ */
+describe("sprint kk: header nav, footer, anchors", () => {
+  it("the header nav's anchors exist on the page", async () => {
+    const html = await landing();
+    expect(html).toContain('<section class="np-section" id="pricing">');
+    expect(html).toContain('<section class="np-section" id="questions">');
+    expect(html).toContain('id="get-started"');
+    expect(html).toContain('href="/#pricing"');
+    expect(html).toContain('href="/#questions"');
+  });
+
+  it("one footer, with the approved first line and DISCLOSURE_GBP", async () => {
+    const html = await landing();
+    expect(html.match(/<footer class="np-footer">/g)).toHaveLength(1);
+    expect(html).toContain('<p class="np-footer-line">CustomerReady, a product of The North.</p>');
+    expect(html).toContain(`<p class="np-footer-disclosure">${DISCLOSURE_GBP}</p>`);
+  });
+
+  it("while the privacy, terms and samples flags are off, nothing links to them, the form included", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toContain('href="/privacy"');
+      expect(html).not.toContain('href="/terms"');
+      expect(html).not.toContain('href="/samples"');
+    }
+  });
+
+  it("still no new build promise: the hero button and How it works are the approved words", async () => {
+    const html = await landing();
+    expect(html).toContain('href="#get-started">See Yours First</a>');
+    expect(html).toContain('<h3 class="np-h3">We build it first.</h3>');
+    // Every build or send sentence on the page is an approved one that was
+    // here before sprint kk; the chrome adds none.
+    expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
+      "We build the site and host it",
+      "We send you a link so you can add photos from your phone",
+      "We build it first",
+      "We don't change anything on your current site, and the site we build for you stays at a private link",
+    ]);
+  });
+});
+
+/**
  * Every `.ts`/`.tsx` file under src/ whose text, read the way it renders
  * (whitespace collapsed, JSX's `&apos;` decoded), contains the line. This
  * file, the notices test and the renderer test, which name retired lines only

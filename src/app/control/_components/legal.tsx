@@ -1,0 +1,246 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ReactNode } from "react";
+
+/**
+ * `/privacy` and `/terms`, rendered from growth's markdown in `docs/legal/`.
+ * docs/03, ruling 2026-09-29 (sprint kk), PV1 to PV10, TM1 to TM11, X1 to X3.
+ *
+ * The file is the single source: the page carries no words of its own beyond
+ * what the file says, so the text counsel and compliance sign off is the text
+ * that serves. Two locks keep a draft off the host:
+ *
+ *   1. the route's flag in `./launch-flags`, off until the sign-off exists;
+ *   2. `legalProblems`, which refuses the file while it still holds a
+ *      `[BRACKET]` (PV1: "A placeholder is a failed build") or a draft marker,
+ *      so a flag flipped before the file is final still serves 404.
+ *
+ * Blockquotes that begin `**Note` are the drafts' notes for Brendan and
+ * counsel, "never published": they are dropped here, whatever they say.
+ *
+ * The parser handles exactly what the drafts use: `#` to `###` headings,
+ * paragraphs, `-` lists with indented continuation lines, pipe tables, `---`,
+ * blockquotes, `**bold**` and `` `code` ``. Text reaches React as strings, so
+ * nothing in the file is ever interpreted as HTML.
+ */
+
+export type LegalName = "privacy" | "terms";
+
+export function readLegal(name: LegalName): string {
+  return readFileSync(join(process.cwd(), "docs", "legal", `${name}.md`), "utf8");
+}
+
+/** Everything that keeps the file from publishing. Empty means it may serve (behind its flag). */
+export function legalProblems(md: string): string[] {
+  const out: string[] = [];
+  for (const m of md.matchAll(/\[[A-Z][A-Z0-9 ,.'&/-]*\]/g)) out.push(`unfilled bracket ${m[0]}`);
+  if (/\(draft\)/i.test(md)) out.push("the title still says (draft)");
+  if (/\*\*Draft\b/.test(md)) out.push("the draft notice is still at the top");
+  if (/\bthis draft\b/i.test(md)) out.push('the file still speaks of "this draft"');
+  return out;
+}
+
+export type LegalBlock =
+  | { readonly kind: "h1" | "h2" | "h3"; readonly text: string }
+  | { readonly kind: "p"; readonly lines: readonly string[] }
+  | { readonly kind: "ul"; readonly items: readonly string[] }
+  | { readonly kind: "table"; readonly head: readonly string[]; readonly rows: readonly (readonly string[])[] }
+  | { readonly kind: "quote"; readonly text: string }
+  | { readonly kind: "hr" };
+
+function cells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
+export function parseLegal(md: string): LegalBlock[] {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const blocks: LegalBlock[] = [];
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length > 0) blocks.push({ kind: "p", lines: para });
+    para = [];
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] as string;
+    if (line.trim() === "") {
+      flush();
+      continue;
+    }
+    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    if (heading) {
+      flush();
+      blocks.push({ kind: `h${heading[1]!.length}` as "h1" | "h2" | "h3", text: heading[2]!.trim() });
+      continue;
+    }
+    if (/^---+\s*$/.test(line)) {
+      flush();
+      blocks.push({ kind: "hr" });
+      continue;
+    }
+    if (line.startsWith(">")) {
+      flush();
+      const quote: string[] = [];
+      while (i < lines.length && (lines[i] as string).startsWith(">")) {
+        quote.push((lines[i] as string).replace(/^>\s?/, ""));
+        i += 1;
+      }
+      i -= 1;
+      const text = quote.join(" ").replace(/\s+/g, " ").trim();
+      // The drafts' notes for Brendan and counsel are never published.
+      if (!text.startsWith("**Note")) blocks.push({ kind: "quote", text });
+      continue;
+    }
+    if (line.startsWith("|")) {
+      flush();
+      const rows: string[][] = [];
+      while (i < lines.length && (lines[i] as string).startsWith("|")) {
+        rows.push(cells(lines[i] as string));
+        i += 1;
+      }
+      i -= 1;
+      const [head = [], , ...body] = rows;
+      blocks.push({ kind: "table", head, rows: body });
+      continue;
+    }
+    if (/^- /.test(line)) {
+      flush();
+      const items: string[] = [];
+      while (i < lines.length) {
+        const l = lines[i] as string;
+        if (/^- /.test(l)) items.push(l.slice(2).trim());
+        else if (/^\s{2,}\S/.test(l) && items.length > 0) items[items.length - 1] += ` ${l.trim()}`;
+        else break;
+        i += 1;
+      }
+      i -= 1;
+      blocks.push({ kind: "ul", items });
+      continue;
+    }
+    para.push(line.trim());
+  }
+  flush();
+  return blocks;
+}
+
+/** `**bold**` and `` `code` `` as React nodes. Anything else is plain text. */
+export function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
+  let last = 0;
+  let key = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index! > last) out.push(text.slice(last, m.index));
+    if (m[1] !== undefined) out.push(<strong key={key++}>{m[1]}</strong>);
+    else out.push(<code key={key++}>{m[2]}</code>);
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/**
+ * A paragraph whose lines are all short is an address block (the drafts'
+ * Contact sections) and keeps its line breaks. Any other paragraph is
+ * hard-wrapped prose and joins with spaces.
+ */
+function isAddressBlock(lines: readonly string[]): boolean {
+  return lines.length > 1 && lines.every((l) => l.length <= 40);
+}
+
+export function LegalDocument({ md }: { md: string }) {
+  const blocks = parseLegal(md);
+  return (
+    <article className="legal">
+      {blocks.map((b, i) => {
+        switch (b.kind) {
+          case "h1":
+            return (
+              <h1 key={i} className="np-h1">
+                {inline(b.text)}
+              </h1>
+            );
+          case "h2":
+            return (
+              <h2 key={i} className="np-h2">
+                {inline(b.text)}
+              </h2>
+            );
+          case "h3":
+            return (
+              <h3 key={i} className="np-h3">
+                {inline(b.text)}
+              </h3>
+            );
+          case "p":
+            return (
+              <p key={i}>
+                {isAddressBlock(b.lines)
+                  ? b.lines.flatMap((l, j) => (j === 0 ? inline(l) : [<br key={`br${j}`} />, ...inline(l)]))
+                  : inline(b.lines.join(" "))}
+              </p>
+            );
+          case "ul":
+            return (
+              <ul key={i}>
+                {b.items.map((item, j) => (
+                  <li key={j}>{inline(item)}</li>
+                ))}
+              </ul>
+            );
+          case "table":
+            return (
+              <div key={i} className="legal-table">
+                <table>
+                  <thead>
+                    <tr>
+                      {b.head.map((h, j) => (
+                        <th key={j} scope="col">
+                          {inline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, j) => (
+                      <tr key={j}>
+                        {row.map((c, k) => (
+                          <td key={k}>{inline(c)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          case "quote":
+            return <blockquote key={i}>{inline(b.text)}</blockquote>;
+          case "hr":
+            return <hr key={i} />;
+        }
+      })}
+    </article>
+  );
+}
+
+export const LEGAL_CSS = `
+.legal{max-width:70ch;margin:0 auto;padding:40px 20px 64px;line-height:1.6}
+.legal h1{margin:0 0 20px}
+.legal h2{margin:36px 0 12px}
+.legal h3{margin:24px 0 8px}
+.legal p,.legal ul{margin:0 0 14px}
+.legal ul{padding-left:22px}
+.legal li{margin:0 0 6px}
+.legal hr{border:0;border-top:1px solid var(--np-line);margin:28px 0}
+.legal code{font-size:.92em;background:var(--np-surface-alt);padding:1px 5px;border-radius:4px}
+.legal blockquote{margin:0 0 14px;padding-left:14px;border-left:3px solid var(--np-line)}
+.legal-table{overflow-x:auto;margin:0 0 16px}
+.legal table{border-collapse:collapse;width:100%;font-size:15px}
+.legal th,.legal td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--np-line)}
+.legal th{font-weight:800}
+`;

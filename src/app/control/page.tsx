@@ -8,14 +8,8 @@ import {
   RANKINGS_NOTHING_MOVES,
 } from "./_components/landing-copy";
 import { TierLadder } from "./_components/tier-ladder";
-// Static image import, not a `/public` URL or `next/image`. A static import
-// resolves to a hashed, long-cacheable asset under `/_next/static/` and
-// carries its intrinsic width and height, so the layout reserves the box
-// before the bytes arrive. (The control host's middleware passes files in
-// `public/brand` and `public/marketing` through unrewritten,
-// `isControlPublicAsset`, so a bare `/brand/...` URL would also load; the
-// static import is kept for the hash and the intrinsic size.)
-import logoLockup from "../../../public/brand/customerready-logo.webp";
+import { PRIVACY_PAGE_APPROVED } from "./_components/launch-flags";
+import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./_components/site-chrome";
 
 /**
  * The control host root, `/`. Implements `docs/copy-funnel-spec.md` section
@@ -49,27 +43,7 @@ export default async function ControlHome({
 
   return (
     <>
-      <header className="np-header">
-        <div className="np-header-row">
-          <a href="/" className="np-wordmark" aria-label="CustomerReady, home">
-            {/* The staged brand lockup (the CR monogram, dark CUSTOMER, the
-                green READY pill), transparent PNG on the light surface. A
-                plain img with intrinsic width and height so the row reserves
-                its space before the file loads; CSS caps it to the header
-                height. Kept as the link to "/". */}
-            <img
-              src={logoLockup.src}
-              alt="CustomerReady"
-              width={logoLockup.width}
-              height={logoLockup.height}
-              className="np-logo"
-            />
-          </a>
-          <a href="/account" className="np-signin">
-            Sign in
-          </a>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main>
         {/* 8.2 Hero. The headline is the compliance office's (INV-28 ruling,
@@ -202,7 +176,7 @@ export default async function ControlHome({
             switching today on purpose, which is what makes the first two
             believable. The export pair renders profile first, as two
             sentences, never merged. */}
-        <section className="np-section">
+        <section className="np-section" id="questions">
           <div className="np-container np-split">
             <p className="np-eyebrow split-head">Three questions</p>
             <dl className="np-qa">
@@ -259,8 +233,9 @@ export default async function ControlHome({
         </section>
       </main>
 
-      <footer className="np-footer">CustomerReady, a product of The North.</footer>
+      <SiteFooter />
 
+      <style>{SITE_CHROME_CSS}</style>
       <style>{PAGE_CSS}</style>
     </>
   );
@@ -299,6 +274,13 @@ function InterestForm() {
           Save My Request
         </button>
         <p className="np-small fine">Nobody will call you. No card, no contract.</p>
+        {/* R1's privacy link, beside the button, once the page may serve
+            (docs/03 INV-25 F1 ruling; launch-flags.ts). */}
+        {PRIVACY_PAGE_APPROVED ? (
+          <p className="np-small fine">
+            <a href="/privacy">Privacy</a>
+          </p>
+        ) : null}
         <p className="np-small already">
           Already claimed your site? <a href="/account">Sign in</a>
         </p>
@@ -328,12 +310,6 @@ function InterestSent() {
 }
 
 const PAGE_CSS = `
-/* Header logo. Capped to the header height, aspect ratio held by the intrinsic
-   width and height on the img, never distorted. Smaller at phone width. */
-.np-wordmark{display:inline-flex;align-items:center}
-.np-logo{height:30px;width:auto;max-width:62vw;display:block}
-@media (max-width:640px){.np-logo{height:26px}}
-
 .hero{padding-top:56px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:44px;
   align-items:center}
@@ -387,7 +363,7 @@ const PAGE_CSS = `
 .ask .np-lead{max-width:34ch}
 .interest-form{max-width:440px}
 .fine,.already{margin-top:14px}
-.np-section.on-ink .already a{color:var(--np-surface);font-weight:700;text-decoration:underline}
+.np-section.on-ink .already a,.np-section.on-ink .fine a{color:var(--np-surface);font-weight:700;text-decoration:underline}
 /* The register replaces the form inside the split grid, so it spans both
    columns rather than sitting in the 340px head column. */
 .interest-sent{grid-column:1/-1;max-width:52ch}

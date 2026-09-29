@@ -3,6 +3,7 @@ import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
 import type { RegenerateDiscard, RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import * as files from "./files";
 import type { StoredSiteInputs } from "./inputs";
 import * as postgres from "./postgres";
@@ -182,6 +183,8 @@ export async function loadProspect(slug: string, roots: StoreRoots = defaultRoot
 /** Writes one prospect record, creating it or overwriting its prospect-stage
  * fields. Validates facts and proof exactly as `loadProspect` does. */
 export async function saveProspect(record: ProspectRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
+  // SG1: a made-up sample never enters the tenant store (docs/03 INV-10, sprint kk).
+  refuseSampleTenant(record.slug, "tenant_store", record.facts);
   if (BACKEND === "files") files.saveProspect(record, roots);
   else await postgres.saveProspect(storeDb(), record);
 }
@@ -202,6 +205,8 @@ export async function readStoredSite(slug: string, roots: StoreRoots = defaultRo
 
 /** Insert if absent: when a finished site already exists this writes nothing. */
 export async function writeStoredSite(slug: string, site: StoredSite, roots: StoreRoots = defaultRoots()): Promise<void> {
+  // SG1: no site is stored under a sample's slug; samples render on /samples only.
+  refuseSampleTenant(slug, "tenant_store");
   if (BACKEND === "files") files.writeStoredSite(slug, site, roots);
   else await postgres.writeStoredSite(storeDb(), slug, site);
 }
@@ -229,6 +234,8 @@ export async function readServedSite(slug: string, roots: StoreRoots = defaultRo
  * `stale` when `replaces` is no longer what is served, and nothing changes.
  */
 export async function promoteServedSite(slug: string, args: PromoteInput, roots: StoreRoots = defaultRoots()): Promise<PromoteResult> {
+  // SG1: a sample is never published or re-dressed.
+  refuseSampleTenant(slug, "publish");
   return BACKEND === "files" ? files.promoteServedSite(slug, args, roots) : postgres.promoteServedSite(storeDb(), slug, args);
 }
 

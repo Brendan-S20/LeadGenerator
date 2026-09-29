@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BusinessFacts, FixtureProofFeed, type ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
 import { isDbError } from "@/lib/providers/db";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import {
   REGENERATE_DISCARD_CHANNEL,
   regenerateDiscardReasonOf,
@@ -67,6 +68,8 @@ export async function loadProspect(db: Db, slug: string): Promise<ProspectRecord
   if (!tenant || tenant.previewFacts === null || tenant.previewFacts === undefined) return null;
 
   const facts = BusinessFacts.parse(tenant.previewFacts);
+  // SG1: a flagged record in the store is refused on read, not served.
+  refuseSampleTenant(slug, "tenant_store", facts);
   const proof = tenant.previewProof === null || tenant.previewProof === undefined ? undefined : parseProof(slug, tenant.previewProof);
   const seed = tenant.presentationSeed && tenant.presentationSeed.length > 0 ? tenant.presentationSeed : undefined;
   return seed ? { slug, facts, proof, seed } : { slug, facts, proof };

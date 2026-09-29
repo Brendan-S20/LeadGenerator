@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
@@ -30,11 +31,18 @@ export function customerEmailSender(env: Readonly<Record<string, string | undefi
 
 export type CustomerSendResult = { ok: true } | { ok: false; reason: "email_unavailable" };
 
-/** Sends through `sender` (default: `customerEmailSender()`), refusing by name when there is none. */
+/**
+ * Sends through `sender` (default: `customerEmailSender()`), refusing by name
+ * when there is none. `slug` is the tenant the message is about: a made-up
+ * sample is refused first (SG1, docs/03 INV-10, sprint kk), before anything
+ * is sent.
+ */
 export async function sendCustomerEmail(
+  slug: string,
   message: EmailMessage,
   sender: CustomerEmailSender | null = customerEmailSender(),
 ): Promise<CustomerSendResult> {
+  refuseSampleTenant(slug, "transactional_email");
   if (!sender) return { ok: false, reason: "email_unavailable" };
   await sender.send(message);
   return { ok: true };

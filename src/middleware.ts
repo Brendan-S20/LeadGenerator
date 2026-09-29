@@ -109,6 +109,15 @@ function isOpsPath(pathname: string): boolean {
   return pathname === "/ops" || pathname.startsWith("/ops/");
 }
 
+/**
+ * A sample site's page on the control host, `/samples/<slug>[/...]`: noindex
+ * by header here as a floor under the route's own header and meta (docs/03
+ * INV-10, sprint kk, SG5). The gallery, `/samples` itself, may be indexed.
+ */
+export function isSamplePagePath(pathname: string): boolean {
+  return pathname.startsWith("/samples/") && pathname.length > "/samples/".length;
+}
+
 function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
 }
@@ -199,6 +208,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       return res;
     }
     const ops = isOpsPath(url.pathname);
+    const samplePage = isSamplePagePath(url.pathname);
     url.pathname = `/control${url.pathname}`;
     const res = NextResponse.rewrite(url);
     // The deployment address is a viewing convenience, never the canonical
@@ -217,6 +227,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       res.headers.set("X-Robots-Tag", "noindex, nofollow");
       res.headers.set("Cache-Control", "no-store, private");
     }
+    if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
 

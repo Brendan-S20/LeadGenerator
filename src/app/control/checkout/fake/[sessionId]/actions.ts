@@ -47,7 +47,7 @@ export async function approveCheckoutAction(sessionId: string): Promise<void> {
   // already landed and the account page lists the receipt.
   const subscription = await loadSubscription(context.tenantSlug);
   const built = await buildReceiptMessage(subscription, { origin: originFromHeaders(await headers()) });
-  if (built.ok) await sendCustomerEmail(built.message);
+  if (built.ok) await sendCustomerEmail(context.tenantSlug, built.message);
 
   redirect(publicPath("/account"));
 }

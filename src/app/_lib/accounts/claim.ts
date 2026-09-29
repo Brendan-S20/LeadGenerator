@@ -1,4 +1,5 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkClaimAccess } from "./claim-access";
 import { customerEmailSender, sendCustomerEmail, type CustomerEmailSender } from "./customer-email";
 import { buildMagicLinkMessage } from "./magic-link-email";
@@ -62,6 +63,10 @@ export async function requestMagicLink(
   rawEmail: string,
   opts: RequestMagicLinkOptions,
 ): Promise<RequestMagicLinkResult> {
+  // SG1 (docs/03 INV-10, sprint kk): nobody claims a made-up sample. First,
+  // before the gate reads anything; sample slugs are public, so throwing here
+  // tells a prober nothing the gallery does not.
+  refuseSampleTenant(slug, "claim");
   const now = opts.now ?? new Date();
 
   // The gate first, before anything about the input is looked at, so every
@@ -96,7 +101,7 @@ export async function requestMagicLink(
     now,
   });
 
-  const sent = await sendCustomerEmail(message, sender);
+  const sent = await sendCustomerEmail(slug, message, sender);
   if (!sent.ok) return { ok: false, reason: sent.reason };
   return { ok: true, email };
 }

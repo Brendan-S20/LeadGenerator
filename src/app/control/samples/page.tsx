@@ -1,0 +1,71 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { SAMPLE_LABEL } from "@/lib/schemas/sample";
+import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
+import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
+import { readySamples } from "./_lib/build";
+import { sampleHref } from "./_lib/document";
+import { SAMPLES_HEADING, SAMPLES_INTRO, SAMPLE_CARD_LINK } from "./_lib/copy";
+
+/**
+ * `/samples`, the gallery. docs/03, INV-10, ruling 2026-09-29 (sprint kk):
+ * SG4(c) (every card shows the label sentence as visible text), SG5 (the
+ * gallery itself may be indexed; the sample pages may not) and SG8 (nothing
+ * here calls a sample a customer, a client, a launch or a result). Lists only
+ * samples that were built, gated and checked (`readySamples`).
+ *
+ * 404 until `SAMPLES_GALLERY_APPROVED`. Server Component, no client script.
+ * No thumbnails yet: SG4(d) needs every screenshot taken with the label bar
+ * in frame, and SG4(c) fixes the alt text, so a thumbnail lands with both.
+ */
+// Static: built once at deploy from the fixtures, never read at request time.
+export const dynamic = "force-static";
+
+export const metadata: Metadata = { title: "Sample sites | CustomerReady" };
+
+function tradeLabel(trade: string): string {
+  return trade.charAt(0).toUpperCase() + trade.slice(1);
+}
+
+export default function SamplesPage() {
+  if (!SAMPLES_GALLERY_APPROVED) notFound();
+  const samples = readySamples();
+  return (
+    <>
+      <SiteHeader />
+      <main>
+        <section className="np-section">
+          <div className="np-container">
+            <h1 className="np-h1">{SAMPLES_HEADING}</h1>
+            <p className="np-lead samples-intro">{SAMPLES_INTRO}</p>
+            <ul className="samples-grid">
+              {samples.map((s) => (
+                <li key={s.slug} className="np-card sample-card" data-sample={s.slug}>
+                  <p className="np-eyebrow">{tradeLabel(s.trade)}</p>
+                  <h2 className="np-h3">{s.name}</h2>
+                  <p className="sample-label">{SAMPLE_LABEL}</p>
+                  <a className="np-btn np-btn-ghost" href={sampleHref(s.slug, "/")}>
+                    {SAMPLE_CARD_LINK}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{SAMPLES_CSS}</style>
+    </>
+  );
+}
+
+const SAMPLES_CSS = `
+.samples-intro{margin:12px 0 28px;max-width:60ch}
+.samples-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.sample-card{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sample-card .np-h3{margin:0}
+.sample-label{margin:0;font-size:15px;line-height:1.5;font-weight:700;color:var(--np-ink);
+  background:var(--np-surface-alt);border-left:3px solid var(--np-accent);padding:8px 10px;border-radius:4px}
+.sample-card .np-btn{margin-top:auto}
+`;

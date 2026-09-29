@@ -376,6 +376,20 @@ samples as sites built, or quotes a sample's owner about CustomerReady.
 
 The route is reviewed here under rule 6 with screenshots at 390 and 1280 before it serves.
 
+**Status 2026-09-29 (sprint kk, platform working tree, rule 6): PASS to merge with every flag closed. The gallery may not serve yet.** Reviewed the uncommitted diff, `src/app/_lib/samples/refuse.ts` and its wiring, `src/app/control/_components/{launch-flags,site-chrome,legal,legal-page}.tsx?`, `src/app/control/samples/**`, `/privacy`, `/terms`, the middleware floor, and `out/audit-kk/samples-v2/` and `out/audit-kk/samples/shipping-landing-*`. Run here in files mode with the live keys unset: 127 files, 1838 passed, 0 failed; both `separation.test.ts` files 56/56; style clean.
+- **SG1, app side, met.** `refuseSampleTenant` fires on `sample: true` or one of the six `SAMPLE_FIXTURES` slugs, first, in the store writes, both facts loaders, promote, claim, checkout, the billing handler, photo-link mint and every transactional `.send(` in `src/app` (scan-pinned, three exclusions each with a reason). For any other slug with no flag it is a no-op: no real tenant's send, notice or INV-2 path changes. A future real business whose slug equals a sample's is refused at `saveProspect`, which fails closed. Outbound (`src/lib/providers/outbound/send.ts`) still owes its refusal before its first real send.
+- **INV-8, unchanged.** The provider tree gains no import; `sendCustomerEmail` only gained the slug argument.
+- **Landing, newly visible:** header items Pricing and Questions (Menu at 390), a footer Sign in link, and `DISCLOSURE_GBP`, an approved constant already on the page. None is a claim; none needs this office. The 8.1 nav change is growth's and Brendan's sign-off. The 12.12 Google line is not rendered and is not yet ruled.
+- **Flags hold closed.** `/samples` 404s and prerenders nothing; `/privacy` and `/terms` 404 on the flag and again on any bracket or draft marker in `docs/legal/*.md` (both drafts hold brackets today). Standing: no traffic to any control-host page while `PRIVACY_PAGE_APPROVED` is false (PV timing, R1).
+
+**What must be true to flip `SAMPLES_GALLERY_APPROVED`, in one commit reviewed here:**
+- (G1) The SG2 LARA business entity search, run by a person in a browser, exact and near spellings and assumed names, for all six names. Each README records the date, the queries and the result.
+- (G2) The SG3 street check for Tinderwick Lane (Clawson), Ashmantle Avenue (Dearborn) and Cobblemere Street (Ferndale), run by a person against municipal or county street or parcel records, with no Maps Platform call, and recorded. Dropping the street from those facts is the alternative.
+- (G3) `SAMPLES_INTRO` loses "We built each site the way we build a real one". The READMEs say the copy was authored in an agent's working session, not by the production channel, so the line is untrue as recorded. Growth drafts a replacement (12.13 item 2) and this office rules on it.
+- (G4) At the flip build, every sample passes, fixture-samples and SG9 are green, and 390 and 1280 screenshots are retaken with the bar in frame.
+- (G5) The flip commit changes the constant, its pin test and the journal line citing this status, and nothing else.
+
+
 **F2, the landing product shot.**
 - **FX1, blocking, now.** The current shot comes off `src/app/control/page.tsx` in the next platform
   commit and before any traffic is sent, whether or not the gallery exists. Until a replacement meets

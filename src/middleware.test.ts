@@ -11,6 +11,7 @@ import {
   isFontFilePath,
   isIconFilePath,
   isSameHostPath,
+  isSamplePagePath,
   isWwwRootHost,
   middleware,
   tenantSlugFromHost,
@@ -769,5 +770,52 @@ describe("/_icon on every host, /favicon.ico on the control host only (10c)", ()
     for (const host of [tenant, "vandenbergroofing.com", "a.b.customerready.app", "app.customerready.app"]) {
       expectRefused(await middleware(request(host, "/favicon.ico")), host);
     }
+  });
+});
+
+/**
+ * Sample sites, docs/03 INV-10, ruling 2026-09-29 (sprint kk), SG5: served on
+ * the control host at `/samples/<slug>` and nowhere else, noindex by header on
+ * every sample page (the route sets it too; this is the floor), the gallery
+ * itself left indexable.
+ */
+describe("/samples on the control host (SG5)", () => {
+  const hosts = ["customerready.app", "localhost"];
+
+  it.each(hosts)("rewrites /samples and /samples/<slug>/<page> into /control on %s", async (host) => {
+    for (const p of ["/samples", "/samples/kettlebrook-roofing", "/samples/kettlebrook-roofing/roof-repair"]) {
+      const res = await middleware(request(host, p));
+      expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname, p).toBe(`/control${p}`);
+    }
+  });
+
+  it.each(hosts)("a sample page carries X-Robots-Tag noindex, nofollow on %s; the gallery does not", async (host) => {
+    for (const p of ["/samples/kettlebrook-roofing", "/samples/kettlebrook-roofing/contact"]) {
+      expect((await middleware(request(host, p))).headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+    }
+    expect((await middleware(request(host, "/samples"))).headers.get("X-Robots-Tag")).toBeNull();
+  });
+
+  it("never reaches the sample route from a tenant host: it is that tenant's own gated 404", async () => {
+    for (const p of ["/samples", "/samples/kettlebrook-roofing"]) {
+      const res = await middleware(request("kettlebrook-roofing.customerready.app", p));
+      expect(res.status, p).toBe(404);
+      expect(res.headers.get("x-middleware-rewrite") ?? "", p).not.toContain("/control/");
+      expect(res.headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+    }
+  });
+
+  it("an unknown custom domain gets the refusal, not a sample", async () => {
+    const res = await middleware(request("example-roofer.com", "/samples/kettlebrook-roofing"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("isSamplePagePath matches a sample page and not the gallery or a lookalike", () => {
+    expect(isSamplePagePath("/samples/x")).toBe(true);
+    expect(isSamplePagePath("/samples/x/y")).toBe(true);
+    expect(isSamplePagePath("/samples")).toBe(false);
+    expect(isSamplePagePath("/samples/")).toBe(false);
+    expect(isSamplePagePath("/samplesx/y")).toBe(false);
   });
 });

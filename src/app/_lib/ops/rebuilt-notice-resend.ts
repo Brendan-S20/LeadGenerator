@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "@/app/_lib/sites/rebuilt-notice";
 import type { NoticeSender } from "@/app/_lib/sites/regenerate";
@@ -235,6 +236,8 @@ export async function resendRebuiltNotice(slug: string, deps: RebuiltResendDeps)
       return { kind: "refused", reason: "notice_facts_missing" };
     }
     const { ref, rebuiltAt } = ready.owed;
+    // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
+    refuseSampleTenant(slug, "transactional_email");
     try {
       await ready.email.send(message);
       return { kind: "sent", ref, rebuiltAt };

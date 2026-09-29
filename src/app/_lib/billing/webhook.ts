@@ -1,5 +1,6 @@
 import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { assertTransition } from "./state";
 import {
   addOneMonthClamped,
@@ -61,6 +62,8 @@ export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
 ): Promise<HandleBillingEventResult> {
+  // SG1: no billing event moves a made-up sample, before its record is read.
+  refuseSampleTenant(event.tenantSlug, "billing");
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
 

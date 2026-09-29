@@ -1,0 +1,44 @@
+/**
+ * Control-host surfaces that are built but may not serve yet. Each flag is a
+ * code constant, not an env var, so turning one on is a reviewed commit with
+ * its conditions in the diff, the way `PURCHASE_INCLUDES_DOMAIN_FLOW` and the
+ * notice approvals work. `as boolean` keeps both branches type-checked while
+ * the value is false.
+ *
+ * While a flag is false its route answers 404 and nothing on the control host
+ * links to it: the header's Samples item, the footer's Sample sites, Terms and
+ * Privacy links and the form's privacy link all read these.
+ */
+
+/**
+ * `/samples` and `/samples/<slug>`. docs/03, INV-10, ruling 2026-09-29 (sprint
+ * kk), SG9: "The route is reviewed here under rule 6 with screenshots at 390
+ * and 1280 before it serves." Turned on only in the commit that records that
+ * review in the journal, with at least one sample recorded, registered and
+ * passing its gate.
+ */
+export const SAMPLES_GALLERY_APPROVED = false as boolean;
+
+/**
+ * `/privacy`. docs/03, ruling 2026-09-29 (sprint kk), "what the privacy and
+ * terms pages must contain", PV1 to PV10. Turned on only when Brendan has
+ * filled every bracket in `docs/legal/privacy.md` (PV1: a placeholder is a
+ * failed build), counsel and this repo's compliance office have signed the
+ * text off, and the draft markers and notes are gone from the file. Even
+ * then the page refuses to render while the file still carries a bracket or
+ * a draft marker (`legalProblems`), so a flag flipped early still serves 404.
+ *
+ * When it turns on, the same ruling puts the link "beside the form's submit
+ * button and in the footer of every control-host page": the landing's form
+ * and the shared footer read this flag; the claim, account and checkout pages
+ * have no footer yet and need one in that commit.
+ */
+export const PRIVACY_PAGE_APPROVED = false as boolean;
+
+/**
+ * `/terms`. Same ruling, TM1 to TM11 and X1 to X3. Turned on only when
+ * Brendan's brackets are filled, counsel has passed it, and compliance has
+ * signed it off; it must pass before `BILLING_LIVE_ENABLED` (L10-kk1). The
+ * same bracket and draft-marker refusal applies.
+ */
+export const TERMS_PAGE_APPROVED = false as boolean;
