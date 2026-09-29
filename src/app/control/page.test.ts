@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { TIERS } from "@/lib/providers/billing";
+import { TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
   DOMAIN_IF_WE_REGISTER,
@@ -23,16 +24,68 @@ import {
   NOTHING_MORE_YET,
   PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
   TIER_SUMMARIES,
+  tierButtonLabel,
   tierSummary,
 } from "@/app/_lib/billing/copy";
 import { AccountStatusLine, stateLine } from "./account/status";
+import * as COPY from "./_components/landing-copy";
 import {
+  FAQ_AI,
+  FAQ_CALLS,
+  FAQ_CANCEL,
+  FAQ_DOMAIN,
+  FAQ_GOOGLE,
+  FAQ_LOCATIONS,
+  FAQ_RANKINGS,
+  FAQ_TERMS,
+  FAQ_TIME,
+  FOOTER_NOT_GOOGLE,
+  FORM_BUTTON,
+  FORM_FINE_PRINT,
+  FORM_HEADING,
+  FORM_SENT_HEADING,
+  GET_CHECKED,
+  GET_HOSTING,
+  GET_PAGES,
+  GET_PHONE_EVERY_PAGE,
+  GET_PHONE_IF_ANY,
+  GET_PHOTO_LINK,
+  GET_WEBSITE,
+  HERO_BUTTON,
+  HERO_EYEBROW,
+  HERO_HEADLINE,
+  HERO_SUBHEAD,
+  heroPriceLine,
   INTEREST_AFTER_SUBMIT,
   INTEREST_BEFORE_SUBMIT,
   OWN_PANEL_TITLE,
+  PANEL_PROFILE_ROW,
+  PANEL_SITE_ROW,
+  PRICING_LINE,
   PROOF_OWNERSHIP_CELL,
   RANKINGS_NOTHING_MOVES,
+  STEP_AFTER,
+  STEP_BUILD,
+  STEP_LOOK,
+  STEP_PAY_LIVE,
+  STEP_PAY_TEST,
+  STRIP_CELLS,
+  WHAT_YOU_GET_HEADING,
+  WILL_NOT_AFTER_DOMAIN,
+  WILL_NOT_BEFORE_DOMAIN,
+  WILL_NOT_HEADING,
 } from "./_components/landing-copy";
+import { firstSentence, Landing } from "./_components/landing";
+import {
+  landingStateFromEnv,
+  liveCheckoutWouldOpen,
+  NO_PHONE_REFUSAL_TEST,
+  PHONE_EVERY_PAGE_CONFIRMED,
+  STRIPE_CHECKOUT_BUILT,
+  type LandingState,
+} from "./_components/landing-conditions";
+import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
+import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
 
@@ -69,6 +122,8 @@ vi.mock("@/app/control/checkout/fake/[sessionId]/actions", () => ({ approveCheck
 
 const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");
 const RULING = DOC.slice(DOC.indexOf("**Ruling 2026-09-27 (sprint gg)"), DOC.indexOf("## INV-29:"));
+/** docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy", to the pre-launch checklist. */
+const KK3 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk3): landing v2 copy"), DOC.indexOf("## Pre-launch checklist"));
 
 /** The line is quoted in the sprint gg ruling, word for word. */
 function approved(text: string): void {
@@ -115,8 +170,9 @@ describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
   it("answers in three paragraphs: the approved sentence, EXPORT_PROFILE, then the offer site sentence", async () => {
     approved("Cancel from your account. No fee, no notice period.");
     const html = await landing();
+    // Landing v2 (kk3): the questions are a native accordion; the answer is unchanged.
     expect(html).toContain(
-      `<dt>What if I cancel?</dt><dd><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_PROFILE}</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></dd>`,
+      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_PROFILE}</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
     );
   });
 
@@ -164,15 +220,17 @@ describe("item 4 and magic_link version 2: the claim page's sent state", () => {
 });
 
 describe("item 5: the landing 8.6 answer 1 and 8.5 step 3", () => {
-  it("renders the approved re-cuts", async () => {
+  it("renders answer 1; step 3 was dropped in landing v2 (kk3: 'Dropping 8.5 step 3 is accepted')", async () => {
     const answer1 = `${DOMAIN_IF_WE_REGISTER} You can check that at the registrar yourself. If you bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.`;
     const step3 = `Like it, pick a plan, and it's yours. ${DOMAIN_IF_WE_REGISTER} Don't like it, close the tab. Nothing happens either way.`;
     approved(answer1);
     approved("It's yours when you say so.");
     approved(step3);
     const html = await landing();
-    expect(html).toContain(`<dt>Who owns the domain?</dt><dd>${answer1}</dd>`);
-    expect(html).toContain(`<h3 class="np-h3">It's yours when you say so.</h3><p class="np-body">${step3}</p>`);
+    expect(html).toContain(`<summary><span class="faq-q">Who owns the domain?</span></summary><div class="faq-a"><p>${answer1}</p></div>`);
+    expect(KK3).toContain("Dropping 8.5 step 3 is accepted.");
+    expect(html).not.toContain("It's yours when you say so.");
+    expect(html).not.toContain(step3);
   });
 
   it("the retired lines are gone from the page and from src/", async () => {
@@ -203,15 +261,20 @@ describe("item 6: business_full", () => {
 });
 
 describe("item 7: the tier ladder", () => {
-  it("the ladder line is two elements, approved text, rendered once above the cards", async () => {
+  it("the ladder line is two elements, approved text, above the cards and once more in 12.5 (kk3: approved)", async () => {
     approved(LADDER_LINE.ship);
     approved(LADDER_LINE.coming);
     const html = await landing();
     expect(html).toContain(
       `<div class="ladder-line"><p class="np-body ladder-ship">${LADDER_LINE.ship}</p><p class="np-small ladder-coming">${LADDER_LINE.coming}</p></div>`,
     );
-    expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
-    expect(html.indexOf(LADDER_LINE.coming)).toBeLessThan(html.indexOf('data-tier="foundation"'));
+    expect(KK3).toContain("The two ladder lines render here and again above the cards: approved.");
+    expect(html.split(LADDER_LINE.ship)).toHaveLength(3);
+    expect(html.split(LADDER_LINE.coming)).toHaveLength(3);
+    const whatYouGet = html.indexOf('id="what-you-get"');
+    const pricing = html.indexOf('id="pricing"');
+    expect(html.indexOf(LADDER_LINE.ship, whatYouGet)).toBeLessThan(pricing);
+    expect(html.indexOf(LADDER_LINE.coming, pricing)).toBeLessThan(html.indexOf('data-tier="foundation"'));
   });
 
   it("the three cards are the approved ship and Coming lines, as separate elements", async () => {
@@ -281,14 +344,16 @@ describe("item 7: the tier ladder", () => {
 });
 
 describe("item 8: hero, hero panel, claim pitch (the owner block is pinned in html.test.ts)", () => {
-  it("the landing hero and panel rows are the approved lines", async () => {
+  it("the panel rows are the approved lines; the sprint gg headline gave way to K3-H2", async () => {
     const headline = "The site is yours, and so is your Google profile. We build the site and host it.";
     approved(headline);
     approved("Stays yours. We never ask to own it.");
     const html = await landing();
-    expect(html).toContain(`<h1 class="np-display">${headline}</h1>`);
-    expect(html).toContain(`<dt>Domain</dt><dd>${DOMAIN_IF_WE_REGISTER}</dd>`);
-    expect(html).toContain("<dt>Google profile</dt><dd>Stays yours. We never ask to own it.</dd>");
+    expect(html).not.toContain(headline);
+    expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
+    // Landing v2: each dt carries its decorative icon first, then the label.
+    expect(html).toMatch(new RegExp(`<dt><svg [^>]*aria-hidden="true"[^>]*>.*?</svg>Domain</dt><dd>${DOMAIN_IF_WE_REGISTER}</dd>`));
+    expect(html).toMatch(/<dt><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg>Google profile<\/dt><dd>Stays yours. We never ask to own it.<\/dd>/);
   });
 
   it("the claim pitch's first paragraph is the approved line, rendered", async () => {
@@ -536,18 +601,569 @@ describe("sprint kk: header nav, footer, anchors", () => {
     }
   });
 
-  it("still no new build promise: the hero button and How it works are the approved words", async () => {
+  it("still no new build promise: the interim button, and How it works in approved words", async () => {
     const html = await landing();
-    expect(html).toContain('href="#get-started">See Yours First</a>');
+    expect(html).toContain('href="#get-started">Ask for Yours</a>');
+    expect(html).not.toContain("See Yours First");
     expect(html).toContain('<h3 class="np-h3">We build it first.</h3>');
-    // Every build or send sentence on the page is an approved one that was
-    // here before sprint kk; the chrome adds none.
+    // Every build or send sentence on the page is an approved one; v2 adds
+    // none of its own. The photo sentence is FOUNDATION_PHOTO_SENTENCE, on the
+    // card and in step 4.
     expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
-      "We build the site and host it",
-      "We send you a link so you can add photos from your phone",
       "We build it first",
+      "We send you a link so you can add photos from your phone",
+      "We send you a link so you can add photos from your phone",
       "We don't change anything on your current site, and the site we build for you stays at a private link",
     ]);
+  });
+});
+
+/**
+ * Landing v2 against docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy".
+ * The ruling pins each line as `Approved: "..."`; the page builds only from
+ * those, from the constants the ruling names as approved elsewhere, and from
+ * the lines it keeps by reference (8.2 panel, 8.3 strip, 8.5 steps 1 and 2,
+ * answers 4 to 6, the ladder). Every text node the page renders, in every
+ * coupling branch, must be whole sentences of those lines, in order. A new
+ * sentence fails. Nothing here is skippable.
+ */
+const SPEC = readFileSync(join(process.cwd(), "docs/copy-funnel-spec.md"), "utf8")
+  .replace(/^>\s?/gm, "")
+  .replace(/\*\*/g, "")
+  .replace(/\s+/g, " ");
+const PINNED = [...KK3.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string);
+
+/** The kk3 lines the page uses, each a constant in landing-copy.ts. */
+const K3_LINES: string[] = [
+  HERO_EYEBROW,
+  HERO_HEADLINE,
+  HERO_SUBHEAD,
+  heroPriceLine(tierById("foundation").priceUsd),
+  HERO_BUTTON,
+  GET_WEBSITE,
+  GET_PAGES,
+  GET_PHONE_EVERY_PAGE,
+  GET_PHONE_IF_ANY,
+  GET_CHECKED,
+  GET_HOSTING,
+  GET_PHOTO_LINK,
+  STEP_PAY_LIVE.title,
+  STEP_PAY_LIVE.body,
+  STEP_PAY_TEST.title,
+  STEP_PAY_TEST.body,
+  STEP_AFTER.title,
+  STEP_AFTER.stays,
+  STEP_AFTER.cancel,
+  PRICING_LINE,
+  WILL_NOT_HEADING,
+  ...WILL_NOT_BEFORE_DOMAIN,
+  ...WILL_NOT_AFTER_DOMAIN,
+  FAQ_GOOGLE.q,
+  FAQ_GOOGLE.a,
+  FAQ_CALLS.q,
+  FAQ_CALLS.a,
+  FAQ_AI.q,
+  FAQ_AI.a,
+  FAQ_TIME.q,
+  FAQ_TIME.withAddress,
+  FAQ_TIME.withoutAddress,
+  FAQ_LOCATIONS.q,
+  FAQ_LOCATIONS.a,
+  FAQ_TERMS.q,
+  FAQ_TERMS.a,
+  FORM_HEADING,
+  FORM_BUTTON,
+  FORM_FINE_PRINT,
+  FORM_SENT_HEADING,
+  FOOTER_NOT_GOOGLE,
+];
+
+/** "Constants approved elsewhere ... are imported and not pinned again." Name as the ruling lists it, then the values. */
+const IMPORTED: [string, string[]][] = [
+  ["DISCLOSURE_GBP", [DISCLOSURE_GBP]],
+  ["LADDER_LINE", [LADDER_LINE.ship, LADDER_LINE.coming]],
+  ["TIER_SUMMARIES", TIERS.flatMap((t) => [TIER_SUMMARIES[t.id].ship, TIER_SUMMARIES[t.id].coming ?? ""]).filter(Boolean)],
+  ["DOMAIN_IF_WE_REGISTER", [DOMAIN_IF_WE_REGISTER]],
+  ["EXPORT_PROFILE", [EXPORT_PROFILE]],
+  ["OFFER_EXPORT_SITE", [OFFER_EXPORT_SITE]],
+  ["FOUNDATION_PHOTO_SENTENCE", [FOUNDATION_PHOTO_SENTENCE]],
+  ["INTEREST_BEFORE_SUBMIT", [INTEREST_BEFORE_SUBMIT]],
+  ["INTEREST_AFTER_SUBMIT", [INTEREST_AFTER_SUBMIT]],
+];
+
+/** Sprint gg re-cuts, quoted in docs/03's gg status, asserted there in the tests above and again here. */
+const GG_LINES = [OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL.figure, PROOF_OWNERSHIP_CELL.caption, RANKINGS_NOTHING_MOVES];
+
+/** Kept by reference: each is checked against the spec's text, and each group's reference sentence against the ruling. */
+const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
+  {
+    // 12.1 PASS; the spec's 12.1 keeps the panel and the strip as shipped.
+    ruling: "**12.1, page order: PASS.**",
+    lines: [
+      PANEL_SITE_ROW,
+      PANEL_PROFILE_ROW,
+      STRIP_CELLS.noCall.figure,
+      STRIP_CELLS.noCall.caption,
+      STRIP_CELLS.cancel.figure,
+      STRIP_CELLS.cancel.caption,
+      STRIP_CELLS.priceCaption,
+    ],
+  },
+  { ruling: "**12.5, what you get the day you pay.** Heading approved as drafted.", lines: [WHAT_YOU_GET_HEADING] },
+  {
+    ruling: "Until version L, the page runs 8.5 step 1, approved. The next step is 8.5 step 2 verbatim.",
+    lines: [STEP_BUILD.title, STEP_BUILD.body, STEP_LOOK.title, STEP_LOOK.body],
+  },
+  {
+    ruling: "Answers 4 to 6 are unchanged and approved",
+    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.before, FAQ_RANKINGS.after],
+  },
+  // The ladder "exactly as approved and shipped" (spec 12.7), its footer line included.
+  { ruling: "The two ladder lines render here and again above the cards: approved.", lines: [LADDER_FOOTER] },
+  // K3-G1 "may render now, with the first line and the links".
+  { ruling: "It may render now, with the first line and the links.", lines: ["CustomerReady, a product of The North."] },
+];
+
+/** Names, not sentences: nav, section and field labels, tier names and prices, step numbers, alt and aria text. */
+const LABELS = new Set<string>([
+  "Pricing",
+  "Questions",
+  "How it works",
+  "Menu",
+  "Sign in",
+  "Samples",
+  "Sample sites",
+  "Terms",
+  "Privacy",
+  "Get started",
+  "Sent",
+  "Business name",
+  "Email address",
+  "City (optional)",
+  "Domain",
+  "Site",
+  "Google profile",
+  "Main",
+  "Footer",
+  "CustomerReady",
+  "CustomerReady, home",
+  ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+]);
+
+const CORPUS = [
+  ...K3_LINES,
+  ...IMPORTED.flatMap(([, values]) => values),
+  ...GG_LINES,
+  ...BY_REFERENCE.flatMap((g) => g.lines),
+  // K3-Q1's second sentence, derived from the constant.
+  firstSentence(DISCLOSURE_GBP),
+];
+
+const FAKE_CONTACT = {
+  entityLegalName: "Example Entity LLC",
+  streetAddress: "1 Example Street",
+  townStateZip: "Exampleton, MI 48000",
+  email: "owner@example.com",
+};
+
+const BASE: LandingState = landingStateFromEnv({ sent: false }, {});
+const ALL_ON: LandingState = {
+  sent: false,
+  gate: "live",
+  stripeCheckoutBuilt: true,
+  privacyPage: true,
+  termsPage: true,
+  pageSetConfirmed: true,
+  qaEveryPageConfirmed: true,
+  phoneEveryPageConfirmed: true,
+  samplesGallery: true,
+  contact: FAKE_CONTACT,
+};
+
+function view(state: Partial<LandingState> = {}): string {
+  return renderToStaticMarkup(createElement(Landing, { state: { ...BASE, ...state } }));
+}
+
+/** Every piece of text a visitor or a screen reader meets: text nodes, then alt, aria-label, title and placeholder values. */
+function renderedTexts(html: string): string[] {
+  const body = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "");
+  const attrs = [...body.matchAll(/\s(?:aria-label|alt|title|placeholder)="([^"]*)"/g)].map((m) => m[1] as string);
+  return [...attrs, ...body.split(/<[^>]+>/)]
+    .map((t) => text(t).trim())
+    .filter((t) => t !== "");
+}
+
+function sentenceStarts(s: string): number[] {
+  const out = [0];
+  for (let i = 0; i < s.length - 1; i++) if (/[.?!]/.test(s[i] as string) && s[i + 1] === " ") out.push(i + 2);
+  return out;
+}
+function sentenceEnds(s: string): Set<number> {
+  const out = new Set([s.length]);
+  for (let i = 0; i < s.length - 1; i++) if (/[.?!]/.test(s[i] as string) && s[i + 1] === " ") out.add(i + 1);
+  return out;
+}
+
+/**
+ * Null when the node is whole sentences of approved lines, run after run,
+ * each run starting and ending on a sentence boundary of both the node and
+ * the line it came from. Otherwise the first text that is not.
+ */
+function unapproved(node: string, corpus: readonly string[]): string | null {
+  const nodeEnds = sentenceEnds(node);
+  let pos = 0;
+  while (pos < node.length) {
+    let best = 0;
+    for (const line of corpus) {
+      const lineEnds = sentenceEnds(line);
+      for (const k of sentenceStarts(line)) {
+        let n = 0;
+        while (pos + n < node.length && k + n < line.length && node[pos + n] === line[k + n]) n++;
+        for (let len = n; len > best; len--) {
+          if (nodeEnds.has(pos + len) && lineEnds.has(k + len)) {
+            best = len;
+            break;
+          }
+        }
+      }
+    }
+    if (best === 0) return node.slice(pos);
+    pos += best;
+    if (node[pos] === " ") pos++;
+  }
+  return null;
+}
+
+function strayText(html: string, extraLabels: readonly string[] = []): string[] {
+  const labels = new Set([...LABELS, ...extraLabels]);
+  return renderedTexts(html)
+    .filter((t) => !labels.has(t))
+    .map((t) => unapproved(t, CORPUS))
+    .filter((t): t is string => t !== null);
+}
+
+const GATES: BillingGate[] = ["unconfigured", "test", "live_disabled", "live"];
+
+describe("kk3: the approved list itself", () => {
+  it("the ruling is where the test reads it, and pins dozens of lines", () => {
+    expect(KK3.length).toBeGreaterThan(5000);
+    expect(PINNED.length).toBeGreaterThanOrEqual(50);
+  });
+
+  it("every kk3 constant the page uses is quoted in the ruling as Approved, word for word", () => {
+    for (const line of K3_LINES) expect(PINNED, line).toContain(line);
+  });
+
+  it("the hero price line is pinned at today's Foundation price, so a price change fails until it is ruled", () => {
+    expect(tierById("foundation").priceUsd).toBe(149);
+    expect(PINNED).toContain(heroPriceLine(tierById("foundation").priceUsd));
+  });
+
+  it("the constants approved elsewhere are the ones the ruling names", () => {
+    for (const [name] of IMPORTED) expect(KK3, name).toContain(`\`${name}\``);
+    expect(GG_STATUS.length).toBeGreaterThan(1000);
+    for (const line of GG_LINES) expect(GG_STATUS, line).toContain(`"${line}"`);
+  });
+
+  it("the by-reference lines are the spec's shipped words, and the ruling still makes each reference", () => {
+    expect(SPEC).toContain('The approved "What we never own" panel (8.2) and the approved proof strip (8.3) stay as shipped.');
+    for (const group of BY_REFERENCE) {
+      expect(KK3, group.ruling).toContain(group.ruling);
+      for (const line of group.lines) expect(SPEC, line).toContain(line);
+    }
+  });
+
+  it("no label is a sentence", () => {
+    for (const label of LABELS) expect(label, label).not.toMatch(/[.?!]$|[.?!] /);
+  });
+
+  it("every string landing-copy.ts exports is in the approved list, so a new unpinned constant fails", () => {
+    const strings: string[] = [];
+    const walk = (v: unknown): void => {
+      if (typeof v === "string") strings.push(v);
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    for (const [name, value] of Object.entries(COPY)) if (name !== "heroPriceLine") walk(value);
+    for (const s of strings) expect(CORPUS, s).toContain(s);
+  });
+});
+
+describe("kk3: every rendered sentence is approved, in every coupling branch", () => {
+  it("today's page, both form states", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(renderedTexts(html).length).toBeGreaterThan(80);
+      expect(strayText(html)).toEqual([]);
+    }
+  });
+
+  it("each gate, each flag, alone and all together, both form states", () => {
+    const branches: Partial<LandingState>[] = [
+      ...GATES.flatMap((gate) => [{ gate }, { gate, stripeCheckoutBuilt: true }]),
+      { privacyPage: true },
+      { termsPage: true },
+      { privacyPage: true, termsPage: true },
+      { pageSetConfirmed: true },
+      { qaEveryPageConfirmed: true },
+      { phoneEveryPageConfirmed: true },
+      { samplesGallery: true },
+      { contact: FAKE_CONTACT },
+      ALL_ON,
+    ];
+    for (const branch of branches) {
+      for (const sent of [false, true]) {
+        const html = view({ ...branch, sent });
+        expect(strayText(html, Object.values(FAKE_CONTACT)), JSON.stringify({ ...branch, sent })).toEqual([]);
+      }
+    }
+  });
+
+  it("the check bites: a sentence of our own, or an approved line cut mid-sentence, is caught", () => {
+    const planted = view().replace(`<h1 class="np-display">${HERO_HEADLINE}</h1>`, "<h1>See your site first. We are the best.</h1>");
+    expect(strayText(planted)).toEqual(["See your site first. We are the best."]);
+    const clipped = view().replace(HERO_SUBHEAD, "We write it from what is public about your business");
+    expect(strayText(clipped)).toEqual(["We write it from what is public about your business"]);
+    const glued = view().replace(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`, `<p>${HERO_SUBHEAD} Guaranteed.</p>`);
+    expect(strayText(glued)).toEqual(["Guaranteed."]);
+  });
+});
+
+describe("kk3: the page, section by section", () => {
+  it("12.3 hero: eyebrow, K3-H2, K3-H3, the interim button, then the price line and DISCLOSURE_GBP after it", async () => {
+    const html = await landing();
+    const at = (s: string) => html.indexOf(s);
+    expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
+    expect(html).toContain(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`);
+    expect(html).toContain(`<a class="np-btn np-btn-primary hero-cta" href="#get-started">${HERO_BUTTON}</a>`);
+    const price = heroPriceLine(tierById("foundation").priceUsd);
+    const [lead, rest] = [price.slice(0, price.indexOf(". ") + 1), price.slice(price.indexOf(". ") + 2)];
+    expect(html).toContain(`<p class="hero-price"><span class="hero-price-lead">${lead}</span> <span>${rest}</span></p>`);
+    expect(at(HERO_BUTTON)).toBeLessThan(at(lead));
+    expect(at(lead)).toBeLessThan(at(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`));
+    expect(at(`<p class="np-disclosure hero-disclosure">`)).toBeLessThan(at('<aside class="own-card"'));
+    // A dl group holds only dt then dd (axe definition-list, Lighthouse a11y 100).
+    const panel = html.slice(at('<dl class="own-list">'), at("</dl>"));
+    expect(panel.match(/<div class="own-row"><dt>/g)).toHaveLength(3);
+    expect(panel.match(/<div/g)).toHaveLength(3);
+  });
+
+  it("FX2: no sample row and no product shot while the gallery is closed; the only image is the logo", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toContain('id="samples"');
+      expect(html).not.toContain("Look at this sample");
+      expect(html).not.toContain("Every business below is made up.");
+      expect(html.match(/<img /g)).toHaveLength(1);
+      expect(html).toContain('alt="CustomerReady"');
+    }
+  });
+
+  it("12.5: D1, D3's fallback, D5, D6; D2 and D4 wait on the pipeline's confirmations", async () => {
+    const html = await landing();
+    for (const line of [GET_WEBSITE, GET_PHONE_IF_ANY, GET_HOSTING, GET_PHOTO_LINK]) {
+      const cut = line.indexOf(". ");
+      const lead = cut < 0 ? line : line.slice(0, cut + 1);
+      expect(html, line).toContain(`<p class="get-lead">${lead}</p>`);
+      if (cut >= 0) expect(html, line).toContain(`<p class="get-rest">${line.slice(cut + 2)}</p>`);
+    }
+    for (const off of [GET_PAGES, GET_PHONE_EVERY_PAGE, GET_CHECKED.split(". ")[0] as string]) expect(html, off).not.toContain(off);
+    const on = text(view({ pageSetConfirmed: true, qaEveryPageConfirmed: true }));
+    expect(on).toContain(GET_PAGES);
+    expect(on).toContain(GET_CHECKED.split(". ")[1]);
+  });
+
+  it("K3-D3: the full phone line only with the designer's line and the no-phone refusal test, else the fallback", () => {
+    expect(text(view({ phoneEveryPageConfirmed: false }))).toContain(GET_PHONE_IF_ANY);
+    expect(text(view({ phoneEveryPageConfirmed: false }))).not.toContain(GET_PHONE_EVERY_PAGE);
+    expect(text(view({ phoneEveryPageConfirmed: true }))).toContain(GET_PHONE_EVERY_PAGE.slice(0, -1));
+    expect(text(view({ phoneEveryPageConfirmed: true }))).not.toContain("if you have one");
+    // The flag cannot turn on without the refusal test on disk.
+    if (PHONE_EVERY_PAGE_CONFIRMED) expect(existsSync(join(process.cwd(), NO_PHONE_REFUSAL_TEST))).toBe(true);
+    expect(PHONE_EVERY_PAGE_CONFIRMED).toBe(false);
+    expect(text(view(BASE))).toContain(GET_PHONE_IF_ANY);
+  });
+
+  it("12.6: 8.5 steps 1 and 2, then the pay step, then after you pay; no step 4 on corrections", async () => {
+    const html = await landing();
+    const order = [STEP_BUILD.title, STEP_LOOK.title, STEP_PAY_TEST.title, STEP_AFTER.title].map((t) => html.indexOf(`<h3 class="np-h3">${t}</h3>`));
+    for (const i of order) expect(i).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html.match(/<li class="how-step">/g)).toHaveLength(4);
+    expect(html).toContain(
+      `<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p><p class="how-body">${STEP_AFTER.cancel}</p>`,
+    );
+    for (const gone of ["You fix what's wrong", "Tell us before you pay", "You ask.", "We build it.</h3>", "for now", "For now"]) {
+      expect(html, gone).not.toContain(gone);
+    }
+  });
+
+  it("K3-W1 renders only when the live gate would create a live checkout session; K3-W2 otherwise", () => {
+    for (const gate of GATES) {
+      for (const built of [false, true]) {
+        const html = text(view({ gate, stripeCheckoutBuilt: built }));
+        const live = gate === "live" && built;
+        expect(liveCheckoutWouldOpen(gate, built)).toBe(live);
+        expect(html.includes(`<h3 class="np-h3">${STEP_PAY_LIVE.title}</h3><p class="how-body">${STEP_PAY_LIVE.body}</p>`), `${gate} ${built}`).toBe(live);
+        expect(html.includes(`<h3 class="np-h3">${STEP_PAY_TEST.title}</h3><p class="how-body">${STEP_PAY_TEST.body}</p>`), `${gate} ${built}`).toBe(!live);
+      }
+    }
+  });
+
+  it("no live checkout exists yet: the flag stays off while Stripe's createCheckoutSession still throws", () => {
+    const stripe = readFileSync(join(process.cwd(), "src/lib/providers/billing/stripe.ts"), "utf8").replace(/\s+/g, " ");
+    const stillThrows = stripe.includes('async createCheckoutSession() { throw new BillingError("not_configured", NOT_IMPLEMENTED); }');
+    if (stillThrows) expect(STRIPE_CHECKOUT_BUILT).toBe(false);
+    // The decision reads the gate, never NODE_ENV or the host.
+    const conditions = readFileSync(join(process.cwd(), "src/app/control/_components/landing-conditions.ts"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(conditions).not.toMatch(/NODE_ENV|headers\(|\bhost\b/i);
+    expect(conditions).toContain("billingGateOf(env)");
+  });
+
+  it("FOUNDATION_PHOTO_SENTENCE and K3-D6 ride the L10-gg2 condition, and the sentence is imported, never retyped", () => {
+    const test = text(view({ gate: "test" }));
+    expect(test).toContain(`<p class="get-lead">${GET_PHOTO_LINK}</p>`);
+    expect(test).toContain(`<p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`);
+    const live = text(view({ gate: "live", stripeCheckoutBuilt: true }));
+    if (!realOwnerConditionsMet()) {
+      expect(live).not.toContain(GET_PHOTO_LINK);
+      expect(live).not.toContain(FOUNDATION_PHOTO_SENTENCE);
+    }
+    for (const file of ["_components/landing.tsx", "_components/landing-copy.ts", "_components/landing-conditions.ts", "page.tsx"]) {
+      const body = readFileSync(join(process.cwd(), "src/app/control", file), "utf8");
+      expect(body, file).not.toContain(FOUNDATION_PHOTO_SENTENCE);
+    }
+  });
+
+  it("12.7: K3-P1 above the ladder", async () => {
+    const html = await landing();
+    expect(html).toContain(`<h2 class="np-h1 sec-title">Pricing</h2><p class="np-lead sec-lead">${PRICING_LINE}</p>`);
+    expect(html.indexOf(PRICING_LINE)).toBeLessThan(html.indexOf('data-tier="foundation"'));
+  });
+
+  it("12.8: the heading, N1 to N3, DOMAIN_IF_WE_REGISTER, then N4 to N7, in that order", async () => {
+    const html = await landing();
+    const lines = [...WILL_NOT_BEFORE_DOMAIN, DOMAIN_IF_WE_REGISTER, ...WILL_NOT_AFTER_DOMAIN];
+    expect(html).toContain(`<h2 class="np-h1 sec-title">${WILL_NOT_HEADING}</h2>`);
+    const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="questions"'));
+    expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(lines);
+  });
+
+  it("K3-N6's coupling: the strip's No sales call cell and the form's Nobody will call you render beside it", async () => {
+    const html = await landing();
+    expect(html).toContain("We will not call you to sell you something.");
+    expect(html).toContain(`<p class="np-h2 stat-figure">${STRIP_CELLS.noCall.figure}</p>`);
+    expect(html).toContain(`<p class="np-small fine">${FORM_FINE_PRINT}</p>`);
+  });
+
+  it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8's fallback and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {
+    const html = await landing();
+    expect(html).not.toMatch(/<script|onclick|onClick/);
+    const qs = [...html.matchAll(/<summary><span class="faq-q">([^<]*)<\/span><\/summary>/g)].map((m) => m[1]);
+    expect(qs).toEqual([FAQ_GOOGLE.q, FAQ_CALLS.q, FAQ_DOMAIN.q, FAQ_CANCEL.q, FAQ_RANKINGS.q, FAQ_TIME.q, FAQ_LOCATIONS.q]);
+    expect(html.match(/<details class="faq-item">/g)).toHaveLength(qs.length);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}</p></div>`);
+    expect(DISCLOSURE_GBP.startsWith(`${firstSentence(DISCLOSURE_GBP)} `)).toBe(true);
+    expect(firstSentence(DISCLOSURE_GBP)).toMatch(/free to create and manage yourself\.$/);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.withoutAddress}</p></div>`);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_LOCATIONS.a}</p></div>`);
+    expect(html).not.toContain(FAQ_AI.q);
+    expect(html).not.toContain(FAQ_TERMS.q);
+    expect(html).not.toMatch(/money-back|guarantee/i);
+  });
+
+  it("K3-Q3 renders only with the every-page gate confirmation, as K3-D4 does", () => {
+    expect(text(view({ qaEveryPageConfirmed: false }))).not.toContain(FAQ_AI.q);
+    const on = text(view({ qaEveryPageConfirmed: true }));
+    expect(on).toContain(`<summary><span class="faq-q">${FAQ_AI.q}</span></summary><div class="faq-a"><p>${FAQ_AI.a}</p></div>`);
+  });
+
+  it("K3-Q8's full answer only while a confirmed-read address renders on the page, and the footer renders it", () => {
+    const without = text(view({ contact: null }));
+    expect(without).toContain(FAQ_TIME.withoutAddress);
+    expect(without).not.toContain("you tell us if a fact is wrong");
+    expect(without).not.toContain('class="np-footer-contact"');
+    const withAddress = text(view({ contact: FAKE_CONTACT }));
+    expect(withAddress).toContain(FAQ_TIME.withAddress);
+    expect(withAddress).toContain(`<a href="mailto:${FAKE_CONTACT.email}">${FAKE_CONTACT.email}</a>`);
+    expect(BASE.contact).toBeNull();
+  });
+
+  it("K3-Q10 ships only with both page flags on", () => {
+    expect(text(view({ privacyPage: true, termsPage: false }))).not.toContain(FAQ_TERMS.q);
+    expect(text(view({ privacyPage: false, termsPage: true }))).not.toContain(FAQ_TERMS.q);
+    const both = text(view({ privacyPage: true, termsPage: true }));
+    expect(both).toContain(`<div class="faq-a"><p>${FAQ_TERMS.a}</p></div>`);
+    expect(both).toContain('href="/terms"');
+    expect(both).toContain('href="/privacy"');
+  });
+
+  it("12.11 version T: no placeholder, the pinned heading, button and fine print; the sent state is K3-F4 and the office's line", async () => {
+    const form = await landing();
+    expect(form).not.toContain("placeholder=");
+    expect(form).toContain(`<h2 class="np-h1">${FORM_HEADING}</h2>`);
+    expect(form).toContain(`>${FORM_BUTTON}</button>`);
+    expect(form).not.toContain("Already claimed your site?");
+    const sent = await landing("1");
+    expect(sent).toContain(`<h2 class="np-h1">${FORM_SENT_HEADING}</h2><p class="np-lead">${INTEREST_AFTER_SUBMIT}</p>`);
+    expect(sent).not.toContain("Questions? Write to");
+  });
+
+  it("12.12: K3-G1 renders in the footer now", async () => {
+    expect(await landing()).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
+  });
+
+  it("12.9 and the Brendan items are out, never a placeholder", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toContain('id="about"');
+      expect(html).not.toContain("Who is behind it");
+      expect(html).not.toMatch(/\[[A-Z][A-Z ,.()]+\]/);
+      expect(html).not.toMatch(/\{[a-z_]+\}/);
+    }
+  });
+
+  it("the withdrawn and refused lines are absent in every branch", () => {
+    const refused = [
+      "See Yours First",
+      "We write it from facts you confirm",
+      "No contract.",
+      "No fact goes on it that you didn't give us.",
+      "A page for each service you confirm",
+      "that you didn't confirm",
+      "They say the same thing this page does.",
+      "Software writes it",
+      "with its own email",
+      "linked at the bottom of every page",
+      "for now",
+      "For now",
+      "The site is yours, and so is your Google profile.",
+      "What this page says is the deal.",
+      "It's yours when you say so.",
+      "Is there a money-back guarantee?",
+      "Hibu",
+      "twelve-month",
+      "e.g. Vandenberg Roofing",
+    ];
+    for (const branch of [BASE, ALL_ON, { ...BASE, sent: true }, { ...ALL_ON, sent: true }]) {
+      const html = text(view(branch));
+      for (const line of refused) expect(html, line).not.toContain(line);
+    }
+    for (const line of ["We write it from facts you confirm", "No fact goes on it that you didn't give us.", "They say the same thing this page does."]) {
+      expect(filesContaining(line), line).toEqual([]);
+    }
+  });
+
+  it("each pinned string lives in landing-copy.ts only; the view and the chrome import it", () => {
+    for (const file of ["_components/landing.tsx", "page.tsx", "_components/site-chrome.tsx", "_components/landing-conditions.ts"]) {
+      const body = readFileSync(join(process.cwd(), "src/app/control", file), "utf8").replace(/&apos;/g, "'").replace(/\s+/g, " ");
+      for (const line of K3_LINES) expect(body.includes(line), `${file}: ${line}`).toBe(false);
+    }
   });
 });
 

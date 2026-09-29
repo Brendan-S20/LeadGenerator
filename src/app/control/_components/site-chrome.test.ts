@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_GBP } from "@/lib/render/html";
+import { FOOTER_NOT_GOOGLE } from "./landing-copy";
 import { COMPANY_CONTACT, footerLinks, headerNavItems, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
@@ -47,7 +48,7 @@ describe("footer", () => {
     ]);
   });
 
-  it("renders the first line, the links and DISCLOSURE_GBP, and no bracket or empty contact while Brendan's facts are unset", () => {
+  it("renders the first line, the links, K3-G1 and DISCLOSURE_GBP, and no bracket or empty contact while Brendan's facts are unset", () => {
     expect(Object.values(COMPANY_CONTACT).every((v) => v === null)).toBe(true);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
     expect(html).toContain('<p class="np-footer-line">CustomerReady, a product of The North.</p>');
@@ -57,7 +58,8 @@ describe("footer", () => {
     expect(html).not.toContain('href="/privacy"');
     expect(html).not.toContain('href="/terms"');
     expect(html).not.toContain('href="/samples"');
-    // 12.13 item 10 is pending compliance, so the Google line is not on the page yet.
-    expect(html).not.toMatch(/affiliated with Google|Google partner/);
+    // K3-G1 (docs/03, ruling kk3): "It may render now, with the first line and the links."
+    expect(html).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
+    expect(html.indexOf(FOOTER_NOT_GOOGLE)).toBeGreaterThan(html.indexOf("np-footer-links"));
   });
 });

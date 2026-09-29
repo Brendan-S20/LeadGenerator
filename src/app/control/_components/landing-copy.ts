@@ -76,3 +76,197 @@ export const INTEREST_BEFORE_SUBMIT =
 
 export const INTEREST_AFTER_SUBMIT =
   "Thanks, we saved your request. Nothing is on its way yet. When we can build your site, we'll email you once.";
+
+// ---------------------------------------------------------------------------
+// Landing v2, docs/03-compliance.md "Ruling 2026-09-29 (sprint kk3): landing
+// v2 copy, docs/copy-funnel-spec.md section 12". Every string below is quoted
+// there as `Approved: "..."`, one constant each, imported by the page and
+// never retyped. `../page.test.ts` finds each one in the ruling, whitespace
+// collapsed, and fails any rendered sentence that is not in the approved set.
+// The conditions that decide which of a pair renders live in
+// `./landing-conditions.ts`, never here.
+// ---------------------------------------------------------------------------
+
+/** K3-H1. A of the two approved eyebrows: it names the reader, not us. No other line says we are local. */
+export const HERO_EYEBROW = "For contractors and local shops in Metro Detroit";
+
+/**
+ * K3-H2. True because the claim admits only the site's own share token
+ * (security H1). Withdrawn in the commit that opens any path to checkout
+ * without a built preview.
+ */
+export const HERO_HEADLINE = "See your finished website before you pay for it.";
+
+/** K3-H3, the changed subhead. Not "facts you confirm", not "No contract." */
+export const HERO_SUBHEAD =
+  "We write it from what is public about your business, and we host it. No setup fee. No long-term contract. No sales call.";
+
+/**
+ * K3-H4. The ruling pins the $149 wording; the figure is read from
+ * `tierById("foundation")`, so a price change fails the pin until the new
+ * line is ruled.
+ */
+export function heroPriceLine(foundationPriceUsd: number): string {
+  return `Plans start at $${foundationPriceUsd}/mo. Month to month. Cancel anytime.`;
+}
+
+/** K3-H5, the interim button. "See Yours First" returns only with version L of the form. */
+export const HERO_BUTTON = "Ask for Yours";
+
+/** 12.5, heading approved as drafted. */
+export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
+
+/** K3-D1. */
+export const GET_WEBSITE =
+  "A website written from what is public about your business, and you can see all of it before you pay. No made-up reviews, awards or licenses.";
+/** K3-D2. Renders only under `PAGE_SET_RULE_CONFIRMED`. */
+export const GET_PAGES =
+  "Pages for your services, about your business and how to reach you, when there is enough to fill them.";
+/** K3-D3. Renders only under `PHONE_EVERY_PAGE_CONFIRMED`; otherwise `GET_PHONE_IF_ANY`. */
+export const GET_PHONE_EVERY_PAGE = "Your phone number on every page, and a button to call you on phones.";
+/** K3-D3's pinned fallback. */
+export const GET_PHONE_IF_ANY = "Your phone number on every page, if you have one, and a button to call you on phones.";
+/** K3-D4. Renders only under `QA_EVERY_PAGE_CONFIRMED`. */
+export const GET_CHECKED =
+  "Short pages in plain words. Every page is checked for reading level and length before you see it.";
+/** K3-D5. */
+export const GET_HOSTING = "Hosting, with a secure connection. You never touch a server.";
+/** K3-D6. Under `FOUNDATION_PHOTO_SENTENCE`'s condition (L10-gg2): cut, not softened. */
+export const GET_PHOTO_LINK = "A link to add photos from your phone.";
+
+/** K3-W1, live. Renders only when a live checkout session would be created. */
+export const STEP_PAY_LIVE = {
+  title: "You pay, if you want it.",
+  body: "Pick a plan. You enter your card on Stripe's checkout page. Nothing is charged until you confirm there.",
+} as const;
+/** K3-W2, test mode. */
+export const STEP_PAY_TEST = {
+  title: "You pick a plan.",
+  body: "Billing is in test mode today. No card is charged.",
+} as const;
+/**
+ * K3-W3. Title, then the private link sentence, then
+ * `FOUNDATION_PHOTO_SENTENCE` imported (not here), then the cancel sentence,
+ * which rests on L10-gg6. The timing sentence waits on Brendan.
+ */
+export const STEP_AFTER = {
+  title: "After you pay.",
+  stays: "Today, your site stays at the private link.",
+  cancel: "You can cancel from your account any time, with no fee and no notice period.",
+} as const;
+
+/** K3-P1. Withdrawn in any T3 commit. */
+export const PRICING_LINE =
+  "Today all three plans include the same thing. Each card also says what is coming to it and not included yet.";
+
+/** 12.8 heading. */
+export const WILL_NOT_HEADING = "What we will not do";
+/** K3-N1 to K3-N3; `DOMAIN_IF_WE_REGISTER` follows them, imported. */
+export const WILL_NOT_BEFORE_DOMAIN = [
+  "We will not promise you a ranking or a number of calls.",
+  "We will not say we work for Google. We are not a Google partner.",
+  "We will not ask to own your Google profile.",
+] as const;
+/**
+ * K3-N4 to K3-N7. N6 couples to the strip's "No sales call" cell and the
+ * form's "Nobody will call you": nobody at The North places a sales call
+ * while it renders. N7 couples to INV-27 and L10-gg6.
+ */
+export const WILL_NOT_AFTER_DOMAIN = [
+  "We will not make up a fact about your business. No made-up reviews, awards or licenses.",
+  "We will not show someone else's photo as your work, your crew or your shop.",
+  "We will not call you to sell you something.",
+  "We will not charge you to leave.",
+] as const;
+
+/** K3-Q1. The answer is followed by `DISCLOSURE_GBP`'s first sentence, derived in code. */
+export const FAQ_GOOGLE = {
+  q: "Do you work for Google?",
+  a: "No. We are not a Google partner, and we can't promise you a spot on Google.",
+} as const;
+/** K3-Q2. Off the day it is false. */
+export const FAQ_CALLS = {
+  q: "Will this get me more calls?",
+  a: "We can't promise that, and we won't guess. We have no customer results to show you yet.",
+} as const;
+/** K3-Q3. Renders only under `QA_EVERY_PAGE_CONFIRMED` (K3-D4's confirmation applies). */
+export const FAQ_AI = {
+  q: "Who writes the site? Is it AI?",
+  a: "Yes. AI software writes it from what is public about your business. Every page is checked before you see it: plain words, short pages, and nothing made up.",
+} as const;
+/** K3-Q8. `withAddress` only while a confirmed-read address renders on the page; else `withoutAddress`. */
+export const FAQ_TIME = {
+  q: "How much of my time does it take?",
+  withAddress:
+    "You look at your site, and you tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
+  withoutAddress: "You look at your site. We haven't timed that with a real owner yet, so we won't give you a number.",
+} as const;
+/** K3-Q9. */
+export const FAQ_LOCATIONS = {
+  q: "I have more than one location, or I run an agency. Can I use this?",
+  a: "One plan covers one location today, and no plan covers more than one yet. Each business signs up for itself, from its own private link.",
+} as const;
+/** K3-Q10. Ships only with both page flags on. */
+export const FAQ_TERMS = {
+  q: "Can I read the terms first?",
+  a: "Yes. The terms and the privacy page are linked at the bottom of this page.",
+} as const;
+
+/** K3-F1 to K3-F4, form version T. */
+export const FORM_HEADING = "Want to see yours?";
+export const FORM_BUTTON = "Save My Request";
+export const FORM_FINE_PRINT = "Nobody will call you. No card, no contract.";
+export const FORM_SENT_HEADING = "Got it.";
+
+/** K3-G1. May render now, with the footer's first line and the links. */
+export const FOOTER_NOT_GOOGLE = "CustomerReady is not affiliated with Google.";
+
+// ---------------------------------------------------------------------------
+// Lines approved before sprint kk3 that the kk3 ruling keeps by reference, not
+// by quotation: the 8.2 panel and the 8.3 strip "stay as shipped" (spec 12.1,
+// ruled "12.1, page order: PASS"), "the page runs 8.5 step 1, approved. The
+// next step is 8.5 step 2 verbatim" (12.6), and "Answers 4 to 6 are unchanged
+// and approved" (12.10). `../page.test.ts` checks each against the spec's
+// section 8 text and checks the ruling's reference sentence is still there.
+// ---------------------------------------------------------------------------
+
+/** 8.2 panel rows after the Domain row, which is `DOMAIN_IF_WE_REGISTER`. */
+export const PANEL_SITE_ROW = "The pages and the writing. Every photo you send us stays yours.";
+export const PANEL_PROFILE_ROW = "Stays yours. We never ask to own it.";
+
+/** 8.3 strip cells after `PROOF_OWNERSHIP_CELL`. The price cell's figure is read from the tier. */
+export const STRIP_CELLS = {
+  noCall: { figure: "No sales call", caption: "You never have to talk to anyone." },
+  cancel: { figure: "Cancel anytime", caption: "No notice period, no penalty." },
+  priceCaption: "to start. No setup fee.",
+} as const;
+
+/** 8.5 steps 1 and 2. */
+export const STEP_BUILD = {
+  title: "We build it first.",
+  body: "We put together a real site for your business, before anyone talks to you.",
+} as const;
+export const STEP_LOOK = {
+  title: "You look at the work.",
+  body: "You get a private link. Nothing about it is public, nothing is charged. You are judging a finished site, not a proposal and not a promise about one.",
+} as const;
+
+/** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */
+export const FAQ_DOMAIN = {
+  q: "Who owns the domain?",
+  rest: "You can check that at the registrar yourself. If you bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.",
+} as const;
+/** Answer 5: this line, then `EXPORT_PROFILE`, then `OFFER_EXPORT_SITE`, three paragraphs, never merged. */
+export const FAQ_CANCEL = {
+  q: "What if I cancel?",
+  a: "Cancel from your account. No fee, no notice period.",
+} as const;
+/** Answer 6: `first`, then `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph. */
+export const FAQ_RANKINGS = {
+  q: "Will I lose my rankings if I switch to you?",
+  first:
+    "Your Google Business Profile keeps its reviews and its history when the manager changes, because the profile belongs to your business and not to whoever works on it. That is Google's rule.",
+  before:
+    "A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
+  after: "If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.",
+} as const;

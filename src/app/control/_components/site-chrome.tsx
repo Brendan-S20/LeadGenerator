@@ -1,9 +1,13 @@
 import { DISCLOSURE_GBP } from "@/lib/render/html";
+import { FOOTER_NOT_GOOGLE } from "./landing-copy";
 import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
 // Static image import: a hashed, long-cacheable asset under `/_next/static/`
 // with its intrinsic width and height, so the header reserves the box before
 // the bytes arrive.
-import logoLockup from "../../../../public/brand/customerready-logo.webp";
+// The lockup trimmed of the source file's empty canvas (the art filled 186 of
+// its 660 pixels of height, so the header drew an 8px word), and sized for a
+// 2x screen at the header's height.
+import logoLockup from "../../../../public/brand/customerready-lockup.webp";
 
 /**
  * The control host's header and footer, shared by the landing page, the sample
@@ -75,6 +79,14 @@ export function SiteHeader() {
   );
 }
 
+/** The four facts, all set. The footer renders them only in this shape. */
+export interface CompanyContact {
+  readonly entityLegalName: string;
+  readonly streetAddress: string;
+  readonly townStateZip: string;
+  readonly email: string;
+}
+
 /**
  * Brendan's facts for the footer (12.12) and the legal pages' contact block
  * (PV1, TM1). Null until he fills them in writing. "Nothing here ships with a
@@ -92,6 +104,17 @@ export const COMPANY_CONTACT: {
   email: null,
 };
 
+/**
+ * The contact the footer renders, or null while any fact is unset. The email
+ * is the inbox Brendan confirms in writing that he reads (PV1), so a non-null
+ * value here is the "confirmed-read address" the landing's K3-Q8 waits on.
+ */
+export function footerContact(c: typeof COMPANY_CONTACT = COMPANY_CONTACT): CompanyContact | null {
+  return c.entityLegalName && c.streetAddress && c.townStateZip && c.email
+    ? { entityLegalName: c.entityLegalName, streetAddress: c.streetAddress, townStateZip: c.townStateZip, email: c.email }
+    : null;
+}
+
 export function footerLinks(
   flags = { samples: SAMPLES_GALLERY_APPROVED, terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED },
 ): NavItem[] {
@@ -103,9 +126,18 @@ export function footerLinks(
   ];
 }
 
-export function SiteFooter() {
-  const c = COMPANY_CONTACT;
-  const contact = c.entityLegalName && c.streetAddress && c.townStateZip && c.email ? c : null;
+/**
+ * `contact` and `flags` default to the module's own values; the landing page
+ * passes the ones it already decided from, so one render reads one state.
+ * K3-G1, `FOOTER_NOT_GOOGLE`, renders on every control page from 2026-09-29.
+ */
+export function SiteFooter({
+  contact = footerContact(),
+  flags,
+}: {
+  contact?: CompanyContact | null;
+  flags?: { samples: boolean; terms: boolean; privacy: boolean };
+} = {}) {
   return (
     <footer className="np-footer">
       <div className="np-footer-row">
@@ -118,13 +150,14 @@ export function SiteFooter() {
         ) : null}
         <nav aria-label="Footer">
           <ul className="np-footer-links">
-            {footerLinks().map((item) => (
+            {footerLinks(flags).map((item) => (
               <li key={item.href}>
                 <a href={item.href}>{item.label}</a>
               </li>
             ))}
           </ul>
         </nav>
+        <p className="np-footer-google">{FOOTER_NOT_GOOGLE}</p>
         <p className="np-footer-disclosure">{DISCLOSURE_GBP}</p>
       </div>
     </footer>
@@ -138,7 +171,7 @@ export function SiteFooter() {
  */
 export const SITE_CHROME_CSS = `
 .np-wordmark{display:inline-flex;align-items:center}
-.np-logo{height:30px;width:auto;max-width:52vw;display:block}
+.np-logo{height:28px;width:auto;max-width:52vw;display:block}
 .np-nav-group{display:flex;align-items:center;gap:6px}
 .np-nav ul,.np-menu ul{list-style:none;margin:0;padding:0}
 .np-nav-wide ul{display:flex;gap:4px}
@@ -156,12 +189,12 @@ export const SITE_CHROME_CSS = `
   box-shadow:0 18px 40px -20px rgba(18,32,25,.45)}
 .np-menu nav a{display:flex;width:100%}
 @media (max-width:640px){
-  .np-logo{height:26px}
+  .np-logo{height:22px}
   .np-nav-wide{display:none}
   .np-menu{display:block}
 }
 
-.np-footer{text-align:left;padding:32px 0 40px}
+.np-footer{text-align:left;padding:32px 0 40px;border-top:1px solid rgba(207,224,214,.18)}
 .np-footer-row{max-width:1120px;margin:0 auto;padding:0 20px;display:grid;gap:14px}
 .np-footer p{margin:0}
 .np-footer-line{color:var(--np-surface);font-weight:700;font-size:14px}
@@ -169,5 +202,6 @@ export const SITE_CHROME_CSS = `
 .np-footer-links{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px}
 .np-footer a{color:var(--np-surface);font-weight:700;text-decoration:underline;display:inline-flex;
   align-items:center;min-height:44px}
+.np-footer-google{color:var(--np-surface);font-size:13px}
 .np-footer-disclosure{max-width:70ch;line-height:1.55}
 `;

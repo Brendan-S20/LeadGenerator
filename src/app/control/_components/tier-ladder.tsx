@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { billingGateOf, TIERS, type Tier } from "@/lib/providers/billing";
+import { billingGateOf, TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
   GROWTH_RECOMMENDATION_LABEL,
@@ -46,11 +46,14 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 export function TierLadder({
   onAction,
   anchorTo,
+  gate,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
+  /** The billing gate the caller already read, so one render decides from one reading. Defaults to the env's. */
+  gate?: BillingGate;
 }) {
-  const billingLive = billingGateOf() === "live";
+  const billingLive = (gate ?? billingGateOf()) === "live";
   const anyRecommended = TIERS.some(mayRecommend);
   // How many direct children each card has: the optional badge row, name,
   // price, terms, and the optional button row. Every card in one render has

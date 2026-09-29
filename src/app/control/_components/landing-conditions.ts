@@ -1,0 +1,95 @@
+import { billingGateOf, type BillingEnv, type BillingGate } from "@/lib/providers/billing";
+import { FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
+import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
+import { footerContact, type CompanyContact } from "./site-chrome";
+
+/**
+ * The couplings in docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy".
+ * Each approved line that ships only under a condition reads the condition
+ * from here, so the page and `../page.test.ts` decide from the same place.
+ *
+ * The three confirmation flags are code constants, like `./launch-flags`:
+ * turning one on is a reviewed commit that cites the journal line the ruling
+ * names. `as boolean` keeps both branches type checked while false.
+ */
+
+/**
+ * K3-D2 "Ships after the pipeline-engineer's journal line confirming the
+ * page-set rule." No such line in `.claude/hive/JOURNAL.md` as of 2026-09-29.
+ */
+export const PAGE_SET_RULE_CONFIRMED = false as boolean;
+
+/**
+ * K3-D4 and K3-Q3 "Ships after the pipeline-engineer confirms the gate runs
+ * on every page of every site." No such line as of 2026-09-29.
+ */
+export const QA_EVERY_PAGE_CONFIRMED = false as boolean;
+
+/**
+ * K3-D3's full line needs both the designer's journal line (the phone in the
+ * header of every page, all five themes) and a test that claim or checkout
+ * refuses a tenant with no phone. Neither exists as of 2026-09-29, so the
+ * pinned fallback ships. `page.test.ts` fails if this turns on while
+ * `NO_PHONE_REFUSAL_TEST` does not exist.
+ */
+export const PHONE_EVERY_PAGE_CONFIRMED = false as boolean;
+export const NO_PHONE_REFUSAL_TEST = "src/app/control/claim/no-phone-refusal.test.ts";
+
+/**
+ * Whether the checkout path can create a Stripe checkout session at all.
+ * Today `stripeBillingProvider().createCheckoutSession` throws
+ * `not_configured` (NOT IMPLEMENTED, `src/lib/providers/billing/stripe.ts`)
+ * and every session comes from the fake, marked test. `page.test.ts` reads
+ * stripe.ts and fails if this is on while that throw is still there. It turns
+ * on in the commit that builds Stripe checkout.
+ */
+export const STRIPE_CHECKOUT_BUILT = false as boolean;
+
+/**
+ * K3-W1: the live step renders "only when the lifecycle's live gate would
+ * create a live checkout session, never keyed on NODE_ENV or the host". The
+ * gate must be `live` and a live session must be creatable.
+ */
+export function liveCheckoutWouldOpen(gate: BillingGate, stripeCheckoutBuilt: boolean = STRIPE_CHECKOUT_BUILT): boolean {
+  return gate === "live" && stripeCheckoutBuilt;
+}
+
+/**
+ * K3-D6 and the photo sentence in K3-W3 ride on `FOUNDATION_PHOTO_SENTENCE`'s
+ * condition (L10-gg2). Read from `tierSummary`, the function that already cuts
+ * it from the Foundation card, so the page and the card cannot disagree.
+ */
+export function photoLinkShips(gate: BillingGate): boolean {
+  return tierSummary("foundation", { billingLive: gate === "live" }).ship.includes(FOUNDATION_PHOTO_SENTENCE);
+}
+
+/** Everything the landing view decides from, computed once per request by the page. */
+export interface LandingState {
+  readonly sent: boolean;
+  readonly gate: BillingGate;
+  readonly stripeCheckoutBuilt: boolean;
+  readonly privacyPage: boolean;
+  readonly termsPage: boolean;
+  readonly pageSetConfirmed: boolean;
+  readonly qaEveryPageConfirmed: boolean;
+  readonly phoneEveryPageConfirmed: boolean;
+  /** Only ever read for the landing's sample row and nav; the section itself is out while false (FX2). */
+  readonly samplesGallery: boolean;
+  /** The footer's contact, or null. K3-Q8's full answer renders only when this is non-null. */
+  readonly contact: CompanyContact | null;
+}
+
+export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = process.env): LandingState {
+  return {
+    sent: opts.sent,
+    gate: billingGateOf(env),
+    stripeCheckoutBuilt: STRIPE_CHECKOUT_BUILT,
+    privacyPage: PRIVACY_PAGE_APPROVED,
+    termsPage: TERMS_PAGE_APPROVED,
+    pageSetConfirmed: PAGE_SET_RULE_CONFIRMED,
+    qaEveryPageConfirmed: QA_EVERY_PAGE_CONFIRMED,
+    phoneEveryPageConfirmed: PHONE_EVERY_PAGE_CONFIRMED,
+    samplesGallery: SAMPLES_GALLERY_APPROVED,
+    contact: footerContact(),
+  };
+}
