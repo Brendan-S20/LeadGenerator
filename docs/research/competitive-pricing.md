@@ -70,21 +70,26 @@ instead of us, not alongside us.
 | LocaliQ, managed | quote only, "low thousands" per month | [reported] https://mybrandingagency.com/blog/localiq-reviews/ | [reported] | 12 months; one BBB complaint documents a 12-month term at $114.64/mo [reported] same | managed campaigns; minimum ad spend commitment |
 | Podium Core | **$399/mo per location** | [published] https://www.podium.com/pricing/ , read from the page's own price data 2026-09-21 | not stated | not stated on the page | reviews, webchat, messaging, payments. **No website** |
 | Podium Pro | **$599/mo per location** | [published] same | not stated | not stated | the above plus AI features, up to 5 locations. **No website** |
-| Birdeye Standard | $299/mo per location, billed annually | [reported; birdeye.com/pricing is client-rendered and returns no price to a fetch] https://wiserreview.com/blog/birdeye-pricing/ , https://www.replifast.com/blog/birdeye-pricing-2026 | not stated | **12 months, auto-renew, 90 days written non-renewal notice** [published] https://birdeye.com/terms/ , https://birdeye.com/cancellation-policy/ | reviews, listings, messaging, surveys. **No website** |
+| Birdeye Standard | $299/mo per location, billed annually; month-to-month billing reported at $349 (re-checked 2026-09-29) | [reported; birdeye.com/pricing is client-rendered and returns no price to a fetch] https://wiserreview.com/blog/birdeye-pricing/ , https://www.replifast.com/blog/birdeye-pricing-2026 | not stated | **12 months, auto-renew, 90 days written non-renewal notice** [published] https://birdeye.com/terms/ , https://birdeye.com/cancellation-policy/ | reviews, listings, messaging, surveys. **No website** |
 | Birdeye Professional | $449/mo per location, billed annually | [reported] same | not stated | same | the above plus more automation |
-| Broadly Standard | $399/mo | [published] https://broadly.com/pricing-ai-workforce/ (verified 2026-09-20, `sources.md`) | $350 onboarding and setup [published] same page | month to month, cancel anytime, by its own pricing page [published] | reviews, messaging, web chat, light site |
-| Broadly Pro / Premium | $699 / $999 per month | [published] same | | | |
+| Broadly AI Workforce Package | **$799/mo**, the only visible price | [published] https://broadly.com/pricing-ai-workforce/ read 2026-09-29 | **none**: "No, Broadly has no setup fees, hidden charges, or per-user fees" [published] same page. Corrected 2026-09-29, was $350 onboarding and setup per the same URL read 2026-09-20 | month to month, cancel anytime [published]; annual prepay discount through the account executive, unpublished, with prorated refund on cancel [published] | AI receptionist (calls, chat, SMS), reviews, listings to 70+ directories, social posts, campaigns, and a custom-built website live in under 7 days. **Builds a website** |
+| Broadly Standard / Pro / Premium | $399 / $699 / $999 per month, **no longer published** | corrected 2026-09-29, was [published] per the same URL read 2026-09-20; the cards and their "$350 onboarding & setup" line remain in the markup inside a wrapper hidden at every breakpoint (`display:none`), so a buyer cannot see them | was $350 | | do not quote any of these |
 
 ### 1.3 The builders: a site and nothing on Google
 
 | Vendor | Price | Label | Contract | Google Business Profile | Reviews | Listings |
 |---|---|---|---|---|---|---|
-| Durable Launch | $25/mo, $22/mo annual | [published] https://durable.com/pricing , read 2026-09-21 | none | no | no | no |
-| Durable Grow | $99/mo, $85/mo annual | [published] same | none | no | no | no |
+| Durable Launch | $25/mo, $22/mo annual | [published] https://durable.com/pricing , read 2026-09-21, unchanged on re-read 2026-09-29 | none | self-serve connect, see note | email review requests | 4 basic directories |
+| Durable Grow | $49/mo, $41/mo billed yearly | [published] https://durable.com/pricing read 2026-09-29; corrected 2026-09-29, was $99/mo and $85/mo annual per the same URL read 2026-09-21 | none | self-serve connect, see note | email review requests | 10+ directories |
 | B12 | $24 and $78/mo | [published] https://www.b12.io/pricing/ , read 2026-09-21 | none | no | no | no |
 | Wix Light / Core / Business | $17 / $29 / $39 per month billed annually | [reported; wix.com/plans is client-rendered] https://www.websitebuilderexpert.com/website-builders/wix-pricing/ . Monthly billing runs up to about 41 percent higher [reported] | annual for those rates | no | no | no |
 | GoDaddy Website + Marketing | Basic renews $16.99, Premium $29.99, Commerce $34.99 per month; year one discounted | [reported] https://www.websitebuilderexpert.com/web-hosting/godaddy-hosting-costs/ | annual for the discount | listing creation assist, not managed | no | no |
 | GoDaddy Airo, full stack | to $99.99/mo | [reported] https://hostadvice.com/hosting-company/godaddy-reviews/airo-pricing/ | | | | |
+
+Note, added 2026-09-29: Durable's paid plans now list a Google Business Profile row, directory
+listings and email review requests [published, https://durable.com/pricing read 2026-09-29]. It is a
+self-serve agent the owner connects to Google, not a managed service, so the "a site and nothing on
+Google" heading no longer fits Durable literally; the operator distinction is the defensible one.
 
 ### 1.4 The human alternative: a local agency
 
@@ -130,14 +135,17 @@ So Foundation is the most expensive option in the comparison set the owner reach
 uncomfortable middle.
 
 **Growth, $299.** Exactly equal to Birdeye Standard [reported $299]. $100 under the published $399
-floor shared by Thryv Signature, Podium Core, and Broadly Standard. Between one third and one tenth
+floor shared by Thryv Signature and Podium Core (Broadly Standard removed 2026-09-29: no longer
+published; Broadly's only visible price is $799, $500 above Growth). Between one third and one tenth
 of a local agency retainer for overlapping scope [reported $1,000 to $3,000]. Every direction of
 comparison at $299 lands on a bundle rather than a builder, which is the only place our scope story
 reads as a value argument instead of a markup.
 
 **Command, $549.** Under Podium Pro at $599 [published], which does not build a website. Over
-Birdeye Professional at $449 [reported], which does not build a website. Under Broadly Pro at $699
-[published]. Between one half and one fifth of the reported agency and Scorpion bands for
+Birdeye Professional at $449 [reported], which does not build a website. Under Broadly's $799
+package [published 2026-09-29], which does build a website and adds an AI receptionist we do not
+sell (corrected 2026-09-29, was "Under Broadly Pro at $699 [published]"; that tier is no longer
+published). Between one half and one fifth of the reported agency and Scorpion bands for
 comparable scope. On deliverable alone, Command is underpriced.
 
 ### 2.2 The cost side, per tier
@@ -268,7 +276,7 @@ anything but arithmetic on assumed shares. It tells us the breaking point, not t
 | Podium Pro | 12 x 599 = **$7,188** | [published] | no website was ever built |
 | Birdeye Standard | 12 x 299 = **$3,588** | [reported] | no website; auto-renews unless notice served by month 9 [published terms] |
 | Birdeye Professional | 12 x 449 = **$5,388** | [reported] | same |
-| Broadly Standard | 350 + (12 x 399) = **$5,138** first year | [published] | month to month by its own pricing page; the $350 setup is sunk on exit |
+| Broadly AI Workforce Package | 12 x 799 = **$9,588**, no setup fee | [published 2026-09-29] | month to month by its own pricing page; website included. Corrected 2026-09-29, was Broadly Standard 350 + (12 x 399) = $5,138 per the 2026-09-20 read |
 | Thryv Signature | 12 x 399 = **$4,788** | [published] | 6-month initial term, then monthly [reported] |
 | Thryv Starter | 12 x 99 = **$1,188** | [published] | not a comparable bundle, but the owner will quote it |
 | Scorpion-style, low-mid | 12 x 1,000 = **$12,000**, plus unpublished setup | [reported] | proprietary CMS; recoverability disputed, see 3.3 |
@@ -290,7 +298,11 @@ and you own the site.
 **We win clearly at Growth.**
 
 - Against Podium Core: 4,788 - 3,588 = **$1,200 less per year, and Podium does not build a site.**
-- Against Broadly Standard: 4,788 - 3,588 = **$1,200 less.**
+- Against Broadly: 9,588 - 3,588 = **$6,000 less**, but not like for like: Broadly's $799 includes
+  an AI phone and chat receptionist we do not sell, and its site and listings ship today while our
+  Google work is Phase 3. Use the scope columns, never the bare gap. Corrected 2026-09-29, was
+  "Against Broadly Standard: 4,788 - 3,588 = $1,200 less" per the 2026-09-20 read; that tier is no
+  longer published.
 - Against Thryv Signature: 4,788 - 3,588 = **$1,200 less.**
 - Against Birdeye Standard: 3,588 - 3,588 = **$0. Identical to the dollar.**
 
@@ -491,7 +503,8 @@ That belongs to platform-engineer and integrations-engineer, not to this documen
 **Can support, and can be defended to a prospect with a link:**
 
 - Our prices against every published competitor price: Thryv $99 and $399, Podium $399 and $599,
-  Broadly $399 / $699 / $999, B12 $24 and $78, Durable $25 and $99.
+  Broadly $799 with no setup fee, B12 $24 and $78, Durable $25 and $49 (corrected 2026-09-29, was
+  Broadly $399 / $699 / $999 and Durable $25 and $99; re-read before every named use).
 - All 12-month arithmetic derived from those published numbers.
 - Birdeye's 90-day non-renewal notice, as a term, linked to https://birdeye.com/terms/ (the
   public cancellation-policy page deliberately omits the number; cite it only as the contrast).
@@ -544,6 +557,15 @@ Not my file. Flagged for the queen to route.
    reads as though $149 is below $99. Foundation is above Thryv Starter. The intended point, that
    Thryv Starter does not build a real site, is correct and survives the fix.
 
+4. **Sections 2 and 4.3, Broadly (added 2026-09-29).** Line 17 says Broadly is "$399 plus a $350
+   setup fee, and it does not build the site"; line 19 says Broadly "does not build the site" and
+   that Thryv, Hibu and Broadly "all three start at $399"; line 109 says Growth "runs $1,200 a year
+   under ... Broadly Standard." All three are stale per https://broadly.com/pricing-ai-workforce/
+   read 2026-09-29: one visible $799 package, no setup fee, custom website included. Growth is
+   $6,000 a year under it on the bare numbers, which is not a like-for-like claim (see 3.2).
+   Broadly moving up to $799 leaves the $120 to $390 band emptier, not fuller; what changes is that
+   "nobody else builds the site" is no longer true of Broadly.
+
 ---
 
 ## 7. Sources added by this document
@@ -554,7 +576,8 @@ Published and read directly:
 - https://www.podium.com/pricing/ (Core 399 USD, Pro 599 USD, read from the page's own price data.
   Note for anyone re-checking: the $459 and $689 figures circulating in 2026 blog posts are the CAD
   secondary currency on the same page, not a US increase)
-- https://durable.com/pricing (Free, Launch $25 / $22 annual, Grow $99 / $85 annual)
+- https://durable.com/pricing (Free, Launch $25 / $22 annual, Grow $49 / $41 annual as re-read
+  2026-09-29; was Grow $99 / $85 annual on 2026-09-21)
 - https://www.b12.io/pricing/ ($24, $78)
 - https://birdeye.com/terms/ and https://birdeye.com/cancellation-policy/ (auto-renew, 90-day notice)
 - https://www.scorpion.co/faq/ (vendor's ownership claim)
@@ -562,7 +585,9 @@ Published and read directly:
 
 Published but not machine-readable; carried from `sources.md` verified 2026-09-20:
 - https://www.thryv.com/pricing/ ($99 Starter, $399 Signature; returns 403 to non-browser clients)
-- https://broadly.com/pricing-ai-workforce/ ($399 / $699 / $999)
+- https://broadly.com/pricing-ai-workforce/ (re-read directly 2026-09-29: one visible $799 package,
+  no setup fee, month to month; the $399 / $699 / $999 cards with a $350 setup line carried from
+  `sources.md` are now hidden at every breakpoint and no longer published)
 - https://www.wix.com/plans (client-rendered, no price in the response body)
 - https://stripe.com/pricing , https://stripe.com/billing/pricing
 - https://ai.google.dev/gemini-api/docs/pricing (Flash promo doubles 2027-01-01)

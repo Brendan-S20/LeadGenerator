@@ -31,7 +31,9 @@ are not addressed and are permitted.
 
 ## Competitive pricing
 - https://www.thryv.com/pricing/  (Starter $99, Signature $399)
-- https://broadly.com/pricing-ai-workforce/  (Standard $399, Pro $699, Premium $999)
+- https://broadly.com/pricing-ai-workforce/  (re-read 2026-09-29: one visible package, $799/mo, "no setup
+  fees, hidden charges, or per-user fees", month to month. Corrected 2026-09-29, was Standard $399, Pro $699,
+  Premium $999 plus $350 setup per the 2026-09-20 read; those cards are now hidden at every breakpoint)
 - https://www.b12.io/pricing/  ($24 / $78, confirmed CURRENT 2026-09-21 by a live fetch of the page's
   own FAQ data during sprint-g verification. Capterra reports $49/$199/$399 plus a $1,999 setup, which
   conflicts with the primary source and is not used; possibly an "experts build it" track or stale)
@@ -48,8 +50,9 @@ are not addressed and are permitted.
 
 Birdeye, Uberall, Hibu, Signpost, and Web.com do not publish prices (corrected 2026-09-21: Podium
 does publish, $399 Core / $599 Pro in its pricing page's own embedded price data, with $459/$689 being
-the CAD secondary currency that review blogs misreport as a US increase; Broadly publishes $399/$699/$999
-plus a $350 setup and month-to-month terms). Third-party reported figures
+the CAD secondary currency that review blogs misreport as a US increase; Broadly publishes one $799 package
+with no setup fee and month-to-month terms; corrected 2026-09-29, was $399/$699/$999 plus a $350 setup per
+the 2026-09-20 read). Third-party reported figures
 are labeled as such in the business case and must not be quoted to a customer as fact.
 
 ## Infrastructure and cost

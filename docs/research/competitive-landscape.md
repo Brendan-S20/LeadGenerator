@@ -111,7 +111,7 @@ from where a customer would look for it. That gap is itself the story.
 | LocaliQ (Gannett) | Ads management, listings, website, lead inbox | Not published, quote based on ad spend [reported] | One BBB complaint cites a 12 month term at $114.64/mo, which is one dispute and not a rate card [reported] | Not established | Sales call |
 | Podium | Messaging, webchat, AI receptionist, reviews, payments. No website. | Core $399, Pro $599, Signature custom [published, https://www.podium.com/pricing/ embedded price data, confirmed 2026-09-21; the $459/$689 in review blogs is the same page's CAD secondary currency, not a US increase]; effective $450 to $600 with add-ons [reported] | Reported 12 month auto-renewing [reported] | N/A, no website product | Sales call required for all tiers [reported] |
 | Birdeye | Reviews, listings, messaging, surveys, social. No website. | Not published. Reported ~$299 to $449 per location [reported] | **90 days written notice or it auto-renews** [published] | N/A | Sales call |
-| Broadly | AI chat receptionist, CRM, reviews, listings, social, SEO keywords. Website is an add-on, not the core. | Standard $399, Pro $699, Premium $999, AI Workforce bundle $799, **$350 setup fee** [published] | **"No long-term contract. You're billed month to month and can cancel anytime."** [published, https://broadly.com/pricing-ai-workforce/] | N/A | Demo offered, not required |
+| Broadly | One "AI Workforce Package": AI receptionist (calls, chat, SMS), reviews, listings to 70+ directories including Google and Apple Business, AI social posts, email and SMS campaigns, and a custom-built website "live in <7 days", all set up by Broadly's team. | **$799/mo, the only visible price; "No, Broadly has no setup fees, hidden charges, or per-user fees"** [published, https://broadly.com/pricing-ai-workforce/ read 2026-09-29]. Corrected 2026-09-29, was Standard $399, Pro $699, Premium $999 plus a $350 setup fee per the same URL read 2026-09-20 (`sources.md`); those three cards and their $350 line are still in the page markup but inside a `hide-mobile hide-tablet hide-desktop` wrapper, `display:none` at every breakpoint, so they are no longer published. Annual prepay discount offered through the account executive, unpublished | **"No long-term contract. You're billed month to month and can cancel anytime."** [published, same page 2026-09-29]; annual plan keeps cancel anytime with a prorated refund [published] | Not stated | Every price CTA is "Book a demo" [published]; whether a demo is required is not established |
 | NiceJob | Review automation, referrals, widgets, a basic website add-on | Reported $75 Reviews, $125 Pro [reported]. Their pricing page returned 503 during this research and the numbers are not confirmed at source | Reported month to month [reported] | Website is an add-on product | Self-serve |
 | Signpost | Gone as an independent product. Hibu acquired its marketing technology platform, announced 2023-09-11. Its terms now live at hibu.com. | Folded into Hibu | See Hibu | See Hibu | See Hibu |
 
@@ -126,8 +126,11 @@ checked. Hibu, Scorpion, LocaliQ, Podium and Birdeye all require a conversation 
 This is the single most consistent fact in the category and it is the reason a $0.45 preview with a
 price on the page is a structurally different product experience, not a cheaper one. [inferred]
 
-**Only two of nine sell a real website as the core of the bundle.** Thryv and Hibu. Podium, Birdeye,
-NiceJob and Broadly are reputation and messaging companies. Scorpion and LocaliQ are agencies with
+**Only two of nine sell a real website as the core of the bundle.** Thryv and Hibu. Podium, Birdeye
+and NiceJob are reputation and messaging companies. Broadly was in that list; corrected 2026-09-29:
+its only visible package now includes a custom-built website live in under seven days plus listings
+and reviews, at $799, so it sells the site, the listings and the reviews together, with an AI
+receptionist on top. [published, https://broadly.com/pricing-ai-workforce/ read 2026-09-29] Scorpion and LocaliQ are agencies with
 software attached. The business case claim that nobody owns both the site and the profile holds up,
 with the correction that Thryv's Signature tier at $399 does claim "hands-on Google Business Profile
 help" alongside an SEO website. [published, https://www.thryv.com/pricing/] Thryv Signature is the
@@ -135,11 +138,16 @@ closest single competitor to Growth at $299, and it is $100 more expensive.
 
 **The no-contract wedge is real against Hibu, Scorpion, Podium, Birdeye and LocaliQ. It is not a
 wedge against Broadly.** Broadly publishes month to month and cancel anytime on its own pricing
-page. Our advantage over Broadly is price ($299 against $399 plus a $350 setup fee) and the fact
-that they do not build the website. Do not write outbound copy that implies every competitor
+page. Our advantage over Broadly is price: $299 or $549 against $799 [published 2026-09-29].
+Corrected 2026-09-29, was "$299 against $399 plus a $350 setup fee" and "they do not build the
+website" per the 2026-09-20 read; Broadly no longer publishes a $399 tier or a setup fee, and its
+$799 package now builds a website. Scope is not like for like: Broadly's price includes a voice and
+chat AI receptionist we do not sell, so never frame the gap as the same thing for less. Do not write outbound copy that implies every competitor
 contracts you. One of them does not, and the owner may have been pitched by them. [inferred]
 
-**Setup fees are alive.** Broadly charges $350 on every tier [published]. Hibu Design carries a
+**Setup fees are alive, but not at Broadly.** Broadly now publishes "no setup fees, hidden charges,
+or per-user fees" [published, https://broadly.com/pricing-ai-workforce/ read 2026-09-29]; corrected
+2026-09-29, was "$350 on every tier" per the same URL read 2026-09-20. Hibu Design carries a
 setup fee in the reported range of $599 [reported]. Birdeye setup is reported at $500 to $2,000 for
 integrations [reported]. Our $0 setup fee is a real line item difference, not a rhetorical one.
 
@@ -161,7 +169,8 @@ Worth knowing because our copy has to survive next to them.
 - Hibu: "100% Satisfaction Guarantee, your money back if you don't love your site," with the refund
   window at 7 days from the go-live email. [reported on the window,
   https://www.consumeraffairs.com/business/hibu.html and vendor marketing]
-- Broadly: an "AI workforce," receptionist metaphor, priced flat with no contract. [published]
+- Broadly: an "AI workforce," receptionist metaphor, one flat $799 package, no contract, no setup
+  fee. [published, read 2026-09-29]
 - Scorpion: results and revenue framing for trades, with named client outcomes. [reported]
 - Podium: speed to lead, and an explicit anti-gating stance in its own content. [reported,
   https://fervorstudio.ca/news/podium-vs-birdeye/]
@@ -172,7 +181,7 @@ Worth knowing because our copy has to survive next to them.
 
 | Vendor | What they sell | Entry price | Preview before payment | Google Business Profile | Sales motion |
 |---|---|---|---|---|---|
-| Durable | AI site in about 30 seconds, plus invoicing and a light CRM | Free plan, paid from roughly $12 to $22/mo [reported, https://durable.com/pricing] | **Yes. Build and preview with no signup and no card. Private preview on a durable.site subdomain. Pay to publish and to connect a domain.** [reported, https://www.websiteplanet.com/website-builders/durable/ and https://www.tooltester.com/en/reviews/durable/] | No | Pure self-serve |
+| Durable | AI site in about 30 seconds, plus invoicing and a light CRM | Free, Launch $25/mo ($22 billed yearly), Grow $49/mo ($41 billed yearly) [published, https://durable.com/pricing read 2026-09-29]. Corrected 2026-09-29, was "roughly $12 to $22/mo" [reported] | **Yes. Build and preview with no signup and no card. Private preview on a durable.site subdomain. Pay to publish and to connect a domain.** [reported, https://www.websiteplanet.com/website-builders/durable/ and https://www.tooltester.com/en/reviews/durable/] | Self-serve, not managed: paid plans list "Google Business Profile", 4 to 10+ directory listings and email review requests; the app strings describe an agent that, once the owner connects Google, monitors reviews and drafts responses [published, same page read 2026-09-29]. Corrected 2026-09-29, was "No" | Pure self-serve |
 | B12 | AI draft plus a human "experts do it for you" track for professional services | Free draft; b12.io's own pricing page publishes $24 Website / $78 Website + Client Engagement, confirmed current 2026-09-21 by live fetch [published, https://www.b12.io/pricing/]. Capterra reports $49/$199/$399 plus a $1,999 setup, which conflicts with the primary source and is [reported] only | Yes, but only after a signup form | No | Self-serve with an expert upsell |
 | Wix | Full builder, AI onboarding, apps marketplace | Reported $16 to $17/mo entry [reported] | Yes, build free, pay to connect a domain and remove branding | **Yes, create and manage from the Wix dashboard via a Google partnership** [published] | Self-serve |
 | GoDaddy Airo | Domain-led AI setup: site, logo, email, social, generated from the domain and business type | $9.99 Basic, $20.99 Commerce, Airo Plus add-on ~$59.88 first year then ~$95.88 [reported, https://hostadvice.com/hosting-company/godaddy-reviews/airo-pricing/] | **Yes. A ready-to-publish placeholder site is generated from your domain before you commit, 7 day trial with no card, 50 free AI credits/mo** [reported] | Partial, via their marketing tools | Self-serve |
@@ -269,7 +278,8 @@ Concrete, sourced, and ordered by how much I think each one is worth.
    site from the domain you just bought, so the artifact feels like theirs before they have done
    anything. [reported] Our equivalent is the business name and the trade in the subject line and
    the URL slug. Ship the preview at a URL that contains their business name.
-3. **Publish the number.** Thryv and Broadly publish a rate card. Six competitors do not. This
+3. **Publish the number.** Thryv and Broadly publish a price (Broadly now publishes one package,
+   $799, read 2026-09-29). Six competitors do not. This
    already agrees with the teardowns finding that leaders publish prices and everyone else says
    "pricing factors." Our pricing page should read like a rate card, not like a pitch.
    [published, https://www.thryv.com/pricing/ and https://broadly.com/pricing-ai-workforce/]
@@ -277,10 +287,14 @@ Concrete, sourced, and ordered by how much I think each one is worth.
    from the go-live email. [reported] The business case already recommends 30 days money back at the
    publish step. Say the number next to theirs if we ever build a comparison page, and say it
    plainly on the checkout screen either way.
-5. **Waive the fee the category charges and name it.** Broadly's $350 setup fee is published on
-   every tier. [published] "No setup fee" is weak. "$0 setup, which is $350 less than Broadly
-   charges before they start" is a fact. Only use a named comparison if we are prepared to re-verify
-   it quarterly.
+5. **Withdrawn 2026-09-29: do not name Broadly on setup fees.** This item said Broadly's $350 setup
+   fee was published on every tier and recommended "$0 setup, which is $350 less than Broadly
+   charges before they start." Corrected 2026-09-29, was $350 per
+   https://broadly.com/pricing-ai-workforce/ read 2026-09-20: the same page now says "No, Broadly
+   has no setup fees, hidden charges, or per-user fees" and the $350 line survives only in markup
+   hidden at every breakpoint. The line is false today and must never ship. "No setup fee" stays
+   true of us and needs no competitor named. The quarterly re-verify warning in the original item is
+   what caught this, nine days in, so a named price comparison needs a re-read before every use.
 6. **Copy Thryv's tier naming discipline, not their ladder.** Their middle tier is labelled
    Recommended on the page and the jump from $99 to $399 is wide enough that the middle tier is the
    only sane choice for a real business. [published] We already highlight Growth per business case
@@ -318,10 +332,16 @@ not finished copy.
 3. **The price is on the page.** Six of the nine bundle vendors will not tell you what it costs
    without a call. [inferred from the table above] Ours: $149, $299, $549, published, no quote, no
    call.
-4. **No setup fee.** Broadly charges $350 before anything happens. [published] Ours is $0.
+4. **No setup fee.** Ours is $0. Corrected 2026-09-29, was "Broadly charges $350 before anything
+   happens" per https://broadly.com/pricing-ai-workforce/ read 2026-09-20; Broadly now publishes no
+   setup fee, so this line names no competitor. Hibu's setup figures are [reported] only and are not
+   usable as fact either.
 5. **Nobody else does both halves.** Wix and the AI builders build a site and leave the profile to
    you. Podium, Birdeye and NiceJob work the reviews and build no site. Thryv and Hibu do both, at
-   $399 and up, and Hibu keeps the domain. [published across the sources above]
+   $399 and up, and Hibu keeps the domain. Added 2026-09-29: Broadly now does both too, at $799
+   [published], and Durable's $25 and $49 plans now list a Google Business Profile connection,
+   directory listings and review requests [published, https://durable.com/pricing read 2026-09-29],
+   so "nobody else" needs the operator qualifier from item 6 or it is false. [published across the sources above]
 6. **The button versus the operator.** Wix lets you manage your Business Profile from their
    dashboard. It has been sitting there since 2021. Ask the owner when they last posted.
    [published for the feature, inferred for the argument]
