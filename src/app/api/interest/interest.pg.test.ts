@@ -19,7 +19,7 @@ afterAll(() => {
 const config = requireScratchOrAnnounceSkip("api/interest/interest.pg.test.ts");
 
 function post(fields: Record<string, string>): NextRequest {
-  return new NextRequest(new URL("http://app.customerready.app/api/interest"), {
+  return new NextRequest(new URL("http://customerready.app/api/interest"), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields).toString(),

@@ -28,8 +28,12 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
  * so a tenant's tab never shows our mark.
  */
 
-const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
-const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
+// The bare domain is the control host and the tenant root at once (Brendan,
+// 2026-09-29, docs/12). `isControlHost` runs before `tenantSlugFromHost`, and
+// the apex never parses as a tenant anyway: the suffix match needs `.` plus
+// the root. A blank value falls back rather than making "" a control host.
+const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app";
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN?.trim().toLowerCase() || "customerready.app";
 
 // `/_media/...` (served stock variants, INV-29 S2) is deliberately NOT
 // excluded here, though it looks like a static asset path: it must pass the
@@ -153,6 +157,13 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
 
+  // `www.<root>` is never a tenant named www. Vercel redirects it to the apex
+  // (docs/12); this is the same answer behind that redirect, in case the
+  // domain setting is ever dropped or mistyped. Decided first, before
+  // fonts, icons and the control host, so www answers nothing but this, and
+  // so a CONTROL_DOMAIN set to the www host still cannot make it serve.
+  if (isWwwRootHost(host)) return wwwRedirect(url);
+
   // INV-30 B3: theme fonts serve from the page's own origin on every host, the
   // control host, a tenant preview host and a custom domain alike, so this
   // runs before the host is even classified and before the preview gate. The
@@ -260,6 +271,30 @@ function isVercelDeploymentHost(host: string): boolean {
 }
 
 /**
+ * Whether the host is `www.<tenant root>`. It would otherwise parse as the
+ * tenant slug `www`, which no tenant may be served under.
+ */
+export function isWwwRootHost(host: string, root: string = TENANT_ROOT): boolean {
+  return host === `www.${root}`;
+}
+
+/**
+ * `www.<root>` answered from the middleware. When the apex is the control
+ * host (production, docs/12), a 308 to the same path and query on
+ * `https://<root>`: the target host is the configured root, never the Host
+ * header, and the path is assigned to a URL built on that root, so `//evil`
+ * stays a path. When the apex is not ours to serve, the plain refusal. Either
+ * way nothing is rewritten, no tenant header is set, and no cookie is written.
+ */
+function wwwRedirect(url: URL): NextResponse {
+  if (!isControlHost(TENANT_ROOT)) return refuse(false);
+  const target = new URL(`https://${TENANT_ROOT}`);
+  target.pathname = url.pathname;
+  target.search = url.search;
+  return NextResponse.redirect(target, 308);
+}
+
+/**
  * Cuts the tenant slug out of a preview host.
  *
  * Returns null when the host is not on the tenant root at all, and an empty
@@ -267,11 +302,16 @@ function isVercelDeploymentHost(host: string): boolean {
  * are different: the first falls through to custom domain handling (today a
  * 404, since no lookup exists yet), the second is refused outright. `evil-customerready.app` and `a.b.customerready.app` both have
  * to miss, and the suffix match is on `.` plus the root for exactly that reason.
+ * The apex itself (`customerready.app`) is null: it is the control host in
+ * production, decided by `isControlHost` before this is ever asked, and it
+ * could never be a tenant here in any case. `www.<root>` is "".
  */
 export function tenantSlugFromHost(host: string, root: string = TENANT_ROOT): string | null {
   if (!host.endsWith(`.${root}`)) return null;
   const label = host.slice(0, -1 * (root.length + 1));
-  if (!label || label.includes(".")) return "";
+  // `www` is on the root but is never a tenant (see `isWwwRootHost`): refused
+  // here too, for any caller that asks this before the middleware's redirect.
+  if (!label || label.includes(".") || label === "www") return "";
   return label;
 }
 

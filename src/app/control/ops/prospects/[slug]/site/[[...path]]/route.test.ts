@@ -175,7 +175,7 @@ describe("ops site view content", () => {
  */
 describe("ops site view and claim links (H1)", () => {
   it("serves the stored claim links as stored, even with a preview cookie present", async () => {
-    const claim = "https://app.customerready.app/claim/claimy-roofing";
+    const claim = "https://customerready.app/claim/claimy-roofing";
     await writeProspect(fixture.roots, "claimy-roofing");
     await writeSite(fixture.roots, "claimy-roofing", {
       pages: { "/": `<!doctype html><html><body><a href="${claim}">Claim This Site</a><a href="${claim}#report">Report</a></body></html>` },

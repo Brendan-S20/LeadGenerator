@@ -33,7 +33,7 @@ describe("GET /_icon/v1/<file>.svg", () => {
   it("answers the same bytes on every host and carries nothing tenant shaped", async () => {
     const path = "/_icon/v1/ironwood-" + ACCENTS.ironwood.defaultId + "-VR.svg";
     const a = await call(path, "vandenberg-roofing.customerready.app");
-    const b = await call(path, "app.customerready.app");
+    const b = await call(path, "customerready.app");
     expect(await a.text()).toBe(await b.text());
     expect(a.headers.getSetCookie()).toEqual([]);
     expect(a.headers.get("x-northlight-slug")).toBeNull();

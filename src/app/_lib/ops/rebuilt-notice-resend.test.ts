@@ -95,7 +95,7 @@ describe("rebuiltResendPreflight refuses by name and sends nothing", () => {
     expect(await rebuiltResendPreflight(SLUG, base({ replyTo: null }))).toBe("no_reply_to");
     expect(await rebuiltResendPreflight(SLUG, base({ recipient: async () => null }))).toBe("no_recipient");
     expect(await rebuiltResendPreflight(SLUG, base({ siteLink: async () => Promise.reject(new Error("no secret")) }))).toBe("no_site_link");
-    expect(await rebuiltResendPreflight(SLUG, base({ siteLink: async () => "https://app.customerready.app/account/verify?token=x" }))).toBe("no_site_link");
+    expect(await rebuiltResendPreflight(SLUG, base({ siteLink: async () => "https://customerready.app/account/verify?token=x" }))).toBe("no_site_link");
     expect(await rebuiltResendPreflight(SLUG, base({ approved: false }))).toBe("notice_unapproved");
     expect(await rebuiltResendPreflight(SLUG, base({ servedRef: async () => Promise.reject(new Error("db down")) }))).toBe("read_failed");
     expect(typeof (await rebuiltResendPreflight(SLUG, base()))).toBe("object");

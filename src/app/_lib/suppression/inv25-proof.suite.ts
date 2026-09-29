@@ -47,7 +47,7 @@ export interface Inv25Backing {
   deleteProspect: ((slug: string, roots: StoreRoots) => Promise<void>) | null;
 }
 
-const ORIGIN = "https://app.customerready.app";
+const ORIGIN = "https://customerready.app";
 const SECRET = "inv25-proof-unsubscribe-secret-0123456789";
 const COMPOSE_ENV = { OUTBOUND_POSTAL_ADDRESS: "PO Box 4100, Ferndale, MI 48220" };
 

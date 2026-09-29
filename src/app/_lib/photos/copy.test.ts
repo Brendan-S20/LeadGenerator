@@ -265,10 +265,10 @@ describe("B5: the photos email is growth's approved wording, word for word", () 
     expect(copy.isSiteLinkOnly(SITE)).toBe(true);
     expect(copy.isSiteLinkOnly("https://alpharoofing.com/")).toBe(true);
     for (const bad of [
-      "https://app.customerready.app/u/AAAAAAAAAAAAAAAAAAAAAA",
-      "https://app.customerready.app/control/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://customerready.app/u/AAAAAAAAAAAAAAAAAAAAAA",
+      "https://customerready.app/control/u/AAAAAAAAAAAAAAAAAAAAAA",
       "https://alpha-roofing.customerready.app/u/AAAA?k=v1.test",
-      "https://app.customerready.app/account/verify?token=abc",
+      "https://customerready.app/account/verify?token=abc",
       "https://alpha-roofing.customerready.app/?token=abc",
       "https://alpha-roofing.customerready.app/?k=v1.test&token=abc",
       "https://alpha-roofing.customerready.app/?k=a&k=b",

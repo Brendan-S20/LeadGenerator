@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { isBillingError, type BillingError } from "./errors";
 import { fakeBillingProvider } from "./fake";
 import type { BillingLogRecord } from "./log";
-import { assertReturnUrl, portalMisconfiguration } from "./portal";
+import { assertReturnUrl, controlDomainOf, DEFAULT_CONTROL_DOMAIN, portalMisconfiguration } from "./portal";
 import { billingPortalFromEnv } from "./select";
 import { STRIPE_API_VERSION, stripeBillingProvider, type StripeBillingOptions } from "./stripe";
 
@@ -24,7 +24,7 @@ const CUSTOMER = "cus_PRIVATEcustomer";
 const CONFIG = "bpc_DEFAULTconfig";
 const PINNED = "bpc_PINNEDconfig";
 const PORTAL_URL = "https://billing.stripe.com/p/session/test_SECRETportalToken123";
-const RETURN = "https://app.customerready.app/account?from=portal";
+const RETURN = "https://customerready.app/account?from=portal";
 
 interface Req {
   method: string;
@@ -299,16 +299,20 @@ describe("the return URL: https on the control domain, or localhost in test mode
     "   ",
     "/account",
     "account",
-    "http://app.customerready.app/account",
-    "https://customerready.app/account",
-    "https://evil-app.customerready.app/account",
-    "https://app.customerready.app.evil.example/account",
+    "http://customerready.app/account",
+    // The retired `app.` host, www, and a tenant host under the same root
+    // are none of them the control domain.
+    "https://app.customerready.app/account",
+    "https://www.customerready.app/account",
+    "https://vandenberg-roofing.customerready.app/account",
+    "https://evil-customerready.app/account",
+    "https://customerready.app.evil.example/account",
     "https://x.app.customerready.app/account",
-    "https://app.customerready.app:8443/account",
-    "https://user:pass@app.customerready.app/account",
+    "https://customerready.app:8443/account",
+    "https://user:pass@customerready.app/account",
     "javascript:alert(1)",
     "ftp://localhost/account",
-    `https://app.customerready.app/${"a".repeat(2048)}`,
+    `https://customerready.app/${"a".repeat(2048)}`,
   ];
 
   it("each refused URL is invalid_request before any request, and the message does not echo it", async () => {
@@ -335,11 +339,24 @@ describe("the return URL: https on the control domain, or localhost in test mode
     }
   });
 
-  it("CONTROL_DOMAIN moves the allowed host; the default is app.customerready.app; the host compares case-insensitively", async () => {
+  it("CONTROL_DOMAIN moves the allowed host; the default is customerready.app; the host compares case-insensitively", async () => {
     const moved = harness(world(), { env: { STRIPE_SECRET_KEY: TEST_KEY, CONTROL_DOMAIN: "control.example.test" } });
     await moved.billing.subscriptions.portalSession({ sessionId: SESSION, returnUrl: "https://control.example.test/account" });
     expect((await refusal(() => moved.billing.subscriptions.portalSession({ sessionId: SESSION, returnUrl: RETURN }))).kind).toBe("invalid_request");
-    expect(assertReturnUrl("https://APP.CustomerReady.app/account", { controlDomain: "app.customerready.app", allowLocalhost: false })).toBe("https://app.customerready.app/account");
+    expect(assertReturnUrl("https://CustomerReady.APP/account", { controlDomain: "customerready.app", allowLocalhost: false })).toBe("https://customerready.app/account");
+  });
+
+  it("the bare domain is accepted with CONTROL_DOMAIN unset, blank, or set to it (2026-09-29, docs/12)", async () => {
+    expect(DEFAULT_CONTROL_DOMAIN).toBe("customerready.app");
+    for (const env of [{}, { CONTROL_DOMAIN: "" }, { CONTROL_DOMAIN: "customerready.app" }]) {
+      expect(controlDomainOf(env), JSON.stringify(env)).toBe("customerready.app");
+      const { billing, requests } = harness(world(), { env: { STRIPE_SECRET_KEY: TEST_KEY, ...env } });
+      await billing.subscriptions.portalSession({ sessionId: SESSION, returnUrl: RETURN });
+      expect(new URLSearchParams(posts(requests)[0]!.body ?? "").get("return_url")).toBe(RETURN);
+      const old = harness(world(), { env: { STRIPE_SECRET_KEY: TEST_KEY, ...env } });
+      expect((await refusal(() => old.billing.subscriptions.portalSession({ sessionId: SESSION, returnUrl: "https://app.customerready.app/account" }))).kind).toBe("invalid_request");
+      expect(old.requests).toHaveLength(0);
+    }
   });
 });
 
@@ -358,7 +375,7 @@ describe("what the portal logs", () => {
 
 describe("the fake portal", () => {
   async function completed() {
-    const fake = fakeBillingProvider({ logger: () => {}, controlDomain: "app.customerready.app" });
+    const fake = fakeBillingProvider({ logger: () => {}, controlDomain: "customerready.app" });
     fake.onEvent(() => {});
     const { sessionId } = await fake.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "growth" });
     return { fake, sessionId };
@@ -379,7 +396,7 @@ describe("the fake portal", () => {
   it("checks the return URL exactly as Stripe's adapter does, before the session lookup", async () => {
     const { fake, sessionId } = await completed();
     await fake.completeCheckout(sessionId);
-    for (const returnUrl of ["https://evil.example/account", "http://app.customerready.app/account", "/account"]) {
+    for (const returnUrl of ["https://evil.example/account", "http://customerready.app/account", "https://app.customerready.app/account", "/account"]) {
       expect((await refusal(() => fake.subscriptions.portalSession({ sessionId, returnUrl }))).kind).toBe("invalid_request");
     }
     expect((await refusal(() => fake.subscriptions.portalSession({ sessionId: "cs_test_fake_nope", returnUrl: "https://evil.example/" }))).kind).toBe("invalid_request");

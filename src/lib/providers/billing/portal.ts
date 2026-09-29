@@ -33,7 +33,7 @@
  *
  * THE RETURN URL is where Stripe sends the customer back. It is ours to
  * choose and never a caller's free text: https on the control domain
- * (CONTROL_DOMAIN, default `app.customerready.app`, default port only), or
+ * (CONTROL_DOMAIN, default `customerready.app`, default port only), or
  * localhost (`localhost`, `127.0.0.1`, `[::1]`, http or https, any port) for
  * a test-mode key or the fake only. No credentials in the URL, at most 2048
  * characters. Anything else is `invalid_request` before any request.
@@ -71,8 +71,12 @@ export interface SubscriptionPortal {
 }
 
 export const CONTROL_DOMAIN_ENV = "CONTROL_DOMAIN";
-/** The same default as `src/middleware.ts`, which this directory may not import. */
-export const DEFAULT_CONTROL_DOMAIN = "app.customerready.app";
+/**
+ * The same default as `src/middleware.ts`, which this directory may not
+ * import: the bare domain (Brendan, 2026-09-29, docs/12). `origin.test.ts`
+ * pins every copy of the default equal.
+ */
+export const DEFAULT_CONTROL_DOMAIN = "customerready.app";
 /** Optional: a `bpc_` id pinning the portal configuration. Unset, Stripe's default configuration is read and checked. */
 export const STRIPE_PORTAL_CONFIGURATION_ID_ENV = "STRIPE_PORTAL_CONFIGURATION_ID";
 

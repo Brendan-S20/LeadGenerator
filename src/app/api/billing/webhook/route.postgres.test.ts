@@ -43,7 +43,7 @@ beforeEach(async () => {
 });
 
 function post(body: string): NextRequest {
-  return new NextRequest(new URL("http://app.customerready.app/api/billing/webhook"), {
+  return new NextRequest(new URL("http://customerready.app/api/billing/webhook"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,

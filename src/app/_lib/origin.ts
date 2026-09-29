@@ -26,7 +26,12 @@
 
 export type OriginEnv = Readonly<Record<string, string | undefined>>;
 
-const DEFAULT_CONTROL_DOMAIN = "app.customerready.app";
+/**
+ * The product's control host when `CONTROL_DOMAIN` is unset or malformed: the
+ * bare domain, not an `app.` subdomain (Brendan, 2026-09-29, docs/12). A
+ * missing env var must never point a mailed link at a host we do not serve.
+ */
+export const DEFAULT_CONTROL_DOMAIN = "customerready.app";
 
 /** `host` or `host:port`, lowercase letters, digits, dots and hyphens only. */
 const HOST_HEADER = /^([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(?::([0-9]{1,5}))?$/;

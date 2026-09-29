@@ -9,6 +9,7 @@ import { THEME_IDS, theme } from "@/lib/design/themes";
 import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import {
   DISCLOSURE_GBP,
+  defaultControlUrl,
   EXPORT_PROFILE,
   DOMAIN_IF_WE_REGISTER,
   EXPORT_SITE,
@@ -442,7 +443,15 @@ describe("the owner block, the claim path entrance", () => {
     // The renderer runs on the tenant's own preview host, so a relative
     // `/claim/<slug>` would 404 there. The slug is read back out of
     // `siteUrl`'s subdomain, the same place every caller already puts it.
-    expect(html).toContain('href="https://app.customerready.app/claim/vandenberg-roofing"');
+    expect(html).toContain('href="https://customerready.app/claim/vandenberg-roofing"');
+    expect(html).not.toContain("app.customerready.app");
+  });
+
+  it("the control origin default is the bare domain, env set or unset", () => {
+    expect(defaultControlUrl({})).toBe("https://customerready.app");
+    expect(defaultControlUrl({ CONTROL_DOMAIN: "" })).toBe("https://customerready.app");
+    expect(defaultControlUrl({ CONTROL_DOMAIN: "customerready.app" })).toBe("https://customerready.app");
+    expect(defaultControlUrl({ CONTROL_DOMAIN: "Control.Example.Test" })).toBe("https://control.example.test");
   });
 
   it("honors an explicit controlUrl over the CONTROL_DOMAIN default", () => {
@@ -452,7 +461,7 @@ describe("the owner block, the claim path entrance", () => {
 
   it("points the something-wrong line at the same claim link, anchored to #report", () => {
     const html = renderPage("/");
-    expect(html).toContain('href="https://app.customerready.app/claim/vandenberg-roofing#report"');
+    expect(html).toContain('href="https://customerready.app/claim/vandenberg-roofing#report"');
     expect(html).toContain("Something wrong above? Tell us before you claim it.");
   });
 });

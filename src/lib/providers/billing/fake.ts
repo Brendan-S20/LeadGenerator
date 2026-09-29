@@ -94,7 +94,7 @@ export interface FakeBillingOptions {
   now?: () => Date;
   /** Injected so a test can assert on a predictable session id. */
   idFactory?: () => string;
-  /** The control domain a portal return URL must be on. Defaults to CONTROL_DOMAIN, else `app.customerready.app`. */
+  /** The control domain a portal return URL must be on. Defaults to CONTROL_DOMAIN, else `customerready.app`. */
   controlDomain?: string;
 }
 

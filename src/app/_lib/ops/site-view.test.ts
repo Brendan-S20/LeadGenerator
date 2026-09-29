@@ -23,7 +23,7 @@ const HOME = [
   '<a href="//cdn.example.test/x">Other host</a>',
   '<a href="/not-a-page">Not stored</a>',
   '<a data-href="/about">Not an href</a>',
-  '<a href="https://app.customerready.app/claim/acme-roofing">Claim This Site</a>',
+  '<a href="https://customerready.app/claim/acme-roofing">Claim This Site</a>',
   "</body></html>",
 ].join("");
 
@@ -55,7 +55,7 @@ describe("rewriteInternalLinks", () => {
       '<a href="//cdn.example.test/x">',
       '<a href="/not-a-page">',
       '<a data-href="/about">',
-      '<a href="https://app.customerready.app/claim/acme-roofing">',
+      '<a href="https://customerready.app/claim/acme-roofing">',
     ]) {
       expect(out).toContain(untouched);
     }

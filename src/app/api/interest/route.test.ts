@@ -41,7 +41,7 @@ afterEach(() => {
 
 function postForm(fields: Record<string, string>, headers: Record<string, string> = {}): NextRequest {
   const body = new URLSearchParams(fields);
-  return new NextRequest(new URL("http://app.customerready.app/api/interest"), {
+  return new NextRequest(new URL("http://customerready.app/api/interest"), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": `203.0.113.${client}`, ...headers },
     body: body.toString(),
@@ -56,7 +56,7 @@ describe("POST /api/interest", () => {
     // register renders in place of the form inside `#get-started`, and
     // without it the visitor lands at the top of a long page with no sign
     // that anything happened. Added with the route change 2026-09-23.
-    expect(res.headers.get("location")).toBe("http://app.customerready.app/?sent=1#get-started");
+    expect(res.headers.get("location")).toBe("http://customerready.app/?sent=1#get-started");
 
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);
@@ -102,7 +102,7 @@ describe("POST /api/interest: abuse limits (security review L1)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("415s anything but a urlencoded form, and writes nothing", async () => {
-    const json = new NextRequest(new URL("http://app.customerready.app/api/interest"), {
+    const json = new NextRequest(new URL("http://customerready.app/api/interest"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ businessName: "Acme", email: "a@b.com" }),
@@ -111,7 +111,7 @@ describe("POST /api/interest: abuse limits (security review L1)", () => {
     const multipart = new FormData();
     multipart.set("businessName", "Acme");
     multipart.set("email", "a@b.com");
-    const mp = new NextRequest(new URL("http://app.customerready.app/api/interest"), { method: "POST", body: multipart });
+    const mp = new NextRequest(new URL("http://customerready.app/api/interest"), { method: "POST", body: multipart });
     expect((await POST(mp)).status).toBe(415);
     expect(readdirSync(dir)).toHaveLength(0);
   });

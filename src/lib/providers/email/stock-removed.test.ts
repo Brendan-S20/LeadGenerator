@@ -196,7 +196,7 @@ describe("SR5: the builder throws, and nothing is built", () => {
     ["an invalid Date", {}, { withdrawnAt: new Date("nope") }],
     ["a missing site link", { siteUrl: undefined as unknown as string }, {}],
     ["an upload link", { siteUrl: "https://vandenberg-roofing.customerready.app/u/abc" }, {}],
-    ["a sign-in link", { siteUrl: "https://app.customerready.app/auth/verify?token=abc" }, {}],
+    ["a sign-in link", { siteUrl: "https://customerready.app/auth/verify?token=abc" }, {}],
     ["a photo link", { siteUrl: "https://vandenberg-roofing.customerready.app/_media/abc.webp" }, {}],
     ["a site link with another query key", { siteUrl: "https://vandenberg-roofing.customerready.app/?k=a&t=b" }, {}],
     ["a site link with a fragment", { siteUrl: `${SITE}#photo` }, {}],

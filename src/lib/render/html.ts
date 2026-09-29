@@ -123,7 +123,15 @@ function telHref(phone: string): string {
  * module also runs from `scripts/preview-demo.ts` and the test suite, neither
  * of which should have to pull in `next/server` to render a page.
  */
-const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN ?? "app.customerready.app";
+/**
+ * The control origin a preview's claim links point at: `https://<CONTROL_DOMAIN>`,
+ * else the bare `https://customerready.app` (Brendan, 2026-09-29, docs/12). A
+ * blank value falls back too, so a missing env var never points a claim link
+ * at a host we do not serve. Read per render, not at module load.
+ */
+export function defaultControlUrl(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return `https://${env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app"}`;
+}
 
 /**
  * The slug out of a tenant's own site URL, `https://<slug>.<TENANT_ROOT>`,
@@ -2123,7 +2131,7 @@ ${stickyBar(facts, industry, page, pages)}
      is not where the pitch belongs, and a real customer's own live site never
      carries an offer to claim itself. */
   const showOwnerBlock = input.previewBanner === true && page.path === "/";
-  const controlUrl = input.controlUrl ?? `https://${CONTROL_DOMAIN}`;
+  const controlUrl = input.controlUrl ?? defaultControlUrl();
   const ownerBlockHtml = showOwnerBlock ? ownerBlock(facts, slugFromSiteUrl(siteUrl), controlUrl) : "";
 
   return `<!doctype html>

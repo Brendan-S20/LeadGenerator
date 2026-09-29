@@ -104,7 +104,9 @@ describe("mint", () => {
   });
 
   it("the origin comes from the flag, then NORTHLIGHT_CONTROL_ORIGIN, then CONTROL_DOMAIN, and must be a bare origin", () => {
-    expect(controlOrigin(undefined, {})).toBe("https://app.customerready.app");
+    expect(controlOrigin(undefined, {})).toBe("https://customerready.app");
+    expect(controlOrigin(undefined, { CONTROL_DOMAIN: " " })).toBe("https://customerready.app");
+    expect(controlOrigin(undefined, { CONTROL_DOMAIN: "customerready.app" })).toBe("https://customerready.app");
     expect(controlOrigin(undefined, { CONTROL_DOMAIN: "app.example.com" })).toBe("https://app.example.com");
     expect(controlOrigin(undefined, { NORTHLIGHT_CONTROL_ORIGIN: "http://localhost:3000" })).toBe("http://localhost:3000");
     expect(controlOrigin("https://x.example/path", {})).toBeNull();

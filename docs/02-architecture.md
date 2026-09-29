@@ -10,7 +10,7 @@ One Next.js application, one Supabase project, one Vercel project. Multi-tenancy
 
 ```
                     ┌──────────────────────────────────────────┐
-                    │  app.customerready.app   (control plane) │
+                    │  customerready.app       (control plane) │
                     │  marketing, preview, publish, portal     │
                     └───────────────┬──────────────────────────┘
                                     │
@@ -48,7 +48,8 @@ Vercel allows **100 domain additions per hour per team**. Bulk onboarding is a q
 
 | Host | Behavior |
 |---|---|
-| `app.customerready.app`, `customerready.app` | Rewrite to `/(control)` route group. Auth via Supabase. |
+| `customerready.app` (`CONTROL_DOMAIN`, the bare domain; Brendan, 2026-09-29) | Rewrite to `/(control)` route group. Auth via Supabase. Decided before any tenant parse; the apex never parses as a tenant. Session cookies are host-only, so none reaches a tenant subdomain. |
+| `www.customerready.app` | 308 to the same path on `customerready.app`. Vercel does this first; the middleware repeats it so `www` is never a tenant slug. |
 | `{slug}.customerready.app` | Look up tenant by slug, rewrite to `/(site)/[tenant]`. If tenant status is `preview`, attach `X-Robots-Tag: noindex, nofollow` and require a valid share token. |
 | any other host | Look up tenant by `custom_domain`. 404 if unmapped. Never wildcard-trust. |
 

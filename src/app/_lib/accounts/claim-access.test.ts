@@ -46,18 +46,18 @@ describe("claimPath and withClaimToken", () => {
 
   it("adds the token to exactly the owner block's two claim links for this slug", () => {
     const html =
-      '<a class="btn solid" href="https://app.customerready.app/claim/vandenberg-roofing"><span>Claim This Site</span></a>' +
-      '<a href="https://app.customerready.app/claim/vandenberg-roofing#report">Something wrong above?</a>' +
-      '<a href="https://app.customerready.app/claim/other-roofing">x</a><a href="/about">About</a>';
+      '<a class="btn solid" href="https://customerready.app/claim/vandenberg-roofing"><span>Claim This Site</span></a>' +
+      '<a href="https://customerready.app/claim/vandenberg-roofing#report">Something wrong above?</a>' +
+      '<a href="https://customerready.app/claim/other-roofing">x</a><a href="/about">About</a>';
     const out = withClaimToken(html, "vandenberg-roofing", "1.abc.D_e-f");
-    expect(out).toContain('href="https://app.customerready.app/claim/vandenberg-roofing?k=1.abc.D_e-f"');
-    expect(out).toContain('href="https://app.customerready.app/claim/vandenberg-roofing?k=1.abc.D_e-f#report"');
-    expect(out).toContain('href="https://app.customerready.app/claim/other-roofing"');
+    expect(out).toContain('href="https://customerready.app/claim/vandenberg-roofing?k=1.abc.D_e-f"');
+    expect(out).toContain('href="https://customerready.app/claim/vandenberg-roofing?k=1.abc.D_e-f#report"');
+    expect(out).toContain('href="https://customerready.app/claim/other-roofing"');
     expect(out).toContain('href="/about"');
   });
 
   it("leaves the document unchanged for a missing or non url-safe token", () => {
-    const html = '<a href="https://app.customerready.app/claim/vandenberg-roofing">x</a>';
+    const html = '<a href="https://customerready.app/claim/vandenberg-roofing">x</a>';
     expect(withClaimToken(html, "vandenberg-roofing", null)).toBe(html);
     expect(withClaimToken(html, "vandenberg-roofing", '1.a"><script>x</script>')).toBe(html);
   });

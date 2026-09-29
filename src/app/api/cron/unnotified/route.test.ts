@@ -35,7 +35,7 @@ let dir: string;
 function get(authorization?: string): NextRequest {
   return new NextRequest("http://localhost/api/cron/unnotified", {
     method: "GET",
-    headers: { host: "app.customerready.app", ...(authorization === undefined ? {} : { authorization }) },
+    headers: { host: "customerready.app", ...(authorization === undefined ? {} : { authorization }) },
   });
 }
 

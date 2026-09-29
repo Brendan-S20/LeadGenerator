@@ -152,3 +152,17 @@ describe("GET /account/verify: the owner email is written here, once (security r
     expect(sessionFiles().length).toBeLessThanOrEqual(1);
   });
 });
+
+describe("GET /account/verify: the session cookie is host-only (docs/12)", () => {
+  it("on the bare control domain, the account session cookie carries no Domain attribute, so no tenant subdomain ever receives it", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    const res = await GET(new NextRequest(`https://customerready.app/account/verify?token=${encodeURIComponent(token)}`, { headers: { host: "customerready.app" } }));
+    const cookies = res.headers.getSetCookie();
+    const session = cookies.find((c) => c.startsWith(`${ACCOUNT_SESSION_COOKIE}=`));
+    expect(session).toBeDefined();
+    for (const c of cookies) expect(c).not.toMatch(/;\s*domain=/i);
+    expect(session).toMatch(/;\s*httponly/i);
+    expect(session).toMatch(/;\s*secure/i);
+    expect(session).toMatch(/;\s*path=\/(;|$)/i);
+  });
+});

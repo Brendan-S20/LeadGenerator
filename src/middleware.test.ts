@@ -11,6 +11,7 @@ import {
   isFontFilePath,
   isIconFilePath,
   isSameHostPath,
+  isWwwRootHost,
   middleware,
   tenantSlugFromHost,
 } from "./middleware";
@@ -63,8 +64,71 @@ describe("host to tenant resolution", () => {
     expect(tenantSlugFromHost(".customerready.app")).toBe("");
   });
 
-  it("leaves the apex to custom domain lookup", () => {
+  it("never parses the apex as a tenant: it is the control host (docs/12)", () => {
     expect(tenantSlugFromHost("customerready.app")).toBeNull();
+    // With CONTROL_DOMAIN equal to TENANT_ROOT_DOMAIN (production), the apex
+    // is decided as the control host before any tenant parse.
+    expect(isControlHost("customerready.app")).toBe(true);
+  });
+
+  it("never parses www on the root as a tenant named www", () => {
+    expect(tenantSlugFromHost("www.customerready.app")).toBe("");
+    expect(isWwwRootHost("www.customerready.app")).toBe(true);
+    expect(isWwwRootHost("customerready.app")).toBe(false);
+    expect(isWwwRootHost("www.vandenbergroofing.com")).toBe(false);
+    expect(isWwwRootHost("www-customerready.app")).toBe(false);
+    expect(isControlHost("www.customerready.app")).toBe(false);
+  });
+});
+
+/**
+ * `www.<root>` behind Vercel's own 308 (docs/12): defense in depth, so a
+ * dropped or mistyped domain setting never serves a tenant named www. The
+ * redirect target is the configured root, never the Host header.
+ */
+describe("www on the tenant root", () => {
+  const www = "www.customerready.app";
+
+  it("redirects to the apex with the same path and query, 308, and nothing else", async () => {
+    const res = await middleware(request(www, "/claim/vandenberg-roofing?from=mail"));
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe("https://customerready.app/claim/vandenberg-roofing?from=mail");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(res.headers.get("x-northlight-slug")).toBeNull();
+    expect(res.headers.get("x-northlight-host")).toBeNull();
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("a share token minted for a slug named www admits nothing: the redirect wins, the token is not consumed into a cookie", async () => {
+    const token = await mintPreviewToken("www");
+    for (const init of [{}, { cookie: `${PREVIEW_COOKIE}=${token}` }]) {
+      const res = await middleware(request(www, `/?k=${token}`, init));
+      expect(res.status).toBe(308);
+      expect(new URL(res.headers.get("location") ?? "").host).toBe("customerready.app");
+      expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(res.headers.getSetCookie()).toEqual([]);
+    }
+  });
+
+  it("every path redirects, fonts, icons, /_media and /favicon.ico included", async () => {
+    for (const p of ["/", "/ops", "/_media/x/640.webp", "/_fonts/x.woff2", "/_icon/v1/ironwood-ember-VR.svg", "/favicon.ico"]) {
+      const res = await middleware(request(www, p));
+      expect(res.status, p).toBe(308);
+      expect(res.headers.get("location"), p).toBe(`https://customerready.app${p}`);
+    }
+  });
+
+  it("a path shaped like another host stays a path on the apex", async () => {
+    for (const p of ["//evil.example/x", "/\\evil.example/x"]) {
+      const res = await middleware(request(www, p));
+      expect(res.status, p).toBe(308);
+      expect(new URL(res.headers.get("location") ?? "").host, p).toBe("customerready.app");
+    }
+  });
+
+  it("the Host header cannot steer the target: a port on www still lands on the configured apex", async () => {
+    const res = await middleware(request("www.customerready.app:8443", "/"));
+    expect(res.headers.get("location")).toBe("https://customerready.app/");
   });
 });
 
@@ -153,8 +217,8 @@ describe("preview host gate", () => {
 });
 
 describe("control hosts", () => {
-  it("rewrites the control host into the control segment with no preview headers", async () => {
-    const res = await middleware(request("app.customerready.app", "/"));
+  it("rewrites the control host, the bare domain, into the control segment with no preview headers", async () => {
+    const res = await middleware(request("customerready.app", "/"));
     expect(res.headers.get("x-middleware-rewrite")).toContain("/control");
     expect(res.headers.get("X-Robots-Tag")).toBeNull();
   });
@@ -178,7 +242,9 @@ describe("control hosts", () => {
   });
 
   it("recognizes only the control domain, localhost and the vercel.app suffix", () => {
-    expect(isControlHost("app.customerready.app")).toBe(true);
+    expect(isControlHost("customerready.app")).toBe(true);
+    // The retired `app.` host is not a control host; it is only a tenant label.
+    expect(isControlHost("app.customerready.app")).toBe(false);
     expect(isControlHost("localhost")).toBe(true);
     expect(isControlHost("lead-generator-git-main-brendan-s20s-projects.vercel.app")).toBe(true);
     // Suffix match is on the dot, so a lookalike registrable domain misses.
@@ -199,7 +265,6 @@ describe("unknown hosts", () => {
   it.each([
     "some-random-domain.com",
     "vandenbergroofing.com",
-    "customerready.app",
     "evil-customerready.app",
     "evilvercel.app",
   ])("refuses %s with 404, noindex and no-store, and never rewrites", async (unknown) => {
@@ -267,7 +332,7 @@ describe("/_media behind the preview gate", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store, private");
   });
 
-  it.each(["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"])(
+  it.each(["customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"])(
     "refuses /_media on the control host %s, never rewriting it into /control",
     async (control) => {
       const token = await mintPreviewToken("vandenberg-roofing");
@@ -304,7 +369,7 @@ describe("/_media behind the preview gate", () => {
  * never lets a control-host request skip the rewrite.
  */
 describe("control host public assets", () => {
-  const CONTROL_HOSTS = ["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
+  const CONTROL_HOSTS = ["customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
   const tenant = "vandenberg-roofing.customerready.app";
   const passedThrough = (res: Response) =>
     res.status === 200 && res.headers.get("x-middleware-rewrite") === null && res.headers.get("x-middleware-next") === "1";
@@ -346,7 +411,7 @@ describe("control host public assets", () => {
       "/apple-touch-icon.png",
       "/icon.ico",
     ]) {
-      expect(passedThrough(await middleware(request("app.customerready.app", p))), p).toBe(true);
+      expect(passedThrough(await middleware(request("customerready.app", p))), p).toBe(true);
     }
   });
 
@@ -358,7 +423,7 @@ describe("control host public assets", () => {
 
   it("still rewrites control routes whose last segment carries an extension: the operator site-media route", async () => {
     const p = "/ops/prospects/vandenberg-roofing/site-media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/640.webp";
-    const res = await middleware(request("app.customerready.app", p));
+    const res = await middleware(request("customerready.app", p));
     expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname).toBe(`/control${p}`);
   });
 
@@ -378,7 +443,7 @@ describe("control host public assets", () => {
       "//brand/x.png",
       "/.hidden.png",
     ]) {
-      const res = await middleware(request("app.customerready.app", p, { headers: { "x-northlight-slug": "vandenberg-roofing" } }));
+      const res = await middleware(request("customerready.app", p, { headers: { "x-northlight-slug": "vandenberg-roofing" } }));
       expect(passedThrough(res), p).toBe(false);
       expect(res.headers.get("x-middleware-rewrite") ?? "", p).toContain("/control/");
     }
@@ -431,13 +496,13 @@ describe("control host public assets", () => {
 describe("/_fonts on every host (INV-30 B3)", () => {
   const tenant = "vandenberg-roofing.customerready.app";
   const HOSTS: Array<[string, string]> = [
-    ["the control domain", "app.customerready.app"],
+    ["the control domain", "customerready.app"],
     ["localhost", "localhost"],
     ["a vercel.app deployment host", "lead-generator-abc123-brendan-s20s-projects.vercel.app"],
     ["a tenant preview host with no share token", tenant],
     ["a custom domain", "vandenbergroofing.com"],
     ["a nested tenant-root host", "a.b.customerready.app"],
-    ["the tenant root apex", "customerready.app"],
+    ["the retired app. host, now only an unminted tenant label", "app.customerready.app"],
   ];
   const good = `/_fonts/${FONT_FILES[0]!.sha256}.woff2`;
 
@@ -534,7 +599,7 @@ describe("/_fonts on every host (INV-30 B3)", () => {
  * The floor now lives here, on the browser path and the control host only.
  */
 describe("operator console headers on the control host (L2)", () => {
-  const CONTROL = ["app.customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
+  const CONTROL = ["customerready.app", "localhost", "lead-generator-abc123-brendan-s20s-projects.vercel.app"];
 
   it.each(CONTROL)("every /ops path on %s is noindex and no-store", async (host) => {
     for (const p of ["/ops", "/ops/enter", "/ops/prospects", "/ops/prospects/vandenberg-roofing/site", "/ops/uploads/x/y"]) {
@@ -553,7 +618,7 @@ describe("operator console headers on the control host (L2)", () => {
 
   it("the front house on the control domain stays indexable and cacheable as before", async () => {
     for (const p of ["/", "/claim"]) {
-      const res = await middleware(request("app.customerready.app", p));
+      const res = await middleware(request("customerready.app", p));
       expect(res.headers.get("X-Robots-Tag"), p).toBeNull();
       expect(res.headers.get("Cache-Control"), p).toBeNull();
     }
@@ -604,13 +669,13 @@ describe("preview redirect stays on its host (L4)", () => {
 describe("/_icon on every host, /favicon.ico on the control host only (10c)", () => {
   const tenant = "vandenberg-roofing.customerready.app";
   const HOSTS: Array<[string, string]> = [
-    ["the control domain", "app.customerready.app"],
+    ["the control domain", "customerready.app"],
     ["localhost", "localhost"],
     ["a vercel.app deployment host", "lead-generator-abc123-brendan-s20s-projects.vercel.app"],
     ["a tenant preview host with no share token", tenant],
     ["a custom domain", "vandenbergroofing.com"],
     ["a nested tenant-root host", "a.b.customerready.app"],
-    ["the tenant root apex", "customerready.app"],
+    ["the retired app. host, now only an unminted tenant label", "app.customerready.app"],
   ];
   const good = "/_icon/v1/ironwood-ember-VR.svg";
 
@@ -691,7 +756,7 @@ describe("/_icon on every host, /favicon.ico on the control host only (10c)", ()
   });
 
   it("/favicon.ico serves the product icon on the control host, untouched and unrewritten", async () => {
-    for (const host of ["app.customerready.app", "localhost"]) {
+    for (const host of ["customerready.app", "localhost"]) {
       const res = await middleware(request(host, "/favicon.ico"));
       expect(res.headers.get("x-middleware-next"), host).toBe("1");
       expect(res.headers.get("x-middleware-rewrite"), host).toBeNull();
@@ -701,7 +766,7 @@ describe("/_icon on every host, /favicon.ico on the control host only (10c)", ()
   it("/favicon.ico is refused on every tenant, custom and unknown host, even with the tenant's own cookie", async () => {
     const token = await mintPreviewToken("vandenberg-roofing");
     expectRefused(await middleware(request(tenant, "/favicon.ico", { cookie: `${PREVIEW_COOKIE}=${token}` })), "own cookie");
-    for (const host of [tenant, "vandenbergroofing.com", "a.b.customerready.app", "customerready.app"]) {
+    for (const host of [tenant, "vandenbergroofing.com", "a.b.customerready.app", "app.customerready.app"]) {
       expectRefused(await middleware(request(host, "/favicon.ico")), host);
     }
   });

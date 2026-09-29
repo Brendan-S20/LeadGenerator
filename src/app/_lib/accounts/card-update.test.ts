@@ -71,8 +71,14 @@ describe("openCardUpdate", () => {
 
   it("the return URL is the control host's /account: the request's localhost origin in development, else https on CONTROL_DOMAIN", () => {
     expect(accountReturnUrl("http://localhost:3000", {})).toBe("http://localhost:3000/account");
-    expect(accountReturnUrl("https://app.customerready.app", {})).toBe("https://app.customerready.app/account");
+    // The default is the bare domain (2026-09-29, docs/12), set or unset, and
+    // the request's own non-local origin never moves it.
+    for (const env of [{}, { CONTROL_DOMAIN: "" }, { CONTROL_DOMAIN: "customerready.app" }]) {
+      expect(accountReturnUrl("https://customerready.app", env)).toBe("https://customerready.app/account");
+      expect(accountReturnUrl("https://app.customerready.app", env)).toBe("https://customerready.app/account");
+      expect(accountReturnUrl("https://vandenberg-roofing.customerready.app", env)).toBe("https://customerready.app/account");
+      expect(accountReturnUrl("not a url", env)).toBe("https://customerready.app/account");
+    }
     expect(accountReturnUrl("https://evil.example", { CONTROL_DOMAIN: "app.example.test" })).toBe("https://app.example.test/account");
-    expect(accountReturnUrl("not a url", {})).toBe("https://app.customerready.app/account");
   });
 });

@@ -1,4 +1,5 @@
 import type { DataBackend } from "@/app/_lib/data-backend";
+import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
 import { realOwnerConditionsMet, REAL_OWNER_LINK_CONDITIONS } from "./copy";
 import { composeLinkEmail, REPLY_TO_ENV, type PhotoEmailSender } from "./email";
@@ -137,7 +138,7 @@ function parse(argv: readonly string[]): Parsed | string {
 }
 
 export function controlOrigin(flag: string | undefined, env: Readonly<Record<string, string | undefined>>): string | null {
-  const raw = flag ?? env[CONTROL_ORIGIN_ENV] ?? `https://${env.CONTROL_DOMAIN?.trim() || "app.customerready.app"}`;
+  const raw = flag ?? env[CONTROL_ORIGIN_ENV] ?? `https://${env.CONTROL_DOMAIN?.trim() || DEFAULT_CONTROL_DOMAIN}`;
   let url: URL;
   try {
     url = new URL(raw);

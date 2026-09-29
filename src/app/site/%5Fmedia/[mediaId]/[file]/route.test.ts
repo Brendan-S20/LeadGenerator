@@ -156,7 +156,7 @@ describe("/_media, the gate, checked again here", () => {
     // The tenant's own id, host and cookie, with a header naming another
     // tenant: something upstream is wrong, so nothing is served.
     expectRefused(await get(mediaA.id, "1280.webp", { slug: B }), "header disagrees with host");
-    expectRefused(await get(mediaA.id, "1280.webp", { host: "app.customerready.app", slug: A }), "control host");
+    expectRefused(await get(mediaA.id, "1280.webp", { host: "customerready.app", slug: A }), "control host");
     expectRefused(await get(mediaA.id, "1280.webp", { host: "vandenbergroofing.com", slug: A }), "custom domain");
     expectRefused(await get(mediaA.id, "1280.webp", { host: `x.${A}.customerready.app`, slug: A }), "nested host");
   });
