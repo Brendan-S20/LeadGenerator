@@ -13,23 +13,26 @@ Order matters. Do them top to bottom.
 
 The domain is registered on Vercel, so its DNS already lives there and wildcard subdomains work.
 
-Vercel dashboard, the LeadGenerator project, Settings, Domains. Add these four:
+Vercel dashboard, the LeadGenerator project, Settings, Domains. Three entries (Brendan's call,
+2026-09-29: the bare domain is the product address, not `app.`):
 
 | Domain | Setting | Why |
 |---|---|---|
-| `app.customerready.app` | Connect to the production branch | The control host: landing page, claim, checkout, account, `/ops` |
-| `*.customerready.app` | Connect to the production branch | Tenant preview sites, `{slug}.customerready.app` |
-| `customerready.app` | Redirect (308) to `app.customerready.app` | The bare domain has no route of its own yet; the middleware would 404 it |
-| `www.customerready.app` | Redirect (308) to `app.customerready.app` | Same, and it keeps `www` from ever reading as a tenant slug |
+| `customerready.app` | Connect to Production | The control host: landing page, claim, checkout, account, `/ops` |
+| `*.customerready.app` | Connect to Production | Tenant preview sites, `{slug}.customerready.app` |
+| `www.customerready.app` | Redirect (308) to `customerready.app` | Keeps `www` from ever reading as a tenant slug |
 
-Then Settings, Environment Variables, Production, confirm these two (the code defaults to them):
+The bare domain is safe as the control host: the middleware checks `CONTROL_DOMAIN` before it looks
+for a tenant subdomain, and every session cookie is host-only, so none reaches a tenant host.
+
+Then Settings, Environment Variables, Production:
 
 ```
 TENANT_ROOT_DOMAIN=customerready.app
-CONTROL_DOMAIN=app.customerready.app
+CONTROL_DOMAIN=customerready.app
 ```
 
-Check: `https://app.customerready.app` shows the landing page, and `https://anything.customerready.app`
+Check: `https://customerready.app` shows the landing page, and `https://anything.customerready.app`
 returns a 404 (no share token), which is correct.
 
 ---
@@ -74,7 +77,7 @@ npm run ops-account -- create "Brendan"
 ```
 
 Type a passphrase of your choosing twice (a short sentence works). Redeploy on Vercel so the new
-signing secret is live, open `https://app.customerready.app/ops/enter`, fill in the operator name field
+signing secret is live, open `https://customerready.app/ops/enter`, fill in the operator name field
 with "Brendan" and type your own passphrase. Leaving the name blank signs in with the shared
 read-only passphrase instead. The header shows you as a write-capable operator.
 
