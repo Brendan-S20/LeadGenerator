@@ -26,7 +26,21 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-28-jj, closed 2026-09-28.** Brendan: "Continue".
+**Sprint 2026-09-29-kk, open.** Brendan: "more consumer/B2B ready; the home site is lacking a lot;
+the test website feels very bland and the images are still not populating." Audits: out/audit-kk/
+(designer), docs/research/landing-audit-2026-09-29.md (growth). Brendan's decisions 2026-09-29, in
+writing: keep three prices; yes to a gallery of labeled sample sites; his name and a short founder
+note; cancel anytime only, no money-back guarantee. Live: customerready.app is the control host.
+
+| Work | Owner | Paths | Wave |
+|---|---|---|---|
+| Landing copy: result-first hero, deliverables, how it works, founder note (facts from Brendan only), FAQ to 8 to 10, sample labels, truthful form confirmation; privacy and terms drafts | growth | `docs/copy-funnel-spec.md`, `docs/legal/*.md` | A |
+| Rulings: sample gallery labeling and fixture phone and license numbers (Q3), a non-representational hero image kind (Q1), band placement (Q2), whether a requested preview link is transactional (F1), then the copy | compliance-officer | `docs/03-compliance.md` | A, B |
+| Tenant sites without photos: no empty-frame grids, type-led hero, trade icon set by lookup, service-area diagram, wide-screen rhythm, pack-filtered accents, grain and reduced-motion reveals | designer | `src/lib/render/**`, `src/lib/design/**`, `docs/05-design-system.md` | A |
+| Six to eight sample businesses across packs, fictional and labeled, recorded through the handoff channel behind the schemas and QA gate | pipeline-engineer | `src/lib/pipeline/__fixtures__/**`, `src/lib/pipeline/fixture*` | A |
+| Landing structure: nav, footer, sample gallery route serving rendered samples with a visible label and noindex decision, /privacy and /terms routes, the form's truthful confirmation; copy wired in wave B | platform-engineer | `src/app/control/**` except ops, `src/app/samples/**`, `public/**` | A, B |
+
+Prior: **Sprint 2026-09-28-jj, closed 2026-09-28.** Brendan: "Continue".
 Pushed: SEO 10d (published render SEO 92, the 8 points are Lighthouse's own robots fetch blocked by
 the tenant CSP), footprint audit (no sourced threshold; 3 skeletons per theme), typed LocalBusiness
 subtype only when the listed service names the trade (INV-9 guard) and BreadcrumbList through real
