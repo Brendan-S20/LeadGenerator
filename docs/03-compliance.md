@@ -4942,6 +4942,30 @@ Reviewed uncommitted: 0021, `src/app/_lib/sites/attestations*.ts`, `src/app/_lib
 - **KK6-F4.** The integrations `Db` tables, 0021 applied, and the `scripts/` wrapper, as the flag comment lists.
 - **KK6-F5.** "From the facts you confirm" becomes true at purchase once F1 to F4 hold. It stays true only if a regenerate or promote to a paid tenant's site with a `facts_version` the owner has not confirmed is refused, or asks the owner to confirm again first. Until one of those is built, the ship line is re-cut.
 
+## Ruling 2026-09-29 (sprint kk7): INV-9 offers and capabilities, the gate, OFFER_RULE, and the heritage gap
+
+Reviewed uncommitted: `src/lib/industry/{offers.ts,packs.ts}`, `src/lib/schemas/site.ts`, `src/lib/prompts/site.ts` (OFFER_RULE and the action lines), `src/lib/pipeline/{qa.ts,banned-phrase.ts}`, `src/lib/schemas/discover.ts`, the call bar in `src/lib/render/html.ts`, the re-recorded fixtures and vandenberg. Files-mode run, keys unset: 270 files, 4398 passed, 0 failed; tsc 0 errors under `src/`.
+
+**Merge: PASS on four conditions.** Neutral defaults, `ctaFor`, the optional fields (no digest moves), the sms: link only with `acceptsTexts === true`, the label and action scans, `SECTION_FACTS` with `results` empty, and the shared DISCOVER matcher all pass. An sms: link on the customer's own site sends nothing from us, so INV-7 is not engaged. A probe of `unsupportedOffers` against a record with a licence and nothing else let these through:
+- **KK7-M1.** `statements()` drops every sentence ending "?", so a title or heading "Need a free estimate?" passes. Keep the question exemption, but not for `free_offer` and `text_us`: a question can still make an offer.
+- **KK7-M2.** "Licensed & Insured", "Licensed. Insured." and a bare "Insured" pass with no `insuranceLiability`. Match `\binsured\b` unless it is followed by patients, clients, drivers or vehicles.
+- **KK7-M3.** "Call or text" and "Text or call" pass with no `acceptsTexts`. Add both to `text_us`.
+- **KK7-M4.** "No job too small free estimates" passes, because a negation up to three words back switches the check off. In copy, skip a match only when the negation sits directly before it or before offer, provide, give or charge. Keep the full reach on the facts side. A false blocker is the safe direction.
+Each condition needs a planted test that fails first. N1, not a condition: "Estimates at no cost" and "We never charge for estimates" pass. Add them when convenient.
+
+**OFFER_RULE: PASS.** Its wording is accurate and uses no restricted words. Add "accepting new patients or clients", which the gate enforces but the rule leaves out. Add the heritage words when KK7-H lands.
+
+**Before any record carries a `freeOffers` entry (today only the owner confirm step, flag off):** **KK7-F1.** 16 CFR 251.1(c) puts the conditions "at the outset of the offer", not merely somewhere on the page. Render `primaryTerms` as a structured element next to the primary action. Change the prompt's "on the same page as the action" to "directly beside the action". Tighten `free-offer-terms` from page scope to section scope.
+
+**KK7-H, the heritage gap: a live INV-9 defect, not a new rule.** INV-9 already names "years-in-business". It did not come in with this change, so it does not block this merge. To close it, `offers.ts` gains claims for these:
+- Tenure: since or est. or founded YYYY, N years in business or serving, over N years, decades. Supported only when `yearFounded` is set, the stated year equals it, and N is at most the current year minus `yearFounded`.
+- Family owned or run, N generations, third-generation.
+- Locally, veteran-, woman- or minority-owned.
+- Award-winning.
+Each of these needs a phrase in `description` or `differentiators`. `bare-listing` must list all three of its instances. It must be closed before the API channel generates a site for any real business, before any preview reaches a prospect, and no later than the close of sprint ll.
+
+**KK6 conditions: met.** M1: both keys are in the keys, the labels, the lines and both CHECKs in 0021. M2: `view.tsx:240` is gated, and `facts-flag-off.test.ts:80` asserts "Something went wrong." N1: `attestations-cli.ts:74` redacts. F1 to F3 and F5 still stand before the flag flips.
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
