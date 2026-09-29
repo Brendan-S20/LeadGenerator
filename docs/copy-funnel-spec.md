@@ -14,8 +14,9 @@ wave A reviewed before push", approved 8.2's panel title and 8.3's first cell an
 lines (0, 1.1, 6). Those are recorded here too. 8.6's third answer re-cut is approved too (proposal
 A, same review). Sprint 2026-09-27-hh added growth's drafts of the live-mode lines (4.1, 6.1, L10-gg4)
 and the past-due card control (6.2, L10-gg5). Sprint 2026-09-28-jj added section 11, growth's draft
-of the INV-29 P3 stock photo notice. Those four sections are the only lines pending compliance
-review. These words are the source of truth for every money-bearing surface, except that for the pinned notices
+of the INV-29 P3 stock photo notice. Sprint 2026-09-29-kk added section 12, growth's draft of the
+landing page v2, with the privacy and terms drafts in `docs/legal/`. Those five sections are the only
+lines pending compliance review. These words are the source of truth for every money-bearing surface, except that for the pinned notices
 `docs/03-compliance.md` is the source and the copies here are for reading.
 Implementers wire them; nobody paraphrases them. The two disclosure constants are defined once in
 code and filled only from the subscription record.
@@ -2019,6 +2020,528 @@ word "stock". This is a tenant notice, not funnel copy, and item 2's own text "n
 answer." P3 requires saying which photo came down, and "stock photo" is the plain word this owner
 already knows. If compliance keeps item 2 strict here, the fallback `body.4` is: "It was a photo we
 picked for your site, not one you sent us." It is true and says less.
+
+# 12. Landing v2 (sprint kk), draft pending compliance
+
+**[DRAFT, PENDING COMPLIANCE. Written by growth, sprint 2026-09-29-kk. Nothing here is approved,
+pinned or wired. Where section 8 holds approved text, this section reuses it word for word and says
+so. Everything else is new and is a claim until the compliance office rules on it.]**
+
+Brendan's decisions, in writing, 2026-09-29 (`.claude/hive/STATE.md`, sprint kk): keep three prices;
+a gallery of six to eight sample sites, each labeled as a sample and not a real customer; his name
+and a short founder note; cancel anytime only, with no money-back guarantee. The audit this answers is
+`docs/research/landing-audit-2026-09-29.md` (F1 to F9), with the designer's audit in `out/audit-kk/`.
+
+Rules that bind this section, beyond the ones at the top of this document:
+
+- **PS1 to PS7 bind the whole page.** It shows three prices, so every line states as present only
+  what a buyer has the day he pays. The approved constants (`DISCLOSURE_GBP`, `LADDER_LINE`,
+  `TIER_SUMMARIES`, `DOMAIN_IF_WE_REGISTER`, `EXPORT_PROFILE`, `OFFER_EXPORT_SITE`, `PRIVATE_LINK_ONLY`)
+  are imported, never retyped. Brackets like [DISCLOSURE_GBP] below mean the constant.
+- **Nothing about Brendan is invented.** Every fact in the founder note, the footer and the legal
+  pages that is his is a blank in capitals: [LIKE THIS]. A blank ships only when he fills it.
+- **No competitor is named, and the Hibu twelve-month claim stays banned.** The brief that launched
+  this agent repeated that claim. It is refuted by Hibu's own terms (STATE, sprint-g ruling; business
+  case section 2), so it is not used here, not even unnamed.
+- **Reading grade.** Target fifth to seventh grade (`docs/06-conversion-standard.md`, [M]). Sentences
+  are mostly under 15 words. The long FAQ answers are the exception and can move to `/faq`.
+- **Word budget.** About 900 words on the page with every FAQ answer open. The audit's 850 target
+  holds if answers 8 to 10 move to `/faq`.
+
+## 12.1 Page order
+
+| # | Section | Anchor |
+|---|---|---|
+| 1 | Header and nav | |
+| 2 | Hero, with the price by the button | |
+| 3 | Sample sites | `#samples` |
+| 4 | What you get the day you pay | `#what-you-get` |
+| 5 | How it works | `#how-it-works` |
+| 6 | Pricing | `#pricing` |
+| 7 | What we will not do | |
+| 8 | Who is behind it | `#about` |
+| 9 | Questions | `#questions` |
+| 10 | The form | `#get-started` |
+| 11 | Footer | |
+
+The approved "What we never own" panel (8.2) and the approved proof strip (8.3) stay as shipped. The
+panel sits beside the hero. The strip sits between the hero and the samples. Neither changes here.
+
+## 12.2 Header and nav
+
+Left: the logo, linked to `/`. Right, in this order:
+
+| Label | Goes to |
+|---|---|
+| Samples | `#samples` |
+| Pricing | `#pricing` |
+| Questions | `#questions` |
+| Sign in | `/account` |
+
+At 390, the three page links fold into a menu button labeled **Menu**. **Sign in** stays visible.
+No button in the header. The hero button is one scroll away, and a second "See Yours First" in the
+header is a second ask on a page this buyer already reads as a pitch.
+
+Section 8.1 says "single link, Sign in," and a change needs sign-off. This is that change.
+
+## 12.3 Hero
+
+Eyebrow options:
+
+- **A (recommended): "For contractors and local shops in Metro Detroit"**
+- B: "For contractors and local shops"
+
+Send A only if it targets the reader and does not imply we are local. If Brendan's town (12.9) is
+in Metro Detroit, A is also true of us. If it is not, send B. The audit asked this of compliance
+already (claim 5).
+
+Headline options:
+
+- **A (recommended): "See your finished website before you pay for it."**
+- B: "Your website, built and hosted for $149 a month. The site and the writing are yours."
+- C: "We build your website first. You decide if it's worth paying for."
+
+Send A. It leads with the result he gets, a finished site he can look at, and it is true of every
+purchase: the claim page admits only a visitor holding that site's share token (INV-10, security
+H1), so nobody can pay for a site he has not seen. B is the audit's line. It is clear, but it puts
+the price in the headline and the thing he gets in the subhead. C says the same as A in the voice of
+a process, and "you decide" is a phrase every vendor uses.
+
+Subhead options:
+
+- **A (recommended): "We write it from facts you confirm, and we host it. No setup fee. No contract. No sales call."**
+- B: "No sales call. What this page says is the deal. Month to month, and you can leave from your account."
+
+Send A. It names the product under the headline in 18 words and keeps the three terms this buyer
+checks first. B is the shipped subhead, approved, and it is the fallback if A is refused.
+
+Button: **See Yours First** (approved, 8.2; anchors to `#get-started`).
+
+Directly under the button, the price, then the disclosure:
+
+> Plans start at $149/mo. Month to month. Cancel anytime.
+>
+> [DISCLOSURE_GBP]
+
+"Plans start at $149/mo." is the owner block's approved wording (section 1). The price is read from
+`tierById("foundation")`, never typed.
+
+The hero image stays the product shot until the gallery ships, with one change. Under the shot,
+visible, the sample label from 12.4, and the alt text becomes "A sample CustomerReady site for a
+made-up roofing business." This answers audit F2. It waits on compliance's ruling on the fixture's
+phone and license numbers (Q3).
+
+## 12.4 Sample sites
+
+Heading: **Sample sites**
+
+Intro:
+
+> Every business below is made up. We built each site the way we build a real one, and each one
+> passed the same checks. Tap one to look around.
+
+Per-card label, exact, on every card, visible, never in a tooltip or alt text only:
+
+> Sample site. This business is made up.
+
+Card, top to bottom: the trade in plain words (for example "Roofing" or "Auto repair"), the made-up
+business name, the label above, and a link, **Look at this sample**.
+
+Banner on every page of a sample site, in the preview banner's place:
+
+> **Sample site.** This business, its reviews and its phone number are made up.
+
+Why the banner names the reviews: a sample carries reviews written for a business that does not
+exist. A reader who lands on a review section from a search or a shared link, past the card, still
+needs to know. The card label is short because the card is small. The banner is where the full
+truth fits.
+
+Claims for compliance:
+
+1. "We built each site the way we build a real one": true only if every sample is recorded through
+   the handoff channel behind the same schemas and QA gate (ADR-0009), as the sprint row says. A
+   sample made any other way drops the first sentence and keeps "each one passed the same checks."
+2. "Passed the same checks": true only if each sample passes `gateRenderedSite` as a real site does.
+3. Phone numbers on samples should be in the 555-0100 to 555-0199 range, which is reserved for
+   fiction. License numbers should be plainly fake or absent. Q3 is the office's.
+4. A `medical_dental` sample carries made-up patient reviews. INV-12 may bar that even on a labeled
+   sample. Growth recommends no medical sample until compliance rules.
+5. Whether sample pages are `noindex` is the platform's decision with compliance. Growth recommends
+   `noindex`: a made-up business in search results is a made-up business someone might call.
+
+## 12.5 What you get the day you pay
+
+Heading: **What you get the day you pay**
+
+> - A website written from facts you confirm. No fact goes on it that you didn't give us. No
+>   made-up reviews, awards or licenses.
+> - A page for each service you confirm, plus pages about your business and how to reach you, when
+>   you give us enough to fill them.
+> - Your phone number on every page, and a button to call you on phones.
+> - Short pages in plain words. Every page is checked for reading level and length before you see
+>   it.
+> - Hosting, with a secure connection. You never touch a server.
+> - A link to add photos from your phone.
+>
+> [LADDER_LINE.ship]
+>
+> [LADDER_LINE.coming]
+
+What each line rests on:
+
+- **Facts you confirm, nothing invented:** ADR-0003 and INV-9. The QA gate refuses an unsourced
+  claim.
+- **Pages:** page count comes from the pack and the confirmed services (section 10, retired card
+  lines), capped at 12 by the plan schema (`src/lib/schemas/site.ts`). A four-fact listing renders a
+  home page only (`out/audit-kk/sites/bare-listing-*`). "When you give us enough to fill them" is
+  there because of that. The pipeline-engineer confirms the rule before this line ships.
+- **Phone:** the renderer writes `tel:` links (`src/lib/render/html.ts`). The designer confirms the
+  number is in the header of every page in all five themes, and that a site with no confirmed phone
+  cannot be bought.
+- **Checked:** reading grade and word budget are QA gates (hard rule 7).
+- **Hosting:** ADR-0008 hosting, HTTPS. The private link lines say where.
+- **Photo link:** `FOUNDATION_PHOTO_SENTENCE`'s condition binds this bullet word for word. If billing
+  goes live before U2 and U7 are met, the bullet is cut, not softened (L10-gg2).
+
+The two ladder lines render here and again above the cards. On this page the repeat is on purpose:
+this is the list a buyer reads as "what am I paying for," and the private link is the most important
+thing on it.
+
+## 12.6 How it works
+
+Heading: **How it works**
+
+> **1. You ask.** Give us your business name and email at the bottom of this page.
+>
+> **2. We build it.** We write your site from what is public about your business. Nobody calls you.
+>
+> **3. You look at the work.** You get a private link. Nothing about it is public, nothing is
+> charged. You are judging a finished site, not a proposal and not a promise about one.
+>
+> **4. You fix what's wrong.** See a wrong fact? Tell us before you pay, and we change it.
+>
+> **5. You pay, if you want it.** Pick a plan. You enter your card on Stripe's checkout page.
+> Nothing is charged until you confirm there.
+>
+> **6. After you pay.** Your site stays at the private link for now. We send you a link to add
+> photos from your phone. You can cancel from your account any time, with no fee and no notice
+> period.
+
+Step 3 is the approved 8.5 step 2, word for word. Step 5's last two sentences are the approved live
+checkout banner (4.1, `LIVE_CHECKOUT_BANNER`). Conditions:
+
+- **Steps 1 and 2 are false today** for a visitor who uses the form, because `/api/interest` only
+  records the request (F1). Until a build path exists from the form, steps 1 and 2 become one step:
+  "**1. We build it first.** We put together a real site for your business, before anyone talks to
+  you." That is the approved 8.5 step 1.
+- **Step 4 needs a channel and a person.** It ships only with the email address from 12.9,
+  confirmed as read. "We change it" is kept by an operator correcting the fact and regenerating
+  (ADR-0023). If Brendan will not commit to that for every pre-purchase correction, the step ends at
+  "Tell us before you pay."
+- **Step 5 is live-mode copy.** In test mode, step 5 reads: "**5. You pick a plan.** Billing is in
+  test mode today. No card is charged."
+- **Step 6's photo sentence** carries the L10-gg2 condition, as in 12.5.
+- "It's yours when you say so" (8.5 step 3, approved) drops out. Its content now lives in 12.5 and
+  step 6. If compliance prefers it kept, it replaces step 5's heading and nothing else.
+
+## 12.7 Pricing
+
+Heading: **Pricing**
+
+Line above the ladder, new:
+
+> Today all three plans include the same site. Each card says what its plan adds, and what isn't
+> built yet.
+
+Then the ladder exactly as approved and shipped (section 10.3): `LADDER_LINE` as two elements, the
+three cards' ship and Coming lines from `TIER_SUMMARIES`, no recommendation mark (PS5), buttons
+"Choose {Tier}", the footer line "$0 setup, month to month, cancel anytime, all three tiers.", then
+[DISCLOSURE_GBP]. For reading, the cards as they render today:
+
+> **Foundation, $149/mo.** A site written for your business from the facts you confirm. We host it.
+> We send you a link so you can add photos from your phone.
+> Coming, not included yet: your Google Business Profile kept current and posted to, review requests
+> to your customers, and a report of your calls and clicks.
+>
+> **Growth, $299/mo.** Everything in Foundation. Nothing more is included yet.
+> Coming, not included yet: new service pages, drafted replies to your Google reviews, your business
+> listed the same way on other directories, and articles for your site.
+>
+> **Command, $549/mo.** Everything in Foundation. Nothing more is included yet.
+> Coming, not included yet: sites for more than one location, and more articles.
+
+Why the new line: the cards already say it (PS4), but a buyer reads three prices first and the cards
+second. Saying it above the prices is the uncomfortable thing first. It adds no claim the cards do
+not make.
+
+### 12.7.1 The three-price problem, for the queen to put to Brendan
+
+Brendan kept three prices. Today Growth and Command include nothing more than Foundation, and no
+wording fixes that (10.4). The honest routes are to build something small into each, or to keep the
+cards as they are. These are the candidates found in the spec and the code. **Every one needs
+Brendan's decision and a build.** None of them may reach a card until it ships (PS1).
+
+| # | Candidate | What exists today | What it needs | Fits |
+|---|---|---|---|---|
+| 1 | Pages for the towns you serve, one per town, each earning its place | `canPublishCityPage` and `cityPageCap` in `src/lib/seo/index.ts`: four required inputs (a real job there, a review or a photo from there, a detail true of that town, a nav link), capped at the service area or 15 | A pipeline stage that writes city pages (none does today), an owner form for the local inputs, QA and render work. No page publishes without all four inputs, so a buyer who gives us nothing local gets no town pages. The card must say that. | Growth |
+| 2 | More pages than Foundation | The plan schema caps every site at 12 pages. Page count comes from the pack and the services, the same for every tier | Either a lower cap on Foundation (it takes something away from a plan already sold, so growth recommends against it) or a higher cap on Growth (schema, nav and QA work). Word budget and reading grade still bind every page | Growth |
+| 3 | More photo spots on the site | Owner photo positions are fixed per pack. Every tenant holds up to 60 owner photos (`LIVE_OWNER_PHOTOS_PER_TENANT`), 3 per slot, 24 per link | A photo gallery page or more owner slots per page for the tier (designer and pipeline). Real owner photo links wait on U2 and U7 for every tier first | Growth |
+| 4 | A rebuild when your facts change, on request | Regenerate exists behind the ops console, builds a gated candidate and swaps it in (ADR-0023), with the G1 notice | A customer-side request, for example a button on the account page, with a monthly count per tier. **No turnaround time on any card** until the live model run is measured: cost and latency are unmeasured today | Growth or Command |
+| 5 | Your choice of look | Five themes, 135 presentations, picked by hash from the tenant's identity (ADR-0010). The model picks nothing (ADR-0007) | An owner-facing picker. A customer choosing is not a model choosing, but the architect should confirm it does not reopen ADR-0007 or ADR-0010 | Growth |
+| 6 | A written reply time | No inbox is confirmed read (U2), and nothing is measured | Not a build: Brendan commits in writing and it is measured before any card says it. Tiering support by price is his call | Command |
+
+Not candidates, and why:
+
+- **The site export.** "Ask and we export them to you" is on every offer surface for every buyer.
+  Putting it behind a price would break the ownership wedge.
+- **A second location.** It is Command's headline Coming item, but the generator builds one location
+  and multi-location is Phase 4. It is not a small build.
+- **Anything on Google.** Every Google item is Phase 3, blocked on the Business Profile API
+  application.
+
+Tier card copy for the current truth is the approved text above, unchanged. If a candidate ships,
+growth drafts the new ship line in the same commit, and PS5 lets "Our recommendation" return to
+Growth only then.
+
+If Brendan ever reverses "keep three prices," section 10.4's route stands ready: Growth and Command
+shown and not purchasable, a card label "Not open yet" and no Choose button.
+
+## 12.8 What we will not do
+
+Heading: **What we will not do**
+
+> - We will not promise you a ranking or a number of calls.
+> - We will not say we work for Google. We are not a Google partner.
+> - We will not ask to own your Google profile.
+> - If we register a domain for you, it goes in your name, not ours.
+> - We will not put a fact on your site that you didn't confirm. No made-up reviews, awards or
+>   licenses.
+> - We will not show someone else's photo as your work, your crew or your shop.
+> - We will not call you to sell you something.
+> - We will not charge you to leave.
+
+| Line | Rule it rests on |
+|---|---|
+| Rankings and calls | north-voice rule 4; INV-5 last bullet; the FTC HomeAdvisor order (buyer research 4.6) |
+| Not Google, not a partner | INV-5 last bullet; Google's third-party policy |
+| Never own your profile | INV-5; the approved 8.3 caption, "We never ask to own your Google profile." |
+| The domain line | `DOMAIN_IF_WE_REGISTER`, imported (INV-26). It is the one line phrased as what we do, because the constant is approved as is |
+| Nothing you didn't confirm | INV-9, ADR-0003 |
+| Someone else's photo | INV-29: stock is never representational and never in an owner slot. The line never uses the word "stock" (photo rule, item 2) |
+| No sales calls | The integrity wedge (section 0 re-cut). The owner block's approved "no one here is going to call you" |
+| No charge to leave | The approved cancel copy (section 6, 7): "No fee, no notice period." |
+
+Considered and left out: "We will not pay anyone for a review, or choose which customers get asked"
+(INV-4). It is true and it is the rule we are proudest of, but review requests are a Coming line.
+A refusal about a feature that does not exist reads like the feature does. It returns in the commit
+that ships review requests.
+
+## 12.9 Who is behind it
+
+Heading: **Who is behind it**
+
+Template. Every capitalized bracket is Brendan's to fill. Nothing ships with a bracket in it, and
+nothing is filled by anyone but him.
+
+> I'm [FULL NAME]. I build CustomerReady at The North, in [TOWN, STATE].
+>
+> [ONE OR TWO TRUE SENTENCES, IN BRENDAN'S WORDS: WHY HE BUILT IT.]
+>
+> There is no sales team and no account rep. If you write to [EMAIL ADDRESS], I read it.
+> [ONLY IF COMMITTED IN WRITING AND MEASURED: "You'll hear back within [NUMBER] business day(s)."]
+>
+> [PHOTO OF BRENDAN, ONLY IF HE SAYS YES]
+
+About 50 words. Why this shape: the buyer research says the account manager is the product for many
+satisfied customers of the incumbents (2.3, 4.2, [inferred]). Removing the rep is a strength only if
+a person who answers replaces him. The note says who that is, and where to write.
+
+**The facts growth needs from Brendan, as questions:**
+
+1. What name do you want on the page: first and last, or first only?
+2. What town and state should the page say you work from? Is The North's town the same?
+3. Which email address goes on the page, and will you confirm in writing that you read it? (This is
+   the U2 standard. The address also fills the footer, the privacy page and the terms.)
+4. In one or two sentences, in your own words: why did you build this?
+5. Will you commit, in writing, to a reply time? If yes, what number of business days?
+6. May we show a photo of you? If yes, which one?
+
+## 12.10 Questions
+
+Heading: **Questions**
+
+Ten answers. Answers 1, 2 and 3 are new. Answers 4, 5 and 6 are approved and shipped (8.6). Answers
+7 to 10 are new. If the page runs long, 8 to 10 move to `/faq` and the page links there with
+**More questions**.
+
+**1. Do you work for Google?**
+
+> No. We are not a Google partner, and we can't promise you a spot on Google. A Google Business
+> Profile is free to create and manage yourself.
+
+**2. Will this get me more calls?**
+
+> We can't promise that, and we won't guess. We have no customer results to show you yet.
+
+**3. Who writes the site? Is it AI?**
+
+> Software writes it from facts you confirm. Every page is checked before you see it: plain words,
+> short pages, and no fact you didn't give us.
+
+**4. Who owns the domain?** Approved answer, 8.6, verbatim.
+
+**5. What if I cancel?** Approved answer, 8.6, verbatim: the cancel line, then [EXPORT_PROFILE],
+then [OFFER_EXPORT_SITE], as three paragraphs. The two export sentences stay two sentences, profile
+first, never merged, with no time on the site sentence (0.1).
+
+**6. Will I lose my rankings if I switch to you?** Approved answer, 8.6, verbatim.
+
+**7. Is there a money-back guarantee?**
+
+> No. You see the finished site before you pay anything. After that, you can cancel from your
+> account any month, with no fee and no notice period.
+
+**8. How much of my time does it take?**
+
+> You look at your site, and you tell us if a fact is wrong. We haven't timed that with a real
+> owner yet, so we won't give you a number.
+
+**9. I have more than one location, or I run an agency. Can I use this?**
+
+> One plan covers one location today. Sites for more than one location are on the Command card as
+> Coming, not included yet. Each business signs up for itself, with its own email.
+
+**10. Can I read the terms first?**
+
+> Yes. The terms and the privacy page are linked at the bottom of every page. They say the same
+> thing this page does.
+
+Notes for compliance:
+
+- **1** says what north-voice rule 4 forbids implying, in the words the audit drafted. The last
+  sentence is `DISCLOSURE_GBP`'s first sentence and must match it byte for byte.
+- **2**'s last sentence comes off the day it stops being true.
+- **3**: "every page is checked" rests on the QA gate running on every page of every site. The
+  pipeline-engineer confirms that before this ships.
+- **7** is Brendan's decision (cancel anytime only). No refund path exists (6.1), so no answer may
+  hint at one. "Any month" is true because cancel is on the account page for every active plan.
+  Before live billing, "with no fee and no notice period" rests on L10-gg6.
+- **8** is the photo page's rule 3 applied to the whole funnel: a number we have not measured is a
+  promise we have not kept.
+- **9**'s middle sentence repeats Command's approved Coming line, so it adds no claim. "Each business
+  signs up for itself" is true because a claim needs the business's own preview token and its own
+  email (INV-10 link contract; INV-1 in Phase 3).
+- **10** ships only in the commit that ships `/terms` and `/privacy`. "They say the same thing this
+  page does" is a claim the office checks against both drafts.
+
+## 12.11 The form and its confirmation
+
+The fields do not change: Business name, Email address, City (optional). The placeholder
+"e.g. Vandenberg Roofing" changes to "e.g. Lakeside Plumbing" once Vandenberg is labeled a sample,
+so the form does not point at the hero's made-up business as an example of a real one. Growth picked
+the name to sound ordinary. Compliance may ask for a check that no Michigan business uses it.
+
+Two versions. Which one ships depends on compliance's F1 ruling and on what exists.
+
+### Version T, today: the form only records the request
+
+Truth: `/api/interest` validates, throttles, writes one row (`interest_submissions`) and redirects.
+It builds nothing and sends nothing. Any mail to the requester is cold until F1 is ruled (INV-8),
+and no sender exists either way.
+
+Before submit:
+
+> **Want to see yours?**
+>
+> Leave your business name and email. We save your request. This form doesn't build a site on its
+> own yet.
+>
+> Button: **Save My Request**
+>
+> Small print: "Nobody will call you. No card, no contract. We use your email only for this
+> request." Then a link, **Privacy**.
+
+After submit (`?sent=1`):
+
+> **Got it. Your request is saved.**
+>
+> That is all this form does today. Nothing is built, nothing is charged, and nothing is sent to
+> you yet. Nobody will call you.
+>
+> Questions? Write to [EMAIL ADDRESS].
+
+The last line ships only with 12.9's address, confirmed read. Without it, the line is cut.
+
+Retired by version T: "We'll build your site and send you the link. Free to look." (8.7 body), the
+button **Build My Site**, "We only use this to send you the link." (8.7 small print), and "Got it.
+We'll send the link when your site is built. Nobody will call you." (8.7 register). Each promises a
+build or a send that has no path (F1).
+
+### Version L, if compliance rules a requested preview link transactional
+
+Ships only when all three hold: the office rules that a link the visitor asked for on this form is
+transactional (F1); a real transactional sender exists with a watched reply-to (U2); and a path
+exists from a request to a built preview, whether the live pipeline or Brendan by hand.
+
+Before submit:
+
+> **Want to see yours?**
+>
+> We'll build your site and email you a private link. Free to look.
+>
+> Button: **Build My Site**
+>
+> Small print: "Nobody will call you. No card, no contract. We use your email only to send you
+> the link." Then a link, **Privacy**.
+
+After submit:
+
+> **Got it.**
+>
+> We'll email you a private link when your site is ready to look at. No card, and nobody will call
+> you.
+>
+> If it doesn't come, check your spam folder, or write to [EMAIL ADDRESS].
+
+No time is named. Build time is unmeasured, and a hand-built preview has no promised date. "When
+your site is ready" also covers a request we decide not to build, for example a business outside
+the packs. If that happens and we do not tell him, the sentence goes false for him. So version L
+also needs a rule for the operator: every request gets either a link or a short note saying we
+can't build it. That note is transactional under the same ruling and comes to growth to draft.
+
+## 12.12 Footer
+
+> CustomerReady, a product of The North.
+>
+> [ENTITY LEGAL NAME] · [STREET ADDRESS] · [TOWN, STATE ZIP]
+>
+> [EMAIL ADDRESS]
+>
+> Links: **Sample sites** · **Terms** · **Privacy** · **Sign in**
+>
+> CustomerReady is not affiliated with Google.
+
+The middle dot is layout, not text. The designer may set each item on its own line at 390. Nothing
+here ships with a bracket in it. Until Brendan fills the three brackets, the footer is the first line
+and the links only.
+
+"Not affiliated with Google" is new, and it is true. It is here because this buyer has been told the
+opposite by people selling the same thing. Compliance may prefer "CustomerReady is not a Google
+partner." Either is fine with growth.
+
+## 12.13 Claims needing compliance review, one list
+
+1. Hero headline A, subhead A and eyebrow A (12.3), with the price line under the button.
+2. The sample label, the banner, the intro's two claims and the five notes in 12.4. This joins Q3.
+3. Every bullet of 12.5 and the double render of the ladder lines.
+4. Steps 1, 2, 4 and 6 in 12.6 and their conditions.
+5. The new line above the ladder (12.7).
+6. The eight refusals in 12.8.
+7. The founder note template (12.9), once Brendan fills it.
+8. FAQ answers 1 to 3 and 7 to 10 (12.10).
+9. Form version T now, version L on the F1 ruling (12.11).
+10. The footer line "CustomerReady is not affiliated with Google." (12.12).
+11. `docs/legal/privacy.md` and `docs/legal/terms.md`, both drafts, both marked for counsel.
 
 ---
 
