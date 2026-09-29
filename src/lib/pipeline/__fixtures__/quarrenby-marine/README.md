@@ -8,6 +8,7 @@
 - Reviews: none, and the pack places no reviews section on this site (SG7).
 - Replaces `kettlebrook-roofing` (docs/03 INV-10, status kk3): a `trades_replacement` sample needs a builder licence line, that line needs a street (INV-11), a sample carries no street, and no check is relaxed for a sample.
 - Recorded through the handoff channel (ADR-0009), passing the schemas and the QA gate with no warning. The responses were authored by pipeline-engineer in its working session (sprint kk), not in a fresh session as the prompt asks, so treat the copy as a demo recording, not as representative model output for prompt tuning. Cost and latency: not measured.
+- Re-recorded 2026-09-29 (sprint kk) through handoff:emit/ingest after the QA gate began grading reading level on every page, not the home page only: the contact service area section gained the body "These are the towns we serve.". No fact, claim or other page changed.
 
 ## SG2 name check
 

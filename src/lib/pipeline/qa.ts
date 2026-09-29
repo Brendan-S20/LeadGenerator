@@ -20,6 +20,11 @@ import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
  * banned superlatives are the three largest measured effects in the conversion
  * research, and they are the three that a generator can enforce perfectly and a
  * human copywriter usually cannot. docs/06-conversion-standard.md.
+ *
+ * Scope, stated exactly: reading grade is gated on every page; banned phrases
+ * on every section of every page and on each page's title and meta
+ * description; the word budget on the home page only, because the packs define
+ * a home budget and no other, and no per-page number has a source yet.
  */
 
 export type Severity = "blocker" | "warning";
@@ -138,6 +143,58 @@ function budgetText(section: Section): string {
     .join("\n");
 }
 
+/** The copy on a page that counts toward its reading grade and word budget. */
+function pageCopy(page: SitePage): string {
+  return page.sections.map(budgetText).join("\n");
+}
+
+/**
+ * The rules that hold for any piece of copy a reader sees, wherever it sits:
+ * a section, a page title, a meta description.
+ */
+function textFindings(text: string, where: string, banned: readonly string[]): Finding[] {
+  const out: Finding[] = [];
+  if (text.includes(EM_DASH)) {
+    out.push({
+      severity: "blocker",
+      rule: "style em-dash",
+      where,
+      detail: "Em dash in generated copy. Use a comma, a colon, or two sentences.",
+    });
+  }
+
+  for (const tell of AI_TELLS) {
+    if (tell.test(text)) {
+      out.push({ severity: "blocker", rule: "style ai-tell", where, detail: `Matched ${tell}.` });
+    }
+  }
+
+  for (const placeholder of PLACEHOLDERS) {
+    if (placeholder.test(text)) {
+      out.push({
+        severity: "blocker",
+        rule: "placeholder-text",
+        where,
+        detail: `Unreplaced placeholder matched ${placeholder}.`,
+      });
+    }
+  }
+
+  // Superlatives are unfalsifiable, therefore ignored by a skeptical buyer.
+  const lower = text.toLowerCase();
+  for (const phrase of banned) {
+    if (lower.includes(phrase.toLowerCase())) {
+      out.push({
+        severity: "blocker",
+        rule: "copy banned-phrase",
+        where,
+        detail: `"${phrase}" is banned. Replace it with a number, a name, or a date.`,
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * A page that sells a service, as opposed to the home, about and contact
  * pages. One definition, shared with DRESS, so the gate and the reviews
@@ -203,11 +260,22 @@ export function runQaGate(
   const industry = packId ? pack(packId) : null;
 
   const home = pages.find((p) => p.path === "/") ?? pages[0];
-  const homeCopy = home ? home.sections.map(budgetText).join("\n") : "";
+  const homeCopy = home ? pageCopy(home) : "";
   const words = countWords(homeCopy);
   const grade = readingGrade(homeCopy);
+  // One finding per phrase: a pack may repeat a universal phrase in its own list.
+  const banned = [...new Set([...UNIVERSAL_BANNED_COPY, ...(industry?.bannedCopy ?? [])].map((p) => p.toLowerCase()))];
 
   for (const page of pages) {
+    // The title and meta description are copy a reader sees, in the tab and
+    // in the search result, so the text rules hold for them as for a section.
+    for (const [field, text] of [
+      ["title", page.title],
+      ["metaDescription", page.metaDescription],
+    ] as const) {
+      findings.push(...textFindings(text, `${page.path} ${field}`, banned));
+    }
+
     for (const [i, section] of page.sections.entries()) {
       const where = `${page.path} section[${i}] (${section.kind})`;
       const text = sectionText(section);
@@ -234,44 +302,7 @@ export function runQaGate(
         }
       }
 
-      if (text.includes(EM_DASH)) {
-        findings.push({
-          severity: "blocker",
-          rule: "style em-dash",
-          where,
-          detail: "Em dash in generated copy. Use a comma, a colon, or two sentences.",
-        });
-      }
-
-      for (const tell of AI_TELLS) {
-        if (tell.test(text)) {
-          findings.push({ severity: "blocker", rule: "style ai-tell", where, detail: `Matched ${tell}.` });
-        }
-      }
-
-      for (const placeholder of PLACEHOLDERS) {
-        if (placeholder.test(text)) {
-          findings.push({
-            severity: "blocker",
-            rule: "placeholder-text",
-            where,
-            detail: `Unreplaced placeholder matched ${placeholder}.`,
-          });
-        }
-      }
-
-      // Superlatives are unfalsifiable, therefore ignored by a skeptical buyer.
-      const banned = [...UNIVERSAL_BANNED_COPY, ...(industry?.bannedCopy ?? [])];
-      for (const phrase of banned) {
-        if (text.toLowerCase().includes(phrase.toLowerCase())) {
-          findings.push({
-            severity: "blocker",
-            rule: "copy banned-phrase",
-            where,
-            detail: `"${phrase}" is banned. Replace it with a number, a name, or a date.`,
-          });
-        }
-      }
+      findings.push(...textFindings(text, where, banned));
 
       // Round marketing numbers read as invented. A real count reads as a record.
       if (/\b\d{1,3},?\d{3}\+|\bthousands of\b|\bhundreds of\b/i.test(text)) {
@@ -652,6 +683,31 @@ export function runQaGate(
     }
   }
 
+  // Reading grade on every page. The Unbounce finding (docs/06 finding 1) is
+  // a per-page measurement over landing pages, and a service page is where a
+  // searcher for that service lands, so the pack ceiling holds on each page,
+  // not on the home page alone. The ceiling is the pack's single number.
+  if (industry) {
+    for (const page of pages) {
+      const pageGrade = readingGrade(pageCopy(page));
+      if (pageGrade > industry.readingGrade + 2) {
+        findings.push({
+          severity: "blocker",
+          rule: "copy reading-grade",
+          where: page.path,
+          detail: `Reading grade ${pageGrade.toFixed(1)} exceeds the hard ceiling of ${industry.readingGrade + 2}. Shorter sentences, plainer words.`,
+        });
+      } else if (pageGrade > industry.readingGrade) {
+        findings.push({
+          severity: "warning",
+          rule: "copy reading-grade",
+          where: page.path,
+          detail: `Reading grade ${pageGrade.toFixed(1)} is above the ${industry.readingGrade} target for this pack.`,
+        });
+      }
+    }
+  }
+
   if (industry && home) {
     const present = new Set(home.sections.map((s) => s.kind));
 
@@ -679,22 +735,10 @@ export function runQaGate(
       }
     }
 
-    if (grade > industry.readingGrade + 2) {
-      findings.push({
-        severity: "blocker",
-        rule: "copy reading-grade",
-        where: home.path,
-        detail: `Reading grade ${grade.toFixed(1)} exceeds the hard ceiling of ${industry.readingGrade + 2}. Shorter sentences, plainer words.`,
-      });
-    } else if (grade > industry.readingGrade) {
-      findings.push({
-        severity: "warning",
-        rule: "copy reading-grade",
-        where: home.path,
-        detail: `Reading grade ${grade.toFixed(1)} is above the ${industry.readingGrade} target for this pack.`,
-      });
-    }
-
+    // The word budget is the home page's and is checked there only. The pack
+    // defines no budget for any other page and docs/06 finding 2 sources
+    // none, so a service, about or contact page is not held to this number
+    // until one is sourced. Reading grade and banned phrases hold everywhere.
     if (words > industry.words.max) {
       findings.push({
         severity: "blocker",

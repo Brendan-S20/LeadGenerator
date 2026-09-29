@@ -4,7 +4,7 @@
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
   "slug": "quarrenby-marine",
-  "recordedAt": "2026-09-29T12:07:32.628Z",
+  "recordedAt": "2026-09-29T21:28:35.674Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
