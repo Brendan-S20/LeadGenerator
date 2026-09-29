@@ -82,6 +82,13 @@ function syllables(word: string): number {
  * services the drop from fifth-to-seventh to eighth-to-ninth is 49 percent. It
  * is the single largest documented effect in the corpus and it is fully
  * automatable, which is why it is a gate and not a suggestion.
+ *
+ * Kept strict on purpose (queen, 2026-09-29, sprint kk): a sentence ends only
+ * at . ! or ?, so a page's headings, eyebrows, bullets and town lists, which
+ * carry no end punctuation, count as one long sentence. That scores a short,
+ * fragment-heavy page (a contact page) above what a reader experiences.
+ * Splitting on line breaks would be more faithful and would lower every grade,
+ * home pages included, so it loosens the gate; stricter is the safe side.
  */
 export function readingGrade(text: string): number {
   const sentences = text.split(/[.!?]+(?:\s|$)/).filter((s) => s.trim().length > 0).length || 1;
@@ -148,6 +155,66 @@ function pageCopy(page: SitePage): string {
   return page.sections.map(budgetText).join("\n");
 }
 
+/* -------------------------------------------------------------------------- */
+/* Banned phrase matching                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** A letter or digit in any script. A phrase may not start or end inside one. */
+const WORD_CHAR = "[\\p{L}\\p{N}]";
+/**
+ * Between two words of a phrase: any run of spaces or hyphens, typed or
+ * typographic. Not a line break: the gate joins a section's fields with one,
+ * and a heading ending "number" above an item starting "One" is not a phrase.
+ */
+const JOINER = "[\\t \\u00A0\\u202F\\-\\u2010-\\u2013]+";
+/** An apostrophe, straight or curly. */
+const APOSTROPHE = "['\\u2018\\u2019\\u02BC]";
+/**
+ * Endings a phrase's last word may carry and still be the phrase. Substring
+ * matching caught "cures" and "unbeatably"; whole-word matching keeps them with
+ * this closed list and nothing else, so "premiere" is not "premier".
+ */
+const INFLECTION = "(?:s|es|d|ed|ly)?";
+
+const patternCache = new Map<string, RegExp>();
+
+/**
+ * The matcher for one banned phrase: whole words, case-insensitive and
+ * Unicode-aware, so "cure" never matches "secure" or "manicure". Inside the
+ * phrase a space and a hyphen are the same joiner ("top notch", "top-notch",
+ * "state of the art"), an apostrophe matches its curly forms, and a comma is
+ * optional ("fast friendly service").
+ */
+export function bannedPhrasePattern(phrase: string): RegExp {
+  const key = phrase.toLowerCase();
+  const cached = patternCache.get(key);
+  if (cached) return cached;
+  const body = key
+    .trim()
+    .split(/[\s\-]+/)
+    .map((word) =>
+      word
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/['\u2018\u2019\u02BC]/g, APOSTROPHE)
+        .replace(/,/g, ",?"),
+    )
+    .join(JOINER);
+  const re = new RegExp(`(?<!${WORD_CHAR})${body}${INFLECTION}(?!${WORD_CHAR})`, "iu");
+  patternCache.set(key, re);
+  return re;
+}
+
+/** The phrases that apply to a pack, one per spelling variant ("top notch" and "top-notch" are one). */
+export function bannedPhrases(extra: readonly string[] = []): string[] {
+  const seen = new Map<string, string>();
+  for (const phrase of [...UNIVERSAL_BANNED_COPY, ...extra]) {
+    const lower = phrase.toLowerCase();
+    const key = lower.replace(/[\s\-]+/g, " ").replace(/,/g, "").trim();
+    if (!seen.has(key)) seen.set(key, lower);
+  }
+  return [...seen.values()];
+}
+
 /**
  * The rules that hold for any piece of copy a reader sees, wherever it sits:
  * a section, a page title, a meta description.
@@ -181,9 +248,8 @@ function textFindings(text: string, where: string, banned: readonly string[]): F
   }
 
   // Superlatives are unfalsifiable, therefore ignored by a skeptical buyer.
-  const lower = text.toLowerCase();
   for (const phrase of banned) {
-    if (lower.includes(phrase.toLowerCase())) {
+    if (bannedPhrasePattern(phrase).test(text)) {
       out.push({
         severity: "blocker",
         rule: "copy banned-phrase",
@@ -264,7 +330,7 @@ export function runQaGate(
   const words = countWords(homeCopy);
   const grade = readingGrade(homeCopy);
   // One finding per phrase: a pack may repeat a universal phrase in its own list.
-  const banned = [...new Set([...UNIVERSAL_BANNED_COPY, ...(industry?.bannedCopy ?? [])].map((p) => p.toLowerCase()))];
+  const banned = bannedPhrases(industry?.bannedCopy ?? []);
 
   for (const page of pages) {
     // The title and meta description are copy a reader sees, in the tab and
