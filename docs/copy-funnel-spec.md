@@ -2047,8 +2047,20 @@ Rules that bind this section, beyond the ones at the top of this document:
   are mostly under 15 words. The long FAQ answers are the exception and can move to `/faq`.
 - **Word budget.** About 900 words on the page with every FAQ answer open. The audit's 850 target
   holds if answers 8 to 10 move to `/faq`.
+- **No line depends on a sample showing a street address.** The queen is taking the made-up streets
+  off the samples. Nothing in this section quotes, shows or needs a sample's address. The only
+  address in section 12 is The North's own, in the footer (12.12), and it is Brendan's to fill.
+
+Each subsection below carries a status line, re-checked 2026-09-29 against the standing rulings
+(STATE, sprint g and sprint kk) and the kk rulings in `docs/03-compliance.md` (Q3 and SG1 to SG9, F2
+and FX1 to FX3, F1 and R1 to R8, PS8 to PS11, PV1 to PV10). "Ready for compliance" means growth has
+nothing more to add and the office can rule. "Waits on Brendan" names the fact or decision that is
+his. The one-page summary is in 12.13.
 
 ## 12.1 Page order
+
+**Status: ready for compliance.** No claim of its own. The Samples row renders only when
+`SAMPLES_GALLERY_APPROVED` is on (G1 to G5).
 
 | # | Section | Anchor |
 |---|---|---|
@@ -2069,6 +2081,10 @@ panel sits beside the hero. The strip sits between the hero and the samples. Nei
 
 ## 12.2 Header and nav
 
+**Status: waits on Brendan (sign-off on the 8.1 nav change).** The office has said the labels are not
+claims and need no ruling (INV-10 status, sprint kk). The Samples link shows only while the gallery
+serves, as platform built it.
+
 Left: the logo, linked to `/`. Right, in this order:
 
 | Label | Goes to |
@@ -2085,6 +2101,10 @@ header is a second ask on a page this buyer already reads as a pitch.
 Section 8.1 says "single link, Sign in," and a change needs sign-off. This is that change.
 
 ## 12.3 Hero
+
+**Status: ready for compliance** (eyebrow, headline, subhead, the price line, the interim button).
+The eyebrow choice between A and B **waits on Brendan's town** (12.9). The product shot waits on
+FX2, which needs a servable sample (G1 to G4).
 
 Eyebrow options:
 
@@ -2115,7 +2135,11 @@ Subhead options:
 Send A. It names the product under the headline in 18 words and keeps the three terms this buyer
 checks first. B is the shipped subhead, approved, and it is the fallback if A is refused.
 
-Button: **See Yours First** (approved, 8.2; anchors to `#get-started`).
+Button: **See Yours First** (approved, 8.2; anchors to `#get-started`), **once R1 to R8 hold** and
+the form can lead to a preview. While the form runs the approved interim pair (12.11), the button
+sends a visitor to a form that says "We're not building sites from this form yet." The platform
+journal flagged the mismatch. Interim button: **Ask for Yours**. It asks for nothing the form does
+not do. "See Yours First" returns in the commit that ships version L.
 
 Directly under the button, the price, then the disclosure:
 
@@ -2126,50 +2150,97 @@ Directly under the button, the price, then the disclosure:
 "Plans start at $149/mo." is the owner block's approved wording (section 1). The price is read from
 `tierById("foundation")`, never typed.
 
-The hero image stays the product shot until the gallery ships, with one change. Under the shot,
-visible, the sample label from 12.4, and the alt text becomes "A sample CustomerReady site for a
-made-up roofing business." This answers audit F2. It waits on compliance's ruling on the fixture's
-phone and license numbers (Q3).
+The product shot is ruled (F2). The Vandenberg shot is off the page (FX1, platform hotfix), and the
+hero renders no shot until a replacement meets FX2: a screenshot of a servable sample with the SG4(a)
+bar in frame at both sizes, a visible caption under the frame reading `SAMPLE_LABEL` ("Sample site.
+The business and everything about it are made up."), the address bar showing
+`customerready.app/samples/<slug>`, and alt text "A sample CustomerReady site for a made-up {trade}
+business, on a laptop." Growth adds no words of its own to the shot. The trade is whichever sample
+the designer shoots; nothing here assumes roofing and nothing here needs the sample's street.
 
 ## 12.4 Sample sites
 
+**Status: ready for compliance** (the new intro, G3). Everything else in this subsection is now
+ruled by Q3 (SG1 to SG9) and is imported, not written. The gallery serves only after G1 to G5.
+
 Heading: **Sample sites**
 
-Intro:
+Intro. The first draft's middle sentence, "We built each site the way we build a real one", is
+**struck** (G3): the six READMEs say the words were written in an agent's working session, not by
+the production channel, so the line is untrue as recorded. Two replacements:
 
-> Every business below is made up. We built each site the way we build a real one, and each one
-> passed the same checks. Tap one to look around.
+- **A (recommended):**
 
-Per-card label, exact, on every card, visible, never in a tooltip or alt text only:
+  > Every business below is made up. Each site uses the designs and page order we use for that
+  > trade. The words were written for this gallery. Each site passed the same checks a site must pass
+  > before its owner sees it. Tap one to look around.
 
-> Sample site. This business is made up.
+- B:
+
+  > Every business below is made up. Each site uses the designs and page order we use for that
+  > trade, and passed the same checks a site must pass before its owner sees it. Tap one to look
+  > around.
+
+Send A. B makes no claim about the words, so it is true, but a gallery on a priced page reads as
+"this is what the software writes for you", and for these six that is not what happened. The live
+model run has not been made yet, so nobody knows how close its writing comes to these samples. A
+says so in seven words, which is the uncomfortable thing first, and this buyer trusts that more than
+anything polished. A also says nothing about who wrote the words, so it cannot be read as "written by
+hand" or "written by our software", neither of which is exactly true. If the office finds A's third
+sentence unnecessary under SG7, B is the fallback, and it is A minus that sentence.
+
+What each clause of A rests on, checked in the code on 2026-09-29:
+
+1. **"Made up"**: SG1. Every sample's `facts.json` carries `sample: true`, and every README opens "A
+   made-up business."
+2. **"The designs ... we use for that trade"**: `buildSample` (`src/app/control/samples/_lib/build.ts`)
+   renders through `renderFromInputs`, the stored-site renderer a real preview uses, with
+   `derivePresentation(slug, plan.theme, plan.pack)`: one of the five production themes, with the
+   pack's accent filter. Plan fit (`checkPlanFit`, inside `gateServedBytes`) fails a theme the pack does not
+   allow. The six samples use all five themes.
+3. **"Page order we use for that trade"**: each sample's plan names its pack
+   (`trades_replacement`, `trades_emergency` twice, `auto_marine`, `showroom_retail`,
+   `professional_b2b`), the pack sets section order and required sections (hard rule 6), and the text
+   gate blocks a missing required section.
+4. **"The words were written for this gallery"**: the READMEs, line 9 of each: "authored by
+   pipeline-engineer in its working session (sprint kk), not in a fresh session as the prompt asks."
+5. **"The same checks a site must pass before its owner sees it"**: `buildSample` runs
+   `gateServedBytes` on the `preview` surface. Its own header says it runs "The same four calls
+   `generateSite` makes": the text gate, plan fit, placed images and the rendered gate. The
+   regenerate candidate and the photo promote pass the same function. A sample also passes the
+   pipeline's `gateSample` (SG1, SG3, SG7) first, so it passes more checks than a real preview, never
+   fewer. A sample that fails any step is refused and not shown. "Before its owner sees it" is the
+   preview surface, not the publish surface, and no sample ever reaches publish (SG1).
+
+Not claimed, on purpose: that a sample was built "the way" a real site is (struck), that the words
+are what the software writes, anything about photos (a sample has none, as a buyer with none sees
+it, SG7), and anything about a sample's address or town.
+
+Per-card label: `SAMPLE_LABEL`, imported from `src/lib/schemas/sample.ts`, never retyped (SG4(c)):
+
+> Sample site. The business and everything about it are made up.
 
 Card, top to bottom: the trade in plain words (for example "Roofing" or "Auto repair"), the made-up
-business name, the label above, and a link, **Look at this sample**.
+business name, the label, and a link, **Look at this sample**. Thumbnail alt text is SG4(c)'s:
+"Sample site for a made-up {trade} business". The card shows no town and no street.
 
-Banner on every page of a sample site, in the preview banner's place:
+The bar on every sample page is SG4(a)'s, rendered from the flag, with the same sentence. Growth's
+first-draft banner ("This business, its reviews and its phone number are made up.") is **withdrawn**:
+SG4(a) fixes the words, and SG7 bars reviews on samples, so no sample has a review to warn about.
 
-> **Sample site.** This business, its reviews and its phone number are made up.
+The first draft's five notes, closed:
 
-Why the banner names the reviews: a sample carries reviews written for a business that does not
-exist. A reader who lands on a review section from a search or a shared link, past the card, still
-needs to know. The card label is short because the card is small. The banner is where the full
-truth fits.
-
-Claims for compliance:
-
-1. "We built each site the way we build a real one": true only if every sample is recorded through
-   the handoff channel behind the same schemas and QA gate (ADR-0009), as the sprint row says. A
-   sample made any other way drops the first sentence and keeps "each one passed the same checks."
-2. "Passed the same checks": true only if each sample passes `gateRenderedSite` as a real site does.
-3. Phone numbers on samples should be in the 555-0100 to 555-0199 range, which is reserved for
-   fiction. License numbers should be plainly fake or absent. Q3 is the office's.
-4. A `medical_dental` sample carries made-up patient reviews. INV-12 may bar that even on a labeled
-   sample. Growth recommends no medical sample until compliance rules.
-5. Whether sample pages are `noindex` is the platform's decision with compliance. Growth recommends
-   `noindex`: a made-up business in search results is a made-up business someone might call.
+1. The struck sentence: replaced above.
+2. "Passed the same checks": true, clause 5 above.
+3. Phones, emails and licences: ruled, SG3.
+4. A medical sample: moot. None of the six is `medical_dental`, and SG7 bars reviews on every sample.
+5. `noindex`: ruled, SG5 (meta and header on every sample page, the gallery page itself may index).
 
 ## 12.5 What you get the day you pay
+
+**Status: ready for compliance.** Two engineering confirmations ride with it (pages, phone), named
+below. The photo bullet carries L10-gg2. PS1 to PS7 hold: every bullet is a Foundation ship item,
+true on all three tiers.
 
 Heading: **What you get the day you pay**
 
@@ -2209,6 +2280,10 @@ thing on it.
 
 ## 12.6 How it works
 
+**Status: ready for compliance** for steps 1, 2, 3 and 5 as conditioned below. **Step 4 waits on
+Brendan** (the email address, confirmed read, and his commitment to make pre-purchase corrections).
+**Step 6's cancel sentence waits on Brendan** (cancel timing, see 12.10 answer 7).
+
 Heading: **How it works**
 
 > **1. You ask.** Give us your business name and email at the bottom of this page.
@@ -2231,9 +2306,11 @@ Step 3 is the approved 8.5 step 2, word for word. Step 5's last two sentences ar
 checkout banner (4.1, `LIVE_CHECKOUT_BANNER`). Conditions:
 
 - **Steps 1 and 2 are false today** for a visitor who uses the form, because `/api/interest` only
-  records the request (F1). Until a build path exists from the form, steps 1 and 2 become one step:
-  "**1. We build it first.** We put together a real site for your business, before anyone talks to
-  you." That is the approved 8.5 step 1.
+  records the request, and the approved interim pair now says so on the form (F1, end of INV-25).
+  Until R1 to R8 hold and a path exists from a request to a built preview, steps 1 and 2 become one
+  step: "**1. We build it first.** We put together a real site for your business, before anyone
+  talks to you." That is the approved 8.5 step 1. It describes the path where we find the business,
+  not the form, so it does not contradict the form's "We're not building sites from this form yet."
 - **Step 4 needs a channel and a person.** It ships only with the email address from 12.9,
   confirmed as read. "We change it" is kept by an operator correcting the fact and regenerating
   (ADR-0023). If Brendan will not commit to that for every pre-purchase correction, the step ends at
@@ -2241,17 +2318,27 @@ checkout banner (4.1, `LIVE_CHECKOUT_BANNER`). Conditions:
 - **Step 5 is live-mode copy.** In test mode, step 5 reads: "**5. You pick a plan.** Billing is in
   test mode today. No card is charged."
 - **Step 6's photo sentence** carries the L10-gg2 condition, as in 12.5.
+- **Step 6's cancel sentence** makes no claim about when a cancel takes effect or what happens to the
+  rest of a paid month. It stays that way until Brendan decides (12.10 answer 7), and then it gains
+  exactly one sentence that matches the terms.
 - "It's yours when you say so" (8.5 step 3, approved) drops out. Its content now lives in 12.5 and
   step 6. If compliance prefers it kept, it replaces step 5's heading and nothing else.
 
 ## 12.7 Pricing
 
+**Status: ready for compliance** (the line above the ladder, re-cut for PS8 on this pass). The ladder
+itself is approved and unchanged. **12.7.1 waits on Brendan** (tier extras).
+
 Heading: **Pricing**
 
 Line above the ladder, new:
 
-> Today all three plans include the same site. Each card says what its plan adds, and what isn't
-> built yet.
+> Today all three plans include the same thing. Each card also says what is coming to it and not
+> included yet.
+
+The first draft said "Each card says what its plan adds." Growth and Command add nothing today, so
+"adds" framed them as a step up, which PS8 bars. The new line borrows the cards' own approved words,
+"Coming, not included yet."
 
 Then the ladder exactly as approved and shipped (section 10.3): `LADDER_LINE` as two elements, the
 three cards' ship and Coming lines from `TIER_SUMMARIES`, no recommendation mark (PS5), buttons
@@ -2275,6 +2362,9 @@ second. Saying it above the prices is the uncomfortable thing first. It adds no 
 not make.
 
 ### 12.7.1 The three-price problem, for the queen to put to Brendan
+
+**Status: waits on Brendan (tier extras).** Nothing here reaches a card until a candidate ships and
+passes T1 to T5 (docs/03, three prices ruling, sprint kk).
 
 Brendan kept three prices. Today Growth and Command include nothing more than Foundation, and no
 wording fixes that (10.4). The honest routes are to build something small into each, or to keep the
@@ -2308,6 +2398,10 @@ shown and not purchasable, a card label "Not open yet" and no Choose button.
 
 ## 12.8 What we will not do
 
+**Status: ready for compliance.** The domain line is `DOMAIN_IF_WE_REGISTER`, imported, and matches
+the constant byte for byte. "We will not charge you to leave" rests on L10-gg6 before live billing,
+as the cancel copy does.
+
 Heading: **What we will not do**
 
 > - We will not promise you a ranking or a number of calls.
@@ -2338,6 +2432,9 @@ that ships review requests.
 
 ## 12.9 Who is behind it
 
+**Status: waits on Brendan (founder note, company facts).** Every bracket is his. The shape is ready
+for compliance; the filled note goes back to the office before it ships.
+
 Heading: **Who is behind it**
 
 Template. Every capitalized bracket is Brendan's to fill. Nothing ships with a bracket in it, and
@@ -2367,6 +2464,9 @@ a person who answers replaces him. The note says who that is, and where to write
 6. May we show a photo of you? If yes, which one?
 
 ## 12.10 Questions
+
+**Status: ready for compliance** for answers 1, 2, 3, 8, 9 (re-cut for PS10 on this pass) and 10.
+**Answer 7 waits on Brendan (cancel timing).** Answers 4 to 6 are approved.
 
 Heading: **Questions**
 
@@ -2400,6 +2500,16 @@ first, never merged, with no time on the site sentence (0.1).
 
 > No. You see the finished site before you pay anything. After that, you can cancel from your
 > account any month, with no fee and no notice period.
+>
+> [ONE SENTENCE ON CANCEL TIMING, ONLY AFTER BRENDAN DECIDES. For example, if he says a cancel
+> takes effect at the end of the month already paid, with no refund for the rest of it: "Your site
+> stays up until the end of the month you paid for."]
+
+Brendan's decision needed: when a customer cancels, does the site come down at once or at the end of
+the paid month, and is any part of that month refunded? The billing code can do either
+(`cancel_at_period_end` in `src/lib/providers/billing/lifecycle.ts`), and the terms draft's section 8
+"no partial-month refund" is growth's inference, not his words. Until he answers, answer 7 ships as
+its first paragraph only, and nothing on the page states a timing.
 
 **8. How much of my time does it take?**
 
@@ -2408,8 +2518,8 @@ first, never merged, with no time on the site sentence (0.1).
 
 **9. I have more than one location, or I run an agency. Can I use this?**
 
-> One plan covers one location today. Sites for more than one location are on the Command card as
-> Coming, not included yet. Each business signs up for itself, with its own email.
+> One plan covers one location today, and no plan covers more than one yet. Each business signs up
+> for itself, with its own email.
 
 **10. Can I read the terms first?**
 
@@ -2428,60 +2538,79 @@ Notes for compliance:
   Before live billing, "with no fee and no notice period" rests on L10-gg6.
 - **8** is the photo page's rule 3 applied to the whole funnel: a number we have not measured is a
   promise we have not kept.
-- **9**'s middle sentence repeats Command's approved Coming line, so it adds no claim. "Each business
-  signs up for itself" is true because a claim needs the business's own preview token and its own
-  email (INV-10 link contract; INV-1 in Phase 3).
+- **9** was re-cut on this pass. The first draft pointed a multi-location owner at the Command card,
+  and PS10 bars any FAQ answer that pitches a tier whose ship line is PS4's. The new first sentence
+  says the same fact without naming a tier. "Each business signs up for itself" is true because a
+  claim needs the business's own preview token and its own email (INV-10 link contract; INV-1 in
+  Phase 3).
 - **10** ships only in the commit that ships `/terms` and `/privacy`. "They say the same thing this
   page does" is a claim the office checks against both drafts.
 
 ## 12.11 The form and its confirmation
 
-The fields do not change: Business name, Email address, City (optional). The placeholder
-"e.g. Vandenberg Roofing" changes to "e.g. Lakeside Plumbing" once Vandenberg is labeled a sample,
-so the form does not point at the hero's made-up business as an example of a real one. Growth picked
-the name to sound ordinary. Compliance may ask for a check that no Michigan business uses it.
+**Status: ready for compliance** for version T's new words (heading, button, small print). Its two
+lead lines are the office's approved interim pair and are not reopened. The "Questions?" line **waits
+on Brendan** (12.9's address, confirmed read). Version L is **not for review yet**: it is redrafted
+when R1 to R8 hold.
 
-Two versions. Which one ships depends on compliance's F1 ruling and on what exists.
+The fields do not change: Business name, Email address, City (optional). The placeholder
+"e.g. Vandenberg Roofing" goes (SG2: that name fails, and platform flagged it). **Recommended: no
+placeholder.** The visible label already says "Business name", and any ordinary example name
+("Lakeside Plumbing" was the first draft's) is likely a real business somewhere in Michigan, so an
+example either points at a stranger or at a made-up sample. Neither helps this buyer type his own
+name.
+
+Two versions. Version T ships now. Version L waits on R1 to R8 (F1 is ruled: docs/03, end of INV-25).
 
 ### Version T, today: the form only records the request
 
 Truth: `/api/interest` validates, throttles, writes one row (`interest_submissions`) and redirects.
-It builds nothing and sends nothing. Any mail to the requester is cold until F1 is ruled (INV-8),
-and no sender exists either way.
+It builds nothing and sends nothing. No sender exists.
 
 Before submit:
 
 > **Want to see yours?**
 >
-> Leave your business name and email. We save your request. This form doesn't build a site on its
-> own yet.
+> [INTEREST_BEFORE_SUBMIT] ("Leave your business and your email. We're not building sites from this
+> form yet. When we are, we'll email you once.")
 >
 > Button: **Save My Request**
 >
-> Small print: "Nobody will call you. No card, no contract. We use your email only for this
-> request." Then a link, **Privacy**.
+> Small print: "Nobody will call you. No card, no contract." Then a link, **Privacy** (R1's link,
+> rendered when `PRIVACY_PAGE_APPROVED` is on; no traffic goes to the page before that).
 
 After submit (`?sent=1`):
 
-> **Got it. Your request is saved.**
+> **Got it.**
 >
-> That is all this form does today. Nothing is built, nothing is charged, and nothing is sent to
-> you yet. Nobody will call you.
+> [INTEREST_AFTER_SUBMIT] ("Thanks, we saved your request. Nothing is on its way yet. When we can
+> build your site, we'll email you once.")
 >
 > Questions? Write to [EMAIL ADDRESS].
 
-The last line ships only with 12.9's address, confirmed read. Without it, the line is cut.
+The two bracketed constants are the office's approved interim pair, already in
+`src/app/control/_components/landing-copy.ts`, imported, never retyped. The first draft's own lead
+lines are withdrawn in their favour. The first draft's small print, "We use your email only for this
+request", is cut: the pair already says what the email is for ("we'll email you once"), and a second
+statement of use is a second claim to keep true. The "Questions?" line ships only with 12.9's
+address, confirmed read. Without it, the line is cut.
 
 Retired by version T: "We'll build your site and send you the link. Free to look." (8.7 body), the
 button **Build My Site**, "We only use this to send you the link." (8.7 small print), and "Got it.
 We'll send the link when your site is built. Nobody will call you." (8.7 register). Each promises a
 build or a send that has no path (F1).
 
-### Version L, if compliance rules a requested preview link transactional
+### Version L, when R1 to R8 hold
 
-Ships only when all three hold: the office rules that a link the visitor asked for on this form is
-transactional (F1); a real transactional sender exists with a watched reply-to (U2); and a path
-exists from a request to a built preview, whether the live pipeline or Brendan by hand.
+**Not for review yet.** F1 is ruled: a link the visitor asked for may ride the transactional stack as
+one template, sent once, under R1 to R8. The draft below predates that ruling and breaks it in two
+places: it promises "a private link" although R5 lets the one message carry none, and it falls back
+to Brendan by hand, which R8 bars. Growth redrafts the pair with the R2 template once R1 to R8 hold,
+and the office reviews both together. Kept below for the record only.
+
+The first draft's gate, now replaced by R1 to R8: the office rules that a link the visitor asked for
+on this form is transactional (F1); a real transactional sender exists with a watched reply-to (U2);
+and a path exists from a request to a built preview, whether the live pipeline or Brendan by hand.
 
 Before submit:
 
@@ -2511,6 +2640,10 @@ can't build it. That note is transactional under the same ruling and comes to gr
 
 ## 12.12 Footer
 
+**Status: waits on Brendan (company facts: entity name, street address, town, email).** The Google
+line is ready for compliance and is not rendered until ruled. PV1 needs the same entity, postal
+address and read inbox, so the privacy page cannot publish without them either.
+
 > CustomerReady, a product of The North.
 >
 > [ENTITY LEGAL NAME] · [STREET ADDRESS] · [TOWN, STATE ZIP]
@@ -2531,17 +2664,36 @@ partner." Either is fine with growth.
 
 ## 12.13 Claims needing compliance review, one list
 
-1. Hero headline A, subhead A and eyebrow A (12.3), with the price line under the button.
-2. The sample label, the banner, the intro's two claims and the five notes in 12.4. This joins Q3.
-3. Every bullet of 12.5 and the double render of the ladder lines.
-4. Steps 1, 2, 4 and 6 in 12.6 and their conditions.
-5. The new line above the ladder (12.7).
-6. The eight refusals in 12.8.
-7. The founder note template (12.9), once Brendan fills it.
-8. FAQ answers 1 to 3 and 7 to 10 (12.10).
-9. Form version T now, version L on the F1 ruling (12.11).
-10. The footer line "CustomerReady is not affiliated with Google." (12.12).
-11. `docs/legal/privacy.md` and `docs/legal/terms.md`, both drafts, both marked for counsel.
+Re-checked 2026-09-29 against the standing rulings and the sprint kk rulings.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Hero headline A, subhead A, eyebrow A or B, the price line, the interim button "Ask for Yours" (12.3) | Ready for compliance. Eyebrow A or B waits on Brendan's town |
+| 2 | The new gallery intro, A recommended, B fallback (12.4, G3). Label, bar, alt text and noindex are ruled (SG4, SG5) and imported | Ready for compliance |
+| 3 | Every bullet of 12.5 and the double render of the ladder lines | Ready for compliance |
+| 4 | Steps 1, 2, 5 and 6 in 12.6 and their conditions | Ready for compliance. Step 4 waits on Brendan (address, corrections). Step 6's cancel timing waits on Brendan |
+| 5 | The re-cut line above the ladder (12.7) | Ready for compliance |
+| 5a | Growth and Command extras (12.7.1) | Waits on Brendan (tier extras), then a build and T1 to T5 |
+| 6 | The eight refusals in 12.8 | Ready for compliance |
+| 7 | The founder note (12.9) | Waits on Brendan (founder note, company facts) |
+| 8 | FAQ answers 1 to 3, 8, the re-cut 9, and 10 (12.10) | Ready for compliance. 10 ships with `/terms` and `/privacy` |
+| 8a | FAQ answer 7's cancel timing sentence | Waits on Brendan (cancel timing) |
+| 9 | Form version T's heading, button and small print, and dropping the placeholder (12.11) | Ready for compliance. "Questions?" line waits on Brendan's address. Version L is redrafted under R1 to R8 |
+| 10 | The footer line "CustomerReady is not affiliated with Google." (12.12) | Ready for compliance. The rest of the footer waits on Brendan (company facts) |
+| 11 | `docs/legal/privacy.md` and `docs/legal/terms.md`, both drafts, both marked for counsel | Ready for compliance as drafts. PV1 and terms section 8 wait on Brendan |
+
+Brendan's list, in one place: the 8.1 nav sign-off (12.2); his town (12.3, 12.9); the six founder
+questions (12.9); entity name, street address, town and a read email (12.12, PV1); whether he makes
+every pre-purchase correction (12.6 step 4); a Growth and Command extra, if any (12.7.1); cancel
+timing and partial-month refunds (12.6 step 6, 12.10 answer 7, terms section 8).
+
+For the queen, outside this document: `kettlebrook-roofing` is `trades_replacement` with a
+"Michigan Residential Builder" licence line. `runQaGate` blocks that pack on a builder licence with
+no street (`INV-11 mi-builder-address`, `src/lib/pipeline/qa.ts`), and the pack's `requiredData`
+keeps `licenses`, so the line cannot be dropped instead. Taking its street off will get it refused by
+`buildSample` unless the pipeline-engineer changes the licence line or the sample. The other five
+samples show no licence that needs a street. No line in section 12 names roofing or depends on which
+samples serve.
 
 ---
 
