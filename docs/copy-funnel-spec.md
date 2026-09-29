@@ -2432,36 +2432,98 @@ that ships review requests.
 
 ## 12.9 Who is behind it
 
-**Status: waits on Brendan (founder note, company facts).** Every bracket is his. The shape is ready
-for compliance; the filled note goes back to the office before it ships.
+**Status: v2, draft, pending Brendan's approval and compliance.** Written by growth, 2026-09-29, on
+Brendan's message of the same day, in writing: "it's a DBA for The North Consulting; and create the
+founder note for me." No bracket is left in either version below, so either can ship once Brendan
+approves the words and the office rules on them.
 
 Heading: **Who is behind it**
 
-Template. Every capitalized bracket is Brendan's to fill. Nothing ships with a bracket in it, and
-nothing is filled by anyone but him.
+The hard rule for v2: the note states nothing about Brendan or The North Consulting that is not in
+the repo or in his message. No surname (it is not in the repo), no town, no years in business, no
+past clients, no story. What it says instead is who runs it, and the product's own rules, each one
+an approved line or an imported constant that is true today.
 
-> I'm [FULL NAME]. I build CustomerReady at The North, in [TOWN, STATE].
+### v2, recommended
+
+> I'm Brendan, and I run CustomerReady at The North Consulting. You see your finished website before
+> you pay for it. We will not make up a fact about your business. [OFFER_EXPORT_SITE]
 >
-> [ONE OR TWO TRUE SENTENCES, IN BRENDAN'S WORDS: WHY HE BUILT IT.]
+> Brendan, The North Consulting
+
+`OFFER_EXPORT_SITE` renders today as "The site and the writing are yours. Ask and we export them to
+you." Five sentences, 44 words, about grade 3 (Flesch-Kincaid, counted by hand).
+
+### v2, alternate
+
+> I'm Brendan, and I run CustomerReady at The North Consulting. I hold us to three rules. You see your
+> finished website before you pay for it. We will not call you to sell you something. You can cancel
+> from your account any time, with no fee and no notice period.
 >
-> There is no sales team and no account rep. If you write to [EMAIL ADDRESS], I read it.
-> [ONLY IF COMMITTED IN WRITING AND MEASURED: "You'll hear back within [NUMBER] business day(s)."]
->
-> [PHOTO OF BRENDAN, ONLY IF HE SAYS YES]
+> Brendan, The North Consulting
 
-About 50 words. Why this shape: the buyer research says the account manager is the product for many
-satisfied customers of the incumbents (2.3, 4.2, [inferred]). Removing the rep is a strength only if
-a person who answers replaces him. The note says who that is, and where to write.
+Five sentences, 52 words, about grade 4.
 
-**The facts growth needs from Brendan, as questions:**
+**Send the recommended one.** It carries fewer conditions: nothing in it rests on live billing, and
+its ownership sentence is the one this buyer has been burned on (a vendor who registers the domain
+to itself and licenses the writing back). The alternate answers a different fear, being chased and
+being stuck, and both of its rules already sit on the page in 12.8 and 12.6. Its last sentence
+rests on L10-gg6, so before live billing it carries the same condition as 12.6 step 6.
 
-1. What name do you want on the page: first and last, or first only?
-2. What town and state should the page say you work from? Is The North's town the same?
-3. Which email address goes on the page, and will you confirm in writing that you read it? (This is
-   the U2 standard. The address also fills the footer, the privacy page and the terms.)
-4. In one or two sentences, in your own words: why did you build this?
-5. Will you commit, in writing, to a reply time? If yes, what number of business days?
-6. May we show a photo of you? If yes, which one?
+### What each sentence rests on
+
+| Sentence | Source | Coupling |
+|---|---|---|
+| "I'm Brendan, and I run CustomerReady at The North Consulting." | Brendan's message, 2026-09-29 (the DBA); STATE sprint kk, "his name and a short founder note" | New. First name only, because that is all the repo holds |
+| "You see your finished website before you pay for it." | K3-H2, the approved headline, as a statement | K3-H2's: withdrawn in the commit that opens any path to checkout without a built preview |
+| "We will not make up a fact about your business." | K3-N4, approved, verbatim | INV-9, ADR-0003 |
+| `OFFER_EXPORT_SITE` | Imported, never retyped (0.1). Approved to run alone (kk4, 13.6) | Becomes `EXPORT_SITE` in the same commit as every offer surface. No time window, ever |
+| "I hold us to three rules." (alternate) | New | Counts the three sentences after it. Changes if a rule is added or cut |
+| "We will not call you to sell you something." (alternate) | K3-N6, approved, verbatim | K3-N6's: nobody at The North places a sales call while it renders |
+| "You can cancel from your account any time, with no fee and no notice period." (alternate) | K3-W3, approved, verbatim | L10-gg6 before live billing |
+
+Checked against the rulings: no em dash, no Hibu claim, no competitor named, no ranking or call
+promise, no Google association, no "facts you confirm" (refused under K3-H3 and K3-D1), and no line
+that says we are local (K3-H1: only 12.9 may make that true, and v2 does not).
+
+### Left out on purpose
+
+- **"I look at every photo you send before it goes on your site."** The mechanism is real: an
+  operator approves each owner photo before the promote places it (ADR-0019). But real owner links
+  are refused today (`REAL_OWNER_LINK_CONDITIONS`, U2 and U7 both false), and "I" is only true if
+  Brendan is the operator who approves. It can join the note when U2 and U7 are met and Brendan
+  confirms in writing that he reviews every photo himself.
+- **"If you tell us a fact is wrong, I read it and fix it."** The owner fact reports land in the /ops
+  "Owner fact reports" group, but `FACT_CONFIRM_STEP_ENABLED` is false and KK6-F1 to F3 and F5 stand.
+  It can join when the flag flips and Brendan commits in writing to handling every report.
+- **"There is no sales team and no account rep."** v1 said this. It is a fact about the company's
+  staff, which the repo does not record. K3-N6 carries the part that matters.
+- **Any email address or reply time.** No inbox is confirmed read (U2, PV1). See the optional list.
+
+### Optional, only if Brendan wants the note warmer
+
+Each is his to give, in his words. None is filled by anyone else, and none ships until he writes it
+down.
+
+1. **His town.** One sentence: "I work from [TOWN], Michigan." If the town is in Metro Detroit, it
+   also makes a local line true for the first time (K3-H1). It must be where he actually works.
+2. **Why he built it.** One sentence, his own, true and checkable. Growth will edit it for grade and
+   length only, never for content.
+3. **Where to write, and how fast he answers.** "Write to me at [EMAIL ADDRESS]." ships once he
+   confirms in writing, in the journal, that he reads that inbox (the U2 standard; the same address
+   fills PV1, the footer and the terms). "I answer within [NUMBER] business day(s)." ships only after
+   he commits to the number in writing and it has been measured. The address alone also unlocks the
+   long form of K3-Q8, 12.6 step 4 and the form's "Questions?" line.
+
+A photo of Brendan stays possible, as v1 said, only if he says yes and picks it.
+
+### v1, superseded
+
+The v1 template ("I'm [FULL NAME]. I build CustomerReady at The North, in [TOWN, STATE]." with a
+why line, a no-rep line, an email and a reply time) is replaced by v2. Of its six questions to
+Brendan, his message settles one (the company is The North Consulting, and CustomerReady is its DBA).
+The name question is handled, not answered: v2 uses his first name only, because the repo holds no
+surname, and he may add it. The other four are now the optional list above.
 
 ## 12.10 Questions
 
@@ -2640,13 +2702,16 @@ can't build it. That note is transactional under the same ruling and comes to gr
 
 ## 12.12 Footer
 
-**Status: waits on Brendan (company facts: entity name, street address, town, email).** The Google
-line is ready for compliance and is not rendered until ruled. PV1 needs the same entity, postal
-address and read inbox, so the privacy page cannot publish without them either.
+**Status: first line v2 pending compliance; the entity line waits on Brendan (entity type, street
+address, town, email).** The Google line is ruled (K3-G1) and may render now. PV1 needs the same
+entity, postal address and read inbox, so the privacy page cannot publish without them either.
 
-> CustomerReady, a product of The North.
+Brendan, in writing, 2026-09-29: CustomerReady is a DBA of The North Consulting.
+
+> CustomerReady is a service of The North Consulting.
 >
-> [ENTITY LEGAL NAME] · [STREET ADDRESS] · [TOWN, STATE ZIP]
+> The North Consulting [ENTITY TYPE], doing business as CustomerReady · [STREET ADDRESS] ·
+> [TOWN, STATE ZIP]
 >
 > [EMAIL ADDRESS]
 >
@@ -2654,9 +2719,22 @@ address and read inbox, so the privacy page cannot publish without them either.
 >
 > CustomerReady is not affiliated with Google.
 
+**First line, v2, pending compliance.** "CustomerReady is a service of The North Consulting."
+replaces the approved "CustomerReady, a product of The North." on this footer only. It names the
+company by the name Brendan gave, so a buyer can look it up. It adds no fact beyond his message.
+Until the office rules, the approved line renders. The approved line stays as is on the email
+bodies that pin it (sections 3, 5, 7.1, 9.7, 11); changing those is a separate review, because
+each is a pinned template.
+
+**Entity line.** "The North Consulting ... doing business as CustomerReady" is the legal form of the
+same fact, and it matches the privacy and terms drafts word for word. [ENTITY TYPE] is "LLC" (or
+whatever suffix the filing uses) if The North Consulting is an LLC. If it is a sole proprietorship,
+the legal party is Brendan himself, by his full legal name, and counsel writes the line. The repo
+holds neither the entity type nor his surname, so neither is guessed.
+
 The middle dot is layout, not text. The designer may set each item on its own line at 390. Nothing
-here ships with a bracket in it. Until Brendan fills the three brackets, the footer is the first line
-and the links only.
+here ships with a bracket in it. Until Brendan fills the entity line's brackets, the footer is the
+first line, the links and the Google line.
 
 "Not affiliated with Google" is new, and it is true. It is here because this buyer has been told the
 opposite by people selling the same thing. Compliance may prefer "CustomerReady is not a Google
@@ -2675,15 +2753,18 @@ Re-checked 2026-09-29 against the standing rulings and the sprint kk rulings.
 | 5 | The re-cut line above the ladder (12.7) | Ready for compliance |
 | 5a | Growth and Command extras (12.7.1) | Waits on Brendan (tier extras), then a build and T1 to T5 |
 | 6 | The eight refusals in 12.8 | Ready for compliance |
-| 7 | The founder note (12.9) | Waits on Brendan (founder note, company facts) |
+| 7 | The founder note (12.9 v2), recommended and alternate, no brackets | Draft, pending Brendan's approval and compliance. The three optional lines wait on Brendan |
 | 8 | FAQ answers 1 to 3, 8, the re-cut 9, and 10 (12.10) | Ready for compliance. 10 ships with `/terms` and `/privacy` |
 | 8a | FAQ answer 7's cancel timing sentence | Waits on Brendan (cancel timing) |
 | 9 | Form version T's heading, button and small print, and dropping the placeholder (12.11) | Ready for compliance. "Questions?" line waits on Brendan's address. Version L is redrafted under R1 to R8 |
-| 10 | The footer line "CustomerReady is not affiliated with Google." (12.12) | Ready for compliance. The rest of the footer waits on Brendan (company facts) |
+| 10 | The footer line "CustomerReady is not affiliated with Google." (12.12) | Ruled, K3-G1 |
+| 10a | Footer first line v2, "CustomerReady is a service of The North Consulting." (12.12) | Pending compliance. The entity line waits on Brendan (entity type, street address, town, email) |
 | 11 | `docs/legal/privacy.md` and `docs/legal/terms.md`, both drafts, both marked for counsel | Ready for compliance as drafts. PV1 and terms section 8 wait on Brendan |
 
-Brendan's list, in one place: the 8.1 nav sign-off (12.2); his town (12.3, 12.9); the six founder
-questions (12.9); entity name, street address, town and a read email (12.12, PV1); whether he makes
+Brendan's list, in one place: the 8.1 nav sign-off (12.2); approval of the 12.9 v2 note, and any of
+its three optional lines (town, why, a read email and reply time); the entity type of The North
+Consulting (LLC or sole proprietorship; if sole, his full legal name for the party line), street
+address, town and a read email (12.12, PV1, TM1); whether he makes
 every pre-purchase correction (12.6 step 4); a Growth and Command extra, if any (12.7.1); cancel
 timing and partial-month refunds (12.6 step 6, 12.10 answer 7, terms section 8).
 

@@ -15,11 +15,18 @@ words this draft lacks, counsel adds them.
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how
 to ask us to delete it.
 
-CustomerReady is a product of The North. "We" means [ENTITY LEGAL NAME], [STREET ADDRESS],
-[TOWN, STATE ZIP]. You can reach us at [EMAIL ADDRESS].
+CustomerReady is a service of The North Consulting. "We" means The North Consulting [ENTITY TYPE],
+doing business as CustomerReady, [STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at
+[EMAIL ADDRESS].
 
-> **Note:** The legal entity, its address and the email are Brendan's facts. The email must be an
-> inbox he confirms in writing that he reads.
+> **Note:** Brendan, in writing, 2026-09-29: CustomerReady is a DBA of The North Consulting. Still
+> his: the entity type, the street address and the email. The email must be an inbox he confirms in
+> writing that he reads (PV1). [ENTITY TYPE] is the suffix on the filing, such as "LLC", if The
+> North Consulting is an LLC. If it is a sole proprietorship, it is not a separate legal person: the
+> party is Brendan by his full legal name, which the repo does not hold, and counsel writes the line.
+> Counsel also confirms the assumed-name filing for CustomerReady is on record before this page says
+> "doing business as". The first sentence matches the footer's first line (spec 12.12), which is
+> pending compliance.
 
 ## The short version
 
@@ -245,7 +252,7 @@ already hold, we email you first.
 
 ## Contact
 
-[ENTITY LEGAL NAME]
+The North Consulting [ENTITY TYPE], doing business as CustomerReady
 [STREET ADDRESS]
 [TOWN, STATE ZIP]
 [EMAIL ADDRESS]

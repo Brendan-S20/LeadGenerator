@@ -17,10 +17,15 @@ sentence is only true if this rule holds.
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no
 one can promise you something that isn't written here.
 
-CustomerReady is a product of The North. "We" means [ENTITY LEGAL NAME], [STREET ADDRESS],
-[TOWN, STATE ZIP]. "You" means the business that signs up, and the person who signs up for it.
+CustomerReady is a service of The North Consulting. "We" means The North Consulting [ENTITY TYPE],
+doing business as CustomerReady, [STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at
+[EMAIL ADDRESS]. "You" means the business that signs up, and the person who signs up for it.
 
-> **Note:** Counsel: whether the person signing binds the business, and what to say about it.
+> **Note:** TM1: the parties, the address and the PV1 contact. Brendan, in writing, 2026-09-29:
+> CustomerReady is a DBA of The North Consulting. Still his: the entity type, the street address and
+> the email. If The North Consulting is a sole proprietorship, the contracting party is Brendan by
+> his full legal name (not in the repo), and counsel writes this line. Counsel: whether the person
+> signing binds the business, and what to say about it.
 
 ## 1. What you get today
 
@@ -208,7 +213,7 @@ These terms are governed by the laws of [STATE]. [WHERE DISPUTES ARE HEARD].
 
 ## 14. Contact
 
-[ENTITY LEGAL NAME]
+The North Consulting [ENTITY TYPE], doing business as CustomerReady
 [STREET ADDRESS]
 [TOWN, STATE ZIP]
 [EMAIL ADDRESS]
