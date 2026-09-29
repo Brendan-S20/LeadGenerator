@@ -1,17 +1,21 @@
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
-import { OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL, RANKINGS_NOTHING_MOVES } from "./_components/landing-copy";
+import {
+  INTEREST_AFTER_SUBMIT,
+  INTEREST_BEFORE_SUBMIT,
+  OWN_PANEL_TITLE,
+  PROOF_OWNERSHIP_CELL,
+  RANKINGS_NOTHING_MOVES,
+} from "./_components/landing-copy";
 import { TierLadder } from "./_components/tier-ladder";
-// Static image imports, not `/public` URLs or `next/image`. A static import
+// Static image import, not a `/public` URL or `next/image`. A static import
 // resolves to a hashed, long-cacheable asset under `/_next/static/` and
 // carries its intrinsic width and height, so the layout reserves the box
-// before the bytes arrive. (The control host's middleware now passes files in
+// before the bytes arrive. (The control host's middleware passes files in
 // `public/brand` and `public/marketing` through unrewritten,
 // `isControlPublicAsset`, so a bare `/brand/...` URL would also load; the
 // static import is kept for the hash and the intrinsic size.)
 import logoLockup from "../../../public/brand/customerready-logo.webp";
-import productDesktop from "../../../public/marketing/product-desktop.webp";
-import productPhone from "../../../public/marketing/product-phone.webp";
 
 /**
  * The control host root, `/`. Implements `docs/copy-funnel-spec.md` section
@@ -110,43 +114,10 @@ export default async function ControlHome({
           </div>
         </section>
 
-        {/* Product showcase. The strongest image for a product that builds
-            websites is the product: a real site rendered by the same pipeline
-            that builds a customer's, shown in a browser frame with the phone
-            render beside it. Not a stock photo and not a drawn mockup, so the
-            visitor judges the actual output. The only text here is the
-            browser's own address bar, which is chrome, not a claim; the
-            screenshots are optimized webp in public/marketing/. */}
-        <section className="np-section on-alt showcase">
-          <div className="np-container">
-            <div className="showcase-stage">
-              <figure className="browser">
-                <div className="browser-bar" aria-hidden="true">
-                  <span className="browser-dot" />
-                  <span className="browser-dot" />
-                  <span className="browser-dot" />
-                  <span className="browser-url">vandenberg-roofing.customerready.app</span>
-                </div>
-                <img
-                  src={productDesktop.src}
-                  alt="A finished CustomerReady site for a roofing business, shown on a laptop"
-                  width={productDesktop.width}
-                  height={productDesktop.height}
-                  className="browser-shot"
-                />
-              </figure>
-              <figure className="phone" aria-hidden="true">
-                <img
-                  src={productPhone.src}
-                  alt=""
-                  width={productPhone.width}
-                  height={productPhone.height}
-                  className="phone-shot"
-                />
-              </figure>
-            </div>
-          </div>
-        </section>
+        {/* No product shot (docs/03 INV-10, sprint kk, F2 FX1). The former
+            shot was the Vandenberg Roofing fixture, whose phone and licence
+            numbers could belong to real people. Nothing renders here until a
+            labeled sample screenshot meeting FX2 exists. */}
 
         {/* 8.3 Proof strip, in wedge order: ownership, no sales call,
             cancel, price last. The deleted fifth cell (7 business days /
@@ -301,8 +272,7 @@ function InterestForm() {
       <div className="split-head ask">
         <p className="np-eyebrow">Get started</p>
         <h2 className="np-h2">Want to see yours?</h2>
-        <p className="np-lead">We&apos;ll build your site and send you the link. Free to look.</p>
-        <p className="np-body instruction">Tell us your business name and where to send it.</p>
+        <p className="np-lead">{INTEREST_BEFORE_SUBMIT}</p>
       </div>
 
       <form className="interest-form" action="/api/interest" method="post">
@@ -313,7 +283,7 @@ function InterestForm() {
             name="businessName"
             type="text"
             required
-            placeholder="e.g. Vandenberg Roofing"
+            placeholder="Your business name"
             className="np-input"
           />
         </div>
@@ -326,11 +296,9 @@ function InterestForm() {
           <input id="city" name="city" type="text" className="np-input" />
         </div>
         <button type="submit" className="np-btn np-btn-on-ink np-btn-block">
-          Build My Site
+          Save My Request
         </button>
-        <p className="np-small fine">
-          Nobody will call you. No card, no contract. We only use this to send you the link.
-        </p>
+        <p className="np-small fine">Nobody will call you. No card, no contract.</p>
         <p className="np-small already">
           Already claimed your site? <a href="/account">Sign in</a>
         </p>
@@ -340,19 +308,18 @@ function InterestForm() {
 }
 
 /**
- * `?sent=1` confirmation. Growth signed the register off in the 2026-09-22
- * re-cut (spec 8.7): the words are theirs now, not a placeholder, and the
- * last sentence is the no-call promise repeated at the one moment a visitor
- * has just handed over a phone-adjacent detail and is wondering.
+ * `?sent=1` confirmation. The lead is the compliance office's interim
+ * after-submit line (docs/03 INV-25, F1 ruling, sprint kk), which replaced
+ * the withdrawn promise of a link. The no-call sentence is kept from the
+ * 2026-09-22 register as its own line.
  */
 function InterestSent() {
   return (
     <div className="interest-sent" role="status">
       <p className="np-eyebrow">Sent</p>
       <h2 className="np-h2">Got it.</h2>
-      <p className="np-lead">
-        We&apos;ll send the link when your site is built. Nobody will call you.
-      </p>
+      <p className="np-lead">{INTEREST_AFTER_SUBMIT}</p>
+      <p className="np-body">Nobody will call you.</p>
       <p className="np-small already">
         Already claimed your site? <a href="/account">Sign in</a>
       </p>
@@ -366,30 +333,6 @@ const PAGE_CSS = `
 .np-wordmark{display:inline-flex;align-items:center}
 .np-logo{height:30px;width:auto;max-width:62vw;display:block}
 @media (max-width:640px){.np-logo{height:26px}}
-
-/* Product showcase. A browser frame holding the real desktop render, with the
-   phone render floated at the corner to show the same site is responsive. The
-   frame is drawn from product-surface tokens so it belongs to the brand, not a
-   generic chrome. */
-.showcase{padding-top:20px}
-.showcase-stage{position:relative;max-width:960px;margin:0 auto}
-.browser{margin:0;border:1px solid var(--np-line);border-radius:12px;overflow:hidden;
-  background:var(--np-surface);box-shadow:0 26px 64px -28px rgba(18,32,25,.4)}
-.browser-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;
-  background:var(--np-surface);border-bottom:1px solid var(--np-line)}
-.browser-dot{width:10px;height:10px;border-radius:999px;background:var(--np-line);flex:0 0 auto}
-.browser-url{margin-left:8px;flex:1;min-width:0;font-size:12px;color:var(--np-ink-muted);
-  background:var(--np-surface-alt);border-radius:999px;padding:5px 14px;text-align:center;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.browser-shot{width:100%;height:auto;display:block}
-.phone{position:absolute;right:-6px;bottom:-26px;width:148px;margin:0;
-  border:6px solid var(--np-ink);border-radius:24px;overflow:hidden;background:var(--np-ink);
-  box-shadow:0 22px 44px -18px rgba(18,32,25,.55)}
-.phone-shot{width:100%;height:auto;display:block;border-radius:18px}
-@media (max-width:760px){
-  .showcase-stage{max-width:520px}
-  .phone{display:none}
-}
 
 .hero{padding-top:56px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:44px;
@@ -442,7 +385,6 @@ const PAGE_CSS = `
 .qa-exit{padding-left:12px;border-left:2px solid var(--np-line)}
 .ask .np-h2{margin:6px 0 10px}
 .ask .np-lead{max-width:34ch}
-.instruction{margin:12px 0 0;font-weight:600}
 .interest-form{max-width:440px}
 .fine,.already{margin-top:14px}
 .np-section.on-ink .already a{color:var(--np-surface);font-weight:700;text-decoration:underline}
@@ -458,7 +400,6 @@ const PAGE_CSS = `
   .np-split,#get-started .np-split{grid-template-columns:1fr;gap:20px}
   .np-split .split-head{padding-top:0}
   .ask .np-lead{max-width:46ch}
-  .instruction{margin-bottom:0}
 }
 @media (max-width:640px){
   .stats{grid-template-columns:1fr;gap:0}

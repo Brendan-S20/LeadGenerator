@@ -58,3 +58,21 @@ export const PROOF_OWNERSHIP_CELL = {
  */
 export const RANKINGS_NOTHING_MOVES =
   "Today, signing up moves nothing. We don't change anything on your current site, and the site we build for you stays at a private link.";
+
+/**
+ * The interest form's interim pair, approved verbatim by the compliance office
+ * (docs/03-compliance.md, INV-25, "Ruling 2026-09-29 (sprint kk), the preview
+ * link a visitor asks for on our own form (F1)", "The form's words, ruled").
+ * They replaced the 8.7 body and register lines (spec 12.11 keeps their
+ * text), which promised a build and a send that have no path:
+ * `/api/interest` records a row and sends nothing.
+ *
+ * Coupling: neither line says "link", because under R5 the one message may
+ * carry none. "Once" binds R2 from today. The live pair replaces these only
+ * when R1 to R8 hold, drafted by growth and reviewed with the template.
+ */
+export const INTEREST_BEFORE_SUBMIT =
+  "Leave your business and your email. We're not building sites from this form yet. When we are, we'll email you once.";
+
+export const INTEREST_AFTER_SUBMIT =
+  "Thanks, we saved your request. Nothing is on its way yet. When we can build your site, we'll email you once.";

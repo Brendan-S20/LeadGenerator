@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -26,7 +26,13 @@ import {
   tierSummary,
 } from "@/app/_lib/billing/copy";
 import { AccountStatusLine, stateLine } from "./account/status";
-import { OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL, RANKINGS_NOTHING_MOVES } from "./_components/landing-copy";
+import {
+  INTEREST_AFTER_SUBMIT,
+  INTEREST_BEFORE_SUBMIT,
+  OWN_PANEL_TITLE,
+  PROOF_OWNERSHIP_CELL,
+  RANKINGS_NOTHING_MOVES,
+} from "./_components/landing-copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
 
@@ -80,9 +86,9 @@ function text(html: string): string {
     .replace(/\s+/g, " ");
 }
 
-async function landing(): Promise<string> {
+async function landing(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
-  return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve({}) })));
+  return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
 }
 
 async function claimSent(): Promise<string> {
@@ -424,6 +430,78 @@ describe("the INV-26 amendment (sprint gg): offer surfaces render EXPORT_SITE_NO
   it("no offer surface imports EXPORT_SITE directly: they read the switch", () => {
     for (const file of ["src/app/control/page.tsx", "src/app/control/claim/[slug]/page.tsx"]) {
       expect(readFileSync(join(process.cwd(), file), "utf8"), file).not.toMatch(/\bEXPORT_SITE\b/);
+    }
+  });
+});
+
+/**
+ * docs/03-compliance.md, sprint kk: F2 FX1 (the landing product shot comes
+ * off, blocking, before any traffic) and the F1 ruling's interim form pair,
+ * which replaces both withdrawn promises in one change. Not skippable.
+ */
+const F1_RULING = DOC.slice(
+  DOC.indexOf("**Ruling 2026-09-29 (sprint kk), the preview link a visitor asks for on our own form (F1).**"),
+  DOC.indexOf("## INV-26:"),
+);
+
+/** The fixture's phone and licence numbers, in every shape a page could print them. */
+const FIXTURE_NUMBERS = ["(313) 884-0142", "884-0142", "8840142", "884 0142", "2102214887"];
+const WITHDRAWN_PROMISES = ["We'll build your site and send you the link", "We'll send the link when your site is built"];
+
+describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim form pair", () => {
+  it("neither landing state carries a fixture phone or licence number, or the fixture's host", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      for (const n of FIXTURE_NUMBERS) expect(html, n).not.toContain(n);
+      expect(html).not.toContain("vandenberg-roofing.customerready.app");
+    }
+  });
+
+  it("the product shot is gone: no marketing image on the page, no shot file in public/, no import in src/", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toMatch(/product-(desktop|phone)/);
+      expect(html).not.toContain('class="browser');
+      expect(html).not.toContain("A finished CustomerReady site");
+    }
+    const marketing = join(process.cwd(), "public/marketing");
+    const shots = existsSync(marketing) ? readdirSync(marketing).filter((f) => /^product-/.test(f)) : [];
+    expect(shots).toEqual([]);
+    expect(filesContaining("public/marketing/product-")).toEqual([]);
+    expect(filesContaining("A finished CustomerReady site")).toEqual([]);
+  });
+
+  it("the interim pair is the ruling's text, word for word", () => {
+    expect(F1_RULING.length).toBeGreaterThan(1000);
+    expect(F1_RULING).toContain(`Before submit: "${INTEREST_BEFORE_SUBMIT}"`);
+    expect(F1_RULING).toContain(`After submit: "${INTEREST_AFTER_SUBMIT}"`);
+    for (const line of [INTEREST_BEFORE_SUBMIT, INTEREST_AFTER_SUBMIT]) expect(line).not.toMatch(/\blink\b/i);
+  });
+
+  it("the form renders the before-submit line, and the sent state the after-submit line", async () => {
+    const form = await landing();
+    expect(form).toContain(`<p class="np-lead">${INTEREST_BEFORE_SUBMIT}</p>`);
+    expect(form).not.toContain(INTEREST_AFTER_SUBMIT);
+    const sent = await landing("1");
+    expect(sent).toContain(`<p class="np-lead">${INTEREST_AFTER_SUBMIT}</p>`);
+    expect(sent).not.toContain(INTEREST_BEFORE_SUBMIT);
+  });
+
+  it("both withdrawn promises, and the form lines that promised a build or a link, are gone from both states and from src/", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      for (const p of WITHDRAWN_PROMISES) expect(html, p).not.toContain(p);
+      expect(html).not.toContain("Build My Site");
+      expect(html).not.toContain("send you the link");
+      expect(html).not.toContain("where to send it");
+    }
+    for (const p of [...WITHDRAWN_PROMISES, "We only use this to send you the link.", "Tell us your business name and where to send it."]) {
+      expect(filesContaining(p), p).toEqual([]);
+    }
+  });
+
+  it("no control host source file prints a fixture number", () => {
+    const control = sourceFiles(join(process.cwd(), "src/app/control")).filter((f) => !/\.test\.tsx?$/.test(f));
+    for (const file of control) {
+      const body = readFileSync(file, "utf8");
+      for (const n of FIXTURE_NUMBERS) expect(body.includes(n), `${file} ${n}`).toBe(false);
     }
   });
 });
