@@ -126,9 +126,22 @@ export type OutboundSendResult =
   | { readonly sent: true; readonly messageId: string }
   | { readonly sent: false; readonly reason: "suppressed" };
 
+/**
+ * The business a send is about, as INV-10 SG1 needs it: the record's sample
+ * flag. Pass the prospect's `BusinessFacts` as they are; the shape is
+ * structural so this tree never imports the site schema. A sample carries
+ * `sample: true` by construction (`SampleBusinessFacts` will not load one
+ * without it) and `send()` refuses it before anything else happens.
+ */
+export interface OutboundProspect {
+  readonly sample?: boolean;
+}
+
 export interface OutboundSendArgs {
   readonly message: OutboundMessage;
   readonly recipientSource: RecipientSource;
+  /** Required: every send names the prospect it is about, so a sample is refused (docs/03 INV-10, SG1). */
+  readonly prospect: OutboundProspect;
 }
 
 /**

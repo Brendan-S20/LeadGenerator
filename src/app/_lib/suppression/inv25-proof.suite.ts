@@ -92,7 +92,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
   }
 
   async function sendTo(to: string) {
-    return provider.send({ message: await compose(to), recipientSource: "owner_provided" });
+    return provider.send({ message: await compose(to), recipientSource: "owner_provided", prospect: {} });
   }
 
   function outbox(): OutboundOutboxRecord[] {
@@ -133,7 +133,7 @@ export function defineInv25ProofSuite(label: string, backing: Inv25Backing): voi
       const message = await compose("owner@example.com");
       await optOutVia(message.footer.unsubscribeUrl);
 
-      const result = await provider.send({ message, recipientSource: "owner_provided" });
+      const result = await provider.send({ message, recipientSource: "owner_provided", prospect: {} });
       expect(result).toEqual({ sent: false, reason: "suppressed" });
       expect(outbox()).toEqual([]);
     });

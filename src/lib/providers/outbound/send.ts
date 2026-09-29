@@ -7,10 +7,17 @@
  * is no constructor without a gate.
  *
  * Order inside `send()`, each step refusing before the next:
+ *   0. a sample record is refused (docs/03 INV-10, ruling 2026-09-29, SG1):
+ *      `refuseSample` on the prospect's facts throws `SampleRecordRefusal`
+ *      before any check, any suppression read and any transport call. Only
+ *      pure derivations for the log line run ahead of it;
  *   1. the message was produced by `composeOutbound` (footer guaranteed);
  *   2. the recipient source is a member of the closed enum;
  *   3. the recipient is normalized and has an address shape;
- *   4. a live transport only carries growth-approved copy;
+ *   4. a live transport only carries a send that names its prospect (the
+ *      type requires one; this is the runtime belt for a cast, so a real
+ *      inbox never gets mail step 0 could not see), and only growth-approved
+ *      copy;
  *   5. the gate is asked about the normalized address, with a deadline, and
  *      any answer other than a plain `false` stops the send. `true` resolves
  *      to the typed refusal; a throw, a timeout, or a non-boolean throws
@@ -18,6 +25,7 @@
  *   6. only then, the transport delivers, with a deadline.
  */
 
+import { isSampleRecord, refuseSample } from "@/lib/schemas/sample";
 import { isComposed } from "./compose";
 import { OutboundError, isOutboundError, type OutboundErrorKind } from "./errors";
 import { defaultOutboundLogger, outboundDomainOf, type OutboundLogger, type OutboundOutcome } from "./log";
@@ -92,6 +100,13 @@ export function createOutboundEmailProvider(options: OutboundProviderOptions): O
         throw new OutboundError(kind, text, cause === undefined ? {} : { cause });
       };
 
+      // Step 0, SG1. The flag, not the slug: every sample's facts carry it
+      // (SampleBusinessFacts refuses to load one without it) and saveProspect
+      // refuses a sample's slug, so no stored prospect is a sample without it.
+      const prospect = args?.prospect;
+      if (isSampleRecord(prospect)) record("refused_sample");
+      refuseSample(prospect, "outbound");
+
       if (!isComposed(message)) {
         return fail("not_composed", "outbound messages must be built by composeOutbound; this one was not");
       }
@@ -100,6 +115,9 @@ export function createOutboundEmailProvider(options: OutboundProviderOptions): O
       }
       if (!ADDRESS_SHAPE.test(to)) {
         return fail("invalid_request", "the recipient needs a usable email address");
+      }
+      if (transport.live && (typeof prospect !== "object" || prospect === null)) {
+        return fail("invalid_request", "a live send names its prospect's facts, so a sample can be refused (INV-10 SG1)");
       }
       if (transport.live && message.copyStatus !== "approved") {
         return fail("copy_not_approved", "this template's copy is placeholder pending growth review; a live transport will not carry it");

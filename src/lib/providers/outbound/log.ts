@@ -12,7 +12,7 @@ import type { OutboundErrorKind } from "./errors";
 import type { OutboundTemplateName } from "./templates";
 import type { RecipientSource } from "./types";
 
-export type OutboundOutcome = "sent" | "refused_suppressed" | "failed";
+export type OutboundOutcome = "sent" | "refused_suppressed" | "refused_sample" | "failed";
 
 export interface OutboundLogRecord {
   readonly template: OutboundTemplateName | "unknown";

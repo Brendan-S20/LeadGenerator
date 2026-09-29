@@ -389,6 +389,12 @@ The route is reviewed here under rule 6 with screenshots at 390 and 1280 before 
 - (G4) At the flip build, every sample passes, fixture-samples and SG9 are green, and 390 and 1280 screenshots are retaken with the bar in frame.
 - (G5) The flip commit changes the constant, its pin test and the journal line citing this status, and nothing else.
 
+**Status 2026-09-29 (sprint kk3, rule 6, working tree): outbound SG1 PASS WITH ONE CONDITION; the sample licence exemption REFUSED; G2 met by removal.**
+- **Outbound.** `send()` in `src/lib/providers/outbound/send.ts` refuses a flagged prospect first: before the compose check, the suppression read and the transport. The INV-25 order is otherwise unchanged, and suppression is still checked inside the send path before delivery. The new import (`@/lib/schemas/sample`, which reaches `schemas/site`, `design/themes` and `industry/packs`) reaches no transactional module (INV-8). The refusal logs its outcome and the recipient's domain only. Run here, files mode, keys unset: the outbound, suppression and sample suites passed 184, with 10 skipped (scratch Postgres); both separation scans 22/22; tsc 0; style 0. **Condition O-SG1, before any live outbound transport is constructed:** `OutboundProspect.sample` becomes a required boolean, so `prospect: {}` does not compile. The live check also refuses any prospect whose flag is not a boolean, and the "an empty record" case moves to the refused side under a live transport. Today `{}` satisfies both the type and the live check. The refusal therefore rests on the caller, which is the posture INV-25 item 1 rejects. **Before the first real send (joins backlog 11):** every non-test `.send(` passes the facts read from the store for that prospect, never a literal, and a scan proves it.
+- **The licence skip in `runQaGate`** (`field === "licenses" && facts.sample === true`) **is refused.** SG7 says a sample shows nothing a real tenant with the same facts would not get, and a real roofer with these facts gets no site at all. The skip also makes K3-S1's fourth sentence false for that sample. SG3's "Omitting the line instead is allowed" applies only where the pack passes without the line. The fix: remove the skip, and replace `kettlebrook-roofing` with a trade whose pack passes with no street, under SG2 and G1 from the start. From now on no check in `runQaGate` or `gateServedBytes` is skipped or relaxed for `sample: true`, and a test pins that.
+- **Accepted:** the street refusal in `sampleFactViolations`, the `SG3 sample-street` page check, and the three streets removed. G2 is met by removal, which is the alternative it named, and each README records it.
+
+
 
 **F2, the landing product shot.**
 - **FX1, blocking, now.** The current shot comes off `src/app/control/page.tsx` in the next platform
@@ -4779,6 +4785,84 @@ comes due.
 Liability limits, governing law and disputes are counsel's. Generated tenant sites that carry a
 contact form need their own notice. That is a separate question, and this office rules it before the
 first published site takes a visitor's details.
+
+## Ruling 2026-09-29 (sprint kk3): landing v2 copy, `docs/copy-funnel-spec.md` section 12
+
+Read against PS1 to PS11, SG1 to SG9, F1 and R1 to R8, INV-5, INV-9, INV-26, INV-27, X1, the export
+two-sentence rule, the standing rulings in `.claude/hive/STATE.md`, and hard rules 10 and 11. Section
+12 carries no em dash, no Hibu claim, and no line joining the two export sentences. Checked in the code
+today: the claim page shows a prospect's facts and records no confirmation; no claim, checkout or
+account path writes a `fact_attestations` row; preview facts come from the business's own site,
+registries and operator research (PV3); nothing stops one email from owning two tenants.
+
+**Pinned text.** Each line below marked `Approved:` is approved verbatim, and platform builds only from
+these strings. Each is one constant, imported and never retyped, and a test in
+`src/app/control/page.test.ts` finds it here in the form `Approved: "..."` (whitespace collapsed). A
+section 12 line not quoted here is not approved. Constants approved elsewhere (`DISCLOSURE_GBP`,
+`LADDER_LINE`, `TIER_SUMMARIES`, `DOMAIN_IF_WE_REGISTER`, `EXPORT_PROFILE`, `OFFER_EXPORT_SITE`,
+`FOUNDATION_PHOTO_SENTENCE`, `SAMPLE_LABEL`, `INTEREST_BEFORE_SUBMIT`, `INTEREST_AFTER_SUBMIT`) are
+imported and not pinned again.
+
+**12.1, page order: PASS.** No claim. The Samples row and its nav link render only while
+`SAMPLES_GALLERY_APPROVED` is on.
+
+**12.3, hero.**
+- K3-H1, eyebrow. Approved: "For contractors and local shops in Metro Detroit" Approved: "For contractors and local shops" Either may ship, and neither waits on Brendan's town: A names the reader, not us, and v1 mails only Michigan businesses (INV-25). No other line may say we are local unless 12.9 makes it true.
+- K3-H2, headline. Approved: "See your finished website before you pay for it." True because the claim admits only the site's own share token (security H1). Withdrawn in the commit that opens any path to checkout without a built preview.
+- K3-H3, subhead, changed. Approved: "We write it from what is public about your business, and we host it. No setup fee. No long-term contract. No sales call." Refused in growth's A: "from facts you confirm", because no purchase path records a confirmation; and "No contract.", because the terms are a contract (X1).
+- K3-H4, price line. Approved: "Plans start at $149/mo. Month to month. Cancel anytime." The figure is read from `tierById("foundation")`, then `DISCLOSURE_GBP`.
+- K3-H5, interim button. Approved: "Ask for Yours" "See Yours First" returns only in the commit that ships version L, reviewed with it.
+
+**12.4, sample sites.**
+- K3-S1, intro A. Approved: "Every business below is made up. Each site uses the designs and page order we use for that trade. The words were written for this gallery. Each site passed the same checks a site must pass before its owner sees it. Tap one to look around." B is not needed. Coupling: sentence four holds only while no check in `runQaGate` or `gateServedBytes` is skipped or relaxed for `sample: true` (see the kk3 status under INV-10). Sentence three stays while any served sample's words came from outside the production channel.
+- K3-S2, card link. Approved: "Look at this sample"
+
+**12.5, what you get the day you pay.** Heading approved as drafted.
+- K3-D1, changed. Approved: "A website written from what is public about your business, and you can see all of it before you pay. No made-up reviews, awards or licenses." Refused: "No fact goes on it that you didn't give us." It is false for every preview, whose facts come from the crawl, registries and operator research.
+- K3-D2, changed. Approved: "Pages for your services, about your business and how to reach you, when there is enough to fill them." Refused: "A page for each service you confirm": the plan caps a site at 12 pages, and nobody confirms services. Ships after the pipeline-engineer's journal line confirming the page-set rule.
+- K3-D3. Approved: "Your phone number on every page, and a button to call you on phones." Ships only with the designer's journal line (the phone in the header of every page, all five themes) and a test that claim or checkout refuses a tenant with no phone. Otherwise ship: Approved: "Your phone number on every page, if you have one, and a button to call you on phones."
+- K3-D4. Approved: "Short pages in plain words. Every page is checked for reading level and length before you see it." Ships after the pipeline-engineer confirms the gate runs on every page of every site.
+- K3-D5. Approved: "Hosting, with a secure connection. You never touch a server."
+- K3-D6. Approved: "A link to add photos from your phone." Under `FOUNDATION_PHOTO_SENTENCE`'s condition (L10-gg2): cut, not softened.
+- The two ladder lines render here and again above the cards: approved.
+
+**12.6, how it works.**
+- Growth's steps 1 and 2 are version L copy and are not ruled here. Until version L, the page runs 8.5 step 1, approved. The next step is 8.5 step 2 verbatim.
+- K3-W1, live. Approved: "You pay, if you want it." Approved: "Pick a plan. You enter your card on Stripe's checkout page. Nothing is charged until you confirm there." Renders only when the lifecycle's live gate would create a live checkout session, never keyed on `NODE_ENV` or the host.
+- K3-W2, test mode. Approved: "You pick a plan." Approved: "Billing is in test mode today. No card is charged."
+- K3-W3, changed. Approved: "After you pay." Approved: "Today, your site stays at the private link." "For now" implied a change the step does not name; "Today" is the ladder line's word, and the Coming line beside it names the change. Then `FOUNDATION_PHOTO_SENTENCE`, imported, in place of growth's retyped photo sentence, under L10-gg2. Then: Approved: "You can cancel from your account any time, with no fee and no notice period." It rests on L10-gg6. The timing sentence waits on Brendan.
+- Dropping 8.5 step 3 is accepted.
+
+**12.7, pricing.** K3-P1. Approved: "Today all three plans include the same thing. Each card also says what is coming to it and not included yet." Withdrawn in any T3 commit.
+
+**12.8, what we will not do.** Approved: "What we will not do"
+- K3-N1. Approved: "We will not promise you a ranking or a number of calls."
+- K3-N2. Approved: "We will not say we work for Google. We are not a Google partner."
+- K3-N3. Approved: "We will not ask to own your Google profile."
+- Then `DOMAIN_IF_WE_REGISTER`, imported.
+- K3-N4, changed. Approved: "We will not make up a fact about your business. No made-up reviews, awards or licenses." Refused: "that you didn't confirm", on K3-H3's ground.
+- K3-N5. Approved: "We will not show someone else's photo as your work, your crew or your shop."
+- K3-N6. Approved: "We will not call you to sell you something." Coupling: while it renders, nobody at The North places a sales call to a prospect or customer. INV-25's open discovery-call item cannot proceed without withdrawing this line, the strip's "No sales call" cell and the form's "Nobody will call you" in the same commit.
+- K3-N7. Approved: "We will not charge you to leave." Coupling: no fee on cancel, export or transfer-out (INV-27), and L10-gg6 before live billing.
+
+**12.10, questions.** Answers 4 to 6 are unchanged and approved; answer 5 keeps the pair as two sentences, profile first.
+- K3-Q1. Approved: "Do you work for Google?" Approved: "No. We are not a Google partner, and we can't promise you a spot on Google." Then `DISCLOSURE_GBP`'s first sentence, derived from the constant in code, never retyped.
+- K3-Q2. Approved: "Will this get me more calls?" Approved: "We can't promise that, and we won't guess. We have no customer results to show you yet." Off the day it is false. Any result shown later comes here first.
+- K3-Q3, changed. Approved: "Who writes the site? Is it AI?" Approved: "Yes. AI software writes it from what is public about your business. Every page is checked before you see it: plain words, short pages, and nothing made up." "Software writes it" did not answer the question the page asks, and the dodge is the misleading part. K3-D4's confirmation applies.
+- K3-Q8. Approved: "How much of my time does it take?" Approved: "You look at your site, and you tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number." Only while a confirmed-read address renders on the page (12.9). Before that: Approved: "You look at your site. We haven't timed that with a real owner yet, so we won't give you a number."
+- K3-Q9, changed. Approved: "I have more than one location, or I run an agency. Can I use this?" Approved: "One plan covers one location today, and no plan covers more than one yet. Each business signs up for itself, from its own private link." No code stops one email from holding two tenants. The per-business token is what the code enforces.
+- K3-Q10, changed. Approved: "Can I read the terms first?" Approved: "Yes. The terms and the privacy page are linked at the bottom of this page." Refused: "They say the same thing this page does." Counsel's clauses will say more than this page does, and X1 already binds the pages not to contradict it. Ships only with both page flags on.
+
+**12.11, form version T.** No placeholder: approved.
+- K3-F1. Approved: "Want to see yours?"
+- K3-F2. Approved: "Save My Request"
+- K3-F3. Approved: "Nobody will call you. No card, no contract." It is true of submitting the form, and it is the 8.7 line. The Privacy link renders only while `PRIVACY_PAGE_APPROVED` is on, and the standing rule stays: no traffic before then.
+- K3-F4. Approved: "Got it."
+
+**12.12, footer.** K3-G1. Approved: "CustomerReady is not affiliated with Google." It may render now, with the first line and the links.
+
+**Found in passing, not in section 12: L10-kk2.** The approved Foundation ship line "A site written for your business from the facts you confirm." rests on a confirmation that no purchase path records. Before `BILLING_LIVE_ENABLED`, one of two things happens. Either the claim path gains an explicit confirm act that writes `fact_attestations` before checkout, or growth re-cuts the ship line, reviewed here, with PS7's checkout and TM2 in the same commit.
+
 
 ---
 

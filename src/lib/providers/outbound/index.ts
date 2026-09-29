@@ -10,7 +10,7 @@
  *
  * How a send happens, and the only way it can:
  *   const message = await composeOutbound({ template, to, data }, deps);
- *   const result = await provider.send({ message, recipientSource });
+ *   const result = await provider.send({ message, recipientSource, prospect: facts });
  *   if (!result.sent) { ...the address is suppressed; record it, move on }
  *
  * Deliberately NOT exported: `createOutboundEmailProvider` and
@@ -24,6 +24,7 @@ export {
   type CopyStatus,
   type OutboundEmailProvider,
   type OutboundMessage,
+  type OutboundProspect,
   type OutboundSendArgs,
   type OutboundSendResult,
   type RecipientSource,

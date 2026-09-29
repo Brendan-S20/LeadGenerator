@@ -21,6 +21,9 @@ const composeDeps: ComposeDeps = {
 };
 const sender = { fromName: "CustomerReady", fromAddress: "hello@try-customerready.test", replyTo: "brendan@try-customerready.test" };
 
+/** A real prospect's SG1 view: the flag absent, as on every non-sample record. */
+const PROSPECT = {};
+
 function invite(to: string): OutboundTemplateInput {
   return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
 }
@@ -81,7 +84,7 @@ describe("fakeOutboundEmailProvider: send", () => {
     const outbound = fakeOutboundEmailProvider({ gate: setGate(), outbox: { dir }, logger: (r) => logs.push(r) });
     const message = await composeOutbound(invite("owner@woodwardplumbing.test"), composeDeps);
 
-    const result = await outbound.send({ message, recipientSource: "own_site_crawl" });
+    const result = await outbound.send({ message, recipientSource: "own_site_crawl", prospect: PROSPECT });
 
     expect(result.sent).toBe(true);
     const files = outboxFiles();
@@ -106,7 +109,7 @@ describe("fakeOutboundEmailProvider: send", () => {
     const outbound = fakeOutboundEmailProvider({ gate: setGate(["user@x.com"]), outbox: { dir }, logger: (r) => logs.push(r) });
     const message = await composeOutbound(invite("user@x.com"), composeDeps);
 
-    const result = await outbound.send({ message, recipientSource: "owner_provided" });
+    const result = await outbound.send({ message, recipientSource: "owner_provided", prospect: PROSPECT });
 
     expect(result).toEqual({ sent: false, reason: "suppressed" });
     expect(outboxFiles()).toHaveLength(0);
@@ -119,7 +122,7 @@ describe("fakeOutboundEmailProvider: send", () => {
     const outbound = fakeOutboundEmailProvider({ gate, outbox: { dir } });
     const message = await composeOutbound(invite("User@X.com "), composeDeps);
 
-    const result = await outbound.send({ message, recipientSource: "operator_verified" });
+    const result = await outbound.send({ message, recipientSource: "operator_verified", prospect: PROSPECT });
 
     expect(result).toEqual({ sent: false, reason: "suppressed" });
     expect(gate.asked).toEqual(["user@x.com"]);
@@ -130,12 +133,12 @@ describe("fakeOutboundEmailProvider: send", () => {
     const gate = setGate();
     const outbound = fakeOutboundEmailProvider({ gate, outbox: { dir } });
 
-    const first = await outbound.send({ message: await composeOutbound(invite("owner@w.test"), composeDeps), recipientSource: "own_site_crawl" });
+    const first = await outbound.send({ message: await composeOutbound(invite("owner@w.test"), composeDeps), recipientSource: "own_site_crawl", prospect: PROSPECT });
     expect(first.sent).toBe(true);
 
     gate.list.add("owner@w.test");
 
-    const second = await outbound.send({ message: await composeOutbound(invite("Owner@W.test"), composeDeps), recipientSource: "own_site_crawl" });
+    const second = await outbound.send({ message: await composeOutbound(invite("Owner@W.test"), composeDeps), recipientSource: "own_site_crawl", prospect: PROSPECT });
     expect(second).toEqual({ sent: false, reason: "suppressed" });
     expect(outboxFiles()).toHaveLength(1);
   });
@@ -150,7 +153,7 @@ describe("fakeOutboundEmailProvider: send", () => {
     ];
     for (const gate of gates) {
       const outbound = fakeOutboundEmailProvider({ gate, outbox: { dir }, gateTimeoutMs: 20 });
-      await expect(outbound.send({ message, recipientSource: "own_site_crawl" })).rejects.toSatisfy(
+      await expect(outbound.send({ message, recipientSource: "own_site_crawl", prospect: PROSPECT })).rejects.toSatisfy(
         rejectsWith("suppression_unavailable"),
       );
     }
@@ -165,7 +168,7 @@ describe("fakeOutboundEmailProvider: send", () => {
     // @ts-expect-error "unknown" is not a RecipientSource. A list row whose origin nobody can name cannot be mailed.
     const unknownSource: RecipientSource = "unknown";
     for (const recipientSource of [unknownSource, "purchased_list", undefined] as unknown as RecipientSource[]) {
-      await expect(outbound.send({ message, recipientSource })).rejects.toSatisfy(rejectsWith("invalid_request"));
+      await expect(outbound.send({ message, recipientSource, prospect: PROSPECT })).rejects.toSatisfy(rejectsWith("invalid_request"));
     }
     expect(gate.asked).toHaveLength(0);
     expect(outboxFiles()).toHaveLength(0);
@@ -181,7 +184,7 @@ describe("fakeOutboundEmailProvider: send", () => {
       JSON.parse(JSON.stringify(real)) as OutboundMessage,
     ];
     for (const message of forgeries) {
-      await expect(outbound.send({ message, recipientSource: "own_site_crawl" })).rejects.toSatisfy(rejectsWith("not_composed"));
+      await expect(outbound.send({ message, recipientSource: "own_site_crawl", prospect: PROSPECT })).rejects.toSatisfy(rejectsWith("not_composed"));
     }
     expect(outboxFiles()).toHaveLength(0);
   });
@@ -197,7 +200,7 @@ describe("the shared send path", () => {
     });
     const message = await composeOutbound(invite("owner@w.test"), composeDeps);
 
-    await expect(outbound.send({ message, recipientSource: "owner_provided" })).rejects.toSatisfy(rejectsWith("copy_not_approved"));
+    await expect(outbound.send({ message, recipientSource: "owner_provided", prospect: PROSPECT })).rejects.toSatisfy(rejectsWith("copy_not_approved"));
     expect(delivered).toBe(0);
     expect(gate.asked).toHaveLength(0);
   });
@@ -210,7 +213,7 @@ describe("the shared send path", () => {
       transport: { name: "counting-stub", live: false, deliver: async () => ({ messageId: String(++delivered) }) },
     });
     const message = await composeOutbound(invite("owner@w.test"), composeDeps);
-    expect(await outbound.send({ message, recipientSource: "owner_provided" })).toEqual({ sent: false, reason: "suppressed" });
+    expect(await outbound.send({ message, recipientSource: "owner_provided", prospect: PROSPECT })).toEqual({ sent: false, reason: "suppressed" });
     expect(delivered).toBe(0);
   });
 });
