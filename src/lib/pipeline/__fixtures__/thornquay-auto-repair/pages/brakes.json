@@ -1,0 +1,172 @@
+{
+  "path": "/brakes",
+  "title": "Brake Repair in Dearborn, MI",
+  "metaDescription": "Brake pads and rotors in Dearborn, $320 to $520 for the front on most cars. Photo of your old parts before we replace them.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Front pads and rotors: $320 to $520.",
+        "You see a photo of your worn parts first.",
+        "24 months or 24,000 miles on parts and labor."
+      ],
+      "eyebrow": "Dearborn, MI",
+      "heading": "Brakes, with a photo of the worn parts first",
+      "body": "Pads, rotors, calipers and lines. Under The Photo First Rule, you see a photo of your worn parts and the price before we start.",
+      "claims": [
+        {
+          "text": "pads, rotors, calipers and brake lines",
+          "sourceField": "services"
+        },
+        {
+          "text": "The Photo First Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "brakes-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What a brake job can include",
+      "claims": [],
+      "items": [
+        {
+          "title": "Pads",
+          "text": "The part that wears first.",
+          "honest": false
+        },
+        {
+          "title": "Rotors",
+          "text": "Replaced when they are too thin or warped.",
+          "honest": false
+        },
+        {
+          "title": "Calipers",
+          "text": "Replaced when they stick or leak.",
+          "honest": false
+        },
+        {
+          "title": "Brake lines",
+          "text": "Rusted lines replaced before they fail.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Front brake pads and rotors",
+          "low": 320,
+          "high": 520,
+          "includes": "Pads, two rotors, hardware and a road test"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do I need rotors with my pads?",
+          "text": "Not always. If your rotors are thick enough and smooth, pads alone may do. The photo will show you.",
+          "honest": true
+        },
+        {
+          "title": "Why do my brakes squeal?",
+          "text": "Often worn pads. Sometimes it is dust or a cheap pad. We look before we quote.",
+          "honest": false
+        },
+        {
+          "title": "Who does the brake work?",
+          "text": "Pete Radulski does most of our brake, suspension and cooling work.",
+          "honest": false
+        },
+        {
+          "title": "How long is the warranty?",
+          "text": "24 months or 24,000 miles on parts and labor.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a brake check",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

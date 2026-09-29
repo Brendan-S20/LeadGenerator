@@ -1,0 +1,69 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000101",
+  "sample": true,
+  "legalName": "Kettlebrook Roofing",
+  "displayName": "Kettlebrook Roofing",
+  "phone": "(248) 555-0114",
+  "email": "office@example.com",
+  "street": "1180 Tinderwick Lane",
+  "city": "Clawson",
+  "region": "MI",
+  "postalCode": "48017",
+  "serviceArea": ["Clawson", "Royal Oak", "Troy", "Madison Heights", "Berkley", "Birmingham"],
+  "hours": {
+    "mon": "7:30-17:00",
+    "tue": "7:30-17:00",
+    "wed": "7:30-17:00",
+    "thu": "7:30-17:00",
+    "fri": "7:30-15:00",
+    "sat": "by appointment",
+    "sun": "closed"
+  },
+  "services": [
+    { "name": "Roof replacement", "description": "Asphalt shingle tear-off to the deck and a new roof on houses and garages." },
+    { "name": "Roof repair", "description": "Leaks, flashing, vent boots, missing shingles after wind." },
+    { "name": "Gutters", "description": "Seamless aluminum gutters and downspouts, cut to length on site." }
+  ],
+  "description": "Small roofing company in Clawson. Most of our work is on 1940s to 1960s houses in Clawson, Royal Oak and Troy.",
+  "differentiators": [
+    "The owner writes every estimate and comes back to check the finished roof",
+    "Written price before any work starts, with what happens if the deck is bad",
+    "One crew, so the people who quote the job are the people who do it"
+  ],
+  "yearFounded": 2009,
+  "jobsCompleted": 640,
+  "licenses": [{ "kind": "Michigan Residential Builder", "number": "SAMPLE-0114" }],
+  "warranty": "8 year workmanship warranty on every full replacement",
+  "responsePromise": "We call back the same business day and come out to look within five business days.",
+  "priceRanges": [
+    { "label": "Full roof replacement", "low": 10500, "high": 17500, "unit": "typical house", "includes": "Tear-off, ice and water shield, new flashing, cleanup" },
+    { "label": "Roof repair", "low": 450, "high": 2200, "includes": "Leak tracing, flashing, vent boots, shingle patches" },
+    { "label": "Seamless gutters", "low": 1100, "high": 3400, "includes": "Gutters, downspouts, hangers and haul-away" }
+  ],
+  "priceDrivers": [
+    "How big the roof is and how steep",
+    "How many old layers come off",
+    "Rotted deck boards found under the shingles",
+    "Chimneys, skylights and wall flashing"
+  ],
+  "people": [
+    { "name": "Dana Wilczek", "role": "Owner", "years": 17, "bio": "Dana writes every estimate, walks the roof before quoting, and comes back when the job is done to check it." },
+    { "name": "Marco Ruelas", "role": "Crew lead", "years": 9, "bio": "Marco runs the tear-off crew and does the flashing work around chimneys and walls." }
+  ],
+  "gallery": [
+    { "caption": "Full tear-off and six new deck boards, 1952 ranch", "town": "Royal Oak", "date": "August 2026", "beforeSlot": "ro-before", "afterSlot": "ro-after" },
+    { "caption": "Wind damage on the back slope, repaired", "town": "Clawson", "date": "July 2026", "beforeSlot": "cl-before", "afterSlot": "cl-after" },
+    { "caption": "New roof and gutters on a brick bungalow", "town": "Berkley", "date": "June 2026", "beforeSlot": "be-before", "afterSlot": "be-after" },
+    { "caption": "Garage roof replaced, new drip edge", "town": "Madison Heights", "date": "May 2026", "beforeSlot": "mh-before", "afterSlot": "mh-after" }
+  ],
+  "methodology": {
+    "name": "The Deck Photo Walk",
+    "promise": "You see what is under your shingles before you sign anything.",
+    "steps": [
+      { "title": "We look at the roof", "text": "We go up on it. We do not quote from the driveway." },
+      { "title": "You see the photos", "text": "Soft spots, bad flashing and old layers, photographed and sent to you." },
+      { "title": "You get a written price", "text": "One number, what it covers, and the price per deck board if we find rot." },
+      { "title": "We check it after", "text": "Dana comes back once the crew is done and walks the roof again." }
+    ]
+  }
+}

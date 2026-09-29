@@ -1,0 +1,172 @@
+{
+  "path": "/bathroom-vanities",
+  "title": "Bathroom Vanities in Ferndale, MI",
+  "metaDescription": "Bathroom vanities built to the inch for small and odd-shaped bathrooms. A 36 inch vanity runs $1,400 to $2,600 installed.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "36 inch vanity: $1,400 to $2,600.",
+        "Built to fit small and odd-shaped rooms.",
+        "5 years on the boxes, doors and hinges."
+      ],
+      "eyebrow": "Ferndale, MI",
+      "heading": "A vanity built to the inch",
+      "body": "Small and odd-shaped bathrooms are why we build vanities in the shop. A 36 inch vanity runs $1,400 to $2,600, with the top prep and install.",
+      "claims": [
+        {
+          "text": "vanities built to the inch",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "bathroom-vanities-detail",
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Bathroom vanity, 36 inch",
+          "low": 1400,
+          "high": 2600,
+          "includes": "Built vanity, top prep and install"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Painted doors cost more than stained ones",
+        "Tall pantry and corner cabinets take more shop time",
+        "Walls that are out of square need more fitting on site"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What the price covers",
+      "claims": [],
+      "items": [
+        {
+          "title": "The vanity",
+          "text": "Built to your width and depth.",
+          "honest": false
+        },
+        {
+          "title": "Top prep",
+          "text": "Ready for your countertop.",
+          "honest": false
+        },
+        {
+          "title": "Install",
+          "text": "Set, leveled and fixed to the wall.",
+          "honest": false
+        },
+        {
+          "title": "Finish",
+          "text": "Stained or painted to match.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you visit",
+      "claims": [],
+      "items": [
+        {
+          "title": "Does a standard size fit my room?",
+          "text": "Measure first. If a stock 30 or 36 inch vanity fits, it will cost less than a built one.",
+          "honest": true
+        },
+        {
+          "title": "Do you supply the countertop?",
+          "text": "We prep the vanity for the top. Ask at the showroom about the top itself.",
+          "honest": false
+        },
+        {
+          "title": "What should I bring?",
+          "text": "The width of the wall, the depth you have to the door, and a photo of the room.",
+          "honest": false
+        },
+        {
+          "title": "What makes the price go up?",
+          "text": "Paint instead of stain, and walls that are out of square.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a visit and bring your measurements",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

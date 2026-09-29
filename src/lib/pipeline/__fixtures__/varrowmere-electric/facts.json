@@ -1,0 +1,52 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000103",
+  "sample": true,
+  "legalName": "Varrowmere Electric",
+  "displayName": "Varrowmere Electric",
+  "phone": "(586) 555-0133",
+  "email": "service@example.org",
+  "city": "Roseville",
+  "region": "MI",
+  "postalCode": "48066",
+  "serviceArea": ["Roseville", "Eastpointe", "St. Clair Shores", "Fraser", "Warren", "Clinton Township"],
+  "hours": {
+    "mon": "7:00-19:00",
+    "tue": "7:00-19:00",
+    "wed": "7:00-19:00",
+    "thu": "7:00-19:00",
+    "fri": "7:00-19:00",
+    "sat": "8:00-16:00",
+    "sun": "urgent calls only"
+  },
+  "services": [
+    { "name": "Power loss and tripping breakers", "description": "Half the house dark, a breaker that will not reset, lights that flicker." },
+    { "name": "Burning smells and hot outlets", "description": "Outlets, switches and wiring that smell, spark or feel warm." },
+    { "name": "Panel replacement", "description": "Old fuse boxes and worn-out panels replaced, with the permit pulled." },
+    { "name": "Outlets, switches and lights", "description": "New circuits, outdoor outlets, ceiling fans and light fixtures." }
+  ],
+  "description": "Electrician in Roseville working mostly in houses built from the 1940s to the 1970s across south Macomb County.",
+  "differentiators": [
+    "A person answers from 7 a.m. to 9 p.m. every day",
+    "Flat price for the job, told to you before the work starts",
+    "We pull the city permit for panel work and book the inspection"
+  ],
+  "yearFounded": 2016,
+  "jobsCompleted": 2240,
+  "warranty": "2 years on labor for every repair and install",
+  "responsePromise": "A person answers from 7 a.m. to 9 p.m., seven days a week. If you smell burning or see sparks in Roseville, Eastpointe or St. Clair Shores, an electrician comes the same day.",
+  "priceRanges": [
+    { "label": "Service call and diagnosis", "low": 110, "high": 185, "includes": "$110 on weekdays and $185 on evenings and Sunday. Finding the fault and the first half hour" },
+    { "label": "Breaker or outlet replaced", "low": 160, "high": 320, "includes": "Part, labor and testing the circuit" },
+    { "label": "Panel replacement, 100 or 200 amp", "low": 2400, "high": 4200, "includes": "Panel, breakers, permit and the city inspection" },
+    { "label": "New 20 amp circuit", "low": 350, "high": 700, "includes": "Wire run, breaker and one outlet" }
+  ],
+  "priceDrivers": [
+    "Walls and ceilings that are finished take longer to fish wire through",
+    "Old cloth wiring sometimes has to be replaced past the fault",
+    "Evening and Sunday calls cost more"
+  ],
+  "people": [
+    { "name": "Jolene Hartsell", "role": "Owner and electrician", "years": 21, "bio": "Jolene started Varrowmere in 2016 and still does most of the panel jobs herself." },
+    { "name": "Andre Vukaj", "role": "Electrician", "years": 8, "bio": "Andre takes most of the same-day calls for power loss and hot outlets." }
+  ]
+}

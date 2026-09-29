@@ -1,0 +1,101 @@
+{
+  "path": "/contact",
+  "title": "Contact Varrowmere Electric | (586) 555-0133",
+  "metaDescription": "Call Varrowmere Electric at (586) 555-0133. A person answers from 7 a.m. to 9 p.m., seven days a week. Roseville, MI and south Macomb County.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Contact",
+      "heading": "Call and talk to a person",
+      "body": "7 a.m. to 9 p.m., seven days a week.",
+      "claims": [
+        {
+          "text": "7 a.m. to 9 p.m.",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "contact",
+      "takeaways": [],
+      "eyebrow": "Phone and hours",
+      "heading": "Varrowmere Electric",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Towns we cover",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Roseville",
+        "Eastpointe",
+        "St. Clair Shores",
+        "Fraser",
+        "Warren",
+        "Clinton Township"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

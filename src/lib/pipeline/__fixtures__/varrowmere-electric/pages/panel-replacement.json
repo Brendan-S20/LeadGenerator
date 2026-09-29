@@ -1,0 +1,178 @@
+{
+  "path": "/panel-replacement",
+  "title": "Electrical Panel Replacement, Roseville, MI",
+  "metaDescription": "Panel replacement in Roseville and south Macomb: $2,400 to $4,200 for 100 or 200 amp, with the city permit and inspection included.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "100 or 200 amp panel: $2,400 to $4,200.",
+        "Permit and city inspection included.",
+        "2 years on labor."
+      ],
+      "eyebrow": "Roseville, MI",
+      "heading": "A new panel, with the permit and inspection handled",
+      "body": "We replace old fuse boxes and worn panels. We pull the city permit and book the inspection, and the price includes both.",
+      "claims": [
+        {
+          "text": "panel replacement with permit",
+          "sourceField": "services"
+        },
+        {
+          "text": "permit and inspection",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "panel-replacement-detail",
+      "actions": [
+        {
+          "label": "Call Now (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What is in the price",
+      "claims": [],
+      "items": [
+        {
+          "title": "The panel and breakers",
+          "text": "A new 100 or 200 amp panel with new breakers.",
+          "honest": false
+        },
+        {
+          "title": "The permit",
+          "text": "We pull it from your city.",
+          "honest": false
+        },
+        {
+          "title": "The inspection",
+          "text": "We book it with your city.",
+          "honest": false
+        },
+        {
+          "title": "The old panel",
+          "text": "The old panel or fuse box taken out.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Panel replacement, 100 or 200 amp",
+          "low": 2400,
+          "high": 4200,
+          "includes": "Panel, breakers, permit and the city inspection"
+        },
+        {
+          "label": "New 20 amp circuit",
+          "low": 350,
+          "high": 700,
+          "includes": "Wire run, breaker and one outlet"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do I need a new panel?",
+          "text": "Not always. If one breaker is bad, a $160 to $320 fix may be enough. Ask us to check before you buy a panel.",
+          "honest": true
+        },
+        {
+          "title": "Should I get more than one quote?",
+          "text": "Yes, for a job this size. Check that each quote includes the permit and the inspection.",
+          "honest": true
+        },
+        {
+          "title": "Will my power be off?",
+          "text": "Yes, while the old panel comes out and the new one goes in.",
+          "honest": false
+        },
+        {
+          "title": "What changes the price?",
+          "text": "100 or 200 amp, how far the panel moves, and how much old wiring we find.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Get a price on a new panel",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

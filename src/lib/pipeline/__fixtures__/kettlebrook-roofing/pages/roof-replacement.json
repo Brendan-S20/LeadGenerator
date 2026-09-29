@@ -1,0 +1,220 @@
+{
+  "path": "/roof-replacement",
+  "title": "Roof Replacement in Clawson, MI",
+  "metaDescription": "What a roof replacement costs in Clawson, Royal Oak and Troy: $10,500 to $17,500 for a typical house, with the deck checked and photographed first.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Full roof replacement: $10,500 to $17,500.",
+        "You get one written price before any work starts.",
+        "The Deck Photo Walk: photos of what we find, sent to you before you sign.",
+        "8 year workmanship warranty on full replacements."
+      ],
+      "eyebrow": "Roof Replacement",
+      "heading": "What a new roof costs here, and what is in the price",
+      "body": "We tear the old roof off to the deck and put on a new one. Before you sign, The Deck Photo Walk shows you photos of the deck, the flashing and the old layers.",
+      "claims": [
+        {
+          "text": "tear-off to the deck",
+          "sourceField": "services"
+        },
+        {
+          "text": "The Deck Photo Walk",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "roof-replacement-detail",
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Price range",
+      "heading": "How much does a roof replacement cost in Clawson?",
+      "claims": [
+        {
+          "text": "Full roof replacement",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Full roof replacement",
+          "low": 10500,
+          "high": 17500,
+          "unit": "typical house",
+          "includes": "Tear-off, ice and water shield, new flashing, cleanup"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "How big the roof is and how steep",
+        "How many old layers come off",
+        "Rotted deck boards found under the shingles",
+        "Chimneys, skylights and wall flashing"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What is in that price?",
+      "claims": [],
+      "items": [
+        {
+          "title": "Tear-off to the deck",
+          "text": "All old layers come off, so the deck can be checked.",
+          "honest": false
+        },
+        {
+          "title": "Ice and water shield",
+          "text": "A leak barrier under the new shingles.",
+          "honest": false
+        },
+        {
+          "title": "New flashing",
+          "text": "Around chimneys, walls and vents.",
+          "honest": false
+        },
+        {
+          "title": "Cleanup",
+          "text": "Old shingles and nails hauled away.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "How The Deck Photo Walk works on a replacement",
+      "claims": [
+        {
+          "text": "The Deck Photo Walk",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "We look at the roof",
+          "text": "We go up on it. We do not quote from the driveway.",
+          "honest": false
+        },
+        {
+          "title": "You see the photos",
+          "text": "Soft spots, bad flashing and old layers, photographed and sent to you.",
+          "honest": false
+        },
+        {
+          "title": "You get a written price",
+          "text": "One number, what it covers, and the price per deck board if we find rot.",
+          "honest": false
+        },
+        {
+          "title": "We check it after",
+          "text": "Dana comes back once the crew is done and walks the roof again.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions worth asking any roofer",
+      "claims": [],
+      "items": [
+        {
+          "title": "What happens if the deck is worse than the photos showed?",
+          "text": "You get photos of it and the per-board price from your written estimate before we replace any board.",
+          "honest": false
+        },
+        {
+          "title": "Why is my price different from my neighbor's?",
+          "text": "Size, pitch, the number of old layers and chimney flashing all change the price. Two houses on one street can be thousands apart.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a full replacement?",
+          "text": "Not always. If the roof is sound and the leak is at one spot, a repair in the $450 to $2,200 range may be the better call.",
+          "honest": true
+        },
+        {
+          "title": "How many estimates should I get?",
+          "text": "Two or three written ones. Line them up and check that each one includes tear-off, ice and water shield and new flashing.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Get a written price for a new roof",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

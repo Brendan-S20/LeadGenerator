@@ -294,6 +294,16 @@ export type SitePlan = z.infer<typeof SitePlan>;
 /** The confirmed record. The only legitimate input to generation. ADR-0003. */
 export const BusinessFacts = z.object({
   tenantId: z.string().uuid(),
+  /**
+   * SG1: this business is made up, for the public sample gallery. docs/03
+   * INV-10, ruling 2026-09-29 (sprint kk). Every claim, checkout, billing,
+   * publish, photo link, transactional and outbound path refuses a record
+   * carrying it (`refuseSample` in ./sample), and the renderer draws the SG4
+   * label from it rather than from copy. Absent on every real record, so a real
+   * record's prompts and digests are unchanged by the field existing. It is
+   * not a fact about the business, so no claim may cite it.
+   */
+  sample: z.boolean().optional(),
   legalName: z.string(),
   displayName: z.string(),
   phone: z.string().optional(),

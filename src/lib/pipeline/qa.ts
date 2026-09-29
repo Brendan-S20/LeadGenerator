@@ -7,6 +7,7 @@ import {
   pack,
   type PackId,
 } from "@/lib/industry/packs";
+import { sampleFactViolations } from "@/lib/schemas/sample";
 
 /**
  * The QA gate. Stage 6 of the pipeline.
@@ -150,9 +151,17 @@ function servicePages(pages: SitePage[]): SitePage[] {
   return pages.filter((p) => isServicePagePath(p.path));
 }
 
+/**
+ * Fields of the record that are about the record, not about the business. A
+ * claim citing one is not sourced by it: `sample: true` says the business is
+ * made up, which is the opposite of a fact about it (SG1).
+ */
+const NOT_A_FACT = new Set(["sample"]);
+
 function populatedFields(facts: BusinessFacts): Set<string> {
   const out = new Set<string>();
   for (const [key, value] of Object.entries(facts)) {
+    if (NOT_A_FACT.has(key)) continue;
     if (value === undefined || value === null) continue;
     if (Array.isArray(value) && value.length === 0) continue;
     if (typeof value === "string" && value.trim() === "") continue;
@@ -515,6 +524,38 @@ export function runQaGate(
             });
           }
         }
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Sample businesses. docs/03 INV-10, ruling 2026-09-29 (sprint kk).       */
+  /* ---------------------------------------------------------------------- */
+
+  if (facts.sample === true) {
+    // SG1: a made-up business never reaches a publish run. generateSite
+    // refuses before PLAN; this holds for a caller that gates pages directly.
+    if (surface === "publish") {
+      findings.push({
+        severity: "blocker",
+        rule: "SG1 sample-publish",
+        where: "business_facts.sample",
+        detail: "A sample record is made up and never publishes. It renders on /samples only.",
+      });
+    }
+    // SG3: every value that could reach a real line, inbox, licence or mark
+    // holder is fictional by construction, checked on every run.
+    for (const v of sampleFactViolations(facts)) {
+      findings.push({ severity: "blocker", rule: "SG3 sample-fictional-values", where: `business_facts.${v.field}`, detail: v.detail });
+    }
+    // SG7: no review-shaped content on a sample, invented or otherwise. A
+    // reviews section renders the way it does for a buyer with no reviews.
+    if (proof && (proof.reviews.length > 0 || proof.averageRating !== undefined || proof.reviewCount !== undefined)) {
+      findings.push({
+        severity: "blocker",
+        rule: "SG7 sample-review-content",
+        where: "proof feed",
+        detail: "A sample carries no review, rating or count. No buyer has a proof feed today, and an invented review on a page a real reader sees is the case the 10l ruling closed.",
       });
     }
   }

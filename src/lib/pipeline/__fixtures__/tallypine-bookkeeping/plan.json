@@ -1,0 +1,74 @@
+{
+  "tone": "established",
+  "theme": "harbor",
+  "pack": "professional_b2b",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Tallypine Bookkeeping",
+      "navLabel": "Home",
+      "purpose": "Get a small business owner to book a free consultation, by showing fees, the people and the monthly close.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "services",
+        "bios",
+        "process",
+        "fees",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/monthly-bookkeeping",
+      "title": "Monthly Bookkeeping",
+      "navLabel": "Bookkeeping",
+      "purpose": "The core service, the flat fee, and the tenth day close.",
+      "sections": [
+        "hero",
+        "services",
+        "fees",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/payroll",
+      "title": "Payroll",
+      "navLabel": "Payroll",
+      "purpose": "Payroll for teams of 1 to 25, with the fee.",
+      "sections": [
+        "hero",
+        "services",
+        "fees",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/catch-up-bookkeeping",
+      "title": "Catch-Up Bookkeeping",
+      "navLabel": "Catch-Up",
+      "purpose": "Owners who are months behind, and how the price is set.",
+      "sections": [
+        "hero",
+        "services",
+        "fees",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the towns served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

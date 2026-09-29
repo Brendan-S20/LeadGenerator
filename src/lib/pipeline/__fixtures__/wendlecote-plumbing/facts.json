@@ -1,0 +1,101 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000102",
+  "sample": true,
+  "legalName": "Wendlecote Plumbing",
+  "displayName": "Wendlecote Plumbing",
+  "phone": "(734) 555-0127",
+  "email": "dispatch@example.net",
+  "city": "Wyandotte",
+  "region": "MI",
+  "postalCode": "48192",
+  "serviceArea": [
+    "Wyandotte",
+    "Southgate",
+    "Riverview",
+    "Trenton",
+    "Lincoln Park",
+    "Allen Park"
+  ],
+  "hours": {
+    "mon": "7:00-18:00",
+    "tue": "7:00-18:00",
+    "wed": "7:00-18:00",
+    "thu": "7:00-18:00",
+    "fri": "7:00-18:00",
+    "sat": "8:00-14:00",
+    "sun": "emergency calls only"
+  },
+  "services": [
+    {
+      "name": "Burst and leaking pipes",
+      "description": "Find the leak, shut it down, and replace the bad section of pipe."
+    },
+    {
+      "name": "Drain and sewer backups",
+      "description": "Kitchen, tub and floor drains, and main sewer lines cleared with a cable machine."
+    },
+    {
+      "name": "Water heaters",
+      "description": "Repair or same-week replacement of tank water heaters."
+    },
+    {
+      "name": "Sump pumps",
+      "description": "Failed pumps replaced, and battery backup pumps added."
+    }
+  ],
+  "description": "Downriver plumbing shop based in Wyandotte. Most calls are leaks, backed-up drains and dead water heaters in older houses.",
+  "differentiators": [
+    "A person answers the phone every day from 6 a.m. to 11 p.m.",
+    "The price is set before the work starts, not by the hour",
+    "The plumber who comes out is the one who does the job"
+  ],
+  "yearFounded": 2014,
+  "jobsCompleted": 3106,
+  "warranty": "1 year on parts and labor for every repair we make",
+  "responsePromise": "We answer from 6 a.m. to 11 p.m., seven days a week. For water coming through a ceiling or a sewer backing up in Wyandotte, Southgate or Riverview, a plumber is at your door within 2 hours.",
+  "priceRanges": [
+    {
+      "label": "Service call and first half hour",
+      "low": 95,
+      "high": 170,
+      "includes": "$95 on weekdays before 6 p.m. and $170 in the evening or on Sunday"
+    },
+    {
+      "label": "Main sewer line cleared",
+      "low": 225,
+      "high": 450,
+      "includes": "Cable machine through the cleanout, and a camera check if the line backs up again"
+    },
+    {
+      "label": "Water heater replaced, 40 gallon gas",
+      "low": 1450,
+      "high": 2300,
+      "includes": "Heater, venting, gas and water connections, haul-away"
+    },
+    {
+      "label": "Sump pump replaced",
+      "low": 650,
+      "high": 1200,
+      "includes": "Pump, check valve, and testing"
+    }
+  ],
+  "priceDrivers": [
+    "Evening and Sunday calls cost more to send a plumber out",
+    "Pipe inside a finished wall or ceiling takes longer to reach",
+    "Old steel pipe sometimes has to be replaced past the leak"
+  ],
+  "people": [
+    {
+      "name": "Renata Blaszak",
+      "role": "Owner and plumber",
+      "years": 19,
+      "bio": "Renata started the shop in 2014 and still takes emergency calls most nights."
+    },
+    {
+      "name": "Owen Petrakis",
+      "role": "Plumber",
+      "years": 7,
+      "bio": "Owen handles most of the drain and sewer calls."
+    }
+  ]
+}

@@ -1,0 +1,323 @@
+{
+  "path": "/",
+  "title": "Cabinet Showroom in Ferndale, MI | Birchcombe Cabinet Works",
+  "metaDescription": "Kitchen cabinets, vanities and built-ins made in our Ferndale shop. Prices posted, open Tuesday to Saturday, free parking behind the building.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Ferndale, MI",
+      "heading": "Cabinets built in the shop behind our Ferndale showroom",
+      "body": "Open Tuesday to Saturday, with free parking in our own lot. Bring your room sizes and a few photos. Ruth sketches a layout and a price at the table.",
+      "claims": [
+        {
+          "text": "built in the shop behind the showroom",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "free parking in our own lot",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-showroom",
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "catalog",
+      "takeaways": [],
+      "eyebrow": "In the showroom",
+      "heading": "What you can see and price on a visit",
+      "claims": [
+        {
+          "text": "services and price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Kitchen cabinets",
+          "text": "Base and wall cabinets in maple or white oak, built to fit.",
+          "meta": "$380 to $520 per ft",
+          "honest": false
+        },
+        {
+          "title": "Painted shaker doors",
+          "text": "Our Painted Line, in 14 colors.",
+          "honest": false
+        },
+        {
+          "title": "Bathroom vanities",
+          "text": "Built to the inch for small or odd-shaped rooms.",
+          "meta": "$1,400 to $2,600, 36 in",
+          "honest": false
+        },
+        {
+          "title": "Built-ins",
+          "text": "Mudroom benches, bookcases and pantry shelving.",
+          "honest": false
+        },
+        {
+          "title": "Cabinet refacing",
+          "text": "New doors and fronts on the boxes you have.",
+          "meta": "$7,500 to $12,000, 10 by 12",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "brands",
+      "takeaways": [],
+      "eyebrow": "Our lines",
+      "heading": "Two lines, both built here",
+      "body": "Everything in the showroom was built in the shop behind it.",
+      "claims": [
+        {
+          "text": "Birchcombe Shop Line and Birchcombe Painted Line",
+          "sourceField": "brands"
+        }
+      ],
+      "items": [
+        {
+          "title": "Birchcombe Shop Line",
+          "text": "Maple and white oak cabinets built in our Ferndale shop.",
+          "honest": false
+        },
+        {
+          "title": "Birchcombe Painted Line",
+          "text": "Painted shaker doors in 14 colors.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "showroom",
+      "takeaways": [],
+      "eyebrow": "Visit",
+      "heading": "Plan your visit",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        },
+        {
+          "text": "parking and what to bring",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [
+        {
+          "title": "Parking",
+          "text": "Free, in our own lot behind the building.",
+          "honest": false
+        },
+        {
+          "title": "What to bring",
+          "text": "Your wall lengths and a few photos of the room.",
+          "honest": false
+        },
+        {
+          "title": "Late night",
+          "text": "Open until 8 p.m. on Thursday.",
+          "honest": false
+        },
+        {
+          "title": "See the shop",
+          "text": "You can walk back and see where the cabinets are built.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we build and install",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Kitchen cabinets",
+          "text": "Base and wall cabinets built in our shop to fit your kitchen.",
+          "honest": false
+        },
+        {
+          "title": "Bathroom vanities",
+          "text": "Vanities built to the inch for small and odd-shaped bathrooms.",
+          "honest": false
+        },
+        {
+          "title": "Built-ins",
+          "text": "Mudroom benches, bookcases and pantry shelving.",
+          "honest": false
+        },
+        {
+          "title": "Cabinet refacing",
+          "text": "New doors, drawer fronts and panels on the cabinet boxes you already have.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "gallery",
+      "takeaways": [],
+      "eyebrow": "Recent work",
+      "heading": "Recent jobs, and the town they were in",
+      "claims": [
+        {
+          "text": "recent jobs",
+          "sourceField": "gallery"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [
+        {
+          "caption": "Painted shaker kitchen, 11 foot wall",
+          "town": "Royal Oak",
+          "date": "August 2026"
+        },
+        {
+          "caption": "White oak vanity for a 1920s bathroom",
+          "town": "Huntington Woods",
+          "date": "July 2026"
+        },
+        {
+          "caption": "Mudroom bench and cubbies",
+          "town": "Ferndale",
+          "date": "June 2026"
+        }
+      ],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you drive over",
+      "claims": [],
+      "items": [
+        {
+          "title": "What should I bring?",
+          "text": "Your wall lengths and a few photos. Ruth sketches a layout and a price at the table.",
+          "honest": false
+        },
+        {
+          "title": "Is refacing cheaper than new cabinets?",
+          "text": "Usually, if your cabinet boxes are sound. If they are water damaged or sagging, new cabinets are the better buy.",
+          "honest": true
+        },
+        {
+          "title": "Should I get prices from other shops?",
+          "text": "Yes. Compare the price per linear foot and check that install is included in each one.",
+          "honest": true
+        },
+        {
+          "title": "Why do painted doors cost more?",
+          "text": "Paint takes more prep and more coats than stain.",
+          "honest": false
+        },
+        {
+          "title": "Are the cabinets covered?",
+          "text": "5 years on the boxes, doors and hinges we build and install.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Bring your room sizes and see the cabinets in person",
+      "body": "Tuesday to Saturday. Free parking behind the building.",
+      "claims": [
+        {
+          "text": "hours and parking",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

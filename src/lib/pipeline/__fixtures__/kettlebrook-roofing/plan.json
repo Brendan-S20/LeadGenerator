@@ -1,0 +1,77 @@
+{
+  "tone": "plainspoken",
+  "theme": "ironwood",
+  "pack": "trades_replacement",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Kettlebrook Roofing",
+      "navLabel": "Home",
+      "purpose": "Get a Clawson, Royal Oak or Troy homeowner with an old or leaking roof to ask for an estimate or call.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "services",
+        "gallery",
+        "reviews",
+        "pricing",
+        "process",
+        "service_area",
+        "team",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/roof-replacement",
+      "title": "Roof Replacement",
+      "navLabel": "Replacement",
+      "purpose": "The money page. What a tear-off involves, what it costs, and how the deck is handled.",
+      "sections": [
+        "hero",
+        "pricing",
+        "services",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/roof-repair",
+      "title": "Roof Repair",
+      "navLabel": "Repair",
+      "purpose": "Catch the homeowner with a leak, who is a different buyer from the replacement buyer.",
+      "sections": [
+        "hero",
+        "pricing",
+        "services",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/gutters",
+      "title": "Gutters",
+      "navLabel": "Gutters",
+      "purpose": "Seamless gutters as their own findable service, with the price range.",
+      "sections": [
+        "hero",
+        "pricing",
+        "services",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours, address and the towns served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

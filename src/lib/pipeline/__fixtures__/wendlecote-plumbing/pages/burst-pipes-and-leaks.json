@@ -1,0 +1,172 @@
+{
+  "path": "/burst-pipes-and-leaks",
+  "title": "Burst Pipes and Leaks in Wyandotte, MI",
+  "metaDescription": "Burst pipe or water through a ceiling in Wyandotte, Southgate or Riverview? A plumber within 2 hours. Service call $95 on weekdays.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Shut off the main water valve first.",
+        "Within 2 hours in Wyandotte, Southgate and Riverview.",
+        "Service call: $95 weekdays, $170 evenings and Sunday."
+      ],
+      "eyebrow": "Wyandotte, MI",
+      "heading": "Water coming through a ceiling is a 2 hour call",
+      "body": "Shut off the main water valve if you can, then call. In Wyandotte, Southgate and Riverview, a plumber is at your door within 2 hours.",
+      "claims": [
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "burst and leaking pipes",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "burst-pipes-and-leaks-detail",
+      "actions": [
+        {
+          "label": "Call Now (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we do on a leak call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Find the leak",
+          "text": "Which is not always right above the stain.",
+          "honest": false
+        },
+        {
+          "title": "Shut it down",
+          "text": "So the water stops while we work.",
+          "honest": false
+        },
+        {
+          "title": "Replace the bad section",
+          "text": "Cut out the damaged pipe and put in new.",
+          "honest": false
+        },
+        {
+          "title": "Check past the leak",
+          "text": "Old steel pipe sometimes has to be replaced past the leak.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Service call and first half hour",
+          "low": 95,
+          "high": 170,
+          "includes": "$95 on weekdays before 6 p.m. and $170 in the evening or on Sunday"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Where is my main water valve?",
+          "text": "Usually where the water line comes into the basement, near the meter.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a plumber or a water damage company?",
+          "text": "Both, if water soaked walls or floors. We stop the leak. A drying company dries the house.",
+          "honest": true
+        },
+        {
+          "title": "Why does a leak in a finished ceiling cost more?",
+          "text": "The pipe takes longer to reach when the wall or ceiling is finished.",
+          "honest": false
+        },
+        {
+          "title": "Is the repair covered?",
+          "text": "1 year on parts and labor for every repair we make.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about a leak",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

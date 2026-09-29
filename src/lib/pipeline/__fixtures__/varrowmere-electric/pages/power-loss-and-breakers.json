@@ -1,0 +1,178 @@
+{
+  "path": "/power-loss-and-breakers",
+  "title": "Power Loss and Tripping Breakers, Roseville",
+  "metaDescription": "Half the house dark or a breaker that will not reset in Roseville or south Macomb? Service call $110 on weekdays. A person answers 7 a.m. to 9 p.m.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Service call: $110 on weekdays, $185 evenings and Sunday.",
+        "A breaker or outlet replaced: $160 to $320.",
+        "You hear the price before any work starts."
+      ],
+      "eyebrow": "Roseville, MI",
+      "heading": "Half the house is dark, or a breaker will not stay on",
+      "body": "Partial power loss often comes down to one breaker, one loose connection or one bad outlet. We find it and tell you the price before we fix it.",
+      "claims": [
+        {
+          "text": "power loss and tripping breakers",
+          "sourceField": "services"
+        },
+        {
+          "text": "flat price before work",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "power-loss-and-breakers-detail",
+      "actions": [
+        {
+          "label": "Call Now (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we check",
+      "claims": [],
+      "items": [
+        {
+          "title": "The panel",
+          "text": "Breakers that are tripped, worn or loose.",
+          "honest": false
+        },
+        {
+          "title": "The circuit",
+          "text": "Outlets and switches between the panel and the dead spot.",
+          "honest": false
+        },
+        {
+          "title": "Shared circuits",
+          "text": "Two rooms on one breaker, which trips when both are in use.",
+          "honest": false
+        },
+        {
+          "title": "Outdoor outlets",
+          "text": "Wet or cracked covers that trip a circuit.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Service call and diagnosis",
+          "low": 110,
+          "high": 185,
+          "includes": "$110 on weekdays and $185 on evenings and Sunday. Finding the fault and the first half hour"
+        },
+        {
+          "label": "Breaker or outlet replaced",
+          "low": 160,
+          "high": 320,
+          "includes": "Part, labor and testing the circuit"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Is it safe to keep resetting a breaker?",
+          "text": "Once is fine. If it trips again, stop. Something on that circuit is drawing too much or is damaged.",
+          "honest": true
+        },
+        {
+          "title": "Could the problem be on the power company's side?",
+          "text": "Yes. If your whole house or your street is dark, call the power company first. We cannot fix their lines.",
+          "honest": true
+        },
+        {
+          "title": "What does the service call cover?",
+          "text": "Finding the fault and the first half hour of work.",
+          "honest": false
+        },
+        {
+          "title": "Will I need a new panel?",
+          "text": "Often not. A single bad breaker or outlet is a $160 to $320 fix.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Get the power back on",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "tone": "plainspoken",
+  "theme": "dispatch",
+  "pack": "trades_emergency",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Wendlecote Plumbing",
+      "navLabel": "Home",
+      "purpose": "Get a Downriver homeowner with water on the floor to call now, and show when someone will come.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "availability",
+        "services",
+        "reviews",
+        "service_area",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/burst-pipes-and-leaks",
+      "title": "Burst Pipes and Leaks",
+      "navLabel": "Leaks",
+      "purpose": "The caller with water coming through a ceiling. What to do now and what it costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/drains-and-sewers",
+      "title": "Drain and Sewer Backups",
+      "navLabel": "Drains",
+      "purpose": "The caller with a backed-up floor drain or main line.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/water-heaters-and-sump-pumps",
+      "title": "Water Heaters and Sump Pumps",
+      "navLabel": "Heaters & Pumps",
+      "purpose": "No hot water or a dead sump pump, repair or replace.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the towns served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

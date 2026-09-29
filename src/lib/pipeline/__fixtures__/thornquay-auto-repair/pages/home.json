@@ -1,0 +1,404 @@
+{
+  "path": "/",
+  "title": "Auto Repair in Dearborn, MI | Thornquay Auto Repair",
+  "metaDescription": "Independent auto repair in Dearborn. $120 diagnosis that comes off the bill, a photo of every part before we replace it, 24 month warranty.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Dearborn, MI",
+      "heading": "Nothing gets fixed until you see a photo and say yes",
+      "body": "Thornquay is a four bay shop in Dearborn. Under The Photo First Rule, we text you a photo of every part we want to replace, with the price, before we touch it.",
+      "claims": [
+        {
+          "text": "four bay independent shop in Dearborn",
+          "sourceField": "description"
+        },
+        {
+          "text": "The Photo First Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-bay",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "Posted, not hidden",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "$120",
+          "label": "diagnosis, off the bill if we fix it",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "value": "24 mo / 24,000 mi",
+          "label": "parts and labor warranty",
+          "sourceField": "warranty"
+        },
+        {
+          "value": "2",
+          "label": "named technicians",
+          "sourceField": "people"
+        },
+        {
+          "value": "2012",
+          "label": "the year we opened",
+          "sourceField": "yearFounded"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "specialties",
+      "takeaways": [],
+      "eyebrow": "What we work on",
+      "heading": "Do we work on your car?",
+      "body": "Daily drivers, work trucks and family cars, 2008 and newer.",
+      "claims": [
+        {
+          "text": "specialties",
+          "sourceField": "specialties"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Domestic cars, trucks and SUVs, 2008 and newer",
+        "Japanese and Korean imports",
+        "Half-ton and three-quarter-ton pickups",
+        "Hybrid brakes and cooling systems"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we fix",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Check engine light",
+          "text": "Scan, road test and a written finding before any repair.",
+          "meta": "$120",
+          "honest": false
+        },
+        {
+          "title": "Brakes",
+          "text": "Pads, rotors, calipers and brake lines.",
+          "meta": "$320 to $520",
+          "honest": false
+        },
+        {
+          "title": "Cooling system",
+          "text": "Leaks, water pumps, thermostats and radiators.",
+          "meta": "$450 to $950",
+          "honest": false
+        },
+        {
+          "title": "Oil changes and maintenance",
+          "text": "Oil, filters, fluids and tire rotation on the maker's schedule.",
+          "meta": "$65 to $95",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "diagnostic_policy",
+      "takeaways": [],
+      "eyebrow": "The $120 diagnosis",
+      "heading": "What a diagnosis costs, and what you get for it",
+      "body": "$120 for a check engine light or electrical diagnosis. If we do the repair, the $120 comes off the bill. If you say no, you pay the $120 and nothing else.",
+      "claims": [
+        {
+          "text": "$120, comes off the bill",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "text": "nothing gets fixed until you say yes",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "We find the problem",
+          "text": "Road test, scan and a look underneath.",
+          "honest": false
+        },
+        {
+          "title": "You get a photo and a price",
+          "text": "Texted to your phone, with the part, the labor and the total.",
+          "honest": false
+        },
+        {
+          "title": "You decide",
+          "text": "Say yes, say no, or ask what can wait. There is no charge to say no beyond the diagnosis.",
+          "honest": false
+        },
+        {
+          "title": "Old parts go in your trunk",
+          "text": "So you can see what came off.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "team",
+      "takeaways": [],
+      "eyebrow": "The people",
+      "heading": "Who you deal with, by name",
+      "claims": [
+        {
+          "text": "Hana Morcos, Dev Ellison, Pete Radulski",
+          "sourceField": "people"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Hana Morcos",
+          "role": "Owner and service writer",
+          "years": 18,
+          "bio": "Hana writes every estimate and sends the photos. If you have a question about a price, she is the one who answers it."
+        },
+        {
+          "name": "Dev Ellison",
+          "role": "Technician, diagnosis and electrical",
+          "years": 14,
+          "bio": "Dev handles check engine lights and electrical problems."
+        },
+        {
+          "name": "Pete Radulski",
+          "role": "Technician, brakes and cooling",
+          "years": 11,
+          "bio": "Pete does most of the brake, suspension and cooling work."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "warranty",
+      "takeaways": [],
+      "eyebrow": "Warranty",
+      "heading": "What the warranty covers",
+      "body": "24 months or 24,000 miles, whichever comes first. It covers parts and labor on repairs we do.",
+      "claims": [
+        {
+          "text": "24 months or 24,000 miles on parts and labor",
+          "sourceField": "warranty"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What common jobs cost",
+      "body": "Ranges for most cars and light trucks. Your price comes by text, with a photo, before we start.",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Synthetic oil change",
+          "low": 65,
+          "high": 95,
+          "includes": "Up to 6 quarts, filter, and a tire and fluid check"
+        },
+        {
+          "label": "Front brake pads and rotors",
+          "low": 320,
+          "high": 520,
+          "includes": "Pads, two rotors, hardware and a road test"
+        },
+        {
+          "label": "Coolant flush",
+          "low": 140,
+          "high": 190,
+          "includes": "Drain, flush, new coolant and a pressure test"
+        },
+        {
+          "label": "Water pump replaced",
+          "low": 450,
+          "high": 950,
+          "includes": "Pump, gasket, coolant and labor"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "How hard the part is to reach on your engine",
+        "Whether rusted bolts have to be cut out",
+        "Parts prices, which we show you on the estimate"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "booking",
+      "takeaways": [],
+      "eyebrow": "Hours",
+      "heading": "Book a time",
+      "body": "Monday to Friday 7:30 a.m. to 6 p.m. Saturday 8 a.m. to 1 p.m. Closed Sunday.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions drivers ask us",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do I have to fix everything you find?",
+          "text": "No. You say yes or no to each item. Ask what can wait and we will tell you.",
+          "honest": true
+        },
+        {
+          "title": "Is my dealer a better choice?",
+          "text": "For recall work, yes. Recalls are done free at the dealer, so go there for those.",
+          "honest": true
+        },
+        {
+          "title": "Can I see the old parts?",
+          "text": "Yes. They go in a box in your trunk unless you tell us to toss them.",
+          "honest": false
+        },
+        {
+          "title": "What does the $120 cover?",
+          "text": "Finding the problem on a check engine light or electrical fault. It comes off the bill if we do the repair.",
+          "honest": false
+        },
+        {
+          "title": "How long is the warranty?",
+          "text": "24 months or 24,000 miles on parts and labor, whichever comes first.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a time, or call with a question",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

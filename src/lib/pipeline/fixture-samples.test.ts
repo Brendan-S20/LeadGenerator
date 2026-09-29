@@ -1,0 +1,249 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { BusinessFacts, type SitePage } from "@/lib/schemas/site";
+import { SampleRecordRefusal, sampleFactViolations } from "@/lib/schemas/sample";
+import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { setProviders } from "@/lib/providers";
+import type { ModelProvider } from "@/lib/providers/types";
+import { renderSite } from "@/lib/render/html";
+import { THEME_IDS } from "@/lib/design/themes";
+import { PACKS } from "@/lib/industry/packs";
+import { generateSite, type GenerationResult } from "./run";
+import { runQaGate } from "./qa";
+import { gateRenderedSite } from "./qa-rendered";
+import { SAMPLE_FIXTURES, SAMPLE_FIXTURE_ROOT, gateSample, loadSampleFixture } from "./fixture-samples";
+
+/**
+ * The public sample gallery's fixtures. docs/03 INV-10, ruling 2026-09-29
+ * (sprint kk). SG9 asks for three things of the fixtures: a scan that fails on
+ * a non-fictional phone, email or licence or any certification; an SG2 record
+ * for every sample; and (with SG8) each sample passing the QA gate against its
+ * own facts. This adds the rendered gate in every theme, the refusals SG1 puts
+ * on the pipeline, and the rule that the gallery list and the flag agree.
+ */
+
+function useProvider(models: ModelProvider) {
+  setProviders({
+    models,
+    places: null as never,
+    gbp: null as never,
+    domains: null as never,
+    email: null as never,
+    outbound: null as never,
+  });
+}
+
+/** A provider that fails the test if the pipeline spends a call. */
+const noCalls: ModelProvider = {
+  async structured() {
+    throw new Error("A model call was made for a run that must refuse before PLAN.");
+  },
+};
+
+const blockers = <F extends { severity: string }>(findings: F[]): F[] => findings.filter((f) => f.severity === "blocker");
+
+describe("the sample list and the SG1 flag agree", () => {
+  it("lists six to eight samples, as Brendan approved", () => {
+    expect(SAMPLE_FIXTURES.length).toBeGreaterThanOrEqual(6);
+    expect(SAMPLE_FIXTURES.length).toBeLessThanOrEqual(8);
+  });
+
+  it("flags every listed sample, and lists every flagged fixture", () => {
+    const flagged = readdirSync(SAMPLE_FIXTURE_ROOT)
+      .filter((d) => existsSync(join(SAMPLE_FIXTURE_ROOT, d, "facts.json")))
+      .filter((d) => (JSON.parse(readFileSync(join(SAMPLE_FIXTURE_ROOT, d, "facts.json"), "utf8")) as { sample?: unknown }).sample === true)
+      .sort();
+    expect(flagged).toEqual(SAMPLE_FIXTURES.map((s) => s.slug).sort());
+  });
+
+  it("never lists the private roofing fixture, which fails SG2", () => {
+    expect(SAMPLE_FIXTURES.map((s) => s.slug)).not.toContain("vandenberg-roofing");
+  });
+
+  it("spreads the samples across the rotation packs, with no medical or dental sample", () => {
+    const packs = new Set(SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).plan.pack));
+    expect(packs.has("medical_dental")).toBe(false);
+    for (const p of ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b"]) {
+      expect(packs.has(p as never)).toBe(true);
+    }
+  });
+
+  it("uses a different phone line for every sample", () => {
+    const phones = SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).facts.phone);
+    expect(new Set(phones).size).toBe(phones.length);
+  });
+});
+
+describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug) => {
+  const dir = join(SAMPLE_FIXTURE_ROOT, slug);
+  let result: GenerationResult;
+
+  beforeAll(async () => {
+    useProvider(fakeModelProvider(dir));
+    const sample = loadSampleFixture(slug);
+    result = await generateSite(sample.facts, { ...(sample.proof ? { proof: sample.proof } : {}), surface: "preview" });
+  });
+
+  it("SG9 scan: SG3 values are fictional by construction", () => {
+    const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    expect(sampleFactViolations(facts)).toEqual([]);
+    expect(facts.phone).toMatch(/^\((313|248|947|586|734)\) 555-01\d\d$/);
+    expect(facts.email ?? "a@example.com").toMatch(/@(example\.(com|net|org)|[a-z0-9-]+\.example)$/);
+    for (const l of facts.licenses) if (l.number) expect(l.number).toMatch(/^SAMPLE-\d+$/);
+    expect(facts.certifications).toEqual([]);
+  });
+
+  it("SG9: carries its SG2 name check, dated, with the queries and the result", () => {
+    const readme = join(dir, "README.md");
+    expect(existsSync(readme)).toBe(true);
+    const text = readFileSync(readme, "utf8");
+    const facts = loadSampleFixture(slug).facts;
+    expect(text).toContain("SG2");
+    expect(text).toContain(facts.displayName);
+    expect(text).toMatch(/2026-\d\d-\d\d/);
+    expect(text).toMatch(/LARA licensee search/i);
+    expect(text).toMatch(/business entity search/i);
+    expect(text).toMatch(/web search/i);
+    expect(text).toMatch(/^Result: /m);
+    if (facts.street) {
+      expect(text).toContain(facts.street.replace(/^\d+\s+/, ""));
+      expect(text).toMatch(/street check/i);
+    }
+  });
+
+  it("was recorded through the handoff channel, not written by hand into the fixture", () => {
+    const record = JSON.parse(readFileSync(join(dir, "handoff.json"), "utf8")) as { channel: string; qaPassed: boolean; costUsd: number };
+    expect(record.channel).toBe("handoff");
+    expect(record.qaPassed).toBe(true);
+    expect(record.costUsd).toBe(0);
+  });
+
+  it("SG7: carries no review, rating or count", () => {
+    const proof = loadSampleFixture(slug).proof;
+    if (proof) {
+      expect(proof.reviews).toEqual([]);
+      expect(proof.averageRating).toBeUndefined();
+      expect(proof.reviewCount).toBeUndefined();
+    }
+  });
+
+  it("SG8: passes the QA gate against its own facts, with no blocker and no warning", () => {
+    expect(blockers(result.qa.findings)).toEqual([]);
+    expect(result.qa.findings).toEqual([]);
+    expect(result.qa.passed).toBe(true);
+  });
+
+  it("the replay equals the recording, and gateSample agrees with the run", () => {
+    const sample = loadSampleFixture(slug);
+    expect(result.pages).toEqual(sample.pages);
+    expect(result.plan).toEqual(sample.plan);
+    expect(gateSample(sample).passed).toBe(true);
+  });
+
+  it("fills every section its pack requires and stays inside the pack's budget and grade", () => {
+    const pack = PACKS[result.plan.pack];
+    const home = result.pages.find((p) => p.path === "/")!;
+    const kinds = new Set(home.sections.map((s) => s.kind));
+    for (const required of pack.required) expect(kinds.has(required)).toBe(true);
+    expect(result.qa.metrics.words).toBeGreaterThanOrEqual(pack.words.min);
+    expect(result.qa.metrics.words).toBeLessThanOrEqual(pack.words.max);
+    expect(result.qa.metrics.readingGrade).toBeLessThanOrEqual(pack.readingGrade);
+  });
+
+  it("is not thin: at least four pages, and a dedicated page for at least two services", () => {
+    expect(result.pages.length).toBeGreaterThanOrEqual(4);
+    const servicePages = result.pages.filter((p) => p.path !== "/" && !/^\/(about|contact)/.test(p.path));
+    expect(servicePages.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("no page copy names the product or calls the site a launch or a case study (SG8)", () => {
+    const text = JSON.stringify(result.pages).toLowerCase();
+    for (const word of ["customerready", "case study", "launched", "built for", "northlight"]) {
+      expect(text).not.toContain(word);
+    }
+  });
+
+  it.each(THEME_IDS.map((t) => [t] as const))("passes the rendered gate in theme %s, with the preview marker on and off", (themeId) => {
+    const sample = loadSampleFixture(slug);
+    for (const previewBanner of [true, false]) {
+      const rendered = result.pages.map((page: SitePage) => ({
+        path: page.path,
+        html: renderSite({
+          facts: sample.facts,
+          plan: { ...result.plan, theme: themeId },
+          pages: result.pages,
+          activePath: page.path,
+          siteUrl: `https://preview.invalid`,
+          ...(sample.proof ? { proof: sample.proof } : {}),
+          previewBanner,
+        }),
+      }));
+      for (const page of rendered) expect(page.html).toContain(`data-theme="${themeId}"`);
+      expect(blockers(gateRenderedSite(rendered, { siteUrl: "https://preview.invalid" }))).toEqual([]);
+      // SG7 as rendered: no star, no rating, no review body.
+      for (const page of rendered) {
+        expect(page.html).not.toContain("★");
+        expect(page.html).not.toMatch(/class="stars"|out of 5/);
+      }
+    }
+  });
+});
+
+describe("SG1 refusals on the pipeline", () => {
+  const sample = () => loadSampleFixture(SAMPLE_FIXTURES[0].slug);
+
+  it("generateSite refuses a sample on the publish surface before any model call", async () => {
+    useProvider(noCalls);
+    const s = sample();
+    await expect(generateSite(s.facts, { ...(s.proof ? { proof: s.proof } : {}), surface: "publish" })).rejects.toBeInstanceOf(SampleRecordRefusal);
+  });
+
+  it("generateSite refuses owner photos for a sample before any model call", async () => {
+    useProvider(noCalls);
+    const s = sample();
+    await expect(
+      generateSite(s.facts, { ...(s.proof ? { proof: s.proof } : {}), ownerPhotos: { mapFor: () => ({}) } }),
+    ).rejects.toMatchObject({ name: "SampleRecordRefusal", path: "photo_link" });
+  });
+
+  it("the QA gate blocks a sample on the publish surface", () => {
+    const s = sample();
+    const report = runQaGate(s.pages, s.facts, s.plan.pack, s.proof, "publish");
+    expect(blockers(report.findings).map((f) => f.rule)).toContain("SG1 sample-publish");
+  });
+
+  it("the QA gate blocks a sample carrying an invented review (SG7)", () => {
+    const s = sample();
+    const proof = {
+      reviews: [{ provenance: "invented_composite" as const, author: "Pat D.", town: "Clawson", rating: 5, body: "Good roof." }],
+    };
+    const report = runQaGate(s.pages, s.facts, s.plan.pack, proof, "preview");
+    expect(blockers(report.findings).map((f) => f.rule)).toContain("SG7 sample-review-content");
+  });
+
+  it("the QA gate blocks a sample whose phone rings a real exchange (SG3)", () => {
+    const s = sample();
+    const report = runQaGate(s.pages, { ...s.facts, phone: "(248) 884-0114" }, s.plan.pack, s.proof, "preview");
+    expect(blockers(report.findings).map((f) => f.rule)).toContain("SG3 sample-fictional-values");
+  });
+
+  it("a claim may not cite the sample flag as its source", () => {
+    const s = sample();
+    const home = s.pages[0]!;
+    const planted = {
+      ...home,
+      sections: [{ ...home.sections[0]!, claims: [{ text: "Made up", sourceField: "sample" }] }, ...home.sections.slice(1)],
+    };
+    const report = runQaGate([planted, ...s.pages.slice(1)], s.facts, s.plan.pack, s.proof, "preview");
+    expect(report.findings.some((f) => f.rule === "INV-9 unsourced-claim" && f.detail.includes("business_facts.sample"))).toBe(true);
+  });
+
+  it("a real record is untouched by the sample rules", async () => {
+    const dir = join(SAMPLE_FIXTURE_ROOT, "vandenberg-roofing");
+    useProvider(fakeModelProvider(dir));
+    const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    const result = await generateSite(facts, { proof: { reviews: [] }, surface: "preview" });
+    expect(result.qa.findings.filter((f) => f.rule.startsWith("SG"))).toEqual([]);
+  });
+});

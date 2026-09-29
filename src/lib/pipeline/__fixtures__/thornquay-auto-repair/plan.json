@@ -1,0 +1,77 @@
+{
+  "tone": "plainspoken",
+  "theme": "ironwood",
+  "pack": "auto_marine",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Thornquay Auto Repair",
+      "navLabel": "Home",
+      "purpose": "Get a Dearborn driver to book, by showing the diagnostic fee, the photo rule and who works on the car.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "specialties",
+        "services",
+        "diagnostic_policy",
+        "team",
+        "warranty",
+        "pricing",
+        "booking",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/check-engine-light",
+      "title": "Check Engine Light Diagnosis",
+      "navLabel": "Check Engine",
+      "purpose": "The driver with a warning light who is afraid of being sold a repair.",
+      "sections": [
+        "hero",
+        "diagnostic_policy",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/brakes",
+      "title": "Brake Repair",
+      "navLabel": "Brakes",
+      "purpose": "Pads, rotors and calipers, with prices and what can wait.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/cooling-system",
+      "title": "Cooling System Repair",
+      "navLabel": "Cooling",
+      "purpose": "Overheating, leaks and water pumps.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Address, hours, phone and how to book.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

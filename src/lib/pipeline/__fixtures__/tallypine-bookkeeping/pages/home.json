@@ -1,0 +1,343 @@
+{
+  "path": "/",
+  "title": "Bookkeeping and Payroll in Plymouth, MI | Tallypine",
+  "metaDescription": "Monthly bookkeeping and payroll for small businesses in Plymouth, Canton and Livonia. Flat fees posted. Books closed by the 10th of every month.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Plymouth, MI",
+      "heading": "Last month's books, closed and in your inbox by the 10th",
+      "body": "Tallypine keeps the books and runs payroll for small businesses in western Wayne County. Most of our clients are trades, shops and restaurants with 1 to 25 people. You pay a flat monthly fee, set before we start.",
+      "claims": [
+        {
+          "text": "closed and in your inbox by the 10th",
+          "sourceField": "methodology"
+        },
+        {
+          "text": "trades, shops and restaurants with 1 to 25 people",
+          "sourceField": "description"
+        },
+        {
+          "text": "flat monthly fee set before we start",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-office",
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "The short version",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "By the 10th",
+          "label": "books closed every month",
+          "sourceField": "methodology"
+        },
+        {
+          "value": "118",
+          "label": "clients since 2015",
+          "sourceField": "jobsCompleted"
+        },
+        {
+          "value": "From $325",
+          "label": "per month, flat",
+          "sourceField": "priceRanges"
+        },
+        {
+          "value": "1 to 25",
+          "label": "people on payroll",
+          "sourceField": "services"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we do each month",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Monthly bookkeeping",
+          "text": "Bank and card accounts matched, bills and sales entered, and a monthly report.",
+          "meta": "$325 to $450 a month",
+          "honest": false
+        },
+        {
+          "title": "Payroll",
+          "text": "Paychecks, direct deposit and payroll tax filings for teams of 1 to 25.",
+          "meta": "$95 to $220 a month",
+          "honest": false
+        },
+        {
+          "title": "Catch-up bookkeeping",
+          "text": "Months or years of books brought up to date, one month at a time.",
+          "meta": "$900 to $4,800",
+          "honest": false
+        },
+        {
+          "title": "Year-end packet",
+          "text": "A clean set of year-end reports for your tax preparer.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "bios",
+      "takeaways": [],
+      "eyebrow": "The people",
+      "heading": "The people who keep your books",
+      "body": "The same bookkeeper works on your books every month.",
+      "claims": [
+        {
+          "text": "Mireille Okafor, Greg Lindqvist, Tessa Duvall",
+          "sourceField": "people"
+        },
+        {
+          "text": "the same bookkeeper every month",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Mireille Okafor",
+          "role": "Owner and bookkeeper",
+          "years": 16,
+          "bio": "Mireille started Tallypine in 2015 after ten years keeping books for a Canton heating and cooling company. She takes on every new client herself."
+        },
+        {
+          "name": "Greg Lindqvist",
+          "role": "Payroll lead",
+          "years": 12,
+          "bio": "Greg runs payroll for every client and files the quarterly payroll returns."
+        },
+        {
+          "name": "Tessa Duvall",
+          "role": "Bookkeeper",
+          "years": 6,
+          "bio": "Tessa handles most catch-up work and the monthly books for restaurant clients."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "Every month",
+      "heading": "How The Tenth Day Close works",
+      "body": "The same four steps, every month, so you always know when your numbers are coming.",
+      "claims": [
+        {
+          "text": "The Tenth Day Close",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "Day 1 to 3",
+          "text": "We pull your bank and card activity for the month.",
+          "honest": false
+        },
+        {
+          "title": "Day 4 to 7",
+          "text": "We match every account and list anything we cannot place.",
+          "honest": false
+        },
+        {
+          "title": "Day 8 to 9",
+          "text": "You answer the short list of questions, usually five or fewer.",
+          "honest": false
+        },
+        {
+          "title": "Day 10",
+          "text": "Your reports land in your inbox: profit and loss, balance sheet, and what changed.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "fees",
+      "takeaways": [],
+      "eyebrow": "Fees",
+      "heading": "What does a bookkeeper cost?",
+      "body": "Flat fees, set before we start, based on how many transactions you have.",
+      "claims": [
+        {
+          "text": "flat monthly fee",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "fees",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Monthly bookkeeping, up to 150 transactions",
+          "low": 325,
+          "high": 450,
+          "unit": "per month",
+          "includes": "Accounts matched, bills and sales entered, monthly report"
+        },
+        {
+          "label": "Monthly bookkeeping, 150 to 400 transactions",
+          "low": 450,
+          "high": 750,
+          "unit": "per month",
+          "includes": "The same, plus a 20 minute call each month"
+        },
+        {
+          "label": "Payroll, 1 to 25 people",
+          "low": 95,
+          "high": 220,
+          "unit": "per month",
+          "includes": "Paychecks, direct deposit, quarterly and year-end payroll filings"
+        },
+        {
+          "label": "Catch-up bookkeeping",
+          "low": 900,
+          "high": 4800,
+          "unit": "one time",
+          "includes": "Priced by how many months are behind and how many accounts"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "How many bank and card transactions you have each month",
+        "How many accounts and locations we match",
+        "Whether you track jobs or classes separately"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions owners ask before they hire us",
+      "claims": [],
+      "items": [
+        {
+          "title": "Do you do my taxes?",
+          "text": "No. We do not prepare tax returns. We hand your tax preparer a clean year-end packet.",
+          "honest": true
+        },
+        {
+          "title": "Do I need a bookkeeper at all?",
+          "text": "If you have a few dozen transactions a month and time to match them, you may not. Try doing it yourself for three months first.",
+          "honest": true
+        },
+        {
+          "title": "Will my fee go up?",
+          "text": "The fee is set by how many transactions you have. If that number moves into a higher range, so does the fee.",
+          "honest": false
+        },
+        {
+          "title": "I am a year behind. Is that too far?",
+          "text": "No. Catch-up work is priced by how many months are behind and how many accounts, and we do it one month at a time.",
+          "honest": false
+        },
+        {
+          "title": "Who will I talk to?",
+          "text": "The same bookkeeper every month. Mireille takes on every new client herself.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a free consultation",
+      "body": "Tell us how many accounts and transactions you have, and we will quote a flat monthly fee.",
+      "claims": [
+        {
+          "text": "flat fee based on transactions",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

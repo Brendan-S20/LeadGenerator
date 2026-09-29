@@ -1,0 +1,74 @@
+{
+  "tone": "established",
+  "theme": "heritage",
+  "pack": "showroom_retail",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Birchcombe Cabinet Works",
+      "navLabel": "Home",
+      "purpose": "Get a homeowner to visit the Ferndale showroom with their room sizes.",
+      "sections": [
+        "hero",
+        "catalog",
+        "brands",
+        "showroom",
+        "services",
+        "gallery",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/kitchen-cabinets",
+      "title": "Kitchen Cabinets",
+      "navLabel": "Kitchens",
+      "purpose": "Shop-built kitchen cabinets, the price per foot, and what to bring.",
+      "sections": [
+        "hero",
+        "catalog",
+        "pricing",
+        "services",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/bathroom-vanities",
+      "title": "Bathroom Vanities",
+      "navLabel": "Vanities",
+      "purpose": "Vanities built to the inch, with a price range.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/cabinet-refacing",
+      "title": "Cabinet Refacing",
+      "navLabel": "Refacing",
+      "purpose": "New doors on the boxes you have, and when that is the better call.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Visit the Showroom",
+      "navLabel": "Visit",
+      "purpose": "Hours, address, parking and what to bring.",
+      "sections": [
+        "hero",
+        "showroom",
+        "service_area"
+      ]
+    }
+  ]
+}

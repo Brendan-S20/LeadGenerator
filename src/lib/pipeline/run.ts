@@ -14,6 +14,7 @@ import type { PackId } from "@/lib/industry/packs";
 import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
 import type { OwnerImage } from "@/lib/photos/stock";
+import { refuseSample } from "@/lib/schemas/sample";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -241,6 +242,11 @@ export async function generateSite(
   options: GenerateSiteOptions = {},
 ): Promise<GenerationResult> {
   const started = Date.now();
+  // SG1: a made-up business never reaches a publish run, and never spends a
+  // model call trying. docs/03 INV-10, ruling 2026-09-29 (sprint kk).
+  if ((options.surface ?? "preview") === "publish") refuseSample(facts, "publish");
+  // A sample never carries owner photos: nobody owns it, so nobody uploaded them.
+  if (options.ownerPhotos) refuseSample(facts, "photo_link");
   // A refused pin refuses here, before the first model call spends anything.
   const pinned = options.pin ? acceptPin(options.pin) : undefined;
   const { models } = providers();

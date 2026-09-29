@@ -1,0 +1,172 @@
+{
+  "path": "/drains-and-sewers",
+  "title": "Drain and Sewer Backups in Wyandotte, MI",
+  "metaDescription": "Backed-up floor drain or main sewer line in Wyandotte and Downriver? Main line cleared for $225 to $450, with a camera check if it backs up again.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Main sewer line cleared: $225 to $450.",
+        "Camera check if the line backs up again.",
+        "Owen Petrakis handles most drain and sewer calls."
+      ],
+      "eyebrow": "Wyandotte, MI",
+      "heading": "A backed-up floor drain usually means the main line",
+      "body": "We clear kitchen, tub and floor drains, and main sewer lines, with a cable machine. If the main line backs up again, the price includes a camera check.",
+      "claims": [
+        {
+          "text": "drain and sewer backups",
+          "sourceField": "services"
+        },
+        {
+          "text": "camera check",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "drains-and-sewers-detail",
+      "actions": [
+        {
+          "label": "Call Now (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we clear",
+      "claims": [],
+      "items": [
+        {
+          "title": "Kitchen drains",
+          "text": "Grease and food in the line.",
+          "honest": false
+        },
+        {
+          "title": "Tub and shower drains",
+          "text": "Hair and soap in the trap and line.",
+          "honest": false
+        },
+        {
+          "title": "Floor drains",
+          "text": "Often a sign the main line is blocked.",
+          "honest": false
+        },
+        {
+          "title": "Main sewer lines",
+          "text": "Cleared through the cleanout with a cable machine.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Main sewer line cleared",
+          "low": 225,
+          "high": 450,
+          "includes": "Cable machine through the cleanout, and a camera check if the line backs up again"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Can I clear it myself?",
+          "text": "A single slow sink, often yes, with a plunger or hand snake. Water coming up a floor drain is a main line, and that is our call.",
+          "honest": true
+        },
+        {
+          "title": "Why would it back up again?",
+          "text": "Roots or a broken pipe. That is why the price includes a camera check if it does.",
+          "honest": false
+        },
+        {
+          "title": "Who comes out?",
+          "text": "Owen Petrakis handles most of our drain and sewer calls.",
+          "honest": false
+        },
+        {
+          "title": "Is the work covered?",
+          "text": "1 year on parts and labor for every repair we make.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about a backup",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

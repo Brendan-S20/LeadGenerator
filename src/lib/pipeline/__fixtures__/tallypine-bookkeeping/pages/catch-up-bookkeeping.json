@@ -1,0 +1,173 @@
+{
+  "path": "/catch-up-bookkeeping",
+  "title": "Catch-Up Bookkeeping in Plymouth, MI",
+  "metaDescription": "Months or years behind on your books? Catch-up bookkeeping near Plymouth, $900 to $4,800 one time, then The Tenth Day Close every month.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "One time: $900 to $4,800.",
+        "Priced by months behind and number of accounts.",
+        "Tessa Duvall handles most catch-up work."
+      ],
+      "eyebrow": "Plymouth, MI",
+      "heading": "Behind on your books? We catch up one month at a time",
+      "body": "Catch-up work brings months or years of books up to date. Once you are current, you can move to The Tenth Day Close every month.",
+      "claims": [
+        {
+          "text": "catch-up bookkeeping",
+          "sourceField": "services"
+        },
+        {
+          "text": "The Tenth Day Close",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "catch-up-bookkeeping-detail",
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "What is included",
+      "heading": "How catch-up works",
+      "claims": [],
+      "items": [
+        {
+          "title": "Oldest month first",
+          "text": "We work forward one month at a time.",
+          "honest": false
+        },
+        {
+          "title": "Every account matched",
+          "text": "Bank and card, month by month.",
+          "honest": false
+        },
+        {
+          "title": "Questions listed",
+          "text": "Anything we cannot place goes on a list for you.",
+          "honest": false
+        },
+        {
+          "title": "A clean starting point",
+          "text": "Then monthly bookkeeping, if you want it.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "fees",
+      "takeaways": [],
+      "eyebrow": "Fees",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "fees",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Catch-up bookkeeping",
+          "low": 900,
+          "high": 4800,
+          "unit": "one time",
+          "includes": "Priced by how many months are behind and how many accounts"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you sign up",
+      "claims": [],
+      "items": [
+        {
+          "title": "I am two years behind. Is that too far?",
+          "text": "No. The price depends on how many months are behind and how many accounts you have.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a catch-up if my tax preparer can sort it out?",
+          "text": "Maybe not. Some preparers will do it with the return. Ask them first and compare the price.",
+          "honest": true
+        },
+        {
+          "title": "Who does the work?",
+          "text": "Tessa Duvall handles most catch-up jobs.",
+          "honest": false
+        },
+        {
+          "title": "What do you need from me?",
+          "text": "Access to your bank and card statements for the months that are behind.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a free consultation",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000104",
+  "sample": true,
+  "legalName": "Thornquay Auto Repair",
+  "displayName": "Thornquay Auto Repair",
+  "phone": "(313) 555-0148",
+  "email": "frontdesk@example.com",
+  "street": "7720 Ashmantle Avenue",
+  "city": "Dearborn",
+  "region": "MI",
+  "postalCode": "48126",
+  "serviceArea": ["Dearborn", "Dearborn Heights", "Allen Park", "Melvindale", "Taylor"],
+  "hours": {
+    "mon": "7:30-18:00",
+    "tue": "7:30-18:00",
+    "wed": "7:30-18:00",
+    "thu": "7:30-18:00",
+    "fri": "7:30-18:00",
+    "sat": "8:00-13:00",
+    "sun": "closed"
+  },
+  "services": [
+    { "name": "Check engine light diagnosis", "description": "Scan, road test and a written finding before any repair." },
+    { "name": "Brakes", "description": "Pads, rotors, calipers and brake lines." },
+    { "name": "Cooling system", "description": "Leaks, water pumps, thermostats and radiators." },
+    { "name": "Oil changes and maintenance", "description": "Oil, filters, fluids and tire rotation on the maker's schedule." }
+  ],
+  "description": "Four bay independent repair shop in Dearborn. Mostly daily drivers, work trucks and family cars, 2008 and newer.",
+  "differentiators": [
+    "We text you a photo of every part we want to replace before we touch it",
+    "Nothing gets fixed until you say yes",
+    "Old parts are in a box in your trunk unless you tell us to toss them"
+  ],
+  "yearFounded": 2012,
+  "diagnosticFee": "$120 for a check engine light or electrical diagnosis. It comes off the bill if we do the repair.",
+  "warranty": "24 months or 24,000 miles on parts and labor, whichever comes first, for repairs we do",
+  "specialties": [
+    "Domestic cars, trucks and SUVs, 2008 and newer",
+    "Japanese and Korean imports",
+    "Half-ton and three-quarter-ton pickups",
+    "Hybrid brakes and cooling systems"
+  ],
+  "priceRanges": [
+    { "label": "Synthetic oil change", "low": 65, "high": 95, "includes": "Up to 6 quarts, filter, and a tire and fluid check" },
+    { "label": "Front brake pads and rotors", "low": 320, "high": 520, "includes": "Pads, two rotors, hardware and a road test" },
+    { "label": "Coolant flush", "low": 140, "high": 190, "includes": "Drain, flush, new coolant and a pressure test" },
+    { "label": "Water pump replaced", "low": 450, "high": 950, "includes": "Pump, gasket, coolant and labor" }
+  ],
+  "priceDrivers": [
+    "How hard the part is to reach on your engine",
+    "Whether rusted bolts have to be cut out",
+    "Parts prices, which we show you on the estimate"
+  ],
+  "people": [
+    { "name": "Hana Morcos", "role": "Owner and service writer", "years": 18, "bio": "Hana writes every estimate and sends the photos. If you have a question about a price, she is the one who answers it." },
+    { "name": "Dev Ellison", "role": "Technician, diagnosis and electrical", "years": 14, "bio": "Dev handles check engine lights and electrical problems." },
+    { "name": "Pete Radulski", "role": "Technician, brakes and cooling", "years": 11, "bio": "Pete does most of the brake, suspension and cooling work." }
+  ],
+  "methodology": {
+    "name": "The Photo First Rule",
+    "promise": "Nothing gets fixed until you see a photo and say yes.",
+    "steps": [
+      { "title": "We find the problem", "text": "Road test, scan and a look underneath." },
+      { "title": "You get a photo and a price", "text": "Texted to your phone, with the part, the labor and the total." },
+      { "title": "You decide", "text": "Say yes, say no, or ask what can wait. There is no charge to say no beyond the diagnosis." },
+      { "title": "Old parts go in your trunk", "text": "So you can see what came off." }
+    ]
+  }
+}

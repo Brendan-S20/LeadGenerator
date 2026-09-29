@@ -1,0 +1,61 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000106",
+  "sample": true,
+  "legalName": "Tallypine Bookkeeping",
+  "displayName": "Tallypine Bookkeeping",
+  "phone": "(734) 555-0175",
+  "email": "hello@example.org",
+  "city": "Plymouth",
+  "region": "MI",
+  "postalCode": "48170",
+  "serviceArea": ["Plymouth", "Canton", "Northville", "Livonia", "Westland", "Ann Arbor"],
+  "hours": {
+    "mon": "8:30-17:00",
+    "tue": "8:30-17:00",
+    "wed": "8:30-17:00",
+    "thu": "8:30-17:00",
+    "fri": "8:30-15:00",
+    "sat": "closed",
+    "sun": "closed"
+  },
+  "services": [
+    { "name": "Monthly bookkeeping", "description": "Bank and card accounts matched every month, bills and sales entered, and a monthly report." },
+    { "name": "Payroll", "description": "Paychecks, direct deposit and payroll tax filings for teams of 1 to 25." },
+    { "name": "Catch-up bookkeeping", "description": "Months or years of books brought up to date, one month at a time." },
+    { "name": "Year-end packet", "description": "A clean set of year-end reports handed to your tax preparer." }
+  ],
+  "description": "Bookkeeping and payroll for small businesses in western Wayne County. Most clients are trades, shops and restaurants with 1 to 25 people.",
+  "differentiators": [
+    "Flat monthly fee, set before we start, based on how many transactions you have",
+    "The same bookkeeper works on your books every month",
+    "We do not prepare tax returns. We hand your tax preparer a clean year-end packet"
+  ],
+  "yearFounded": 2015,
+  "jobsCompleted": 118,
+  "priceRanges": [
+    { "label": "Monthly bookkeeping, up to 150 transactions", "low": 325, "high": 450, "unit": "per month", "includes": "Accounts matched, bills and sales entered, monthly report" },
+    { "label": "Monthly bookkeeping, 150 to 400 transactions", "low": 450, "high": 750, "unit": "per month", "includes": "The same, plus a 20 minute call each month" },
+    { "label": "Payroll, 1 to 25 people", "low": 95, "high": 220, "unit": "per month", "includes": "Paychecks, direct deposit, quarterly and year-end payroll filings" },
+    { "label": "Catch-up bookkeeping", "low": 900, "high": 4800, "unit": "one time", "includes": "Priced by how many months are behind and how many accounts" }
+  ],
+  "priceDrivers": [
+    "How many bank and card transactions you have each month",
+    "How many accounts and locations we match",
+    "Whether you track jobs or classes separately"
+  ],
+  "people": [
+    { "name": "Mireille Okafor", "role": "Owner and bookkeeper", "years": 16, "bio": "Mireille started Tallypine in 2015 after ten years keeping books for a Canton heating and cooling company. She takes on every new client herself." },
+    { "name": "Greg Lindqvist", "role": "Payroll lead", "years": 12, "bio": "Greg runs payroll for every client and files the quarterly payroll returns." },
+    { "name": "Tessa Duvall", "role": "Bookkeeper", "years": 6, "bio": "Tessa handles most catch-up work and the monthly books for restaurant clients." }
+  ],
+  "methodology": {
+    "name": "The Tenth Day Close",
+    "promise": "Last month's books, closed and in your inbox by the 10th.",
+    "steps": [
+      { "title": "Day 1 to 3", "text": "We pull your bank and card activity for the month." },
+      { "title": "Day 4 to 7", "text": "We match every account and list anything we cannot place." },
+      { "title": "Day 8 to 9", "text": "You answer the short list of questions, usually five or fewer." },
+      { "title": "Day 10", "text": "Your reports land in your inbox: profit and loss, balance sheet, and what changed." }
+    ]
+  }
+}

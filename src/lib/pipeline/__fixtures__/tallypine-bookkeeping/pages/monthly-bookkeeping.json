@@ -1,0 +1,222 @@
+{
+  "path": "/monthly-bookkeeping",
+  "title": "Monthly Bookkeeping in Plymouth, MI",
+  "metaDescription": "Monthly bookkeeping for small businesses near Plymouth: $325 to $450 a month up to 150 transactions, closed by the 10th under The Tenth Day Close.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Up to 150 transactions: $325 to $450 a month.",
+        "150 to 400 transactions: $450 to $750 a month.",
+        "Reports in your inbox by the 10th.",
+        "The same bookkeeper every month."
+      ],
+      "eyebrow": "Plymouth, MI",
+      "heading": "Your books, matched and closed every month",
+      "body": "We match your bank and card accounts, enter your bills and sales, and send a monthly report. Under The Tenth Day Close, it lands in your inbox by the 10th.",
+      "claims": [
+        {
+          "text": "monthly bookkeeping",
+          "sourceField": "services"
+        },
+        {
+          "text": "The Tenth Day Close",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "monthly-bookkeeping-detail",
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "What is included",
+      "heading": "What you get each month",
+      "claims": [],
+      "items": [
+        {
+          "title": "Accounts matched",
+          "text": "Every bank and card account, every month.",
+          "honest": false
+        },
+        {
+          "title": "Bills and sales entered",
+          "text": "So your reports show what you owe and what you are owed.",
+          "honest": false
+        },
+        {
+          "title": "A monthly report",
+          "text": "Profit and loss, balance sheet, and what changed.",
+          "honest": false
+        },
+        {
+          "title": "A short list of questions",
+          "text": "Usually five or fewer, answered by the 9th.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "fees",
+      "takeaways": [],
+      "eyebrow": "Fees",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "fees",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Monthly bookkeeping, up to 150 transactions",
+          "low": 325,
+          "high": 450,
+          "unit": "per month",
+          "includes": "Accounts matched, bills and sales entered, monthly report"
+        },
+        {
+          "label": "Monthly bookkeeping, 150 to 400 transactions",
+          "low": 450,
+          "high": 750,
+          "unit": "per month",
+          "includes": "The same, plus a 20 minute call each month"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "Every month",
+      "heading": "How The Tenth Day Close works",
+      "claims": [
+        {
+          "text": "The Tenth Day Close",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "Day 1 to 3",
+          "text": "We pull your bank and card activity for the month.",
+          "honest": false
+        },
+        {
+          "title": "Day 4 to 7",
+          "text": "We match every account and list anything we cannot place.",
+          "honest": false
+        },
+        {
+          "title": "Day 8 to 9",
+          "text": "You answer the short list of questions, usually five or fewer.",
+          "honest": false
+        },
+        {
+          "title": "Day 10",
+          "text": "Your reports land in your inbox: profit and loss, balance sheet, and what changed.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you sign up",
+      "claims": [],
+      "items": [
+        {
+          "title": "What reports do I get?",
+          "text": "Profit and loss, balance sheet, and what changed, in your inbox by the 10th.",
+          "honest": false
+        },
+        {
+          "title": "What if I only need help at tax time?",
+          "text": "Then monthly bookkeeping is more than you need. A tax preparer or a catch-up job may be the better fit.",
+          "honest": true
+        },
+        {
+          "title": "How is the fee set?",
+          "text": "By how many transactions, accounts and locations you have, and whether you track jobs or classes.",
+          "honest": false
+        },
+        {
+          "title": "What do I have to do?",
+          "text": "Answer the short list of questions, usually five or fewer, by day 9.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a free consultation",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "path": "/contact",
+  "title": "Contact Tallypine Bookkeeping | (734) 555-0175",
+  "metaDescription": "Call Tallypine Bookkeeping at (734) 555-0175 to book a free consultation. Plymouth, MI. Open weekdays 8:30 to 5, Friday until 3.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Contact",
+      "heading": "Book a free consultation",
+      "body": "Call us, or tell us how many accounts and transactions you have and we will quote a flat monthly fee.",
+      "claims": [
+        {
+          "text": "flat monthly fee",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "contact",
+      "takeaways": [],
+      "eyebrow": "Phone and hours",
+      "heading": "Tallypine Bookkeeping",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Where our clients are",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Plymouth",
+        "Canton",
+        "Northville",
+        "Livonia",
+        "Westland",
+        "Ann Arbor"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

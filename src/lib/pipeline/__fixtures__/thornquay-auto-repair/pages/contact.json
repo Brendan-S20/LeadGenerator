@@ -1,0 +1,95 @@
+{
+  "path": "/contact",
+  "title": "Contact Thornquay Auto Repair | (313) 555-0148",
+  "metaDescription": "Thornquay Auto Repair, 7720 Ashmantle Avenue, Dearborn, MI 48126. Call (313) 555-0148. Open weekdays 7:30 to 6 and Saturday mornings.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Contact",
+      "heading": "Book a time or call the front desk",
+      "body": "Hana writes every estimate and sends the photos. Price questions go to her.",
+      "claims": [
+        {
+          "text": "Hana writes every estimate",
+          "sourceField": "people"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "contact",
+      "takeaways": [],
+      "eyebrow": "The shop",
+      "heading": "Thornquay Auto Repair",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Nearby",
+      "heading": "Where our customers drive in from",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Dearborn",
+        "Dearborn Heights",
+        "Allen Park",
+        "Melvindale",
+        "Taylor"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

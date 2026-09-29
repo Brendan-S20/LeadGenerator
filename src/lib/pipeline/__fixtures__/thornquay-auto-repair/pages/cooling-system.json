@@ -1,0 +1,178 @@
+{
+  "path": "/cooling-system",
+  "title": "Cooling System Repair in Dearborn, MI",
+  "metaDescription": "Overheating or leaking coolant in Dearborn? Water pumps $450 to $950, coolant flush $140 to $190. Photo and price by text before any work.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Water pump: $450 to $950.",
+        "Coolant flush: $140 to $190.",
+        "If the temperature gauge is in the red, stop driving."
+      ],
+      "eyebrow": "Dearborn, MI",
+      "heading": "Running hot? Find the leak before it costs an engine",
+      "body": "Leaks, water pumps, thermostats and radiators. Under The Photo First Rule, you see what failed, with a price, before we fix it.",
+      "claims": [
+        {
+          "text": "leaks, water pumps, thermostats and radiators",
+          "sourceField": "services"
+        },
+        {
+          "text": "The Photo First Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "cooling-system-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we check",
+      "claims": [],
+      "items": [
+        {
+          "title": "Hoses and clamps",
+          "text": "A common place for a leak.",
+          "honest": false
+        },
+        {
+          "title": "The water pump",
+          "text": "A weep hole leak or a noisy bearing.",
+          "honest": false
+        },
+        {
+          "title": "The thermostat",
+          "text": "Stuck shut, it makes the engine run hot.",
+          "honest": false
+        },
+        {
+          "title": "The radiator",
+          "text": "Cracks, clogs and a failed cap.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Water pump replaced",
+          "low": 450,
+          "high": 950,
+          "includes": "Pump, gasket, coolant and labor"
+        },
+        {
+          "label": "Coolant flush",
+          "low": 140,
+          "high": 190,
+          "includes": "Drain, flush, new coolant and a pressure test"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Can I just add coolant?",
+          "text": "To get home, yes. If you keep adding it, there is a leak, and it will get worse.",
+          "honest": true
+        },
+        {
+          "title": "Do I need a coolant flush?",
+          "text": "Only on your maker's schedule, or after a repair. Check your owner's manual before you pay for one.",
+          "honest": true
+        },
+        {
+          "title": "Why does the water pump price vary so much?",
+          "text": "On some engines the pump is easy to reach. On others it sits behind the timing belt.",
+          "honest": false
+        },
+        {
+          "title": "How long is the warranty?",
+          "text": "24 months or 24,000 miles on parts and labor.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a cooling system check",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

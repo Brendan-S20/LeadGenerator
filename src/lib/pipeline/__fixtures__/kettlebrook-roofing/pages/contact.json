@@ -1,0 +1,96 @@
+{
+  "path": "/contact",
+  "title": "Contact Kettlebrook Roofing | (248) 555-0114",
+  "metaDescription": "Call Kettlebrook Roofing at (248) 555-0114. 1180 Tinderwick Lane, Clawson, MI 48017. Open weekdays, Saturday by appointment.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Contact",
+      "heading": "Call, or ask for an estimate",
+      "body": "We call back the same business day and come out to look within five business days.",
+      "claims": [
+        {
+          "text": "same business day, five business days",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "contact",
+      "takeaways": [],
+      "eyebrow": "Office",
+      "heading": "Kettlebrook Roofing",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Towns we work in",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Clawson",
+        "Royal Oak",
+        "Troy",
+        "Madison Heights",
+        "Berkley",
+        "Birmingham"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

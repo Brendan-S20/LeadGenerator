@@ -1,0 +1,208 @@
+{
+  "path": "/check-engine-light",
+  "title": "Check Engine Light Diagnosis in Dearborn",
+  "metaDescription": "Check engine light on in Dearborn? $120 diagnosis, off the bill if we do the repair. You get a photo and a price by text before any work.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Diagnosis: $120, off the bill if we do the repair.",
+        "You get a photo and a price by text before any work.",
+        "Say no and you pay the $120 and nothing else.",
+        "Dev Ellison handles check engine and electrical work."
+      ],
+      "eyebrow": "Dearborn, MI",
+      "heading": "A check engine light, and a straight answer about it",
+      "body": "$120 gets you a scan, a road test and a written finding. Under The Photo First Rule, nothing gets fixed until you see a photo and say yes.",
+      "claims": [
+        {
+          "text": "$120 diagnosis",
+          "sourceField": "diagnosticFee"
+        },
+        {
+          "text": "The Photo First Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "check-engine-light-detail",
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "diagnostic_policy",
+      "takeaways": [],
+      "eyebrow": "The rule",
+      "heading": "How The Photo First Rule works",
+      "claims": [
+        {
+          "text": "The Photo First Rule",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "We find the problem",
+          "text": "Road test, scan and a look underneath.",
+          "honest": false
+        },
+        {
+          "title": "You get a photo and a price",
+          "text": "Texted to your phone, with the part, the labor and the total.",
+          "honest": false
+        },
+        {
+          "title": "You decide",
+          "text": "Say yes, say no, or ask what can wait. There is no charge to say no beyond the diagnosis.",
+          "honest": false
+        },
+        {
+          "title": "Old parts go in your trunk",
+          "text": "So you can see what came off.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What the $120 covers",
+      "claims": [],
+      "items": [
+        {
+          "title": "A scan",
+          "text": "We read the codes your car has stored.",
+          "honest": false
+        },
+        {
+          "title": "A road test",
+          "text": "We drive it to see what the codes mean in practice.",
+          "honest": false
+        },
+        {
+          "title": "A look underneath",
+          "text": "Leaks, loose parts and worn hoses.",
+          "honest": false
+        },
+        {
+          "title": "A written finding",
+          "text": "What is wrong, sent by text with a photo and a price.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Price",
+      "heading": "What it costs",
+      "body": "The diagnosis is $120. If we do the repair, it comes off the bill. The repair price comes by text, with a photo, before we start.",
+      "claims": [
+        {
+          "text": "$120 diagnosis",
+          "sourceField": "diagnosticFee"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you book",
+      "claims": [],
+      "items": [
+        {
+          "title": "Can a parts store read the code for free?",
+          "text": "Yes, and it is worth doing. A code tells you where to look, not what failed. The $120 is for finding what failed.",
+          "honest": true
+        },
+        {
+          "title": "Is it safe to drive with the light on?",
+          "text": "If it is steady, usually for a short while. If it is flashing, stop driving and call.",
+          "honest": false
+        },
+        {
+          "title": "Do I have to fix it here?",
+          "text": "No. You get the written finding either way. Take it anywhere.",
+          "honest": false
+        },
+        {
+          "title": "Who does the diagnosis?",
+          "text": "Dev Ellison, who handles check engine lights and electrical problems.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a diagnosis",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book Appointment",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (313) 555-0148",
+          "href": "tel:+13135550148",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

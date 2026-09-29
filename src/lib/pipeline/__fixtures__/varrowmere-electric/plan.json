@@ -1,0 +1,74 @@
+{
+  "tone": "plainspoken",
+  "theme": "foundry",
+  "pack": "trades_emergency",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Varrowmere Electric",
+      "navLabel": "Home",
+      "purpose": "Get a south Macomb homeowner with a power problem to call, and say when an electrician comes.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "availability",
+        "services",
+        "reviews",
+        "service_area",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/power-loss-and-breakers",
+      "title": "Power Loss and Tripping Breakers",
+      "navLabel": "Power Loss",
+      "purpose": "Half the house is dark or a breaker will not stay on.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/hot-outlets-and-burning-smells",
+      "title": "Hot Outlets and Burning Smells",
+      "navLabel": "Burning Smells",
+      "purpose": "The urgent call. What to do right now and when we come.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/panel-replacement",
+      "title": "Panel Replacement",
+      "navLabel": "Panels",
+      "purpose": "Old fuse boxes and worn panels, with the permit and inspection handled.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the towns served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

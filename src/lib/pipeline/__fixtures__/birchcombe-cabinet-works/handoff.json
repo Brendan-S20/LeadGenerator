@@ -1,0 +1,59 @@
+{
+  "channel": "handoff",
+  "costUsd": 0,
+  "ms": 0,
+  "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
+  "slug": "birchcombe-cabinet-works",
+  "recordedAt": "2026-09-29T02:40:41.754Z",
+  "factsSource": "facts.json",
+  "qaPassed": true,
+  "modelExpectation": {
+    "floor": "at least as capable as the MODEL_WRITE tier (unset here: use the strongest model your session offers, never a small or fast one)",
+    "freshContext": true,
+    "enforcedBy": "the pipeline's zod schemas and the QA gate, applied by the ingest with no override. The tier and the fresh context are stated to the human and cannot be verified from a JSON file."
+  },
+  "calls": [
+    {
+      "index": 1,
+      "id": "01-plan",
+      "stage": "plan",
+      "promptHash": "21b625bd7655ad35",
+      "responseFile": "01-plan.response.json"
+    },
+    {
+      "index": 2,
+      "id": "02-write-home",
+      "stage": "write",
+      "promptHash": "68071f63b1a1fa5e",
+      "responseFile": "02-write-home.response.json"
+    },
+    {
+      "index": 3,
+      "id": "03-write-kitchen-cabinets",
+      "stage": "write",
+      "promptHash": "4b6c56c8b0bb5408",
+      "responseFile": "03-write-kitchen-cabinets.response.json"
+    },
+    {
+      "index": 4,
+      "id": "04-write-bathroom-vanities",
+      "stage": "write",
+      "promptHash": "77963eb54cdb97f4",
+      "responseFile": "04-write-bathroom-vanities.response.json"
+    },
+    {
+      "index": 5,
+      "id": "05-write-cabinet-refacing",
+      "stage": "write",
+      "promptHash": "18409202981713d1",
+      "responseFile": "05-write-cabinet-refacing.response.json"
+    },
+    {
+      "index": 6,
+      "id": "06-write-contact",
+      "stage": "write",
+      "promptHash": "1ebeff090f748ddc",
+      "responseFile": "06-write-contact.response.json"
+    }
+  ]
+}

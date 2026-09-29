@@ -1,0 +1,330 @@
+{
+  "path": "/",
+  "title": "Plumber in Wyandotte, MI | Wendlecote Plumbing",
+  "metaDescription": "Burst pipe, backed-up drain or no hot water? We answer 6 a.m. to 11 p.m. every day. A plumber within 2 hours in Wyandotte. (734) 555-0127.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Wyandotte, MI",
+      "heading": "Water where it should not be? We answer from 6 a.m. to 11 p.m.",
+      "body": "For water coming through a ceiling or a sewer backing up in Wyandotte, Southgate or Riverview, a plumber is at your door within 2 hours. The price is set before the work starts.",
+      "claims": [
+        {
+          "text": "6 a.m. to 11 p.m., within 2 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "price set before the work starts",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-truck",
+      "actions": [
+        {
+          "label": "Call Now (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "What you can count on",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "2 hours",
+          "label": "to your door for urgent calls",
+          "sourceField": "responsePromise"
+        },
+        {
+          "value": "6 a.m. to 11 p.m.",
+          "label": "a person answers, every day",
+          "sourceField": "differentiators"
+        },
+        {
+          "value": "3,106",
+          "label": "jobs since 2014",
+          "sourceField": "jobsCompleted"
+        },
+        {
+          "value": "1 year",
+          "label": "on parts and labor",
+          "sourceField": "warranty"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "availability",
+      "takeaways": [],
+      "eyebrow": "Hours",
+      "heading": "When we answer, and how fast we come",
+      "body": "If water is coming through a ceiling, shut off the main water valve if you can find it, then call.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        },
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "Monday to Friday",
+          "text": "Shop open 7 a.m. to 6 p.m. Phones answered 6 a.m. to 11 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Saturday",
+          "text": "Shop open 8 a.m. to 2 p.m. Phones answered 6 a.m. to 11 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Sunday",
+          "text": "Emergency calls only, 6 a.m. to 11 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Urgent calls",
+          "text": "Within 2 hours in Wyandotte, Southgate and Riverview.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we come out for",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Burst and leaking pipes",
+          "text": "Find the leak, shut it down, replace the bad section.",
+          "meta": "From $95",
+          "honest": false
+        },
+        {
+          "title": "Drain and sewer backups",
+          "text": "Kitchen, tub and floor drains, and main sewer lines.",
+          "meta": "$225 to $450",
+          "honest": false
+        },
+        {
+          "title": "Water heaters",
+          "text": "Repair, or same-week replacement of tank heaters.",
+          "meta": "$1,450 to $2,300",
+          "honest": false
+        },
+        {
+          "title": "Sump pumps",
+          "text": "Failed pumps replaced, and battery backup pumps added.",
+          "meta": "$650 to $1,200",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "takeaways": [],
+      "eyebrow": "Reviews",
+      "heading": "What customers say",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Towns we cover",
+      "body": "Within 2 hours for urgent calls in Wyandotte, Southgate and Riverview. The rest of this list gets the next open slot.",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Wyandotte",
+        "Southgate",
+        "Riverview",
+        "Trenton",
+        "Lincoln Park",
+        "Allen Park"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "What happens after you call",
+      "claims": [
+        {
+          "text": "price set before work",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "1 year on parts and labor",
+          "sourceField": "warranty"
+        }
+      ],
+      "items": [
+        {
+          "title": "A person answers",
+          "text": "Every day from 6 a.m. to 11 p.m.",
+          "honest": false
+        },
+        {
+          "title": "A plumber comes out",
+          "text": "The same plumber who will do the job.",
+          "honest": false
+        },
+        {
+          "title": "You hear the price",
+          "text": "Set before the work starts, not by the hour.",
+          "honest": false
+        },
+        {
+          "title": "One year on the repair",
+          "text": "Parts and labor, for every repair we make.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "What people ask on the phone",
+      "claims": [],
+      "items": [
+        {
+          "title": "What should I do before you get here?",
+          "text": "Shut off the main water valve if you can find it. Move what you can out of the water.",
+          "honest": false
+        },
+        {
+          "title": "How much is a service call?",
+          "text": "$95 on weekdays before 6 p.m. and $170 in the evening or on Sunday. That covers the trip, finding the problem and the first half hour.",
+          "honest": false
+        },
+        {
+          "title": "Can I clear a slow drain myself?",
+          "text": "Often, yes. Try a plunger or a hand snake first. If more than one drain backs up, call.",
+          "honest": true
+        },
+        {
+          "title": "Should I repair or replace my water heater?",
+          "text": "If it is leaking from the tank itself, it needs replacing. A bad valve or part can often be repaired.",
+          "honest": true
+        },
+        {
+          "title": "Do you charge by the hour?",
+          "text": "No. The price is set before the work starts.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now and talk to a person",
+      "body": "6 a.m. to 11 p.m., seven days a week.",
+      "claims": [
+        {
+          "text": "6 a.m. to 11 p.m.",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call Now (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

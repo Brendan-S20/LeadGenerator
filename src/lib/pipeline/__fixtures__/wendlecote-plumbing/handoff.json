@@ -1,0 +1,59 @@
+{
+  "channel": "handoff",
+  "costUsd": 0,
+  "ms": 0,
+  "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
+  "slug": "wendlecote-plumbing",
+  "recordedAt": "2026-09-29T03:33:09.947Z",
+  "factsSource": "facts.json",
+  "qaPassed": true,
+  "modelExpectation": {
+    "floor": "at least as capable as the MODEL_WRITE tier (unset here: use the strongest model your session offers, never a small or fast one)",
+    "freshContext": true,
+    "enforcedBy": "the pipeline's zod schemas and the QA gate, applied by the ingest with no override. The tier and the fresh context are stated to the human and cannot be verified from a JSON file."
+  },
+  "calls": [
+    {
+      "index": 1,
+      "id": "01-plan",
+      "stage": "plan",
+      "promptHash": "cfab48ead31be5ba",
+      "responseFile": "01-plan.response.json"
+    },
+    {
+      "index": 2,
+      "id": "02-write-home",
+      "stage": "write",
+      "promptHash": "52ddc9d5831d7eec",
+      "responseFile": "02-write-home.response.json"
+    },
+    {
+      "index": 3,
+      "id": "03-write-burst-pipes-and-leaks",
+      "stage": "write",
+      "promptHash": "d697ce5294746525",
+      "responseFile": "03-write-burst-pipes-and-leaks.response.json"
+    },
+    {
+      "index": 4,
+      "id": "04-write-drains-and-sewers",
+      "stage": "write",
+      "promptHash": "5dc2914edd13019e",
+      "responseFile": "04-write-drains-and-sewers.response.json"
+    },
+    {
+      "index": 5,
+      "id": "05-write-water-heaters-and-sump-pumps",
+      "stage": "write",
+      "promptHash": "4b4d2c35ecd2c0c0",
+      "responseFile": "05-write-water-heaters-and-sump-pumps.response.json"
+    },
+    {
+      "index": 6,
+      "id": "06-write-contact",
+      "stage": "write",
+      "promptHash": "123a7630ed9d394d",
+      "responseFile": "06-write-contact.response.json"
+    }
+  ]
+}

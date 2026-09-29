@@ -1,0 +1,412 @@
+{
+  "path": "/",
+  "title": "Roofing in Clawson, MI | Kettlebrook Roofing",
+  "metaDescription": "Roof replacement, repair and gutters in Clawson, Royal Oak and Troy. Price ranges posted, written price first. Call (248) 555-0114.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Clawson, MI",
+      "heading": "Roofs for older houses in Clawson, Royal Oak and Troy",
+      "body": "We replace and repair asphalt roofs. Most of them sit on houses built from the 1940s to the 1960s. With The Deck Photo Walk, you see what is under your shingles before you sign anything.",
+      "claims": [
+        {
+          "text": "Clawson, Royal Oak and Troy",
+          "sourceField": "serviceArea"
+        },
+        {
+          "text": "houses built from the 1940s to the 1960s",
+          "sourceField": "description"
+        },
+        {
+          "text": "The Deck Photo Walk",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-house",
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "The numbers behind the name",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "#SAMPLE-0114",
+          "label": "Michigan builder licence",
+          "sourceField": "licenses"
+        },
+        {
+          "value": "640",
+          "label": "roofs since 2009",
+          "sourceField": "jobsCompleted"
+        },
+        {
+          "value": "8 years",
+          "label": "workmanship warranty",
+          "sourceField": "warranty"
+        },
+        {
+          "value": "2009",
+          "label": "the year we started",
+          "sourceField": "yearFounded"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "What we do",
+      "heading": "Three jobs, one crew",
+      "body": "The people who quote your job are the people who do it.",
+      "claims": [
+        {
+          "text": "roof replacement, roof repair, gutters",
+          "sourceField": "services"
+        },
+        {
+          "text": "one crew",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [
+        {
+          "title": "Roof replacement",
+          "text": "Tear-off to the deck and a new roof.",
+          "meta": "$10,500 to $17,500",
+          "honest": false
+        },
+        {
+          "title": "Roof repair",
+          "text": "Leaks, flashing, vent boots, and shingles lost to wind.",
+          "meta": "$450 to $2,200",
+          "honest": false
+        },
+        {
+          "title": "Seamless gutters",
+          "text": "Cut to length on site, with new downspouts.",
+          "meta": "$1,100 to $3,400",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "gallery",
+      "takeaways": [],
+      "eyebrow": "Recent work",
+      "heading": "Recent jobs, and the town they were in",
+      "body": "Four jobs from this summer, each with its town and month.",
+      "claims": [
+        {
+          "text": "recent jobs",
+          "sourceField": "gallery"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [
+        {
+          "caption": "Full tear-off and six new deck boards, 1952 ranch",
+          "town": "Royal Oak",
+          "date": "August 2026",
+          "beforeSlot": "ro-before",
+          "afterSlot": "ro-after"
+        },
+        {
+          "caption": "Wind damage on the back slope, repaired",
+          "town": "Clawson",
+          "date": "July 2026",
+          "beforeSlot": "cl-before",
+          "afterSlot": "cl-after"
+        },
+        {
+          "caption": "New roof and gutters on a brick bungalow",
+          "town": "Berkley",
+          "date": "June 2026",
+          "beforeSlot": "be-before",
+          "afterSlot": "be-after"
+        },
+        {
+          "caption": "Garage roof replaced, new drip edge",
+          "town": "Madison Heights",
+          "date": "May 2026",
+          "beforeSlot": "mh-before",
+          "afterSlot": "mh-after"
+        }
+      ],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "takeaways": [],
+      "eyebrow": "Reviews",
+      "heading": "What customers say",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Price ranges",
+      "heading": "What does a roof cost here?",
+      "body": "These ranges are for a typical house. You get one written price after we look at your roof.",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Full roof replacement",
+          "low": 10500,
+          "high": 17500,
+          "unit": "typical house",
+          "includes": "Tear-off, ice and water shield, new flashing, cleanup"
+        },
+        {
+          "label": "Roof repair",
+          "low": 450,
+          "high": 2200,
+          "includes": "Leak tracing, flashing, vent boots, shingle patches"
+        },
+        {
+          "label": "Seamless gutters",
+          "low": 1100,
+          "high": 3400,
+          "includes": "Gutters, downspouts, hangers and haul-away"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "How big the roof is and how steep",
+        "How many old layers come off",
+        "Rotted deck boards found under the shingles",
+        "Chimneys, skylights and wall flashing"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "How The Deck Photo Walk works",
+      "claims": [
+        {
+          "text": "The Deck Photo Walk",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [
+        {
+          "title": "We look at the roof",
+          "text": "We go up on it. We do not quote from the driveway.",
+          "honest": false
+        },
+        {
+          "title": "You see the photos",
+          "text": "Soft spots, bad flashing and old layers, photographed and sent to you.",
+          "honest": false
+        },
+        {
+          "title": "You get a written price",
+          "text": "One number, what it covers, and the price per deck board if we find rot.",
+          "honest": false
+        },
+        {
+          "title": "We check it after",
+          "text": "Dana comes back once the crew is done and walks the roof again.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Towns",
+      "heading": "Where we work",
+      "body": "If your town is not on the list, call and ask.",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Clawson",
+        "Royal Oak",
+        "Troy",
+        "Madison Heights",
+        "Berkley",
+        "Birmingham"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "team",
+      "takeaways": [],
+      "eyebrow": "The people",
+      "heading": "Who comes to your house",
+      "claims": [
+        {
+          "text": "Dana Wilczek and Marco Ruelas",
+          "sourceField": "people"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [
+        {
+          "name": "Dana Wilczek",
+          "role": "Owner",
+          "years": 17,
+          "bio": "Dana writes every estimate, walks the roof before quoting, and comes back when the job is done to check it."
+        },
+        {
+          "name": "Marco Ruelas",
+          "role": "Crew lead",
+          "years": 9,
+          "bio": "Marco runs the tear-off crew and does the flashing work around chimneys and walls."
+        }
+      ],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions people ask before they call",
+      "claims": [],
+      "items": [
+        {
+          "title": "What if you find rot under the shingles?",
+          "text": "Your written price lists the cost per deck board. If we find rot, we take a photo and show you before we replace a board.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a new roof, or will a repair do?",
+          "text": "Many leaks start at flashing or a vent boot, and those are repairs. Repairs run $450 to $2,200. A new roof runs $10,500 to $17,500.",
+          "honest": true
+        },
+        {
+          "title": "Should I get more than one estimate?",
+          "text": "Yes. Get two or three written prices. Compare what each one covers, like tear-off, ice and water shield, and flashing.",
+          "honest": true
+        },
+        {
+          "title": "Is the work covered?",
+          "text": "Every full replacement has an 8 year workmanship warranty.",
+          "honest": false
+        },
+        {
+          "title": "How soon can you come look?",
+          "text": "We call back the same business day and come out within five business days.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Get a written price for your roof",
+      "body": "Ask for an estimate or call. We call back the same business day.",
+      "claims": [
+        {
+          "text": "same business day",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Free Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (248) 555-0114",
+          "href": "tel:+12485550114",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

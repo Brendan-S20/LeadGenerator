@@ -1,0 +1,177 @@
+{
+  "path": "/payroll",
+  "title": "Small Business Payroll in Plymouth, MI",
+  "metaDescription": "Payroll for teams of 1 to 25 near Plymouth: paychecks, direct deposit and payroll tax filings for $95 to $220 a month. Closed with The Tenth Day Close.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "1 to 25 people: $95 to $220 a month.",
+        "Quarterly and year-end payroll filings included.",
+        "Greg Lindqvist runs every payroll."
+      ],
+      "eyebrow": "Plymouth, MI",
+      "heading": "Payroll for teams of 1 to 25",
+      "body": "Paychecks, direct deposit, and the quarterly and year-end payroll filings. Greg runs payroll for every client, and payroll lands in your books under The Tenth Day Close.",
+      "claims": [
+        {
+          "text": "payroll for teams of 1 to 25",
+          "sourceField": "services"
+        },
+        {
+          "text": "Greg runs payroll",
+          "sourceField": "people"
+        },
+        {
+          "text": "The Tenth Day Close",
+          "sourceField": "methodology"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "payroll-detail",
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "What is included",
+      "heading": "What is included",
+      "claims": [],
+      "items": [
+        {
+          "title": "Paychecks",
+          "text": "For every person on your team.",
+          "honest": false
+        },
+        {
+          "title": "Direct deposit",
+          "text": "Into each person's bank account.",
+          "honest": false
+        },
+        {
+          "title": "Payroll tax filings",
+          "text": "Quarterly and year-end.",
+          "honest": false
+        },
+        {
+          "title": "Year-end forms",
+          "text": "Part of the year-end payroll filings.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "fees",
+      "takeaways": [],
+      "eyebrow": "Fees",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "fees",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Payroll, 1 to 25 people",
+          "low": 95,
+          "high": 220,
+          "unit": "per month",
+          "includes": "Paychecks, direct deposit, quarterly and year-end payroll filings"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you sign up",
+      "claims": [],
+      "items": [
+        {
+          "title": "Is a payroll app cheaper?",
+          "text": "For one or two people on a simple schedule, often yes. It is worth pricing one before you call us.",
+          "honest": true
+        },
+        {
+          "title": "Who runs my payroll?",
+          "text": "Greg Lindqvist, our payroll lead, runs payroll for every client.",
+          "honest": false
+        },
+        {
+          "title": "Can I switch in the middle of the year?",
+          "text": "Ask us on the consultation. We will tell you what we need from your old provider.",
+          "honest": false
+        },
+        {
+          "title": "Does payroll show up in my books?",
+          "text": "Yes. It is part of the monthly close, in your reports by the 10th.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a free consultation about payroll",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get a Free Consultation",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (734) 555-0175",
+          "href": "tel:+17345550175",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

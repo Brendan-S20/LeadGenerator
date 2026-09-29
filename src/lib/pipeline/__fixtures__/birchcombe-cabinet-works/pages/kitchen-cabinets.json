@@ -1,0 +1,204 @@
+{
+  "path": "/kitchen-cabinets",
+  "title": "Kitchen Cabinets in Ferndale, MI",
+  "metaDescription": "Shop-built kitchen cabinets in maple or white oak, $380 to $520 per linear foot installed. See them at our Ferndale showroom.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Shop Line cabinets: $380 to $520 per linear foot, installed.",
+        "Painted shaker doors in 14 colors.",
+        "5 years on boxes, doors and hinges."
+      ],
+      "eyebrow": "Ferndale, MI",
+      "heading": "Kitchen cabinets built to fit your walls",
+      "body": "Base and wall cabinets in maple or white oak, built in our Ferndale shop and installed by us. Bring your wall lengths and a few photos.",
+      "claims": [
+        {
+          "text": "built in our shop to fit your kitchen",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "kitchen-cabinets-detail",
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "catalog",
+      "takeaways": [],
+      "eyebrow": "Our lines",
+      "heading": "Pick a line and a door",
+      "claims": [
+        {
+          "text": "brands",
+          "sourceField": "brands"
+        }
+      ],
+      "items": [
+        {
+          "title": "Birchcombe Shop Line",
+          "text": "Maple and white oak.",
+          "honest": false
+        },
+        {
+          "title": "Birchcombe Painted Line",
+          "text": "Painted shaker, 14 colors.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Kitchen cabinets, Shop Line",
+          "low": 380,
+          "high": 520,
+          "unit": "per linear foot",
+          "includes": "Base and wall cabinets, doors, hinges and install"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Painted doors cost more than stained ones",
+        "Tall pantry and corner cabinets take more shop time",
+        "Walls that are out of square need more fitting on site"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What the price covers",
+      "claims": [],
+      "items": [
+        {
+          "title": "Base and wall cabinets",
+          "text": "Built to your wall lengths.",
+          "honest": false
+        },
+        {
+          "title": "Doors and hinges",
+          "text": "Stained or painted.",
+          "honest": false
+        },
+        {
+          "title": "Install",
+          "text": "Our crew sets and levels every cabinet.",
+          "honest": false
+        },
+        {
+          "title": "Fitting",
+          "text": "Scribing to walls that are out of square.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you visit",
+      "claims": [],
+      "items": [
+        {
+          "title": "How do I work out linear feet?",
+          "text": "Measure each wall where cabinets will go, in feet, and add them up. Bring that number to the showroom.",
+          "honest": false
+        },
+        {
+          "title": "Is a big box store cheaper?",
+          "text": "Often, yes, for stock sizes. If your walls are standard and the budget is tight, stock cabinets can be the right buy.",
+          "honest": true
+        },
+        {
+          "title": "Can I see the doors in person?",
+          "text": "Yes. Both lines are in the showroom, and you can walk back to see the shop.",
+          "honest": false
+        },
+        {
+          "title": "What makes the price go up?",
+          "text": "Painted doors, tall pantry and corner cabinets, and walls that are out of square.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a visit and bring your wall lengths",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,330 @@
+{
+  "path": "/",
+  "title": "Electrician in Roseville, MI | Varrowmere Electric",
+  "metaDescription": "Power out, a breaker that will not reset, or a burning smell? A person answers 7 a.m. to 9 p.m. every day. Roseville and south Macomb. (586) 555-0133.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Roseville, MI",
+      "heading": "Power problem? A person picks up from 7 a.m. to 9 p.m., every day",
+      "body": "If you smell burning or see sparks in Roseville, Eastpointe or St. Clair Shores, an electrician comes the same day. You hear the price before any work starts.",
+      "claims": [
+        {
+          "text": "A person answers from 7 a.m. to 9 p.m., seven days a week",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "Flat price for the job, told to you before the work starts",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-van",
+      "actions": [
+        {
+          "label": "Call Now (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "What you can count on",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "7 a.m. to 9 p.m.",
+          "label": "a person answers, every day",
+          "sourceField": "responsePromise"
+        },
+        {
+          "value": "2,240",
+          "label": "jobs since 2016",
+          "sourceField": "jobsCompleted"
+        },
+        {
+          "value": "2 years",
+          "label": "on labor for every job",
+          "sourceField": "warranty"
+        },
+        {
+          "value": "Same day",
+          "label": "for burning smells or sparks",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "availability",
+      "takeaways": [],
+      "eyebrow": "Hours",
+      "heading": "When we answer, and when we come",
+      "body": "Call any day. If you smell burning or see sparks, turn off the breaker for that room if you can do it safely, then call.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        },
+        {
+          "text": "same day for burning or sparks",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "Monday to Friday",
+          "text": "Office 7 a.m. to 7 p.m. Phones answered until 9 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Saturday",
+          "text": "Office 8 a.m. to 4 p.m. Phones answered until 9 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Sunday",
+          "text": "Urgent calls only, 7 a.m. to 9 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Burning smell or sparks",
+          "text": "Same day in Roseville, Eastpointe and St. Clair Shores.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we come out for",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Power loss and tripping breakers",
+          "text": "Half the house dark, or a breaker that will not reset.",
+          "meta": "From $110",
+          "honest": false
+        },
+        {
+          "title": "Burning smells and hot outlets",
+          "text": "Outlets, switches or wiring that smell, spark or feel warm.",
+          "meta": "From $110",
+          "honest": false
+        },
+        {
+          "title": "Panel replacement",
+          "text": "Old fuse boxes and worn panels, permit included.",
+          "meta": "$2,400 to $4,200",
+          "honest": false
+        },
+        {
+          "title": "Outlets, switches and lights",
+          "text": "New circuits, outdoor outlets, fans and fixtures.",
+          "meta": "$350 to $700",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "takeaways": [],
+      "eyebrow": "Reviews",
+      "heading": "What customers say",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Towns we cover",
+      "body": "Same day for burning or sparks in Roseville, Eastpointe and St. Clair Shores. The rest of this list gets the next open slot.",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Roseville",
+        "Eastpointe",
+        "St. Clair Shores",
+        "Fraser",
+        "Warren",
+        "Clinton Township"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "What happens after you call",
+      "claims": [
+        {
+          "text": "flat price before work",
+          "sourceField": "differentiators"
+        },
+        {
+          "text": "2 years on labor",
+          "sourceField": "warranty"
+        }
+      ],
+      "items": [
+        {
+          "title": "A person answers",
+          "text": "Not a machine. Every day from 7 a.m. to 9 p.m.",
+          "honest": false
+        },
+        {
+          "title": "You hear the price",
+          "text": "A flat price for the job, before any work starts.",
+          "honest": false
+        },
+        {
+          "title": "We do the work",
+          "text": "Panel jobs get the city permit, and we book the inspection.",
+          "honest": false
+        },
+        {
+          "title": "Two years on labor",
+          "text": "If our work fails in that time, we come back.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "What people ask on the phone",
+      "claims": [],
+      "items": [
+        {
+          "title": "What do I do if an outlet smells like it is burning?",
+          "text": "Stop using it. Turn off the breaker for that room if you can do it safely. Then call us.",
+          "honest": false
+        },
+        {
+          "title": "A breaker keeps tripping. Can I just reset it?",
+          "text": "Once is fine. If it trips again, something on that circuit is wrong. Unplug what is on it and call.",
+          "honest": true
+        },
+        {
+          "title": "How much is a service call?",
+          "text": "$110 on weekdays and $185 on evenings and Sunday. That covers finding the fault and the first half hour.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a new panel?",
+          "text": "Not always. A single bad breaker is a $160 to $320 fix. A new panel runs $2,400 to $4,200.",
+          "honest": true
+        },
+        {
+          "title": "Should my whole house be rewired?",
+          "text": "Get two opinions before you pay for that. Old cloth wiring can often be replaced one circuit at a time.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now and talk to a person",
+      "body": "7 a.m. to 9 p.m., every day.",
+      "claims": [
+        {
+          "text": "7 a.m. to 9 p.m. every day",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call Now (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

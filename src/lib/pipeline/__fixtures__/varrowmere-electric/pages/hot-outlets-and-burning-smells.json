@@ -1,0 +1,178 @@
+{
+  "path": "/hot-outlets-and-burning-smells",
+  "title": "Hot Outlets and Burning Smells, Roseville",
+  "metaDescription": "Burning smell or a hot outlet in Roseville, Eastpointe or St. Clair Shores? An electrician comes the same day. Call (586) 555-0133.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Turn off the breaker for that room if you can do it safely.",
+        "Same day in Roseville, Eastpointe and St. Clair Shores.",
+        "Service call: $110 on weekdays, $185 evenings and Sunday."
+      ],
+      "eyebrow": "Roseville, MI",
+      "heading": "A burning smell is a same-day call",
+      "body": "If an outlet, switch or wall smells like it is burning, stop using it. In Roseville, Eastpointe and St. Clair Shores, an electrician comes the same day.",
+      "claims": [
+        {
+          "text": "same day for burning smells",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "burning smells and hot outlets",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hot-outlets-and-burning-smells-detail",
+      "actions": [
+        {
+          "label": "Call Now (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we look for",
+      "claims": [],
+      "items": [
+        {
+          "title": "Loose connections",
+          "text": "A loose wire heats up at the outlet or switch.",
+          "honest": false
+        },
+        {
+          "title": "Worn outlets",
+          "text": "Old outlets that no longer grip a plug.",
+          "honest": false
+        },
+        {
+          "title": "Overloaded circuits",
+          "text": "Heaters and big appliances on one circuit.",
+          "honest": false
+        },
+        {
+          "title": "Old cloth wiring",
+          "text": "Wiring from the 1940s to the 1970s that has dried out.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Service call and diagnosis",
+          "low": 110,
+          "high": 185,
+          "includes": "$110 on weekdays and $185 on evenings and Sunday. Finding the fault and the first half hour"
+        },
+        {
+          "label": "Breaker or outlet replaced",
+          "low": 160,
+          "high": 320,
+          "includes": "Part, labor and testing the circuit"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Should I call 911 instead?",
+          "text": "If you see smoke or flame, yes. Get out and call 911 first. Call us once the fire department has been.",
+          "honest": true
+        },
+        {
+          "title": "Can I keep using the outlet until you come?",
+          "text": "No. Unplug everything from it and turn off that breaker if you can.",
+          "honest": false
+        },
+        {
+          "title": "How fast is same day?",
+          "text": "Same day in Roseville, Eastpointe and St. Clair Shores. Other towns get the next open slot.",
+          "honest": false
+        },
+        {
+          "title": "What will it cost?",
+          "text": "The service call, plus $160 to $320 if an outlet or breaker has to be replaced.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about a burning smell",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (586) 555-0133",
+          "href": "tel:+15865550133",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+15865550133",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

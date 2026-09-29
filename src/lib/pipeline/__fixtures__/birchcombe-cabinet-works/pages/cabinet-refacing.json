@@ -1,0 +1,172 @@
+{
+  "path": "/cabinet-refacing",
+  "title": "Cabinet Refacing in Ferndale, MI",
+  "metaDescription": "Cabinet refacing near Ferndale: new doors, drawer fronts and panels on your cabinet boxes. A 10 by 12 kitchen runs $7,500 to $12,000.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "10 by 12 kitchen: $7,500 to $12,000.",
+        "Your boxes stay, the fronts are new.",
+        "Painted or stained doors from our shop."
+      ],
+      "eyebrow": "Ferndale, MI",
+      "heading": "New doors on the cabinets you already have",
+      "body": "Refacing puts new doors, drawer fronts and end panels on your cabinet boxes. A 10 by 12 kitchen runs $7,500 to $12,000.",
+      "claims": [
+        {
+          "text": "new doors, drawer fronts and panels",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "cabinet-refacing-detail",
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Refacing a 10 by 12 kitchen",
+          "low": 7500,
+          "high": 12000,
+          "includes": "New doors, drawer fronts, end panels and hardware"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Painted doors cost more than stained ones",
+        "Tall pantry and corner cabinets take more shop time",
+        "Walls that are out of square need more fitting on site"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What refacing covers",
+      "claims": [],
+      "items": [
+        {
+          "title": "Doors",
+          "text": "New doors from our shop.",
+          "honest": false
+        },
+        {
+          "title": "Drawer fronts",
+          "text": "Matched to the doors.",
+          "honest": false
+        },
+        {
+          "title": "End panels",
+          "text": "Covers the exposed sides of the boxes.",
+          "honest": false
+        },
+        {
+          "title": "Hardware",
+          "text": "New pulls and hinges.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you visit",
+      "claims": [],
+      "items": [
+        {
+          "title": "When is refacing the wrong call?",
+          "text": "When the boxes are water damaged, sagging or the layout does not work. Then new cabinets are the better buy.",
+          "honest": true
+        },
+        {
+          "title": "Can you change the layout?",
+          "text": "Not with refacing. The boxes stay where they are.",
+          "honest": false
+        },
+        {
+          "title": "How do I know if my boxes are sound?",
+          "text": "Bring photos of the inside of the sink base and a corner cabinet. That is where damage shows first.",
+          "honest": false
+        },
+        {
+          "title": "What changes the price?",
+          "text": "The size of the kitchen, paint or stain, and how many doors and drawers.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Book a visit and bring photos of your kitchen",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Book a Showroom Visit",
+          "href": "/contact",
+          "kind": "booking"
+        },
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

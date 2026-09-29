@@ -1,0 +1,174 @@
+{
+  "path": "/water-heaters-and-sump-pumps",
+  "title": "Water Heaters and Sump Pumps, Wyandotte",
+  "metaDescription": "No hot water or a dead sump pump in Wyandotte? 40 gallon gas water heaters replaced for $1,450 to $2,300. Sump pumps $650 to $1,200.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "40 gallon gas water heater: $1,450 to $2,300.",
+        "Sump pump replaced: $650 to $1,200.",
+        "1 year on parts and labor."
+      ],
+      "eyebrow": "Wyandotte, MI",
+      "heading": "No hot water, or a sump pump that quit",
+      "body": "We repair tank water heaters or replace them the same week. We replace failed sump pumps and add battery backup pumps.",
+      "claims": [
+        {
+          "text": "water heaters and sump pumps",
+          "sourceField": "services"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "water-heaters-and-sump-pumps-detail",
+      "actions": [
+        {
+          "label": "Call Now (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What is included",
+      "claims": [],
+      "items": [
+        {
+          "title": "Water heater",
+          "text": "Heater, venting, gas and water connections, and haul-away.",
+          "honest": false
+        },
+        {
+          "title": "Same-week replacement",
+          "text": "For tank water heaters.",
+          "honest": false
+        },
+        {
+          "title": "Sump pump",
+          "text": "Pump, check valve and testing.",
+          "honest": false
+        },
+        {
+          "title": "Battery backup",
+          "text": "A second pump that runs when the power is out.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Water heater replaced, 40 gallon gas",
+          "low": 1450,
+          "high": 2300,
+          "includes": "Heater, venting, gas and water connections, haul-away"
+        },
+        {
+          "label": "Sump pump replaced",
+          "low": 650,
+          "high": 1200,
+          "includes": "Pump, check valve, and testing"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [],
+      "items": [
+        {
+          "title": "Repair or replace?",
+          "text": "A tank that leaks from the bottom needs replacing. A bad valve or part can often be repaired for less.",
+          "honest": true
+        },
+        {
+          "title": "How fast can I get a new water heater?",
+          "text": "Tank water heaters are replaced the same week.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a battery backup sump pump?",
+          "text": "If your basement has flooded when the power went out, it is worth it. If not, it may not be.",
+          "honest": true
+        },
+        {
+          "title": "Is the work covered?",
+          "text": "1 year on parts and labor.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call about a water heater or sump pump",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (734) 555-0127",
+          "href": "tel:+17345550127",
+          "kind": "call"
+        },
+        {
+          "label": "Text Us",
+          "href": "sms:+17345550127",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

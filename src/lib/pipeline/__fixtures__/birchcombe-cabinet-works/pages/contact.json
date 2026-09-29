@@ -1,0 +1,111 @@
+{
+  "path": "/contact",
+  "title": "Visit Birchcombe Cabinet Works | Ferndale, MI",
+  "metaDescription": "Visit our Ferndale cabinet showroom at 412 Cobblemere Street. Open Tuesday to Saturday, Thursday until 8. Free parking in our lot.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Visit",
+      "heading": "Visit the showroom",
+      "body": "Open Tuesday to Saturday, and until 8 p.m. on Thursday. Free parking in our own lot behind the building.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        },
+        {
+          "text": "parking",
+          "sourceField": "differentiators"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "showroom",
+      "takeaways": [],
+      "eyebrow": "Address and hours",
+      "heading": "Birchcombe Cabinet Works",
+      "claims": [],
+      "items": [
+        {
+          "title": "Parking",
+          "text": "Free, in our own lot behind the building.",
+          "honest": false
+        },
+        {
+          "title": "What to bring",
+          "text": "Your wall lengths and a few photos of the room.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Where we install",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Ferndale",
+        "Royal Oak",
+        "Pleasant Ridge",
+        "Huntington Woods",
+        "Oak Park",
+        "Hazel Park"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (248) 555-0162",
+          "href": "tel:+12485550162",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

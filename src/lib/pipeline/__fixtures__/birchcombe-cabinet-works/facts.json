@@ -1,0 +1,60 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000105",
+  "sample": true,
+  "legalName": "Birchcombe Cabinet Works",
+  "displayName": "Birchcombe Cabinet Works",
+  "phone": "(248) 555-0162",
+  "email": "showroom@example.net",
+  "street": "412 Cobblemere Street",
+  "city": "Ferndale",
+  "region": "MI",
+  "postalCode": "48220",
+  "serviceArea": ["Ferndale", "Royal Oak", "Pleasant Ridge", "Huntington Woods", "Oak Park", "Hazel Park"],
+  "hours": {
+    "mon": "closed",
+    "tue": "10:00-18:00",
+    "wed": "10:00-18:00",
+    "thu": "10:00-20:00",
+    "fri": "10:00-18:00",
+    "sat": "9:00-16:00",
+    "sun": "closed"
+  },
+  "services": [
+    { "name": "Kitchen cabinets", "description": "Base and wall cabinets built in our shop to fit your kitchen." },
+    { "name": "Bathroom vanities", "description": "Vanities built to the inch for small and odd-shaped bathrooms." },
+    { "name": "Built-ins", "description": "Mudroom benches, bookcases and pantry shelving." },
+    { "name": "Cabinet refacing", "description": "New doors, drawer fronts and panels on the cabinet boxes you already have." }
+  ],
+  "description": "Cabinet shop and showroom in Ferndale. We build kitchen cabinets, vanities and built-ins in the shop behind the showroom.",
+  "differentiators": [
+    "Everything in the showroom was built in the shop behind it, and you can walk back and see it",
+    "Bring your room sizes and a few photos and we sketch a layout and a price at the table",
+    "Free parking in our own lot behind the building"
+  ],
+  "yearFounded": 2011,
+  "jobsCompleted": 780,
+  "brands": [
+    "Birchcombe Shop Line: maple and white oak cabinets built in our Ferndale shop",
+    "Birchcombe Painted Line: painted shaker doors in 14 colors"
+  ],
+  "warranty": "5 years on the cabinet boxes, doors and hinges we build and install",
+  "priceRanges": [
+    { "label": "Kitchen cabinets, Shop Line", "low": 380, "high": 520, "unit": "per linear foot", "includes": "Base and wall cabinets, doors, hinges and install" },
+    { "label": "Bathroom vanity, 36 inch", "low": 1400, "high": 2600, "includes": "Built vanity, top prep and install" },
+    { "label": "Refacing a 10 by 12 kitchen", "low": 7500, "high": 12000, "includes": "New doors, drawer fronts, end panels and hardware" }
+  ],
+  "priceDrivers": [
+    "Painted doors cost more than stained ones",
+    "Tall pantry and corner cabinets take more shop time",
+    "Walls that are out of square need more fitting on site"
+  ],
+  "people": [
+    { "name": "Ruth Castellanos", "role": "Owner and designer", "years": 16, "bio": "Ruth draws every layout at the showroom table and prices it while you wait." },
+    { "name": "Tomasz Brenner", "role": "Shop lead", "years": 12, "bio": "Tomasz runs the shop and builds most of the doors by hand." }
+  ],
+  "gallery": [
+    { "caption": "Painted shaker kitchen, 11 foot wall", "town": "Royal Oak", "date": "August 2026" },
+    { "caption": "White oak vanity for a 1920s bathroom", "town": "Huntington Woods", "date": "July 2026" },
+    { "caption": "Mudroom bench and cubbies", "town": "Ferndale", "date": "June 2026" }
+  ]
+}
