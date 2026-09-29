@@ -242,6 +242,13 @@ union is now ten templates, nine customer-facing and one internal.
 
 **Verified 2026-09-28 (sprint jj), in the working tree.** `stock_photo_removed` is in the closed union, `separation.test.ts` pins the ten names and checks the new name both ways, and the validator refuses any field outside the payload above and any Reply-To but `NORTHLIGHT_REPLY_TO`. The provider now imports three pure values from `src/app`. Its closure does not reach `providers/outbound`. The scan's limit and the condition on it are under INV-29, status 2026-09-28 of the P3 takedown.
 
+**Note 2026-09-29 (sprint kk).** One message, a preview link sent once to the address a visitor typed on
+our own form asking for it, may be carried by the transactional stack as a new template in the closed
+union. It is solicited, not cold. It still carries INV-25's duties apart from the advertisement label,
+and it goes out only under conditions R1 to R8 of the ruling at the end of INV-25. It is the only
+exception to "a prospect send never touches this account". Nothing else sent to an unsigned address
+qualifies.
+
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
@@ -269,6 +276,121 @@ Previews generated for prospects who have not asked for them are served `noindex
 - **E6.** The deadline. Execution is running before the oldest live tenant outside `customer_tenants` reaches `created_at` plus 90 days. The operator reads that date once 0019 is applied. 0001 went live on 2026-09-21, so no live row is older than that, and the date is no earlier than 2026-12-20.
 - **E7.** Before the first real outbound send (not before the first purge), this office rules on how ADR-0014 condition 3's per-send history table behaves under the purge. In addition, no preview is sent within 30 days of its `purge_after`, so a claim link never outlives the preview it opens (item 3 of the link contract above).
 - **E8.** After any restore of the live database from a backup, the purge runs again before anything else reads the restored rows. A restore otherwise brings back previews that INV-10 had already deleted.
+
+**Ruling 2026-09-29 (sprint kk), public sample sites and the landing product shot (Q3, F2).** Brendan
+decided in writing on 2026-09-29 to show a gallery of six to eight labeled sample sites. A sample is not
+a speculative preview: nobody's business is in it, so INV-10's token and purge do not reach it. What
+reaches it is the harm INV-9 exists for, run backwards: a page that reads as a real business, a real
+customer of ours or a real result, when none of them exists. Sources read today: NANPA, "555 Line
+Numbers", nanpa.com/numbering/555-line-numbers, verified: "The fictitious, non-working numbers,
+555-0100 through 555-0199, will remain reserved for entertainment/advertising." Web searches run today
+for the current fixture's name, phone and street (results below). RFC 2606's reserved example domains
+are known to this office and were not re-read today. FTC Act section 5 carries the deception reading;
+the 10l ruling under INV-22 carries the reviews reading.
+
+**What was found on the current fixture, and why it matters now.** `vandenberg-roofing/facts.json`
+carries (313) 884-0142, "Michigan Residential Builder 2102214887", 19340 Mack Ave, Grosse Pointe Woods,
+office@vandenbergroofing.com and "GAF Master Elite". The live landing page shows the phone number three
+times, once as a "Call" button, and the licence number under the hero. 884 is a working Grosse Pointe
+exchange, and a search that finds nothing does not show a line is unassigned. The licence number has the
+ten-digit shape of a real LARA number. 19340 Mack sits in a real commercial block. The domain does not
+resolve today and could be registered by anyone tomorrow. GAF Master Elite is a real manufacturer's
+program and mark. A business named Vandenberg Roofing trades in the same trade in Mission, British
+Columbia (BBB and Birdeye profiles). None of this was wrong in a private fixture. All of it is wrong on
+a public page.
+
+**SG1, a sample is invented from nothing real.** Every fact is authored from scratch. Nothing is taken or
+adapted from a real business, a real prospect's fixture or website, `public.leads`, or any Google
+surface (INV-21, INV-22: deriving a sample from Maps content is creating content from it). The facts
+carry a schema flag, `sample: true`, and every claim, checkout, publish, photo link, transactional and
+outbound path refuses a flagged record, by test.
+
+**SG2, the name cannot collide.** Before a name is used, and recorded in the fixture README with the
+date and the queries: the LARA business entity search (exact and near spellings, assumed names
+included), the LARA licensee search for that trade, and web searches for the name with "Michigan" and
+with the trade. Fail: any Michigan business in any trade with the same or a near name (a suffix, a
+spacing or a spelling apart), or the same name in the same trade anywhere a search finds it. No real
+person of note, brand or mark in a name. **Vandenberg Roofing fails** and may stay a private test
+fixture only; it is not a public sample and not the product shot.
+
+**SG3, contact and credential values are fictional by construction.**
+- Phone: `(NPA) 555-01xx` only, any Metro Detroit area code, a different line per sample.
+- Email: an address at example.com, example.net, example.org or a `.example` domain, nothing else.
+- Website: none.
+- Street: a street name that does not exist in that municipality, checked by a person against the
+  municipality's or county's own street or parcel records (never through a Google Maps Platform call,
+  INV-21), and recorded with SG2's check.
+- Licence: exactly `SAMPLE-` followed by digits, never a ten-digit number and never a LARA prefix. A
+  `trades_replacement` sample shows that line the way the pack shows a real one, so the sample still
+  demonstrates INV-11. Omitting the line instead is allowed.
+- Certifications, awards, memberships, manufacturer programs, insurers and lenders: none, real or
+  invented. An invented certification is INV-9's named harm, and a real one is someone else's mark.
+  Financing appears only through the INV-13 structured component and names no lender.
+- Tenure and job counts are allowed as the fictional business's own facts, under the label. No number
+  anywhere describes the site's or CustomerReady's performance.
+
+**SG4, the label is structural and seen before anything else.** Rendered from the SG1 flag, never
+authored, so a copy edit cannot drop it:
+- (a) On every page of every sample, a bar that is the first element in the body, above the site
+  header, not dismissible, inside the first viewport at 390 and 1280, at body size or larger and AA
+  contrast, reading exactly: "Sample site. The business and everything about it are made up."
+- (b) `<title>`, `og:title` and `og:description` begin "Sample: ". A shared link unfurls in a chat app
+  from these tags, and it must not unfurl as a roofer.
+- (c) Each gallery card shows the (a) sentence as visible text on the card, not only on hover, in a
+  tooltip or in alt text. Thumbnail alt text reads "Sample site for a made-up {trade} business", never
+  the business name alone, and never "customer", "client", "finished", "live", "real" or "built for".
+- (d) Any screenshot of a sample, anywhere, is taken with the (a) bar in frame.
+
+**SG5, serving.** Public, no token, on the control host at `/samples/<slug>`: never on a tenant
+subdomain, a customer domain or the preview route, because `<slug>.customerready.app` is what a real
+customer's address looks like. Every sample page carries `noindex, nofollow` as a meta tag and as an
+`X-Robots-Tag` header, is in no sitemap, and is not disallowed in robots.txt (a crawler must be able to
+read the noindex). No canonical to another host. No structured data of any kind: a `LocalBusiness`
+block for a business that does not exist is a fake listing handed to a search engine. INV-30 holds. The
+gallery page itself may be indexed.
+
+**SG6, inert.** No owner block, claim link, price block, checkout or photo link. A contact or estimate
+form either renders with no action that sends anything and says "This is a sample. Nothing you type
+here is sent." beside its button, or is not rendered. No link to a real third party.
+
+**SG7, a sample is the product as bought today.** The gallery is linked from the landing page, a priced
+surface, so PS1 and PS6 reach every sample. Rendered by the production renderer and QA gate, a sample
+shows nothing a real tenant with the same facts would not get today:
+- No review-shaped content (author, star, rating, count, date or body), because no buyer has a proof
+  feed today, and an invented review on a page a real reader sees is the case the 10l ruling closed.
+- Owner photo slots render as they do for a buyer with no photos.
+- Stock renders only where INV-29's conditions let it render for a real tenant's preview outside The
+  North.
+- No Coming feature is shown as working.
+
+**SG8, INV-9 in spirit.** Each sample passes the QA gate against its own facts. Nothing on the gallery,
+the landing page or outbound calls a sample a customer, client, launch, result or case study, counts
+samples as sites built, or quotes a sample's owner about CustomerReady.
+
+**SG9, merge gate.** Tests:
+- Every sample page carries the SG4(a) bar, the title prefix, the noindex meta and header, no JSON-LD,
+  no form action and no claim link.
+- A fixture scan fails on a sample phone outside 555-0100 to 555-0199, an email outside the reserved
+  domains, a licence not in the `SAMPLE-` form, or any certification.
+- The SG2 record exists for every sample.
+
+The route is reviewed here under rule 6 with screenshots at 390 and 1280 before it serves.
+
+**F2, the landing product shot.**
+- **FX1, blocking, now.** The current shot comes off `src/app/control/page.tsx` in the next platform
+  commit and before any traffic is sent, whether or not the gallery exists. Until a replacement meets
+  FX2, the showcase renders no shot.
+- **FX2, the replacement.**
+  - It is a screenshot of a sample meeting SG1 to SG7, with the SG4(a) bar visible in both the laptop
+    and the phone image at each size.
+  - A visible text caption directly under the frame carries the SG4(a) sentence.
+  - The browser frame's address bar shows the real sample path, `customerready.app/samples/<slug>`.
+  - The alt text reads "A sample CustomerReady site for a made-up roofing business, on a laptop" (or
+    that sample's trade). "A finished CustomerReady site" is withdrawn.
+  - The phone image may stay `aria-hidden` with empty alt, since the caption covers both images.
+- **FX3, recommended, not a gate.** Change the same five values in `vandenberg-roofing/facts.json` too.
+  The fixture feeds live previews and audit screenshots, and it costs nothing to make its phone ring
+  nobody.
 
 ## INV-11: Industry licensing disclosures are rendered, or the build fails
 
@@ -2038,6 +2160,86 @@ which is not settled here and must be before any discovery call is dialed. Recip
 United States are also out of scope: a send list carrying a Canadian or EU address raises CASL and
 GDPR questions this document has never examined. v1 mails Michigan businesses only.
 
+**Ruling 2026-09-29 (sprint kk), the preview link a visitor asks for on our own form (F1).** Sources
+read today at law.cornell.edu:
+- 15 U.S.C. 7702(1), affirmative consent: "the recipient expressly consented to receive the message,
+  either in response to a clear and conspicuous request for such consent or at the recipient's own
+  initiative".
+- 7702(2), the definition of a commercial message, which "does not include a transactional or
+  relationship message".
+- 7702(17).
+- 7704(a)(5)(B): "Subparagraph (A)(i) does not apply to the transmission of a commercial electronic
+  mail message if the recipient has given prior affirmative consent to receipt of the message."
+
+7702 was read through a fetch tool that summarized (17)(A)(i). Its full words, "facilitate, complete,
+or confirm a commercial transaction that the recipient has previously agreed to enter into with the
+sender", are this office's recollection and should be re-read against the page before wiring.
+
+**The ruling, in two halves.**
+- **It is not cold, so INV-8 does not keep it off the transactional stack.** A person who types their
+  own address into our form and asks for a link has given affirmative consent at their own initiative.
+  INV-8 separates cold mail from transactional mail because unsolicited mail draws complaints, and one
+  message someone asked for is not that. The sprint-g standing ruling ("any mail to an unsigned
+  prospect is cold; the seam is the subscription record") stays true for every address we found
+  ourselves. This is its one exception, and only for the one message below.
+- **It is still commercial, so INV-25 applies.** Asking for a free preview is not agreeing to a
+  commercial transaction. The message delivers a sample of a paid product, so 7702(17) does not
+  exempt it, and no message is classified transactional to shed a duty. Prior affirmative consent
+  removes the advertisement label, 7704(a)(5)(B), and nothing else.
+
+**The conditions, each by test in the commit that wires it (R1 to R8).**
+- **R1, the request is clear and conspicuous.** Beside the submit button, before submission: what will
+  be sent, how many times, and a link to the privacy page. A form without that line has asked for
+  nothing and gets no send.
+- **R2, one message, one template.** A new name in the closed union, reviewed here with its words
+  pinned before its flag flips. It goes to the address typed on that submission and nowhere else, once
+  per submission. There is no follow-up, reminder, "expires soon" note, re-send or second link. Any of
+  those is commercial mail to an unsigned prospect and waits on backlog 11's outbound stack. A
+  requester who claims and signs in becomes an account holder, and transactional mail then applies in
+  the ordinary way.
+- **R3, the INV-25 duties that survive consent.**
+  - A physical postal address and a working opt-out, assembled structurally, so the template cannot be
+    built without them.
+  - The suppression check runs inside the send path before the provider is called, with the same
+    tests as INV-25 item 3.
+  - An opt-out from this message enters the one suppression list.
+  - The from-name passes the 2026-09-27 check, and Reply-To is a watched inbox.
+- **R4, the message says why it came.** "You asked for this on customerready.app on {date}. If you
+  didn't, ignore this email. We won't write again." A typed address can be someone else's. The
+  per-address throttle already on `/api/interest` stays.
+- **R5, the requester must speak for the business.** A preview link is a claim credential (INV-10, the
+  link contract), and a form lets anyone type any business. The send goes only when one of these
+  holds; otherwise no link is sent:
+  - the address's registered domain matches the business's own website domain found by the crawl, or
+  - the address appears on the business's own website, or
+  - an operator records, as an ops-audited act, that the address is the business's.
+
+  When none holds, the one message carries no link. It says we could not confirm the address is the
+  business's, and that a reply from the business's own address will get the link.
+- **R6, the preview behind the link is lawful on its own.** It is seeded under INV-21 and INV-22,
+  passes the QA gate, and is served under INV-10's token, noindex and 90-day purge. That the business
+  asked does not relax any of those.
+- **R7, a live sender.** The branded-domain transactional sender delivers for real (the INV-8
+  amendment of 2026-09-27). An outbox file is not a send.
+- **R8, no hand sends.** Brendan does not mail requested links by hand from any mailbox, personal or
+  branded. A hand send skips the suppression check that INV-25 item 1 says an operator's own look
+  cannot replace, and a personal gmail.com address fails INV-8's from-address condition besides.
+
+**The form's words, ruled.** Until R1 to R8 hold, the form promises no email with a link. The
+following interim pair is approved and replaces "We'll build your site and send you the link" and
+"We'll send the link when your site is built" in the next platform commit to
+`src/app/control/page.tsx`:
+- Before submit: "Leave your business and your email. We're not building sites from this form yet.
+  When we are, we'll email you once." Then the privacy link (R1's link, owed now, because the form
+  already takes an address).
+- After submit: "Thanks, we saved your request. Nothing is on its way yet. When we can build your site,
+  we'll email you once."
+
+Neither line says "link". Under R5 the one message may carry none.
+
+"Once" binds R2 from today. Once R1 to R8 hold, growth drafts the live pair and this office reviews it
+with the template. Neither may state a time unless Brendan commits to it in writing and it is measured.
+
 ## INV-26: The ownership claim is true at the registrar, or it is not made
 
 **Sources:** ADR-0013 decision 5, which asks this office to register the clause at the next free
@@ -3765,6 +3967,49 @@ unless the only `OpsAccounts` call reachable from sign-out is `revokeSession`, t
 `appendAudit`, a second import, a namespace import, a direct backing call and a raw
 `postgresOpsAccounts()` call, and each is refused. Run here: `inv28.test.ts` 35/35.
 
+**Ruling 2026-09-29 (sprint kk), three prices while two tiers add nothing.** Brendan decided in writing
+on 2026-09-29 to keep three prices. Item 9 of the sprint gg ruling already answers whether that is
+lawful. With PS4 on the higher cards and at checkout, PS5 keeping any recommendation off them, and PS7,
+three prices for one product is a pricing decision and not a deception. Nothing here reverses that. The
+landing rebuild opens new places to break it, so the rule gains three clauses and one gate. Section 5
+of the FTC Act carries all of it. INV-26 reaches a card only through its domain lines, already ruled.
+- **PS8, no step-up framing.** While a tier's ship line is PS4's, nothing on any surface frames it as a
+  step up. That covers:
+  - "upgrade", "grow into", "for growing businesses", "most popular", "best value" or a crew-size fit;
+  - an order, size, colour or position that singles it out;
+  - a strike-through, discount, annual price or "save".
+  "Plans start at $149" stays approved, because the cards beside it say what the higher prices add.
+- **PS9, a tier that is not for sale says so.** A tier may instead be shown "Not open yet" with no
+  button. Its price shows only if Brendan has committed to it in writing, and its Coming line obeys
+  PS3.
+- **PS10, outbound and the page sell the same thing.** The sprint-g standing ruling "Growth is the tier
+  outbound sells" is suspended while Growth's ship line is PS4's. No outbound message, landing line or
+  FAQ answer pitches or recommends a tier whose ship line is PS4's. PS5 reaches outbound.
+- **PS11, the paying buyer sees the same line.** A subscriber on Growth or Command today sees the PS4
+  line on the account page and the receipt, not only at checkout. A price change for existing
+  subscribers is a material term: it is emailed before the renewal it affects, and it states the cancel
+  path.
+
+**What must be true before a higher tier stops carrying the PS4 line (T1 to T5), reviewed here in the
+commit that changes its card.**
+- **T1.** At least one feature named on its new ship line is live in production for that tier on the
+  day of purchase. It is gated by an entitlement read from the subscription's tier, not by an operator
+  remembering, and a test proves a Foundation subscriber does not get it and a subscriber to that tier
+  does from the first day.
+- **T2.** That feature's own invariants hold:
+  - Google items need the API approval, INV-1 grants per class, INV-2 notice, INV-3 and INV-5 manager
+    access.
+  - Drafted review replies need the `reviews` class, and INV-4 governs any review request.
+  - Articles and new pages pass INV-9 and INV-15.
+  - Directory listings need a provider ruled here (Yelp is out in v1, INV-6).
+  - More than one location needs a consent grant per business.
+- **T3.** The ship line names that feature and nothing more. Checkout (PS7), the receipt and the account
+  page change in the same commit. The Coming line drops the item in that commit (PS3).
+- **T4.** Subscribers already on that tier get the feature at the same moment. Nobody pays the higher
+  price again to receive it.
+- **T5.** Proof that it was delivered to a test tenant end to end: a walkthrough or screenshots, per
+  rule 5.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.
@@ -4278,6 +4523,64 @@ Brendan's `NORTHLIGHT_REPLY_TO` journal line (U2, U7, G1) are in place. The same
 
 **Noted, not a condition now.** The console withdraw runs every re-dress inside one request and writes the ops_audit row at the end. On a host with a request time limit, a killed request would leave a withdrawn photo with no row (INV-28 clause 2). This must be settled before the console runs on Vercel.
 
+**Ruling 2026-09-29 (sprint kk), a texture image in the hero (Q1) and moving the atmosphere band (Q2).**
+Read against bounds 1 to 8 above, the T1 ruling, docs/05 section 12 and the designer's sprint kk audit.
+No new source was read; every point below is an application of bounds already ruled.
+
+**Q1: allowed with conditions.** A close-up of a material or natural surface with no people, no
+building, no finished work and no lettering is the non-representational kind bound 2 already
+anticipates ("texture, section backdrop"). The designer's own worry is right, and the conditions below
+are what answers it: shingles on a roofer's site are a finished result of the trade the site sells
+(bound 3) at any crop. They read as his roof.
+- **H1, a named kind on the fixed map.** The architect names it, for example `texture`, beside
+  `atmosphere` in `StockSlotKind`. The per-pack map places it. No model picks the photo, the query or
+  the position (ADR-0007).
+- **H2, never an owner slot and never a fallback for one (bound 1).** The texture never occupies the
+  frame, crop or position where an owner hero photo renders. A page never swaps one for the other in
+  the same box. An empty owner hero frame stays the designed plate, or the type-led hero has no photo
+  frame at all.
+- **H3, the material test, extending T1.**
+  - Each texture subject in the allowlist declares its material nouns.
+  - The industry-analyst keeps, per pack, the materials that pack's trades install, repair, clean, sell
+    or make. For `trades_replacement` that includes shingle, slate, asphalt, metal roofing, siding,
+    gutter, brick, stone, wood and glass.
+  - A subject whose material is on the tenant's pack list is never approved for that pack.
+  - T1's whole-word check on the tenant's confirmed service names still skips a photo per tenant.
+  - The crop shows no edge, object, structure, tool, product or skyline that makes the surface
+    something in particular.
+- **H4, bound 4 in the hero.**
+  - No text of any kind is set over the texture, as with the band.
+  - The texture draws only when the hero block passes the skip rule's "carries a claim" test, applied
+    unchanged, with only the business name and the phone number exempt. A licence, certification,
+    tenure line ("since 1998"), statistic, review or service-area town in the hero means no texture,
+    byte for byte, unless the designer moves that item out of the hero block.
+- **H5, alt, proof and metadata.**
+  - The texture is decorative: empty alt, or the bound 4 template. Either way it never carries the
+    business name, "we", "our", a place or a claim.
+  - Bound 5 holds: not `og:image`, not JSON-LD, not proof, not a Business Profile photo.
+- **H6, approval.** Bound 7's per-photo approval gains the attestation "no reasonable visitor would
+  read this as a close-up of work or materials of any trade in the packs it is approved for".
+- **H7, when.** At generation only (bound 8). A published site gains a texture only through regenerate
+  and its G1 notice. INV-30 holds.
+- **H8, gate.** Rule 6 review of the built kind with screenshots of every pack that carries it, at 390
+  and 1280, before it renders on any preview shown outside The North. S2 to S8 bind it as they bind the
+  band.
+
+**Q2: position is design, and the neighbour rule does not move.** Where the band sits is docs/05's call.
+This office objects to no position, including above the FAQ, on these conditions:
+- **N1.** At every position the neighbour rule and the skip rule apply unchanged. Both neighbours are
+  safe kinds, and neither carries a claim under the wide test, digits included. A home FAQ carrying a
+  price answer fails as a neighbour, as the service-page FAQs did in sprint ee.
+- **N2.** The claim test is never narrowed, and no neighbour is re-labelled safe, to make a position
+  fit.
+- **N3, four-fact sites.** A band on a four-fact site is allowed only where two safe, claim-free
+  neighbours already exist. The hero is never a safe neighbour, because it carries the name, the town
+  and the phone. Adding a section to a thin site in order to manufacture neighbours is refused: a
+  section with no confirmed facts behind it is INV-9's risk and the pack's word budget's, bought for a
+  photograph.
+- **N4.** A change to `STOCK_POSITIONS` takes effect at generation. It never re-dresses a published site
+  on deploy (bound 8, INV-20). Published sites move only through regenerate with the G1 notice.
+
 ## INV-30: A generated page makes no third-party request on load, and its fonts are self-hosted
 
 **Sources:** Google Fonts FAQ, fonts.google.com/faq, privacy section, read 2026-09-28. The page renders client-side, so it was read through a search excerpt rather than as a rendered page, and this office re-reads it by hand before the build merges. It says a request to the Google Fonts Web API carries "the IP address used by the user to access the Internet", "the requested URL on the Google server", and "HTTP headers including the user agent and the referer". Google states it does not use that data to profile end users or target ads. SIL Open Font License 1.1, openfontlicense.org, read 2026-09-28: a "Modified Version" includes a derivative made "by changing formats or by porting the Font Software to a new environment"; condition 2, each copy "contains the above copyright notice and this license"; condition 3, "No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder." The OFL.txt of each theme family at github.com/google/fonts, read 2026-09-28: IBM Plex Sans Condensed carries Reserved Font Name "Plex" and Lora carries "Lora"; Archivo, Inter and Source Serif 4 carry none. Internal: INV-29 S2, INV-12, INV-10, INV-27, backlog item "Compliance ruling owed: the themes load fonts.googleapis.com".
@@ -4331,6 +4634,137 @@ EU exposure also exists: a German regional court awarded damages in 2022 over ex
 - **How a single sub-97 run is read, standing rule for B7 and F1.** The bar is met when a theme's median over at least three runs is 97 or more and no more than one run in the set falls below 97. A sub-97 run is recorded, never dropped. Two sub-97 runs in one set, or a sub-97 run for the same theme in two consecutive sets, fails the bar and reopens it as a design problem under reason 5. Under this rule foundry (median 100, five of six at 100; the 91 is the first run of the batch, cold, speed index 4009 against about 1050 for the rest) and heritage (median 98, one 96) both meet it.
 
 **Conditions, carried with the commit, not blocking:** the font files, manifest, tests and the six deletions go in one commit, so no tree ever names a hash it does not ship. Any later change to a font file or its source package is a fresh B2 review. B8 remains owed with the export flow.
+
+## Ruling 2026-09-29 (sprint kk): what the privacy and terms pages must contain
+
+Growth drafts both in `docs/legal/`. This office reviews them, and counsel reviews the terms. This
+ruling sets the floor: what each page must say, and what neither may say. Sources read today:
+- Google API Services User Data Policy, developers.google.com/terms/api-services-user-data-policy,
+  "Last Updated: February 15, 2024". Fetch tool, short quotes: "You must list the privacy policy URL
+  in your OAuth client configuration"; the policy "must thoroughly disclose the manner in which your
+  application accesses, uses, stores, or shares Google user data". Limited Use binds the "Sensitive
+  and Restricted Scopes" only, and whether `business.manage` is one is **unverified**; it is checked
+  at submission.
+- Google Cloud help, support.google.com/cloud/answer/13807376. Fetch tool: "Every production
+  application must have a homepage that includes a link to a privacy policy", and the homepage must be
+  "Hosted on a verified domain you own".
+- Cal. Bus. & Prof. Code 22575(b), CalOPPA, read through a fetch tool summary (the official page
+  returned 403 to a second tool), so its items are **reported**. CalOPPA reaches any commercial site
+  that collects personal information from California residents. Our form cannot tell who is typing,
+  and meeting it costs a paragraph.
+
+**Timing.** The privacy page publishes, and is linked beside the form's submit button and in the
+footer of every control-host page, **before any traffic is sent to the landing page**, because the
+form already takes an email (growth's F3). Both pages exist before the Business Profile API and OAuth
+verification applications go in. The terms publish and pass counsel before `BILLING_LIVE_ENABLED`
+(added to L10 as L10-kk1).
+
+**Privacy page, must contain (PV1 to PV10).**
+- **PV1, who.** The North's legal entity name, its postal address, and a contact address Brendan has
+  confirmed in writing, in the journal, that he reads. A placeholder is a failed build, as under
+  INV-25.
+- **PV2, what is collected, by surface, as the code collects it.**
+  - The form: business name, email, optional city.
+  - Sign-in: email, session records, sign-in link use.
+  - Billing, when live: Stripe identifiers and receipts. We never see card numbers, and the page says
+    Stripe holds them.
+  - Owner photos: the photos and the permission record.
+  - Confirmed business facts and their attestations.
+  - Consent grants and the action log.
+  - The unsubscribe list.
+  - IP addresses: our abuse limits key on them for an hour, and our hosting provider's logs hold them.
+- **PV3, businesses we contact.** We build previews about businesses from their own websites, public
+  registries and our own research, and we may email a business address. The page names the sources
+  truly. No "we only collect what you give us". No "we never use Google Maps data" while any table in
+  the project holds Maps-derived rows (`public.leads`, INV-22). The 90-day deletion of unclaimed
+  previews is stated as fact only once the INV-10 purge executes on schedule (E4). Until then the page
+  says what happens today.
+- **PV4, who else handles it, by name and purpose.** Supabase (database), Vercel (hosting), Google
+  Workspace (email), Stripe (payments, once live), and Anthropic (the model that writes site copy from
+  business facts, once the API channel runs). A processor is added to the page in the commit that
+  wires it. "We don't sell personal information" and "no advertising or analytics trackers" are
+  allowed because INV-30 makes them true. They are withdrawn in the same commit as anything that makes
+  them false.
+- **PV5, cookies.** Each cookie by purpose: the account session, the preview access cookie, the
+  confirm-place cookie, and the staff sign-in cookies grouped as such. All first-party, host-only and
+  needed for the feature. No third-party cookies. A new cookie is added to the page in the commit that
+  sets it.
+- **PV6, Do Not Track (CalOPPA (b)(5) and (b)(6)).** We do no cross-site tracking and let no third
+  party do it on our pages, so the signal changes nothing. True under INV-30.
+- **PV7, retention, true to the code per category.**
+  - The unsubscribe list is kept permanently, even after a deletion request, because keeping it is what
+    stops the mail. It is used for nothing else and shared with no one (INV-25, 15 U.S.C.
+    7704(a)(4)(A)(iv)).
+  - Consent grants and the action log are kept (INV-1, INV-2). Receipts are kept as tax law requires
+    (counsel sets the period).
+  - Google Business Profile content is deleted within 30 days (INV-6), once connected.
+  - Owner photos come down on request, and the permission record stays.
+  - Form requests are kept for whatever period the code enforces, and the page states that period. If
+    no deletion is built, the page says they are kept until the person asks.
+- **PV8, access, correction and deletion (CalOPPA (b)(2)).** Write to the PV1 address. The page says
+  what cannot be deleted and why: the PV7 legal records.
+- **PV9, Google user data**, written before the OAuth verification request and matching the consent
+  classes:
+  - what is read, by class (profile information, reviews, performance, media);
+  - that it is used only for the actions the owner granted;
+  - that we act as manager, never owner (INV-5);
+  - that it is stored no more than 30 days (INV-6);
+  - that it is not sold, not used for advertising, not shared beyond PV4's processors, and not used to
+    train or improve any model (our rule, from INV-6 and Maps Terms 3.2.3(c)(vii));
+  - how to revoke access, both in the account and in the Google Account's permissions page.
+  Before the first production Places call, the pages incorporate Google's own Terms and Privacy
+  Policy, per the existing checklist item.
+- **PV10, effective date and change notice (CalOPPA (b)(3) and (b)(4)).** A dated page. A material
+  change is emailed to account holders before it takes effect.
+
+**Terms page, must contain (TM1 to TM11).**
+- **TM1.** The parties: The North's legal entity, its address and the PV1 contact.
+- **TM2.** What each tier includes today: the PS1 ship lines, read from the same constants the cards
+  use. Coming items are named as not included and not promised, with no dates (PS2, PS3).
+- **TM3, the ROSCA material terms.** The monthly price. That it renews monthly until cancelled. How to
+  cancel: from the account, no fee, no notice period. When billing stops. What happens to the period
+  already paid: under Brendan's "cancel anytime only" there is no refund, and the page says so plainly.
+  Price changes follow PS11.
+- **TM4, INV-5.**
+  - No guarantee of rankings, calls or results.
+  - Not Google and not a Google partner.
+  - A Google Business Profile is free to create and manage yourself.
+  - We act as manager, never owner.
+  - Control of the profile comes back within seven business days of notice. That number is stated for
+    the profile only and never for the site, the content or the domain, in two sentences, never merged
+    (sprint-g standing ruling).
+- **TM5.** Consent per action class, notice within 48 hours of any change, and Google's suggested edits
+  never discarded automatically (INV-1, INV-2, INV-3).
+- **TM6, ownership, INV-26 and INV-29.**
+  - The site and the writing are the customer's.
+  - The domain sentence renders from the same `EXPORT_SITE` or `EXPORT_SITE_NO_DOMAIN` switch as the
+    offer surfaces.
+  - Owner photos stay the owner's under the `site_photos` permission and come down on request.
+  - Stock photos are licensed from Pexels, are neither the customer's nor ours, and the page says how
+    to take the licence directly.
+- **TM7, INV-27.** Export and transfer-out are unconditional and gated only by legal compulsion. No
+  clause withholds them for non-payment, a chargeback, a reason for leaving or a call.
+- **TM8, INV-9 and INV-11.** The customer confirms the facts, and we publish only confirmed facts.
+  Licensing disclosures the trade requires are shown.
+- **TM9, INV-4.** We do not gate, route or reward reviews, and will not do so on request.
+- **TM10, INV-7.** No text messages.
+- **TM11.** Changes to the terms are emailed in advance and take effect no earlier than the next billing
+  period, with the right to cancel first.
+
+The DMCA notice path joins the terms when the checklist item for owner photos on a published site
+comes due.
+
+**Neither page may (X1 to X3).**
+- **X1.** Contradict an approved string on any surface. "What this page says is the deal" on the
+  landing page makes every conflict a deception.
+- **X2.** Claim a certification or standard we have not met, such as "bank-level security", "GDPR
+  compliant", "HIPAA compliant" or "ADA compliant" (INV-16).
+- **X3.** Hold a clause that undoes an invariant in fine print. A unilateral "we may change anything at
+  any time" is one. So is "we may withhold your site if you owe us".
+
+Liability limits, governing law and disputes are counsel's. Generated tenant sites that carry a
+contact form need their own notice. That is a separate question, and this office rules it before the
+first published site takes a visitor's details.
 
 ---
 
@@ -4419,3 +4853,10 @@ EU exposure also exists: a German regional court awarded damages in 2022 over ex
   agent to receive notifications of claimed infringement". Counsel confirms that Northlight hosting
   owner-supplied photos on customer sites is storage "at the direction of a user" under 512(c)(1).
   INV-14**
+- [ ] **Brendan supplies The North's legal entity name, postal address and a contact inbox he confirms
+  in writing that he reads, before the privacy page publishes. The privacy page publishes before any
+  traffic is sent to the landing page. Ruling 2026-09-29, PV1**
+- [ ] **Counsel reviews the terms page before `BILLING_LIVE_ENABLED` (L10-kk1). Ruling 2026-09-29,
+  TM1 to TM11**
+- [ ] **Check whether `business.manage` is a Sensitive or Restricted scope at OAuth submission. If it
+  is, add the Limited Use statement to PV9 first**

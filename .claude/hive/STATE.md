@@ -617,7 +617,10 @@ Standing rulings out of sprint g that every future copy or outbound task obeys:
 - Any mail to an unsigned prospect is cold and waits on the outbound stack (INV-8); the seam is
   the subscription record. A CAN-SPAM invariant (compliance-officer) blocks the 25-prospect send.
 - Foundation stays on the page as the anchor and out of outbound until measured minutes per tenant
-  are under 27; Growth is the tier outbound sells.
+  are under 27. "Growth is the tier outbound sells" is suspended while Growth's ship line is "Everything
+  in Foundation. Nothing more is included yet." (docs/03, ruling 2026-09-29 sprint kk, PS10).
+- One exception to "any mail to an unsigned prospect is cold": a single preview link sent once to the
+  address a visitor typed on our own form asking for it, under R1 to R8 (docs/03, end of INV-25).
 - Unpublished competitor prices are always written as "owners report," with the AU-only flag
   traveling with any LocaliQ term.
 
