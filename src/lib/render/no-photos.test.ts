@@ -257,10 +257,10 @@ describe("grain and reveals, with no script and no load (docs/05 5.5)", () => {
 
   it("moves nothing for a reader who asked for less motion, and moves by transform only", () => {
     const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
-    const reveals = css.slice(css.indexOf("@media (prefers-reduced-motion:no-preference)"));
+    const reveals = css.slice(css.indexOf("@media screen and (prefers-reduced-motion:no-preference)"));
     expect(reveals).toContain("animation-timeline:view()");
     /* Every animation rule sits under the no-preference query. */
-    const before = css.slice(0, css.indexOf("@media (prefers-reduced-motion:no-preference)"));
+    const before = css.slice(0, css.indexOf("@media screen and (prefers-reduced-motion:no-preference)"));
     expect(before).not.toMatch(/animation:kk-/);
     expect(css).not.toMatch(/@keyframes kk-[a-z-]+\{[^}]*opacity/);
   });

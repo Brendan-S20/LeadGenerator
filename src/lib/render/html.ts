@@ -1499,7 +1499,7 @@ ${cardJobs ? `.band.invert .jobcard{background:var(--surface);border-color:trans
    script-src 'none'); where view timelines are not supported nothing moves
    and nothing is hidden. Transform only, never opacity: a half faded glyph
    would be a contrast failure for as long as it is half faded. */
-@media (prefers-reduced-motion:no-preference){
+@media screen and (prefers-reduced-motion:no-preference){
   @supports (animation-timeline:view()){
     .tail .items>li,.tail .review,.tail .jobcard,.tail .job,.tail .person,.tail .route li{animation:kk-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
     /* A pseudo-element's own view() timeline measured inactive in Chromium
@@ -1512,12 +1512,12 @@ ${cardJobs ? `.band.invert .jobcard{background:var(--surface);border-color:trans
     @keyframes kk-draw-across{from{scale:0 1}}
   }
 }
-@media (prefers-reduced-motion:no-preference) and (min-width:760px){
+@media screen and (prefers-reduced-motion:no-preference) and (min-width:760px){
   @supports (animation-timeline:view()){
     .tail .route li::before{animation:kk-draw-across linear both;animation-timeline:--kk-host;animation-range:entry 20% cover 45%}
   }
 }
-@media (prefers-reduced-motion:no-preference) and (min-width:1040px){
+@media screen and (prefers-reduced-motion:no-preference) and (min-width:1040px){
   @supports (animation-timeline:view()){
     .tail .items.timeline li::before{animation-name:kk-draw-across}
   }

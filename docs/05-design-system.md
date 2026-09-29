@@ -395,12 +395,14 @@ ships at 0.08; the other four are 0.08 to 0.10. Lighthouse mobile after the chan
 **Rule: motion is CSS scroll-driven, transform only, and only for a reader who has not asked for
 less. [I], sprint kk.** Items, cards, jobs, people and route stops rise 28px as they enter; the
 timeline and route rules draw along their length. All of it sits under
-`@media (prefers-reduced-motion:no-preference)` and `@supports (animation-timeline:view())`, so
-where either fails nothing moves and nothing is hidden. No opacity is ever animated: a half faded
+`@media screen and (prefers-reduced-motion:no-preference)` and `@supports
+(animation-timeline:view())`, so where either fails, and on paper, nothing moves and nothing is
+hidden. No opacity is ever animated: a half faded
 glyph is a contrast failure for as long as it is half faded, and axe measures it that way. No
 script (the tenant CSP is `script-src 'none'`). Measured: a pseudo-element's own `view()` timeline
 stayed inactive in Chromium and held the drawn rules at scale 0, so each rule reads a named
-timeline its host declares (`--kk-host`). CLS stayed 0.
+timeline its host declares (`--kk-host`). CLS stayed 0. A full-page screenshot never scrolls, so it shows the reveals at their start; proof
+stills are taken with reduced motion emulated, which is the resting state a reader sees.
 
 ### 5.3 The variant vocabulary
 
