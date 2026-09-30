@@ -12,6 +12,113 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk23): kk22 builds
+
+**Commits reviewed.** All pushed:
+- 9b294d7: KK6-F5.
+- ce01b49: the kk22 copy.
+- 48c6b8c and cc09f32: KK7-F1.
+- 85e0cfe: PB1 option A, the KK6-F2 wiring and KK22-T1.
+
+**How they were checked.**
+- Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- Suites: `_lib/sites`, `_lib/accounts`, `_lib/billing`, `control/account`, `control/claim`, `control/checkout`, `lib/render` and `lib/pipeline`. 94 files, 1552 passed, 52 skipped.
+- This office probed the KK7-F1 text gate with its own cases (below), and read the F5, sale-hold, claim-page and fence code.
+
+### KK6-F5, 9b294d7: PASS. The promote exemption is accepted.
+
+**The regenerate refusal holds.** It refuses a paid tenant's regenerate unless this exact facts version is confirmed. Paid means active, past_due or canceled. It fails closed on every read error, and it does nothing while the step flag is off.
+
+**Widening the `attestations.test.ts` allowlist with `facts-confirmed.ts` is accepted.** The file reads confirmation rows only and returns a closed two-value reason, and a test pins both.
+
+**Owner-photo promote and stock re-dress satisfy "regenerate or promote".** They are not refused, and that is right. The chain that makes it hold:
+1. With the flag on, checkout is refused unless the served version's digest (`inputs.factsSha256`) is the confirmed one. `loadFactsGate` refuses `site_out_of_date`, and `chooseTierAction` calls `checkoutRefusal`.
+2. After purchase, only a regenerate changes the facts a site serves, and it is refused unless confirmed.
+3. A promote refuses when the facts differ from the served `inputs.factsSha256`.
+
+So a promote only ever re-serves a confirmed version. Refusing it would block the takedowns INV-14 and INV-29 promise.
+
+**KK23-F5a, at the flag flip.** Tenants who reached a paid state before the flag was on were never asked to confirm. Live billing is off, so every such tenant is test money. The flip commit's journal records how many tenants are in a paid state without a confirmation of their served facts version. Counts only, no slugs. Each of them is either confirmed and regenerated, or recorded as test-only.
+
+**The held privacy sentence.** kk22 held "Once you confirm the facts, your site shows only the facts you confirmed." It is not approved even now. An unpaid claimed owner's preview can still be regenerated from changed facts after they confirm, because F5 reaches paid tenants only.
+
+Approved in its place, to ship only with the step flag on: "Before you pick a plan, we ask you to confirm these facts. Once you are on a plan, we don't rebuild your site from facts you haven't confirmed."
+
+TM8's "we publish only confirmed facts" may ship on the same condition.
+
+### The kk22 copy, ce01b49: PASS
+
+Every string matches the ruling and is pinned. `FACT_CONFIRM_COPY_STATUS` is `approved`.
+
+### KK6-F2 wiring and KK22-T1, 85e0cfe: PASS
+
+- **F2.** `claimedLine` gives the three approved lines. The pick line renders only when the facts are confirmed or the flag is off, and `claimed-facts-line.test.ts` pins that.
+- **T1.** The fence is a compiler scan. It has 16 named readers, forbidden paths, a planted-import proof on each of those paths, and a staleness check.
+
+### PB1 option A, 85e0cfe: the hold passes. The reused copy does not.
+
+**The hold.** It refuses every `professional_b2b` tenant at claim, at choosing a tier, at hosted checkout and at fake checkout. It reads the served pack and fails closed. That is a superset of PB1's letter and meets it.
+
+On the claim page, the hold is checked after the share token verifies. A prober without a token still sees the one 404, so no pack leaks.
+
+**The reused lines are refused where an owner will see them.**
+- **The claim page.** A holder of a valid preview link for a law firm or a bookkeeper is told "There is no site to claim at this link. Check the link, or ask us to resend it." There is a site. The line sends the owner after a new link that will not help.
+- **The account page.** A claimed owner still sees the plan buttons. Choosing one is told "That action isn't available for your subscription's current state." The reason given is false: it is the kind of business, not the subscription's state.
+- **Checkout.** `checkout_failed` at checkout is accepted as defense in depth, because the account page will no longer reach it.
+
+**KK23-PB1a, growth drafts and this office approves.**
+- One truthful line for both surfaces, saying that plans are not open yet for this kind of business. It makes no promise of timing. Growth's own wording, in its register.
+- On the claim page it renders only after the token verifies, as the hold does now.
+- On the account page, a held tenant sees that line in place of the plan buttons.
+
+This lands on PB1's own timing: before `BILLING_LIVE_ENABLED`, and before any outbound or preview reaches a professional business.
+
+**KK23-PB1b, the sample gallery.** Option A holds bookkeeping too. The gallery carries `tallypine-bookkeeping` under the approved line "Bookkeeping." and the intro "We built each site the way we build a real one". A bookkeeper who taps that card is shown a kind of site we will not sell them.
+
+Before `SAMPLES_GALLERY_APPROVED` flips, one of these happens:
+- option B lands, so only law, insurance and financial advice are held; or
+- the tallypine card leaves the gallery; or
+- growth adds a "not open yet" label to that card, approved here.
+
+### KK7-F1, 48c6b8c and cc09f32: PASS on the build, two answers, and three conditions
+
+The renderer draws `<p class="offer-terms">` directly after each free-label action. WRITE no longer writes the terms, and the new prompt line is accurate. The text gate blocks a verbatim restatement. The rendered gate checks placement.
+
+**This office's probe.** The record carried an estimate "Homes within 25 miles of St. Clair Shores" and an inspection "One per household, with a signed estimate", on `trades_replacement`. The following pass the gate, each in a section that carries the "Get My Free Estimate" action:
+- "Free estimates for homes within 10 miles." This states a condition that contradicts the record.
+- "Free estimate with any roof replacement." This invents a purchase requirement.
+- "Free estimate if you book this month."
+- "Free estimates, one per household."
+
+A meta description or title naming the free estimate also passes, and there no terms can sit beside it.
+
+**Answer 1: a paraphrase needs a rule, and it is structural.** Call it KK23-F1a. In any sentence that names a free offer the record carries terms for, any of the following blocks, unless it sits inside the verbatim terms:
+- within, only, if, when, unless, until, with, per, minimum, except, excludes, limit, limited, valid, subject to, must, require, requires, required, applies or expires;
+- "for" directly followed by homes, new, first, customers, members, seniors or residents.
+
+The rendered terms element is not model copy and is not read by this rule.
+- **Must block:** the four sentences above.
+- **Must pass:** "Get a free estimate." and "Ask us for a free estimate on your roof." Each is in a section carrying the action.
+
+**Answer 2: free offers the pack has no button for.** Keep the verbatim rule. The terms, exactly as recorded, sit in the same section, and F1a applies to every other sentence naming the offer. An exact copy is as true as a drawn one. Banning such offers would remove a true offer the owner confirmed.
+
+**KK23-F1b, the title and meta description.** A free offer whose record carries terms is not named in a page's title or meta description. Those are read as an ad in a search result, where no condition can sit beside them (16 CFR 251.1(c), "at the outset").
+- **Must block:** a meta description "Free estimates for roofs on the east side. Call Vandenberg Roofing." with terms on record.
+- **Must pass:** the same meta description when the record's free estimate has no terms.
+
+**KK23-F1c.** The served gate passes facts to the rendered gate (in progress), so promote and regenerate check offer placement too.
+
+**Timing.** KK7-F1's condition was "before any record carries a `freeOffers` entry". The confirm step is that path. F1a, F1b and F1c therefore land before `FACT_CONFIRM_STEP_ENABLED` flips, unless the flip commit makes the step refuse to confirm a `freeOffers` entry until they land.
+
+### Remaining before `FACT_CONFIRM_STEP_ENABLED` may flip
+
+KK6-F1 to F5 and KK22-T1 are met. F4 is met by the Db tables, 0021 applied live (journal, 2026-09-29) and `npm run facts:corrections`. What remains:
+1. **KK23-F5a:** the paid-without-confirmation count in the flip commit's journal.
+2. **KK23-F1a, F1b and F1c.** Alternatively, the step refuses `freeOffers` until they land.
+3. **If the privacy page publishes with the flag on:** the approved replacement sentence above.
+
+PB1a and PB1b are not step conditions. They carry PB1's timing and the gallery flip.
+
 ## Ruling 2026-09-30 (sprint kk22): KK6 confirm-step copy
 
 **What was reviewed.** Pushed 2c59df2: `src/app/_lib/accounts/fact-confirm-copy.ts`, `docs/legal/privacy.md` and the growth journal entry. The three F2 lines growth drafted were read as text.
