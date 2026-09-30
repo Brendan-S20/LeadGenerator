@@ -96,6 +96,20 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
   canceled: "Your plan is canceled. You won't be charged again.",
 };
 
+/**
+ * KK6-F2, approved verbatim (docs/03, "Ruling 2026-09-30 (sprint kk22)", "The
+ * three F2 claimed-state lines"): the claimed state line while the confirm
+ * step (L10-kk2) is on and the facts are not confirmed. `claimed` above
+ * renders only when the facts are confirmed, or when the step is off
+ * (`FACT_CONFIRM_STEP_ENABLED` false), where the plan buttons render as they
+ * always did. Chosen by `stateLine` in `src/app/control/account/status.tsx`.
+ */
+export const CLAIMED_FACTS_LINES: Readonly<Record<"needs_confirmation" | "held" | "unavailable", string>> = Object.freeze({
+  needs_confirmation: "Check the facts on your site below. Plans open when you confirm them.",
+  held: "Plans are on hold while your report is open.",
+  unavailable: "Plans are not open yet. We can't show you your business facts right now.",
+});
+
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {
   return `Canceled, effective ${date}. No fee, no notice period. You're welcome to come back any time.`;

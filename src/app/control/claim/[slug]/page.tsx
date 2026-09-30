@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { checkClaimAccess } from "@/app/_lib/accounts/claim-access";
+import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
 import { CLAIM_PITCH, claimHeadline, claimSentLine, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
@@ -47,6 +48,9 @@ export default async function ClaimPage({
   const token = typeof q.k === "string" ? q.k : null;
   const access = await checkClaimAccess(slug, token);
   if (!access.ok || token === null) notFound();
+  // PB1: a held tenant (professional_b2b, or a pack that cannot be shown)
+  // gets the gate's one notFound, the same page as a bad link.
+  if ((await saleHoldOf(slug)).held) notFound();
 
   const prospect = access.prospect;
   const subscription = await loadSubscription(slug);

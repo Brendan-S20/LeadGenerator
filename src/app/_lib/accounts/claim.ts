@@ -1,4 +1,5 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkClaimAccess } from "./claim-access";
 import { customerEmailSender, sendCustomerEmail, type CustomerEmailSender } from "./customer-email";
@@ -56,6 +57,8 @@ export interface RequestMagicLinkOptions {
   sender?: CustomerEmailSender | null;
   /** Defaults to the backend's throttle store. */
   throttleStore?: MagicLinkUseStore | null;
+  /** PB1's sale hold. Defaults to `saleHoldOf`, which reads the served site. */
+  saleHold?: (slug: string) => Promise<SaleHold>;
 }
 
 export async function requestMagicLink(
@@ -73,6 +76,9 @@ export async function requestMagicLink(
   // refusal a stranger can provoke is the same one.
   const access = await checkClaimAccess(slug, opts.previewToken, { now });
   if (!access.ok) return { ok: false, reason: "unknown_slug" };
+  // PB1: a held tenant (every professional_b2b tenant, or one whose pack
+  // cannot be shown) gets the gate's one refusal, the same 404, and no link.
+  if ((await (opts.saleHold ?? saleHoldOf)(slug)).held) return { ok: false, reason: "unknown_slug" };
 
   const email = normalizeEmail(rawEmail);
   if (email.length > EMAIL_MAX || !EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };

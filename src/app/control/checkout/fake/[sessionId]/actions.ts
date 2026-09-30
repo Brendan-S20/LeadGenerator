@@ -7,6 +7,7 @@ import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
 import { buildReceiptMessage } from "@/app/_lib/accounts/customer-notices";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { checkoutContextForAccount, contextLive } from "@/app/_lib/billing/checkout-context";
+import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { originFromHeaders } from "@/app/_lib/origin";
 
@@ -32,6 +33,8 @@ export async function approveCheckoutAction(sessionId: string): Promise<void> {
   // (docs/03 INV-28, sprint hh ruling: no flag, no submit; a live session
   // goes to the provider's page, never through the fake).
   if (!context || contextLive(context) !== false) redirect(failed);
+  // PB1: a held tenant's checkout never settles, test mode included.
+  if ((await saleHoldOf(context.tenantSlug)).held) redirect(failed);
   const billing = currentFakeBilling();
 
   try {

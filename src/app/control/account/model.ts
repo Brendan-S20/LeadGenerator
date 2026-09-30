@@ -1,7 +1,7 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { receiptRows, renewalLine, type AfterLastRetry, type BillingRead, type ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { PAUSE_UNKNOWN, pauseOfRead, type PauseRead } from "@/app/_lib/accounts/tenant-state";
-import { stateLine, type AccountDisplayState } from "./status";
+import { stateLine, type AccountDisplayState, type ClaimedFactsState } from "./status";
 
 /**
  * What the account page shows, from the two things it reads: the
@@ -18,7 +18,14 @@ export interface AccountModel {
   readonly receiptRows: readonly ReceiptRowView[];
 }
 
-export function accountModel(subscription: SubscriptionRecord, read: BillingRead | null, now: Date, afterLastRetry?: AfterLastRetry): AccountModel {
+/** `facts` is the confirm step's gate kind (KK6-F2), read only by the claimed line. */
+export function accountModel(
+  subscription: SubscriptionRecord,
+  read: BillingRead | null,
+  now: Date,
+  afterLastRetry?: AfterLastRetry,
+  facts?: ClaimedFactsState,
+): AccountModel {
   // Only an active plan can be paused (an operator pause, slice 6d); a
   // failed read is unknown, and the page then claims neither paused nor active.
   const pause = subscription.state === "active" && read ? pauseOfRead(read) : null;
@@ -26,7 +33,13 @@ export function accountModel(subscription: SubscriptionRecord, read: BillingRead
   return {
     displayState,
     pause,
-    line: stateLine(displayState, { live: subscription.live, read, now, ...(afterLastRetry !== undefined ? { afterLastRetry } : {}) }),
+    line: stateLine(displayState, {
+      live: subscription.live,
+      read,
+      now,
+      ...(afterLastRetry !== undefined ? { afterLastRetry } : {}),
+      ...(facts !== undefined ? { facts } : {}),
+    }),
     renewal: renewalLine({ record: subscription, read, hideRenewal: pause !== null, now }),
     receiptRows: receiptRows(subscription.receipts, now),
   };

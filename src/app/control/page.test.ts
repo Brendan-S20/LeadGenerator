@@ -147,6 +147,8 @@ vi.mock("@/app/_lib/accounts/current-session", () => ({
   currentSession: async () => ({ slug: "vandenberg-roofing", email: "owner@example.com" }),
 }));
 vi.mock("@/app/control/claim/[slug]/actions", () => ({ requestMagicLinkAction: async () => undefined }));
+// PB1's sale hold, open: this suite's tenant is a roofer with no built site; PB1 is pinned in sale-hold-actions.test.ts.
+vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
 vi.mock("@/app/control/checkout/fake/[sessionId]/actions", () => ({ approveCheckoutAction: async () => undefined }));
 
 const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");

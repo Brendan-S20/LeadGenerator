@@ -52,12 +52,13 @@ export default async function AccountPage({
   // renewal date, and the past-due line takes its read-failed branch.
   const read: BillingRead | null =
     subscription.state === "active" || subscription.state === "past_due" ? await billingReadOf(session.slug) : null;
-  const model = accountModel(subscription, read, new Date());
-  const statusView = await statusViewFor(session.slug, model.displayState, model.line);
   // L10-kk2: the confirm step, only where a plan can be chosen. `off`, with no
-  // read, while FACT_CONFIRM_STEP_ENABLED is false.
+  // read, while FACT_CONFIRM_STEP_ENABLED is false. Read before the model, so
+  // the claimed line follows it (KK6-F2).
   const factsGate: FactsGate =
     subscription.state === "claimed" || subscription.state === "canceled" ? await loadFactsGate(session.slug) : { kind: "off" };
+  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
+  const statusView = await statusViewFor(session.slug, model.displayState, model.line);
 
   return (
     <AccountView

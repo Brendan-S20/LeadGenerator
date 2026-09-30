@@ -23,6 +23,10 @@ vi.mock("@/app/_lib/sites/store", () => ({
     slug === "vandenberg-roofing" ? { slug, facts: { displayName: "Vandenberg Roofing", city: "Grand Rapids", phone: "(616) 555-0100" } } : null,
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription: async () => ({ ownerEmail: null, state: "none" }) }));
+const hold = vi.hoisted(() => ({ held: false }));
+vi.mock("@/app/_lib/billing/sale-hold", () => ({
+  saleHoldOf: async () => (hold.held ? { held: true, why: "pack_held" } : { held: false }),
+}));
 vi.mock("./actions", () => {
   const requestMagicLinkAction = async () => undefined;
   requestMagicLinkAction.bind = (_this: unknown, ...args: unknown[]) => {
@@ -75,5 +79,19 @@ describe("ClaimPage gate", () => {
       ["ghost-slug", {}],
     ];
     for (const [slug, q] of cases) expect(await outcome(slug, q), `${slug} ${JSON.stringify(q)}`).toBe("NEXT_NOT_FOUND");
+  });
+});
+
+describe("PB1: a held tenant's claim page is the gate's one notFound", () => {
+  it("the slug's own token, but the sale hold holds it: notFound, nothing bound", async () => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    const before = seen.bound.length;
+    hold.held = true;
+    try {
+      expect(await outcome("vandenberg-roofing", { k })).toBe("NEXT_NOT_FOUND");
+    } finally {
+      hold.held = false;
+    }
+    expect(seen.bound.length).toBe(before);
   });
 });

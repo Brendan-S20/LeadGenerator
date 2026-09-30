@@ -35,6 +35,8 @@ vi.mock("@/app/_lib/billing/bootstrap", () => ({
   currentFakeBilling: () => ({ completeCheckout: async (id: string) => void state.completed.push(id) }),
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription: async (slug: string) => ({ slug }) }));
+// PB1's sale hold, open: this suite's tenant is a roofer with no built site; PB1 is pinned in sale-hold-actions.test.ts.
+vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
 vi.mock("@/app/_lib/accounts/customer-notices", () => ({
   buildReceiptMessage: async (record: { slug: string }) => ({ ok: true, message: { to: "owner@alpha.test", template: "receipt", data: { slug: record.slug } } }),
 }));

@@ -18,6 +18,7 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
+import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -38,6 +39,11 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   refuseSampleTenant(session.slug, "checkout");
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
+
+  // PB1: no checkout for a held tenant (every professional_b2b tenant, or one
+  // whose pack cannot be shown), before the facts step, the subscription or
+  // the billing provider. The existing not-available line.
+  if ((await saleHoldOf(session.slug)).held) redirect(publicPath("/account?error=cannot_choose_tier"));
 
   // L10-kk2: no plan until the owner has confirmed the facts the site states,
   // and none while a report that a fact is wrong is open. `off` (the flag is

@@ -77,9 +77,39 @@ function sender() {
   return fakeTransactionalEmailProvider({ outbox: { dir: join(dir, "outbox") } });
 }
 
+/** The sale hold (PB1) open: these prospects have no built site, which the real hold refuses; PB1 has its own cases below. */
+const open = async () => ({ held: false }) as const;
+
 function ask(slug: string, email: string, previewToken: string | null = token) {
-  return requestMagicLink(slug, email, { origin: ORIGIN, previewToken, sender: sender() });
+  return requestMagicLink(slug, email, { origin: ORIGIN, previewToken, sender: sender(), saleHold: open });
 }
+
+describe("requestMagicLink: PB1, the sale hold", () => {
+  it("a held tenant (professional_b2b) gets the gate's one refusal, and nothing is sent or written", async () => {
+    const held = async () => ({ held: true, why: "pack_held" }) as const;
+    const result = await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: ORIGIN, previewToken: token, sender: sender(), saleHold: held });
+    expect(result).toEqual({ ok: false, reason: "unknown_slug" });
+    expect(outboxFiles()).toHaveLength(0);
+    expect(await findAccountByEmail("owner@example.com")).toBeNull();
+    expect((await loadSubscription("vandenberg-roofing")).state).toBe("none");
+  });
+
+  it("by default the hold reads the served site: with none built, the pack cannot be shown, so it refuses", async () => {
+    const result = await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: ORIGIN, previewToken: token, sender: sender() });
+    expect(result).toEqual({ ok: false, reason: "unknown_slug" });
+    expect(outboxFiles()).toHaveLength(0);
+  });
+
+  it("the hold is not consulted behind a bad token", async () => {
+    let asked = 0;
+    const counted = async () => {
+      asked += 1;
+      return { held: false } as const;
+    };
+    await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: ORIGIN, previewToken: null, sender: sender(), saleHold: counted });
+    expect(asked).toBe(0);
+  });
+});
 
 describe("requestMagicLink: the share token gate (security review H1)", () => {
   it("answers one refusal for an unknown slug, no token, a bad token, an expired token and another slug's token, and does nothing", async () => {
@@ -157,7 +187,7 @@ describe("requestMagicLink: mails a link and persists nothing about the claimant
   });
 
   it("refuses by name when this deployment has no sender, and writes nothing (M2)", async () => {
-    const result = await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: ORIGIN, previewToken: token, sender: null });
+    const result = await requestMagicLink("vandenberg-roofing", "owner@example.com", { origin: ORIGIN, saleHold: open, previewToken: token, sender: null });
     expect(result).toEqual({ ok: false, reason: "email_unavailable" });
     expect(outboxFiles()).toHaveLength(0);
   });
@@ -167,15 +197,15 @@ describe("requestMagicLink: throttled per slug and per email (H1)", () => {
   it(`allows ${MAGIC_LINKS_PER_SLUG_PER_HOUR} links per slug per hour, then refuses rate_limited`, async () => {
     const now = new Date("2026-09-28T10:05:00Z");
     for (let i = 0; i < MAGIC_LINKS_PER_SLUG_PER_HOUR; i += 1) {
-      const r = await requestMagicLink("vandenberg-roofing", `owner${i}@example.com`, { origin: ORIGIN, previewToken: token, sender: sender(), now: new Date(now.getTime() + i) });
+      const r = await requestMagicLink("vandenberg-roofing", `owner${i}@example.com`, { origin: ORIGIN, saleHold: open, previewToken: token, sender: sender(), now: new Date(now.getTime() + i) });
       expect(r.ok).toBe(true);
     }
-    const over = await requestMagicLink("vandenberg-roofing", "late@example.com", { origin: ORIGIN, previewToken: await mintPreviewToken("vandenberg-roofing", { now }), sender: sender(), now });
+    const over = await requestMagicLink("vandenberg-roofing", "late@example.com", { origin: ORIGIN, saleHold: open, previewToken: await mintPreviewToken("vandenberg-roofing", { now }), sender: sender(), now });
     expect(over).toEqual({ ok: false, reason: "rate_limited" });
     expect(outboxFiles()).toHaveLength(MAGIC_LINKS_PER_SLUG_PER_HOUR);
     // The next hour's window opens again.
     const later = new Date("2026-09-28T11:00:01Z");
-    const next = await requestMagicLink("vandenberg-roofing", "late@example.com", { origin: ORIGIN, previewToken: await mintPreviewToken("vandenberg-roofing", { now: later }), sender: sender(), now: later });
+    const next = await requestMagicLink("vandenberg-roofing", "late@example.com", { origin: ORIGIN, saleHold: open, previewToken: await mintPreviewToken("vandenberg-roofing", { now: later }), sender: sender(), now: later });
     expect(next.ok).toBe(true);
   });
 
@@ -186,9 +216,9 @@ describe("requestMagicLink: throttled per slug and per email (H1)", () => {
     const plan = [first, first, first, second, second].slice(0, MAGIC_LINKS_PER_EMAIL_PER_HOUR);
     for (const [i, k] of plan.entries()) {
       const slug = k === first ? "vandenberg-roofing" : "second-roofing";
-      expect((await requestMagicLink(slug, "inbox@example.com", { origin: ORIGIN, previewToken: k, sender: sender(), now: new Date(now.getTime() + i) })).ok).toBe(true);
+      expect((await requestMagicLink(slug, "inbox@example.com", { origin: ORIGIN, saleHold: open, previewToken: k, sender: sender(), now: new Date(now.getTime() + i) })).ok).toBe(true);
     }
-    const over = await requestMagicLink("second-roofing", "inbox@example.com", { origin: ORIGIN, previewToken: second, sender: sender(), now });
+    const over = await requestMagicLink("second-roofing", "inbox@example.com", { origin: ORIGIN, saleHold: open, previewToken: second, sender: sender(), now });
     expect(over).toEqual({ ok: false, reason: "rate_limited" });
   });
 });

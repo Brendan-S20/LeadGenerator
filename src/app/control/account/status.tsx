@@ -1,4 +1,4 @@
-import { ACCOUNT_STATE_COPY } from "@/app/_lib/accounts/copy";
+import { ACCOUNT_STATE_COPY, CLAIMED_FACTS_LINES } from "@/app/_lib/accounts/copy";
 import { activeStateLine, pastDueLine, type AfterLastRetry, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 
 /**
@@ -28,8 +28,21 @@ export interface AccountStatusView {
   readonly exportSite: string | null;
 }
 
+/**
+ * The confirm step's gate kind (`FactsGate["kind"]` in
+ * `@/app/_lib/accounts/fact-confirm-gate`), restated here so this module
+ * imports nothing of the step; a test holds the two lists equal both ways.
+ */
+export type ClaimedFactsState = "off" | "unavailable" | "held" | "needs_confirmation" | "confirmed";
+
 /** What the state line reads from: the record's own live flag, and the page's provider read. */
 export interface StateLineContext {
+  /**
+   * KK6-F2: the confirm step's gate kind, for the claimed line only. Absent or
+   * `off` (the flag false) and `confirmed` keep "Pick a plan below when you're
+   * ready."; the other three take their approved line (`CLAIMED_FACTS_LINES`).
+   */
+  readonly facts?: ClaimedFactsState;
   readonly live: boolean | null;
   readonly read: BillingRead | null;
   readonly now?: Date;
@@ -49,7 +62,14 @@ export function stateLine(state: AccountDisplayState, ctx: StateLineContext): st
   if (state === "unknown") return null;
   if (state === "active") return activeStateLine(ctx.live);
   if (state === "past_due") return ctx.afterLastRetry === undefined ? pastDueLine(ctx.read, undefined, ctx.now) : pastDueLine(ctx.read, ctx.afterLastRetry, ctx.now);
+  if (state === "claimed") return claimedLine(ctx.facts);
   return ACCOUNT_STATE_COPY[state];
+}
+
+/** The claimed line: the pick line only when a plan button can render (KK6-F2). */
+function claimedLine(facts: ClaimedFactsState | undefined): string {
+  if (facts === "needs_confirmation" || facts === "held" || facts === "unavailable") return CLAIMED_FACTS_LINES[facts];
+  return ACCOUNT_STATE_COPY.claimed;
 }
 
 export function AccountStatusLine({ view }: { view: AccountStatusView }) {

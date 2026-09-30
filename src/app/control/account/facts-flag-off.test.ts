@@ -21,6 +21,8 @@ vi.mock("@/app/_lib/accounts/current-session", () => ({
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription }));
 vi.mock("@/app/_lib/billing/bootstrap", () => ({ ensureBillingProvider: vi.fn(), currentFakeBilling: vi.fn() }));
+// PB1's sale hold, open here: these tenants have no built site, and PB1 has its own suite (sale-hold-actions.test.ts).
+vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
 vi.mock("@/app/_lib/sites/attestations", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/sites/attestations")>()),
   attestationStoreFor: () => {
