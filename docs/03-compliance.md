@@ -12,6 +12,40 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk24b): PB1a
+
+**Reviewed:** pushed commit 074cd42, under rule 6 (billing surface). It touches `src/app/_lib/accounts/copy.ts`, the account `page.tsx` and `view.tsx`, `pack-held.test.ts`, and the claim page and its test.
+
+**Run:** files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The control, accounts and billing suites ran 65 files: 678 passed, 21 skipped.
+
+**PASS. KK23-PB1a is met.**
+
+**Copy.** `PACK_HELD_LINE` and `PACK_HELD_TITLE` are the kk23b text, character for character, and both are pinned.
+
+**Claim page.**
+- The hold is read only after `checkClaimAccess` verifies the token, so a visitor without a valid token still gets the one 404.
+- `pack_held` renders the title and the line, with no form and no link that could carry the token.
+- `no_site` and `no_inputs` keep the 404.
+- `read_failed` renders "Something went wrong. Try again."
+- `noindex` and `no-referrer` are unchanged.
+
+**Account page.**
+- For a tenant who could choose a plan, the hold is read first. A held tenant's facts gate is never read, and the confirm step never renders.
+- A claimed held tenant sees the held line once, as the status line.
+- A canceled held tenant keeps the canceled line, with the held line once in the plans' place.
+- None of these render for a held tenant: plans, the pick line, `CLAIMED_FACTS_LINES`, `FACTS_PLANS_WAIT_LINE` or the step.
+- The other hold reasons show the approved F2 unavailable line.
+- `chooseTierAction` still refuses.
+- The test runs with the flag on and with it off.
+
+**Accepted.** `requestMagicLink` answers `unknown_slug` for a held tenant. It is reachable only by a hand-crafted POST, it refuses correctly, and no page shows its line to a held owner through the interface.
+
+**Open before `FACT_CONFIRM_STEP_ENABLED` flips:**
+- **KK23-F5a.** The flip commit's journal records how many tenants are in a paid state with no confirmation of their served facts version, and what was done with each. Counts only.
+- **The flip commit** comes to this office for review.
+
+PB1 as a whole still carries its own timing: before `BILLING_LIVE_ENABLED`, and before any outbound or preview reaches a professional business. PB1a meets it. KK23-PB1b, the tallypine gallery card, stays with the gallery flip.
+
 ## Ruling 2026-09-30 (sprint kk24): KK23-F1a to F1c
 
 **Commits reviewed.** Pushed 05a69d0 (`qa.ts`, `qa-offers.test.ts`, `prompts/site.ts` and its test, docs/07) and e8a47b6 (`served-gate.ts`, `served-gate-offer.test.ts`).
