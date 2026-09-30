@@ -140,6 +140,66 @@ describe("QA gate reads a trust signal as one statement (KK13-H6S)", () => {
   });
 });
 
+/**
+ * KK15-P3, ruling 2026-09-30 (sprint kk15): a star rating, a review score or a
+ * count of reviews never appears in copy the model writes. It renders only
+ * from the ProofFeed. Run 2026-09-30 on the real clock (N1).
+ */
+describe("QA gate refuses a rating in written copy (KK15-P3)", () => {
+  const record = BusinessFacts.parse({
+    tenantId: "00000000-0000-0000-0000-000000000003",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+    warranty: "10 year workmanship warranty",
+  });
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const pageWith = (over: Partial<Section>, top: { title?: string; metaDescription?: string } = {}): SitePage[] => [
+    SitePage.parse({
+      path: "/",
+      title: top.title ?? "Acme Roofing",
+      metaDescription: top.metaDescription ?? meta,
+      sections: [{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", claims: [], ...over }],
+    }),
+  ];
+  const ratingHits = (pages: SitePage[]) => runQaGate(pages, record).findings.filter((f) => f.rule === "INV-9 rating-in-copy");
+
+  it("must block: a rating anywhere a reader sees it", () => {
+    const bodies = [
+      "Rated 5 stars on Google.",
+      "5-star rated on Google.",
+      "Rated 4.9 by our customers.",
+      "A five-star roofer in Warren.",
+      "4.9 out of 5 from 212 homeowners.",
+      "4.8/5 on Angi.",
+      "A 4.9 average across every platform.",
+      "Over 200 five-star reviews.",
+      "Hundreds of positive reviews.",
+      "\u2605\u2605\u2605\u2605\u2605 from Warren homeowners.",
+    ];
+    for (const body of bodies) expect({ body, n: ratingHits(pageWith({ body })).length }).toEqual({ body, n: 1 });
+    expect(ratingHits(pageWith({ heading: "Rated 4.9 stars" }))).toHaveLength(1);
+    expect(ratingHits(pageWith({}, { title: "Acme Roofing, 5-star roofer" }))).toHaveLength(1);
+    expect(ratingHits(pageWith({}, { metaDescription: `${meta} Rated 4.9 on Google.` }))).toHaveLength(1);
+    expect(ratingHits(pageWith({ signals: [{ value: "4.9", label: "stars on Google", sourceField: "warranty" }] }))).toHaveLength(1);
+    expect(ratingHits(pageWith({ items: [{ title: "Rated 5 stars", text: "On Google.", honest: true }] }))).toHaveLength(1);
+  });
+
+  it("must pass: ratings of things, counts of other things, and review words with no score", () => {
+    for (const body of [
+      "Shingles rated for 130 mph winds.",
+      "Rated for 50 years.",
+      "Open 24/7.",
+      "Three steps, five days.",
+      "Read our reviews.",
+      "Leave us a review on Google.",
+      "A Class 4 impact rated shingle.",
+      "Rated 2 hours for fire.",
+    ]) {
+      expect({ body, n: ratingHits(pageWith({ body })).length }).toEqual({ body, n: 0 });
+    }
+  });
+});
+
 describe("readability", () => {
   it("scores plain copy at a low grade and dense copy at a high one", () => {
     const plain = "We fix roofs. We work in Grosse Pointe. Call us and we come look at it.";

@@ -118,6 +118,8 @@ export const OFFER_CLAIM_IDS = [
   "woman_owned",
   "minority_owned",
   "award",
+  // Rank and honor words (ruling 2026-09-30 kk15, KK15-P2).
+  "rank",
 ] as const;
 export type OfferClaimId = (typeof OFFER_CLAIM_IDS)[number];
 
@@ -1633,6 +1635,146 @@ const TABLE: readonly OfferClaim[] = [
 ];
 
 /* ------------------------------------------------------------------ */
+/* Rank and honor words (KK15-P2)                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Ruling 2026-09-30 (sprint kk15), KK15-P2. A closed lexicon, not phrasings:
+ * best, #1, number one, No. 1, top, top-rated, highest-rated, best-rated,
+ * most (as a superlative: most-reviewed, most trusted), leading, favorite,
+ * elite, preferred, winner, finalist, and "top N". "Award" and "of the Year"
+ * are in the ruling's lexicon too; the award and "of the Year" rows already
+ * read every "award" and every role "of the Year", so they are not read twice.
+ *
+ * Where a lexicon word describes the business, its people or its work, a fact
+ * string must hold the same word in the same phrase. It describes them when:
+ * - a subject or work noun follows within three words, with no break word
+ *   between ("best roofer", "Warren's top-rated roofer", "our elite crew",
+ *   "a leading provider", "the best work"; not "the best time", "top of the
+ *   line", "top prep", "the leading edge");
+ * - "in" and a capitalized place follow ("#1 in Warren", "best in Macomb");
+ * - the business is its subject, with we, our team or crew, or its own name,
+ *   and a copula ("We're the best", "Acme is #1");
+ * - it is winner or finalist, not after every, each, any, all or no;
+ * - it is "top N%", or "top N" then "in" or "of" ("Top 1% of Angi pros").
+ * "Most" counts only as a superlative: hyphenated ("most-reviewed"), after
+ * the, our or a possessive, or before an adjective ending -ed, -ble, -ful,
+ * -ive, -ous, -ent, -ant or -al ("most trusted"). "Handles most catch-up
+ * jobs" and "most of our clients" are quantities, not ranks.
+ * The same phrase on record: the lexicon word and the same noun or place
+ * within three words after it, in one fact string of any field (the business
+ * name included, so "Best Choice Roofing" carries its own words); for a copula
+ * with nothing after it, the word; for winner or finalist, the word and every
+ * capitalized name word before it. #1, number one and No. 1 are one word.
+ * A word an award, honor, ranking or platform row already read is left to
+ * that row, which gives the precise finding and is pinned, and so is a winner
+ * or finalist in a sentence where any of those rows read an award.
+ */
+const RANK_LEXICON =
+  /#\s?1\b|\bnumber one\b|\bno\.\s?1\b|\b(?:top|highest|best)[- ]rated\b|\btop\s+\d{1,3}(?:\s*%|\s+percent)?(?!\d)|\bmost-[a-z]+\b|\b(?:best|top|most|leading|favou?rite|elite|preferred|winners?|finalists?)\b/gi;
+
+/** Who or what a rank word can describe: the trade, the business, its people, its work. */
+const RANK_HEAD_SOURCE =
+  "roofers?|plumbers?|electricians?|mechanics?|technicians?|techs?|contractors?|installers?|builders?|remodell?ers?|cabinetmakers?|carpenters?|bookkeepers?|accountants?|cpas?|dentists?|doctors?|lawyers?|attorneys?|firms?|company|companies|business(?:es)?|shops?|garages?|team|teams|crews?|staff|people|pros?|professionals?|experts?|specialists?|providers?|choice|pick|name|services?|work|workmanship|jobs?|repairs?|installations?|installs?|craftsmanship|results|care|prices?|rates|value|warrant(?:y|ies)|guarantees?|deals?";
+
+const RANK_HEAD = new RegExp(`^(?:${RANK_HEAD_SOURCE})$`, "i");
+
+/** Words that end the look-ahead: the rank word is about something else. */
+const RANK_BREAK =
+  /^(?:of|for|to|time|times|way|ways|part|thing|things|when|if|and|or|but|is|are|was|were|be|than|as|at|on|with|from|by|this|that|it|you|your|we|our|they|their|reason|reasons|sign|signs|tip|tips|step|steps|edge|cause|causes|way|option|options|bet|practice|practices)$/i;
+
+const RANK_SUPERLATIVE_ADJ = /^[a-z]+(?:ed|ble|ful|ive|ous|ent|ant|al)$/i;
+
+interface RankPhrase {
+  word: string;
+  /** Words after the rank word that the record must repeat: the noun or the place. */
+  after: string[];
+  /** Name words before a winner or finalist that the record must hold. */
+  name: string[];
+}
+
+/** The rank family a word belongs to, as a regex source for the record: "#1" also reads "number one". */
+function rankWordSource(word: string): string {
+  const w = word.toLowerCase().replace(/\s+/g, " ");
+  if (/^(?:#\s?1|number one|no\. ?1)$/.test(w)) return "(?:#\\s?1|number one|no\\.\\s?1)";
+  if (/^(?:top|highest|best)[- ]rated$/.test(w)) return `${escaped(w.split(/[- ]/)[0]!)}[- ]rated`;
+  if (/^winners?$/.test(w)) return "winners?";
+  if (/^finalists?$/.test(w)) return "finalists?";
+  return escaped(w).replace(/\\?-/g, "[- ]").replace(/ /g, "\\s+");
+}
+
+/**
+ * The phrase a rank word claims about the business, or null when it does not
+ * describe the business, its people or its work.
+ */
+function rankPhrase(text: string, start: number, word: string, facts: FactsForOffers): RankPhrase | null {
+  const before = text.slice(0, start);
+  const after = text.slice(start + word.length);
+  const prev = tokensOf(before).slice(-1)[0]?.toLowerCase() ?? "";
+  const next = tokensOf(after).slice(0, 4);
+  const lower = word.toLowerCase();
+  if (/^(?:every|each|any|all|no)$/.test(prev)) return null;
+
+  if (/^(?:winners?|finalists?)$/.test(lower)) {
+    const run: string[] = [];
+    const prior = tokensOf(before);
+    for (let i = prior.length - 1; i >= 0 && run.length < 4; i--) {
+      const t = prior[i]!;
+      if (nameLike(t) && !nameOpener(t) && !HONOR_VERB.test(t)) run.unshift(t);
+      else break;
+    }
+    return { word, after: [], name: run };
+  }
+
+  if (/^top\s+\d/.test(lower)) {
+    if (/%|percent/.test(lower)) return { word, after: [], name: [] };
+    const n0 = next[0]?.toLowerCase();
+    if (n0 === "in" || n0 === "of") return { word, after: next[1] ? [next[1]] : [], name: [] };
+    // "Top 10 roofers in Macomb"; not "Top 3 signs your roof needs work".
+    return next[0] !== undefined && RANK_HEAD.test(next[0]) ? { word, after: [next[0]], name: [] } : null;
+  }
+
+  if (lower === "most") {
+    const superlative =
+      /^(?:the|our|their|its|his|her)$/.test(prev) || /'s?$/.test(prev) || (next[0] !== undefined && RANK_SUPERLATIVE_ADJ.test(next[0]));
+    if (!superlative) return null;
+  }
+
+  // A subject or work noun, or "in" and a capitalized place ("#1 in
+  // Warren", "the most roofs replaced in Macomb"), within three words, no
+  // break word before it.
+  const words = after.split(/\s+/).filter((w) => w.length > 0).slice(0, 4);
+  for (let i = 0; i < Math.min(3, next.length); i++) {
+    const t = next[i]!;
+    if (RANK_HEAD.test(t)) return { word, after: [t], name: [] };
+    if (t.toLowerCase() === "in" && /^[A-Z]/.test(next[i + 1] ?? "")) return { word, after: [next[i + 1]!], name: [] };
+    if (RANK_BREAK.test(t) || /[,;:]$/.test(words[i] ?? "")) break;
+  }
+  // "We're the best", "Acme is #1", "our techs are the best".
+  const name = tokensOf(foldTypography(facts.displayName ?? ""))[0];
+  const subject = `we|we're|we are|we've been|we have been|our\\s+(?:[\\w'-]+\\s+)?(?:${RANK_HEAD_SOURCE})\\s+(?:is|are)${name ? `|${escaped(name)}(?:'s)?(?:\\s+[\\w'-]+)?\\s+(?:is|are|has been)` : ""}`;
+  if (new RegExp(`\\b(?:${subject})\\s+(?:(?:the|a|an)\\s+)?(?:[\\w.&-]+'s\\s+)?$`, "i").test(before)) return { word, after: [], name: [] };
+  return null;
+}
+
+/** Every string on the record, the business name included, folded. */
+function allFactText(facts: FactsForOffers): string[] {
+  return flatten(facts).map(foldTypography);
+}
+
+/** The record holds the same word in the same phrase (KK15-P2). */
+function rankOnRecord(facts: FactsForOffers, phrase: RankPhrase): boolean {
+  const word = rankWordSource(phrase.word);
+  const tail = phrase.after.map((t) => `(?:\\s+[\\w.'&-]+){0,3}?\\s+${escaped(t.replace(/s$/i, ""))}s?`).join("");
+  const evidence = new RegExp(`(?<![\\w#])${word}${tail}(?![\\w])`, "i");
+  return allFactText(facts).some(
+    (t) =>
+      affirmedMatches(evidence, t).length > 0 &&
+      phrase.name.every((n) => new RegExp(`(?<![\\w&])${escaped(n)}(?![\\w&])`, "i").test(t)),
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* API                                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -1670,6 +1812,7 @@ const ASKED_CLAIMS: ReadonlySet<OfferClaimId> = new Set([
   "woman_owned",
   "minority_owned",
   "award",
+  "rank",
 ]);
 
 /**
@@ -1708,10 +1851,13 @@ export function unsupportedOffers(text: string, facts: FactsForOffers, now: Date
   const year = now.getUTCFullYear();
   for (const sentence of statements(text)) {
     const reported: Array<{ id: OfferClaimId; start: number; end: number }> = [];
+    // Every span an award row read, supported or not: KK15-P2 leaves those to the row.
+    const honorSpans: Array<{ start: number; end: number }> = [];
     for (const claim of TABLE) {
       if (sentence.question && !ASKED_CLAIMS.has(claim.id)) continue;
       for (const { text: match, index } of affirmedMatchesAt(claim.pattern, sentence.text, COPY_NEGATION)) {
         const end = index + match.length;
+        if (claim.id === "award") honorSpans.push({ start: index, end });
         if (claim.supported(facts, match, year, { before: sentence.text.slice(0, index), after: sentence.text.slice(end) })) continue;
         // One defect, one finding: a later row's phrase inside one already
         // reported for the same claim is the same claim. Only a reported
@@ -1724,6 +1870,27 @@ export function unsupportedOffers(text: string, facts: FactsForOffers, now: Date
         seen.add(key);
         out.push({ claim: claim.id, match, needs: claim.needs, source: claim.source });
       }
+    }
+    // KK15-P2: rank and honor words, after every row, each once per sentence.
+    for (const { text: word, index } of affirmedMatchesAt(RANK_LEXICON, sentence.text, COPY_NEGATION)) {
+      const end = index + word.length;
+      if (honorSpans.some((h) => index < h.end && h.start < end)) continue;
+      // Winner and finalist beside an award the rows read ("2023 Angi Super
+      // Service Award finalist and winner") are that award's claim, and the
+      // rows decide it, nomination and win alike (KK12-F4, KK13-F4b, KK14-F4c).
+      if (/^(?:winners?|finalists?)$/i.test(word) && honorSpans.length > 0) continue;
+      const phrase = rankPhrase(sentence.text, index, word, facts);
+      if (phrase === null || rankOnRecord(facts, phrase)) continue;
+      const shown = [...phrase.name, word, ...phrase.after].join(" ");
+      const key = `rank:${shown.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        claim: "rank",
+        match: shown,
+        needs: "the same rank or honor word with the same noun or place in a fact string of the record",
+        source: "INV-9; ruling 2026-09-30 kk15 (KK15-P2); 16 CFR 255.0(b); MCL 445.903(1)(a), (c)",
+      });
     }
   }
   return out;

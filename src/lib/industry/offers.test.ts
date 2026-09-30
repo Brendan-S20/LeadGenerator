@@ -989,6 +989,82 @@ describe("KK14 backlog, the kk14 ruling", () => {
   });
 });
 
+/**
+ * KK15-P2, ruling 2026-09-30 (sprint kk15): a closed lexicon of rank and
+ * honor words needs the same word in the same phrase on record when it
+ * describes the business, its people or its work. Run 2026-09-30 with NOW
+ * fixed at 2026-06-15 (N1).
+ */
+describe("KK15-P2, rank and honor words come from the record", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const any = (text: string, facts: FactsForOffers = EMPTY) => claims(text, facts);
+  const acme: FactsForOffers = { ...EMPTY, displayName: "Acme Roofing" };
+  const describes = [
+    "Best Roofer in Warren.",
+    "The #1 roofer in Macomb County.",
+    "Warren's top-rated roofer.",
+    "Highest rated roofer in Macomb.",
+    "Macomb's most-reviewed roofer.",
+    "Top 1% of Angi pros.",
+    "We're the best in Warren.",
+    "Acme is Warren's favorite roofer.",
+    "A leading provider of roof repair in Macomb.",
+    "Our elite crew handles every job.",
+    "Preferred contractor for GAF shingles.",
+    "Our most trusted technician is Pete.",
+    "Number one in Macomb County.",
+    "We do the best work in Warren.",
+    "A proud finalist.",
+  ];
+
+  it("KK15-P2 must block: a lexicon word describing the business, its people or its work, not on record", () => {
+    for (const text of describes) expect({ text, blocked: any(text, acme).length > 0 }).toEqual({ text, blocked: true });
+    for (const text of describes.slice(0, 6)) expect({ text, found: claims(text, acme) }).toEqual({ text, found: ["rank"] });
+  });
+
+  it("KK15-P2 must pass: the same word in the same phrase on record, and plain copy", () => {
+    const cases: Array<[string, string]> = [
+      ["Best Roofer in Warren.", "Voted best roofer in Warren by Warren Weekly readers, 2024"],
+      ["The #1 roofer in Macomb County.", "Rated #1 roofer in Macomb County by the Macomb Daily"],
+      ["Warren's top-rated roofer.", "Top rated roofer in Warren on Angi"],
+      ["Macomb's most-reviewed roofer.", "Most-reviewed roofer in Macomb on Angi"],
+      ["Top 1% of Angi pros.", "Top 1% of Angi pros in 2024"],
+      ["Preferred contractor for GAF shingles.", "GAF Preferred Contractor"],
+      ["Our elite crew handles every job.", "Our elite crew of four"],
+    ];
+    for (const [text, record] of cases) {
+      expect({ text, found: claims(text, { ...acme, differentiators: [record] }) }).toEqual({ text, found: [] });
+    }
+    // The name on record carries its own words.
+    expect(claims("Call Best Choice Roofing today.", { ...EMPTY, displayName: "Best Choice Roofing" })).toEqual([]);
+    const plain = [
+      "Tessa Duvall handles most catch-up jobs.",
+      "Marcus does most of the sterndrive and winterizing work.",
+      "Most roofs last 20 to 25 years.",
+      "Old fuel and clogged filters cause most no-starts we see.",
+      "Top prep and install included.",
+      "A roof at the top of a range is a big house.",
+      "The best time to replace a roof is spring.",
+      "Top of the line shingles.",
+      "Top 3 signs your roof needs work.",
+      "Water runs off the leading edge of the roof.",
+      "Pick your preferred time.",
+      "Every winner gets a hat.",
+      "Can I switch in the middle of the year?",
+      "The best way to find a leak is a hose test.",
+      "We do our best to call back the same hour.",
+      "Most of our clients are trades and shops.",
+    ];
+    for (const text of plain) expect({ text, found: claims(text, acme) }).toEqual({ text, found: [] });
+    // Winner and finalist beside an award the award rows read stay with those rows.
+    const won = { ...acme, certifications: ["Angi Super Service Award 2023"] };
+    for (const text of ["2023 Angi Super Service Award finalist and winner.", "Finalist for the 2023 Angi Super Service Award, and we won it.", "A finalist for the 2023 Angi Super Service Award that we went on to win."]) {
+      expect({ text, found: claims(text, won) }).toEqual({ text, found: [] });
+    }
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };

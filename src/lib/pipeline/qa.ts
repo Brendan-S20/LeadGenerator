@@ -71,6 +71,52 @@ const AI_TELLS = [
 
 const PLACEHOLDERS = [/lorem ipsum/i, /\[INSERT[^\]]*\]/i, /\{\{[^}]+\}\}/, /TODO:/, /XXX/];
 
+/**
+ * KK15-P3, ruling 2026-09-30 (sprint kk15): a star rating, a review score or a
+ * count of reviews never appears in copy the model writes. It renders only
+ * from the ProofFeed. No business_facts field can support one: it is either
+ * invented (INV-9) or it came from Google and would be Maps content at rest in
+ * a stored site (INV-6, INV-21). A class, not phrases: a star glyph; a count
+ * with "star" ("5 stars", "five-star", "4.9-star"); a score out of 5 ("4.9/5",
+ * "4.9 out of 5"); a decimal score with average, rating, stars or score; a
+ * score after rated, rating, scored or average ("rated 4.9", "Rated 5 stars"),
+ * unless a unit follows ("rated 2 hours for fire"); and a count of reviews
+ * ("200+ five-star reviews", "hundreds of positive reviews"). "Rated for 130
+ * mph", "Class 4 impact rated" and "read our reviews" name no score.
+ */
+const RATING_IN_COPY: readonly RegExp[] = [
+  /[\u2605\u2606\u2B50\u272A-\u2730]/,
+  /\b(?:\d(?:\.\d{1,2})?|one|two|three|four|five)(?:\s*-\s*|\s+)stars?\b/i,
+  /\b\d(?:\.\d{1,2})?\s*(?:\/\s*5(?:\.0)?\b|out of\s+(?:5|five)\b)/i,
+  /\b\d\.\d{1,2}\s*(?:average|avg\.?|rating|rated|stars?|score)\b/i,
+  /\b(?:rated|rating(?:\s+of)?|scored?|average(?:\s+of)?)\s+(?:an?\s+)?\d(?:\.\d{1,2})?\b(?!\s*(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh)\b)/i,
+  /\b(?:\d[\d,]*\+?|hundreds|thousands|dozens)\s+(?:of\s+)?(?:(?:five|5)[- ]star\s+|positive\s+|verified\s+|google\s+|happy\s+|glowing\s+|online\s+|customer\s+|client\s+|patient\s+)*reviews?\b/i,
+];
+
+/** The first rating in a piece of written copy, or null (KK15-P3). */
+function ratingIn(text: string): string | null {
+  for (const pattern of RATING_IN_COPY) {
+    const m = pattern.exec(text);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+function ratingFinding(text: string, where: string): Finding[] {
+  const hit = ratingIn(text);
+  if (hit === null) return [];
+  return [
+    {
+      severity: "blocker",
+      rule: "INV-9 rating-in-copy",
+      where,
+      detail:
+        `"${hit}" states a rating or a review count in written copy. Ratings and review counts render from the ProofFeed alone, ` +
+        "never from what the model writes: no business_facts field supports one (INV-9), and a Google rating typed into a stored site is Maps content at rest (INV-6, INV-21). Drop it.",
+    },
+  ];
+}
+
 /* -------------------------------------------------------------------------- */
 /* Readability                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -384,6 +430,7 @@ export function runQaGate(
       ["metaDescription", page.metaDescription],
     ] as const) {
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
+      findings.push(...ratingFinding(text, `${page.path} ${field}`));
       for (const hit of unsupportedOffers(text, facts)) {
         findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
       }
@@ -401,13 +448,13 @@ export function runQaGate(
       // A trust signal is read as one statement, value then label, the way a
       // reader sees it (KK13-H6S): "30 years" over "in Warren" is "30 years in
       // Warren", not a bare count beside a place. Only the offer scan joins them.
-      const offerHits = unsupportedOffers(
-        [
-          ...copyStrings({ ...section, signals: [] }),
-          ...section.signals.map((s) => `${s.value} ${s.label}`),
-        ].join("\n"),
-        facts,
-      );
+      const writtenCopy = [
+        ...copyStrings({ ...section, signals: [] }),
+        ...section.signals.map((s) => `${s.value} ${s.label}`),
+      ].join("\n");
+      const offerHits = unsupportedOffers(writtenCopy, facts);
+      // KK15-P3: every string a reader sees on the section, signals joined.
+      findings.push(...ratingFinding(writtenCopy, where));
       for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
       const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
       for (const action of section.actions) {

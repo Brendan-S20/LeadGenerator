@@ -231,6 +231,37 @@ Michigan." The win-word list stays beside the structural rule, because a win bef
 the list removed, that sentence and "Winner in 2022, finalist for the 2023 ..." went from block to
 pass in the kk14 probe.
 
+**Rank and honor words (KK15-P2, ruling 2026-09-30 kk15).** A closed lexicon, not phrasings: best,
+#1, number one, No. 1, top, top-rated, highest-rated, best-rated, most as a superlative, leading,
+favorite, elite, preferred, winner, finalist and "top N" (claim id `rank`). "Award" and "of the Year"
+are in the ruling's lexicon too and are already read on every occurrence by the award and "of the
+Year" rows. A lexicon word describes the business, its people or its work when a subject or work
+noun follows within three words with no break word between ("best roofer", "our elite crew", "a
+leading provider", "the best warranty"; not "the best time", "top of the line", "top prep", "the
+leading edge"), when "in" and a capitalized place follow within three words ("#1 in Warren"), when
+the business is its subject through we, our plus one of those nouns, or its own name, and a copula
+("We're the best", "Our techs are the best", "Acme is number one"; not "Our goal is the best
+result"), when it is winner or finalist (not after every, each, any, all or no), or when it is "top
+N%" or "top N" then a noun, in or of ("Top 1% of Angi pros", "Top 10 roofers"; not "Top 3 signs").
+"Most" counts only as a superlative: hyphenated, after the, our or a possessive, or before an
+adjective ending -ed, -ble, -ful, -ive, -ous, -ent, -ant or -al ("most trusted"). So "handles most
+catch-up jobs" and "most of our clients" pass. The record must hold the same word with the same
+noun or place within three words after it, in one fact string of any field, the business name
+included ("Best Choice Roofing" carries its own words); for a bare copula, the word; for winner or
+finalist, the word and every capitalized name word before it. #1, number one and No. 1 are one
+word. A word an award, honor, ranking or platform row already read is left to that row, and so is a
+winner or finalist in a sentence where one of those rows read an award, so every pinned honor result
+stands. Two plain-looking lines block by this definition and are flagged for compliance: "Our best
+work happened in 2024" ("best work" is the business's work) and "Best price under 2000 dollars".
+
+**Ratings in written copy (KK15-P3).** A star rating, a review score or a count of reviews never
+appears in copy the model writes; `qa.ts` blocks it as `INV-9 rating-in-copy` on the title, the meta
+description and every string a reader sees on a section, trust signals read as value then label. It
+reads a class: a star glyph, a count with "star", a score out of 5, a decimal score with average,
+rating, stars or score, a score after rated, rating, scored or average unless a unit follows, and a
+count of reviews. "Rated for 130 mph winds", "Class 4 impact rated" and "Read our reviews" pass.
+Ratings render from the ProofFeed alone.
+
 **Warranty counts and terms (KK13-H6S, F2b, W1).** A warranty count is a plain count of years in
 the copy (no over, more than, nearly, almost, about, upwards of or close to, no + or plus, not
 decades, generations or a century) whose number appears as a count ("1 year", "one year",
@@ -327,6 +358,14 @@ compliance should confirm or reverse them:
 When one sentence names the same claim twice ("Serving Warren for 30 years" is both the span row and
 the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
 one already reported is skipped. A phrase that passed does not skip a stricter one.
+
+**Not yet built: KK15-P1, numbers from the record.** Measured 2026-09-30 on the six samples (799
+number occurrences, 147 distinct per sample). With numbers read as digits and number words, and
+hours matched from `hours` in 24-hour or 12-hour form, 7 occurrences in four samples do not trace
+and are not in the ruling's closed exempt list: "call 911 first", "Many last two or three
+seasons", "Two engines cost more than one", "less than a built one", "Two lines, both built here",
+"included in each one" and "For one or two people". None is a claim about the business. The rule
+waits on the queen's and compliance's reading of its scope; see the kk15 journal entry.
 
 **Known gaps, labeled [I].** A tenure line in a quoted review ("I have used them for 20 years") is
 scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope (KK12-R1), because
