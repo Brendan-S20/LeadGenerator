@@ -390,10 +390,12 @@ follows ("5 more years than anyone" is read); a thing's age ("old" after the spa
 younger or newer than before it) when the sentence names neither we, we're, us, our, the business's
 name word, nor (KK18-A1) company, business, firm, shop, outfit, crew or team, so "We are 30 years
 old" and "The company is 30 years old" are read and "A 25-year-old roof" is not; E3, advice to the
-reader, narrowed by KK18-E3b to a time span only, in a sentence that says "yourself" or opens with
-wait, try, let, allow, give, plan, keep or check, and names neither the business nor an offer or term
-word ("Wait 30 days before you paint new siding", "Give new caulk 2 days to cure"; not "Your new roof
-runs $9,500" or "Your roof will be done in 3 days"); and E2, an FAQ item's title, which `qa.ts`
+reader, narrowed by KK18-E3b and KK19-E3c to a time span only, when the sentence says "yourself" or
+"before you", "until you", "after you" or "while you" follows the span within three words, and the
+sentence names neither the business nor an offer or term word ("Wait 30 days before you paint new
+siding", "Try doing it yourself for three months first"; not "Your roof will be done in 3 days" nor a
+business's own lead time, "Allow 3 days for the install", "Wait 2 days for your estimate"; "Give new
+caulk 2 days to cure" blocks, an accepted false blocker); and E2, an FAQ item's title, which `qa.ts`
 leaves out. **KK17-P1b:** "Hundreds of", "Thousands of" or "Dozens of" bound to an M4 noun, directly
 or through up to two words that are not function words ("Thousands of satisfied Warren
 homeowners", kk18), is a claim number with no value and never matches the record. Support is
@@ -421,14 +423,19 @@ monthly amount that is the record's own monthly price (a `priceRanges` end whose
 a price for a service, not a credit payment, so the bookkeeping sample's "$450 a month" passes;
 KK18-F1b accepts that only where the sentence holds no credit word (financ*, loan, lender, credit,
 APR, interest, pay, payment, monthly), so "A loan at $450 a month" blocks. Past the kk18 letter,
-support only: a credit word inside a service name or price label the record holds ("Monthly
-bookkeeping") is left out of that test, because the sample's own meta description reads "Monthly
-bookkeeping ... $325 to $450 a month". **KK18-F1b, repayment periods:** a month or year span is a
+support only, narrowed by KK19-F1d: only the word "monthly" inside a service name or price label the
+record holds is left out of that test ("Monthly bookkeeping", because the sample's own meta
+description reads "Monthly bookkeeping ... $325 to $450 a month"); financ*, loan, lender, credit, APR,
+interest, pay and payment in a record name stay credit words, so "Payment plans: $150 a month"
+blocks. **KK18-F1b, repayment periods:** a month or year span is a
 period of repayment anywhere in a financing section (`qa.ts` tells the scan) and in any sentence with
 a credit word, unless E1 exempts it, and so is "N-month" or "N-year" directly before financing,
 loan, term or terms: "84 months to pay", "Up to 84 months" in a financing section, "84-month
 financing" and "A 60-month term" block unless the record states the payment schedule; "Most roofs
-last 20 to 25 years" does not.
+last 20 to 25 years" does not. **KK19-F1c:** a month or year span whose value and unit the record's
+`financing` text holds is a period of repayment wherever it is written, unless E1 exempts it ("Up to
+84 months." in an FAQ answer, against "up to 84 months" on record), and "mos" and "mos." read as
+months, folded like "yrs".
 
 **KK17-P3c.** A decimal directly followed by a unit word is a measurement, not a score ("A 2.5 hour
 job", "a 2.5 ton unit", "Rated 4.5 for fire resistance"), and a percentage is a review score only

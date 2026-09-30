@@ -391,10 +391,12 @@ describe("QA gate, kk18", () => {
     }
   });
 
-  it("KK18-E3b must pass: advice by 'yourself' or its opening verb, time only", () => {
-    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding.", "Give new caulk 2 days to cure."]) {
+  it("KK18-E3b must pass: advice to the reader, time only (narrowed by KK19-E3c)", () => {
+    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding."]) {
       expect({ body, n: numbers(body) }).toEqual({ body, n: 0 });
     }
+    // Ruling kk19 (KK19-E3c) returned this to an accepted false blocker: no "yourself", no "before you".
+    expect(numbers("Give new caulk 2 days to cure.")).toBeGreaterThan(0);
   });
 
   it("KK18-F1b must block: a repayment period in a financing section or beside a credit word", () => {
@@ -428,6 +430,64 @@ describe("QA gate, kk18", () => {
     const report = runQaGate(page("hero", "98% positive reviews."), vb);
     expect(report.passed).toBe(false);
     expect(report.findings.some((f) => f.severity === "blocker" && f.detail.includes("98%"))).toBe(true);
+  });
+});
+
+/**
+ * KK19, ruling 2026-09-30 (sprint kk19): E3c and F1c through the full gate
+ * with its defaults. Run 2026-09-30 on the real clock (N1).
+ */
+describe("QA gate, kk19", () => {
+  const fixture = (slug: string) => BusinessFacts.parse(JSON.parse(readFileSync(join(__dirname, "__fixtures__", slug, "facts.json"), "utf8")));
+  const vb = fixture("vandenberg-roofing");
+  const birch = fixture("birchcombe-cabinet-works");
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const hero = (body: string, kind: "hero" | "financing" = "hero"): SitePage[] => [
+    SitePage.parse({ path: "/", title: "Vandenberg Roofing", metaDescription: meta, sections: [{ kind, heading: "Roofs", body, claims: [] }] }),
+  ];
+  const faq = (text: string): SitePage[] => [
+    SitePage.parse({
+      path: "/",
+      title: "Vandenberg Roofing",
+      metaDescription: meta,
+      sections: [{ kind: "faq", heading: "Questions", claims: [], items: [{ title: "Can I pay over time?", text, honest: true }] }],
+    }),
+  ];
+  const numbers = (pages: SitePage[], f: BusinessFacts = vb) => runQaGate(pages, f).findings.filter((x) => x.rule === "INV-9 number-not-on-record").length;
+  const financing = (pages: SitePage[]) =>
+    runQaGate(pages, vb).findings.filter((x) => x.rule === "INV-9 unsupported-offer" && x.detail.includes("(financing_terms)")).length;
+
+  it("KK19-E3c must block: a business's lead time is not advice", () => {
+    for (const body of [
+      "Allow 3 days for the install.",
+      "Plan on 2 days for most roofs.",
+      "Allow 6 to 8 weeks for custom cabinets.",
+      "Plan on 6 weeks for your kitchen.",
+      "Wait 6 weeks for delivery.",
+      "Wait 2 days for your estimate.",
+      "Check back in 2 days for your quote.",
+    ]) {
+      expect({ body, blocked: numbers(hero(body)) > 0 }).toEqual({ body, blocked: true });
+    }
+    expect(numbers(hero("Allow 6 to 8 weeks for custom cabinets."), birch)).toBeGreaterThan(0);
+  });
+
+  it("KK19-E3c must pass: 'yourself', or before, until, after or while you after the span", () => {
+    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding.", "Let it cure 2 days until you walk on it."]) {
+      expect({ body, n: numbers(hero(body)) }).toEqual({ body, n: 0 });
+    }
+  });
+
+  it("KK19-F1c must block: a repayment period the financing record holds, anywhere", () => {
+    for (const body of ["Spread it over 84 months.", "Up to 84 months.", "Take up to 84 months.", "Terms up to 84 months.", "9.99% for 84 months.", "84 mos. to pay."]) {
+      expect({ body, hero: financing(hero(body)) > 0, faq: financing(faq(`Yes. ${body}`)) > 0 }).toEqual({ body, hero: true, faq: true });
+    }
+  });
+
+  it("KK19-F1c must pass", () => {
+    expect(financing(hero("Most roofs last 20 to 25 years."))).toBe(0);
+    expect(financing(hero("We use a third party lender: 9.99% APR, no money down, subject to credit approval.", "financing"))).toBe(0);
+    expect(financing(hero("Rates hold for 30 days.", "financing"))).toBe(0);
   });
 });
 

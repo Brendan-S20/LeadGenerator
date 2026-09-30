@@ -1309,6 +1309,46 @@ describe("kk18: business nouns in class (a), service prices, round counts", () =
   });
 });
 
+/**
+ * KK19-F1d, ruling 2026-09-30 (sprint kk19): the service-name carve-out
+ * removes only "monthly". Run 2026-09-30 with NOW fixed at 2026-06-15 (N1).
+ */
+describe("kk19: the carve-out removes only monthly", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const carve: FactsForOffers = {
+    ...EMPTY,
+    displayName: "Acme Roofing",
+    financing: "Payment plans through a third party lender",
+    services: [{ name: "Payment plans" }, { name: "Monthly roof maintenance" }],
+    priceRanges: [
+      { label: "Payment plan", low: 150, high: 150, unit: "per month" },
+      { label: "Roof financing, monthly", low: 199, high: 199, unit: "per month" },
+      { label: "Monthly roof maintenance", low: 49, high: 49, unit: "per month" },
+    ],
+  };
+  const fin = (text: string, facts: FactsForOffers = carve) =>
+    unsupportedOffers(text, facts, NOW).map((f) => f.claim).filter((c) => c === "financing_terms");
+
+  it("KK19-F1d must block: a credit word in a record name is still a credit word", () => {
+    for (const text of [
+      "Payment plans: $150 a month.",
+      "Payment plan: $150 a month.",
+      "$150 a month on a payment plan.",
+      "Roof financing: $199 a month.",
+      "Pay-as-you-go repairs: $150 a month.",
+      "Payment plans at $49 a month.",
+    ]) {
+      expect({ text, blocked: fin(text).length > 0 }).toEqual({ text, blocked: true });
+    }
+  });
+
+  it("KK19-F1d must pass: monthly in a record name, and prices with no credit word", () => {
+    const tallypine = factsOf("tallypine-bookkeeping");
+    for (const text of ["Monthly bookkeeping: $450 a month.", "Payroll at $220 a month."]) expect({ text, found: fin(text, tallypine) }).toEqual({ text, found: [] });
+    expect(fin("Monthly roof maintenance: $49 a month.")).toEqual([]);
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };

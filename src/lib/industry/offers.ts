@@ -175,6 +175,8 @@ export function foldTypography(text: string): string {
       .replace(/\b(y)(r)(s?)\b(\.(?!\s*$|\s+[A-Z]))?/gi, (_m, y: string, r: string, s: string) =>
         `${y}${r === "R" ? "EAR" : "ear"}${s}`,
       )
+      // KK19-F1c: "mos" and "mos." read as months, folded the same way.
+      .replace(/\b(m)(os)\b(\.(?!\s*$|\s+[A-Z]))?/gi, (_m, m: string, os: string) => `${m}${os === "OS" ? "ONTHS" : "onths"}`)
   );
 }
 
@@ -2069,15 +2071,19 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
       const bounds = statementAround(folded, n.index);
       const sentence = folded.slice(bounds.start, bounds.end);
       const business = namesTheBusiness(sentence, name);
-      // E3 (ruling kk17, class (b), narrowed by KK18-E3b): advice to the
-      // reader. Only a time span, only in a sentence that says "yourself" or
-      // opens with wait, try, let, allow, give, plan, keep or check, and
-      // names neither the business nor an offer or term: "Wait 30 days
-      // before you paint new siding", "Give new caulk 2 days to cure". "Your
-      // new roof runs $9,500" and "Your roof will be done in 3 days" are read.
+      // E3 (ruling kk17, class (b), narrowed by KK18-E3b and KK19-E3c):
+      // advice to the reader. Only a time span, only when the sentence says
+      // "yourself" or "before you", "until you", "after you" or "while you"
+      // follows the span within three words, and the sentence names neither
+      // the business nor an offer or term: "Wait 30 days before you paint new
+      // siding", "Try doing it yourself for three months first". A business's
+      // own lead time is read ("Allow 3 days for the install", "Wait 2 days
+      // for your estimate"), and so, as an accepted false blocker, is "Give
+      // new caulk 2 days to cure".
       if (
         n.measure.startsWith("time:") &&
-        (/\byourself\b/i.test(sentence) || /^\W*(?:wait|try|let|allow|give|plan|keep|check)\b/i.test(sentence)) &&
+        (/\byourself\b/i.test(sentence) ||
+          /^\s*[\w-]*\s*(?:[\w'-]+\s+){0,2}(?:before|until|after|while)\s+you\b/i.test(folded.slice(n.unitEnd ?? n.end, bounds.end))) &&
         !business &&
         !E3_OFFER_WORD.test(sentence)
       )
@@ -2200,13 +2206,21 @@ export function unsupportedNumbers(text: string, facts: FactsForOffers, supportF
 /** Credit words (ruling kk18): a sentence holding one is about credit. */
 const CREDIT_WORD = /\b(?:financ\w*|loans?|lender|credit|apr|interest|pay|payment|payments|monthly)\b/i;
 
-/** A sentence with the record's own service names and price labels taken out (KK18-F1b support). */
+/**
+ * A sentence with "monthly" taken out of the record's own service names and
+ * price labels (KK18-F1b support, narrowed by KK19-F1d): "Monthly
+ * bookkeeping" is a service's name. Only "monthly" goes: financ*, loan,
+ * lender, credit, APR, interest, pay and payment in a record name stay credit
+ * words ("Payment plans: $150 a month" is a payment).
+ */
 function withoutRecordServiceNames(sentence: string, facts: FactsForOffers): string {
-  const names = [
-    ...(facts.services ?? []).map((s) => s.name),
-    ...(facts.priceRanges ?? []).map((r) => r.label.split(/[,:(]/)[0]!.trim()),
-  ].filter((n) => n.length > 0 && CREDIT_WORD.test(n));
-  return names.reduce((text, name) => text.replace(new RegExp(`\\b${escaped(name)}\\b`, "gi"), " "), sentence);
+  const names = [...(facts.services ?? []).map((s) => s.name), ...(facts.priceRanges ?? []).map((r) => r.label)]
+    .flatMap((n) => [n, n.split(/[,:(]/)[0]!.trim()])
+    .filter((n) => n.length > 0 && /\bmonthly\b/i.test(n));
+  return names.reduce(
+    (text, name) => text.replace(new RegExp(`\\b${escaped(name)}\\b`, "gi"), name.replace(/\bmonthly\b/gi, " ")),
+    sentence,
+  );
 }
 
 /** The record's financing text states the full payment schedule (1026.24(d)(2)). */
@@ -2234,12 +2248,18 @@ function e1Exempt(before: string): boolean {
  * roofs last 20 to 25 years" is not. Supported only by a payment schedule on
  * record.
  */
-function repaymentPeriods(sentence: string, financingSection: boolean): Array<{ text: string; index: number }> {
+function repaymentPeriods(sentence: string, financingSection: boolean, facts: FactsForOffers): Array<{ text: string; index: number }> {
   const out: Array<{ text: string; index: number }> = [];
   const credit = financingSection || CREDIT_WORD.test(sentence);
-  const patterns = credit ? [MONTH_OR_YEAR_SPAN, SPAN_BEFORE_CREDIT_NOUN] : [SPAN_BEFORE_CREDIT_NOUN];
+  const patterns = credit ? [MONTH_OR_YEAR_SPAN, SPAN_BEFORE_CREDIT_NOUN] : [SPAN_BEFORE_CREDIT_NOUN, MONTH_OR_YEAR_SPAN];
+  // KK19-F1c: a month or year span whose value and unit the record's
+  // financing text holds is a period of repayment wherever it is written
+  // ("Up to 84 months." in an FAQ answer, against "up to 84 months" on
+  // record), unless E1 exempts it.
+  const financingTerms = new Set(termsOf(facts.financing ?? "").filter((t) => / [my]$/.test(t)));
   for (const pattern of patterns) {
     for (const m of sentence.matchAll(pattern)) {
+      if (!credit && pattern === MONTH_OR_YEAR_SPAN && !termsOf(m[0]).some((t) => financingTerms.has(t))) continue;
       if (e1Exempt(sentence.slice(0, m.index!))) continue;
       if (out.some((o) => m.index! < o.index + o.text.length && o.index < m.index! + m[0].length)) continue;
       out.push({ text: m[0], index: m.index! });
@@ -2353,7 +2373,7 @@ export function unsupportedOffers(
     }
     // KK18-F1b: repayment periods, after the rows, each once per sentence.
     if (!scheduleOnRecord(facts)) {
-      for (const period of repaymentPeriods(sentence.text, options.financingSection === true)) {
+      for (const period of repaymentPeriods(sentence.text, options.financingSection === true, facts)) {
         const end = period.index + period.text.length;
         if (reported.some((r) => r.id === "financing_terms" && period.index < r.end && r.start < end)) continue;
         reported.push({ id: "financing_terms", start: period.index, end });

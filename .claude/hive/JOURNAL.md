@@ -3285,3 +3285,7 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-09-30, sprint kk19, queen: last three fixes for P1 and F1
 - Compliance PASS on a576d57. KK15-P1 and KK17-F1 held on KK19-E3c, F1c, F1d (the first corrects compliance's own kk18 opening-word list). Ruling kk19 in docs/03.
+
+### 2026-09-30, sprint kk19, pipeline-engineer: E3c, F1c, F1d (uncommitted)
+- E3 now needs "yourself" or before/until/after/while you within three words after a time span (openers dropped; "Give new caulk 2 days to cure" pin flipped back to an accepted false blocker); a month or year span the financing record holds is a repayment period anywhere, "mos"/"mos." fold to months; the service-name carve-out removes only "monthly".
+- Proof 2026-09-30: worktree at a61a4d7 (industry and pipeline identical to a576d57) gives 4 failed, 130 passed (3 must-block and the flipped pin); after, 134 of 134. Probes kk12 to kk17: 0 block to pass (only "Give new caulk" moved, to block, as ruled). Corpus 0 added or dropped; seven fixtures pass the default gate with 0 findings; tsc clean; suite with src/app/_lib 2771 passed, 100 skipped.
