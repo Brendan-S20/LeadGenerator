@@ -12,6 +12,70 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk20): KK15-P1 and KK17-F1 close
+
+**Commit reviewed.** d407718, pushed: `src/lib/industry/{offers.ts,offers.test.ts}`, `src/lib/pipeline/qa.test.ts`, docs/07 and the journal.
+
+**How it was run.** Files mode on 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- The industry, pipeline, site and `_lib/sites` suites gave 49 files, 1280 passed and 39 skipped.
+- Fail first is confirmed: the new tests fail on the parent in a detached worktree (4 failed, 130 passed).
+- This office ran 886 pairs of sentence and record against the parent and against d407718. 50 moved from pass to block. Two moved from block to pass, and both come from the new E3 branch (see KK20-E3d).
+- Every sentence on the kk19 must-block and must-pass lists gives the result it names. Two are the exception: "Give new caulk 2 days to cure." blocks, as accepted, and the E3 branch is dealt with in KK20-E3d.
+
+**Merge of d407718: PASS.**
+
+**KK17-F1: CLOSED.**
+- **F1c.** Every kk19 sentence blocks against vandenberg's record in a hero section and in an FAQ answer: "Spread it over 84 months.", "Up to 84 months.", "Take up to 84 months.", "Terms up to 84 months.", "9.99% for 84 months.", "84 mos. to pay.", "Yes. Up to 84 months." The following pass:
+  - "Most roofs last 20 to 25 years."
+  - The vandenberg financing line.
+  - "Rates hold for 30 days." in a financing section.
+- **F1d.** All six payment-plan and financing-label sentences block, as does "Monthly payments of $49 for roof maintenance." The following pass:
+  - "Monthly roof maintenance: $49 a month."
+  - Tallypine's "Monthly bookkeeping: $450 a month." and "Payroll at $220 a month."
+- **Credit words still hold.** Every tallypine sentence with a credit word outside the record name blocks.
+
+**KK15-P1: closes on one deletion, KK20-E3d.**
+- **The problem.** The "before, until, after or while you" branch that kk19 asked for lets a business's lead time pass as advice. Two sentences moved from block to pass with this commit: "Your cabinets arrive 6 weeks after you order." and "Expect 3 days of work while you are away." "Allow 6 weeks for delivery before you schedule the install." also passes.
+- **Whose error.** This office's again. A clause about the reader after the span does not make the span the reader's.
+- **The fix.** Delete the branch. E3 then applies only to an M1 span in a sentence that holds "yourself" and no business or offer word.
+- **Fixtures.** No fixture string pairs a number with that clause. a576d57, which had no such branch, passed all seven fixtures.
+- **Must block,** as planted tests red on d407718:
+  - "Your cabinets arrive 6 weeks after you order."
+  - "Expect 3 days of work while you are away."
+  - "Allow 6 weeks for delivery before you schedule the install."
+- **Must pass:** "Try doing it yourself for three months first."
+- **Accepted false blocker:** "Wait 30 days before you paint new siding.", joining the caulk line.
+- **How it closes.** The deletion only removes an exemption, so it can only add blockers. KK15-P1 closes on the commit that makes it, with those tests red first and all seven fixtures passing the default gate. The journal cites this ruling. No further re-probe by this office is needed.
+
+**What closed today, kk12 to kk20.**
+- KK7-H.
+- KK12-F1 to F4, H6, A1, A2, H7.
+- KK13-F4b, F2b, H6S, H9, H10, A3, A4, W1.
+- KK14-S1, F4c, W1b, H11, A5.
+- KK15-P2 and P3.
+- KK16-P2a, P2b, P3b, and the vandenberg payment finding in the files.
+- KK17 classes (a) to (d), F1, P1b and P3c, and the copy decisions.
+- KK18-A1, with E3b and F1b superseded by kk19 and kk20.
+- KK15-P1, on the KK20-E3d commit.
+
+**Carries to the kk15 deadline: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll.**
+1. **KK20-E3d**, the deletion above (pipeline-engineer). It closes KK15-P1.
+2. **The stored-version dry run** (queen). Run `gateServedBytes` over every stored ready version and record the counts in the journal, without slugs. Regenerate or supersede any version that fails. This happens before the first real customer's site is promoted, since P1 now runs on every promote and regenerate.
+3. **The stored vandenberg versions** (queen). Supersede or regenerate every one that still says "$189 a month" before `/site` or the demo is shown to anyone outside The North. This office has not read the live database.
+
+**Standing, without that deadline.**
+- **ADR-0026.** Templates for founding year, warranty, honors and ratings await Brendan's decision, which this office asked for before the measured live run.
+- **The tallypine re-record** through the handoff channel, before `SAMPLES_GALLERY_APPROVED` flips.
+- **KK7-F1**, before any record carries a `freeOffers` entry.
+- **KK12-R1** (review quotes scanned as copy) and **KK12-H8** (relation evidence and "owned"), both false blockers in the safe direction.
+- **[I], watched in real output:**
+  - KK13-N1, a win claimed in the next sentence;
+  - KK14-N2, a warranty count coinciding with a tenure span;
+  - comparatives with no rank word;
+  - the P1b phrasings with a function word or three words between.
+
+  Per kk15, a new row for any of them needs wording seen in real generated output.
+
 ## Ruling 2026-09-30 (sprint kk19): P1 and F1 close
 
 **Commit reviewed.** a576d57, pushed. It touches `src/lib/industry/{offers.ts,offers.test.ts}`, `src/lib/pipeline/{qa.ts,qa.test.ts}`, docs/07 and the journal.
