@@ -234,8 +234,9 @@ describe("heritage, tenure and ownership claims (KK7-H)", () => {
     expect(claims("A 3rd generation roofer.", third)).toEqual([]);
     expect(claims("Four generations of roofers.", third)).toEqual(["generations"]);
     expect(claims("Generations of east side homeowners.", third)).toEqual([]);
-    // A generation statement is also a family statement.
-    expect(claims("Family owned.", third)).toEqual([]);
+    // Ruling kk11 (KK11-H3) reversed kk7 here: a generation statement is no
+    // longer a family ownership statement. Before kk11 this passed.
+    expect(claims("Family owned.", third)).toEqual(["family_owned"]);
   });
 
   it("needs locally, independently, veteran, woman and minority ownership stated", () => {
@@ -287,6 +288,138 @@ describe("heritage, tenure and ownership claims (KK7-H)", () => {
     expect(heritage(facts)).toEqual([]);
     expect(heritage({ ...facts, description: "Roofing company on the east side." }).map((h) => h.claim)).toContain("family_owned");
     expect(heritage({ ...facts, yearFounded: 1999 }).map((h) => h.claim)).toContain("tenure");
+  });
+});
+
+/**
+ * KK7-H's five open gaps, ruling 2026-09-30 (sprint kk11). Each case below
+ * passed `unsupportedOffers`, and so `runQaGate`, against a record with no
+ * yearFounded and no award before this change. Each is planted both ways.
+ */
+describe("KK7-H gaps left open by the kk11 ruling", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const matches = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.match);
+  const founded = (yearFounded: number): FactsForOffers => ({ ...EMPTY, yearFounded });
+  const tenure = (text: string, facts: FactsForOffers = EMPTY) => claims(text, facts).filter((c) => c === "tenure");
+
+  it("KK11-H1: reads a bare span, N+ years, bare decades, our Nth year and a two-digit year as tenure", () => {
+    const planted: Array<[string, string]> = [
+      ["For over 30 years, Acme has fixed roofs.", "For over 30 years"],
+      ["Trusted by Warren homeowners for 30 years.", "for 30 years"],
+      ["Helping families for three decades.", "for three decades"],
+      ["30+ Years", "30+ Years"],
+      ["Now in our 38th year.", "our 38th year"],
+      ["Roofing since '87.", "since '87"],
+    ];
+    // No yearFounded: every one blocks, as one finding quoting the phrase.
+    for (const [text, phrase] of planted) {
+      expect({ text, found: unsupportedOffers(text, EMPTY, NOW).map((f) => `${f.claim}:${f.match}`) }).toEqual({ text, found: [`tenure:${phrase}`] });
+    }
+    // The record carries it: 1988 is 38 years before 2026, and ends in 88, not 87.
+    for (const [text] of planted.filter(([t]) => !t.includes("'87"))) {
+      expect({ text, found: claims(text, founded(1988)) }).toEqual({ text, found: [] });
+    }
+    expect(claims("Roofing since '87.", founded(1987))).toEqual([]);
+    expect(claims("Roofing since '87.", founded(1988))).toEqual(["tenure"]);
+    // Too short a record: over 30 needs more than 30, the 38th year needs 38.
+    expect(claims("For over 30 years, Acme has fixed roofs.", founded(1996))).toEqual(["tenure"]);
+    expect(claims("Now in our 38th year.", founded(1990))).toEqual(["tenure"]);
+    expect(claims("30+ Years", founded(2010))).toEqual(["tenure"]);
+    expect(claims("Helping families for three decades.", founded(2000))).toEqual(["tenure"]);
+    // More phrasings of the same claim.
+    for (const text of ["Nearly 30 years of roofing.", "More than two decades on the east side.", "30-plus years.", "Trusted for decades.", "Celebrating 25 years.", "Our twenty-fifth anniversary.", "Est. '87"]) {
+      expect({ text, found: tenure(text) }).toEqual({ text, found: ["tenure"] });
+    }
+    // A question still presupposes it (kk7).
+    expect(claims("Why have Warren homeowners trusted us for 30 years?")).toEqual(["tenure"]);
+    // A negation directly before it still switches it off (kk7).
+    expect(claims("Not for 30 years, but for 3.")).toEqual([]);
+  });
+
+  it("KK11-H1: does not read warranty, age, life, lasting, equipment or retention as tenure", () => {
+    const none = [
+      "Roofs over 20 years old need a closer look.",
+      "Decades-old wiring is the usual cause.",
+      "Shingles rated for 30 years of life.",
+      "Labor is warrantied for 2 years.",
+      "Parts are guaranteed for 5 years.",
+      "Shingles rated for 50 years.",
+      "Roofs that have lasted for decades still leak at the flashing.",
+      "A furnace operating for over 15 years is due for a look.",
+      "We keep your records for seven years.",
+      "Returns are kept for 7 years.",
+      "Nearly 30 years of warranty coverage.",
+    ];
+    for (const text of none) expect({ text, found: tenure(text) }).toEqual({ text, found: [] });
+    // The verb alone exempts nothing: this is the business, not a furnace.
+    expect(tenure("Operating for 30 years.")).toEqual(["tenure"]);
+    expect(tenure("We have been running for 30 years.")).toEqual(["tenure"]);
+    expect(tenure("Fixing furnaces for 30 years.")).toEqual(["tenure"]);
+    // "since 10 this morning" is not a year: the apostrophe is required after since.
+    expect(tenure("Crews out since 10 this morning.")).toEqual([]);
+  });
+
+  it("KK11-H2: needs a Best of place-and-year honor on record, with its year", () => {
+    expect(matches("Recognized as Best of Warren 2024.")).toEqual(["Best of Warren 2024"]);
+    expect(claims("Best of Macomb County, 2024.")).toEqual(["award"]);
+    expect(claims("2024 Best of Warren.")).toEqual(["award"]);
+    expect(claims("Recognized as Best of Warren 2024.", { ...EMPTY, differentiators: ["Best of Warren, 2024"] })).toEqual([]);
+    // Another year, another honor, or any award is not this one.
+    expect(claims("Recognized as Best of Warren 2024.", { ...EMPTY, differentiators: ["Best of Warren, 2023"] })).toEqual(["award"]);
+    expect(claims("Recognized as Best of Warren 2024.", { ...EMPTY, differentiators: ["Macomb Daily Readers' Choice winner, 2024"] })).toEqual(["award"]);
+    expect(claims("Recognized as Best of Warren 2024.", { ...EMPTY, certifications: ["Angi Super Service Award 2024"] })).toEqual(["award"]);
+    // "Voted" beside it is the same honor: one finding.
+    expect(claims("Voted Best of Warren 2024.")).toEqual(["award"]);
+  });
+
+  it("KK11-H3: customer generations are not business generations and never family ownership", () => {
+    const customers = { ...EMPTY, description: "We have served three generations of Warren families." };
+    expect(claims("A third-generation family business.", customers).sort()).toEqual(["family_owned", "generations"]);
+    expect(claims("Three generations of roofers.", customers)).toEqual(["generations"]);
+    expect(claims("Family owned.", { ...EMPTY, description: "Serving generations of homeowners." })).toEqual(["family_owned"]);
+    // The same kind of statement still supports itself, and a business record still supports it.
+    expect(claims("Served three generations of Warren families.", customers)).toEqual([]);
+    expect(claims("Served four generations of Warren families.", customers)).toEqual(["generations"]);
+    expect(claims("A third-generation roofer.", { ...EMPTY, description: "Third-generation roofing family." })).toEqual([]);
+    // "Of the Dobry family" is the business, not its customers.
+    expect(claims("Three generations of roofers.", { ...EMPTY, description: "Three generations of the Dobry family have run it." })).toEqual([]);
+  });
+
+  it("KK11-H4: a named award needs its name on record, and its year", () => {
+    const generic = { ...EMPTY, differentiators: ["Award-winning roofer"] };
+    for (const text of ["Winner of the 2023 Angi Super Service Award.", "Won the 2023 Super Service Award.", "2023 Angi Super Service Award winner.", "Angi Super Service Award, 2023."]) {
+      expect({ text, found: claims(text, generic) }).toEqual({ text, found: ["award"] });
+    }
+    expect(matches("Winner of the 2023 Angi Super Service Award.", generic)).toEqual(["Winner of the 2023 Angi Super Service Award"]);
+    const named = { ...EMPTY, certifications: ["Angi Super Service Award 2023"] };
+    for (const text of ["Winner of the 2023 Angi Super Service Award.", "2023 Angi Super Service Award winner.", "Proud recipient of the Angi Super Service Award."]) {
+      expect({ text, found: claims(text, named) }).toEqual({ text, found: [] });
+    }
+    // The name without the year on record, or the wrong year.
+    expect(claims("Winner of the 2024 Angi Super Service Award.", named)).toEqual(["award"]);
+    expect(claims("Winner of the 2023 Angi Super Service Award.", { ...EMPTY, certifications: ["Angi Super Service Award"] })).toEqual(["award"]);
+    // An unnamed award claim still takes any award on record, and a negation still switches it off.
+    expect(claims("Award-winning roofer.", generic)).toEqual([]);
+    expect(claims("An award winner three years running.", named)).toEqual([]);
+    expect(claims("We have no awards to show you.")).toEqual([]);
+  });
+
+  it("KK11-H5: an owned claim needs owned in the evidence; led, run and operated do not carry it", () => {
+    const cases: Array<[string, string, string]> = [
+      ["Veteran-owned.", "veteran_owned", "Veteran-led crew."],
+      ["Woman-owned business.", "woman_owned", "Woman-led shop."],
+      ["Veteran-owned.", "veteran_owned", "Veteran operated since day one."],
+      ["Family owned.", "family_owned", "Family run roofing company."],
+      ["Locally owned.", "locally_owned", "Locally operated shop in Warren."],
+    ];
+    for (const [copy, id, fact] of cases) {
+      expect({ copy, fact, found: claims(copy, { ...EMPTY, description: fact }) }).toEqual({ copy, fact, found: [id] });
+    }
+    // The same statement supports itself, and "owned" on record supports a run or led claim.
+    expect(claims("Veteran-led crew.", { ...EMPTY, description: "Veteran-led crew." })).toEqual([]);
+    expect(claims("Woman-led.", { ...EMPTY, description: "Woman-owned since 2012." })).toEqual([]);
+    expect(claims("Veteran-owned.", { ...EMPTY, description: "Owned by a Marine Corps veteran." })).toEqual([]);
   });
 });
 

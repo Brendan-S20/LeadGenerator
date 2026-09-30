@@ -172,14 +172,19 @@ The claims are in the same table in `offers.ts` and reach the gate through the s
 | `tenure` (year) | since, est., established, founded, opened, started, plus a year | `yearFounded` equals the year. "Homes built since 1950" is not read |
 | `tenure` (decade) | since the 1980s, since the '80s | `yearFounded` falls inside the decade |
 | `tenure` (span) | N years in business, of experience, serving, and counting; serving or in business for N years; decades of experience; our N-year history; half a century | `yearFounded` is set and N is at most the current year minus it; "over" and "more than" must be strictly less. A bare "decades" counts as 20 |
-| `family_owned` | family owned, run or operated; family business; owned by the X family | a family, relationship or generation statement in description or differentiators |
+| `tenure` (bare span, kk11) | for N years, for over N years, for decades; over, more than, nearly, almost N years; N+ years, N-plus years; bare decades, three decades; celebrating N years | as the span row. Not read when warranty, guarantee, old, life or last follows within three words, when a warranty or guarantee word sits within three words before, when a named thing has an age verb ("a furnace operating for 15 years", "shingles rated for 50 years"), or when papers have a keeping verb ("we keep your records for seven years") |
+| `tenure` (ordinal, kk11) | our 38th year, our twenty-fifth anniversary | `yearFounded` is set and N is at most the current year minus it, which never overstates |
+| `tenure` (two-digit year, kk11) | since '87, founded in '87, est. '87, Est. 87 | `yearFounded` ends in the two digits. After since, founded and the like the apostrophe is required |
+| `family_owned` | family owned, run or operated; family business; owned by the X family | a family or relationship statement in description or differentiators, with "owned" in it when the copy says "owned" (kk11). A generation statement no longer counts (kk11) |
 | `family_owned` (relationship) | father and son, husband and wife, mom and pop | the same relationship in description or differentiators |
-| `generations` | three generations, third-generation, 3rd generation, multi-generational, generations of | a generation statement in description or differentiators, with the same count when the copy gives one |
-| `locally_owned`, `independently_owned` | locally owned or operated, owned locally; independently owned | the same statement in description or differentiators |
-| `veteran_owned` | veteran-owned, owned by a Marine Corps veteran, service-disabled veteran-owned | a veteran ownership statement in description or differentiators; "disabled" needs "disabled" on record |
-| `woman_owned` | woman- or women-owned, female-owned, owned by two women | a woman ownership statement in description or differentiators |
+| `generations` | three generations, third-generation, 3rd generation, multi-generational, generations of | a generation statement in description or differentiators, with the same count when the copy gives one. A claim about the business never takes generations of customers, families, homeowners, clients or patients as evidence (kk11) |
+| `locally_owned`, `independently_owned` | locally owned or operated, owned locally; independently owned | the same statement in description or differentiators, with "owned" in it when the copy says "owned" (kk11) |
+| `veteran_owned` | veteran-owned, owned by a Marine Corps veteran, service-disabled veteran-owned | a veteran ownership statement in description or differentiators; "disabled" needs "disabled" on record; "owned" needs "owned" on record, so "veteran-led" supports only led, run or operated (kk11) |
+| `woman_owned` | woman- or women-owned, female-owned, owned by two women | a woman ownership statement in description or differentiators; "owned" needs "owned" on record (kk11) |
 | `minority_owned` | minority-, Black-, Hispanic-, Asian-American-, LGBTQ+-owned and the like | the same phrase in description or differentiators. "Minority owned" on record does not support "Black-owned" |
-| `award` | award-winning, won the 2023 X Award, award winner, any "award"; voted best or #1, readers' choice, best of Houzz, hall of fame | "award" in description, differentiators or certifications; a poll honor needs the same kind of honor on record |
+| `award` | award-winning, an award, award winner; won, received, winner of, recipient of, honored with the 2023 X Award; 2023 X Award winner; X Award, 2023 | unnamed: "award" in description, differentiators or certifications. Named (a capitalized or dated name): the name's words in order and each year in one fact string of those fields (kk11). "Award-winning roofer" supports no named award |
+| `award` (best of, kk11) | Best of Warren 2024, Best of Macomb County, 2024, 2024 Best of Warren | the same words and the year in one fact string of those fields |
+| `award` (poll) | voted best or #1, readers' choice, best of Houzz, hall of fame | the same kind of honor on record |
 
 BusinessFacts has no structured field for family ownership, generations, ownership status or
 awards. The ruling names description and differentiators as where the owner states them, so an owner
@@ -227,6 +232,32 @@ blocker is the safe direction.
   and 1985, the 25-year limit in 2026 against a 2001 founding, "family-owned" hyphenated and with a
   non-breaking hyphen, and a curly "Readers' Choice".
 
+**The kk11 gaps (ruling 2026-09-30, sprint kk11), closed in `offers.ts`.** Each was planted in
+`offers.test.ts` against a record with no `yearFounded` and no award, and each passed before the
+change. Three choices go past the ruling's letter, all toward fewer false blockers on true copy, and
+compliance should confirm or reverse them:
+- **Exemptions before a bare span.** The ruling exempts only words that follow. kk7's own test
+  already passes "A furnace operating for 15 years", and the ruling's rule alone would block it. So a
+  named thing with an age verb, a warranty or guarantee word within three words before (the warranty
+  and guarantee rows still hold that promise to the record), and papers with a keeping verb are not
+  tenure. A verb with no named thing exempts nothing: "Operating for 30 years" blocks.
+- **Customer generations support a customer generations line.** The ruling says generations of
+  customers are not evidence. The code applies that to every claim about the business and to family
+  ownership. It still lets the owner's own "served three generations of Warren families" support the
+  same line in copy, with the same count, because blocking an owner's true sentence buys nothing.
+- **Named awards without a verb.** The ruling names the won or received branch. "2023 Angi Super
+  Service Award winner" and "Angi Super Service Award, 2023" have the same defect, so a capitalized
+  or dated name before "Award" is held to the record too.
+
+When one sentence names the same claim twice ("Serving Warren for 30 years" is both the span row and
+the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
+one already reported is skipped. A phrase that passed does not skip a stricter one.
+
+**Known gaps, labeled [I].** A named award written in lowercase ("won the super service award")
+names nothing and takes any award on record. A tenure line in a quoted review ("I have used them for
+20 years") is scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope,
+because review text is not the business's claim. "Since 87" with no apostrophe is not read.
+
 "Award-winning" and "years of experience" are also on the universal banned list as superlatives. The
 two rules stack: a sourced award is still banned in that wording, and the writer names the award
 instead.
@@ -235,6 +266,10 @@ instead.
 experience" said about that person. Today it may not, because the ruling ties tenure to
 `yearFounded` only. Allowing it would unblock a true, sourced line in the professional and medical
 team sections.
+
+**Waiting on pipeline-engineer** (kk11): OFFER_RULE in `src/lib/prompts/site.ts` gains "or years of
+experience" after "years in business" and "and name only an award the record names", as the kk11
+ruling asks. No qa.ts change: the new rows reach the gate through the same `unsupportedOffers` call.
 
 **Waiting on pipeline-engineer** (interface in the journal, 2026-09-30): no qa.ts change is needed,
 because `runQaGate` already reads every claim in the table. Two tests outside `src/lib/industry`
