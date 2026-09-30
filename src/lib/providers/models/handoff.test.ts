@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { SitePage, SitePlan } from "@/lib/schemas/site";
 import { setProviders } from "@/lib/providers";
@@ -28,6 +28,7 @@ import {
   updateManifest,
 } from "./handoff-files";
 import { toJsonSchema } from "./json-schema";
+import { claimsContractForChannel, DEMO_FIXTURE_ENV, FIXTURE_REPLAY_CHANNEL } from "@/app/_lib/sites/provider-bootstrap";
 // The CLIs' own guard, imported rather than reimplemented: a test that builds
 // its own scanner proves the test, not the command a human runs.
 import {
@@ -367,6 +368,58 @@ describe("the round on disk", () => {
         qa: { passed: true, blockers: 0 },
       }),
     ).toThrow(/never overwrites a recorded fixture/);
+  });
+
+  it("records claimsContract 2 when given, and the replay reader reads the fixture back as 2 (ADR-0026)", async () => {
+    const root = tmp();
+    const { collector, result } = await run(recordedResponses());
+    recordFixture({
+      fixtureDir: join(root, "contract-two"),
+      slug: "contract-two",
+      factsPath: join(ROOFING, "facts.json"),
+      plan: result!.plan,
+      pages: result!.pages,
+      calls: collector.calls,
+      qa: { passed: true, blockers: 0 },
+      claimsContract: 2,
+    });
+    const record = JSON.parse(readFileSync(join(root, "contract-two", "handoff.json"), "utf8")) as Record<string, unknown>;
+    expect(record.claimsContract).toBe(2);
+    expect(claimsContractForChannel(FIXTURE_REPLAY_CHANNEL, { [DEMO_FIXTURE_ENV]: "contract-two" }, root)).toBe(2);
+  });
+
+  it("without claimsContract, handoff.json is byte for byte what it was and replays as 1", async () => {
+    const { collector, result } = await run(recordedResponses());
+    const record = (root: string, extra: { claimsContract?: 2 }) =>
+      recordFixture({
+        fixtureDir: join(root, "same-slug"),
+        slug: "same-slug",
+        factsPath: join(ROOFING, "facts.json"),
+        plan: result!.plan,
+        pages: result!.pages,
+        calls: collector.calls,
+        qa: { passed: true, blockers: 0 },
+        ...extra,
+      });
+    const [without, withTwo] = [tmp(), tmp()];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-09-30T12:00:00.000Z"));
+      record(without, {});
+      record(withTwo, { claimsContract: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+    const plain = readFileSync(join(without, "same-slug", "handoff.json"), "utf8");
+    const two = readFileSync(join(withTwo, "same-slug", "handoff.json"), "utf8");
+    // The pre-ADR-0026 key set, in its order: nothing added, nothing moved.
+    expect(Object.keys(JSON.parse(plain) as object)).toEqual([
+      "channel", "costUsd", "ms", "note", "slug", "recordedAt", "factsSource", "qaPassed", "modelExpectation", "calls",
+    ]);
+    expect(plain).not.toContain("claimsContract");
+    // The only difference the field makes is its own line.
+    expect(two.replace('  "claimsContract": 2,\n', "")).toBe(plain);
+    expect(claimsContractForChannel(FIXTURE_REPLAY_CHANNEL, { [DEMO_FIXTURE_ENV]: "same-slug" }, without)).toBe(1);
   });
 
   it("records nothing when the QA gate failed, and offers no way around it", async () => {

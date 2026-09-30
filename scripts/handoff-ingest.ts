@@ -99,6 +99,7 @@ async function main() {
     pages: result.pages as Array<SitePage & { path: string }>,
     calls: outcome.calls,
     qa: { passed: true, blockers: 0 },
+    claimsContract: result.claimsContract,
   });
 
   console.log(`cost            $0.0000, channel handoff (not a measured API cost)`);

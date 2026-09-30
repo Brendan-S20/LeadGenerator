@@ -33,10 +33,9 @@ export const ROOT = process.cwd();
 
 /**
  * The claims contract every new handoff recording is written under (ADR-0026).
- * TODO(ADR-0026, integrations-engineer): `recordFixture` does not yet write it
- * into the fixture's handoff.json, so until it does, replay reads such a
- * fixture as contract 1 (`fixtureClaimsContract`): gated at the looser rule
- * its stricter copy passes, and rendered without the template cells.
+ * The ingest passes the run's `result.claimsContract` to `recordFixture`, which
+ * writes it into the fixture's handoff.json, so replay (`fixtureClaimsContract`)
+ * reads the fixture as the contract its copy was gated under.
  */
 export const HANDOFF_CLAIMS_CONTRACT = 2 as const;
 export const FIXTURES = join(ROOT, "src/lib/pipeline/__fixtures__");

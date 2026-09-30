@@ -406,6 +406,13 @@ export interface RecordArgs {
   calls: HandoffCall[];
   /** The gate. Recording is refused when this did not pass, and there is no override. */
   qa: { passed: boolean; blockers: number };
+  /**
+   * ADR-0026: the claims contract the recorded copy was generated and gated
+   * under. Written into handoff.json only when given, so a recording without
+   * it is byte-identical to one made before contracts existed, and the replay
+   * reader (`fixtureClaimsContract`) reads its absence as contract 1.
+   */
+  claimsContract?: 2;
 }
 
 export interface RecordResult {
@@ -432,6 +439,10 @@ export function recordFixture(args: RecordArgs): RecordResult {
     throw new Error(
       `QA gate failed with ${args.qa.blockers} blocker(s). Nothing was recorded. The handoff channel records only what the gate passes, the same as the API path, and there is no override.`,
     );
+  }
+
+  if (args.claimsContract !== undefined && args.claimsContract !== 2) {
+    throw new Error(`claimsContract must be 2 or absent, got ${String(args.claimsContract)}. Nothing was recorded. ADR-0026.`);
   }
 
   const planFile = join(args.fixtureDir, "plan.json");
@@ -488,6 +499,7 @@ export function recordFixture(args: RecordArgs): RecordResult {
     recordedAt: new Date().toISOString(),
     factsSource: basename(args.factsPath),
     qaPassed: true,
+    ...(args.claimsContract === 2 ? { claimsContract: 2 as const } : {}),
     modelExpectation: {
       floor: describeModelFloor(),
       freshContext: true,
