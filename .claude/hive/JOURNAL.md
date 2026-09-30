@@ -3148,3 +3148,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-09-29, sprint kk, growth: founder note v2 and the DBA (docs only, uncommitted, pending Brendan and compliance)
 - On Brendan's written "it's a DBA for The North Consulting; and create the founder note for me": spec 12.9 v2 (recommended and alternate, no brackets, first name only, every sentence an approved line or imported constant except the intro and "I hold us to three rules"), 12.12 footer first line v2 "CustomerReady is a service of The North Consulting." plus the entity line, 12.13 rows 7 and 10a; privacy.md and terms.md now name "The North Consulting [ENTITY TYPE], doing business as CustomerReady". Verified: no em or en dash, no ENTITY LEGAL NAME left, no tell words. Still Brendan's: entity type (if sole proprietorship, his full legal name), street address, town, a read email; the operator-review lines stay out until U2/U7 and FACT_CONFIRM_STEP_ENABLED.
+
+### 2026-09-30, sprint kk, queen: Brendan's decisions (AskUserQuestion, in writing)
+- CustomerReady is a DBA of The North Consulting (Brendan, 2026-09-29, "it's a DBA for The North Consulting"). Entity type: LLC, so the legal line reads "The North Consulting LLC, doing business as CustomerReady".
+- Founder note: version A (ownership) chosen verbatim from spec 12.9 v2. No town for now.
+- Contact address for the site: support@customerready.app, chosen with the option text "Once Google Workspace is set up; I read it and confirm that in writing." Recorded as his written confirmation that he reads it; it renders only once that inbox exists (Workspace is still last, as he decided).
+- Domains confirmed live by the queen: app. 308 to the apex, www 307 to the apex, a tenant host answered by the app with a noindex 404. KK7-H's first run was lost to a container restart before it changed any file; relaunched.
