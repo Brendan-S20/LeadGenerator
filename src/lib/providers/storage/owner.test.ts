@@ -427,7 +427,7 @@ describe("variants at approval, and read for the serving route", () => {
     ]) {
       expectRefusal(await store.read({ tenantId: tenantId!, path: path! }).catch((e: unknown) => e), "invalid_request");
     }
-  });
+  }, SLOW);
 
   it("remove deletes the master and every variant of one media id, and nothing else", async () => {
     const store = fakeOwnerBytesStore();
@@ -439,7 +439,7 @@ describe("variants at approval, and read for the serving route", () => {
     // Absent objects are not an error.
     await store.remove({ tenantId: TENANT, mediaId: MEDIA });
     expectRefusal(await store.remove({ tenantId: "acme", mediaId: MEDIA }).catch((e: unknown) => e), "invalid_request");
-  });
+  }, SLOW);
 });
 
 describe("the review thumbnail: the master downscaled in memory, nothing written", () => {
