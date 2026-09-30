@@ -7,8 +7,8 @@ it. Notes for Brendan and counsel are in blockquotes marked **Note** and are nev
 
 Rule for this draft: these terms promise nothing the landing page, the tier cards, the checkout or
 the account page does not already say, and they say nothing those surfaces contradict. The landing
-page will tell buyers "They say the same thing this page does" (spec 12.10, answer 10). That
-sentence is only true if this rule holds.
+page links these terms (spec 12.10, answer 10, K3-Q10). X1 binds them never to contradict an
+approved string on any surface.
 
 ---
 
@@ -17,15 +17,19 @@ sentence is only true if this rule holds.
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no
 one can promise you something that isn't written here.
 
-CustomerReady is a service of The North Consulting. "We" means The North Consulting [ENTITY TYPE],
-doing business as CustomerReady, [STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at
-[EMAIL ADDRESS]. "You" means the business that signs up, and the person who signs up for it.
+CustomerReady is a service of The North Consulting LLC. "We" means The North Consulting LLC,
+[STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at {{CONTACT_INBOX}}. "You" means the
+business that signs up, and the person who signs up for it.
 
-> **Note:** TM1: the parties, the address and the PV1 contact. Brendan, in writing, 2026-09-29:
-> CustomerReady is a DBA of The North Consulting. Still his: the entity type, the street address and
-> the email. If The North Consulting is a sole proprietorship, the contracting party is Brendan by
-> his full legal name (not in the repo), and counsel writes this line. Counsel: whether the person
-> signing binds the business, and what to say about it.
+> **Note:** TM1: the parties, the address and the PV1 contact. docs/03 "Ruling 2026-09-30 (sprint
+> kk10)": the party line takes KK10-E1's form until Brendan records the assumed-name certificate
+> for CustomerReady (state, date, document number). Only then may this say "doing business as"
+> (KK10-E2), and if the filed name differs from "The North Consulting LLC" in anything but
+> punctuation, the filing governs and the line goes back to the office. `{{CONTACT_INBOX}}` is
+> filled by the renderer from one constant, only while `CONTACT_INBOX_LIVE` is on; while it is off
+> the page cannot serve. No fallback address. Still Brendan's: the postal address (PV1). Counsel
+> confirms the contracting party before `BILLING_LIVE_ENABLED` (L10-kk1), and whether the person
+> signing binds the business.
 
 ## 1. What you get today
 
@@ -213,7 +217,7 @@ These terms are governed by the laws of [STATE]. [WHERE DISPUTES ARE HEARD].
 
 ## 14. Contact
 
-The North Consulting [ENTITY TYPE], doing business as CustomerReady
+The North Consulting LLC
 [STREET ADDRESS]
 [TOWN, STATE ZIP]
-[EMAIL ADDRESS]
+{{CONTACT_INBOX}}

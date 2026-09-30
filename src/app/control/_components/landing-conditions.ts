@@ -1,7 +1,12 @@
 import { billingGateOf, type BillingEnv, type BillingGate } from "@/lib/providers/billing";
 import { FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
-import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
-import { footerContact, type CompanyContact } from "./site-chrome";
+import {
+  ASSUMED_NAME_FILING_RECORDED,
+  contactInbox,
+  PRIVACY_PAGE_APPROVED,
+  SAMPLES_GALLERY_APPROVED,
+  TERMS_PAGE_APPROVED,
+} from "./launch-flags";
 
 /**
  * The couplings in docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy".
@@ -75,8 +80,14 @@ export interface LandingState {
   readonly phoneEveryPageConfirmed: boolean;
   /** Only ever read for the landing's sample row and nav; the section itself is out while false (FX2). */
   readonly samplesGallery: boolean;
-  /** The footer's contact, or null. K3-Q8's full answer renders only when this is non-null. */
-  readonly contact: CompanyContact | null;
+  /**
+   * The contact inbox, or null while `CONTACT_INBOX_LIVE` is off (KK10-C1).
+   * The footer renders it, and K3-Q8's full answer renders only when it is
+   * non-null ("only while a confirmed-read address renders on the page").
+   */
+  readonly inbox: string | null;
+  /** KK10-E2 and its brand line in place of E1, only once the filing is recorded. */
+  readonly dbaFiled: boolean;
 }
 
 export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = process.env): LandingState {
@@ -90,6 +101,7 @@ export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = p
     qaEveryPageConfirmed: QA_EVERY_PAGE_CONFIRMED,
     phoneEveryPageConfirmed: PHONE_EVERY_PAGE_CONFIRMED,
     samplesGallery: SAMPLES_GALLERY_APPROVED,
-    contact: footerContact(),
+    inbox: contactInbox(),
+    dbaFiled: ASSUMED_NAME_FILING_RECORDED,
   };
 }

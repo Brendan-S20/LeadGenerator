@@ -9,7 +9,9 @@ import { SAMPLE_BAR_HTML } from "./_lib/document";
  * flag and the registry are mocked; the build, the gate and the document
  * checks are the real ones.
  */
-vi.mock("../_components/launch-flags", () => ({
+vi.mock("../_components/launch-flags", async (orig) => ({
+  // The kk10 flags and contactInbox keep their committed values (off).
+  ...(await orig<typeof import("../_components/launch-flags")>()),
   SAMPLES_GALLERY_APPROVED: true,
   PRIVACY_PAGE_APPROVED: false,
   TERMS_PAGE_APPROVED: false,

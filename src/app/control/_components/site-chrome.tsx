@@ -1,6 +1,12 @@
 import { DISCLOSURE_GBP } from "@/lib/render/html";
-import { FOOTER_NOT_GOOGLE } from "./landing-copy";
-import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
+import { FOOTER_DBA_LINE, FOOTER_ENTITY_LINE, FOOTER_NOT_GOOGLE, FOOTER_SERVICE_LINE } from "./landing-copy";
+import {
+  ASSUMED_NAME_FILING_RECORDED,
+  contactInbox,
+  PRIVACY_PAGE_APPROVED,
+  SAMPLES_GALLERY_APPROVED,
+  TERMS_PAGE_APPROVED,
+} from "./launch-flags";
 // Static image import: a hashed, long-cacheable asset under `/_next/static/`
 // with its intrinsic width and height, so the header reserves the box before
 // the bytes arrive.
@@ -79,40 +85,16 @@ export function SiteHeader() {
   );
 }
 
-/** The four facts, all set. The footer renders them only in this shape. */
-export interface CompanyContact {
-  readonly entityLegalName: string;
-  readonly streetAddress: string;
-  readonly townStateZip: string;
-  readonly email: string;
-}
-
 /**
- * Brendan's facts for the footer (12.12) and the legal pages' contact block
- * (PV1, TM1). Null until he fills them in writing. "Nothing here ships with a
- * bracket in it": while any value is null the footer shows none of them.
+ * The footer's legal-name lines, docs/03 "Ruling 2026-09-30 (sprint kk10)",
+ * 12.12: "exactly one line on the footer carries the suffix, and it is always
+ * present." While no assumed-name filing is recorded that line is KK10-E1.
+ * Once it is, growth's brand line leads and KK10-E2 carries the suffix; the
+ * brand line never renders without E2 beside it. No address item renders
+ * (Brendan chose no town, and nothing ships with a bracket).
  */
-export const COMPANY_CONTACT: {
-  readonly entityLegalName: string | null;
-  readonly streetAddress: string | null;
-  readonly townStateZip: string | null;
-  readonly email: string | null;
-} = {
-  entityLegalName: null,
-  streetAddress: null,
-  townStateZip: null,
-  email: null,
-};
-
-/**
- * The contact the footer renders, or null while any fact is unset. The email
- * is the inbox Brendan confirms in writing that he reads (PV1), so a non-null
- * value here is the "confirmed-read address" the landing's K3-Q8 waits on.
- */
-export function footerContact(c: typeof COMPANY_CONTACT = COMPANY_CONTACT): CompanyContact | null {
-  return c.entityLegalName && c.streetAddress && c.townStateZip && c.email
-    ? { entityLegalName: c.entityLegalName, streetAddress: c.streetAddress, townStateZip: c.townStateZip, email: c.email }
-    : null;
+export function footerEntityLines(dbaFiled: boolean = ASSUMED_NAME_FILING_RECORDED): readonly string[] {
+  return dbaFiled ? [FOOTER_SERVICE_LINE, FOOTER_DBA_LINE] : [FOOTER_ENTITY_LINE];
 }
 
 export function footerLinks(
@@ -127,26 +109,39 @@ export function footerLinks(
 }
 
 /**
- * `contact` and `flags` default to the module's own values; the landing page
- * passes the ones it already decided from, so one render reads one state.
- * K3-G1, `FOOTER_NOT_GOOGLE`, renders on every control page from 2026-09-29.
+ * `inbox`, `dbaFiled` and `flags` default to the module's own values; the
+ * landing page passes the ones it already decided from, so one render reads
+ * one state. K3-G1, `FOOTER_NOT_GOOGLE`, renders on every control page from
+ * 2026-09-29. The inbox renders only while `CONTACT_INBOX_LIVE` is on
+ * (KK10-C1), as the address alone: no sentence rides with it.
  */
 export function SiteFooter({
-  contact = footerContact(),
+  inbox = contactInbox(),
+  dbaFiled = ASSUMED_NAME_FILING_RECORDED,
   flags,
 }: {
-  contact?: CompanyContact | null;
+  inbox?: string | null;
+  dbaFiled?: boolean;
   flags?: { samples: boolean; terms: boolean; privacy: boolean };
 } = {}) {
+  const [first, ...rest] = footerEntityLines(dbaFiled);
   return (
     <footer className="np-footer">
       <div className="np-footer-row">
-        <p className="np-footer-line">CustomerReady, a product of The North.</p>
-        {contact ? (
-          <p className="np-footer-contact">
-            <span>{contact.entityLegalName}</span> <span>{contact.streetAddress}</span>{" "}
-            <span>{contact.townStateZip}</span> <a href={`mailto:${contact.email}`}>{contact.email}</a>
-          </p>
+        <p className="np-footer-line">{first}</p>
+        {rest.length > 0 || inbox ? (
+          <div className="np-footer-contact">
+            {rest.map((line) => (
+              <p key={line} className="np-footer-entity">
+                {line}
+              </p>
+            ))}
+            {inbox ? (
+              <p className="np-footer-inbox">
+                <a href={`mailto:${inbox}`}>{inbox}</a>
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <nav aria-label="Footer">
           <ul className="np-footer-links">
@@ -230,7 +225,8 @@ export const SITE_CHROME_CSS = minifyCss(`
 .np-footer-line{grid-area:line;color:var(--np-surface);font-weight:800;font-size:16px;letter-spacing:-.005em}
 .np-footer-contact{grid-area:contact;line-height:1.7}
 .np-footer-row>nav{grid-area:nav;align-self:start}
-.np-footer-contact span,.np-footer-contact a{display:inline-block;margin-right:10px}
+.np-footer-contact{display:grid;gap:2px}
+.np-footer-entity{color:var(--np-surface)}
 .np-footer-links{list-style:none;margin:-12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0 24px}
 .np-footer a{color:var(--np-surface);font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;
   align-items:center;min-height:44px}

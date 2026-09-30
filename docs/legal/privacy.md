@@ -15,18 +15,18 @@ words this draft lacks, counsel adds them.
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how
 to ask us to delete it.
 
-CustomerReady is a service of The North Consulting. "We" means The North Consulting [ENTITY TYPE],
-doing business as CustomerReady, [STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at
-[EMAIL ADDRESS].
+CustomerReady is a service of The North Consulting LLC. "We" means The North Consulting LLC,
+[STREET ADDRESS], [TOWN, STATE ZIP]. You can reach us at {{CONTACT_INBOX}}.
 
-> **Note:** Brendan, in writing, 2026-09-29: CustomerReady is a DBA of The North Consulting. Still
-> his: the entity type, the street address and the email. The email must be an inbox he confirms in
-> writing that he reads (PV1). [ENTITY TYPE] is the suffix on the filing, such as "LLC", if The
-> North Consulting is an LLC. If it is a sole proprietorship, it is not a separate legal person: the
-> party is Brendan by his full legal name, which the repo does not hold, and counsel writes the line.
-> Counsel also confirms the assumed-name filing for CustomerReady is on record before this page says
-> "doing business as". The first sentence matches the footer's first line (spec 12.12), which is
-> pending compliance.
+> **Note:** docs/03 "Ruling 2026-09-30 (sprint kk10)": PV1 takes KK10-E1's form, the footer's
+> first line word for word, until Brendan records the assumed-name certificate for CustomerReady
+> (state, date, document number). Only then may this say "doing business as" (KK10-E2), and if the
+> filed name differs from "The North Consulting LLC" in anything but punctuation, the filing governs
+> and the line goes back to the office. `{{CONTACT_INBOX}}` is filled by the renderer from one
+> constant, only while `CONTACT_INBOX_LIVE` is on (KK10-C1: a user mailbox, MX read live, a message
+> from outside received and read, all in the journal); while it is off the page cannot serve, and
+> there is no fallback address. Still Brendan's: the postal address. The page cannot publish without
+> it, and no traffic goes to the landing page before it publishes.
 
 ## The short version
 
@@ -211,7 +211,7 @@ makes us.
 
 ## What you can ask us to do
 
-Write to [EMAIL ADDRESS] and ask us to:
+Write to {{CONTACT_INBOX}} and ask us to:
 
 - send you a copy of what we hold about you
 - fix something that's wrong
@@ -252,7 +252,7 @@ already hold, we email you first.
 
 ## Contact
 
-The North Consulting [ENTITY TYPE], doing business as CustomerReady
+The North Consulting LLC
 [STREET ADDRESS]
 [TOWN, STATE ZIP]
-[EMAIL ADDRESS]
+{{CONTACT_INBOX}}

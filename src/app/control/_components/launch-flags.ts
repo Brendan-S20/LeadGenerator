@@ -42,3 +42,43 @@ export const PRIVACY_PAGE_APPROVED = false as boolean;
  * same bracket and draft-marker refusal applies.
  */
 export const TERMS_PAGE_APPROVED = false as boolean;
+
+/**
+ * KK10-E2, the d/b/a line. docs/03, "Ruling 2026-09-30 (sprint kk10)", 12.12:
+ * "It renders only after Brendan records in the journal the assumed-name
+ * certificate for "CustomerReady": the state, the filing date and the
+ * document number, or a copy under `docs/legal/`." Brendan's "it's a DBA" is a
+ * decision, not a filing. Turned on only in a commit that cites that journal
+ * line. When on, the footer's first line becomes growth's
+ * `FOOTER_SERVICE_LINE` with E2 beside it, in place of E1. If the filed name
+ * differs from "The North Consulting LLC" in anything but punctuation, the
+ * filing governs and E1 and E2 go back to the office first.
+ */
+export const ASSUMED_NAME_FILING_RECORDED = false as boolean;
+
+/**
+ * KK10-C1, the contact inbox. One constant, rendered only behind
+ * `CONTACT_INBOX_LIVE`, on every surface that could show it: the landing
+ * footer (and so the shared footer), K3-Q8's long answer, and the legal
+ * pages' `{{CONTACT_INBOX}}` token (PV1, PV8, TM1). No other file in src/ or
+ * docs/legal/ spells the address, and there is no fallback address: while the
+ * flag is off, `contactInbox()` is null and the address is in no served HTML.
+ *
+ * INV-8: a receiving mailbox on the transactional domain. Never a from or
+ * reply-to address on cold outbound.
+ */
+export const CONTACT_INBOX = "support@customerready.app";
+
+/**
+ * Flips in a commit that cites a journal line recording all three of (a) the
+ * Workspace mailbox exists as a user mailbox, not an alias or an empty group;
+ * (b) customerready.app MX resolves to Google, read live that day; (c) a
+ * message sent from an outside account reached the inbox and Brendan read it,
+ * with the date. docs/03 kk10, KK10-C1.
+ */
+export const CONTACT_INBOX_LIVE = false as boolean;
+
+/** The address to render, or null while the inbox is not proven live. No fallback. */
+export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null {
+  return live ? CONTACT_INBOX : null;
+}

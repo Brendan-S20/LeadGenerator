@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
+import { contactInbox } from "./launch-flags";
 
 /**
  * `/privacy` and `/terms`, rendered from growth's markdown in `docs/legal/`.
@@ -14,6 +15,13 @@ import type { ReactNode } from "react";
  *   2. `legalProblems`, which refuses the file while it still holds a
  *      `[BRACKET]` (PV1: "A placeholder is a failed build") or a draft marker,
  *      so a flag flipped before the file is final still serves 404.
+ *
+ * The contact inbox is never written into the files. They carry the token
+ * `{{CONTACT_INBOX}}` where PV1, PV8 and TM1 need it, and `resolveLegal`
+ * fills it from `CONTACT_INBOX` only while `CONTACT_INBOX_LIVE` is on
+ * (docs/03 kk10, KK10-C1). While it is off the token is a problem like a
+ * bracket, so the page 404s rather than serve without an address or with a
+ * fallback one.
  *
  * Blockquotes that begin `**Note` are the drafts' notes for Brendan and
  * counsel, "never published": they are dropped here, whatever they say.
@@ -30,9 +38,19 @@ export function readLegal(name: LegalName): string {
   return readFileSync(join(process.cwd(), "docs", "legal", `${name}.md`), "utf8");
 }
 
+/** Where the drafts name the contact inbox. Filled only by `resolveLegal`, only while the inbox is live. */
+export const INBOX_TOKEN = "{{CONTACT_INBOX}}";
+
+/** The file with the inbox token filled, or unchanged while `inbox` is null. There is no fallback address. */
+export function resolveLegal(md: string, inbox: string | null = contactInbox()): string {
+  return inbox ? md.split(INBOX_TOKEN).join(inbox) : md;
+}
+
 /** Everything that keeps the file from publishing. Empty means it may serve (behind its flag). */
-export function legalProblems(md: string): string[] {
+export function legalProblems(md: string, inbox: string | null = contactInbox()): string[] {
   const out: string[] = [];
+  if (md.includes(INBOX_TOKEN) && !inbox) out.push("the contact inbox is not live (KK10-C1)");
+  if (/\{\{(?!CONTACT_INBOX\}\})[^}]*\}\}/.test(md)) out.push("unknown {{token}}");
   for (const m of md.matchAll(/\[[A-Z][A-Z0-9 ,.'&/-]*\]/g)) out.push(`unfilled bracket ${m[0]}`);
   if (/\(draft\)/i.test(md)) out.push("the title still says (draft)");
   if (/\*\*Draft\b/.test(md)) out.push("the draft notice is still at the top");

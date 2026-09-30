@@ -80,6 +80,10 @@ import {
   WHO_HEADING,
   WHO_LEAD,
   WHO_ROWS,
+  asStatement,
+  FOUNDER_HEADING,
+  FOUNDER_INTRO,
+  FOUNDER_SIGNATURE,
 } from "./landing-copy";
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
@@ -95,9 +99,11 @@ import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrom
  * coupling branch.
  *
  * Out on purpose, never a placeholder: the sample row and the hero product
- * shot (FX2, `SAMPLES_GALLERY_APPROVED` false), the founder note (12.9, waits
- * on Brendan), step 4 "You fix what's wrong" (Brendan's email and his
- * correction commitment), FAQ 7 (cancel timing), the tier extras (12.7.1).
+ * shot (FX2, `SAMPLES_GALLERY_APPROVED` false), step 4 "You fix what's wrong"
+ * (Brendan's email and his correction commitment), FAQ 7 (cancel timing), the
+ * tier extras (12.7.1), and the form's "Questions?" line (12.11: its words
+ * are not yet quoted as approved, so it has no constant to render even when
+ * `CONTACT_INBOX_LIVE` turns on).
  *
  * Server Component, no client JavaScript: the questions are native
  * `<details>`, and every button is a fragment link or a form post.
@@ -159,7 +165,7 @@ export function Landing({ state }: { state: LandingState }) {
         </>
       ),
     },
-    { q: FAQ_TIME.q, a: <p>{state.contact ? FAQ_TIME.withAddress : FAQ_TIME.withoutAddress}</p> },
+    { q: FAQ_TIME.q, a: <p>{state.inbox ? FAQ_TIME.withAddress : FAQ_TIME.withoutAddress}</p> },
     { q: FAQ_LOCATIONS.q, a: <p>{FAQ_LOCATIONS.a}</p> },
     ...(state.privacyPage && state.termsPage ? [{ q: FAQ_TERMS.q, a: <p>{FAQ_TERMS.a}</p> }] : []),
   ];
@@ -348,6 +354,10 @@ export function Landing({ state }: { state: LandingState }) {
             (8.4): the refusals band sits between them. */}
         <AskAnyone />
 
+        {/* 12.9, version A, at 12.1's place 8: after the refusals (and 13.6,
+            which 13.1 hangs off them), before the questions. */}
+        <FounderNote />
+
         {/* 12.10, as an accordion with no script. */}
         <section className="np-section" id="questions">
           <div className="np-container faq-grid">
@@ -374,7 +384,8 @@ export function Landing({ state }: { state: LandingState }) {
       </main>
 
       <SiteFooter
-        contact={state.contact}
+        inbox={state.inbox}
+        dbaFiled={state.dbaFiled}
         flags={{ samples: state.samplesGallery, terms: state.termsPage, privacy: state.privacyPage }}
       />
     </>
@@ -656,6 +667,35 @@ function AskAnyone() {
             </li>
           ))}
         </ul>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 12.9's note body, in version A's order: KK10-N1, K3-H2 as a statement,
+ * K3-N4's first sentence, `OFFER_EXPORT_SITE`. The last three are imported
+ * and derived, never retyped (docs/03 kk10).
+ */
+export function founderNoteSentences(): string[] {
+  return [
+    FOUNDER_INTRO,
+    asStatement(HERO_HEADLINE),
+    firstSentence(WILL_NOT_AFTER_DOMAIN[0]),
+    OFFER_EXPORT_SITE,
+  ];
+}
+
+/** 12.9, a quiet personal card: no photo, no icon, one paragraph and a signature. */
+function FounderNote() {
+  return (
+    <section className="np-section" id="about">
+      <div className="np-container">
+        <div className="about-card">
+          <h2 className="about-title">{FOUNDER_HEADING}</h2>
+          <p className="about-note">{founderNoteSentences().join(" ")}</p>
+          <p className="about-sign">{FOUNDER_SIGNATURE}</p>
+        </div>
       </div>
     </section>
   );
@@ -1160,9 +1200,21 @@ ${SHOWCASE.map(showcaseVars).join("\n")}
 .interest-sent{grid-column:1/-1;max-width:52ch}
 .interest-sent .np-h1{margin:10px 0 12px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);letter-spacing:-.018em}
 
-/* Band tones with section 13 in: surface, ink, surface, alt, surface, alt,
-   surface, ink, alt, ink, surface, alt, ink. No two neighbours match. */
-.lp #what-you-get,.lp #questions{background:var(--np-surface-alt)}
+/* Band tones with section 13 and 12.9 in: surface, ink, surface, alt,
+   surface, alt, surface, ink, alt, ink, surface, alt (about), surface
+   (questions), ink. No two neighbours match. */
+.lp #what-you-get,.lp #about{background:var(--np-surface-alt)}
+.lp #about{border-top:1px solid var(--np-line)}
+
+/* 12.9 the founder note: a letter, not a feature card. One column, the
+   heading set small, the words at reading size, the signature ruled off. */
+.about-card{max-width:720px;margin:0 auto;padding:${fluid(28, 48)} ${fluid(24, 52)};background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:22px;box-shadow:var(--lp-card)}
+.about-title{margin:0 0 18px;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--np-accent)}
+.about-note{margin:0;font-size:${fluid(18, 21)};line-height:1.65;color:var(--np-ink);max-width:56ch;text-wrap:pretty}
+.about-sign{display:flex;align-items:center;gap:14px;margin:26px 0 0;font-family:var(--lp-font);font-weight:800;
+  font-size:${fluid(17, 19)};letter-spacing:-.005em}
+.about-sign::before{content:"";flex:0 0 auto;width:36px;height:2px;border-radius:2px;background:var(--np-accent)}
 #what-you-get .get-ladder{background:var(--np-surface)}
 .tile{display:inline-flex;flex:0 0 auto;width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
 .tile .ico{width:24px;height:24px}
@@ -1254,7 +1306,7 @@ ${SHOWCASE.map(showcaseVars).join("\n")}
   .hv-laptop .wf-h{animation:lp-draw .8s cubic-bezier(.2,.7,.2,1) both}
   .hv-laptop .wf-h:nth-child(2){animation-delay:.08s}.hv-laptop .wf-h:nth-child(3){animation-delay:.16s}
   @supports (animation-timeline:view()){
-    .get-card,.th-card,.how-step,#pricing .tier,.who-card,.ls-card,.ask-item{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+    .get-card,.th-card,.how-step,#pricing .tier,.who-card,.ls-card,.ask-item,.about-card{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
   }
 }
 @keyframes lp-settle{from{transform:translateY(22px)}to{transform:none}}

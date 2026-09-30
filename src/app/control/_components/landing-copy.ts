@@ -349,3 +349,47 @@ export const TURNS_AWAY_CLOSE = "A site that fails any of these is not shown to 
 
 /** Growth's alternative, true today, in K3-D4's place while `QA_EVERY_PAGE_CONFIRMED` is off. */
 export const GET_CHECKED_HOME = "Your home page is checked for reading level and length before you see it.";
+
+// ---------------------------------------------------------------------------
+// Sprint kk10, docs/03 "Ruling 2026-09-30 (sprint kk10): the founder note, the
+// footer entity lines, and the contact block". Each line is quoted there as
+// `Approved: "..."`; `../page.test.ts` reads them from that section.
+// ---------------------------------------------------------------------------
+
+/**
+ * 12.9, version A, the founder note. Heading, KK10-N1, then three imported
+ * sentences (never retyped, see `founderNoteSentences` in ./landing.tsx),
+ * then KK10-N2. Coupling: withdrawn the day Brendan no longer runs
+ * CustomerReady. None of growth's "left out" lines joins without its own
+ * conditions, reviewed by the office.
+ */
+export const FOUNDER_HEADING = "Who is behind it";
+export const FOUNDER_INTRO = "I'm Brendan, and I run CustomerReady at The North Consulting.";
+export const FOUNDER_SIGNATURE = "Brendan, The North Consulting";
+
+/**
+ * K3-H2 "as a statement", the note's second sentence, derived from the
+ * headline so the two cannot drift: "See your ..." reads "You see your ...".
+ * It carries K3-H2's coupling: withdrawn in the commit that opens any path to
+ * checkout without a built preview.
+ */
+export function asStatement(headline: string): string {
+  return `You ${headline.charAt(0).toLowerCase()}${headline.slice(1)}`;
+}
+
+/**
+ * KK10-E1, the control-host footer's first line while no assumed-name filing
+ * is recorded. True with or without the filing. It replaced "CustomerReady, a
+ * product of The North." on this footer only; the pinned email bodies and
+ * `AD_DISCLOSURE` keep that line, each a separate review.
+ */
+export const FOOTER_ENTITY_LINE = "CustomerReady is a service of The North Consulting LLC.";
+
+/**
+ * KK10-E2 and growth's first line that replaces E1 beside it, both only under
+ * `ASSUMED_NAME_FILING_RECORDED`. `FOOTER_SERVICE_LINE` never renders without
+ * `FOOTER_DBA_LINE`, because without the suffix beside it the brand sentence
+ * identifies nobody at law.
+ */
+export const FOOTER_DBA_LINE = "The North Consulting LLC, doing business as CustomerReady";
+export const FOOTER_SERVICE_LINE = "CustomerReady is a service of The North Consulting.";

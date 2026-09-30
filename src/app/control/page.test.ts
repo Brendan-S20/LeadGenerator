@@ -75,7 +75,16 @@ import {
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
 } from "./_components/landing-copy";
-import { CONTRAST_FIGURE, firstSentence, Landing, LANDING_CSS, LANDING_FONT_CSS, versionsPerDesign } from "./_components/landing";
+import {
+  CONTRAST_FIGURE,
+  firstSentence,
+  founderNoteSentences,
+  Landing,
+  LANDING_CSS,
+  LANDING_FONT_CSS,
+  versionsPerDesign,
+} from "./_components/landing";
+import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE } from "./_components/launch-flags";
 import {
   LANDING_PROOF_RUN,
   median,
@@ -142,6 +151,8 @@ const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").r
 const RULING = DOC.slice(DOC.indexOf("**Ruling 2026-09-27 (sprint gg)"), DOC.indexOf("## INV-29:"));
 /** docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy", to the pre-launch checklist. */
 const KK3 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk3): landing v2 copy"), DOC.indexOf("## Pre-launch checklist"));
+/** docs/03 "Ruling 2026-09-30 (sprint kk10)": the founder note, the footer entity lines, the contact block. */
+const KK10 = DOC.slice(DOC.indexOf("## Ruling 2026-09-30 (sprint kk10)"), DOC.indexOf("## Pre-launch checklist"));
 /** docs/03 "Ruling 2026-09-29 (sprint kk4)": landing v3 additions, section 13, to the kk5 status. */
 const KK4 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk4)"), DOC.indexOf("**Status 2026-09-29 (sprint kk5"));
 
@@ -620,10 +631,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html).toContain('href="/#questions"');
   });
 
-  it("one footer, with the approved first line and DISCLOSURE_GBP", async () => {
+  it("one footer, with KK10-E1 as its first line and DISCLOSURE_GBP", async () => {
     const html = await landing();
     expect(html.match(/<footer class="np-footer">/g)).toHaveLength(1);
-    expect(html).toContain('<p class="np-footer-line">CustomerReady, a product of The North.</p>');
+    expect(html).toContain(`<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`);
+    expect(html).not.toContain("CustomerReady, a product of The North.");
     expect(html).toContain(`<p class="np-footer-disclosure">${DISCLOSURE_GBP}</p>`);
   });
 
@@ -759,8 +771,6 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
   },
   // The ladder "exactly as approved and shipped" (spec 12.7), its footer line included.
   { ruling: "The two ladder lines render here and again above the cards: approved.", lines: [LADDER_FOOTER] },
-  // K3-G1 "may render now, with the first line and the links".
-  { ruling: "It may render now, with the first line and the links.", lines: ["CustomerReady, a product of The North."] },
 ];
 
 /** Names, not sentences: nav, section and field labels, tier names and prices, step numbers, alt and aria text. */
@@ -832,6 +842,19 @@ const K4_LINES: string[] = [
 ];
 const PINNED_KK4 = [...KK4.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string).filter((l) => l !== "...");
 
+/** Every kk10 line the page or its footer renders or may render, each a constant in landing-copy.ts. */
+const K10_LINES: string[] = [
+  COPY.FOUNDER_HEADING,
+  COPY.FOUNDER_INTRO,
+  COPY.FOUNDER_SIGNATURE,
+  COPY.FOOTER_ENTITY_LINE,
+  COPY.FOOTER_DBA_LINE,
+  COPY.FOOTER_SERVICE_LINE,
+];
+const PINNED_KK10 = [...KK10.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string);
+/** K3-H2 "as a statement", which the ruling quotes as the sentence to import, derived from the headline. */
+const FOUNDER_STATEMENT = COPY.asStatement(HERO_HEADLINE);
+
 /** The labels 13.5 prints: the figures, each design's median, the run's date. Empty while the rows are off. */
 function proofLabels(run: ProofRun | null): string[] {
   const out: string[] = CONTRAST_FIGURE ? [CONTRAST_FIGURE] : [];
@@ -843,6 +866,8 @@ function proofLabels(run: ProofRun | null): string[] {
 }
 
 const CORPUS = [
+  ...K10_LINES,
+  FOUNDER_STATEMENT,
   ...K4_LINES,
   // 13.3's lead at the count the option sets give today.
   COPY.designsLead(versionsPerDesign() ?? -1),
@@ -854,12 +879,8 @@ const CORPUS = [
   firstSentence(DISCLOSURE_GBP),
 ];
 
-const FAKE_CONTACT = {
-  entityLegalName: "Example Entity LLC",
-  streetAddress: "1 Example Street",
-  townStateZip: "Exampleton, MI 48000",
-  email: "owner@example.com",
-};
+/** Not the real inbox, so a test that passes proves the view renders what it is given, not a literal. */
+const FAKE_INBOX = "owner@example.com";
 
 const BASE: LandingState = landingStateFromEnv({ sent: false }, {});
 const ALL_ON: LandingState = {
@@ -872,7 +893,8 @@ const ALL_ON: LandingState = {
   qaEveryPageConfirmed: true,
   phoneEveryPageConfirmed: true,
   samplesGallery: true,
-  contact: FAKE_CONTACT,
+  inbox: CONTACT_INBOX,
+  dbaFiled: true,
 };
 
 function view(state: Partial<LandingState> = {}): string {
@@ -1002,13 +1024,15 @@ describe("kk3: every rendered sentence is approved, in every coupling branch", (
       { qaEveryPageConfirmed: true },
       { phoneEveryPageConfirmed: true },
       { samplesGallery: true },
-      { contact: FAKE_CONTACT },
+      { inbox: CONTACT_INBOX },
+      { inbox: FAKE_INBOX },
+      { dbaFiled: true },
       ALL_ON,
     ];
     for (const branch of branches) {
       for (const sent of [false, true]) {
         const html = view({ ...branch, sent });
-        expect(strayText(html, Object.values(FAKE_CONTACT)), JSON.stringify({ ...branch, sent })).toEqual([]);
+        expect(strayText(html, [CONTACT_INBOX, FAKE_INBOX]), JSON.stringify({ ...branch, sent })).toEqual([]);
       }
     }
   });
@@ -1173,15 +1197,17 @@ describe("kk3: the page, section by section", () => {
     expect(on).toContain(`<summary><span class="faq-q">${FAQ_AI.q}</span></summary><div class="faq-a"><p>${FAQ_AI.a}</p></div>`);
   });
 
-  it("K3-Q8's full answer only while a confirmed-read address renders on the page, and the footer renders it", () => {
-    const without = text(view({ contact: null }));
+  it("K3-Q8's full answer only while the inbox renders on the page, and the footer renders it (KK10-C1)", () => {
+    const without = text(view({ inbox: null }));
     expect(without).toContain(FAQ_TIME.withoutAddress);
     expect(without).not.toContain("you tell us if a fact is wrong");
     expect(without).not.toContain('class="np-footer-contact"');
-    const withAddress = text(view({ contact: FAKE_CONTACT }));
-    expect(withAddress).toContain(FAQ_TIME.withAddress);
-    expect(withAddress).toContain(`<a href="mailto:${FAKE_CONTACT.email}">${FAKE_CONTACT.email}</a>`);
-    expect(BASE.contact).toBeNull();
+    for (const inbox of [CONTACT_INBOX, FAKE_INBOX]) {
+      const withAddress = text(view({ inbox }));
+      expect(withAddress).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
+      expect(withAddress).toContain(`<p class="np-footer-inbox"><a href="mailto:${inbox}">${inbox}</a></p>`);
+    }
+    expect(BASE.inbox).toBeNull();
   });
 
   it("K3-Q10 ships only with both page flags on", () => {
@@ -1208,10 +1234,8 @@ describe("kk3: the page, section by section", () => {
     expect(await landing()).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
   });
 
-  it("12.9 and the Brendan items are out, never a placeholder", async () => {
+  it("the Brendan items still out are never a placeholder", async () => {
     for (const html of [await landing(), await landing("1")]) {
-      expect(html).not.toContain('id="about"');
-      expect(html).not.toContain("Who is behind it");
       expect(html).not.toMatch(/\[[A-Z][A-Z ,.()]+\]/);
       expect(html).not.toMatch(/\{[a-z_]+\}/);
     }
@@ -1251,7 +1275,7 @@ describe("kk3: the page, section by section", () => {
   it("each pinned string lives in landing-copy.ts only; the view and the chrome import it", () => {
     for (const file of ["_components/landing.tsx", "page.tsx", "_components/site-chrome.tsx", "_components/landing-conditions.ts"]) {
       const body = readFileSync(join(process.cwd(), "src/app/control", file), "utf8").replace(/&apos;/g, "'").replace(/\s+/g, " ");
-      for (const line of K3_LINES) expect(body.includes(line), `${file}: ${line}`).toBe(false);
+      for (const line of [...K3_LINES, ...K10_LINES]) expect(body.includes(line), `${file}: ${line}`).toBe(false);
     }
   });
 });
@@ -1412,6 +1436,8 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
       'id="pricing"',
       'id="will-not"',
       'id="ask-anyone"',
+      // 12.1 place 8, "Who is behind it", before the questions (kk10).
+      'id="about"',
       'id="questions"',
       'id="get-started"',
     ].map(at);
@@ -1540,5 +1566,143 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
       }
       expect(files.map((f) => f.performance)).toEqual([...run.speed[id]]);
     }
+  });
+});
+
+/**
+ * docs/03 "Ruling 2026-09-30 (sprint kk10)": the founder note (12.9 version A),
+ * the footer's entity lines (KK10-E1 now, KK10-E2 behind the filing) and the
+ * contact block (KK10-C1 behind `CONTACT_INBOX_LIVE`). Every line is read from
+ * the ruling; both flags are pinned off; the checks are shown to bite.
+ */
+
+/** Everything kk10 forbids in one render, given the state it was rendered from. Empty when clean. */
+function kk10Violations(html: string, state: Pick<LandingState, "inbox" | "dbaFiled">): string[] {
+  const out: string[] = [];
+  const footer = html.slice(html.indexOf('<footer class="np-footer">'));
+  if (!state.inbox && /mailto:|@customerready\.app|[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(html)) out.push("an address renders while the inbox is off");
+  const suffixed = [...footer.matchAll(/<p class="np-footer-(?:line|entity)">([^<]*)<\/p>/g)]
+    .map((m) => m[1] as string)
+    .filter((l) => l.includes("The North Consulting LLC"));
+  if (suffixed.length !== 1) out.push(`${suffixed.length} footer lines carry the suffix`);
+  if (!state.dbaFiled && /doing business as/i.test(html)) out.push("doing business as renders before the filing is recorded");
+  if (html.includes(COPY.FOOTER_SERVICE_LINE) && !html.includes(COPY.FOOTER_DBA_LINE)) out.push("the brand line renders without E2");
+  if (state.dbaFiled && html.includes(COPY.FOOTER_ENTITY_LINE)) out.push("E1 renders beside E2");
+  if (html.includes("a product of The North")) out.push("the retired footer line renders");
+  return out;
+}
+
+describe("kk10: the founder note, the footer entity lines, the contact block", () => {
+  it("the ruling is where the test reads it, and every kk10 line the page uses is quoted there as Approved", () => {
+    expect(KK10.length).toBeGreaterThan(3000);
+    for (const line of K10_LINES) expect(PINNED_KK10, line).toContain(line);
+    // The retired footer line is not approved for this footer any more; E1 replaced it.
+    expect(KK10).toContain('It replaces "CustomerReady, a product of The North." on the control-host footer only.');
+  });
+
+  it("both flags are off in the committed code, and the page's state reads them", () => {
+    expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
+    expect(CONTACT_INBOX_LIVE).toBe(false);
+    expect(BASE.dbaFiled).toBe(false);
+    expect(BASE.inbox).toBeNull();
+    expect(CONTACT_INBOX).toBe("support@customerready.app");
+    expect(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`);
+  });
+
+  it("12.9 version A: heading, KK10-N1, the three imported sentences in the spec's order, then KK10-N2", async () => {
+    const sentences = founderNoteSentences();
+    expect(sentences).toEqual([COPY.FOUNDER_INTRO, FOUNDER_STATEMENT, "We will not make up a fact about your business.", OFFER_EXPORT_SITE]);
+    // Imported, never retyped: K3-H2 as a statement, K3-N4's first sentence, OFFER_EXPORT_SITE by name.
+    expect(FOUNDER_STATEMENT).toBe("You see your finished website before you pay for it.");
+    expect(KK10).toContain(`K3-H2's sentence "${FOUNDER_STATEMENT}" as a statement`);
+    expect(sentences[2]).toBe(firstSentence(WILL_NOT_AFTER_DOMAIN[0]));
+    expect(KK10).toContain("K3-N4's first sentence, and `OFFER_EXPORT_SITE`");
+    // The spec's version A, in order, with the offer constant where its name stands.
+    expect(SPEC).toContain(`${sentences.slice(0, 3).join(" ")} [OFFER_EXPORT_SITE] ${COPY.FOUNDER_SIGNATURE}`);
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).toContain(
+        `<section class="np-section" id="about"><div class="np-container"><div class="about-card"><h2 class="about-title">${COPY.FOUNDER_HEADING}</h2><p class="about-note">${sentences.join(" ")}</p><p class="about-sign">${COPY.FOUNDER_SIGNATURE}</p></div></div></section>`,
+      );
+    }
+  });
+
+  it("the note is a quiet card: no photo, no icon, no link, no address, in every branch", () => {
+    for (const state of [BASE, ALL_ON]) {
+      const html = view(state);
+      const about = html.slice(html.indexOf('id="about"'), html.indexOf('id="questions"'));
+      expect(about).not.toMatch(/<(img|picture|svg|a)\b/);
+      expect(about).not.toContain("@");
+    }
+  });
+
+  it("KK10-E1 renders now in the footer; with the filing recorded, growth's line and E2 replace it; one suffix line either way", async () => {
+    const today = await landing();
+    expect(today).toContain(`<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`);
+    expect(kk10Violations(today, BASE)).toEqual([]);
+    const filed = view({ dbaFiled: true });
+    expect(filed).toContain(
+      `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p><div class="np-footer-contact"><p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p></div>`,
+    );
+    expect(kk10Violations(filed, { ...BASE, dbaFiled: true })).toEqual([]);
+  });
+
+  it("KK10-C1: with the flag off the address is in no served HTML, on any branch; on, it is the footer's and K3-Q8's long answer rides with it", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toContain(CONTACT_INBOX);
+      expect(kk10Violations(html, BASE)).toEqual([]);
+    }
+    for (const branch of [{}, { dbaFiled: true }, { ...ALL_ON, inbox: null }]) {
+      for (const sent of [false, true]) {
+        const state = { ...BASE, ...branch, sent };
+        expect(kk10Violations(view(state), state), JSON.stringify(branch)).toEqual([]);
+      }
+    }
+    const on = view({ inbox: CONTACT_INBOX });
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(2); // the href and the text, once, in the footer
+    expect(kk10Violations(on, { ...BASE, inbox: CONTACT_INBOX })).toEqual([]);
+  });
+
+  it("the address is one constant: no other file in src/ or docs/legal/ spells it", () => {
+    const legal = ["docs/legal/privacy.md", "docs/legal/terms.md"].filter((f) =>
+      readFileSync(join(process.cwd(), f), "utf8").includes(CONTACT_INBOX),
+    );
+    expect(legal).toEqual([]);
+    expect(filesContaining(CONTACT_INBOX).map((f) => f.slice(process.cwd().length + 1))).toEqual([
+      "src/app/control/_components/launch-flags.ts",
+    ]);
+  });
+
+  it("the checks bite: a planted address, an early d/b/a, a lone brand line, E1 beside E2 and the retired line are each caught", () => {
+    const base = view();
+    const footerLine = `<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`;
+    expect(base).toContain(footerLine);
+    const planted = base.replace(footerLine, `${footerLine}<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+    expect(kk10Violations(planted, BASE)).toEqual(["an address renders while the inbox is off"]);
+    const early = base.replace(footerLine, `${footerLine}<p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p>`);
+    expect(kk10Violations(early, BASE)).toEqual(["2 footer lines carry the suffix", "doing business as renders before the filing is recorded"]);
+    const lone = base.replace(footerLine, `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`);
+    expect(kk10Violations(lone, BASE)).toEqual(["0 footer lines carry the suffix", "the brand line renders without E2"]);
+    const both = view({ dbaFiled: true }).replace(
+      `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`,
+      `<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`,
+    );
+    expect(kk10Violations(both, { ...BASE, dbaFiled: true })).toEqual(["2 footer lines carry the suffix", "E1 renders beside E2"]);
+    const retired = base.replace(footerLine, `${footerLine}<p>CustomerReady, a product of The North.</p>`);
+    expect(kk10Violations(retired, BASE)).toEqual(["the retired footer line renders"]);
+    // And the sentence check: a line of the note retyped with one word changed is caught.
+    const intro = COPY.FOUNDER_INTRO.replace(/'/g, "&#x27;");
+    expect(base).toContain(intro);
+    const retyped = base.replace(intro, "I&#x27;m Brendan, and I built CustomerReady at The North Consulting.");
+    // The check reports the node from the first unapproved sentence on.
+    expect(strayText(retyped)).toEqual([["I'm Brendan, and I built CustomerReady at The North Consulting.", ...founderNoteSentences().slice(1)].join(" ")]);
+  });
+
+  it("the pinned email lines are unchanged: the retired footer line stays where it is pinned, off this footer", () => {
+    const sources = filesContaining("CustomerReady, a product of The North.").filter((f) => !f.endsWith(".test.ts"));
+    expect(sources.map((f) => f.slice(process.cwd().length + 1)).sort()).toEqual([
+      "src/app/_lib/accounts/notices.ts",
+      "src/app/_lib/photos/copy.ts",
+      "src/lib/providers/outbound/templates.ts",
+    ]);
   });
 });

@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_GBP } from "@/lib/render/html";
-import { FOOTER_NOT_GOOGLE } from "./landing-copy";
-import { COMPANY_CONTACT, footerLinks, headerNavItems, SiteFooter, SiteHeader } from "./site-chrome";
+import { FOOTER_DBA_LINE, FOOTER_ENTITY_LINE, FOOTER_NOT_GOOGLE, FOOTER_SERVICE_LINE } from "./landing-copy";
+import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE, contactInbox } from "./launch-flags";
+import { footerEntityLines, footerLinks, headerNavItems, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The control host's header and footer, `docs/copy-funnel-spec.md` 12.2 and
@@ -48,10 +49,16 @@ describe("footer", () => {
     ]);
   });
 
-  it("renders the first line, the links, K3-G1 and DISCLOSURE_GBP, and no bracket or empty contact while Brendan's facts are unset", () => {
-    expect(Object.values(COMPANY_CONTACT).every((v) => v === null)).toBe(true);
+  it("renders KK10-E1, the links, K3-G1 and DISCLOSURE_GBP, and no bracket, address or inbox while the flags are off", () => {
+    expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
+    expect(CONTACT_INBOX_LIVE).toBe(false);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
-    expect(html).toContain('<p class="np-footer-line">CustomerReady, a product of The North.</p>');
+    expect(html).toContain(`<p class="np-footer-line">${FOOTER_ENTITY_LINE}</p>`);
+    expect(html).not.toContain("a product of The North");
+    expect(html).not.toContain("doing business as");
+    expect(html).not.toContain(FOOTER_SERVICE_LINE);
+    expect(html).not.toContain(CONTACT_INBOX);
+    expect(html).not.toContain("mailto:");
     expect(html).toContain(`<p class="np-footer-disclosure">${DISCLOSURE_GBP}</p>`);
     expect(html).not.toContain("np-footer-contact");
     expect(html).not.toMatch(/\[[A-Z][A-Z ,]+\]/);
@@ -61,5 +68,28 @@ describe("footer", () => {
     // K3-G1 (docs/03, ruling kk3): "It may render now, with the first line and the links."
     expect(html).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
     expect(html.indexOf(FOOTER_NOT_GOOGLE)).toBeGreaterThan(html.indexOf("np-footer-links"));
+  });
+
+  it("exactly one line carries the suffix, in both states; the brand line never renders without E2", () => {
+    const suffixed = (lines: readonly string[]) => lines.filter((l) => l.includes("The North Consulting LLC"));
+    expect(footerEntityLines(false)).toEqual([FOOTER_ENTITY_LINE]);
+    expect(footerEntityLines(true)).toEqual([FOOTER_SERVICE_LINE, FOOTER_DBA_LINE]);
+    expect(suffixed(footerEntityLines(false))).toHaveLength(1);
+    expect(suffixed(footerEntityLines(true))).toHaveLength(1);
+    const filed = text(renderToStaticMarkup(SiteFooter({ dbaFiled: true })));
+    expect(filed).toContain(`<p class="np-footer-line">${FOOTER_SERVICE_LINE}</p>`);
+    expect(filed).toContain(`<p class="np-footer-entity">${FOOTER_DBA_LINE}</p>`);
+    expect(filed).not.toContain(FOOTER_ENTITY_LINE);
+  });
+
+  it("KK10-C1: the inbox renders only with the flag on, as the one constant, and there is no fallback", () => {
+    expect(contactInbox(false)).toBeNull();
+    expect(contactInbox()).toBeNull();
+    expect(contactInbox(true)).toBe(CONTACT_INBOX);
+    const on = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(true) }));
+    expect(on).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+    const off = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(false) }));
+    expect(off).not.toContain("@");
+    expect(off).not.toContain("np-footer-contact");
   });
 });
