@@ -171,14 +171,13 @@ function ratingIn(text: string): string | null {
 }
 
 /**
- * KK15-P1 is built, tested and off by default (sprint kk16). Turned on, it
- * finds true positives in recorded copy that the queen has not cleared for a
- * rewrite (tallypine's "118 clients", vandenberg's "one crew", "one or two
- * days" and a worked "$14,000"), and false positives that wait on a ruling
- * (an age after the span, advice to the reader, insurance limits). Flip this
- * when those are ruled and the fixtures agree; nothing else changes.
+ * KK15-P1 is on by default since 2026-09-30 (sprint kk17, ruling kk17's
+ * switch-on condition): classes (a) to (d) are built, the fixture true
+ * positives were fixed by hand as ruled and approved, and all seven fixtures
+ * pass the gate with it on and no finding. Pass `null` as `claimNumbers` to
+ * run the gate without it.
  */
-export const CLAIM_NUMBERS_ON_BY_DEFAULT = false;
+export const CLAIM_NUMBERS_ON_BY_DEFAULT = true;
 
 export interface ClaimNumberCheck {
   /** The record fields that may support a claim number; absent means every field. */
@@ -505,12 +504,13 @@ export function runQaGate(
   proof?: ProofFeed,
   surface: QaSurface = "preview",
   /**
-   * KK15-P1, claim numbers. Absent means off: see CLAIM_NUMBERS_ON_BY_DEFAULT.
+   * KK15-P1, claim numbers. Absent means CLAIM_NUMBERS_ON_BY_DEFAULT (on);
+   * `null` turns it off for one run.
    * `support` is the set of record fields that may support a number; absent
    * means every field (ADR-0026 contract 1), and contract 2 passes the record
    * minus its template-owned fields, so a warranty term in model copy blocks.
    */
-  claimNumbers: ClaimNumberCheck | undefined = CLAIM_NUMBERS_ON_BY_DEFAULT ? {} : undefined,
+  claimNumbers: ClaimNumberCheck | null | undefined = CLAIM_NUMBERS_ON_BY_DEFAULT ? {} : undefined,
 ): QaReport {
   const findings: Finding[] = [];
   const known = populatedFields(facts);

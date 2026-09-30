@@ -380,7 +380,7 @@ When one sentence names the same claim twice ("Serving Warren for 30 years" is b
 the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
 one already reported is skipped. A phrase that passed does not skip a stricter one.
 
-**KK15-P1, claim numbers (rulings kk16 and kk17): built, tested, off by default.** `unsupportedNumbers`
+**KK15-P1, claim numbers (rulings kk16 and kk17): on by default since 2026-09-30.** `unsupportedNumbers`
 in `offers.ts` reads a numeral or number word bound to time (M1), money (M2), a percentage (M3) or
 the closed business-quantity list (M4), directly, hyphenated or with one word between, never across
 a line; both ends of "N to M unit" take the unit, and a range reports once. Exempt: E1, a time span
@@ -398,12 +398,11 @@ counts by value and family, `jobsCompleted` for work nouns, list lengths (`servi
 and the people whose role says technician; `certifications`), and money and percentages from
 `priceRanges` ends, `diagnosticFee`, `financing`, `warranty`, `insuranceLiability` (kk17) and free
 offer terms. The support fields are a parameter (ADR-0026). `runQaGate` runs it as
-`INV-9 number-not-on-record` only when passed `{ support? }`: `CLAIM_NUMBERS_ON_BY_DEFAULT` is false.
-**Switch-on, 2026-09-30:** with P1 on, the six samples pass with no finding, and vandenberg has one
-blocker: its roof-replacement FAQ says "That is $600 to $2,400 instead of $14,000.", an amount
-strictly inside a record range, which kk16 accepted as a false blocker and kk17 gave no copy fix.
-Turned on today, 194 tests fail, because vandenberg is the `/site` demo replay. A pin in `qa.test.ts`
-holds both facts, so a fix to that line shows up and the constant can flip. No star rating appears
+`INV-9 number-not-on-record` by default (`CLAIM_NUMBERS_ON_BY_DEFAULT` is true; pass `null` to run
+the gate without it). **Switch-on, 2026-09-30:** after the kk17 hand edits and the queen's approved
+edit to vandenberg's roof-replacement FAQ ("That is $600 to $2,400 instead of $11,000 to $19,000.",
+the record's own ranges), all seven fixtures pass the gate with P1 on and no finding, and a pin in
+`qa.test.ts` holds that. No star rating appears
 in any fixture.
 
 **Financing triggering terms (KK17-F1).** A `financing_terms` row reads the 12 CFR 1026.24(d)(1)

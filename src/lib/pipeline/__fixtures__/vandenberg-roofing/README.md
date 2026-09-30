@@ -31,3 +31,9 @@ public sample gallery.
     1, verbatim).
   - Stored copies: versions of this fixture already stored in a database keep the old lines until
     they are superseded or regenerated (ruling kk17). Editing the files changes only future replays.
+- **2026-09-30, sprint kk17 follow-up (the queen, approved in writing), one hand edit, no re-record.**
+  `pages/roof-replacement.json`, the FAQ answer on repair against replacement. "That is $600 to
+  $2,400 instead of $14,000." named an example amount the record does not hold (strictly inside the
+  replacement range, a P1 false blocker by ruling kk16). It now reads "That is $600 to $2,400 instead
+  of $11,000 to $19,000.", the record's own roof repair and full replacement ranges in `priceRanges`.
+  This was the last P1 finding on the fixtures; with it, `CLAIM_NUMBERS_ON_BY_DEFAULT` is true.

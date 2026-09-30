@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLAIM_NUMBERS_ON_BY_DEFAULT, countWords, readingGrade, runQaGate } from "./qa";
 import { SAMPLE_FIXTURES, loadSampleFixture } from "./fixture-samples";
-import { BusinessFacts, Section, SitePage } from "@/lib/schemas/site";
+import { BusinessFacts, Section, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
 
 const facts: BusinessFacts = BusinessFacts.parse({
   tenantId: "00000000-0000-0000-0000-000000000001",
@@ -333,26 +333,25 @@ describe("QA gate, kk17", () => {
     }
   });
 
-  it("KK17 switch-on: the six samples pass with P1 on, and vandenberg's one remaining finding is pinned", () => {
+  it("KK17 switch-on: P1 is on by default, and all seven fixtures pass the gate with no finding", () => {
+    expect(CLAIM_NUMBERS_ON_BY_DEFAULT).toBe(true);
     for (const { slug } of SAMPLE_FIXTURES) {
       const sample = loadSampleFixture(slug);
-      const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", {});
+      const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview");
       expect({ slug, findings: report.findings }).toEqual({ slug, findings: [] });
     }
-    // Held: vandenberg's roof-replacement FAQ says "That is $600 to $2,400
-    // instead of $14,000.", an amount strictly inside a record range (an
-    // accepted false blocker, kk16) that kk17 gave no copy fix. When that line
-    // changes, this pin changes and CLAIM_NUMBERS_ON_BY_DEFAULT can flip.
+    // Vandenberg, the /site demo replay, after the kk17 hand edits and the
+    // approved "$11,000 to $19,000" FAQ line.
     const dir = join(__dirname, "__fixtures__", "vandenberg-roofing");
     const vb = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    const vbPlan = SitePlan.parse(JSON.parse(readFileSync(join(dir, "plan.json"), "utf8")));
+    const vbProof = JSON.parse(readFileSync(join(dir, "proof.json"), "utf8")) as ProofFeed;
     const vbPages = readdirSync(join(dir, "pages"))
       .filter((n) => n.endsWith(".json") && !n.includes("hallucinated"))
       .map((n) => SitePage.parse(JSON.parse(readFileSync(join(dir, "pages", n), "utf8"))));
-    const on = runQaGate(vbPages, vb, "trades_replacement", { reviews: [] }, "preview", {});
-    expect(on.findings.filter((f) => f.severity === "blocker").map((f) => `${f.rule} ${f.where} ${f.detail.slice(0, 9)}`)).toEqual([
-      'INV-9 number-not-on-record /roof-replacement section[4] (faq) "$14,000"',
-    ]);
-    expect(CLAIM_NUMBERS_ON_BY_DEFAULT).toBe(false);
+    const report = runQaGate(vbPages, vb, vbPlan.pack, vbProof, "preview");
+    expect(report.findings).toEqual([]);
+    expect(report.passed).toBe(true);
   });
 
   it("KK17 class (a) through the gate with P1 on: the business's age blocks on an empty record", () => {
