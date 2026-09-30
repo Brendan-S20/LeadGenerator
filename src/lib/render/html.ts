@@ -353,12 +353,61 @@ function actionHtml(action: Action, variant: "solid" | "ghost"): string {
   return `<a class="btn ${variant} act-${action.kind}" href="${esc(action.href)}"><span>${esc(action.label)}</span></a>`;
 }
 
-function actionsHtml(section: Section, fallback?: Action): string {
+/** Case and whitespace blind, so "Get my free  estimate" is the free label too. */
+function sameLabel(a: string, b: string): boolean {
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/**
+ * The action row. When the record carries a free offer with terms, every
+ * action that draws the free label is set in one plate with the terms directly
+ * under it: the conditions sit at the outset of the offer, visible, in the same
+ * row, never a tooltip or a footnote. 16 CFR 251.1(c), KK7-F1. The terms are
+ * the record's own words, escaped, and nothing is drawn when the record has
+ * none, so a page without an offer is byte for byte what it was.
+ */
+function actionsHtml(ctx: Ctx, section: Section, fallback?: Action): string {
   const list = section.actions.length > 0 ? section.actions : fallback ? [fallback] : [];
   if (list.length === 0) return "";
+  const offer = ctx.offer;
   return `<div class="actions">${list
-    .map((a, i) => actionHtml(a, i === 0 ? "solid" : "ghost"))
+    .map((a, i) => {
+      const btn = actionHtml(a, i === 0 ? "solid" : "ghost");
+      if (!offer || !sameLabel(a.label, offer.label)) return btn;
+      ctx.termsDrawn = true;
+      return `<div class="offer">${btn}<p class="offer-terms">${esc(offer.terms)}</p></div>`;
+    })
     .join("")}</div>`;
+}
+
+/**
+ * The offer plate, emitted only on a page that drew one. The terms take the
+ * plate's width rather than setting it, so they read as the button's own
+ * caption; the plate has a floor so a long condition is not a narrow column.
+ * The terms sit closer to their button than to the next action, so on a
+ * wrapped row they cannot be read as the caption of the button below. A
+ * button sharing the row keeps its own height rather than stretching to the
+ * plate's, which turned the pill into an oval.
+ * Colour is the ground's own text: `ink` here, and the hero, inverted and
+ * closing bands re-colour every paragraph to their tested prose colour with
+ * higher specificity, so no new pair is introduced.
+ */
+function offerTermsCss(t: Theme): string {
+  /* What the outlined button adds to its height over the solid one in each
+     depth treatment, which the stretched row used to hide. The plate's button
+     carries the same in a transparent border, so the two still match. */
+  const edge = {
+    cut: "calc(var(--bw) - 2px)",
+    engrave: "",
+    lift: "2px",
+    frame: "1px",
+    step: "var(--bw)",
+  }[t.shape.depth];
+  return `
+.offer{display:grid;gap:6px;min-width:min(100%, 19rem);margin-bottom:10px}
+.offer-terms{width:0;min-width:100%;margin:0;font-size:15px;line-height:1.45;color:var(--ink)}
+.actions>.btn{align-self:flex-start}${edge ? `\n.offer>.btn.solid{border:${edge} solid transparent}` : ""}`;
 }
 
 /**
@@ -543,6 +592,10 @@ interface Ctx {
   path: string;
   /** Grain layers drawn so far on this page, so each filter id is unique. */
   grains: number;
+  /** The free label and its recorded terms, only when the record carries both. KK7-F1. */
+  offer?: { label: string; terms: string };
+  /** Set when an action drew the offer plate, so its rules are emitted. */
+  termsDrawn?: boolean;
 }
 
 /**
@@ -666,7 +719,7 @@ function hero(ctx: Ctx, section: Section): string {
     ${eyebrow(t, section.eyebrow)}
     <h1>${esc(section.heading)}</h1>
     ${lead}
-    ${actionsHtml(section, fallback)}
+    ${actionsHtml(ctx, section, fallback)}
     ${takeawaysBlock(section)}
     ${proofStrip(facts, proof)}
   </div>`;
@@ -1198,7 +1251,7 @@ function band(
       }
   }
 
-  const tail = `${inner}${actionsHtml(section)}`;
+  const tail = `${inner}${actionsHtml(ctx, section)}`;
   const side = SIDE_HEAD.has(section.kind) && tail.trim() ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
@@ -2490,6 +2543,12 @@ export function jsonForScript(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
+/** The Ctx offer field: present only when `ctaFor` resolved terms for this record. */
+function offerFor(id: Ctx["industry"]["id"], facts: BusinessFacts): Pick<Ctx, "offer"> {
+  const cta = ctaFor(id, facts);
+  return cta.primaryTerms ? { offer: { label: cta.primary, terms: cta.primaryTerms } } : {};
+}
+
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
   const found = pages.find((p) => p.path === activePath) ?? pages[0];
@@ -2534,6 +2593,7 @@ export function renderSite(input: RenderInput): string {
     proof,
     path: page.path,
     grains: 0,
+    ...offerFor(industry.id, facts),
     ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };
 
@@ -2591,7 +2651,7 @@ ${stickyBar(facts, industry, page, pages)}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
