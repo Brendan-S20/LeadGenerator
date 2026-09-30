@@ -123,7 +123,15 @@ states it. Negated phrases are skipped. Questions are skipped too, except a free
   restated in copy (`INV-9 free-offer-terms-restated`), and it blocks the offer named in a section, or
   only in the title or meta, with no free action in reach (`INV-9 free-offer-terms`). A paraphrase is
   not detectable by a string test. A free offer of a kind the pack draws no button for keeps the
-  model-written rule: its terms sit in the section that names it.
+  model-written rule: its terms sit in the section that names it. Ruling kk23 added two rules for
+  every offer with terms on record. KK23-F1a (`INV-9 free-offer-condition`): a sentence naming the
+  offer states no condition of its own, meaning no word from the closed list (within, only, if, when,
+  unless, until, with, per, minimum, except, excludes, limit, limited, valid, subject to, must,
+  require, requires, required, applies, expires, and "for" before homes, new, first, customers,
+  members, seniors or residents) outside the verbatim terms. KK23-F1b
+  (`INV-9 free-offer-in-search-text`): the title and meta description never name the offer. WRITE
+  hears both in the drawn offer's PRIMARY ACTION line and in a `FREE OFFER TERMS:` line for each
+  offer with terms and no button. Both lines are emitted only for such a record.
 - **Text us**, and any `sms:` action, needs the proposed `acceptsTexts: true`. A text link to a number
   that cannot take texts is a dead end the customer never hears about.
 - **Everything else** needs the same kind of statement, not negated, in the named fields, or a

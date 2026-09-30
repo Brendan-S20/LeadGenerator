@@ -234,8 +234,19 @@ export function writeUser(
   // named in a section with no such button. Emitted only when the record
   // carries terms, so no recorded prompt carries this line.
   const primary = cta.primaryTerms
-    ? `PRIMARY ACTION: ${cta.primary}. The site draws its recorded conditions directly beside every "${cta.primary}" button. Do not write or reword them, and name the free offer only in a section that carries this action.`
+    ? `PRIMARY ACTION: ${cta.primary}. The site draws its recorded conditions directly beside every "${cta.primary}" button. Do not write or reword them, and name the free offer only in a section that carries this action. Never name it in the page title or meta description, and write no condition of your own, such as within, only, if, with or per, in a sentence that names it.`
     : `PRIMARY ACTION: ${cta.primary}.`;
+  // KK23-F1: a free offer with terms that no button carries. The site draws
+  // nothing for it, so its conditions are the model's to write, verbatim, in
+  // the section that names it. Emitted only for such a record: no recorded
+  // prompt carries this line.
+  const drawnKind = cta.primaryTerms ? pack(plan.pack).cta.offer?.kind : undefined;
+  const undrawn = (facts.freeOffers ?? [])
+    .filter((o) => o.kind !== drawnKind && o.terms && o.terms.trim() !== "")
+    .map((o) => {
+      const terms = o.terms!.trim();
+      return `FREE OFFER TERMS: if you name the free ${o.kind.replace(/_/g, " ")}, write its conditions exactly as recorded in the same section: ${terms}${/[.!?]$/.test(terms) ? "" : "."} Never name it in the page title or meta description, and write no other condition in a sentence that names it.`;
+    });
   const secondary = cta.secondary.length > 0 ? `SECONDARY: ${cta.secondary.join(", ")}.` : "SECONDARY: none.";
   const contract2 = claimsContract === 2;
   const mask = contract2 ? writeMaskLine(facts) : null;
@@ -245,6 +256,7 @@ export function writeUser(
     `INDUSTRY PACK: ${industry.label}`,
     `WHAT THIS BUYER IS AFRAID OF: ${industry.coreFear}`,
     `${primary} ${secondary}`,
+    ...undrawn,
     `BANNED CTA LABELS: ${cta.banned.join(", ")}`,
     contract2 ? OFFER_RULE_CONTRACT_2 : OFFER_RULE,
     `WORD BUDGET FOR THE HOME PAGE: ${industry.words.min} to ${industry.words.max}, target ${industry.words.target}`,

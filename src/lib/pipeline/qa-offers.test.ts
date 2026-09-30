@@ -226,10 +226,22 @@ describe("free-offer terms sit with the offer (16 CFR 251.1(c))", () => {
     expect(rule(gate(p, withTerms), "INV-9 free-offer-terms").map((f) => f.where)).toEqual(["/ section[1] (faq)"]);
   });
 
-  it("an offer named only in the title or meta description needs the free action in a section of the page", () => {
+  it("KK23-F1b: an offer with terms on record is never named in the title or meta description", () => {
     const titled = (actions: Action[]) => page([{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", actions }], { title: "Free roof estimates in Dearborn" });
-    expect(rule(gate(titled([]), withTerms), "INV-9 free-offer-terms").map((f) => f.where)).toEqual(["/ title"]);
-    expect(rule(gate(titled([free]), withTerms), "INV-9 free-offer-terms")).toEqual([]);
+    // Even with the free action and its drawn terms on the page.
+    expect(rule(gate(titled([free]), withTerms), "INV-9 free-offer-in-search-text").map((f) => f.where)).toEqual(["/ title"]);
+    expect(rule(gate(titled([]), withTerms), "INV-9 free-offer-in-search-text").map((f) => f.where)).toEqual(["/ title"]);
+    const meta = "Free estimates for roofs on the east side. Call Vandenberg Roofing.";
+    const described = page([{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", actions: [free] }], { metaDescription: meta });
+    expect(rule(gate(described, withTerms), "INV-9 free-offer-in-search-text").map((f) => f.where)).toEqual(["/ metaDescription"]);
+    // Must pass: the same meta description when the free estimate has no terms.
+    const noTerms = { ...BASE, freeOffers: [{ kind: "estimate" as const }] };
+    const found = gate(described, noTerms).filter((f) => f.rule.startsWith("INV-9 free-offer"));
+    expect(found).toEqual([]);
+    // An offer the site draws no button for is held the same way.
+    const inspection = { ...BASE, freeOffers: [{ kind: "inspection" as const, terms: "One per home." }] };
+    const inspected = page([{ kind: "hero", heading: "Free roof inspections", body: "One per home." }], { metaDescription: "Free roof inspections on the east side of Dearborn. Call Test Roofing for a time." });
+    expect(rule(gate(inspected, inspection), "INV-9 free-offer-in-search-text").map((f) => f.where)).toEqual(["/ metaDescription"]);
   });
 
   it("a free offer the site does not draw still carries its own terms in the section's copy", () => {
@@ -239,6 +251,61 @@ describe("free-offer terms sit with the offer (16 CFR 251.1(c))", () => {
     expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections" }]), inspection), "INV-9 free-offer-terms")).toHaveLength(1);
     expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections", body: "One per home." }]), inspection), "INV-9 free-offer-terms")).toEqual([]);
     expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections", body: "One per home." }]), inspection), "INV-9 free-offer-terms-restated")).toEqual([]);
+  });
+
+  describe("KK23-F1a: no condition of the model's own in a sentence naming an offer with terms", () => {
+    // Ruling kk23's probe record.
+    const probe = {
+      ...BASE,
+      city: "St. Clair Shores",
+      freeOffers: [
+        { kind: "estimate" as const, terms: "Homes within 25 miles of St. Clair Shores" },
+        { kind: "inspection" as const, terms: "One per household, with a signed estimate" },
+      ],
+    };
+    const inHero = (body: string, facts: BusinessFacts = probe) =>
+      rule(gate(page([{ kind: "hero", heading: "Roof repair", body, actions: [free] }]), facts), "INV-9 free-offer-condition");
+
+    it("must block: the four probe sentences, in a section carrying the free action", () => {
+      for (const sentence of [
+        "Free estimates for homes within 10 miles.",
+        "Free estimate with any roof replacement.",
+        "Free estimate if you book this month.",
+        "Free estimates, one per household.",
+      ]) {
+        expect({ sentence, hits: inHero(sentence).length > 0 }).toEqual({ sentence, hits: true });
+      }
+    });
+
+    it("must pass: a plain offer, in a section carrying the free action", () => {
+      for (const sentence of ["Get a free estimate.", "Ask us for a free estimate on your roof."]) {
+        const p = page([{ kind: "hero", heading: "Roof repair", body: sentence, actions: [free] }]);
+        expect({ sentence, found: gate(p, probe).filter((f) => f.rule.startsWith("INV-9 free-offer")) }).toEqual({ sentence, found: [] });
+      }
+    });
+
+    it("reads every word on the closed list, and for only before the listed nouns", () => {
+      const words = ["within", "only", "if", "when", "unless", "until", "with", "per", "minimum", "except", "excludes", "limit", "limited", "valid", "subject to", "must", "require", "requires", "required", "applies", "expires"];
+      for (const w of words) expect({ w, hits: inHero(`Free estimate ${w} the roof.`).length }).toEqual({ w, hits: 1 });
+      for (const n of ["homes", "new", "first", "customers", "members", "seniors", "residents"]) {
+        expect({ n, hits: inHero(`Free estimates for ${n} here.`).length }).toEqual({ n, hits: 1 });
+      }
+      expect(inHero("Free estimates for your roof.")).toEqual([]);
+      // A sentence that names no free offer is not read.
+      expect(inHero("We only use GAF shingles.")).toEqual([]);
+    });
+
+    it("an offer with no button keeps its verbatim terms, and a condition inside them is not the model's", () => {
+      const section = (body: string) =>
+        rule(gate(page([{ kind: "hero", heading: "Roof repair", body, actions: [free] }]), probe), "INV-9 free-offer-condition");
+      expect(section("Free roof inspections: One per household, with a signed estimate.")).toEqual([]);
+      expect(section("Free roof inspections. One per household, with a signed estimate.")).toEqual([]);
+      expect(section("Free roof inspections for new customers. One per household, with a signed estimate.")).toHaveLength(1);
+    });
+
+    it("asks nothing of an offer with no terms on record", () => {
+      expect(inHero("Free estimate with any roof replacement.", { ...BASE, freeOffers: [{ kind: "estimate" as const }] })).toEqual([]);
+    });
   });
 
   it("asks nothing of an offer with no terms on record, or a page with no offer", () => {

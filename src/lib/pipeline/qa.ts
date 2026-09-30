@@ -12,6 +12,7 @@ import {
 } from "@/lib/industry/packs";
 import {
   REVIEW_PLATFORM_SOURCE,
+  foldTypography,
   freeOfferKind,
   unsupportedAction,
   unsupportedNumbers,
@@ -544,9 +545,10 @@ export function sameActionLabel(a: string, b: string): boolean {
  *
  * Any other free offer on record with terms (a kind the pack draws no button
  * for) keeps the model-written rule: the section that names it carries its
- * terms. A title or meta description belongs to no section, so an offer named
- * only there needs the free action, or for another kind its terms, in some
- * section of the page. Offers with no terms on record need nothing here.
+ * terms, verbatim (ruling kk23, answer 2). For both kinds of offer, a sentence
+ * naming it states no condition of the model's own (KK23-F1a), and the title
+ * and meta description never name it (KK23-F1b). Offers with no terms on
+ * record need nothing here.
  */
 function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts, packId: PackId | undefined): Finding[] {
   const offers = facts.freeOffers ?? [];
@@ -585,21 +587,53 @@ function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts, packId: Pa
       });
     }
   }
-  const seen = new Set<string>();
+  // KK23-F1b: a title or meta description is read as an ad in a search
+  // result, where no condition can sit beside it, so an offer with terms on
+  // record is never named there, whatever the page below carries.
   for (const [field, text] of [
     ["title", page.title],
     ["metaDescription", page.metaDescription],
   ] as const) {
+    const seen = new Set<string>();
     for (const hit of freeHits(text)) {
       const offer = termsOf(hit.match);
       if (!offer || seen.has(offer.kind)) continue;
       seen.add(offer.kind);
-      if (page.sections.some((section, i) => placed(offer.kind, offer.terms, section, i))) continue;
       out.push({
         severity: "blocker",
-        rule: "INV-9 free-offer-terms",
+        rule: "INV-9 free-offer-in-search-text",
         where: `${page.path} ${field}`,
-        detail: `"${hit.match}" is in the ${field} but no section of this page carries ${drawn !== null && offer.kind === drawn.kind ? `the "${drawn.label}" action its terms are drawn beside` : `its terms on record ("${offer.terms}")`}. 16 CFR 251.1(c): the conditions sit with the offer.`,
+        detail: `"${hit.match}" names a free offer whose record carries terms ("${offer.terms}"). A ${field} is read as an ad in a search result, where no condition can sit beside it, so the offer is never named there. 16 CFR 251.1(c), ruling kk23 (KK23-F1b).`,
+      });
+    }
+  }
+  // KK23-F1a: a sentence naming an offer with terms states no condition of the
+  // model's own. A word on the closed list blocks unless it sits inside the
+  // verbatim terms of an offer the sentence names.
+  for (const [i, section] of page.sections.entries()) {
+    const where = `${page.path} section[${i}] (${section.kind})`;
+    for (const sentence of sentencesOf(sectionCopy(section))) {
+      const named = new Map<string, string>();
+      for (const hit of freeHits(sentence)) {
+        const offer = termsOf(hit.match);
+        if (offer) named.set(offer.kind, offer.terms);
+      }
+      if (named.size === 0) continue;
+      const lower = sentence.toLowerCase();
+      const spans = [...named.values()].flatMap((terms) => occurrences(lower, folded(foldTypography(terms))));
+      const words: string[] = [];
+      for (const m of sentence.matchAll(OFFER_CONDITION)) {
+        const start = m.index!;
+        const end = start + m[0].length;
+        if (spans.some(([a, b]) => a <= start && end <= b)) continue;
+        words.push(m[0].toLowerCase());
+      }
+      if (words.length === 0) continue;
+      out.push({
+        severity: "blocker",
+        rule: "INV-9 free-offer-condition",
+        where,
+        detail: `"${sentence}" names a free offer with terms on record and states a condition of its own (${[...new Set(words)].join(", ")}). Only the recorded terms, verbatim, may say who or what the offer is for. 16 CFR 251.1(c), ruling kk23 (KK23-F1a).`,
       });
     }
   }
@@ -617,6 +651,36 @@ function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts, packId: Pa
       if (copies[i]!.includes(needle)) out.push(restatedFinding(`${page.path} section[${i}] (${section.kind})`, drawn.terms));
     }
   }
+  return out;
+}
+
+/**
+ * KK23-F1a's closed list of condition words, ruling kk23: within, only, if,
+ * when, unless, until, with, per, minimum, except, excludes, limit, limited,
+ * valid, subject to, must, require, requires, required, applies, expires, and
+ * "for" directly before homes, new, first, customers, members, seniors or
+ * residents. Case blind, whole words.
+ */
+const OFFER_CONDITION =
+  /\b(?:within|only|if|when|unless|until|with|per|minimum|except|excludes|limit|limited|valid|subject\s+to|must|require|requires|required|applies|expires)\b|\bfor\s+(?:homes|new|first|customers|members|seniors|residents)\b/gi;
+
+/**
+ * Sentences as the offer scan splits them (offers.ts `statements`): typography
+ * folded, whitespace folded, split after . ! or ? (not after "est.") and at
+ * every line break, so one copy string's heading and body never join.
+ */
+function sentencesOf(text: string): string[] {
+  return foldTypography(text)
+    .split(/(?<=[.!?])(?<!\b(?:est|estd|estab)\.)\s+|\n+/i)
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter((x) => x.length > 0);
+}
+
+/** Every [start, end) where `needle` occurs in `hay`. Both already lowercased and whitespace folded. */
+function occurrences(hay: string, needle: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  if (needle === "") return out;
+  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1)) out.push([at, at + needle.length]);
   return out;
 }
 

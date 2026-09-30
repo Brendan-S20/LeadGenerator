@@ -136,12 +136,36 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     expect(line(text, "PRIMARY ACTION:")).toMatch(
       /^PRIMARY ACTION: Get My Free Estimate\. The site draws its recorded conditions directly beside every "Get My Free Estimate" button\. Do not write or reword them, and name the free offer only in a section that carries this action\. /,
     );
+    // KK23-F1a and F1b.
+    expect(line(text, "PRIMARY ACTION:")).toContain(
+      "Never name it in the page title or meta description, and write no condition of your own, such as within, only, if, with or per, in a sentence that names it.",
+    );
     expect(text).not.toContain("Write its conditions");
     expect(text).not.toContain("on the same page as the action");
     // With no terms on record the line is the plain one, as every fixture's is.
     expect(line(prompt("trades_replacement", { ...facts, freeOffers: [{ kind: "estimate" as const }] }), "PRIMARY ACTION:")).toMatch(
       /^PRIMARY ACTION: Get My Free Estimate\. SECONDARY:/,
     );
+  });
+
+  it("KK23-F1: a free offer with terms and no button gets its own line; none without terms", () => {
+    const withInspection = {
+      ...facts,
+      freeOffers: [
+        { kind: "estimate" as const, terms: "For homes within 20 miles of Dearborn." },
+        { kind: "inspection" as const, terms: "One per household, with a signed estimate" },
+        { kind: "second_opinion" as const },
+      ],
+    };
+    const text = prompt("trades_replacement", withInspection);
+    expect(line(text, "FREE OFFER TERMS:")).toBe(
+      "FREE OFFER TERMS: if you name the free inspection, write its conditions exactly as recorded in the same section: One per household, with a signed estimate. Never name it in the page title or meta description, and write no other condition in a sentence that names it.",
+    );
+    expect(text.split("FREE OFFER TERMS:")).toHaveLength(2);
+    // The drawn offer's terms stay out of the prompt text beyond the facts.
+    expect(line(text, "FREE OFFER TERMS:")).not.toContain("Dearborn");
+    expect(prompt("trades_replacement", { ...facts, freeOffers: [{ kind: "inspection" as const }] })).not.toContain("FREE OFFER TERMS:");
+    expect(prompt("trades_replacement")).not.toContain("FREE OFFER TERMS:");
   });
 
   it("carries the offer rule on every page call, free of em dashes", () => {
