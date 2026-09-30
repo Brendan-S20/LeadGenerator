@@ -3399,3 +3399,11 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-09-30, sprint kk23b, platform-engineer: PB1a held line (uncommitted)
 - `PACK_HELD_LINE` and `PACK_HELD_TITLE` pinned in accounts/copy.ts. The claim page shows them for pack_held only after the token verifies; no_site and no_inputs keep the 404, and read_failed gets the generic line. /account shows the held line once (other reasons get the F2 unavailable line), with no plans and no confirm step, and the gate is not read; chooseTierAction still refuses.
 - Fail-first: `control/account/pack-held.test.ts` (real page.tsx, flag getter on and off; 7 red, then 11/11) and 2 red claim-page cases (then 6/6). Proof: tsc 0; `vitest run src/app` 173 files, 1841 passed, 103 skipped, fence included.
+
+### 2026-09-30, sprint kk25, platform-engineer: KK23-F5a count tool, and the FACT_CONFIRM_STEP_ENABLED flip (uncommitted)
+- Tool (commit first): `scripts/facts-confirm-audit.ts` and `ops/facts-confirm-audit.ts` (+test, 4 tests; zero writes on files and on a proxied fake Db; counts only). Scratch run shape shown. attestations.test ALLOWED gains the audit. Tool alone with the flag off: 66 files, 664 passed; tsc 0.
+- Flip (separate files): the flag is true. Flag-off tests now override it, and the default regenerate test proves the refuse-then-pass path on real stores. `vitest run src/app` with the flag on: 174 files, 1847 passed, 103 skipped, both fences green. tsc 0 after dropping a stale gitignored tsconfig.tsbuildinfo.
+
+### 2026-09-30, sprint kk25, queen: KK23-F5a count (live, read only, counts only)
+- Ran scripts/facts-confirm-audit.ts from a HEAD worktree with only the tool added (flag still false), Brendan approved read-only. Nothing written.
+- Result: 1 tenant listed; states none 0, claimed 1, active 0, past_due 0, canceled 0. Paid tenants: with confirmation 0, without 0, no served version 0, stored without inputs 0, facts differ 0. Errors 0. Nothing to do per tenant: no paid tenant exists.

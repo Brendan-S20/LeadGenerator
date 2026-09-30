@@ -295,6 +295,10 @@ describe("no page is built from this store", () => {
     // answers with a closed refusal, never content; pinned below to read no
     // correction and no note.
     "app/_lib/sites/facts-confirmed.ts",
+    // KK23-F5a: the operator's read-only count reads confirmation rows only
+    // and prints counts; KK22-T1 (report-fence.test.ts) holds it off the
+    // report table, since it is not a pinned reader.
+    "app/_lib/ops/facts-confirm-audit.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {
