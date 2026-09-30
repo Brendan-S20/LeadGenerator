@@ -236,8 +236,14 @@ function contract2Findings(section: Section, where: string): Finding[] {
  * the same measure. The reader and the support rules are in
  * `src/lib/industry/offers.ts` (`unsupportedNumbers`).
  */
-function numberFindings(text: string, where: string, facts: BusinessFacts, support?: ReadonlySet<string>): Finding[] {
-  return unsupportedNumbers(text, facts, support).map((n) => ({
+function numberFindings(
+  text: string,
+  where: string,
+  facts: BusinessFacts,
+  support: ReadonlySet<string> | undefined,
+  claimsContract: ClaimsContract,
+): Finding[] {
+  return unsupportedNumbers(text, facts, support, claimsContract).map((n) => ({
     severity: "blocker" as const,
     rule: "INV-9 number-not-on-record",
     where,
@@ -556,6 +562,8 @@ export function runQaGate(
    * `support` is the set of record fields that may support a number; absent
    * means every field (ADR-0026 contract 1), and contract 2 passes the record
    * minus its template-owned fields, so a warranty term in model copy blocks.
+   * Contract 2 also drops every fact string that says warrant or guarante,
+   * in any field (KK21-W1).
    */
   claimNumbers: ClaimNumberCheck | null | undefined = CLAIM_NUMBERS_ON_BY_DEFAULT ? {} : undefined,
   /**
@@ -596,7 +604,7 @@ export function runQaGate(
     ] as const) {
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
       findings.push(...ratingFinding(text, `${page.path} ${field}`));
-      if (claimNumbers) findings.push(...numberFindings(text, `${page.path} ${field}`, facts, claimNumbers.support));
+      if (claimNumbers) findings.push(...numberFindings(text, `${page.path} ${field}`, facts, claimNumbers.support, claimsContract));
 
       for (const hit of unsupportedOffers(text, facts, undefined, { claimsContract })) {
         findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
@@ -631,7 +639,7 @@ export function runQaGate(
               ...section.signals.map((s) => `${s.value} ${s.label}`),
             ].join("\n")
           : writtenCopy;
-      if (claimNumbers) findings.push(...numberFindings(claimCopy, where, facts, claimNumbers.support));
+      if (claimNumbers) findings.push(...numberFindings(claimCopy, where, facts, claimNumbers.support, claimsContract));
       for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
       const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
       for (const action of section.actions) {

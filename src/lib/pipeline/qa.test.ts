@@ -576,6 +576,55 @@ describe("QA gate under claims contract 2 (ADR-0026)", () => {
     expect(rules(bare, 2)).not.toContain("ADR-0026 warranty-section-content");
   });
 
+  it("KK21-N1: the business's own name stated exactly as recorded is not a rank; a rank word outside it blocks", () => {
+    const named = BusinessFacts.parse({ ...record, legalName: "Best Choice Roofing LLC", displayName: "Best Choice Roofing" });
+    const offersOn = (body: string, title = "Roof repair in Warren") =>
+      runQaGate(
+        [SitePage.parse({ path: "/", title, metaDescription: meta, sections: [{ kind: "hero", heading: "Roof repair", body, claims: [] }] })],
+        named,
+        undefined,
+        undefined,
+        "preview",
+        undefined,
+        2,
+      ).findings.filter((f) => f.rule === "INV-9 unsupported-offer");
+    expect(offersOn("Best Choice Roofing is here to help.")).toEqual([]);
+    expect(offersOn("Best Choice Roofing LLC is here to help.")).toEqual([]);
+    expect(offersOn("We fix roofs.", "Best Choice Roofing")).toEqual([]);
+    const outside = offersOn("Best Choice Roofing is the best roofer in Warren.");
+    expect(outside.map((f) => /\((\w+)\)/.exec(f.detail)?.[1])).toEqual(["rank"]);
+    expect(outside[0]!.detail).toMatch(/best roofer/);
+  });
+
+  it("KK21-W1: P1 ignores every fact string that says warrant or guarante under contract 2", () => {
+    const restated = BusinessFacts.parse({ ...record, differentiators: ["10-year workmanship warranty on every roof"] });
+    const numbersOn = (body: string, contract: 1 | 2) =>
+      runQaGate(page({ body }), restated, undefined, undefined, "preview", undefined, contract).findings.filter(
+        (f) => f.rule === "INV-9 number-not-on-record",
+      );
+    const blocked = [
+      "Parts and labor: 10 years.",
+      "Workmanship: ten years.",
+      "Covered 10 years.",
+      "Ten years of coverage on every roof.",
+      "Coverage lasts 10 years.",
+      "Backed 10 years.",
+      "If it leaks in the first 10 years, we fix it.",
+    ];
+    for (const body of blocked) {
+      expect({ body, one: numbersOn(body, 1).length }).toEqual({ body, one: 0 });
+      expect({ body, two: numbersOn(body, 2).length > 0 }).toEqual({ body, two: true });
+    }
+    const guaranteed = BusinessFacts.parse({ ...record, warranty: undefined, differentiators: ["Guaranteed for 5 years"] });
+    const two = runQaGate(page({ body: "Covered 5 years." }), guaranteed, undefined, undefined, "preview", undefined, 2);
+    expect(two.findings.map((f) => f.rule)).toContain("INV-9 number-not-on-record");
+    expect(gate(page({ body: "Every job carries our written warranty." }), 2).findings).toEqual([]);
+    // A fact string with no warranty word still supports, and E1 still
+    // exempts a lifespan that says nothing of coverage.
+    expect(numbersOn("1,412 roofs so far.", 2)).toEqual([]);
+    expect(numbersOn("Most roofs last 20 to 25 years.", 2)).toEqual([]);
+  });
+
   it("samples forced to contract 2 block, proving the barred set bites; contract 1 passes them all", () => {
     const blocked: string[] = [];
     for (const { slug } of SAMPLE_FIXTURES) {

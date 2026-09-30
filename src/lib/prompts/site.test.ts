@@ -201,10 +201,20 @@ describe("writeUser under claims contract 2 (ADR-0026)", () => {
   });
 
   it("pins the contract 2 ban's load-bearing sentences", () => {
-    expect(OFFER_RULE_CONTRACT_2).toContain(
-      "Never write a\nfounding year, years in business, years of experience, a warranty or guarantee\nterm or length, an award, an honor, a ranking or a rating.",
+    const flat = OFFER_RULE_CONTRACT_2.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      "Never write a founding year, years in business, years of experience, a warranty or guarantee term or length, an award, an honor, a ranking or a rating, or words like best, top, number one, leading or most trusted about the business.",
     );
-    expect(OFFER_RULE_CONTRACT_2).toContain("You may say a\nwarranty or guarantee exists when RENDERED BY THE SITE lists it, and nothing\nabout its terms.");
-    expect(OFFER_RULE_CONTRACT_2).toContain("A warranty section is a placeholder the site fills from the record");
+    expect(flat).toContain("You may say a warranty or guarantee exists when RENDERED BY THE SITE lists it, and nothing about its terms.");
+    expect(flat).toContain("A warranty section is a placeholder the site fills from the record");
+  });
+
+  it("KK21 recommendations: the business name as recorded, and numbers only from the facts", () => {
+    const flat = OFFER_RULE_CONTRACT_2.replace(/\s+/g, " ");
+    expect(flat).toContain("Write the business name exactly as recorded.");
+    expect(flat).toContain("Write a price, count, percentage or length of time only when the CONFIRMED FACTS give that number.");
+    // Contract 1 carries neither: its prompt is the recorded one.
+    expect(OFFER_RULE).not.toContain("business name exactly as recorded");
+    expect(OFFER_RULE).not.toContain("give that number");
   });
 });

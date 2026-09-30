@@ -89,9 +89,12 @@ accepting new patients or clients only when the CONFIRMED FACTS say it.
 The site itself renders the founding year, the warranty and any honor from the
 record, and your CONFIRMED FACTS do not carry their values. Never write a
 founding year, years in business, years of experience, a warranty or guarantee
-term or length, an award, an honor, a ranking or a rating. You may say a
-warranty or guarantee exists when RENDERED BY THE SITE lists it, and nothing
-about its terms. A certification or licence may be named exactly as recorded.
+term or length, an award, an honor, a ranking or a rating, or words like best,
+top, number one, leading or most trusted about the business. Write the business
+name exactly as recorded. You may say a warranty or guarantee exists when
+RENDERED BY THE SITE lists it, and nothing about its terms. A certification or
+licence may be named exactly as recorded. Write a price, count, percentage or
+length of time only when the CONFIRMED FACTS give that number.
 Family owned, generations, locally owned, independently owned, veteran, woman
 or minority owned only when description or differentiators says so.
 A warranty section is a placeholder the site fills from the record: give it

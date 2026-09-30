@@ -35,13 +35,25 @@ describe("fact templates, pinned (ADR-0026)", () => {
   });
 
   it("pins every fixed word and sentence exactly", () => {
-    expect(TEMPLATE_WORDS).toEqual({ established: "Established", est: "Est.", warranty: "Warranty" });
+    expect(TEMPLATE_WORDS).toEqual({ established: "Established", est: "Est.", warranty: "Warranty", guarantee: "Guarantee" });
     expect(WARRANTY_LABEL_MAX).toBe(50);
     expect(establishedCell(withBoth)).toEqual({ value: "1998", label: "Established" });
     expect(establishedMark(withBoth)).toBe("Est. 1998");
     expect(foundedLine(withBoth)).toBe("Founded in 1998.");
     expect(warrantyCell(withBoth)).toEqual({ value: "Warranty", label: "10 year workmanship warranty, transferable once" });
     expect(warrantyBody(withBoth)).toBe("10 year workmanship warranty, transferable once");
+  });
+
+  it("KK21-G1: a guarantee is labeled Guarantee, never Warranty", () => {
+    const guarantee = "Satisfaction guaranteed or we come back free";
+    expect(warrantyCell({ ...base, warranty: guarantee })).toEqual({ value: "Guarantee", label: guarantee });
+    expect(warrantyCell({ ...base, warranty: "100% GUARANTEE on labor" })?.value).toBe("Guarantee");
+    // Both words, or warranty alone, read Warranty.
+    expect(warrantyCell({ ...base, warranty: "Guaranteed 10 year warranty" })?.value).toBe("Warranty");
+    expect(warrantyCell({ ...base, warranty: "Warranted for 2 years" })?.value).toBe("Warranty");
+    // Neither word: the field is still the warranty field.
+    expect(warrantyCell({ ...base, warranty: "2 years parts and labor" })?.value).toBe("Warranty");
+    expect(templatePlacements({ ...base, warranty: guarantee }).trustBar).toEqual([{ value: "Guarantee", label: guarantee }]);
   });
 
   it("renders only a present field, and never cuts a warranty to fit the label", () => {

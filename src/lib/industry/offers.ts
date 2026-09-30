@@ -2009,7 +2009,15 @@ const E3_OFFER_WORD = /\b(?:free|guarantee|guaranteed|warranty|pay|payment|payme
 /** "Hundreds of happy families", "Thousands of roofs", "Dozens of Warren homes" (KK17-P1b). */
 const ROUND_COUNT = /\b(hundreds|thousands|dozens)\s+of\s+(?:([A-Za-z'-]+)\s+)?([A-Za-z]+)\b/gi;
 
-function claimNumbers(text: string, applyE1: boolean, name: string | null = null): ClaimNumber[] {
+/**
+ * KK21-W1, contract 2: a statement about coverage, a warranty or a guarantee.
+ * E1's lifespan words do not exempt a span in one, so "Coverage lasts 10
+ * years." blocks as the ruling's must-block list requires: the warranty's
+ * length is the renderer's. Contract 1 is unchanged.
+ */
+const COVERAGE_STATEMENT = /\bcover(?:s|ed|age)?\b|warrant|guarante/i;
+
+function claimNumbers(text: string, applyE1: boolean, name: string | null = null, claimsContract: ClaimsContract = 1): ClaimNumber[] {
   const folded = foldTypography(text);
   const raw: Array<ClaimNumber & { end: number; bound: boolean; rangeOf?: number; unitEnd?: number }> = [];
   for (const m of folded.matchAll(CLAIM_NUMBER)) {
@@ -2088,7 +2096,8 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
         const before = folded.slice(0, start);
         const afterUnit = folded.slice(n.unitEnd ?? n.end, bounds.end);
         // E1, widened by kk17 class (c) with hold, holds, held and "good for".
-        if (/\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after|hold|holds|held|good for)(?:\s+[\w'-]+){0,2}\s+$/i.test(before)) continue;
+        const coverage = claimsContract === 2 && COVERAGE_STATEMENT.test(sentence);
+        if (!coverage && /\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after|hold|holds|held|good for)(?:\s+[\w'-]+){0,2}\s+$/i.test(before)) continue;
         if (!new RegExp(`${SPAN_EXEMPT_BEFORE}$`, "i").test(before)) continue;
         // Class (c): "N more years", "another N years", a remaining span,
         // unless "than" follows in the sentence ("5 more years than anyone").
@@ -2141,12 +2150,21 @@ interface NumberSupport {
   measured: Set<string>;
 }
 
-function numberSupport(facts: FactsForOffers, fields: ReadonlySet<string> | undefined): NumberSupport {
+/**
+ * KK21-W1: under contract 2 a fact string that says warrant or guarante
+ * supports no claim number, in whatever field it sits. The warranty's terms
+ * are the renderer's, so "Parts and labor: 10 years." blocks even when a
+ * differentiator repeats "10-year workmanship warranty on every roof".
+ */
+const WARRANTY_FACT = /warrant|guarante/i;
+
+function numberSupport(facts: FactsForOffers, fields: ReadonlySet<string> | undefined, claimsContract: ClaimsContract = 1): NumberSupport {
   const ok = (k: string) => (fields === undefined || fields.has(k)) && !NOT_SUPPORT.has(k);
   const support: NumberSupport = { money: new Set(), percent: new Set(), measured: new Set() };
   for (const [key, value] of Object.entries(facts)) {
     if (!ok(key)) continue;
     for (const t of flatten(value)) {
+      if (claimsContract === 2 && WARRANTY_FACT.test(t)) continue;
       for (const n of claimNumbers(t, false)) {
         if (n.measure === "money") {
           if (MONEY_FIELDS.has(key)) support.money.add(n.value);
@@ -2175,11 +2193,17 @@ function numberSupport(facts: FactsForOffers, fields: ReadonlySet<string> | unde
  * Claim numbers in `text` that the record does not hold with the same measure
  * (KK15-P1 as scoped by ruling kk16). `supportFields` is the set of record
  * fields that may support a number; absent means every field (ADR-0026
- * contract 1).
+ * contract 1). Under claims contract 2 no fact string that says warrant or
+ * guarante supports a number (KK21-W1).
  */
-export function unsupportedNumbers(text: string, facts: FactsForOffers, supportFields?: ReadonlySet<string>): ClaimNumber[] {
-  const support = numberSupport(facts, supportFields);
-  const missing = claimNumbers(text, true, nameWord(facts)).filter((n) =>
+export function unsupportedNumbers(
+  text: string,
+  facts: FactsForOffers,
+  supportFields?: ReadonlySet<string>,
+  claimsContract: ClaimsContract = 1,
+): ClaimNumber[] {
+  const support = numberSupport(facts, supportFields, claimsContract);
+  const missing = claimNumbers(text, true, nameWord(facts), claimsContract).filter((n) =>
     Number.isNaN(n.value) ||
     n.measure === "money"
       ? !support.money.has(n.value)
@@ -2266,12 +2290,18 @@ function repaymentPeriods(sentence: string, financingSection: boolean, facts: Fa
 /* ------------------------------------------------------------------ */
 
 /**
- * The record's certification and licence entries, as written, folded: under
- * contract 2 the only text in which a tenure, award or rank word may stand
- * ("GAF Master Elite Contractor" named exactly as recorded).
+ * The record's certification and licence entries and the business's own name,
+ * as written, folded: under contract 2 the only text in which a tenure, award
+ * or rank word may stand ("GAF Master Elite Contractor" named exactly as
+ * recorded). KK21-N1: `displayName` and `legalName` are entries, because a
+ * name stated exactly as recorded is the business's name, not a ranking, so
+ * "Best Choice Roofing is here to help." passes and "Best Choice Roofing is
+ * the best roofer in Warren." still blocks on the second "best".
  */
 function verbatimEntries(facts: FactsForOffers): string[] {
   const entries = [
+    facts.displayName ?? "",
+    facts.legalName ?? "",
     ...(facts.certifications ?? []),
     ...(facts.licenses ?? []).flatMap((l) => [l.kind, ...(l.number ? [`${l.kind} ${l.number}`, l.number] : [])]),
   ];

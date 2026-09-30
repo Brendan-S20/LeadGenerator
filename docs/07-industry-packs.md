@@ -254,7 +254,16 @@ tallypine states none and passes. The template sentences, pinned in `fact-templa
 "{year}" over "Established" (proof strip and trust bar), "Est. {year}" (hero mark), "Founded in
 {year}." (first line of `about`), "Warranty" over the warranty verbatim when it fits the 50
 character label and never cut (trust bar), and the warranty verbatim as the `warranty` section
-body. Where each is drawn, and how it looks, is the renderer's.
+body. Where each is drawn, and how it looks, is the renderer's. Ruling kk21 added three rules to
+contract 2. KK21-N1: `displayName` and `legalName` count as verbatim entries, so "Best Choice
+Roofing is here to help." passes and "Best Choice Roofing is the best roofer in Warren." blocks on
+"best roofer". KK21-W1: P1 takes no support from any fact string that says warrant or guarante,
+in any field, and E1's lifespan words do not exempt a span in a statement about coverage, a
+warranty or a guarantee ("Coverage lasts 10 years." blocks; "Most roofs last 20 to 25 years."
+passes). KK21-G1: the trust bar value reads "Guarantee" when the field says guarante and not
+warrant, and "Warranty" otherwise. `OFFER_RULE_CONTRACT_2` also names the rank words, says the
+business name is written exactly as recorded, and says a price, count, percentage or length of
+time is written only when the facts give that number.
 
 **Rank and honor words (KK15-P2, ruling 2026-09-30 kk15).** A closed lexicon, not phrasings: best,
 #1, number one, No. 1, top, top-rated, highest-rated, best-rated, most as a superlative, leading,

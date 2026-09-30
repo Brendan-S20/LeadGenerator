@@ -47,6 +47,8 @@ export const TEMPLATE_WORDS = {
   est: "Est.",
   /** Trust bar value over a warranty that fits the label. */
   warranty: "Warranty",
+  /** Trust bar value over a guarantee that is not a warranty (KK21-G1). */
+  guarantee: "Guarantee",
 } as const;
 
 /** The trust signal label limit (src/lib/schemas/site.ts TrustSignal.label). A warranty is never cut to fit. */
@@ -77,11 +79,15 @@ export function foundedLine(facts: BusinessFacts): string | null {
  * Warranty, trust bar cell: "Warranty" over the warranty verbatim, only when
  * the whole warranty fits the 50 character label. Never cut: a longer
  * warranty stays off the trust bar and renders in the warranty section.
+ * KK21-G1: the confirm form's field is "Warranty or guarantee", so a record
+ * that says guarante and not warrant ("Satisfaction guaranteed or we come
+ * back free") reads "Guarantee"; anything else reads "Warranty".
  */
 export function warrantyCell(facts: BusinessFacts): TemplateCell | null {
   const text = facts.warranty?.trim();
   if (!text || text.length > WARRANTY_LABEL_MAX) return null;
-  return { value: TEMPLATE_WORDS.warranty, label: text };
+  const guarantee = /guarante/i.test(text) && !/warrant/i.test(text);
+  return { value: guarantee ? TEMPLATE_WORDS.guarantee : TEMPLATE_WORDS.warranty, label: text };
 }
 
 /** Warranty, the body of a `warranty` section: the warranty verbatim. */
