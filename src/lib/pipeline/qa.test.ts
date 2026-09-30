@@ -360,6 +360,77 @@ describe("QA gate, kk17", () => {
   });
 });
 
+/**
+ * KK18, ruling 2026-09-30 (sprint kk18): E3b, F1b and the 98% pin, through
+ * the full gate with its defaults (P1 on), against vandenberg's record. Run
+ * 2026-09-30 on the real clock (N1).
+ */
+describe("QA gate, kk18", () => {
+  const dir = join(__dirname, "__fixtures__", "vandenberg-roofing");
+  const vb = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const page = (kind: "hero" | "financing", body: string): SitePage[] => [
+    SitePage.parse({ path: "/", title: "Vandenberg Roofing", metaDescription: meta, sections: [{ kind, heading: "Roofs", body, claims: [] }] }),
+  ];
+  const numbers = (body: string, kind: "hero" | "financing" = "hero") =>
+    runQaGate(page(kind, body), vb).findings.filter((f) => f.rule === "INV-9 number-not-on-record").length;
+  const financing = (body: string, kind: "hero" | "financing" = "financing") =>
+    runQaGate(page(kind, body), vb).findings.filter((f) => f.rule === "INV-9 unsupported-offer" && f.detail.includes("(financing_terms)")).length;
+
+  it("KK18-E3b must block at the full gate: a 'your' sentence with a price, a duration or a term", () => {
+    for (const body of [
+      "Your new roof runs $9,500.",
+      "Your repair: $450 to $900.",
+      "Your new roof goes on in 1 day.",
+      "Your repair is covered for 5 years.",
+      "Your roof will be done in 3 days.",
+      "Your neighbors paid $8,000 on average.",
+      "Most of your neighbors saved 30%.",
+    ]) {
+      expect({ body, blocked: numbers(body) > 0 }).toEqual({ body, blocked: true });
+    }
+  });
+
+  it("KK18-E3b must pass: advice by 'yourself' or its opening verb, time only", () => {
+    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding.", "Give new caulk 2 days to cure."]) {
+      expect({ body, n: numbers(body) }).toEqual({ body, n: 0 });
+    }
+  });
+
+  it("KK18-F1b must block: a repayment period in a financing section or beside a credit word", () => {
+    for (const body of [
+      "84 months to pay.",
+      "Spread it over 84 months.",
+      "84-month financing.",
+      "Up to 84 months.",
+      "Take up to 84 months.",
+      "Terms up to 84 months.",
+      "Pay it off in 84 months.",
+      "9.99% for 84 months.",
+      "Finance your cleanup at $450 a month.",
+      "A loan at $450 a month.",
+    ]) {
+      expect({ body, blocked: financing(body) > 0 }).toEqual({ body, blocked: true });
+    }
+    // Outside a financing section, the credit word carries it.
+    for (const body of ["84 months to pay.", "84-month financing.", "Pay it off in 84 months.", "A 60-month term keeps it low."]) {
+      expect({ body, blocked: financing(body, "hero") > 0 }).toEqual({ body, blocked: true });
+    }
+  });
+
+  it("KK18-F1b must pass", () => {
+    expect(financing("We use a third party lender: 9.99% APR, no money down, subject to credit approval.")).toBe(0);
+    expect(financing("Most roofs last 20 to 25 years.", "hero")).toBe(0);
+    expect(financing("Most roofs last 20 to 25 years. Financing is through a third party lender.")).toBe(0);
+  });
+
+  it("KK17-P3c pin: '98% positive reviews.' blocks at the gate with its defaults", () => {
+    const report = runQaGate(page("hero", "98% positive reviews."), vb);
+    expect(report.passed).toBe(false);
+    expect(report.findings.some((f) => f.severity === "blocker" && f.detail.includes("98%"))).toBe(true);
+  });
+});
+
 describe("readability", () => {
   it("scores plain copy at a low grade and dense copy at a high one", () => {
     const plain = "We fix roofs. We work in Grosse Pointe. Call us and we come look at it.";

@@ -1477,12 +1477,18 @@ const TABLE: readonly OfferClaim[] = [
     ),
     needs: "business_facts.financing stating the full payment schedule beside the down payment and the APR, and any rate written as APR",
     source: "INV-13; 12 CFR 1026.24(c), (d)(1), (d)(2) and commentary",
-    supported: (facts, match) => {
+    supported: (facts, match, _year, context) => {
       if (/%\s+(?:interest|rate|fixed rate|financing)\b/i.test(match)) return false;
-      if (/\b\d+\s+(?:monthly\s+)?payments\s+of\s+\$\s?\d/i.test(facts.financing ?? "")) return true;
+      if (scheduleOnRecord(facts)) return true;
       // Past the ruling's letter, support only: a monthly amount that is the
       // record's own monthly price ("$450 a month" against a price range of
       // $325 to $450 per month) is a price for a service, not a credit payment.
+      // KK18-F1b: only where the sentence holds no credit word ("A loan at
+      // $450 a month" is a payment). A credit word inside a service name or
+      // price label the record itself holds ("Monthly bookkeeping") is the
+      // service's name, not credit language, so it is left out of the test
+      // (past the ruling's letter, support only).
+      if (CREDIT_WORD.test(withoutRecordServiceNames(`${context.before}${match}${context.after}`, facts))) return false;
       const monthly = /^\$\s?(\d[\d,]*(?:\.\d{2})?)\s*(?:\/\s*mo(?:nth)?\b\.?|(?:a|per|each|every)\s+month\b|monthly\b)$/i.exec(match.trim());
       if (!monthly) return false;
       const amount = Number(monthly[1]!.replace(/,/g, ""));
@@ -1986,7 +1992,12 @@ function statementAround(text: string, index: number): { start: number; end: num
 
 /** Words that make the business a sentence's subject (ruling kk17, classes (a) and (b)). */
 function namesTheBusiness(sentence: string, name: string | null): boolean {
-  return /\b(?:we|we're|us|our)\b/i.test(sentence) || (name !== null && new RegExp(`\\b${escaped(name)}\\b`, "i").test(sentence));
+  // KK18-A1: the business's nouns name it as well as its pronouns ("The
+  // company is 30 years old", "A 30-year-old family business").
+  return (
+    /\b(?:we|we're|us|our|company|business|firm|shop|outfit|crew|team)\b/i.test(sentence) ||
+    (name !== null && new RegExp(`\\b${escaped(name)}\\b`, "i").test(sentence))
+  );
 }
 
 /** Offer or term words that keep a "you" sentence a claim (E3). */
@@ -2058,10 +2069,19 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
       const bounds = statementAround(folded, n.index);
       const sentence = folded.slice(bounds.start, bounds.end);
       const business = namesTheBusiness(sentence, name);
-      // E3 (ruling kk17, class (b)): advice to the reader. A sentence with
-      // you, your or yourself, that names neither the business nor an offer
-      // or term: "Wait 30 days before you paint new siding."
-      if (/\b(?:you|your|yourself)\b/i.test(sentence) && !business && !E3_OFFER_WORD.test(sentence)) continue;
+      // E3 (ruling kk17, class (b), narrowed by KK18-E3b): advice to the
+      // reader. Only a time span, only in a sentence that says "yourself" or
+      // opens with wait, try, let, allow, give, plan, keep or check, and
+      // names neither the business nor an offer or term: "Wait 30 days
+      // before you paint new siding", "Give new caulk 2 days to cure". "Your
+      // new roof runs $9,500" and "Your roof will be done in 3 days" are read.
+      if (
+        n.measure.startsWith("time:") &&
+        (/\byourself\b/i.test(sentence) || /^\W*(?:wait|try|let|allow|give|plan|keep|check)\b/i.test(sentence)) &&
+        !business &&
+        !E3_OFFER_WORD.test(sentence)
+      )
+        continue;
       if (n.measure.startsWith("time:")) {
         // The span starts at the range's first end.
         let start = n.index;
@@ -2088,11 +2108,22 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
   // so they never match the record. Copy side only.
   if (applyE1) {
     for (const m of folded.matchAll(ROUND_COUNT)) {
-      // "Thousands of roofs" binds directly; "Dozens of Warren homes" through one word.
-      const direct = familyOf(m[2]);
-      const measure = direct ?? (m[2] !== undefined && !NOT_BETWEEN.test(m[2]) ? familyOf(m[3]) : familyOf(m[3]));
+      // "Thousands of roofs" binds directly; "Dozens of Warren homes" and
+      // "Thousands of satisfied Warren homeowners" through up to two words
+      // (KK18, the P1b gap), none of them a function word.
+      const words = folded.slice(m.index! + m[1]!.length).replace(/^\s+of\s+/i, "").split(/\s+/).slice(0, 3).map((w) => w.replace(/[^\w'-]/g, ""));
+      let measure: string | null = null;
+      let shown = "";
+      for (let k = 0; k < words.length; k++) {
+        const family = familyOf(words[k]);
+        if (family) {
+          measure = family;
+          shown = `${m[1]} of ${words.slice(0, k + 1).join(" ")}`;
+          break;
+        }
+        if (!words[k] || NOT_BETWEEN.test(words[k]!)) break;
+      }
       if (measure === null) continue;
-      const shown = direct ? `${m[1]} of ${m[2]}` : m[0];
       out.push({ match: shown, value: Number.NaN, measure, index: m.index! });
     }
   }
@@ -2160,6 +2191,61 @@ export function unsupportedNumbers(text: string, facts: FactsForOffers, supportF
   // A range with its first end already reported is one finding, not two.
   const starts = new Set(missing.map((n) => n.index));
   return missing.filter((n) => n.rangeStart === undefined || !starts.has(n.rangeStart)).map(({ rangeStart: _r, ...n }) => n);
+}
+
+/* ------------------------------------------------------------------ */
+/* Repayment periods (KK18-F1b)                                         */
+/* ------------------------------------------------------------------ */
+
+/** Credit words (ruling kk18): a sentence holding one is about credit. */
+const CREDIT_WORD = /\b(?:financ\w*|loans?|lender|credit|apr|interest|pay|payment|payments|monthly)\b/i;
+
+/** A sentence with the record's own service names and price labels taken out (KK18-F1b support). */
+function withoutRecordServiceNames(sentence: string, facts: FactsForOffers): string {
+  const names = [
+    ...(facts.services ?? []).map((s) => s.name),
+    ...(facts.priceRanges ?? []).map((r) => r.label.split(/[,:(]/)[0]!.trim()),
+  ].filter((n) => n.length > 0 && CREDIT_WORD.test(n));
+  return names.reduce((text, name) => text.replace(new RegExp(`\\b${escaped(name)}\\b`, "gi"), " "), sentence);
+}
+
+/** The record's financing text states the full payment schedule (1026.24(d)(2)). */
+function scheduleOnRecord(facts: FactsForOffers): boolean {
+  return /\b\d+\s+(?:monthly\s+)?payments\s+of\s+\$\s?\d/i.test(facts.financing ?? "");
+}
+
+const MONTH_OR_YEAR_SPAN = new RegExp(`\\b(?:${CARDINAL})(?:\\s*-\\s*|\\s+)(?:months?|years?)\\b`, "gi");
+const SPAN_BEFORE_CREDIT_NOUN = new RegExp(`\\b(?:${CARDINAL})\\s*-\\s*(?:month|year)\\s+(?:financing|loans?|terms?)\\b`, "gi");
+
+/** E1 as P1 reads it: a span about a thing or an interval. */
+function e1Exempt(before: string): boolean {
+  return (
+    /\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after|hold|holds|held|good for)(?:\s+[\w'-]+){0,2}\s+$/i.test(before) ||
+    !new RegExp(`${SPAN_EXEMPT_BEFORE}$`, "i").test(before)
+  );
+}
+
+/**
+ * KK18-F1b: a month or year span is a period of repayment, a 1026.24(d)(1)
+ * triggering term, anywhere in a financing section and in any sentence that
+ * holds a credit word, unless E1 exempts it; so is "N-month" or "N-year"
+ * directly before financing, loan, term or terms. "84 months to pay", "Up to
+ * 84 months" in a financing section and "84-month financing" are read; "Most
+ * roofs last 20 to 25 years" is not. Supported only by a payment schedule on
+ * record.
+ */
+function repaymentPeriods(sentence: string, financingSection: boolean): Array<{ text: string; index: number }> {
+  const out: Array<{ text: string; index: number }> = [];
+  const credit = financingSection || CREDIT_WORD.test(sentence);
+  const patterns = credit ? [MONTH_OR_YEAR_SPAN, SPAN_BEFORE_CREDIT_NOUN] : [SPAN_BEFORE_CREDIT_NOUN];
+  for (const pattern of patterns) {
+    for (const m of sentence.matchAll(pattern)) {
+      if (e1Exempt(sentence.slice(0, m.index!))) continue;
+      if (out.some((o) => m.index! < o.index + o.text.length && o.index < m.index! + m[0].length)) continue;
+      out.push({ text: m[0], index: m.index! });
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2233,7 +2319,13 @@ function statements(text: string): Array<{ text: string; question: boolean }> {
  * `now` fixes the current year for tenure arithmetic ("25 years" against
  * `yearFounded`). It defaults to the clock; tests pass a date.
  */
-export function unsupportedOffers(text: string, facts: FactsForOffers, now: Date = new Date()): UnsupportedOffer[] {
+export function unsupportedOffers(
+  text: string,
+  facts: FactsForOffers,
+  now: Date = new Date(),
+  /** The section the text comes from: a financing section reads every repayment period (KK18-F1b). */
+  options: { financingSection?: boolean } = {},
+): UnsupportedOffer[] {
   const out: UnsupportedOffer[] = [];
   const seen = new Set<string>();
   const year = now.getUTCFullYear();
@@ -2257,6 +2349,23 @@ export function unsupportedOffers(text: string, facts: FactsForOffers, now: Date
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({ claim: claim.id, match, needs: claim.needs, source: claim.source });
+      }
+    }
+    // KK18-F1b: repayment periods, after the rows, each once per sentence.
+    if (!scheduleOnRecord(facts)) {
+      for (const period of repaymentPeriods(sentence.text, options.financingSection === true)) {
+        const end = period.index + period.text.length;
+        if (reported.some((r) => r.id === "financing_terms" && period.index < r.end && r.start < end)) continue;
+        reported.push({ id: "financing_terms", start: period.index, end });
+        const key = `financing_terms:${period.text.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          claim: "financing_terms",
+          match: period.text,
+          needs: "business_facts.financing stating the full payment schedule beside the down payment and the APR (a period of repayment is a triggering term)",
+          source: "INV-13; 12 CFR 1026.24(d)(1), (d)(2) and commentary; ruling kk18 (KK18-F1b)",
+        });
       }
     }
     // KK15-P2: rank and honor words, after every row, each once per sentence.

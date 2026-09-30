@@ -1258,6 +1258,57 @@ describe("kk17: claim number classes, round counts and financing trigger terms",
   });
 });
 
+/**
+ * KK18, ruling 2026-09-30 (sprint kk18): A1, F1b's service-price rule, and
+ * the P1b gap. Run 2026-09-30 with NOW fixed at 2026-06-15 (N1).
+ */
+describe("kk18: business nouns in class (a), service prices, round counts", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const acme: FactsForOffers = { ...EMPTY, displayName: "Acme Roofing" };
+  const found = (text: string, facts: FactsForOffers = acme) => unsupportedNumbers(text, facts).map((n) => n.match);
+
+  it("KK18-A1 must block: a business noun makes the age the business's", () => {
+    for (const text of ["The company is 30 years old.", "This business is 25 years old.", "Pete's shop is 30 years old.", "A 30-year-old family business."]) {
+      expect({ text, blocked: found(text).length > 0 }).toEqual({ text, blocked: true });
+    }
+  });
+
+  it("KK18-A1 must pass: the kk17 class (a) list", () => {
+    for (const text of [
+      "If the roof is under twenty years old, a repair usually holds.",
+      "Gutters older than fifteen years usually leak at the seams.",
+      "A roof that is 30 years old.",
+      "A 25-year-old roof.",
+      "If your roof is 20 years old.",
+    ]) {
+      expect({ text, found: found(text) }).toEqual({ text, found: [] });
+    }
+  });
+
+  const tallypine = factsOf("tallypine-bookkeeping");
+  const fin = (text: string) => unsupportedOffers(text, tallypine, NOW).map((f) => f.claim).filter((c) => c === "financing_terms");
+
+  it("KK18-F1b must block: a record monthly price beside a credit word is a payment", () => {
+    for (const text of ["Finance your cleanup at $450 a month.", "A loan at $450 a month."]) expect({ text, found: fin(text) }).toEqual({ text, found: ["financing_terms"] });
+  });
+
+  it("KK18-F1b must pass: a record monthly price with no credit word", () => {
+    for (const text of ["Bookkeeping from $325 a month.", "$450 a month."]) expect({ text, found: fin(text) }).toEqual({ text, found: [] });
+  });
+
+  it("KK18 P1b gap must block: two words between the round count and the noun", () => {
+    for (const text of ["Thousands of satisfied Warren homeowners.", "Dozens of happy Macomb families."]) {
+      expect({ text, blocked: found(text).length > 0 }).toEqual({ text, blocked: true });
+    }
+  });
+
+  it("KK18 P1b gap must pass: a round count of something else", () => {
+    for (const text of ["Thousands of dollars in water damage.", "Hundreds of nails in every square.", "Dozens of questions answered below."]) {
+      expect({ text, found: found(text) }).toEqual({ text, found: [] });
+    }
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };

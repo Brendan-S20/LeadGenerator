@@ -387,12 +387,16 @@ a line; both ends of "N to M unit" take the unit, and a range reports once. Exem
 after last, lasts, lasted, lasting, life, lifespan, rated, every, after, hold, holds, held or "good
 for", or where the named-thing and papers exemptions hold; "N more" or "another N" unless "than"
 follows ("5 more years than anyone" is read); a thing's age ("old" after the span, "-old", or older,
-younger or newer than before it) when the sentence names neither we, we're, us, our nor the
-business's name word, so "We are 30 years old" is read and "A 25-year-old roof" is not; E3, advice to
-the reader, a sentence with you, your or yourself that names neither the business nor an offer or
-term word ("Wait 30 days before you paint new siding"; not "You get 30 days to pay"); and E2, an
-FAQ item's title, which `qa.ts` leaves out. **KK17-P1b:** "Hundreds of", "Thousands of" or "Dozens
-of" bound to an M4 noun is a claim number with no value and never matches the record. Support is
+younger or newer than before it) when the sentence names neither we, we're, us, our, the business's
+name word, nor (KK18-A1) company, business, firm, shop, outfit, crew or team, so "We are 30 years
+old" and "The company is 30 years old" are read and "A 25-year-old roof" is not; E3, advice to the
+reader, narrowed by KK18-E3b to a time span only, in a sentence that says "yourself" or opens with
+wait, try, let, allow, give, plan, keep or check, and names neither the business nor an offer or term
+word ("Wait 30 days before you paint new siding", "Give new caulk 2 days to cure"; not "Your new roof
+runs $9,500" or "Your roof will be done in 3 days"); and E2, an FAQ item's title, which `qa.ts`
+leaves out. **KK17-P1b:** "Hundreds of", "Thousands of" or "Dozens of" bound to an M4 noun, directly
+or through up to two words that are not function words ("Thousands of satisfied Warren
+homeowners", kk18), is a claim number with no value and never matches the record. Support is
 the same value and the same measure in one fact string or a typed field: time by value and unit,
 counts by value and family, `jobsCompleted` for work nouns, list lengths (`serviceArea`; `people`,
 and the people whose role says technician; `certifications`), and money and percentages from
@@ -414,7 +418,17 @@ trigger). Each is supported only when the record's `financing` text states the f
 ("84 monthly payments of $16.46 per $1,000 borrowed"), per 1026.24(d)(2). A rate must be written APR
 or annual percentage rate (1026.24(c)): "6.9% interest" blocks. Past the ruling, support only: a
 monthly amount that is the record's own monthly price (a `priceRanges` end whose unit says month) is
-a price for a service, not a credit payment, so the bookkeeping sample's "$450 a month" passes.
+a price for a service, not a credit payment, so the bookkeeping sample's "$450 a month" passes;
+KK18-F1b accepts that only where the sentence holds no credit word (financ*, loan, lender, credit,
+APR, interest, pay, payment, monthly), so "A loan at $450 a month" blocks. Past the kk18 letter,
+support only: a credit word inside a service name or price label the record holds ("Monthly
+bookkeeping") is left out of that test, because the sample's own meta description reads "Monthly
+bookkeeping ... $325 to $450 a month". **KK18-F1b, repayment periods:** a month or year span is a
+period of repayment anywhere in a financing section (`qa.ts` tells the scan) and in any sentence with
+a credit word, unless E1 exempts it, and so is "N-month" or "N-year" directly before financing,
+loan, term or terms: "84 months to pay", "Up to 84 months" in a financing section, "84-month
+financing" and "A 60-month term" block unless the record states the payment schedule; "Most roofs
+last 20 to 25 years" does not.
 
 **KK17-P3c.** A decimal directly followed by a unit word is a measurement, not a score ("A 2.5 hour
 job", "a 2.5 ton unit", "Rated 4.5 for fire resistance"), and a percentage is a review score only

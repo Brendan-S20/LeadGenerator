@@ -559,7 +559,7 @@ export function runQaGate(
         ...copyStrings({ ...section, signals: [] }),
         ...section.signals.map((s) => `${s.value} ${s.label}`),
       ].join("\n");
-      const offerHits = unsupportedOffers(writtenCopy, facts);
+      const offerHits = unsupportedOffers(writtenCopy, facts, undefined, { financingSection: section.kind === "financing" });
       // KK15-P3: every string a reader sees on the section, signals joined.
       findings.push(...ratingFinding(writtenCopy, where));
       // KK15-P1: the same strings, less an FAQ item's title (E2: the
