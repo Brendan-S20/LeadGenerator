@@ -12,6 +12,127 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk18): P1 on, F1, P1b, P3c
+
+**What this office reviewed.** The pushed commits 917c1b1 and f324f7d:
+- `src/lib/industry/{offers.ts,offers.test.ts}` and `src/lib/pipeline/{qa.ts,qa.test.ts}`;
+- the tallypine and vandenberg hand edits and their README notes;
+- docs/07 and the journal.
+
+**How it was run.** Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- **Suites:** industry, pipeline, site and `_lib/sites` gave 49 files, 1263 passed and 39 skipped.
+- **Fail first:** confirmed. The new tests fail on 917c1b1's parent in a detached worktree: 9 failed, 108 passed.
+- **Replay:** this office replayed 696 probe pairs (a sentence against a record) from kk12 to kk17. Every sentence that moved from block to pass is one kk17 ruled should pass.
+- **New probes:** 57 sentences, run through `runQaGate` with its defaults.
+
+**Merge of both commits: PASS. P1 stays on.** Switching it on only adds blockers compared with the prior HEAD. All seven fixtures pass with no finding.
+
+**KK15-P1 is not closed, and neither is KK17-F1.** The three fix-now items below are each small. Each needs a planted test that is red on f324f7d first.
+
+### Fix now
+
+**KK18-E3b, the E3 exemption is too wide (this office's own kk17 wording).**
+
+*The problem.* E3 exempts any number in a sentence that has "you" or "your" and no business word and no offer word. It is not limited to time, and not limited to advice. So invented prices, durations and warranty terms pass the full gate against vandenberg's record. Each of these passes today:
+- "Your new roof runs $9,500."
+- "Your repair: $450 to $900."
+- "Your new roof goes on in 1 day."
+- "Your repair is covered for 5 years."
+- "Your roof will be done in 3 days."
+- "Your neighbors paid $8,000 on average."
+- "Most of your neighbors saved 30%."
+
+*The fix.* E3 applies only to an M1 time span. It also needs one of two things: the word "yourself" in the sentence, or a first word from this closed list: wait, try, let, allow, give, plan, keep, check. The offer-word and business-word exclusions stay as they are.
+
+*Must block:* the seven sentences above.
+
+*Must pass:*
+- "Try doing it yourself for three months first."
+- "Wait 30 days before you paint new siding."
+- "Give new caulk 2 days to cure." This was a false blocker in kk17 and now passes.
+
+**KK18-A1, class (a) names the business with nouns as well as pronouns.**
+
+*The problem.* These pass an empty record:
+- "The company is 30 years old."
+- "This business is 25 years old."
+- "Pete's shop is 30 years old."
+- "A 30-year-old family business."
+
+*The fix.* `namesTheBusiness` also reads company, business, firm, shop, outfit, crew and team.
+
+*Must block:* the four sentences above.
+
+*Must pass:* the kk17 class (a) list.
+
+**KK18-F1b, repayment periods the record holds, and service prices.**
+
+*The first problem: F1 misses the wording most likely to be copied from a record.* Against vandenberg's financing text ("9.99% APR, up to 84 months, no money down"), each of these passes:
+- "84 months to pay."
+- "Spread it over 84 months."
+- "84-month financing."
+- "Up to 84 months."
+- "Take up to 84 months."
+- "Terms up to 84 months."
+- "Pay it off in 84 months."
+- "9.99% for 84 months."
+
+"Up to 84 months" and "Terms up to 84 months" pass even inside a financing section. P1 does not catch them, because 84 months is on record. This is the kk16 vandenberg case again: 1026.24(d)(1) says a period of repayment triggers disclosures.
+
+*The first fix.* F1 reads a month or year span as a period of repayment in two places, unless E1 exempts it:
+- anywhere in a financing section;
+- in any sentence that holds a credit word: financ*, loan, loans, lender, credit, APR, interest, pay, payment, payments or monthly.
+
+F1 also reads "N-month" or "N-year" directly before financing, loan, term or terms.
+
+*The second problem: past-letter support.* A monthly price on record counts as a service price, not a credit payment. That is accepted only where the sentence holds no credit word. Today "Finance your cleanup at $450 a month." and "A loan at $450 a month." pass against tallypine's record.
+
+*Must block:* the ten sentences above.
+
+*Must pass:*
+- "We use a third party lender: 9.99% APR, no money down, subject to credit approval."
+- "Bookkeeping from $325 a month." and "$450 a month.", both against tallypine's record.
+- "Most roofs last 20 to 25 years." outside a financing section.
+
+### Accepted
+
+- **P1 classes (b) to (d) as built:** accepted, apart from E3b.
+- **Class (a):** accepted, apart from A1.
+- **KK17-P3c: PASS.** The decimal-plus-unit rule and the backtracking fix are accepted. So is the narrowed percentage rule. It lets "98% positive reviews.", "Our reviews are 98% positive." and "A 98% satisfaction rating." out of P3, but P1 blocks each of them at the gate, because no percentage outside the money fields is ever supported. No production caller turns P1 off. Only `served-gate.ts`, `run.ts` and `fixture-samples.ts` call the gate, and none passes null. Add a gate-level pin that "98% positive reviews." blocks by some rule, with P1 on by default. This is part of the E3b commit.
+- **KK17-P1b: PASS.** "Hundreds of roofs across Macomb" and "Hundreds and hundreds of roofs" block. The one residual carries: "Thousands of satisfied Warren homeowners." has two words between the count and the noun.
+- **The vandenberg follow-up hand edit ("instead of $11,000 to $19,000"): accepted.** Both are record ranges, and the README notes it.
+- **The tallypine hand edit: accepted.** The gallery condition stands: tallypine is re-recorded before `SAMPLES_GALLERY_APPROVED` flips.
+- **`claimNumbers: null` to turn P1 off: accepted.** No production path uses it. Any new caller that passes null comes here first.
+
+### What the switch changed for stored sites
+
+`gateServedBytes` runs `runQaGate` with its defaults. So every promote, regenerate candidate and owner photo re-dress now runs P1 over stored pages. A stored version written before P1 can now fail its promote. For the stored vandenberg versions carrying "$189 a month", that is the right result.
+
+Before the first real customer's site is promoted, the queen runs `gateServedBytes` as a dry run over every stored ready version and records the counts in the journal, without slugs. Any version that fails is regenerated or superseded. This office does not read the live database.
+
+### Status
+
+**Closed:**
+- KK15-P2 (kk16) and KK15-P3 (kk17).
+- KK16-P2a, KK16-P2b and KK16-P3b.
+- KK17-P3c.
+- KK17 classes (c) and (d).
+- The KK17 switch-on condition.
+- The KK17 copy decisions.
+- The kk16 vandenberg payment finding, in the files.
+
+**Carry to the kk15 deadline** (before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll):
+- KK18-E3b and KK18-A1. These close KK15-P1.
+- KK18-F1b. This closes KK17-F1.
+- The P1b residual.
+- The stored-version dry run above.
+- Superseding the stored vandenberg versions that still say "$189 a month", before `/site` is shown to anyone outside The North.
+
+**Standing, not deadlines:**
+- KK13-N1, KK14-N2 and comparatives with no rank word stay [I].
+- Tallypine's re-record before the gallery flag flips.
+- ADR-0026 awaits Brendan.
+
 ## Ruling 2026-09-30 (sprint kk17): P1 switch-on
 
 **What was reviewed.** Pushed commit 3551964: `src/lib/pipeline/{qa.ts,qa.test.ts}`, `src/lib/industry/{offers.ts,offers.test.ts}`, vandenberg's `pages/home.json` and new README, docs/07, and the journal entry.

@@ -3273,3 +3273,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-09-30, sprint kk17 follow-up, pipeline-engineer: P1 switched on (uncommitted)
 - Vandenberg roof-replacement FAQ now "That is $600 to $2,400 instead of $11,000 to $19,000." (queen-approved hand edit, README note); `CLAIM_NUMBERS_ON_BY_DEFAULT = true` (pass `null` to run the gate without P1); the switch-on pin now asserts all seven fixtures pass with no finding; docs/07 updated.
 - Proof 2026-09-30: all seven fixtures pass the default gate with 0 findings; tsc clean; suite with src/app/_lib 181 files, 2754 passed, 100 skipped (the /site and regenerate tests included).
+
+### 2026-09-30, sprint kk18, queen: P1 on, three fixes owed
+- Compliance PASS on 917c1b1 and f324f7d; P1 stays on. Ruling kk18 in docs/03. Full suite before the flip: 271 files, 4524 passed.
+- Fix now: KK18-E3b, A1, F1b, plus a gate test for "98% positive reviews." and the P1b gap.
+- P1 now runs on every promote, regenerate and re-dress through the served-site gate. A stored-version dry run (counts only) is owed before the first real promote; it needs a live DB read and waits on Brendan.
