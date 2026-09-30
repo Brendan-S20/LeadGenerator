@@ -1,7 +1,7 @@
 # ADR-0026: Age, warranty, honor and rating claims render from facts through fixed templates
 
-- Status: **Proposed**, for Brendan's decision. Asked for by compliance in ruling 2026-09-30
-  (sprint kk15), before the measured live run.
+- Status: **Accepted** by Brendan on 2026-09-30, in this session's chat. Asked for by compliance in
+  ruling 2026-09-30 (sprint kk15), before the measured live run.
 - Date: 2026-09-30
 - Related: INV-9, INV-21, INV-22, ADR-0007, ADR-0009, ADR-0011 (supersedes ADR-0003), KK15-P1 to
   P3, docs/07 "Offers and capability claims".

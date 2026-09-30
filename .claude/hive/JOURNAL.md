@@ -3299,3 +3299,7 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-09-30, sprint kk20, queen: KK15-P1 closed
 - KK20-E3d landed under the kk20 pre-approval: the three planted sentences are red on d407718 and block now, "Try doing it yourself" passes, all seven fixtures pass the default gate. Industry, pipeline, site, _lib: 143 files, 2314 passed; tsc clean. KK15-P1 is closed per ruling kk20.
+
+### 2026-09-30, queen: two decisions from Brendan
+- ADR-0026 ACCEPTED by Brendan (chat, 2026-09-30). Build before the measured live run: pipeline-engineer owns fact-templates.ts, the contract 2 gate and OFFER_RULE; compliance pins each template sentence.
+- Brendan approved a READ-ONLY live DB check: the served-site gate over every stored ready version, counts only, no slugs. Anything that fails comes back to Brendan before any regenerate or supersede.
