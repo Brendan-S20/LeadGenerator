@@ -291,6 +291,10 @@ describe("no page is built from this store", () => {
     "app/control/account/page.tsx",
     "app/control/account/view.tsx",
     "app/control/account/facts-step.tsx",
+    // KK6-F5: the regenerate's preflight reads confirmation rows only and
+    // answers with a closed refusal, never content; pinned below to read no
+    // correction and no note.
+    "app/_lib/sites/facts-confirmed.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {
@@ -298,6 +302,12 @@ describe("no page is built from this store", () => {
       return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [p] : [];
     });
   }
+
+  it("the KK6-F5 check reads confirmations only: no correction, no note, and nothing but a closed refusal leaves it", () => {
+    const source = readFileSync(join(SRC, "app/_lib/sites/facts-confirmed.ts"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    expect(source).not.toMatch(/corrections|\bnote\b|openCorrections/);
+    expect(source).toMatch(/export type PaidFactsRefusal = "facts_unconfirmed" \| "facts_confirm_unavailable";/);
+  });
 
   it("only the confirm step, the account page, the ops dashboard and the CLI import it", () => {
     const importers = walk(SRC)

@@ -36,6 +36,10 @@ const REFUSED: Readonly<Record<RegenerateRefusal, string>> = {
   owner_ledger_pending:
     "Refused before any model call. The photo promote that put the live version up has not written its action_log rows yet. Re-run the photos promote for this slug first, then regenerate.",
   pin_refused: "Refused before any model call. The pipeline would not keep the live site's theme and presentation.",
+  facts_unconfirmed:
+    "Refused before any model call. This tenant has paid, and the owner has not confirmed the facts on record now. Ask the owner to confirm them on the account page, then regenerate (KK6-F5).",
+  facts_confirm_unavailable:
+    "Refused before any model call. This tenant has paid, and its subscription or fact confirmations could not be read, so the facts cannot be shown to be confirmed (KK6-F5). Try again when the store answers.",
 };
 
 const FIXED: Readonly<Record<string, string>> = {

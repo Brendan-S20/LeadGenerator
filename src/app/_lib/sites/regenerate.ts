@@ -26,6 +26,7 @@ import {
 } from "@/app/_lib/photos/promote";
 import type { OwnerMediaRow } from "@/app/_lib/photos/tables";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
+import { paidFactsRefusal, type PaidFactsRefusal } from "./facts-confirmed";
 import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
 import { renderFromInputs } from "./render";
@@ -51,7 +52,12 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *   are carried forward by step 3.
  *
  *   Something served (decisions 2 to 7), in this order:
- *     1. Preflight, before any model call, nothing written. For a CLAIMED
+ *     1. Preflight, before any model call, nothing written. KK6-F5 first:
+ *        a PAID tenant (subscription active, past_due or canceled) whose
+ *        owner has not confirmed the facts on record now is refused
+ *        (`facts_unconfirmed`, or `facts_confirm_unavailable` when that
+ *        cannot be read), `./facts-confirmed.ts`; nothing while
+ *        `FACT_CONFIRM_STEP_ENABLED` is false. Then, for a CLAIMED
  *        tenant (subscription state not `none`), the G1 notice must be
  *        sendable: a transactional sender (`no_email_sender`), a watched
  *        reply-to (`no_reply_to`), the account address (`no_recipient`), a
@@ -135,7 +141,11 @@ export type RegenerateRefusal =
   | "owner_ledger_pending"
   /** The served before and after pair is under the pair floor now, so no plan could draw it (ruling B1, named). */
   | "owner_photo_below_floor"
-  | "pin_refused";
+  | "pin_refused"
+  /** KK6-F5: a paid tenant, and the owner has not confirmed the facts version this rebuild would serve. */
+  | "facts_unconfirmed"
+  /** KK6-F5: a paid tenant, and its subscription or confirmations cannot be read now. Fail closed. */
+  | "facts_confirm_unavailable";
 
 export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "not_found",
@@ -150,6 +160,8 @@ export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "owner_ledger_pending",
   "owner_photo_below_floor",
   "pin_refused",
+  "facts_unconfirmed",
+  "facts_confirm_unavailable",
 ]);
 
 /**
@@ -243,6 +255,12 @@ export interface RegenerateDeps {
    * photo cannot be read, so the regenerate refuses `variants_unreadable`.
    */
   readonly ownerPhotos?: () => PromoteDeps;
+  /**
+   * KK6-F5: null when the rebuild may go on, else why a paid tenant's rebuild
+   * of these facts is refused. Defaults to `paidFactsRefusal`, which refuses
+   * nothing while `FACT_CONFIRM_STEP_ENABLED` is false (`./facts-confirmed.ts`).
+   */
+  readonly factsConfirmation?: (slug: string, facts: ProspectRecord["facts"]) => Promise<PaidFactsRefusal | null>;
   /** The candidate builder. Defaults to `buildCandidate`; a test may wrap it. */
   readonly build?: (req: CandidateRequest) => Promise<Candidate>;
   readonly now?: () => Date;
@@ -307,6 +325,10 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   }
 
   // 1. Preflight. Nothing is written and nothing is spent above the build.
+  // KK6-F5 first: the candidate is built from the facts on record now, so
+  // that is the version a paid owner must have confirmed.
+  const unconfirmed = await (deps.factsConfirmation ?? paidFactsRefusal)(slug, record.facts);
+  if (unconfirmed) return refused(unconfirmed);
   const claimed = await deps.claimed(slug);
   let notice: NoticeReady | null = null;
   if (claimed) {
