@@ -1181,6 +1181,83 @@ describe("kk16: rank words, superlatives and claim numbers", () => {
   });
 });
 
+/**
+ * KK17, ruling 2026-09-30 (sprint kk17): P1's classes (a) to (d), P1b and
+ * F1. Run 2026-09-30 with NOW fixed at 2026-06-15 (N1).
+ */
+describe("kk17: claim number classes, round counts and financing trigger terms", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const acme: FactsForOffers = { ...EMPTY, displayName: "Acme Roofing" };
+  const found = (text: string, facts: FactsForOffers = acme) => unsupportedNumbers(text, facts).map((n) => n.match);
+  const blocks = (list: readonly string[], facts: FactsForOffers = acme) => {
+    for (const text of list) expect({ text, blocked: found(text, facts).length > 0 }).toEqual({ text, blocked: true });
+  };
+  const passes = (list: readonly string[], facts: FactsForOffers = acme) => {
+    for (const text of list) expect({ text, found: found(text, facts) }).toEqual({ text, found: [] });
+  };
+
+  it("KK17 class (a) must block: an age with the business as subject", () => {
+    blocks(["We are 30 years old.", "Acme is over 30 years old.", "Our company is 25 years old.", "Acme Roofing: 30 years old and still climbing.", "We're a 25-year-old family shop."]);
+  });
+
+  it("KK17 class (a) must pass: a thing's age", () => {
+    passes([
+      "If the roof is under twenty years old, a repair usually holds.",
+      "Gutters older than fifteen years usually leak at the seams.",
+      "A roof that is 30 years old.",
+      "A 25-year-old roof.",
+      "If your roof is 20 years old.",
+    ]);
+  });
+
+  it("KK17 class (b) must block: a 'you' sentence that makes an offer or names the business", () => {
+    blocks(["You get 30 days to pay.", "Your first 30 days are free.", "You will have us out within 1 hour."]);
+  });
+
+  it("KK17 class (b) must pass: advice to the reader (E3)", () => {
+    passes(["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding."]);
+  });
+
+  it("KK17 class (c) must block: N more than anyone", () => {
+    blocks(["We've been roofing Warren for 5 more years than anyone."]);
+  });
+
+  it("KK17 class (c) must pass: a remaining lifespan", () => {
+    passes(["If a repair will hold five more years we will say so.", "Most furnaces are good for 15 to 20 years.", "Another 10 years of life in that roof."]);
+  });
+
+  it("KK17 class (d) must pass: an insurance limit on record", () => {
+    passes(["$2,000,000 in liability coverage."], { ...acme, insuranceLiability: "$2,000,000 general liability" });
+    blocks(["$2,000,000 in liability coverage."]);
+  });
+
+  it("KK17-P1b must block: plural round counts bound to a business quantity", () => {
+    blocks(["Hundreds of happy families.", "Thousands of roofs.", "Dozens of Warren homes."], { ...acme, jobsCompleted: 1412 });
+  });
+
+  it("KK17-P1b must pass: round words not bound to a business quantity", () => {
+    passes(["Hundreds of nails in every square.", "Thousands of dollars in water damage.", "Dozens of questions answered below."]);
+  });
+
+  const financed: FactsForOffers = { ...acme, financing: "Third party financing, 9.99% APR, up to 84 months, no money down" };
+  const fin = (text: string, facts: FactsForOffers = financed) =>
+    unsupportedOffers(text, facts, NOW).map((f) => f.claim).filter((c) => c === "financing_terms");
+
+  it("KK17-F1 must block: a triggering term without a payment schedule on record", () => {
+    for (const text of ["Up to 84 months to pay.", "$150 a month.", "Pay over 60 months at 9.99% APR.", "10% down.", "Low monthly payments of $99.", "48 monthly payments.", "Financing at 6.9% interest."]) {
+      expect({ text, found: fin(text) }).toEqual({ text, found: ["financing_terms"] });
+    }
+  });
+
+  it("KK17-F1 must pass: no triggering term, or a schedule on record", () => {
+    for (const text of ["9.99% APR, no money down, subject to credit approval.", "Financing available through a third party lender.", "We use a third party lender: 9.99% APR, no money down, subject to credit approval."]) {
+      expect({ text, found: unsupportedOffers(text, financed, NOW).map((f) => f.claim) }).toEqual({ text, found: [] });
+    }
+    const scheduled = { ...financed, financing: `${financed.financing}. 84 monthly payments of $16.46 per $1,000 borrowed.` };
+    expect(fin("Up to 84 months to pay.", scheduled)).toEqual([]);
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };

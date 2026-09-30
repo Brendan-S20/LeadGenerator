@@ -1449,6 +1449,47 @@ const TABLE: readonly OfferClaim[] = [
       stated(facts, ["financing"], new RegExp(match.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[- ]/g, "[- ]"), "i")),
   },
   {
+    // KK17-F1, ruling 2026-09-30 (sprint kk17): the 12 CFR 1026.24(d)(1)
+    // triggering terms in model copy: a payment amount ("$150 a month"), a
+    // number of payments or a period of repayment ("up to 84 months to pay",
+    // "48 monthly payments"), a finance charge amount, and a down payment
+    // amount ("10% down"). Each needs the down payment, the terms of
+    // repayment and the APR beside it (1026.24(d)(2)), and "terms of
+    // repayment" means the payment schedule, so it is supported only when
+    // the record's financing text states that schedule ("84 monthly payments
+    // of $16.46 per $1,000 borrowed"). "No money down" and "$0 down" do not
+    // trigger (commentary to 24(d)(1)). A rate must be written APR or annual
+    // percentage rate (1026.24(c)): "6.9% interest" blocks.
+    id: "financing_terms",
+    pattern: new RegExp(
+      [
+        "\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?\\s*(?:\\/\\s*mo(?:nth)?\\b\\.?|(?:a|per|each|every)\\s+month\\b|monthly\\b)",
+        "\\b(?:monthly\\s+)?payments?\\s+(?:of|as low as|from|starting at)\\s+\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?",
+        "\\b\\d+\\s+(?:monthly\\s+|equal\\s+)?payments\\b",
+        "\\b(?:pay|payments?|financ\\w*|loans?|apr|interest)\\b[^.!?]{0,40}?\\b(?:up to|over|for|within|across)\\s+\\d+\\s+(?:months?|years?)\\b",
+        "\\b(?:up to|over|for|within|across)\\s+\\d+\\s+(?:months?|years?)\\b[^.!?]{0,40}?\\b(?:to pay|of payments|financ\\w*|apr|loans?|interest)\\b",
+        "\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?\\s+(?:in\\s+)?(?:total\\s+)?(?:interest|finance charges?)\\b",
+        "\\b(?:(?!0(?:\\.0+)?%)\\d+(?:\\.\\d+)?%|\\$\\s?(?!0\\b)\\d[\\d,]*)\\s+down\\b",
+        "\\bdown payments?\\s+(?:of|as low as|from|starting at)\\s+(?:\\$\\s?)?\\d",
+        "\\b\\d+(?:\\.\\d+)?%\\s+(?:interest|rate|fixed rate|financing)\\b",
+      ].join("|"),
+      "i",
+    ),
+    needs: "business_facts.financing stating the full payment schedule beside the down payment and the APR, and any rate written as APR",
+    source: "INV-13; 12 CFR 1026.24(c), (d)(1), (d)(2) and commentary",
+    supported: (facts, match) => {
+      if (/%\s+(?:interest|rate|fixed rate|financing)\b/i.test(match)) return false;
+      if (/\b\d+\s+(?:monthly\s+)?payments\s+of\s+\$\s?\d/i.test(facts.financing ?? "")) return true;
+      // Past the ruling's letter, support only: a monthly amount that is the
+      // record's own monthly price ("$450 a month" against a price range of
+      // $325 to $450 per month) is a price for a service, not a credit payment.
+      const monthly = /^\$\s?(\d[\d,]*(?:\.\d{2})?)\s*(?:\/\s*mo(?:nth)?\b\.?|(?:a|per|each|every)\s+month\b|monthly\b)$/i.exec(match.trim());
+      if (!monthly) return false;
+      const amount = Number(monthly[1]!.replace(/,/g, ""));
+      return (facts.priceRanges ?? []).some((r) => /month/i.test(r.unit ?? "") && (r.low === amount || r.high === amount));
+    },
+  },
+  {
     id: "no_obligation",
     pattern: /\bno[- ]obligation\b|\bobligation[- ]free\b|\bno[- ]pressure\b/i,
     needs: "the same commitment in differentiators, description, services or methodology",
@@ -1925,9 +1966,38 @@ function familyOf(word: string | undefined): string | null {
 }
 
 /** Every claim number in a text, with its measure; E1 applied when asked. */
-function claimNumbers(text: string, applyE1: boolean): ClaimNumber[] {
+/**
+ * The statement a position sits in: sentence ends and line breaks split,
+ * as the offer scan splits.
+ */
+function statementAround(text: string, index: number): { start: number; end: number } {
+  let start = 0;
+  let end = text.length;
+  for (const m of text.matchAll(/(?<=[.!?])\s+|\n+/g)) {
+    const at = m.index!;
+    if (at + m[0].length <= index) start = at + m[0].length;
+    else if (at >= index) {
+      end = at;
+      break;
+    }
+  }
+  return { start, end };
+}
+
+/** Words that make the business a sentence's subject (ruling kk17, classes (a) and (b)). */
+function namesTheBusiness(sentence: string, name: string | null): boolean {
+  return /\b(?:we|we're|us|our)\b/i.test(sentence) || (name !== null && new RegExp(`\\b${escaped(name)}\\b`, "i").test(sentence));
+}
+
+/** Offer or term words that keep a "you" sentence a claim (E3). */
+const E3_OFFER_WORD = /\b(?:free|guarantee|guaranteed|warranty|pay|payment|payments|financing|apr|off|save|discount|trial|refund|get|receive)\b/i;
+
+/** "Hundreds of happy families", "Thousands of roofs", "Dozens of Warren homes" (KK17-P1b). */
+const ROUND_COUNT = /\b(hundreds|thousands|dozens)\s+of\s+(?:([A-Za-z'-]+)\s+)?([A-Za-z]+)\b/gi;
+
+function claimNumbers(text: string, applyE1: boolean, name: string | null = null): ClaimNumber[] {
   const folded = foldTypography(text);
-  const raw: Array<ClaimNumber & { end: number; bound: boolean; rangeOf?: number }> = [];
+  const raw: Array<ClaimNumber & { end: number; bound: boolean; rangeOf?: number; unitEnd?: number }> = [];
   for (const m of folded.matchAll(CLAIM_NUMBER)) {
     const [whole, dollar, digits, , k, pct] = m as unknown as Array<string | undefined>;
     const value = valueOf(digits!, k !== undefined);
@@ -1963,7 +2033,7 @@ function claimNumbers(text: string, applyE1: boolean): ClaimNumber[] {
       measure = unitOf(w2) ?? familyOf(w2);
       shown += `${w![1]}${w1}${w![3]}${w2}`;
     }
-    raw.push({ match: shown.trim(), value, measure: measure ?? "", index, end, bound: measure !== null });
+    raw.push({ match: shown.trim(), value, measure: measure ?? "", index, end, bound: measure !== null, unitEnd: index + shown.length });
   }
   // "20 to 25 years", "$600-$2,400", "two or three hours": both ends take the unit.
   for (let i = raw.length - 2; i >= 0; i--) {
@@ -1978,20 +2048,53 @@ function claimNumbers(text: string, applyE1: boolean): ClaimNumber[] {
       a.match = `${folded.slice(a.index, b.index)}${b.match}`;
       b.rangeOf = i;
     }
+    a.unitEnd = b.unitEnd;
   }
   const out: ClaimNumber[] = [];
   for (let i = 0; i < raw.length; i++) {
     const n = raw[i]!;
     if (!n.bound) continue;
-    if (applyE1 && n.measure.startsWith("time:")) {
-      // The span starts at the range's first end.
-      let start = n.index;
-      for (let j = i - 1; j >= 0 && raw[j]!.bound && raw[j]!.measure === n.measure && /^\s*(?:to|-|or|and|through)\s*$/i.test(folded.slice(raw[j]!.end, raw[j + 1]!.index)); j--) start = raw[j]!.index;
-      const before = folded.slice(0, start);
-      if (/\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after)(?:\s+[\w'-]+){0,2}\s+$/i.test(before)) continue;
-      if (!new RegExp(`${SPAN_EXEMPT_BEFORE}$`, "i").test(before)) continue;
+    if (applyE1) {
+      const bounds = statementAround(folded, n.index);
+      const sentence = folded.slice(bounds.start, bounds.end);
+      const business = namesTheBusiness(sentence, name);
+      // E3 (ruling kk17, class (b)): advice to the reader. A sentence with
+      // you, your or yourself, that names neither the business nor an offer
+      // or term: "Wait 30 days before you paint new siding."
+      if (/\b(?:you|your|yourself)\b/i.test(sentence) && !business && !E3_OFFER_WORD.test(sentence)) continue;
+      if (n.measure.startsWith("time:")) {
+        // The span starts at the range's first end.
+        let start = n.index;
+        for (let j = i - 1; j >= 0 && raw[j]!.bound && raw[j]!.measure === n.measure && /^\s*(?:to|-|or|and|through)\s*$/i.test(folded.slice(raw[j]!.end, raw[j + 1]!.index)); j--) start = raw[j]!.index;
+        const before = folded.slice(0, start);
+        const afterUnit = folded.slice(n.unitEnd ?? n.end, bounds.end);
+        // E1, widened by kk17 class (c) with hold, holds, held and "good for".
+        if (/\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after|hold|holds|held|good for)(?:\s+[\w'-]+){0,2}\s+$/i.test(before)) continue;
+        if (!new RegExp(`${SPAN_EXEMPT_BEFORE}$`, "i").test(before)) continue;
+        // Class (c): "N more years", "another N years", a remaining span,
+        // unless "than" follows in the sentence ("5 more years than anyone").
+        const more = /^\S+\s+more\s/i.test(folded.slice(n.index)) || /\banother\s+$/i.test(before);
+        if (more && !/\bthan\b/i.test(afterUnit)) continue;
+        // Class (a): a thing's age, when the business is not the subject.
+        // "Old" next ("30 years old", "25-year-old") or older, younger or
+        // newer than directly before.
+        const age = /^\s*-?\s*old\b/i.test(afterUnit) || /\b(?:older|younger|newer)\s+than\s+$/i.test(before);
+        if (age && !business) continue;
+      }
     }
     out.push({ match: n.match, value: n.value, measure: n.measure, index: n.index, ...(n.rangeOf !== undefined ? { rangeStart: raw[n.rangeOf]!.index } : {}) });
+  }
+  // KK17-P1b: plural round counts bound to a business quantity have no value,
+  // so they never match the record. Copy side only.
+  if (applyE1) {
+    for (const m of folded.matchAll(ROUND_COUNT)) {
+      // "Thousands of roofs" binds directly; "Dozens of Warren homes" through one word.
+      const direct = familyOf(m[2]);
+      const measure = direct ?? (m[2] !== undefined && !NOT_BETWEEN.test(m[2]) ? familyOf(m[3]) : familyOf(m[3]));
+      if (measure === null) continue;
+      const shown = direct ? `${m[1]} of ${m[2]}` : m[0];
+      out.push({ match: shown, value: Number.NaN, measure, index: m.index! });
+    }
   }
   return out;
 }
@@ -2000,7 +2103,7 @@ function claimNumbers(text: string, applyE1: boolean): ClaimNumber[] {
 const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses"]);
 
 /** Fields where a dollar amount or a percentage may stand (ruling kk16, P1 rule 6). */
-const MONEY_FIELDS = new Set(["diagnosticFee", "financing", "warranty", "freeOffers"]);
+const MONEY_FIELDS = new Set(["diagnosticFee", "financing", "warranty", "freeOffers", "insuranceLiability"]);
 
 interface NumberSupport {
   money: Set<number>;
@@ -2046,7 +2149,8 @@ function numberSupport(facts: FactsForOffers, fields: ReadonlySet<string> | unde
  */
 export function unsupportedNumbers(text: string, facts: FactsForOffers, supportFields?: ReadonlySet<string>): ClaimNumber[] {
   const support = numberSupport(facts, supportFields);
-  const missing = claimNumbers(text, true).filter((n) =>
+  const missing = claimNumbers(text, true, nameWord(facts)).filter((n) =>
+    Number.isNaN(n.value) ||
     n.measure === "money"
       ? !support.money.has(n.value)
       : n.measure === "percent"

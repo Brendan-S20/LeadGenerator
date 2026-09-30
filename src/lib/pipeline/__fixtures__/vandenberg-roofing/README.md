@@ -15,3 +15,19 @@ public sample gallery.
   leave the financing section with no figure, which the QA gate blocks
   (`pricing empty-financing-section`). No other page, the plan and the facts are unchanged. This is
   a hand edit, not a re-record: no handoff record exists for this fixture.
+- **2026-09-30, sprint kk17 (compliance ruling kk17), four hand edits, no re-record.**
+  - `pages/home.json`, the financing body again. "Up to 84 months" is a period of repayment, a
+    triggering term under 12 CFR 1026.24(d)(1) that needs a payment schedule the record does not
+    hold, and "Terms depend on credit" beside one flat APR invites the 1026.24(a) question. It now
+    reads "We use a third party lender: 9.99% APR, no money down, subject to credit approval."
+  - `pages/home.json`, the services section. The heading "Four things, one crew" and the body "The
+    same people do all of it." stated a crew count and an unrecorded claim that no subcontractors
+    are used. The heading is now "Four services. The owner is on every job." (the record
+    differentiator) and the body "Pete looks at every roof and is on site while the work happens."
+    (from the owner's bio).
+  - `pages/roof-replacement.json`, one FAQ item. "How long does it take?" / "Most houses here are one
+    or two days." stated a job duration the record does not hold. It is now "When can you come
+    look?" / "Usually the same week. We go up on the roof, not just the driveway." (methodology step
+    1, verbatim).
+  - Stored copies: versions of this fixture already stored in a database keep the old lines until
+    they are superseded or regenerated (ruling kk17). Editing the files changes only future replays.

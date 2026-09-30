@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { countWords, readingGrade, runQaGate } from "./qa";
+import { CLAIM_NUMBERS_ON_BY_DEFAULT, countWords, readingGrade, runQaGate } from "./qa";
+import { SAMPLE_FIXTURES, loadSampleFixture } from "./fixture-samples";
 import { BusinessFacts, Section, SitePage } from "@/lib/schemas/site";
 
 const facts: BusinessFacts = BusinessFacts.parse({
@@ -293,6 +294,70 @@ describe("QA gate, kk16: review scores and claim numbers", () => {
     ];
     expect(hits(faq, "INV-9 number-not-on-record")).toEqual([]);
     expect(hits(pageWith({ body: "10-year workmanship warranty." }), "INV-9 number-not-on-record")).toEqual([]);
+  });
+});
+
+/**
+ * KK17, ruling 2026-09-30 (sprint kk17): P3c at the gate, class (a) through
+ * the gate with P1 on, and the fixtures with P1 on. Run 2026-09-30 on the
+ * real clock (N1).
+ */
+describe("QA gate, kk17", () => {
+  const record = BusinessFacts.parse({
+    tenantId: "00000000-0000-0000-0000-000000000005",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+  });
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const pageWith = (body: string): SitePage[] => [
+    SitePage.parse({ path: "/", title: "Acme Roofing", metaDescription: meta, sections: [{ kind: "hero", heading: "Roof repair", body, claims: [] }] }),
+  ];
+  const rule = (body: string, name: string) =>
+    runQaGate(pageWith(body), record, undefined, undefined, "preview", {}).findings.filter((f) => f.rule === name).length;
+
+  it("KK17-P3c must pass: a decimal with a unit is a measurement, a percentage needs of and reviewers", () => {
+    for (const body of [
+      "A 2.5 hour job on average.",
+      "Our review of your roof takes 1.5 hours.",
+      "We review every 2.5 ton unit.",
+      "Rated 4.5 for fire resistance.",
+      "98% humidity rots decks; we review attics each fall.",
+    ]) {
+      expect({ body, n: rule(body, "INV-9 rating-in-copy") }).toEqual({ body, n: 0 });
+    }
+  });
+
+  it("KK17-P3c keeps blocking an invented statistic and the kk16 forms", () => {
+    for (const body of ["9 out of 10 roofs we inspect need flashing work.", "98% of reviewers recommend us.", "4.9 on Google."]) {
+      expect({ body, n: rule(body, "INV-9 rating-in-copy") }).toEqual({ body, n: 1 });
+    }
+  });
+
+  it("KK17 switch-on: the six samples pass with P1 on, and vandenberg's one remaining finding is pinned", () => {
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const sample = loadSampleFixture(slug);
+      const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", {});
+      expect({ slug, findings: report.findings }).toEqual({ slug, findings: [] });
+    }
+    // Held: vandenberg's roof-replacement FAQ says "That is $600 to $2,400
+    // instead of $14,000.", an amount strictly inside a record range (an
+    // accepted false blocker, kk16) that kk17 gave no copy fix. When that line
+    // changes, this pin changes and CLAIM_NUMBERS_ON_BY_DEFAULT can flip.
+    const dir = join(__dirname, "__fixtures__", "vandenberg-roofing");
+    const vb = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    const vbPages = readdirSync(join(dir, "pages"))
+      .filter((n) => n.endsWith(".json") && !n.includes("hallucinated"))
+      .map((n) => SitePage.parse(JSON.parse(readFileSync(join(dir, "pages", n), "utf8"))));
+    const on = runQaGate(vbPages, vb, "trades_replacement", { reviews: [] }, "preview", {});
+    expect(on.findings.filter((f) => f.severity === "blocker").map((f) => `${f.rule} ${f.where} ${f.detail.slice(0, 9)}`)).toEqual([
+      'INV-9 number-not-on-record /roof-replacement section[4] (faq) "$14,000"',
+    ]);
+    expect(CLAIM_NUMBERS_ON_BY_DEFAULT).toBe(false);
+  });
+
+  it("KK17 class (a) through the gate with P1 on: the business's age blocks on an empty record", () => {
+    expect(rule("We are 30 years old.", "INV-9 number-not-on-record")).toBe(1);
+    expect(rule("A roof that is 30 years old.", "INV-9 number-not-on-record")).toBe(0);
   });
 });
 

@@ -62,7 +62,7 @@
         },
         {
           "value": "118",
-          "label": "clients since 2015",
+          "label": "jobs completed",
           "sourceField": "jobsCompleted"
         },
         {

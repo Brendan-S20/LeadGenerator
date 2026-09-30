@@ -380,30 +380,47 @@ When one sentence names the same claim twice ("Serving Warren for 30 years" is b
 the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
 one already reported is skipped. A phrase that passed does not skip a stricter one.
 
-**KK15-P1, claim numbers (ruling kk16): built, tested, off by default.** `unsupportedNumbers` in
-`offers.ts` reads a numeral or number word bound to time (M1), money (M2), a percentage (M3) or the
-closed business-quantity list (M4), directly, hyphenated or with one word between, never across a
-line; both ends of "N to M unit" take the unit, and a range reports once. E1 exempts a time span
-after last, lasts, lasted, lasting, life, lifespan, rated, every or after, or where the named-thing
-and papers exemptions hold; E2, an FAQ item's title, is left out by `qa.ts`. Support is the same
-value and the same measure in one fact string or a typed field: time by value and unit, counts by
-value and family, `jobsCompleted` for work nouns, list lengths (`serviceArea` for towns, cities,
-communities, counties and areas; `people` for staff, employees, technicians and team members, and,
-past the ruling's letter, the people whose role says technician; `certifications`), and money and
-percentages only from `priceRanges` ends, `diagnosticFee`, `financing`, `warranty` and free offer
-terms. The support fields are a parameter (ADR-0026): every field under contract 1, the record
-minus the template-owned fields under contract 2. `runQaGate` runs it only when asked, as
-`INV-9 number-not-on-record`, because turned on it still finds, on 2026-09-30: tallypine's trust bar
-"118 clients" against `jobsCompleted` 118 (true positive by the ruling: the record counts jobs);
-tallypine's FAQ answer "Try doing it yourself for three months first" (false positive: advice to
-the reader); vandenberg's "Four things, one crew" (true positive: no crew count on record) and
-"Most houses here are one or two days" (true positive: a job duration, like the ruling's "We finish
-most roofs in 1 day"); vandenberg's "under twenty years old" twice and "older than fifteen years"
-(false positives: a thing's age, with "old" after the span, which E1 does not read); "If a repair
-will hold five more years" (false positive: a repair's life, "hold" is not on E1); the trust bar's
-"$2,000,000" against `insuranceLiability` "$2,000,000" (false positive: the record holds it, in a
-field rule 6 does not name); and "$600 to $2,400 instead of $14,000" (an amount strictly inside a
-record range, an accepted false blocker by the ruling). No star rating appears in any fixture.
+**KK15-P1, claim numbers (rulings kk16 and kk17): built, tested, off by default.** `unsupportedNumbers`
+in `offers.ts` reads a numeral or number word bound to time (M1), money (M2), a percentage (M3) or
+the closed business-quantity list (M4), directly, hyphenated or with one word between, never across
+a line; both ends of "N to M unit" take the unit, and a range reports once. Exempt: E1, a time span
+after last, lasts, lasted, lasting, life, lifespan, rated, every, after, hold, holds, held or "good
+for", or where the named-thing and papers exemptions hold; "N more" or "another N" unless "than"
+follows ("5 more years than anyone" is read); a thing's age ("old" after the span, "-old", or older,
+younger or newer than before it) when the sentence names neither we, we're, us, our nor the
+business's name word, so "We are 30 years old" is read and "A 25-year-old roof" is not; E3, advice to
+the reader, a sentence with you, your or yourself that names neither the business nor an offer or
+term word ("Wait 30 days before you paint new siding"; not "You get 30 days to pay"); and E2, an
+FAQ item's title, which `qa.ts` leaves out. **KK17-P1b:** "Hundreds of", "Thousands of" or "Dozens
+of" bound to an M4 noun is a claim number with no value and never matches the record. Support is
+the same value and the same measure in one fact string or a typed field: time by value and unit,
+counts by value and family, `jobsCompleted` for work nouns, list lengths (`serviceArea`; `people`,
+and the people whose role says technician; `certifications`), and money and percentages from
+`priceRanges` ends, `diagnosticFee`, `financing`, `warranty`, `insuranceLiability` (kk17) and free
+offer terms. The support fields are a parameter (ADR-0026). `runQaGate` runs it as
+`INV-9 number-not-on-record` only when passed `{ support? }`: `CLAIM_NUMBERS_ON_BY_DEFAULT` is false.
+**Switch-on, 2026-09-30:** with P1 on, the six samples pass with no finding, and vandenberg has one
+blocker: its roof-replacement FAQ says "That is $600 to $2,400 instead of $14,000.", an amount
+strictly inside a record range, which kk16 accepted as a false blocker and kk17 gave no copy fix.
+Turned on today, 194 tests fail, because vandenberg is the `/site` demo replay. A pin in `qa.test.ts`
+holds both facts, so a fix to that line shows up and the constant can flip. No star rating appears
+in any fixture.
+
+**Financing triggering terms (KK17-F1).** A `financing_terms` row reads the 12 CFR 1026.24(d)(1)
+triggering terms in model copy: a payment amount ("$150 a month", "monthly payments of $99"), a
+number of payments or a period of repayment in a sentence about paying or financing ("Up to 84
+months to pay", "48 monthly payments", "0% APR for 12 months"), a finance charge amount, and a down
+payment amount ("10% down"; not "no money down" or "$0 down", which the commentary says do not
+trigger). Each is supported only when the record's `financing` text states the full payment schedule
+("84 monthly payments of $16.46 per $1,000 borrowed"), per 1026.24(d)(2). A rate must be written APR
+or annual percentage rate (1026.24(c)): "6.9% interest" blocks. Past the ruling, support only: a
+monthly amount that is the record's own monthly price (a `priceRanges` end whose unit says month) is
+a price for a service, not a credit payment, so the bookkeeping sample's "$450 a month" passes.
+
+**KK17-P3c.** A decimal directly followed by a unit word is a measurement, not a score ("A 2.5 hour
+job", "a 2.5 ton unit", "Rated 4.5 for fire resistance"), and a percentage is a review score only
+with "of" and then reviews, reviewers, customers or clients within three words ("98% humidity rots
+decks" passes). "9 out of 10 roofs we inspect need flashing work" keeps blocking.
 
 **Known gaps, labeled [I].** A tenure line in a quoted review ("I have used them for 20 years") is
 scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope (KK12-R1), because

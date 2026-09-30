@@ -97,7 +97,7 @@ const RATING_IN_COPY: readonly RegExp[] = [
   /\b\d(?:\.\d{1,2})?\s*(?:\/\s*5(?:\.0)?\b|out of\s+(?:5|five)\b)/i,
   /\b\d\.\d{1,2}\s*(?:average|avg\.?|rating|rated|stars?|score)\b/i,
   // KK16-P3b(4): "for" joins the unit exemptions, so "Rated 4 for impact" passes.
-  /\b(?:rated|rating(?:\s+of)?|scored?|average(?:\s+of)?)\s+(?:an?\s+)?\d(?:\.\d{1,2})?\b(?!\s*(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh|for)\b)/i,
+  /\b(?:rated|rating(?:\s+of)?|scored?|average(?:\s+of)?)\s+(?:an?\s+)?\d(?:\.\d{1,2})?\b(?!\.\d)(?!\s*(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh|for)\b)/i,
   /\b(?:\d[\d,]*\+?|hundreds|thousands|dozens)\s+(?:of\s+)?(?:(?:five|5)[- ]star\s+|positive\s+|verified\s+|google\s+|happy\s+|glowing\s+|online\s+|customer\s+|client\s+|patient\s+)*reviews?\b/i,
 ];
 
@@ -116,11 +116,19 @@ const RATING_IN_COPY: readonly RegExp[] = [
  *     pass.
  * (2) Rating or ratings, or rated and one word, then on, by or from and a
  *     platform: "Rated excellent on Google".
- * (3) A percentage in a sentence that says review, reviews, reviewer or
- *     reviewers: "98% of reviewers recommend us".
+ * (3) A percentage with "of" and then reviews, reviewers, customers or
+ *     clients within three words: "98% of reviewers recommend us" (KK17-P3c).
  * (4) "For" joins the unit exemptions after "rated N" (above).
  */
-const DECIMAL_SCORE = /(?<![\d.])(?:[1-4]\.\d{1,2}|5\.00?)(?![\d.]*\d)/;
+/**
+ * KK17-P3c: a decimal directly followed by a unit word is a measurement, not
+ * a score ("A 2.5 hour job", "a 2.5 ton unit", "Rated 4.5 for fire
+ * resistance"). The unit words are the list in the "rated N" rule, plus ton,
+ * tons, kW and hour.
+ */
+const MEASUREMENT_UNIT =
+  "(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh|for|tons?)";
+const DECIMAL_SCORE = new RegExp(`(?<![\\d.])(?:[1-4]\\.\\d{1,2}|5\\.00?)(?![\\d.]*\\d)(?!\\s*-?\\s*${MEASUREMENT_UNIT}(?![\\w]))`, "i");
 const SCORE_ON_ITS_OWN =
   /\b\d{1,2}\s*\/\s*10\b|\b(?:\d{1,2}(?:\.\d)?|one|two|three|four|five|six|seven|eight|nine|ten)\s+out of\s+(?:5|10|five|ten)\b|\bperfect\s+(?:score|scores|ratings?|5(?:\.0)?)\b/i;
 const RATING_WORD = /\b(?:rate|rates|rated|rating|ratings|score|scores|review|reviews|reviewer|reviewers|stars|average|give us|gave us)\b/i;
@@ -129,8 +137,12 @@ const RATED_ON_PLATFORM = new RegExp(
   `\\b(?:ratings?|rated\\s+[\\w+-]+)\\s+(?:on|by|from)\\s+(?:the\\s+)?(?:${REVIEW_PLATFORM_SOURCE})\\b`,
   "i",
 );
-const PERCENT = /\d+(?:\.\d+)?\s*(?:%|percent\b)/i;
-const REVIEWER_WORD = /\breview(?:s|er|ers)?\b/i;
+/**
+ * KK17-P3c: a percentage is a review score only with "of" and then reviews,
+ * reviewers, customers or clients within three words ("98% of reviewers
+ * recommend us"); "98% humidity rots decks; we review attics" is not one.
+ */
+const REVIEW_PERCENT = /\d+(?:\.\d+)?\s*(?:%|percent\b)\s+of\s+(?:[\w'-]+\s+){0,2}(?:reviews|reviewers|customers|clients)\b/i;
 
 /** The first review score in one sentence by the P3b rules, or null. */
 function scoreIn(sentence: string): string | null {
@@ -140,8 +152,8 @@ function scoreIn(sentence: string): string | null {
   if (decimal && (RATING_WORD.test(sentence) || REVIEW_PLATFORM.test(sentence))) return decimal[0];
   const rated = RATED_ON_PLATFORM.exec(sentence);
   if (rated) return rated[0];
-  const pct = PERCENT.exec(sentence);
-  if (pct && REVIEWER_WORD.test(sentence)) return pct[0];
+  const pct = REVIEW_PERCENT.exec(sentence);
+  if (pct) return pct[0];
   return null;
 }
 
