@@ -231,6 +231,31 @@ Michigan." The win-word list stays beside the structural rule, because a win bef
 the list removed, that sentence and "Winner in 2022, finalist for the 2023 ..." went from block to
 pass in the kk14 probe.
 
+**Claims contracts and fact templates (ADR-0026, accepted 2026-09-30).** Tenure, warranty and
+guarantee terms, honors and ratings are template-owned: `TEMPLATE_OWNED_FIELDS` in
+`src/lib/industry/fact-templates.ts` is `yearFounded`, `warranty` and `honors` (the last by name
+only; the field ships with the owner confirm step, and until then no honor renders or may be
+written), and ratings come from the ProofFeed alone (P3). A generation records a claims contract.
+**Contract 1** is every stored site and fixture today: absent means 1, the WRITE prompt and the
+gate are byte for byte as before, and the fixtures' HTML in all five themes is unchanged. **Contract
+2** is every new write, and the API channel refuses to write 1: WRITE gets the record without the
+template-owned fields and a line naming the present ones with no values ("RENDERED BY THE SITE, DO
+NOT RESTATE: founding year, warranty"), OFFER_RULE's heritage sentence becomes the ban
+(`OFFER_RULE_CONTRACT_2`), and the gate adds: a Claim or TrustSignal whose `sourceField` is
+template-owned blocks (`ADR-0026 template-owned-source`); P1's supporting fields exclude the
+template-owned ones; the tenure and award rows and the rank lexicon lose their record support, so
+a hit blocks unless it sits inside a certification or licence entry named exactly as recorded ("A
+GAF Master Elite Contractor" passes against that certification); a warranty or guarantee sentence
+that states any term blocks, while "Every roof carries a warranty" passes against a record with
+one; and a `warranty` section carries a heading and an eyebrow only (`ADR-0026
+warranty-section-content`). PLAN still sees the full record. The six samples and vandenberg forced
+to contract 2 block where their copy states a template-owned fact (five samples and vandenberg);
+tallypine states none and passes. The template sentences, pinned in `fact-templates.test.ts`:
+"{year}" over "Established" (proof strip and trust bar), "Est. {year}" (hero mark), "Founded in
+{year}." (first line of `about`), "Warranty" over the warranty verbatim when it fits the 50
+character label and never cut (trust bar), and the warranty verbatim as the `warranty` section
+body. Where each is drawn, and how it looks, is the renderer's.
+
 **Rank and honor words (KK15-P2, ruling 2026-09-30 kk15).** A closed lexicon, not phrasings: best,
 #1, number one, No. 1, top, top-rated, highest-rated, best-rated, most as a superlative, leading,
 favorite, elite, preferred, winner, finalist and "top N" (claim id `rank`). "Award" and "of the Year"

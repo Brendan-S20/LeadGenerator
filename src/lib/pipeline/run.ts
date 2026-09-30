@@ -1,4 +1,4 @@
-import { SitePage, SitePlan, type BusinessFacts, type ProofFeed } from "@/lib/schemas/site";
+import { SitePage, SitePlan, type BusinessFacts, type ClaimsContract, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
 import { checkPlanFit, populatedFields, runQaGate, type QaReport, type QaSurface } from "./qa";
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
@@ -28,6 +28,12 @@ import { refuseSample } from "@/lib/schemas/sample";
  */
 
 export interface GenerationResult {
+  /**
+   * ADR-0026: present only on a contract 2 run, so a contract 1 result is
+   * exactly what it was before contracts existed. Store it as the version's
+   * `claimsContract`; absent means 1.
+   */
+  claimsContract?: 2;
   plan: SitePlan;
   pages: SitePage[];
   qa: QaReport;
@@ -154,6 +160,20 @@ export type GenerationPinErrorKind = "unknown_theme" | "malformed_presentation";
  * refused pin spends nothing. Never a fallback to the model's choice or to a
  * default theme: a regenerate that cannot keep the served look must not run.
  */
+/**
+ * ADR-0026 migration: the API channel refuses to write contract 1. Thrown
+ * before the first model call, so a misconfigured caller spends nothing.
+ */
+export class ClaimsContractError extends Error {
+  constructor(readonly channel: string) {
+    super(`The ${channel} channel writes claims contract 2 only (ADR-0026). Pass claimsContract: 2.`);
+    this.name = "ClaimsContractError";
+  }
+}
+
+/** The live model channel's label, as the app's provider bootstrap records it. */
+export const API_CHANNEL = "api";
+
 export class GenerationPinError extends Error {
   readonly name = "GenerationPinError";
   readonly kind: GenerationPinErrorKind;
@@ -235,6 +255,18 @@ export interface GenerateSiteOptions {
    * exactly the pipeline before this option existed.
    */
   ownerPhotos?: OwnerPhotoSource;
+  /**
+   * ADR-0026. Absent means 1: today's prompt and gate, byte for byte, for the
+   * fixture replay and every stored site. 2 masks the template-owned fields
+   * from WRITE and gates under contract 2. New writes pass 2.
+   */
+  claimsContract?: ClaimsContract;
+  /**
+   * The model channel this run writes on, as the provider bootstrap records it
+   * ("api", "fixture-replay", "handoff"). "api" with a contract other than 2
+   * is refused before any model call (ADR-0026 migration).
+   */
+  channel?: string;
 }
 
 /**
@@ -271,6 +303,8 @@ export async function generateSite(
   if (options.ownerPhotos) refuseSample(facts, "photo_link");
   // A refused pin refuses here, before the first model call spends anything.
   const pinned = options.pin ? acceptPin(options.pin) : undefined;
+  const claimsContract: ClaimsContract = options.claimsContract ?? 1;
+  if (options.channel === API_CHANNEL && claimsContract !== 2) throw new ClaimsContractError(options.channel);
   const { models } = providers();
   let costUsd = 0;
 
@@ -295,7 +329,7 @@ export async function generateSite(
     const page = await models.structured({
       stage: "write",
       system: WRITE_SYSTEM,
-      user: writeUser(facts, planned.value, spec),
+      user: writeUser(facts, planned.value, spec, claimsContract),
       parse: (raw) => SitePage.parse(raw),
       cachePrefix: WRITE_SYSTEM,
     });
@@ -377,7 +411,7 @@ export async function generateSite(
   }));
   const ownerCount = owners.length;
 
-  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface);
+  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface, undefined, claimsContract);
   qa.findings.push(...checkPlanFit(planned.value));
   qa.findings.push(...checkPlacedStock([...placement.images, ...owners], pages, facts, planned.value.pack));
   if (unstable) {
@@ -399,6 +433,7 @@ export async function generateSite(
   qa.passed = qa.findings.every((f) => f.severity !== "blocker");
 
   return {
+    ...(claimsContract === 2 ? { claimsContract: 2 as const } : {}),
     plan: planned.value,
     pages,
     qa,

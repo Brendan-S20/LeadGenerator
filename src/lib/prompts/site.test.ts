@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFFER_RULE, PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM, writeUser } from "./site";
+import { OFFER_RULE, OFFER_RULE_CONTRACT_2, PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM, writeUser } from "./site";
 import { THEME_IDS } from "@/lib/design/themes";
 import { BusinessFacts, REVIEW_PROVENANCE, SitePlan } from "@/lib/schemas/site";
 import { PACK_IDS } from "@/lib/industry/packs";
@@ -152,5 +152,59 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     const block = text.slice(0, text.indexOf("\n\nINDUSTRY PACK"));
     expect(block).not.toContain('"freeOffers"');
     expect(block).not.toContain('"acceptsTexts"');
+  });
+});
+
+/**
+ * ADR-0026 decision 3: under claims contract 2, WRITE sees the template-owned
+ * fields as present with no values, and OFFER_RULE's heritage sentence becomes
+ * the ban. Contract 1 is the recorded prompt, byte for byte.
+ */
+describe("writeUser under claims contract 2 (ADR-0026)", () => {
+  const facts = BusinessFacts.parse({
+    tenantId: "00000000-0000-4000-8000-0000000000ac",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+    phone: "(313) 555-0100",
+    yearFounded: 1998,
+    warranty: "10 year workmanship warranty, transferable once",
+    jobsCompleted: 1412,
+  });
+  const plan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "foundry",
+    pack: "trades_replacement",
+    pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Calls", sections: ["hero", "warranty"] }],
+  });
+
+  it("contract 1 is the default and the recorded prompt, unchanged", () => {
+    const one = writeUser(facts, plan, plan.pages[0]!);
+    expect(writeUser(facts, plan, plan.pages[0]!, 1)).toBe(one);
+    expect(one).toContain("1998");
+    expect(one).toContain("10 year workmanship warranty");
+    expect(one).toContain(OFFER_RULE);
+    expect(one).not.toContain("RENDERED BY THE SITE");
+  });
+
+  it("contract 2 gives no template-owned value, names the present ones, and bans restating them", () => {
+    const two = writeUser(facts, plan, plan.pages[0]!, 2);
+    expect(two).not.toContain("1998");
+    expect(two).not.toContain("transferable once");
+    expect(two).not.toContain("10 year workmanship warranty");
+    expect(two).not.toMatch(/"yearFounded"|"warranty"/);
+    expect(two).toContain("RENDERED BY THE SITE, DO NOT RESTATE: founding year, warranty");
+    expect(two).toContain(OFFER_RULE_CONTRACT_2);
+    expect(two).not.toContain(OFFER_RULE);
+    // Everything else the record holds is still given.
+    expect(two).toContain("1412");
+    expect(two).not.toContain("\u2014");
+  });
+
+  it("pins the contract 2 ban's load-bearing sentences", () => {
+    expect(OFFER_RULE_CONTRACT_2).toContain(
+      "Never write a\nfounding year, years in business, years of experience, a warranty or guarantee\nterm or length, an award, an honor, a ranking or a rating.",
+    );
+    expect(OFFER_RULE_CONTRACT_2).toContain("You may say a\nwarranty or guarantee exists when RENDERED BY THE SITE lists it, and nothing\nabout its terms.");
+    expect(OFFER_RULE_CONTRACT_2).toContain("A warranty section is a placeholder the site fills from the record");
   });
 });

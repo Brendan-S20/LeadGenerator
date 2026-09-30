@@ -1,3 +1,5 @@
+import type { BusinessFacts, ClaimsContract } from "@/lib/schemas/site";
+
 /**
  * Offers and capability claims. INV-9, docs/07 "Offers and capability claims".
  *
@@ -63,7 +65,6 @@
  * pipeline-engineer's (interface in the industry-analyst journal entry of
  * 2026-09-29).
  */
-import type { BusinessFacts } from "@/lib/schemas/site";
 
 export const FREE_OFFER_KINDS = [
   "estimate",
@@ -2261,6 +2262,55 @@ function repaymentPeriods(sentence: string, financingSection: boolean, facts: Fa
 }
 
 /* ------------------------------------------------------------------ */
+/* Claims contract 2 (ADR-0026 decision 4)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The record's certification and licence entries, as written, folded: under
+ * contract 2 the only text in which a tenure, award or rank word may stand
+ * ("GAF Master Elite Contractor" named exactly as recorded).
+ */
+function verbatimEntries(facts: FactsForOffers): string[] {
+  const entries = [
+    ...(facts.certifications ?? []),
+    ...(facts.licenses ?? []).flatMap((l) => [l.kind, ...(l.number ? [`${l.kind} ${l.number}`, l.number] : [])]),
+  ];
+  return entries.map((e) => foldTypography(e).trim()).filter((e) => e.length > 0);
+}
+
+/** True when a verbatim certification or licence entry in the sentence covers [start, end). */
+function verbatimEntryCovers(sentence: string, start: number, end: number, facts: FactsForOffers): boolean {
+  const lower = sentence.toLowerCase();
+  for (const entry of verbatimEntries(facts)) {
+    const needle = entry.toLowerCase();
+    for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, at + 1)) {
+      if (at <= start && end <= at + needle.length) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Support under contract 2. Tenure and award rows describe the business and
+ * lose their record path: they pass only inside a verbatim certification or
+ * licence entry. A warranty or guarantee sentence passes only with no term in
+ * it: the model may say a warranty exists, and nothing about its terms. Every
+ * other row keeps its contract 1 answer.
+ */
+function contract2Supported(
+  id: OfferClaimId,
+  supported: boolean,
+  sentence: string,
+  start: number,
+  end: number,
+  facts: FactsForOffers,
+): boolean {
+  if (id === "tenure" || id === "award") return verbatimEntryCovers(sentence, start, end, facts);
+  if (id === "warranty" || id === "guarantee") return supported && termsOf(sentence).length === 0;
+  return supported;
+}
+
+/* ------------------------------------------------------------------ */
 /* API                                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -2336,7 +2386,16 @@ export function unsupportedOffers(
   facts: FactsForOffers,
   now: Date = new Date(),
   /** The section the text comes from: a financing section reads every repayment period (KK18-F1b). */
-  options: { financingSection?: boolean } = {},
+  options: {
+    financingSection?: boolean;
+    /**
+     * ADR-0026. Under 2 the tenure and award rows and the rank lexicon lose
+     * their record support, except inside a verbatim certification or licence
+     * entry, and a warranty or guarantee sentence that states a term blocks.
+     * Absent means 1.
+     */
+    claimsContract?: ClaimsContract;
+  } = {},
 ): UnsupportedOffer[] {
   const out: UnsupportedOffer[] = [];
   const seen = new Set<string>();
@@ -2350,7 +2409,9 @@ export function unsupportedOffers(
       for (const { text: match, index } of affirmedMatchesAt(claim.pattern, sentence.text, COPY_NEGATION)) {
         const end = index + match.length;
         if (claim.id === "award") honorSpans.push({ start: index, end });
-        if (claim.supported(facts, match, year, { before: sentence.text.slice(0, index), after: sentence.text.slice(end) })) continue;
+        let supported = claim.supported(facts, match, year, { before: sentence.text.slice(0, index), after: sentence.text.slice(end) });
+        if (options.claimsContract === 2) supported = contract2Supported(claim.id, supported, sentence.text, index, end, facts);
+        if (supported) continue;
         // One defect, one finding: a later row's phrase inside one already
         // reported for the same claim is the same claim. Only a reported
         // phrase suppresses, so a stricter later row is still checked when an
@@ -2389,7 +2450,8 @@ export function unsupportedOffers(
       // rows decide it, nomination and win alike (KK12-F4, KK13-F4b, KK14-F4c).
       if (/^(?:winners?|finalists?)$/i.test(word) && honorSpans.length > 0) continue;
       const phrase = rankPhrase(sentence.text, index, word, facts);
-      if (phrase === null || rankOnRecord(facts, phrase)) continue;
+      if (phrase === null) continue;
+      if (options.claimsContract === 2 ? verbatimEntryCovers(sentence.text, index, end, facts) : rankOnRecord(facts, phrase)) continue;
       const shown = [...phrase.name, word, ...phrase.after].join(" ");
       const key = `rank:${shown.toLowerCase()}`;
       if (seen.has(key)) continue;
@@ -2413,11 +2475,12 @@ export function unsupportedAction(
   action: { label: string; href: string; kind: string },
   facts: FactsForOffers,
   now: Date = new Date(),
+  claimsContract: ClaimsContract = 1,
 ): UnsupportedOffer | null {
   const target = action.href.trim().toLowerCase();
   const texts = action.kind === "text" || target.startsWith("sms:") || target.startsWith("smsto:");
   if (texts && facts.acceptsTexts !== true) {
     return { claim: "text_us", match: action.href, needs: "business_facts.acceptsTexts true", source: "INV-9" };
   }
-  return unsupportedOffers(action.label, facts, now)[0] ?? null;
+  return unsupportedOffers(action.label, facts, now, { claimsContract })[0] ?? null;
 }

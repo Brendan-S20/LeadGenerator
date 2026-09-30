@@ -292,6 +292,17 @@ export const SitePlan = z.object({
 });
 export type SitePlan = z.infer<typeof SitePlan>;
 
+/**
+ * The claims contract a generation was written and gated under (ADR-0026).
+ * 1: today's contract, the model may state tenure and warranty terms and the
+ * gate judges support. 2: those families are template-owned, rendered from the
+ * record, and never stated in model copy. Absent means 1, in stored inputs and
+ * in a fixture's handoff record, so every existing site parses and renders as
+ * before. The API channel refuses to write 1.
+ */
+export const ClaimsContract = z.union([z.literal(1), z.literal(2)]);
+export type ClaimsContract = z.infer<typeof ClaimsContract>;
+
 /** The confirmed record. The only legitimate input to generation. ADR-0003. */
 export const BusinessFacts = z.object({
   tenantId: z.string().uuid(),

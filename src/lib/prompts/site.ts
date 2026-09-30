@@ -1,4 +1,5 @@
-import type { BusinessFacts, SitePlan } from "@/lib/schemas/site";
+import type { BusinessFacts, ClaimsContract, SitePlan } from "@/lib/schemas/site";
+import { maskTemplateOwned, writeMaskLine } from "@/lib/industry/fact-templates";
 import { ctaFor, pack } from "@/lib/industry/packs";
 
 /**
@@ -68,6 +69,33 @@ experience only from yearFounded (that year, or no more years than have passed
 since it), and family owned, generations, locally owned, independently owned,
 veteran, woman or minority owned, or an award only when description or
 differentiators says so, and name only an award the record names.
+Words like these are claims even in a button, a heading, a question or a meta
+description. When the record is silent, leave them out.
+`.trim();
+
+/**
+ * OFFER_RULE under claims contract 2 (ADR-0026 decision 3). The heritage
+ * sentence becomes the ban: founding year, spans, warranty and guarantee
+ * terms, awards, honors, rankings and ratings are drawn by the site from the
+ * record, and WRITE is not given their values. Contract 1 keeps OFFER_RULE
+ * above byte for byte, so every recorded prompt hash stands.
+ */
+export const OFFER_RULE_CONTRACT_2 = `
+OFFERS: call something free only when freeOffers in the CONFIRMED FACTS lists
+that kind, and write "text us" or link a text only when acceptsTexts is true.
+Write 24/7, same day, a response time, emergency service, licensed, certified,
+insured, bonded, a warranty, a guarantee, financing, no obligation, walk-ins or
+accepting new patients or clients only when the CONFIRMED FACTS say it.
+The site itself renders the founding year, the warranty and any honor from the
+record, and your CONFIRMED FACTS do not carry their values. Never write a
+founding year, years in business, years of experience, a warranty or guarantee
+term or length, an award, an honor, a ranking or a rating. You may say a
+warranty or guarantee exists when RENDERED BY THE SITE lists it, and nothing
+about its terms. A certification or licence may be named exactly as recorded.
+Family owned, generations, locally owned, independently owned, veteran, woman
+or minority owned only when description or differentiators says so.
+A warranty section is a placeholder the site fills from the record: give it
+only a heading and, if the section calls for one, an eyebrow.
 Words like these are claims even in a button, a heading, a question or a meta
 description. When the record is silent, leave them out.
 `.trim();
@@ -179,10 +207,17 @@ export function planUser(facts: BusinessFacts): string {
   return `CONFIRMED FACTS\n${JSON.stringify(facts, null, 2)}`;
 }
 
+/**
+ * The WRITE user prompt. Contract 1 (the default, every stored site and
+ * fixture) is the prompt as recorded, byte for byte. Contract 2 (ADR-0026)
+ * gives WRITE the record with the template-owned fields removed, a line naming
+ * the ones present with no values, and OFFER_RULE_CONTRACT_2.
+ */
 export function writeUser(
   facts: BusinessFacts,
   plan: SitePlan,
   spec: SitePlan["pages"][number],
+  claimsContract: ClaimsContract = 1,
 ): string {
   const industry = pack(plan.pack);
   // The actions this business's record supports, never the pack's raw labels:
@@ -193,13 +228,16 @@ export function writeUser(
     ? `PRIMARY ACTION: ${cta.primary}. Write its conditions, exactly as recorded, on the same page as the action: ${cta.primaryTerms}`
     : `PRIMARY ACTION: ${cta.primary}.`;
   const secondary = cta.secondary.length > 0 ? `SECONDARY: ${cta.secondary.join(", ")}.` : "SECONDARY: none.";
+  const contract2 = claimsContract === 2;
+  const mask = contract2 ? writeMaskLine(facts) : null;
   return [
-    `CONFIRMED FACTS\n${JSON.stringify(facts, null, 2)}`,
+    `CONFIRMED FACTS\n${JSON.stringify(contract2 ? maskTemplateOwned(facts) : facts, null, 2)}`,
+    ...(mask ? [mask] : []),
     `INDUSTRY PACK: ${industry.label}`,
     `WHAT THIS BUYER IS AFRAID OF: ${industry.coreFear}`,
     `${primary} ${secondary}`,
     `BANNED CTA LABELS: ${cta.banned.join(", ")}`,
-    OFFER_RULE,
+    contract2 ? OFFER_RULE_CONTRACT_2 : OFFER_RULE,
     `WORD BUDGET FOR THE HOME PAGE: ${industry.words.min} to ${industry.words.max}, target ${industry.words.target}`,
     `READING GRADE CEILING: ${industry.readingGrade}`,
     `BANNED PHRASES: ${industry.bannedCopy.join("; ")}`,

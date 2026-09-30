@@ -503,6 +503,92 @@ describe("QA gate, kk19", () => {
   });
 });
 
+/**
+ * ADR-0026 decision 4, the claims contract 2 gate. Each rule is planted both
+ * ways: contract 1 passes what the record supports, contract 2 blocks it
+ * because the site renders it from the record. Run 2026-09-30 on the real
+ * clock (N1).
+ */
+describe("QA gate under claims contract 2 (ADR-0026)", () => {
+  const record = BusinessFacts.parse({
+    tenantId: "00000000-0000-0000-0000-000000000026",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+    yearFounded: 1998,
+    warranty: "10 year workmanship warranty",
+    certifications: ["GAF Master Elite Contractor", "Angi Super Service Award 2023"],
+    differentiators: ["Our elite crew of four"],
+    jobsCompleted: 1412,
+  });
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const page = (over: Partial<Section>): SitePage[] => [
+    SitePage.parse({ path: "/", title: "Acme Roofing", metaDescription: meta, sections: [{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", claims: [], ...over }] }),
+  ];
+  const gate = (pages: SitePage[], contract: 1 | 2) => runQaGate(pages, record, undefined, undefined, "preview", undefined, contract);
+  const rules = (pages: SitePage[], contract: 1 | 2) => gate(pages, contract).findings.map((f) => f.rule);
+  const offers = (body: string, contract: 1 | 2) =>
+    gate(page({ body }), contract).findings.filter((f) => f.rule === "INV-9 unsupported-offer").map((f) => /\((\w+)\)/.exec(f.detail)?.[1]);
+
+  it("must block: a claim or trust signal citing a template-owned field", () => {
+    const signal = page({ signals: [{ value: "1998", label: "the year we opened", sourceField: "yearFounded" }] });
+    const claim = page({ claims: [{ text: "10 year workmanship warranty", sourceField: "warranty" }] });
+    expect(rules(signal, 1)).not.toContain("ADR-0026 template-owned-source");
+    expect(rules(signal, 2)).toContain("ADR-0026 template-owned-source");
+    expect(rules(claim, 1)).not.toContain("ADR-0026 template-owned-source");
+    expect(rules(claim, 2)).toContain("ADR-0026 template-owned-source");
+  });
+
+  it("must block: P1 drops the template-owned fields from its support", () => {
+    expect(rules(page({ body: "Roofs since 1998. 10-year workmanship warranty." }), 1)).not.toContain("INV-9 number-not-on-record");
+    expect(rules(page({ body: "A 10-year workmanship warranty on every roof." }), 2)).toContain("INV-9 number-not-on-record");
+    // A field that is not template-owned still supports.
+    expect(rules(page({ body: "1,412 roofs so far." }), 2)).not.toContain("INV-9 number-not-on-record");
+  });
+
+  it("must block: tenure and award lose their record path", () => {
+    expect(offers("Serving Warren since 1998.", 1)).toEqual([]);
+    expect(offers("Serving Warren since 1998.", 2)).toContain("tenure");
+    expect(offers("Winner of the 2023 Angi Super Service Award.", 1)).toEqual([]);
+    expect(offers("Winner of the 2023 Angi Super Service Award.", 2)).toContain("award");
+  });
+
+  it("must pass: a certification named exactly as recorded", () => {
+    expect(offers("Angi Super Service Award 2023.", 2)).toEqual([]);
+    expect(offers("A GAF Master Elite Contractor.", 2)).toEqual([]);
+  });
+
+  it("must block: the rank lexicon loses its record path outside a verbatim entry", () => {
+    expect(offers("Our elite crew handles every job.", 1)).toEqual([]);
+    expect(offers("Our elite crew handles every job.", 2)).toContain("rank");
+  });
+
+  it("must block: any warranty term in model copy; a bare warranty mention passes", () => {
+    expect(offers("A 10 year workmanship warranty on every roof.", 1)).toEqual([]);
+    expect(offers("A 10 year workmanship warranty on every roof.", 2)).toContain("warranty");
+    expect(offers("Every roof carries a warranty.", 2)).toEqual([]);
+  });
+
+  it("must block: a warranty section with anything but a heading and an eyebrow", () => {
+    const filled = page({ kind: "warranty", body: "Every roof carries a warranty." });
+    const bare = page({ kind: "warranty", body: undefined, eyebrow: "Warranty" });
+    expect(rules(filled, 1)).not.toContain("ADR-0026 warranty-section-content");
+    expect(rules(filled, 2)).toContain("ADR-0026 warranty-section-content");
+    expect(rules(bare, 2)).not.toContain("ADR-0026 warranty-section-content");
+  });
+
+  it("samples forced to contract 2 block, proving the barred set bites; contract 1 passes them all", () => {
+    const blocked: string[] = [];
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const sample = loadSampleFixture(slug);
+      expect({ slug, one: runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview").passed }).toEqual({ slug, one: true });
+      const two = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", undefined, 2);
+      if (!two.passed) blocked.push(slug);
+    }
+    // Tallypine states no founding year and carries no warranty: nothing is barred.
+    expect(blocked.sort()).toEqual(["birchcombe-cabinet-works", "quarrenby-marine", "thornquay-auto-repair", "varrowmere-electric", "wendlecote-plumbing"]);
+  });
+});
+
 describe("readability", () => {
   it("scores plain copy at a low grade and dense copy at a high one", () => {
     const plain = "We fix roofs. We work in Grosse Pointe. Call us and we come look at it.";

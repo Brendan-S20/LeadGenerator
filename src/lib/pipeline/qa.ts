@@ -1,4 +1,5 @@
-import type { BusinessFacts, ProofFeed, ReviewProvenance, Section, SitePage, SitePlan } from "@/lib/schemas/site";
+import type { BusinessFacts, ClaimsContract, ProofFeed, ReviewProvenance, Section, SitePage, SitePlan } from "@/lib/schemas/site";
+import { TEMPLATE_OWNED_FIELDS, isTemplateOwned } from "@/lib/industry/fact-templates";
 import { theme, type ThemeId } from "@/lib/design/themes";
 import {
   BANNED_HEADINGS,
@@ -182,6 +183,52 @@ export const CLAIM_NUMBERS_ON_BY_DEFAULT = true;
 export interface ClaimNumberCheck {
   /** The record fields that may support a claim number; absent means every field. */
   support?: ReadonlySet<string>;
+}
+
+/**
+ * ADR-0026 decision 4, the field checks of claims contract 2. A Claim or a
+ * TrustSignal whose `sourceField` is template-owned blocks: the renderer draws
+ * that fact, the model does not restate it. A `warranty` section is a
+ * placeholder the renderer fills with the warranty verbatim, so it carries a
+ * heading and an eyebrow only, as a `reviews` section does.
+ */
+function contract2Findings(section: Section, where: string): Finding[] {
+  const out: Finding[] = [];
+  const owned = [
+    ...section.claims.map((c) => ({ field: c.sourceField, what: `Claim "${c.text}"` })),
+    ...section.signals.map((sg) => ({ field: sg.sourceField, what: `Trust signal "${sg.value} ${sg.label}"` })),
+  ].filter((x) => isTemplateOwned(x.field));
+  for (const x of owned) {
+    out.push({
+      severity: "blocker",
+      rule: "ADR-0026 template-owned-source",
+      where,
+      detail: `${x.what} cites business_facts.${x.field}, which the site renders from the record through a fixed template (${TEMPLATE_OWNED_FIELDS.join(", ")}). Under claims contract 2 the model never restates it. Drop it.`,
+    });
+  }
+  if (section.kind === "warranty") {
+    const filled =
+      (section.body ?? "").trim() !== "" ||
+      section.takeaways.length > 0 ||
+      section.claims.length > 0 ||
+      section.items.length > 0 ||
+      section.bullets.length > 0 ||
+      section.prices.length > 0 ||
+      section.gallery.length > 0 ||
+      section.people.length > 0 ||
+      section.signals.length > 0 ||
+      section.priceDrivers.length > 0;
+    if (filled) {
+      out.push({
+        severity: "blocker",
+        rule: "ADR-0026 warranty-section-content",
+        where,
+        detail:
+          "A warranty section under claims contract 2 is a placeholder: the site renders the warranty on record verbatim as its body. Give it a heading and an eyebrow only.",
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -511,7 +558,19 @@ export function runQaGate(
    * minus its template-owned fields, so a warranty term in model copy blocks.
    */
   claimNumbers: ClaimNumberCheck | null | undefined = CLAIM_NUMBERS_ON_BY_DEFAULT ? {} : undefined,
+  /**
+   * ADR-0026. Absent means 1, the contract every stored site and fixture was
+   * written under, gated exactly as before. Under 2 the template-owned fields
+   * are the renderer's: see `contract2Findings` and the offer scan.
+   */
+  claimsContract: ClaimsContract = 1,
 ): QaReport {
+  const contract2 = claimsContract === 2;
+  // Contract 2: P1's support drops every template-owned field (ADR-0026
+  // decision 4) unless a caller passes its own support set.
+  if (contract2 && claimNumbers && claimNumbers.support === undefined) {
+    claimNumbers = { support: new Set(Object.keys(facts).filter((k) => !isTemplateOwned(k))) };
+  }
   const findings: Finding[] = [];
   const known = populatedFields(facts);
   const industry = packId ? pack(packId) : null;
@@ -538,7 +597,8 @@ export function runQaGate(
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
       findings.push(...ratingFinding(text, `${page.path} ${field}`));
       if (claimNumbers) findings.push(...numberFindings(text, `${page.path} ${field}`, facts, claimNumbers.support));
-      for (const hit of unsupportedOffers(text, facts)) {
+
+      for (const hit of unsupportedOffers(text, facts, undefined, { claimsContract })) {
         findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
       }
     }
@@ -559,7 +619,7 @@ export function runQaGate(
         ...copyStrings({ ...section, signals: [] }),
         ...section.signals.map((s) => `${s.value} ${s.label}`),
       ].join("\n");
-      const offerHits = unsupportedOffers(writtenCopy, facts, undefined, { financingSection: section.kind === "financing" });
+      const offerHits = unsupportedOffers(writtenCopy, facts, undefined, { financingSection: section.kind === "financing", claimsContract });
       // KK15-P3: every string a reader sees on the section, signals joined.
       findings.push(...ratingFinding(writtenCopy, where));
       // KK15-P1: the same strings, less an FAQ item's title (E2: the
@@ -575,11 +635,11 @@ export function runQaGate(
       for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
       const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
       for (const action of section.actions) {
-        const hit = unsupportedAction(action, facts);
+        const hit = unsupportedAction(action, facts, undefined, claimsContract);
         if (!hit || offerSeen.has(`${hit.claim}:${hit.match.toLowerCase()}`)) continue;
         // An sms: link under a "Text Us" label is one defect, already named by
         // the label. Under any other label the target is the only tell.
-        if (unsupportedOffers(action.label, facts).some((h) => h.claim === hit.claim)) continue;
+        if (unsupportedOffers(action.label, facts, undefined, { claimsContract }).some((h) => h.claim === hit.claim)) continue;
         findings.push(offerFinding(hit, `${where} action "${action.label}"`, "Links"));
       }
 
@@ -597,6 +657,8 @@ export function runQaGate(
               : `A "${section.kind}" section is written from ${backing.map((f) => `business_facts.${f}`).join(" or ")}, and none is populated. Remove it.`,
         });
       }
+
+      if (contract2) findings.push(...contract2Findings(section, where));
 
       // INV-9. Every claim must trace to a populated field of the confirmed record.
       for (const claim of section.claims) {
