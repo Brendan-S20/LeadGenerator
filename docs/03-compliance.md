@@ -12,6 +12,140 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk17): P1 switch-on
+
+**What was reviewed.** Pushed commit 3551964: `src/lib/pipeline/{qa.ts,qa.test.ts}`, `src/lib/industry/{offers.ts,offers.test.ts}`, vandenberg's `pages/home.json` and new README, docs/07, and the journal entry.
+
+**How it was run.** Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- The industry, pipeline and site suites: 30 files, 1059 passed.
+- Fail first is confirmed. The new tests, run against 3551964's parent in a detached worktree, fail on every must-block case.
+- The 580 probe pairs from kk12 to kk16 (a sentence and a record each) were replayed. 25 moved from pass to block. 3 moved from block to pass, and all three are the ones ruled in kk16: "Rated 4 for impact.", "Our best work happened in 2024." and "Our most common job is a leak repair."
+- No offer-scan finding changed on the 1812 fixture strings.
+- This office probed a further 124 sentences, reading P1 directly with P1 switched on.
+
+**Merge of 3551964: PASS.**
+
+### P3 and P3b: PASS. KK15-P3 is closed.
+
+All fifteen kk16 must-block sentences block. The must-pass list passes.
+
+**The departure is accepted.** N/10, "N out of 5 or 10", "five out of five", "ten out of ten" and "perfect score / rating(s) / 5" now block on their own. This office's own must-block list needed that.
+
+**KK17-P3c, no deadline, before the measured live run.** These are false blockers. The direction is safe, but each one costs a `qa_failed`:
+- "A 2.5 hour job on average."
+- "Our review of your roof takes 1.5 hours."
+- "We review every 2.5 ton unit."
+- "Rated 4.5 for fire resistance."
+- "98% humidity rots decks; we review attics each fall."
+
+The fix:
+- A decimal directly followed by a unit word is a measurement, not a score. The unit words are the list in the `rated N` rule, plus ton, tons, kW and hour.
+- The percentage rule needs "of" and then reviews, reviewers, customers or clients within three words.
+
+"9 out of 10 roofs we inspect need flashing work" keeps blocking. It is an invented statistic.
+
+### P2, P2a and P2b: PASS.
+
+**The our/my exemption is accepted, and so is the kk15 pin flip.** "Our most trusted technician is Pete." ranks the business against itself.
+- These block: "Our best-in-class crew.", "Our top-rated crew.", "Our crew is the best in Warren." and "Our best in Warren."
+- P2a holds.
+
+**P2b's extra exclusions (suggest, invest, harvest and the like) are accepted.** They are not adjectives, and no superlative sits on the list.
+- These block: "The cheapest roofer in Warren", "The finest craftsmanship", "Warren's friendliest roofer" and "The newest roofing company in Warren".
+- Accepted false blocker: "The lowest price is not always the best value."
+
+### The vandenberg financing line: not acceptable as written.
+
+The line is "We use a third party lender: 9.99% APR for up to 84 months, no money down. Terms depend on credit."
+
+**Why.** Reg Z's advertising rules bind every advertiser, not just creditors: "All persons must comply with the advertising provisions in §§ 1026.16 and 1026.24, not just those that meet the definition of creditor" (comment 2(a)(2), read today at consumerfinance.gov).
+- "Up to 84 months" states a period of repayment. That is a triggering term under 12 CFR 1026.24(d)(1).
+- A triggering term requires the down payment, the terms of repayment and the APR (1026.24(d)(2)).
+- "Terms of repayment" means the payment schedule (comment 24(d)(2)), for example "48 monthly payments of $27.83 per $1,000 borrowed". The record holds no schedule, so this line cannot carry one.
+- "No money down" does not trigger. The commentary to 24(d)(1) says statements such as "no downpayment" do not.
+- "Terms depend on credit" beside a single flat APR invites the 24(a) question. That rule says an advertiser "may not advertise a very low annual percentage rate that will not in fact be available".
+
+**Replacement, by hand, with a README note:** "We use a third party lender: 9.99% APR, no money down, subject to credit approval."
+- It states only record terms.
+- It uses "APR", which 1026.24(c) permits.
+- It has no triggering term.
+- It keeps a figure, so `pricing empty-financing-section` passes. This office ran it against vandenberg's record and it passes.
+
+That the business is fictional does not change the answer. This fixture is what `/site` replays for every generation, and it is what the generator learns to imitate.
+
+**Stored copies.** Previously stored vandenberg versions keep the false "$189 a month" sentence. The queen supersedes or regenerates every stored vandenberg version before `/site` or that demo is shown to anyone outside The North. This office has not read the live database and does not.
+
+**KK17-F1, with the kk15 deadline** (industry-analyst, `offers.ts`). The financing row reads the 1026.24(d)(1) triggering terms in model copy:
+- a payment amount;
+- a number of payments or a period of repayment;
+- a finance charge amount;
+- a required down payment amount.
+
+Any of these blocks unless the record's `financing` text itself states the full payment schedule. A rate in model copy must be written "APR" or "annual percentage rate".
+- **Must block:** "Up to 84 months to pay.", "$150 a month.", "Pay over 60 months at 9.99% APR.", "10% down."
+- **Must pass:** "9.99% APR, no money down, subject to credit approval.", "Financing available through a third party lender" (when the record carries financing).
+
+### P1: switch it on once these land
+
+**Class (a), a thing's age: exempt, but only when the business is not the subject.** The exemption applies when:
+- "old" follows the span as the next word, or as "-old" in "25-year-old"; or
+- "older than", "younger than" or "newer than" sits directly before the span;
+
+and, in both cases, the sentence holds none of: we, we're, us, our, or the displayName's name word.
+
+This office found that the tenure rows already let the business-subject form through on an empty record: "We are 30 years old.", "Acme is over 30 years old.", "Our company is 25 years old." and "Acme Roofing: 30 years old and still climbing." all pass today. The F1 "old" exemption does not read the subject. P1 with this rule closes them.
+- **Must block:** those four sentences, and "We're a 25-year-old family shop."
+- **Must pass:** "If the roof is under twenty years old, a repair usually holds.", "Gutters older than fifteen years usually leak at the seams.", "A roof that is 30 years old.", "A 25-year-old roof.", "If your roof is 20 years old."
+
+**Class (b), advice to the reader: exempt under E3.** E3 applies when the sentence holds you, your or yourself, and none of the following:
+- we, us, our, or the name word;
+- an offer or term word: free, guarantee, guaranteed, warranty, pay, payment, payments, financing, APR, off, save, discount, trial, refund, get, receive.
+
+- **Must pass:** "Try doing it yourself for three months first.", "Wait 30 days before you paint new siding."
+- **Must block:** "You get 30 days to pay.", "Your first 30 days are free.", "You will have us out within 1 hour."
+- **Accepted false blocker:** "Give new caulk 2 days to cure." It has no "you". A general imperative test would be a word list, and this office will not start one.
+
+**Class (c), a remaining lifespan: E1 widens.** Hold, holds, held and "good for" join E1's words. A span written "N more <unit>" or "another N <unit>" is exempt unless "than" follows it in the sentence.
+- **Must pass:** "If a repair will hold five more years we will say so.", "Most furnaces are good for 15 to 20 years."
+- **Must block:** "We've been roofing Warren for 5 more years than anyone."
+
+**Class (d), insurance limits: supported.** `insuranceLiability` joins the money fields.
+- **Must pass:** "$2,000,000 in liability coverage." with "$2,000,000 general liability" on record.
+
+**What went past the letter is accepted, support only:** technicians counted by role, and "Open 24 hours" held by round-the-clock hours. Leaving a bare four-digit year to the tenure rows is also accepted.
+
+**KK17-P1b, with the kk15 deadline.** Plural round counts bound to M4 are claim numbers with no value, so they never match the record. They pass today:
+- **Must block:** "Hundreds of happy families.", "Thousands of roofs.", "Dozens of Warren homes."
+
+Today the gate only warns on "hundreds of".
+
+**Switch-on condition.** Flip `CLAIM_NUMBERS_ON_BY_DEFAULT` to true once all of the following hold:
+- (a) to (d) are built, each red first;
+- the three true positives below are fixed;
+- the six samples and vandenberg pass with P1 on;
+- the proof lists every remaining P1 finding across the fixtures, and there should be none.
+
+P1b and F1 may follow. They are not conditions of the flip.
+
+### The true positives: copy decisions
+
+**Tallypine, home trust bar.** The value "118" stays. The label "clients since 2015" becomes "jobs completed", which is the record's own measure (`jobsCompleted`, 118). Checked: it passes the gate.
+- A hand edit is allowed now, with a note in `src/lib/pipeline/__fixtures__/tallypine-bookkeeping/README.md`.
+- **Condition:** `SAMPLES_GALLERY_APPROVED` does not flip until tallypine is re-recorded through the handoff channel. The gallery intro says "We built each site the way we build a real one", and a hand-corrected page was not built that way.
+
+**Vandenberg, home services section.** The heading "Four things, one crew" and the body "The same people do all of it." both state what the record does not. The body is an unrecorded claim that no subcontractors are used, which the gate does not read.
+- The heading becomes "Four services. The owner is on every job." This is the record differentiator.
+- The body becomes "Pete looks at every roof and is on site while the work happens." This is from the owner's bio.
+- Both pass the gate against vandenberg's record.
+
+**Vandenberg, roof-replacement FAQ.** "How long does it take?" / "Most houses here are one or two days." states a duration the record does not hold.
+- Replace the item with one the record answers: "When can you come look?" / "Usually the same week. We go up on the roof, not just the driveway." The answer is methodology step 1, verbatim.
+- If the section keeps its minimum without the item, deleting it is also acceptable.
+
+These are hand edits to vandenberg, noted in its README, as done for the financing line. There is no handoff record to re-record, and vandenberg is not a sample.
+
+**Deadline.** F1 and P1b carry the kk15 deadline: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll. P1 switch-on is due by the same date.
+
 ## Ruling 2026-09-30 (sprint kk16): P3, P2, P1 scope
 
 Reviewed pushed be520d8 (`src/lib/pipeline/{qa.ts,qa.test.ts}`, `src/lib/industry/{offers.ts,offers.test.ts}`, docs/07, the journal entry) and ADR-0026 (Proposed).
