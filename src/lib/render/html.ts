@@ -1,11 +1,14 @@
 import type {
   Action,
   BusinessFacts,
+  ClaimsContract,
   ProofFeed,
   Section,
   SitePage,
   SitePlan,
+  TrustSignal,
 } from "@/lib/schemas/site";
+import { establishedCell, establishedMark, templatePlacements } from "@/lib/industry/fact-templates";
 import { localBusinessJsonLd } from "@/lib/pipeline/dress";
 import { DENSITY, TYPE, fluid } from "@/lib/design/tokens";
 import { theme as getTheme, type Theme } from "@/lib/design/themes";
@@ -105,6 +108,15 @@ export interface RenderInput {
    * nothing answers logs a console error on every load.
    */
   favicon?: boolean;
+  /**
+   * The claims contract the page copy was written and gated under (ADR-0026).
+   * Absent or 1: every stored site and fixture today, rendered byte for byte
+   * as before. 2: tenure and warranty are template-owned, so the renderer also
+   * draws `templatePlacements(facts)` where the pack already put the section:
+   * the trust bar cells, the first line of `about`, the body of `warranty`.
+   * See `drawTemplates`.
+   */
+  claimsContract?: ClaimsContract;
 }
 
 function esc(s: string): string {
@@ -450,8 +462,10 @@ function proofStrip(facts: BusinessFacts, proof?: ProofFeed): string {
   if (licence) {
     cells.push(proofCell(`#${esc(licence.number!)}`, `#${licence.number!}`, licence.kind));
   }
-  if (facts.yearFounded) {
-    cells.push(proofCell(String(facts.yearFounded), String(facts.yearFounded), "Established"));
+  /* ADR-0026: the tenure cell is a fixed template, drawn from the record under every contract. */
+  const established = establishedCell(facts);
+  if (established) {
+    cells.push(proofCell(established.value, established.value, established.label));
   }
   if (cells.length === 0) return "";
   return `<div class="proofstrip">${cells.join("")}</div>`;
@@ -484,10 +498,11 @@ function brandLockup(facts: BusinessFacts): string {
  * noise to anyone listening rather than looking.
  */
 function heroMark(facts: BusinessFacts): string {
+  const mark = establishedMark(facts);
   return `<div class="heromark" aria-hidden="true">
     <span class="hm-mark">${esc(monogram(facts.displayName))}</span>
     <span class="hm-name">${esc(facts.displayName)}</span>
-    ${facts.yearFounded ? `<span class="hm-est">Est. ${facts.yearFounded}</span>` : ""}
+    ${mark ? `<span class="hm-est">${esc(mark)}</span>` : ""}
   </div>`;
 }
 
@@ -678,15 +693,98 @@ function hero(ctx: Ctx, section: Section): string {
   return `<section class="hero stacked${lean}">${edge}<div class="wrap">${copy}${vis}</div></section>`;
 }
 
-function trustBar(section: Section): string {
+/**
+ * The phone measure of one trust bar label, in characters. Measured on the
+ * rendered page at 390: a half cell holds 16 to 19 characters of the 11px
+ * uppercase letterspaced label, fewer in the right hand cell, which carries
+ * the divider's padding. Errs short, as CHIP_LABEL_CHARS does.
+ */
+const TB_LABEL_CHARS = 18;
+
+function trustBar(section: Section, templateCells: ReadonlySet<TrustSignal> = new Set()): string {
   if (section.signals.length === 0) return "";
   return `<section class="trustbar"><div class="wrap">
     ${section.signals
-      .map(
-        (s) => `<div class="tb-item"><strong>${esc(s.value)}</strong><span>${esc(s.label)}</span></div>`,
-      )
+      .map((s) => {
+        /* A template cell (contract 2) whose label would stack past two lines
+           in a half cell takes a full row on a phone instead, the proof chip
+           rule (audit item 15). Model cells are untouched. */
+        const row = templateCells.has(s) && wrappedLines(s.label, TB_LABEL_CHARS) > 2;
+        return `<div class="tb-item"${row ? ' data-span="row"' : ""}><strong>${esc(s.value)}</strong><span>${esc(s.label)}</span></div>`;
+      })
       .join("")}
   </div></section>`;
+}
+
+/**
+ * The CSS for a full row template cell in the trust bar, emitted only on a
+ * page that draws one, so a contract 1 page's stylesheet is byte for byte as
+ * before. At desktop width the cell takes what is left of the bar's row and
+ * wraps its label inside it, rather than dropping to a second row of one. Colour and rule are the trust bar's own: accent-ink on accent, the
+ * pair every theme and accent is already held to at AA.
+ */
+function templateCellCss(): string {
+  return `
+@media (max-width:759px){
+  .tb-item[data-span="row"]{grid-column:1/-1;border-left:0;padding-left:0}
+  .tb-item[data-span="row"]:nth-child(2){border-top:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent)}
+}
+@media (min-width:760px){.tb-item[data-span="row"]{flex:1 1 0;min-width:10rem}}`;
+}
+
+/**
+ * Claims contract 2: the template-owned facts drawn into the page the pack
+ * already laid out (ADR-0026 decisions 1 and 2). Every string comes from
+ * `templatePlacements(facts)`; nothing here writes a word of its own, and no
+ * section is added or moved, so a page without a trust bar, an `about` or a
+ * `warranty` section draws none of these.
+ *
+ *   - trust bar: the template cells follow the model's own signals, in the
+ *     existing cell component. Under contract 2 the gate blocks a model signal
+ *     sourced from a template-owned field, so these are the only tenure and
+ *     warranty cells on the bar. A cell the hero's proof strip already draws
+ *     on this page is not drawn again: the proof strip carries "{year}" over
+ *     "Established" in every hero, and the same cell twice, one screen apart,
+ *     is the template stutter `proofStrip` exists to avoid. In practice that
+ *     leaves the warranty cell, and tenure on a page with no hero.
+ *   - `about`: "Founded in {year}." opens the section lead, ahead of the
+ *     model's body in the same paragraph, so it is the first line read and
+ *     takes the lead's existing type and spacing.
+ *   - `warranty`: the warranty verbatim is the section lead. Contract 2 gives
+ *     this section a heading and an eyebrow only, so the lead is the record.
+ *
+ * The result is a page, not markup, so everything downstream (the band
+ * alternation, the stock band's neighbor test in `claimInSection`, the owner
+ * photo positions) judges the page as it will actually read.
+ */
+export function drawTemplates(
+  page: SitePage,
+  facts: BusinessFacts,
+): { page: SitePage; cells: ReadonlySet<TrustSignal> } {
+  const placed = templatePlacements(facts);
+  const tenure = placed.proofStrip;
+  const isTenure = (c: { value: string; label: string }) =>
+    tenure !== null && c.value === tenure.value && c.label === tenure.label;
+  const hasHero = page.sections.some((s) => s.kind === "hero");
+  /* Every trust bar template is tenure or the warranty cell ("Warranty" or,
+     KK21-G1, "Guarantee"), so the source field is one of the two. */
+  const cells: TrustSignal[] = placed.trustBar
+    .filter((c) => !(hasHero && isTenure(c)))
+    .map((c) => ({ ...c, sourceField: isTenure(c) ? "yearFounded" : "warranty" }));
+  const sections = page.sections.map((section): Section => {
+    if (section.kind === "trust_bar" && cells.length > 0) {
+      return { ...section, signals: [...section.signals, ...cells] };
+    }
+    if (section.kind === "about" && placed.aboutFirstLine) {
+      const rest = section.body?.trim();
+      return { ...section, body: rest ? `${placed.aboutFirstLine} ${rest}` : placed.aboutFirstLine };
+    }
+    if (section.kind === "warranty" && placed.warrantySectionBody) {
+      return { ...section, body: placed.warrantySectionBody };
+    }
+    return section;
+  });
+  return { page: { ...page, sections }, cells: new Set(cells) };
 }
 
 /** The section kinds whose items are services, and so carry the trade icon for their title. */
@@ -2394,8 +2492,15 @@ export function jsonForScript(value: unknown): string {
 
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
-  const page = pages.find((p) => p.path === activePath) ?? pages[0];
-  if (!page) throw new Error("No pages to render");
+  const found = pages.find((p) => p.path === activePath) ?? pages[0];
+  if (!found) throw new Error("No pages to render");
+  /* Absent or 1 is the page exactly as stored. ADR-0026 migration. */
+  const drawn = input.claimsContract === 2 ? drawTemplates(found, facts) : null;
+  const page = drawn ? drawn.page : found;
+  const templateCells: ReadonlySet<TrustSignal> = drawn ? drawn.cells : new Set();
+  const templateRow = page.sections.some(
+    (s) => s.kind === "trust_bar" && s.signals.some((c) => templateCells.has(c) && wrappedLines(c.label, TB_LABEL_CHARS) > 2),
+  );
 
   const t = getTheme(plan.theme);
   /* The resolved presentation. The renderer consumes a record, it never derives
@@ -2442,7 +2547,7 @@ export function renderSite(input: RenderInput): string {
   let bandIndex = 0;
   const rendered = page.sections.map((section, i) => {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
-    if (section.kind === "trust_bar") return { hero: false, html: trustBar(section) };
+    if (section.kind === "trust_bar") return { hero: false, html: trustBar(section, templateCells) };
     let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
     bandIndex += 1;
     if (stockBand && i === stockBand.afterIndex) html += `\n${atmosphereBand(stockBand)}`;
@@ -2486,7 +2591,7 @@ ${stickyBar(facts, industry, page, pages)}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
