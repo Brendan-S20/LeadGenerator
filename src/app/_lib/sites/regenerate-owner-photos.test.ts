@@ -132,7 +132,8 @@ function regenDeps(over: Partial<RegenerateDeps> = {}): RegenerateDeps {
     },
     replyTo: REPLY_TO,
     noticeApproved: true,
-    channel: () => "api",
+    // The vandenberg replay is labeled what it is: its copy is contract 1 (ADR-0026).
+    channel: () => "fixture-replay",
     stockPort: null,
     ownerPhotos: photoDeps,
     now: () => world.now,

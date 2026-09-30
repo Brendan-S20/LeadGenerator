@@ -1,7 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { providers, setProviders } from "@/lib/providers";
 import { anthropicModelProvider } from "@/lib/providers/models/anthropic";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { ClaimsContract } from "@/lib/schemas/site";
 
 /**
  * The app-wide model bootstrap, the same role `ensureDevPlacesPortForConfirm`
@@ -80,8 +83,8 @@ export function ensureModelsProvider(): { channel: string } {
     return { channel: LIVE_API_CHANNEL };
   }
 
-  const name = process.env[DEMO_FIXTURE_ENV]?.trim() || DEFAULT_DEMO_FIXTURE;
-  const dir = join(process.cwd(), "src/lib/pipeline/__fixtures__", name);
+  const name = demoFixtureName();
+  const dir = join(FIXTURES_ROOT(), name);
 
   // eslint-disable-next-line no-console
   console.warn(
@@ -100,4 +103,56 @@ export function ensureModelsProvider(): { channel: string } {
   });
   demoChannel = FIXTURE_REPLAY_CHANNEL;
   return { channel: FIXTURE_REPLAY_CHANNEL };
+}
+
+const FIXTURES_ROOT = () => join(process.cwd(), "src/lib/pipeline/__fixtures__");
+
+/** The fixture the replay channel serves: `NORTHLIGHT_DEMO_FIXTURE`, else vandenberg. */
+export function demoFixtureName(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env[DEMO_FIXTURE_ENV]?.trim() || DEFAULT_DEMO_FIXTURE;
+}
+
+const HandoffContract = z.object({ claimsContract: ClaimsContract.optional() }).passthrough();
+
+/**
+ * The claims contract a recorded fixture's copy was written under: its
+ * `handoff.json` `claimsContract`, absent (or no `handoff.json`, as
+ * vandenberg has none) is 1 (ADR-0026 migration). A value that is not a
+ * contract throws: a replay must never guess which rule its copy obeyed.
+ */
+export function fixtureClaimsContract(fixtureDir: string): ClaimsContract {
+  const file = join(fixtureDir, "handoff.json");
+  if (!existsSync(file)) return 1;
+  const parsed = HandoffContract.safeParse(JSON.parse(readFileSync(file, "utf8")) as unknown);
+  if (!parsed.success) throw new Error(`The claimsContract in ${file} is not 1 or 2.`);
+  return parsed.data.claimsContract ?? 1;
+}
+
+/**
+ * Which claims contract a generation on `channel` writes under (ADR-0026).
+ * Decided here because this module is where the channel label originates.
+ *
+ *   - "api", the live model: 2, always. The pipeline refuses anything else
+ *     on this channel (`ClaimsContractError`) before a model call.
+ *   - "fixture-replay": the replayed fixture's recorded contract, 1 for
+ *     vandenberg and every fixture recorded so far. Replay writes no new
+ *     copy: it serves copy a model already wrote under a contract 1 prompt,
+ *     and gating that copy at 2 would block it by construction (the
+ *     samples forced to 2 block, which is how contract 2 was proved). So the
+ *     `/site` demo and a keyless regenerate keep working, and the stored
+ *     version says truthfully which rule its copy obeyed.
+ *   - any other label ("configured": a test or script registered the models
+ *     provider itself, which in this codebase is always a fixture replay):
+ *     1, the recorded contract of every fixture. A composition root that
+ *     registers a live model must label its channel "api", which this
+ *     module does, so the pipeline's refusal covers it.
+ */
+export function claimsContractForChannel(
+  channel: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  fixturesRoot: string = FIXTURES_ROOT(),
+): ClaimsContract {
+  if (channel === LIVE_API_CHANNEL) return 2;
+  if (channel === FIXTURE_REPLAY_CHANNEL) return fixtureClaimsContract(join(fixturesRoot, demoFixtureName(env)));
+  return 1;
 }

@@ -4,7 +4,7 @@ import { gateRenderedSite, type RenderedGateContext } from "@/lib/pipeline/qa-re
 import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import type { PlacedImage } from "@/lib/photos/stock";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
-import type { StoredSiteInputs } from "./inputs";
+import { claimsContractOf, type StoredSiteInputs } from "./inputs";
 import type { GenerationRecord } from "./store";
 
 /**
@@ -27,6 +27,12 @@ import type { GenerationRecord } from "./store";
  *   4. the rendered gate (`gateRenderedSite`) over every document, which
  *      holds every `/_media` reference to placed stock or an owner photo in
  *      `ownerPhotos` at its own kind's position (ADR-0019 decisions 6 and 7).
+ *
+ * THE CONTRACT (ADR-0026). The text gate runs at the claims contract the
+ * inputs record (`claimsContractOf`, absent is 1), never at the caller's or
+ * the channel's: a version is judged by the rule its copy was written under,
+ * so a promote or a regenerate's gate over a contract 1 version gates as it
+ * always did, and a contract 2 version is never let back down to 1.
  *
  * `ownerPhotos` defaults to empty, never to the stored inputs' map: the rule
  * trusts the map it is given, so only a caller that built it from approved
@@ -60,7 +66,8 @@ export const passedOf = (findings: readonly Finding[]): boolean => findings.ever
 export function gateServedBytes(input: ServedGateInput): ServedGateResult {
   const { inputs, facts, proof } = input;
   const pack = inputs.plan.pack;
-  const report = runQaGate(inputs.pages, facts, pack, proof, inputs.surface);
+  // `undefined` for claim numbers keeps runQaGate's own default (KK15-P1 on).
+  const report = runQaGate(inputs.pages, facts, pack, proof, inputs.surface, undefined, claimsContractOf(inputs));
   const findings: Finding[] = [...report.findings];
   findings.push(...checkPlanFit(inputs.plan));
   findings.push(...checkPlacedStock([...(input.placed ?? inputs.stock)], inputs.pages, facts, pack));

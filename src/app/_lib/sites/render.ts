@@ -1,6 +1,6 @@
 import { renderSite, type RenderInput } from "@/lib/render/html";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
-import { ownerMapOf, presentationOf, type StoredSiteInputs } from "./inputs";
+import { claimsContractOf, ownerMapOf, presentationOf, type StoredSiteInputs } from "./inputs";
 
 /**
  * Every page of a site, rendered from its stored inputs. The one place a
@@ -24,6 +24,21 @@ export interface RenderContext {
   readonly proof?: ProofFeed;
 }
 
+/**
+ * ADR-0026: the renderer draws the template-owned cells only for a contract 2
+ * version, from an optional `claimsContract` on its input (the designer's
+ * field). Passed only when the renderer declares it, so this compiles before
+ * and after that field lands, and only for 2, so a contract 1 version renders
+ * byte for byte as before.
+ * TODO(ADR-0026, platform): when `RenderInput.claimsContract` lands in
+ * src/lib/render/html.ts, confirm its name and type and drop this guard.
+ */
+type RenderContractField = "claimsContract" extends keyof RenderInput ? Pick<RenderInput, "claimsContract" & keyof RenderInput> : Record<never, never>;
+
+function contractFieldOf(inputs: StoredSiteInputs): RenderContractField {
+  return (claimsContractOf(inputs) === 2 ? { claimsContract: 2 } : {}) as RenderContractField;
+}
+
 export function renderInputFor(inputs: StoredSiteInputs, ctx: RenderContext, activePath: string): RenderInput {
   const ownerPhotos = ownerMapOf(inputs);
   return {
@@ -37,6 +52,7 @@ export function renderInputFor(inputs: StoredSiteInputs, ctx: RenderContext, act
     presentation: presentationOf(inputs),
     ...(inputs.stock.length > 0 ? { stock: inputs.stock } : {}),
     ...(Object.keys(ownerPhotos).length > 0 ? { ownerPhotos } : {}),
+    ...contractFieldOf(inputs),
   };
 }
 

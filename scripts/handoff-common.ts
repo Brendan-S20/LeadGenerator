@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { BusinessFacts } from "../src/lib/schemas/site";
 import { setProviders } from "../src/lib/providers";
 import {
+  HANDOFF_CHANNEL,
   HandoffPause,
   HandoffResponseError,
   answeredCalls,
@@ -29,6 +30,15 @@ import { loadFixtureProof } from "../src/lib/pipeline/fixture-proof";
 import { formatHits, scanText, type MapsContentHit } from "../src/lib/compliance/maps-content-scan";
 
 export const ROOT = process.cwd();
+
+/**
+ * The claims contract every new handoff recording is written under (ADR-0026).
+ * TODO(ADR-0026, integrations-engineer): `recordFixture` does not yet write it
+ * into the fixture's handoff.json, so until it does, replay reads such a
+ * fixture as contract 1 (`fixtureClaimsContract`): gated at the looser rule
+ * its stricter copy passes, and rendered without the template cells.
+ */
+export const HANDOFF_CLAIMS_CONTRACT = 2 as const;
 export const FIXTURES = join(ROOT, "src/lib/pipeline/__fixtures__");
 
 export interface Target {
@@ -226,9 +236,14 @@ export async function runCollected(target: Target): Promise<RunOutcome> {
   // would fail scripts/preview-demo.ts. Ruling 2026-09-21b, 10l.
   const proof = loadFixtureProof(target.fixtureDir);
 
+  // ADR-0026: a new handoff recording is a new write, so it is written and
+  // gated under claims contract 2 (template-owned fields masked from WRITE).
+  // The WRITE prompts differ from contract 1's, so a round answered before
+  // this change reports prompt drift on its write calls and records nothing
+  // until those are re-answered; its plan answer still holds.
   let result: GenerationResult | null = null;
   try {
-    result = await generateSite(facts, { proof, surface: "preview" });
+    result = await generateSite(facts, { proof, surface: "preview", channel: HANDOFF_CHANNEL, claimsContract: HANDOFF_CLAIMS_CONTRACT });
   } catch (err) {
     if (!(err instanceof HandoffPause)) throw err;
   }

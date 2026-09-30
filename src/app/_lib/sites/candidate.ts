@@ -7,8 +7,9 @@ import type { OwnerImage, PlacedImage } from "@/lib/photos/stock";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { derivePresentation } from "@/lib/design/derive";
 import type { PresentationRecord } from "@/lib/design/variation";
-import type { SitePlan } from "@/lib/schemas/site";
+import type { ClaimsContract, SitePlan } from "@/lib/schemas/site";
 import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "./inputs";
+import { claimsContractForChannel } from "./provider-bootstrap";
 import { renderFromInputs } from "./render";
 import { gateServedBytes } from "./served-gate";
 import type { FailureRecord, GenerationRecord, ProspectRecord, StoredSite } from "./store";
@@ -52,6 +53,14 @@ import type { FailureRecord, GenerationRecord, ProspectRecord, StoredSite } from
  * the rendered gate's owner rule handed the same map. A first generation
  * only: `pin` means a served site exists, whose photos the regenerate
  * carries forward itself, so the two together are refused before any spend.
+ *
+ * THE CLAIMS CONTRACT (ADR-0026). The pipeline is handed the channel and the
+ * contract `claimsContractForChannel` gives it (`./provider-bootstrap.ts`):
+ * 2 on the live API channel, the recorded fixture's own contract (1 today)
+ * on fixture replay. A contract 2 run is stored as `claimsContract: 2` on its
+ * inputs; a contract 1 run stores no field, so its inputs are what they were.
+ * A pinned regenerate writes new copy, so it takes the channel's contract,
+ * not the served version's: the pin keeps the look, never the rule.
  */
 
 const TENANT_ROOT =
@@ -79,6 +88,8 @@ export interface CandidateRequest {
    * placed and the stored map is empty, exactly as before.
    */
   readonly ownerPhotos?: OwnerPhotoSource;
+  /** Omitted, `claimsContractForChannel(channel)`. The pipeline refuses 1 on the "api" channel. */
+  readonly claimsContract?: ClaimsContract;
   readonly now?: () => Date;
 }
 
@@ -109,10 +120,13 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
   // serve.ts): a band whose bytes 404 is worse than no band. With no port,
   // or an empty library, generateSite places nothing and makes no place
   // call, and the pages below render byte for byte as before stock.
+  const claimsContract = req.claimsContract ?? claimsContractForChannel(req.channel);
   const result = await generateSite(record.facts, {
     proof: record.proof,
     surface: "preview",
     siteUrl,
+    channel: req.channel,
+    claimsContract,
     ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
     ...(req.pin ? { pin: { presentation: req.pin } } : {}),
     ...(req.ownerPhotos ? { ownerPhotos: req.ownerPhotos } : {}),
@@ -176,6 +190,8 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     seed,
     ownerPhotos: ownerIds.length > 0 ? ownerMap : {},
     ...(ownerIds.length > 0 ? { ownerChange: { added: ownerIds, removed: [] } } : {}),
+    // The pipeline echoes 2 only on a contract 2 run; absent is 1.
+    ...(result.claimsContract === 2 ? { claimsContract: 2 as const } : {}),
   };
   const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
 

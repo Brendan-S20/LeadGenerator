@@ -153,7 +153,8 @@ function deps(spy: Spy, over: Partial<RegenerateDeps> = {}): RegenerateDeps {
       },
     },
     replyTo: "help@customerready.test",
-    channel: () => "api",
+    // The vandenberg replay is labeled what it is: its copy is contract 1 (ADR-0026).
+    channel: () => "fixture-replay",
     stockPort: null,
     build: async (req: CandidateRequest): Promise<Candidate> => {
       spy.builds += 1;
@@ -214,7 +215,7 @@ describe("something served: build beside it, swap only on a clean gate (decision
     const after = await readServedSite(slug, roots);
     expect(after?.ref).not.toBe(before?.ref);
     // The new version carries the generation's own channel and its real spend.
-    expect(after?.generation.channel).toBe("api");
+    expect(after?.generation.channel).toBe("fixture-replay");
     expect(after?.generation.costUsd).toBeCloseTo(modelCalls * CALL_COST, 6);
     expect(modelCalls).toBeGreaterThan(0);
     expect(after?.generation.qa.passed).toBe(true);

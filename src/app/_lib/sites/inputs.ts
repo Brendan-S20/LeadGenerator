@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { BusinessFacts, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
+import { BusinessFacts, ClaimsContract, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
 import { StockImageRef } from "@/lib/schemas/stock";
 import { THEME_IDS } from "@/lib/design/themes";
 import type { PresentationRecord } from "@/lib/design/variation";
@@ -91,6 +91,16 @@ export const StoredSiteInputs = z
     seed: z.string().min(1),
     ownerPhotos: OwnerPhotoMapSchema,
     /**
+     * The claims contract the version's pages were written and gated under
+     * (ADR-0026). Absent means 1: every version stored before the contract
+     * existed, and every fixture replay of copy recorded under contract 1,
+     * parses and behaves exactly as before. Only 2 is written, so a
+     * contract 1 version's inputs are byte for byte what they were. A
+     * promote, a regenerate's gate and the served-bytes gate re-run the gate
+     * at this contract (`claimsContractOf`), never at the caller's.
+     */
+    claimsContract: ClaimsContract.optional(),
+    /**
      * Set on a version that put owner photos up or took them down: a promote
      * (against the version it replaced), a regenerate carrying out a takedown
      * the owner asked for (`removed` only), or a first generation that placed
@@ -127,6 +137,11 @@ export function ownerMapOf(inputs: Pick<StoredSiteInputs, "ownerPhotos">): Owner
     out[kind] = photo;
   }
   return out;
+}
+
+/** The contract a stored version was written under; absent is 1 (ADR-0026 migration). */
+export function claimsContractOf(inputs: Pick<StoredSiteInputs, "claimsContract">): ClaimsContract {
+  return inputs.claimsContract ?? 1;
 }
 
 export function presentationOf(inputs: Pick<StoredSiteInputs, "presentation">): PresentationRecord {

@@ -71,6 +71,7 @@ async function main() {
   console.log(`pages           ${result.pages.length}`);
   console.log(`theme           ${result.plan.theme}, pack ${result.plan.pack}`);
   console.log(`home copy       ${result.qa.metrics.words} words, grade ${result.qa.metrics.readingGrade}`);
+  console.log(`claims contract ${result.claimsContract ?? 1} (ADR-0026)`);
   console.log(`qa gate         ${blockers.length === 0 ? "PASS" : `FAIL, ${blockers.length} blockers`}`);
   for (const f of result.qa.findings) console.log(`  [${f.severity}] ${f.rule} at ${f.where}: ${f.detail}`);
 
