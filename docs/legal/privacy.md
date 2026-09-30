@@ -109,11 +109,20 @@ you. Google's privacy policy covers that lookup.
 >
 > **Note (KK6-F3, growth kk22, both paragraphs as ruled in docs/03 "Ruling 2026-09-30 (sprint
 > kk22)"):** the "Until you confirm them" sentence replaces "We only put confirmed facts on your
-> site.", which was false for previews (item 1). The held sentence "Once you confirm the facts, your
-> site shows only the facts you confirmed." stays out until KK6-F5 is built; TM8 in the terms waits
-> on the same condition. The report paragraph is `fact_corrections` (migration 0021): the facts
-> named, the cleaned note (capped at `CORRECTION_NOTE_MAX`), the reporting account id, the time, and
-> the operator's resolution columns. No generation, prompt or render path reads it, and /ops shows
+> site.", which was false for previews (item 1). The sentence "Once you confirm the facts, your
+> site shows only the facts you confirmed." is refused for good under docs/03 "Ruling 2026-09-30
+> (sprint kk23)", even with KK6-F5 built, because F5 reaches paid tenants only and an unpaid claimed
+> owner's preview can still be rebuilt from changed facts after they confirm. Never add it. The
+> approved replacement is "Before you pick a plan, we ask you to confirm these facts. Once you are
+> on a plan, we don't rebuild your site from facts you haven't confirmed." It goes directly after
+> "...and our own research." above, and it is not on this page yet. It ships only with
+> `FACT_CONFIRM_STEP_ENABLED` on, and so does TM8's "we publish only confirmed facts" in the terms.
+> If this page publishes before the flag flips, the replacement sentence stays off it, and TM8
+> stays out of the terms until the flag is on.
+>
+> The report paragraph is `fact_corrections` (migration 0021): the facts named, the cleaned note
+> (capped at `CORRECTION_NOTE_MAX`), the reporting account id, the time, and the operator's
+> resolution columns. No generation, prompt or render path reads it, and /ops shows
 > the note as escaped text with credential links cut (KK6-N1). "Only to check and correct" is a use
 > promise that holds only while the KK22-T1 reader fence holds. "Your note itself" is the narrow
 > truth: a value an operator corrects from a note does reach the site. The step is behind
