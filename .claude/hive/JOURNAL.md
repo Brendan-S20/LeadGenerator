@@ -3303,3 +3303,13 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-09-30, queen: two decisions from Brendan
 - ADR-0026 ACCEPTED by Brendan (chat, 2026-09-30). Build before the measured live run: pipeline-engineer owns fact-templates.ts, the contract 2 gate and OFFER_RULE; compliance pins each template sentence.
 - Brendan approved a READ-ONLY live DB check: the served-site gate over every stored ready version, counts only, no slugs. Anything that fails comes back to Brendan before any regenerate or supersede.
+
+### 2026-09-30, sprint kk21, platform-engineer: the stored-version dry run tool, read only (uncommitted)
+- New: `src/app/_lib/sites/served-gate-audit.ts` (+ test, 12 passed), `scripts/served-gate-audit.ts`, `npm run served-gate:audit`. Per tenant it gates the served version's stored bytes with `gateServedBytes` (stored inputs, facts and proof on record now, postgres stock media as the regenerate maps them; owner photos read live and gated through `gateOwnerPhotos`). Prints counts and blocker rule ids only; exit 3 without DATA_BACKEND.
+- Read only, proven: files store hashed and timed before and after, and a fake Db behind a proxy that refuses every non-read method recorded zero writes. Readers used: listProspectSlugs, loadProspect, readServedSite, stockMedia.listBySlug, ownerMedia/sitePhotoGrants.getById; none writes. tsc and build exit 0. Not run against the live DB.
+- Next: the queen runs it; a version stored without inputs counts as "not gateable" and needs a supersede decision, not a regenerate by this tool.
+
+### 2026-09-30, sprint kk21, queen: live served-gate dry run (read only, counts only)
+- Ran scripts/served-gate-audit.ts against the live DB from committed HEAD a09a81d (not the in-flight ADR-0026 edits), Brendan approved read-only. Nothing written.
+- Result: 1 tenant, 1 ready version, 0 passed, 1 failed. Blocker rule ids: INV-30 B5 third-party-load 18 findings, INV-9 unsupported-offer 10, cta banned-label 8, INV-9 number-not-on-record 5. Old vandenberg lines: "$189 a month" in 1 version, "up to 84 months" in 0.
+- Next: that version must be regenerated or superseded before /site or any preview is shown outside The North, and before the first real promote. A live write, so it waits on Brendan.
