@@ -3319,3 +3319,7 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Contract 1 byte for byte: 439 hashes (8 fixtures x 5 themes x banner on/off HTML, every PLAN/WRITE prompt, replay pages, QA findings, result shape) identical before and after; no re-record. Five samples and vandenberg forced to 2 block, tallypine passes.
 - Found and fixed: `src/lib/providers/db/separation.test.ts` has hung since kk16 on offers.ts (its USE_CLIENT regex backtracks exponentially on a file that opens with a block comment and has adjacent comments); offers.ts now opens with its import. The regex itself is the providers owner's to make linear.
 - Designer owed: draw the contract 2 cells from `templatePlacements` (trust bar, about first line, warranty section body) and move html.ts's "Established"/"Est." to TEMPLATE_WORDS; platform owed: `claimsContract` in StoredSiteInputs, pass `channel` and `claimsContract: 2` from the new-write paths, promote at the stored contract.
+
+### 2026-09-30, sprint kk21, queen: ADR-0026 pipeline side landed, compliance PASS on conditions
+- 118371e: contract 2 and fact templates; full suite 274 files, 4574 passed. 275ac5a moved the served-gate audit behind the ADR-0017 fence (ee53ede had broken fence.test.ts; my miss, I ran only the audit's own test).
+- Compliance kk21: PASS on KK21-N1, W1, G1; template sentences pinned. Designer (render), platform (stored contract, channel wiring) and integrations (separation.test.ts regex) are running.
