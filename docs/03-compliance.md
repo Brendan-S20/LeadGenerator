@@ -12,6 +12,99 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk21): ADR-0026 templates and contract 2
+
+**What was reviewed.** The uncommitted working tree on 275ac5a:
+- `src/lib/industry/fact-templates.ts` and its test;
+- `src/lib/pipeline/claims-contract.test.ts`;
+- the changes to `offers.ts`, `prompts/site.ts`, `pipeline/qa.ts`, `pipeline/run.ts`, `schemas/site.ts` and docs/07.
+
+These were read against ADR-0026 (accepted by Brendan) and INV-9.
+
+**How it was run.** Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- The industry, pipeline and prompts suites gave 30 files and 1092 passed.
+- **Contract 1 is unchanged.** All 886 probe pairs from kk12 to kk20 and the 1812 fixture strings give byte-identical results on HEAD and on the working tree.
+- This office also probed the contract 2 gate with 58 new cases through `runQaGate(..., claimsContract 2)`.
+
+**Merge: PASS on three conditions** (KK21-N1, KK21-W1 and KK21-G1 below). Each lands with a planted test that is red first. Contract 1 is untouched, so no stored site, fixture or sample changes.
+
+**What holds under contract 2.**
+- These block on a record that carries a founding year, a warranty, a warranty differentiator, a certification and an award certification:
+  - "Since 1998.", "Founded in 1998.", "Est. 1998", "Family run since 1998."
+  - "27 years of roofing.", "A roofer for three decades.", "Over a quarter century."
+  - "Our 10-year warranty.", "A lifetime warranty.", "Guaranteed for 10 years.", "Warranty: 10 years.", "A 10-year promise.", "We stand behind every roof for 10 years."
+  - "Award-winning roofer.", "Winner of the Angi Super Service Award 2023.", "Best roofer in Warren."
+  - "A GAF Master Elite Contractor since 2010."
+  - A trust signal sourced to `yearFounded`.
+  - A warranty section with a body.
+- These pass: "GAF Master Elite Contractor.", "Angi Super Service Award 2023." (a verbatim certification entry, as decision 4 allows), "Every job carries our written warranty." and a warranty section with a heading and an eyebrow only.
+- The API channel refuses contract 1 before any model call.
+
+### Conditions
+
+**KK21-N1: the business's own name.**
+- **Problem.** Under contract 2 the rank, award and tenure rows are supported only by a verbatim certification or licence entry. A business named "Best Choice Roofing" therefore blocks on its own name in every title, heading and body: "Best Choice Roofing is here to help." blocks. Every generation for such a business ends `qa_failed`. Contract 1 read the name through `rankOnRecord`.
+- **Fix.** `displayName` and `legalName` join the verbatim entries. A name stated exactly as recorded is the business's name, not a ranking.
+- **Must pass:** "Best Choice Roofing is here to help." and a page title of "Best Choice Roofing", both under contract 2 with that displayName.
+- **Must block:** "Best Choice Roofing is the best roofer in Warren." The rank word "best roofer" falls outside the name.
+
+**KK21-W1: the warranty's term in a field other than `warranty`.**
+- **Problem.** Decision 4 says a warranty term in model copy blocks. Under contract 2, P1's support drops the `warranty` field. It still keeps the same term when a differentiator or the description repeats it ("10-year workmanship warranty on every roof"). With that record, each of these passes today:
+  - "Parts and labor: 10 years."
+  - "Workmanship: ten years."
+  - "Covered 10 years."
+  - "Ten years of coverage on every roof."
+  - "Coverage lasts 10 years."
+  - "Backed 10 years."
+  - "If it leaks in the first 10 years, we fix it."
+- **Fix.** Under contract 2, P1's support also drops every fact string in any field that contains warrant or guarante. These are the strings `warrantyTerms` already reads.
+- **Must block:** the seven sentences above, against that record.
+- **Must pass:** "Every job carries our written warranty."
+
+**KK21-G1: a guarantee is not labeled a warranty.**
+- The confirm form's field is "Warranty or guarantee". A record of "Satisfaction guaranteed or we come back free" would render under a trust cell reading "Warranty", which calls a guarantee something it is not.
+- **Fix.** The cell value reads "Guarantee" when the field's text contains guarante and not warrant, and "Warranty" otherwise. `TEMPLATE_WORDS` gains `guarantee: "Guarantee"`, pinned below.
+
+### OFFER_RULE_CONTRACT_2: PASS
+
+It matches decisions 1, 3 and 4. It says what the gate enforces and nothing it does not. It uses no restricted words and no dashes.
+
+Two recommendations, not conditions, because the gate enforces both regardless:
+1. After "a ranking or a rating", add: "or words like best, top, number one, leading or most trusted about the business. Write the business name exactly as recorded."
+2. Add: "Write a price, count, percentage or length of time only when the CONFIRMED FACTS give that number."
+
+Both should lower the `qa_failed` rate that the measured run will measure.
+
+A further recommendation for the pipeline-engineer. Once W1 lands, a description or differentiator that restates the founding year or the warranty still shows the model the value it may not write. Masking those strings from WRITE, as `maskTemplateOwned` masks the fields, is recommended and not required. The gate holds either way.
+
+### Approved
+
+This text is pinned character for character in `fact-templates.test.ts`. It renders only when the field is present, from the render's source set (ADR-0026 decision 5), and never with a word added or cut.
+
+- **Tenure, proof strip and trust bar cell.** Approved: value `{year}`, label "Established". `{year}` is `yearFounded` as a four-digit number.
+- **Tenure, hero mark.** Approved: "Est. {year}"
+- **Tenure, first line of an `about` section.** Approved: "Founded in {year}."
+- **Warranty, trust bar cell.** Approved: value "Warranty", or "Guarantee" under KK21-G1. The label is the `warranty` field verbatim, trimmed, and only when it is 50 characters or fewer. It is never cut; a longer warranty stays off the trust bar.
+- **Warranty, body of a `warranty` section.** Approved: the `warranty` field verbatim, trimmed.
+- **WRITE mask line** (prompt only, never rendered). Approved: "RENDERED BY THE SITE, DO NOT RESTATE: " followed by the present fields, in `TEMPLATE_OWNED_FIELDS` order, joined by ", ", named "founding year" and "warranty".
+- **Honors.** No template is approved. The honors name, the template sentences ("{name}, {year}", "Finalist, {name}, {year}") and the mask word "honors" come here when the `honors` field and the owner confirm step ship.
+
+### Carries: before the measured live run, and no later than the kk15 deadline
+
+1. **The refusal is not yet connected (platform-engineer).** `candidate.ts` calls `generateSite` with neither `channel` nor `claimsContract`. So with ANTHROPIC_API_KEY set, the app writes contract 1 through the API, and ADR-0026's refusal never fires.
+   - Pass the channel from `ensureModelsProvider()` and `claimsContract: 2` on every new write.
+   - Add `claimsContract` to `StoredSiteInputs`.
+   - Have `gateServedBytes` gate at the stored contract. Today it always gates at 1, so a regenerated or promoted contract 2 site would be gated under the looser contract.
+   - Proof: with the live channel registered, a generation that omits the contract throws `ClaimsContractError` before any model call.
+2. **The contract 2 cells (designer).** Proof strip, hero mark, trust bar cells, the `about` first line and the `warranty` section body, drawn from `fact-templates.ts`, screenshot at 390 and 1280 on samples forced to 2. Until then a contract 2 warranty section renders empty.
+3. **The stored "$189 a month" version** is regenerated, as Brendan chose. The journal records the run, with counts only.
+
+### [I], and not ADR-0026's
+
+- **Tenure wordings neither contract reads:** "In business since the late nineties." and "In our third decade." They are watched in real output under the kk15 rule.
+- **Warranty terms without a number:** "Our warranty is transferable once." The verbatim body renders the full terms anyway.
+- **The universal banned phrase "premier" blocks a business's own name** ("Premier Elite Plumbing") under both contracts, so every generation for such a business fails. That is a pipeline-engineer and conversion-standard question, not an INV-9 one. The KK21-N1 principle, that a name stated exactly as recorded is not the model's claim, is this office's view if it helps that decision.
+
 ## Ruling 2026-09-30 (sprint kk20): KK15-P1 and KK17-F1 close
 
 **Commit reviewed.** d407718, pushed: `src/lib/industry/{offers.ts,offers.test.ts}`, `src/lib/pipeline/qa.test.ts`, docs/07 and the journal.
