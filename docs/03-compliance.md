@@ -12,6 +12,42 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk14): KK7-H close
+
+Reviewed pushed 6060aef (`src/lib/industry/{offers.ts,offers.test.ts}`, `src/lib/pipeline/{qa.ts,qa.test.ts}`, docs/07's heritage and offers sections, the journal entry). Files mode, run 2026-09-30, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset, DATA_BACKEND=files. Industry and pipeline: 27 files, 999 passed. Fail first confirmed: the new `offers.test.ts` and `qa.test.ts` run against ae88d96 in a detached worktree give 10 failed and 66 passed. The 10 are every must-block test, the qa join test included.
+
+This office probed 349 pairs of sentence and record of its own against ae88d96 and 6060aef: 115 moved from pass to block, none moved from block to pass. Every must-block and must-pass sentence in the kk13 ruling gives the result it names. On 1812 fixture page strings, no finding changed against each fixture's own record. The strings that changed against an empty record are the warranty-term lines, which now need a warranty on record, as ruled.
+
+**Merge of 6060aef: PASS.** The change only adds blockers.
+
+**KK7-H: CLOSED.** F4b and F2b are met and re-probed. H6S, H9, H10, A3, A4 and W1 are met to their specs.
+- A win word anywhere in the sentence now voids a nomination reading.
+- "For over 30 years", "for decades" and "30+ years" after a participle all block.
+- "Warrantied", and "warranted" before for, against or to, reach the warranty row. "If a second look is warranted" passes.
+- A trust signal is read as value then label. Option (b), exemption by sourceField, was not built.
+
+**Where 6060aef went past the kk13 letter.**
+1. A3's named platform list (HomeAdvisor Elite Service, Top Rated and Most Trusted; Thumbtack Top Pro; Angi Super Service; Nextdoor Fave): **accepted.** It only adds blockers, and "Find us on HomeAdvisor" still passes.
+2. W1 also reads months and days: **accepted.** "12 months" against "1 year" is an accepted false blocker, the safe direction.
+3. H9 cancels the exemption when our, we or us comes with a perfect or past verb: this was in the kk13 spec. It is met, and "We install roofs that last for decades" still passes.
+4. `honorSupported` now returns true when no name is left after the lead words are removed. This is **accepted** because it loosens nothing. Every sentence it reaches was unread before 6060aef. The gap it leaves is KK14-A5 below.
+
+**Found in this probe, to BACKLOG.** The first five carry the deadline KK7-H had: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll. Each passes an empty record today and passed before 6060aef. Each needs a planted test that is red first. Owner: industry-analyst, `src/lib/industry/offers.ts` and its test.
+- **KK14-S1, "yrs".** No span pattern reads the abbreviation. "30 yrs in Warren.", "Over 30 yrs of service.", "For 30 yrs, Acme has roofed." and "30+ Yrs Experience" all pass. A stat reading "30+" over "Yrs Experience" is a likely trust bar line. `SPAN_CORE`, `SPAN_PARSE` and `TERM` read yr, yrs, yr. and yrs. as years. Do this one first.
+- **KK14-F4c, nomination words the list does not name.** Against a record of "Finalist for the 2023 Angi Super Service Award", these pass: "2023 Angi Super Service Award finalist and victor.", "Finalist for the 2023 Angi Super Service Award, which we clinched.", "2023 Angi Super Service Award finalist and took the top spot.", "2023 Angi Super Service Award finalist and ultimate pick." A list of win words cannot be completed, so the fix is structural. Copy reads as a nomination only when nothing but punctuation or a year follows the nomination phrase in the sentence. **Must stay passing:** "Finalist for the 2023 Angi Super Service Award.", "A 2023 Angi Super Service Award finalist." and "Proud finalist for the 2023 Angi Super Service Award." **Accepted false blocker:** "A 2023 Angi Super Service Award finalist, one of five in Michigan."
+- **KK14-A5, honors and rankings still unread.** These pass an empty record: "Warren Chamber Business of the Year.", "Macomb Business of the Year 2023.", "Rated #1 roofer in Warren.", "Top-rated on Angi.", "Voted Macomb County's best.", "Yelp Top 100.", "Elite Service Provider on HomeAdvisor.", "BBB A+ rated.", "Proud Winner.", "Named Winner!", "Voted Winner." The fixes:
+  - "Business of the Year" is an award, with or without a place or a year.
+  - Rated, ranked or voted before #1, number one, best or top, including a possessive of up to three words, is a poll or ranking honor.
+  - "Top-rated on" or "top rated on" a platform is an honor.
+  - A BBB letter grade needs the grade on record.
+  - A winner word with no name left is held to any award on record, as "award-winning" is. "Every Winner Gets A Free Hat" stays passing.
+- **KK14-W1b, terms with no count.** With "1 year on parts and labor" on record, "Lifetime warranty on labor." and "Our warranty lasts a decade." pass. "Lifetime" needs lifetime on record, and "a decade" or "decade-long" reads as 10 years.
+- **KK14-H11, spans the gate does not yet read.** First, a span that ends a statement after a word ending in -ing, within four words: "Roofing Warren 30 years." Second, the displayName's first word counts as "our" in the H9 window: "Acme roofs have lasted for over 30 years."
+- **KK14-N2, no deadline, a residual of the H6S spec that this office accepts.** With a 10-year warranty on record and no `yearFounded`, "10 years on the job." and "10 years roofing Warren." pass, because the warranty count supports them. If this is tightened, a warranty count supports a statement-opening span only when nothing follows the span, or when the statement names a warranty or term noun.
+- **KK13-N1 stands as [I].** A win claimed in the next sentence is not read.
+
+**N1 still applies to every proof:** name the date the proof ran and the clock used.
+
 ## Ruling 2026-09-30 (sprint kk13): KK7-H re-check
 
 Reviewed pushed ae88d96 (`src/lib/industry/{offers.ts,offers.test.ts}`, docs/07's heritage section, the journal entry). Files mode, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset, run 2026-09-30: `offers.test.ts` and `qa.test.ts` 57 passed. Fail first confirmed: the new `offers.test.ts` run against ae88d96's parent in a detached worktree gives 9 failed and 37 passed, the nine being the must-block cases, as the journal says. This office probed 172 sentences of its own against the parent and ae88d96: 68 moved from pass to block, none moved from block to pass. Every must-block and must-pass sentence in the kk12 ruling gives the result it names.

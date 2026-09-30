@@ -3216,3 +3216,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Pins moved by the ruling: "Parts are fully guaranteed for over 5 years." now blocks; the participle and "1 year on parts and labor" pins now run against a record carrying the count; kk12's deferral pins ("10 years", "2 years" alone on an empty record) removed.
 - Proof 2026-09-30 (tests at clock 2026-06-15, corpus on the real clock, N1): worktree at 3ec5434 (offers.ts, qa.ts identical to ae88d96) gives 10 failed, 66 passed, the 10 being every must-block test; after, 76 of 76. New offers.ts with the old qa.ts still fails the H6S gate test, so the join is load-bearing. Probe of 81 kk13 and 106 kk12 sentences: 0 from block to pass. 1812 fixture strings, apart and joined, against each record, without yearFounded and empty: 0 findings added, 0 dropped. tsc clean; suite 1483 passed, 8 skipped; six samples SG8 PASS unchanged.
 - Next: compliance re-probes F4b and F2b to close KK7-H. Queen: docs/07's offers table (outside the heritage section) still reads "warranty (warranty)"; W1 now also checks terms.
+
+### 2026-09-30, sprint kk14, queen: KK7-H closed
+- Compliance PASS on 6060aef (349-pair probe, 0 block to pass; fail-first confirmed). KK7-H is closed. Ruling kk14 in docs/03.
+- Carries with the same deadline: KK14-S1, F4c, A5, W1b, H11. No deadline: KK14-N2. BACKLOG updated.
+- Queen note: the gate is a pattern list and each probe finds new wordings. The structural items (F4c, S1) go first; the deadline is also gated by the API key, which is last by Brendan's order.
