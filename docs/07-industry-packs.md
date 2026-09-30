@@ -251,8 +251,19 @@ included ("Best Choice Roofing" carries its own words); for a bare copula, the w
 finalist, the word and every capitalized name word before it. #1, number one and No. 1 are one
 word. A word an award, honor, ranking or platform row already read is left to that row, and so is a
 winner or finalist in a sentence where one of those rows read an award, so every pinned honor result
-stands. Two plain-looking lines block by this definition and are flagged for compliance: "Our best
-work happened in 2024" ("best work" is the business's work) and "Best price under 2000 dollars".
+stands. **kk16:** "Best price under 2000 dollars" keeps blocking. Best, top, most and favorite
+directly after our or my rank the business against itself and are not read ("Our best work happened
+in 2024", "Our most common job", "Our top priority", "Our most trusted technician"), unless in, of,
+around, anywhere or ever follows or the word is hyphenated into "-in-class" or "-rated" ("Our
+best-in-class crew", "Our top-rated crew" block). **KK16-P2a:** an adverb may sit after the copula
+("We are simply the best", "We're truly #1"), a statement that is only the phrase reads ("The
+best."), and a BBB grade reads in either order anywhere in a sentence naming the BBB ("A+ BBB
+rating", "Rated A+ by the BBB"); a bare letter counts as a grade only beside rated, rating, grade,
+of, an or BBB, so "A BBB accredited business" is not one. **KK16-P2b:** an adjective ending in -est
+takes the same test ("Fastest response in Macomb", "The oldest roofer in Macomb", "Lowest prices in
+Warren"). Excluded as the ruling lists (honest, modest, earnest, interest, latest, forest, west,
+rest, test, guest, request, nest) and, past its letter, words ending in -est that are not
+adjectives (suggest, invest, harvest, contest, protest and the like).
 
 **Ratings in written copy (KK15-P3).** A star rating, a review score or a count of reviews never
 appears in copy the model writes; `qa.ts` blocks it as `INV-9 rating-in-copy` on the title, the meta
@@ -260,7 +271,17 @@ description and every string a reader sees on a section, trust signals read as v
 reads a class: a star glyph, a count with "star", a score out of 5, a decimal score with average,
 rating, stars or score, a score after rated, rating, scored or average unless a unit follows, and a
 count of reviews. "Rated for 130 mph winds", "Class 4 impact rated" and "Read our reviews" pass.
-Ratings render from the ProofFeed alone.
+Ratings render from the ProofFeed alone. **KK16-P3b**, per sentence: a decimal score from 1.0 to
+5.0 blocks beside a rating word (rate, rated, rating, score, review, stars, average, give us, gave
+us and their forms) or a review platform (A5's list and Trustpilot); "N/10", "N out of 5 or 10",
+"five out of five", "ten out of ten" and "perfect score, rating or 5" block on their own, because
+the ruling's own must-block list holds "Five out of five from Warren homeowners", "10/10 would
+hire again" and "Near-perfect ratings on every platform" with no rating word or platform; rating
+or rated plus one word, then on, by or from a platform, blocks ("Rated excellent on Google"); a
+percentage blocks in a sentence that says review or reviewer ("98% of reviewers recommend us"); and
+"for" joins the unit exemptions, so "Rated 4 for impact" passes. "A 3.5 inch gutter" and "Energy
+Star rated windows" pass. Accepted false blockers, per the ruling: "5-star service" and "Five-star
+hotel standards".
 
 **Warranty counts and terms (KK13-H6S, F2b, W1).** A warranty count is a plain count of years in
 the copy (no over, more than, nearly, almost, about, upwards of or close to, no + or plus, not
@@ -359,13 +380,30 @@ When one sentence names the same claim twice ("Serving Warren for 30 years" is b
 the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
 one already reported is skipped. A phrase that passed does not skip a stricter one.
 
-**Not yet built: KK15-P1, numbers from the record.** Measured 2026-09-30 on the six samples (799
-number occurrences, 147 distinct per sample). With numbers read as digits and number words, and
-hours matched from `hours` in 24-hour or 12-hour form, 7 occurrences in four samples do not trace
-and are not in the ruling's closed exempt list: "call 911 first", "Many last two or three
-seasons", "Two engines cost more than one", "less than a built one", "Two lines, both built here",
-"included in each one" and "For one or two people". None is a claim about the business. The rule
-waits on the queen's and compliance's reading of its scope; see the kk15 journal entry.
+**KK15-P1, claim numbers (ruling kk16): built, tested, off by default.** `unsupportedNumbers` in
+`offers.ts` reads a numeral or number word bound to time (M1), money (M2), a percentage (M3) or the
+closed business-quantity list (M4), directly, hyphenated or with one word between, never across a
+line; both ends of "N to M unit" take the unit, and a range reports once. E1 exempts a time span
+after last, lasts, lasted, lasting, life, lifespan, rated, every or after, or where the named-thing
+and papers exemptions hold; E2, an FAQ item's title, is left out by `qa.ts`. Support is the same
+value and the same measure in one fact string or a typed field: time by value and unit, counts by
+value and family, `jobsCompleted` for work nouns, list lengths (`serviceArea` for towns, cities,
+communities, counties and areas; `people` for staff, employees, technicians and team members, and,
+past the ruling's letter, the people whose role says technician; `certifications`), and money and
+percentages only from `priceRanges` ends, `diagnosticFee`, `financing`, `warranty` and free offer
+terms. The support fields are a parameter (ADR-0026): every field under contract 1, the record
+minus the template-owned fields under contract 2. `runQaGate` runs it only when asked, as
+`INV-9 number-not-on-record`, because turned on it still finds, on 2026-09-30: tallypine's trust bar
+"118 clients" against `jobsCompleted` 118 (true positive by the ruling: the record counts jobs);
+tallypine's FAQ answer "Try doing it yourself for three months first" (false positive: advice to
+the reader); vandenberg's "Four things, one crew" (true positive: no crew count on record) and
+"Most houses here are one or two days" (true positive: a job duration, like the ruling's "We finish
+most roofs in 1 day"); vandenberg's "under twenty years old" twice and "older than fifteen years"
+(false positives: a thing's age, with "old" after the span, which E1 does not read); "If a repair
+will hold five more years" (false positive: a repair's life, "hold" is not on E1); the trust bar's
+"$2,000,000" against `insuranceLiability` "$2,000,000" (false positive: the record holds it, in a
+field rule 6 does not name); and "$600 to $2,400 instead of $14,000" (an amount strictly inside a
+record range, an accepted false blocker by the ruling). No star rating appears in any fixture.
 
 **Known gaps, labeled [I].** A tenure line in a quoted review ("I have used them for 20 years") is
 scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope (KK12-R1), because

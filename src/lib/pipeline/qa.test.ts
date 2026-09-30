@@ -200,6 +200,102 @@ describe("QA gate refuses a rating in written copy (KK15-P3)", () => {
   });
 });
 
+/**
+ * KK16-P3b and KK15-P1 at the gate, ruling 2026-09-30 (sprint kk16). Run
+ * 2026-09-30 on the real clock (N1).
+ */
+describe("QA gate, kk16: review scores and claim numbers", () => {
+  const record = BusinessFacts.parse({
+    tenantId: "00000000-0000-0000-0000-000000000004",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+    warranty: "10 year workmanship warranty",
+  });
+  const meta = "Roof repair and replacement for homes on the east side of the city.";
+  const pageWith = (over: Partial<Section>): SitePage[] => [
+    SitePage.parse({
+      path: "/",
+      title: "Acme Roofing",
+      metaDescription: meta,
+      sections: [{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", claims: [], ...over }],
+    }),
+  ];
+  const hits = (pages: SitePage[], rule: string, f: BusinessFacts = record, support?: ReadonlySet<string>) =>
+    runQaGate(pages, f, undefined, undefined, "preview", { support }).findings.filter((x) => x.rule === rule);
+
+  it("KK16-P3b must block: a score beside a rating word or a platform, and the score forms", () => {
+    for (const body of [
+      "4.9 on Google.",
+      "A 4.9 Google rating.",
+      "Google rating: 4.9.",
+      "Our Google score is 4.9.",
+      "Customers rate us 4.9.",
+      "Homeowners give us 4.9.",
+      "A 4.9-rated roofer.",
+      "Perfect 5.0 on Google.",
+      "Top-rated with a 4.9.",
+      "Five out of five from Warren homeowners.",
+      "10/10 would hire again.",
+      "A perfect score on Angi.",
+      "Rated excellent on Google.",
+      "Near-perfect ratings on every platform.",
+      "98% of reviewers recommend us.",
+    ]) {
+      expect({ body, n: hits(pageWith({ body }), "INV-9 rating-in-copy").length }).toEqual({ body, n: 1 });
+    }
+    // Accepted false blockers (ruling kk16).
+    for (const body of ["5-star service.", "Five-star hotel standards on every job."]) {
+      expect({ body, n: hits(pageWith({ body }), "INV-9 rating-in-copy").length }).toEqual({ body, n: 1 });
+    }
+  });
+
+  it("KK16-P3b must stay passing", () => {
+    for (const body of [
+      "A 3.5 inch gutter.",
+      "A 2.5 ton unit.",
+      "Energy Star rated windows.",
+      "Rated 4 for impact.",
+      "A Class 4 impact rated shingle.",
+      "Shingles rated for 130 mph winds.",
+      "Leave us a review on Google.",
+      "Read our reviews on Google.",
+    ]) {
+      expect({ body, n: hits(pageWith({ body }), "INV-9 rating-in-copy").length }).toEqual({ body, n: 0 });
+    }
+  });
+
+  it("KK15-P1 must block at the gate: a claim number the record does not hold, in any string", () => {
+    expect(hits(pageWith({ body: "Over 1,500 roofs replaced." }), "INV-9 number-not-on-record")).toHaveLength(1);
+    expect(hits(pageWith({ signals: [{ value: "6", label: "technicians on staff", sourceField: "warranty" }] }), "INV-9 number-not-on-record")).toHaveLength(1);
+    // The same words in an FAQ answer are the business's, and are read.
+    const faq = (title: string, text: string): SitePage[] => [
+      SitePage.parse({
+        path: "/",
+        title: "Acme Roofing",
+        metaDescription: meta,
+        sections: [{ kind: "faq", heading: "Questions we get", claims: [], items: [{ title, text, honest: true }] }],
+      }),
+    ];
+    expect(hits(faq("How fast can you come?", "We are there in 2 hours."), "INV-9 number-not-on-record")).toHaveLength(1);
+    // Contract 2 (ADR-0026): warranty is template-owned, so a term in model copy blocks.
+    const contract2 = new Set(Object.keys(record).filter((k) => !["yearFounded", "warranty", "honors"].includes(k)));
+    expect(hits(pageWith({ body: "10-year workmanship warranty." }), "INV-9 number-not-on-record", record, contract2)).toHaveLength(1);
+  });
+
+  it("KK15-P1 must pass at the gate: the customer's own question, and a term the record holds", () => {
+    const faq: SitePage[] = [
+      SitePage.parse({
+        path: "/",
+        title: "Acme Roofing",
+        metaDescription: meta,
+        sections: [{ kind: "faq", heading: "Questions we get", claims: [], items: [{ title: "I am two years behind. Is that too far?", text: "No. We catch up books that far behind.", honest: true }] }],
+      }),
+    ];
+    expect(hits(faq, "INV-9 number-not-on-record")).toEqual([]);
+    expect(hits(pageWith({ body: "10-year workmanship warranty." }), "INV-9 number-not-on-record")).toEqual([]);
+  });
+});
+
 describe("readability", () => {
   it("scores plain copy at a low grade and dense copy at a high one", () => {
     const plain = "We fix roofs. We work in Grosse Pointe. Call us and we come look at it.";

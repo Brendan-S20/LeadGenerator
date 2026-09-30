@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
-import { freeOfferKind, unsupportedAction, unsupportedOffers, type FactsForOffers } from "./offers";
+import { freeOfferKind, unsupportedAction, unsupportedNumbers, unsupportedOffers, type FactsForOffers } from "./offers";
 
 const FIXTURES = join(__dirname, "..", "pipeline", "__fixtures__");
 
@@ -1012,7 +1012,8 @@ describe("KK15-P2, rank and honor words come from the record", () => {
     "A leading provider of roof repair in Macomb.",
     "Our elite crew handles every job.",
     "Preferred contractor for GAF shingles.",
-    "Our most trusted technician is Pete.",
+    // Ruling kk16 moved "Our most trusted technician is Pete." to must pass: our/my before most.
+    "The area's most experienced crew.",
     "Number one in Macomb County.",
     "We do the best work in Warren.",
     "A proud finalist.",
@@ -1062,6 +1063,121 @@ describe("KK15-P2, rank and honor words come from the record", () => {
     for (const text of ["2023 Angi Super Service Award finalist and winner.", "Finalist for the 2023 Angi Super Service Award, and we won it.", "A finalist for the 2023 Angi Super Service Award that we went on to win."]) {
       expect({ text, found: claims(text, won) }).toEqual({ text, found: [] });
     }
+  });
+});
+
+/**
+ * KK16, ruling 2026-09-30 (sprint kk16): P2's our/my exemption, KK16-P2a and
+ * P2b, and KK15-P1's claim numbers. Run 2026-09-30 with NOW fixed at
+ * 2026-06-15 (N1).
+ */
+describe("kk16: rank words, superlatives and claim numbers", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const acme: FactsForOffers = { ...EMPTY, displayName: "Acme Roofing" };
+  const blocked = (list: readonly string[], facts: FactsForOffers = acme) => {
+    for (const text of list) expect({ text, blocked: claims(text, facts).length > 0 }).toEqual({ text, blocked: true });
+  };
+  const clean = (list: readonly string[], facts: FactsForOffers = acme) => {
+    for (const text of list) expect({ text, found: claims(text, facts) }).toEqual({ text, found: [] });
+  };
+
+  it("P2 our/my must block: a hyphenated rank, and the business as subject", () => {
+    blocked(["Our best-in-class crew.", "Our top-rated crew.", "Our crew is the best in Warren.", "Best price under 2000 dollars."]);
+  });
+
+  it("P2 our/my must pass: a rank word directly after our or my ranks the business against itself", () => {
+    clean(["Our best work happened in 2024.", "Our most common job is a leak repair.", "Our top priority is a dry house.", "My favorite part of the job is the cleanup.", "Our most trusted technician is Pete."]);
+  });
+
+  it("KK16-P2a must block: an adverb after the copula, the phrase alone, a BBB grade in either order", () => {
+    blocked(["We are simply the best.", "We're truly #1.", "The best.", "A+ BBB rating.", "Rated A+ by the BBB.", "An A rating from the Better Business Bureau."]);
+  });
+
+  it("KK16-P2a must pass: the record carries it, and a BBB line with no grade", () => {
+    clean(["A+ BBB rating.", "Rated A+ by the BBB."], { ...acme, certifications: ["BBB accredited, A+ rating"] });
+    clean(["We are simply the best."], { ...acme, differentiators: ["We are the best roofer in Warren, Warren Weekly 2024"] });
+    clean(["A BBB accredited business since the start."]);
+  });
+
+  it("KK16-P2b must block: a superlative ending in -est that describes the business", () => {
+    blocked(["Fastest response in Macomb.", "The oldest roofer in Macomb.", "Largest roofing company in Macomb County.", "Lowest prices in Warren.", "Highest quality roofing in Warren."]);
+  });
+
+  it("KK16-P2b must pass: -est words that are not superlatives, and one with no head noun", () => {
+    clean([
+      "The honest answer is a repair.",
+      "The latest code requires ice shield.",
+      "The easiest fix is a new boot.",
+      "We suggest a repair first.",
+      "Ask us before you invest in a new roof.",
+      "Rest easy, the crew cleans up.",
+    ]);
+    clean(["Fastest response in Macomb."], { ...acme, differentiators: ["Fastest response in Macomb, per Angi 2024"] });
+  });
+
+  // The P1 test record, as the ruling gives it.
+  const p1: FactsForOffers = {
+    ...EMPTY,
+    displayName: "Acme Roofing",
+    jobsCompleted: 1412,
+    priceRanges: [{ label: "Full roof replacement", low: 11000, high: 19000 }],
+    financing: "Third party financing, 9.99% APR, up to 84 months, no money down",
+    responsePromise: "We call back within 2 hours",
+    warranty: "10 year workmanship warranty",
+    serviceArea: ["Warren", "Sterling Heights", "Roseville"],
+    people: [{ name: "Dana Reyes" }, { name: "Pete Radulski" }],
+  };
+  const numbers = (text: string, facts: FactsForOffers = p1, support?: ReadonlySet<string>) =>
+    unsupportedNumbers(text, facts, support).map((n) => n.match);
+
+  it("KK15-P1 must block: a claim number the record does not hold with the same measure", () => {
+    for (const text of [
+      "Over 1,500 roofs replaced.",
+      "A $14,000 roof runs about $189 a month at 9.99% APR over 84 months.",
+      "We call back within 1 hour.",
+      "98% of customers would hire us again.",
+      "Roof replacements from $9,500.",
+      "0% APR for 12 months.",
+      "Serving 12 communities in Macomb County.",
+      "Our 6 technicians are licensed.",
+      "We finish most roofs in 1 day.",
+      "Save up to 30% on energy bills.",
+      "2 trucks on the road every day.",
+      "Best price under 2000 dollars.",
+    ]) {
+      expect({ text, blocked: numbers(text).length > 0 }).toEqual({ text, blocked: true });
+    }
+    // Exactly the unsupported figures, not the supported ones beside them.
+    expect(numbers("A $14,000 roof runs about $189 a month at 9.99% APR over 84 months.")).toEqual(["$14,000", "$189"]);
+    // Contract 2 (ADR-0026): warranty is template-owned, so the term blocks.
+    const contract2 = new Set(Object.keys(p1).filter((k) => !["yearFounded", "warranty", "honors"].includes(k)));
+    expect(numbers("10-year workmanship warranty.", p1, contract2)).toEqual(["10-year"]);
+  });
+
+  it("KK15-P1 must pass: unbound numbers, E1 spans, and figures on record with their measure", () => {
+    for (const text of [
+      "Call 911 first.",
+      "Two engines cost more than one.",
+      "It will cost less than a built one.",
+      "Two lines, both built here.",
+      "For one or two people on a simple schedule, often yes.",
+      "Many last two or three seasons.",
+      "If a stock 30 or 36 inch vanity fits, it costs less.",
+      "Most roofs last 20 to 25 years in Michigan.",
+      "Replace the anode rod every 3 years.",
+      "Roof replacement runs $11,000 to $19,000.",
+      "9.99% APR for up to 84 months, no money down.",
+      "1,412 roofs since we started.",
+      "We call back within 2 hours.",
+      "We serve Warren, Sterling Heights and Roseville, three cities in Macomb County.",
+      "Open weekdays 8 to 5.",
+      "10-year workmanship warranty.",
+    ]) {
+      expect({ text, found: numbers(text) }).toEqual({ text, found: [] });
+    }
+    // Value alone never supports: the 2 in "within 2 hours" is not 2 trucks.
+    expect(numbers("2 trucks on the road every day.")).toEqual(["2 trucks"]);
   });
 });
 

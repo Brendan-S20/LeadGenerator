@@ -9,7 +9,14 @@ import {
   pack,
   type PackId,
 } from "@/lib/industry/packs";
-import { freeOfferKind, unsupportedAction, unsupportedOffers, type UnsupportedOffer } from "@/lib/industry/offers";
+import {
+  REVIEW_PLATFORM_SOURCE,
+  freeOfferKind,
+  unsupportedAction,
+  unsupportedNumbers,
+  unsupportedOffers,
+  type UnsupportedOffer,
+} from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
 import { bannedPhrasePattern } from "./banned-phrase";
 
@@ -89,17 +96,97 @@ const RATING_IN_COPY: readonly RegExp[] = [
   /\b(?:\d(?:\.\d{1,2})?|one|two|three|four|five)(?:\s*-\s*|\s+)stars?\b/i,
   /\b\d(?:\.\d{1,2})?\s*(?:\/\s*5(?:\.0)?\b|out of\s+(?:5|five)\b)/i,
   /\b\d\.\d{1,2}\s*(?:average|avg\.?|rating|rated|stars?|score)\b/i,
-  /\b(?:rated|rating(?:\s+of)?|scored?|average(?:\s+of)?)\s+(?:an?\s+)?\d(?:\.\d{1,2})?\b(?!\s*(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh)\b)/i,
+  // KK16-P3b(4): "for" joins the unit exemptions, so "Rated 4 for impact" passes.
+  /\b(?:rated|rating(?:\s+of)?|scored?|average(?:\s+of)?)\s+(?:an?\s+)?\d(?:\.\d{1,2})?\b(?!\s*(?:%|percent|years?|yrs?|months?|days?|hours?|hrs?|minutes?|mph|amps?|volts?|psi|btus?|gallons?|degrees?|inch(?:es)?|feet|ft|lbs?|pounds?|miles?|kw|kwh|for)\b)/i,
   /\b(?:\d[\d,]*\+?|hundreds|thousands|dozens)\s+(?:of\s+)?(?:(?:five|5)[- ]star\s+|positive\s+|verified\s+|google\s+|happy\s+|glowing\s+|online\s+|customer\s+|client\s+|patient\s+)*reviews?\b/i,
 ];
 
-/** The first rating in a piece of written copy, or null (KK15-P3). */
+/*
+ * KK16-P3b, ruling 2026-09-30 (sprint kk16): a review score stated the way
+ * sites most often state it. Read per sentence.
+ * (1) A score blocks when its sentence also holds a rating word or a review
+ *     platform. A score is a number from 1.0 to 5.0 with one or two decimals,
+ *     "N/10", "N out of 5" or "N out of 10", "five out of five" or "ten out of
+ *     ten", or "perfect score", "perfect rating" or "perfect 5". The ruling's
+ *     own must-block list holds "Five out of five from Warren homeowners",
+ *     "10/10 would hire again" and "Near-perfect ratings on every platform",
+ *     which name no rating word or platform, so every score form except the
+ *     bare decimal blocks on its own, and "perfect" reads "ratings" too. The
+ *     bare decimal needs the context: "A 3.5 inch gutter" and "A 2.5 ton unit"
+ *     pass.
+ * (2) Rating or ratings, or rated and one word, then on, by or from and a
+ *     platform: "Rated excellent on Google".
+ * (3) A percentage in a sentence that says review, reviews, reviewer or
+ *     reviewers: "98% of reviewers recommend us".
+ * (4) "For" joins the unit exemptions after "rated N" (above).
+ */
+const DECIMAL_SCORE = /(?<![\d.])(?:[1-4]\.\d{1,2}|5\.00?)(?![\d.]*\d)/;
+const SCORE_ON_ITS_OWN =
+  /\b\d{1,2}\s*\/\s*10\b|\b(?:\d{1,2}(?:\.\d)?|one|two|three|four|five|six|seven|eight|nine|ten)\s+out of\s+(?:5|10|five|ten)\b|\bperfect\s+(?:score|scores|ratings?|5(?:\.0)?)\b/i;
+const RATING_WORD = /\b(?:rate|rates|rated|rating|ratings|score|scores|review|reviews|reviewer|reviewers|stars|average|give us|gave us)\b/i;
+const REVIEW_PLATFORM = new RegExp(`\\b(?:${REVIEW_PLATFORM_SOURCE})\\b`, "i");
+const RATED_ON_PLATFORM = new RegExp(
+  `\\b(?:ratings?|rated\\s+[\\w+-]+)\\s+(?:on|by|from)\\s+(?:the\\s+)?(?:${REVIEW_PLATFORM_SOURCE})\\b`,
+  "i",
+);
+const PERCENT = /\d+(?:\.\d+)?\s*(?:%|percent\b)/i;
+const REVIEWER_WORD = /\breview(?:s|er|ers)?\b/i;
+
+/** The first review score in one sentence by the P3b rules, or null. */
+function scoreIn(sentence: string): string | null {
+  const own = SCORE_ON_ITS_OWN.exec(sentence);
+  if (own) return own[0];
+  const decimal = DECIMAL_SCORE.exec(sentence);
+  if (decimal && (RATING_WORD.test(sentence) || REVIEW_PLATFORM.test(sentence))) return decimal[0];
+  const rated = RATED_ON_PLATFORM.exec(sentence);
+  if (rated) return rated[0];
+  const pct = PERCENT.exec(sentence);
+  if (pct && REVIEWER_WORD.test(sentence)) return pct[0];
+  return null;
+}
+
+/** The first rating in a piece of written copy, or null (KK15-P3, KK16-P3b). */
 function ratingIn(text: string): string | null {
   for (const pattern of RATING_IN_COPY) {
     const m = pattern.exec(text);
     if (m) return m[0];
   }
+  for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
+    const hit = scoreIn(sentence);
+    if (hit !== null) return hit;
+  }
   return null;
+}
+
+/**
+ * KK15-P1 is built, tested and off by default (sprint kk16). Turned on, it
+ * finds true positives in recorded copy that the queen has not cleared for a
+ * rewrite (tallypine's "118 clients", vandenberg's "one crew", "one or two
+ * days" and a worked "$14,000"), and false positives that wait on a ruling
+ * (an age after the span, advice to the reader, insurance limits). Flip this
+ * when those are ruled and the fixtures agree; nothing else changes.
+ */
+export const CLAIM_NUMBERS_ON_BY_DEFAULT = false;
+
+export interface ClaimNumberCheck {
+  /** The record fields that may support a claim number; absent means every field. */
+  support?: ReadonlySet<string>;
+}
+
+/**
+ * KK15-P1, scoped by ruling kk16: claim numbers the record does not hold with
+ * the same measure. The reader and the support rules are in
+ * `src/lib/industry/offers.ts` (`unsupportedNumbers`).
+ */
+function numberFindings(text: string, where: string, facts: BusinessFacts, support?: ReadonlySet<string>): Finding[] {
+  return unsupportedNumbers(text, facts, support).map((n) => ({
+    severity: "blocker" as const,
+    rule: "INV-9 number-not-on-record",
+    where,
+    detail:
+      `"${n.match}" states a ${n.measure.replace(/^time:/, "span in ").replace(/^count:/, "count of ")} that the confirmed record does not hold with the same measure. ` +
+      "A claim number (a time, money, a percentage or a business quantity) must equal a number on record bound to the same measure. Drop it; never add a fact to keep it.",
+  }));
 }
 
 function ratingFinding(text: string, where: string): Finding[] {
@@ -405,6 +492,13 @@ export function runQaGate(
   packId?: PackId,
   proof?: ProofFeed,
   surface: QaSurface = "preview",
+  /**
+   * KK15-P1, claim numbers. Absent means off: see CLAIM_NUMBERS_ON_BY_DEFAULT.
+   * `support` is the set of record fields that may support a number; absent
+   * means every field (ADR-0026 contract 1), and contract 2 passes the record
+   * minus its template-owned fields, so a warranty term in model copy blocks.
+   */
+  claimNumbers: ClaimNumberCheck | undefined = CLAIM_NUMBERS_ON_BY_DEFAULT ? {} : undefined,
 ): QaReport {
   const findings: Finding[] = [];
   const known = populatedFields(facts);
@@ -431,6 +525,7 @@ export function runQaGate(
     ] as const) {
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
       findings.push(...ratingFinding(text, `${page.path} ${field}`));
+      if (claimNumbers) findings.push(...numberFindings(text, `${page.path} ${field}`, facts, claimNumbers.support));
       for (const hit of unsupportedOffers(text, facts)) {
         findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
       }
@@ -455,6 +550,16 @@ export function runQaGate(
       const offerHits = unsupportedOffers(writtenCopy, facts);
       // KK15-P3: every string a reader sees on the section, signals joined.
       findings.push(...ratingFinding(writtenCopy, where));
+      // KK15-P1: the same strings, less an FAQ item's title (E2: the
+      // customer's own question, in the customer's voice, is not a claim).
+      const claimCopy =
+        section.kind === "faq"
+          ? [
+              ...copyStrings({ ...section, signals: [], items: section.items.map((i) => ({ ...i, title: "" })) }),
+              ...section.signals.map((s) => `${s.value} ${s.label}`),
+            ].join("\n")
+          : writtenCopy;
+      if (claimNumbers) findings.push(...numberFindings(claimCopy, where, facts, claimNumbers.support));
       for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
       const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
       for (const action of section.actions) {

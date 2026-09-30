@@ -993,13 +993,25 @@ const RANKED = new RegExp(
 
 const PLATFORM = "angi|angie'?s list|home ?advisor|thumbtack|yelp|google|houzz|nextdoor|porch|bark|facebook|bbb|better business bureau";
 
+/** The review platforms, as a regex source: A5's list and Trustpilot (KK16-P3b reads it in qa.ts). */
+export const REVIEW_PLATFORM_SOURCE = `${PLATFORM}|trustpilot`;
+
 const PLATFORM_RANK = new RegExp(
   `(?:\\b(?:top[- ]rated|highest[- ]rated|best[- ]rated|elite|preferred|premier|most trusted|top pro|super service)|#\\s?1)(?:\\s+[\\w&'-]+){0,2}?\\s+on\\s+(?:${PLATFORM})\\b|\\b(?:${PLATFORM})(?:'s)?\\s+top\\s+\\d{1,3}\\b`,
   "i",
 );
 
-const BBB_GRADE =
-  /\b(?:BBB|Better Business Bureau)(?:\s+(?:[Rr]ating|[Gg]rade))?\s*:?\s*(?:of\s+)?(?:an?\s+)?([A-F][+-]?)(?![\w+-])|(?<![\w])([A-F][+-]?)\s+(?:BBB\s+)?(?:[Rr]ating|[Rr]ated|[Gg]rade)\s+(?:with|from|by|on)\s+(?:the\s+)?(?:BBB|Better Business Bureau)\b/;
+/**
+ * KK16-P2a: a BBB grade in either order anywhere in a sentence that names the
+ * BBB ("A+ BBB rating", "Rated A+ by the BBB", "BBB A+ rated"). A grade is a
+ * letter with + or -, or a bare letter after rated, rating, grade, graded, of,
+ * an or BBB, or before rating, grade or rated, so the article in "A BBB
+ * accredited business" is not a grade.
+ */
+const BBB_NAME = "(?:BBB|Better Business Bureau)";
+const BBB_LETTER =
+  "(?:(?<![\\w])[A-F][+-](?![\\w+-])|(?<=\\b(?:[Rr]ated|[Rr]ating|[Gg]rade|[Gg]raded|of|an|BBB)\\s)[A-F](?![\\w+-])|(?<![\\w])[A-F](?=\\s+(?:[Rr]ating|[Gg]rade|[Rr]ated)\\b))";
+const BBB_GRADE = new RegExp(`\\b${BBB_NAME}[^.!?]*?(${BBB_LETTER})|(${BBB_LETTER})[^.!?]*?\\b${BBB_NAME}\\b`);
 
 const AWARD_FIELDS: readonly FactField[] = ["description", "differentiators", "certifications"];
 
@@ -1671,7 +1683,17 @@ const TABLE: readonly OfferClaim[] = [
  * or finalist in a sentence where any of those rows read an award.
  */
 const RANK_LEXICON =
-  /#\s?1\b|\bnumber one\b|\bno\.\s?1\b|\b(?:top|highest|best)[- ]rated\b|\btop\s+\d{1,3}(?:\s*%|\s+percent)?(?!\d)|\bmost-[a-z]+\b|\b(?:best|top|most|leading|favou?rite|elite|preferred|winners?|finalists?)\b/gi;
+  /#\s?1\b|\bnumber one\b|\bno\.\s?1\b|\b(?:top|highest|best)[- ]rated\b|\btop\s+\d{1,3}(?:\s*%|\s+percent)?(?!\d)|\bmost-[a-z]+\b|\b(?:best|top|most|leading|favou?rite|elite|preferred|winners?|finalists?)\b|\b(?!(?:honest|modest|earnest|interest|latest|forest|west|rest|test|guest|request|nest|suggest|invest|harvest|contest|protest|digest|arrest|chest|quest|vest|pest|zest|crest|manifest|southwest|northwest|midwest|attest|detest|infest|unrest|behest|conquest|bequest|tempest|priest|jest|wrest|lest)\b)[a-z]{2,}est\b/gi;
+
+/*
+ * KK16-P2b: any adjective ending in -est gets the describes-the-business test
+ * as "best" has it ("Fastest response in Macomb", "The oldest roofer in
+ * Macomb", "Lowest prices in Warren"). The ruling's exclusions (honest,
+ * modest, earnest, interest, latest, forest, west, rest, test, guest,
+ * request, nest) and, past its letter, words ending in -est that are not
+ * adjectives at all (suggest, invest, harvest, contest, protest and the like),
+ * which only keeps verbs and nouns out of an adjective rule.
+ */
 
 /** Who or what a rank word can describe: the trade, the business, its people, its work. */
 const RANK_HEAD_SOURCE =
@@ -1715,6 +1737,22 @@ function rankPhrase(text: string, start: number, word: string, facts: FactsForOf
   const lower = word.toLowerCase();
   if (/^(?:every|each|any|all|no)$/.test(prev)) return null;
 
+  // KK16-P2a: a statement that is only the phrase ("The best.").
+  if (/^\s*(?:(?:the|a|an)\s+)?$/i.test(before) && /^\s*[.!]?\s*$/.test(after)) return { word, after: [], name: [] };
+
+  // Ruling kk16 on P2: best, top, most and favorite directly after our or my
+  // rank the business against itself ("Our best work happened in 2024", "Our
+  // top priority"), unless in, of, around, anywhere or ever follows, or the
+  // word is hyphenated into "-in-class" or "-rated" ("Our best-in-class crew",
+  // "Our top-rated crew" still block).
+  if (
+    /^(?:our|my)$/.test(prev) &&
+    /^(?:best|top|most|favou?rite)$/.test(lower) &&
+    !/^-in-class\b/i.test(after) &&
+    !/^(?:in|of|around|anywhere|ever)$/i.test(next[0] ?? "")
+  )
+    return null;
+
   if (/^(?:winners?|finalists?)$/.test(lower)) {
     const run: string[] = [];
     const prior = tokensOf(before);
@@ -1753,7 +1791,10 @@ function rankPhrase(text: string, start: number, word: string, facts: FactsForOf
   // "We're the best", "Acme is #1", "our techs are the best".
   const name = tokensOf(foldTypography(facts.displayName ?? ""))[0];
   const subject = `we|we're|we are|we've been|we have been|our\\s+(?:[\\w'-]+\\s+)?(?:${RANK_HEAD_SOURCE})\\s+(?:is|are)${name ? `|${escaped(name)}(?:'s)?(?:\\s+[\\w'-]+)?\\s+(?:is|are|has been)` : ""}`;
-  if (new RegExp(`\\b(?:${subject})\\s+(?:(?:the|a|an)\\s+)?(?:[\\w.&-]+'s\\s+)?$`, "i").test(before)) return { word, after: [], name: [] };
+  // KK16-P2a: an adverb may sit after the copula ("We are simply the best",
+  // "We're truly #1").
+  if (new RegExp(`\\b(?:${subject})\\s+(?:(?:\\w+ly|just|still|always)\\s+)?(?:(?:the|a|an)\\s+)?(?:[\\w.&-]+'s\\s+)?$`, "i").test(before))
+    return { word, after: [], name: [] };
   return null;
 }
 
@@ -1772,6 +1813,249 @@ function rankOnRecord(facts: FactsForOffers, phrase: RankPhrase): boolean {
       affirmedMatches(evidence, t).length > 0 &&
       phrase.name.every((n) => new RegExp(`(?<![\\w&])${escaped(n)}(?![\\w&])`, "i").test(t)),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Claim numbers (KK15-P1, scoped by ruling kk16)                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Ruling 2026-09-30 (sprint kk16). P1 reads claim numbers, not every number.
+ * A claim number is a numeral or a number word bound to one of four measures,
+ * directly ("2 hours"), hyphenated ("10-year") or with one word between ("2
+ * full days", "12 local communities"):
+ * - M1, time: year, yr, month, week, day, hour, hr, minute, min;
+ * - M2, money: "$" before it, or dollars, cents or k after it;
+ * - M3, percent: % or percent;
+ * - M4, business quantity, a closed list: jobs, projects, roofs, homes,
+ *   houses, installs, installations, repairs; customers, clients, patients,
+ *   families, homeowners, businesses; employees, staff, technicians, techs,
+ *   team members; crews; trucks, vans; locations, offices; towns, cities,
+ *   communities, counties, areas; awards; certifications; generations.
+ * A number bound to nothing is out of scope: "call 911", "less than a built
+ * one", "Two engines", "a 30 or 36 inch vanity", "8 to 5", a phone, a street
+ * number, a model number, and a bare four-digit year, which the tenure rows
+ * read. In "N to M unit", "N-M unit", "N or M unit" both ends take the unit.
+ *
+ * E1: a time span about a thing or an interval is exempt when last, lasts,
+ * lasted, lasting, life, lifespan, rated, every or after sits within three
+ * words before it, or SPAN_EXEMPT_BEFORE holds ("Most roofs last 20 to 25
+ * years", "every 3 years"). E2, the customer's own FAQ question, is the
+ * caller's: qa.ts leaves FAQ item titles out of the text it passes.
+ *
+ * Support is the same value and the same measure together, in one fact string
+ * or a typed field. Time: the same value and unit ("2 hours", "two hours" or
+ * "2-hour"). A business quantity: the same value and the same family
+ * ("roofs" and "jobs" are one family, "trucks" another), or `jobsCompleted`
+ * for the work family, or the length of the record list the noun names:
+ * `serviceArea` for towns, cities, communities, counties or areas, `people` for
+ * staff, employees, technicians or team members, `certifications` for
+ * certifications. Money and percentages: only a `priceRanges` low or high, or
+ * a value in `diagnosticFee`, `financing`, `warranty` or a free offer's terms.
+ * A figure strictly inside a range ("a $14,000 roof") blocks, as ruled. "Open
+ * 24 hours" is also held by round-the-clock `hours`. The value in a response
+ * promise's "2 hours" never supports "2 trucks".
+ *
+ * The fields that may support are a parameter (ADR-0026): every field under
+ * contract 1, the record minus the template-owned fields under contract 2.
+ */
+const NUMBER_WORD_SOURCE =
+  "(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|dozen";
+
+const CLAIM_NUMBER = new RegExp(
+  `(?<![\\w.,:/#$])(\\$\\s?)?(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?|(?<![\\w-])(?:${NUMBER_WORD_SOURCE})(?![\\w]))(\\+)?(?:\\s?([kK])(?![\\w]))?(\\s*(?:%|percent\\b))?`,
+  "gi",
+);
+
+const TIME_UNIT: ReadonlyArray<[RegExp, string]> = [
+  [/^(?:years?|yrs?)$/i, "year"],
+  [/^months?$/i, "month"],
+  [/^weeks?$/i, "week"],
+  [/^days?$/i, "day"],
+  [/^(?:hours?|hrs?)$/i, "hour"],
+  [/^(?:minutes?|mins?)$/i, "minute"],
+];
+
+const COUNT_FAMILY: ReadonlyArray<[RegExp, string]> = [
+  [/^(?:jobs?|projects?|roofs?|homes?|houses?|installs?|installations?|repairs?)$/i, "work"],
+  [/^(?:customers?|clients?|patients?|famil(?:y|ies)|homeowners?|business(?:es)?)$/i, "served"],
+  [/^(?:employees?|staff|technicians?|techs?)$/i, "staff"],
+  [/^crews?$/i, "crews"],
+  [/^(?:trucks?|vans?)$/i, "fleet"],
+  [/^(?:locations?|offices?)$/i, "sites"],
+  [/^(?:towns?|city|cities|communit(?:y|ies)|county|counties|areas?)$/i, "area"],
+  [/^awards?$/i, "awards"],
+  [/^certifications?$/i, "certifications"],
+  [/^generations?$/i, "generations"],
+];
+
+/** Words that cannot be the one word between a number and its measure. */
+const NOT_BETWEEN = /^(?:of|and|or|to|in|on|the|a|an|for|per|each|every|at|by|from|with|than|is|are|was|were|we|our|you|your|it|that|this|these|those|as|if|but)$/i;
+
+const EXTRA_NUMBER_WORDS: Readonly<Record<string, number>> = { hundred: 100, thousand: 1000, dozen: 12 };
+
+export interface ClaimNumber {
+  /** The number as written, with its measure word for time and counts: "10-year", "2 trucks", "$189", "98%". */
+  match: string;
+  value: number;
+  /** "time:hour", "money", "percent", "count:fleet". */
+  measure: string;
+  index: number;
+  /** For the far end of a time or count range, where the range starts. */
+  rangeStart?: number;
+}
+
+function valueOf(raw: string, k: boolean): number | null {
+  const word = raw.toLowerCase();
+  const n = /^\d/.test(word) ? Number(word.replace(/,/g, "")) : (EXTRA_NUMBER_WORDS[word] ?? numberOf(word));
+  if (n === null || Number.isNaN(n)) return null;
+  return k ? n * 1000 : n;
+}
+
+function unitOf(word: string | undefined): string | null {
+  if (word === undefined) return null;
+  for (const [re, unit] of TIME_UNIT) if (re.test(word)) return `time:${unit}`;
+  return null;
+}
+
+function familyOf(word: string | undefined): string | null {
+  if (word === undefined) return null;
+  for (const [re, family] of COUNT_FAMILY) if (re.test(word)) return `count:${family}`;
+  return null;
+}
+
+/** Every claim number in a text, with its measure; E1 applied when asked. */
+function claimNumbers(text: string, applyE1: boolean): ClaimNumber[] {
+  const folded = foldTypography(text);
+  const raw: Array<ClaimNumber & { end: number; bound: boolean; rangeOf?: number }> = [];
+  for (const m of folded.matchAll(CLAIM_NUMBER)) {
+    const [whole, dollar, digits, , k, pct] = m as unknown as Array<string | undefined>;
+    const value = valueOf(digits!, k !== undefined);
+    if (value === null) continue;
+    const index = m.index!;
+    const end = index + whole!.length;
+    if (pct) {
+      raw.push({ match: whole!.trim(), value, measure: "percent", index, end, bound: true });
+      continue;
+    }
+    const after = folded.slice(end);
+    // Never across a line: each string on a page is its own statement.
+    const w = /^([ \t]*-[ \t]*|[ \t]+)([A-Za-z]+)(?:([ \t]*-[ \t]*|[ \t]+)([A-Za-z]+))?/.exec(after);
+    const w1 = w?.[2];
+    const w2 = w?.[4];
+    if (dollar || k || /^(?:dollars?|cents?)$/i.test(w1 ?? "")) {
+      const measureWord = !dollar && !k && w ? w[0] : "";
+      raw.push({ match: `${whole!.trim()}${measureWord}`, value, measure: "money", index, end, bound: true });
+      continue;
+    }
+    let measure: string | null = null;
+    let shown = whole!;
+    if (unitOf(w1)) {
+      measure = unitOf(w1);
+      shown += `${w![1]}${w1}`;
+    } else if (familyOf(w1)) {
+      measure = unitOf(w2) ?? familyOf(w1);
+      shown += unitOf(w2) ? `${w![1]}${w1}${w![3]}${w2}` : `${w![1]}${w1}`;
+    } else if (/^team$/i.test(w1 ?? "") && /^members?$/i.test(w2 ?? "")) {
+      measure = "count:staff";
+      shown += `${w![1]}${w1}${w![3]}${w2}`;
+    } else if (w1 !== undefined && !NOT_BETWEEN.test(w1) && (unitOf(w2) || familyOf(w2))) {
+      measure = unitOf(w2) ?? familyOf(w2);
+      shown += `${w![1]}${w1}${w![3]}${w2}`;
+    }
+    raw.push({ match: shown.trim(), value, measure: measure ?? "", index, end, bound: measure !== null });
+  }
+  // "20 to 25 years", "$600-$2,400", "two or three hours": both ends take the unit.
+  for (let i = raw.length - 2; i >= 0; i--) {
+    const a = raw[i]!;
+    const b = raw[i + 1]!;
+    if (a.bound || !b.bound) continue;
+    if (!/^\s*(?:to|-|or|and|through)\s*$/i.test(folded.slice(a.end, b.index))) continue;
+    a.bound = true;
+    a.measure = b.measure;
+    // A range of time or counts reads as written: "one or two days".
+    if (b.measure.startsWith("time:") || b.measure.startsWith("count:")) {
+      a.match = `${folded.slice(a.index, b.index)}${b.match}`;
+      b.rangeOf = i;
+    }
+  }
+  const out: ClaimNumber[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const n = raw[i]!;
+    if (!n.bound) continue;
+    if (applyE1 && n.measure.startsWith("time:")) {
+      // The span starts at the range's first end.
+      let start = n.index;
+      for (let j = i - 1; j >= 0 && raw[j]!.bound && raw[j]!.measure === n.measure && /^\s*(?:to|-|or|and|through)\s*$/i.test(folded.slice(raw[j]!.end, raw[j + 1]!.index)); j--) start = raw[j]!.index;
+      const before = folded.slice(0, start);
+      if (/\b(?:last|lasts|lasted|lasting|life|lifespan|rated|every|after)(?:\s+[\w'-]+){0,2}\s+$/i.test(before)) continue;
+      if (!new RegExp(`${SPAN_EXEMPT_BEFORE}$`, "i").test(before)) continue;
+    }
+    out.push({ match: n.match, value: n.value, measure: n.measure, index: n.index, ...(n.rangeOf !== undefined ? { rangeStart: raw[n.rangeOf]!.index } : {}) });
+  }
+  return out;
+}
+
+/** Fields that are identifiers or flags, never a number's support. */
+const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses"]);
+
+/** Fields where a dollar amount or a percentage may stand (ruling kk16, P1 rule 6). */
+const MONEY_FIELDS = new Set(["diagnosticFee", "financing", "warranty", "freeOffers"]);
+
+interface NumberSupport {
+  money: Set<number>;
+  percent: Set<number>;
+  measured: Set<string>;
+}
+
+function numberSupport(facts: FactsForOffers, fields: ReadonlySet<string> | undefined): NumberSupport {
+  const ok = (k: string) => (fields === undefined || fields.has(k)) && !NOT_SUPPORT.has(k);
+  const support: NumberSupport = { money: new Set(), percent: new Set(), measured: new Set() };
+  for (const [key, value] of Object.entries(facts)) {
+    if (!ok(key)) continue;
+    for (const t of flatten(value)) {
+      for (const n of claimNumbers(t, false)) {
+        if (n.measure === "money") {
+          if (MONEY_FIELDS.has(key)) support.money.add(n.value);
+        } else if (n.measure === "percent") {
+          if (MONEY_FIELDS.has(key)) support.percent.add(n.value);
+        } else support.measured.add(`${n.value} ${n.measure}`);
+      }
+    }
+  }
+  if (ok("priceRanges")) for (const r of facts.priceRanges ?? []) (support.money.add(r.low), support.money.add(r.high));
+  if (ok("jobsCompleted") && facts.jobsCompleted !== undefined) support.measured.add(`${facts.jobsCompleted} count:work`);
+  if (ok("serviceArea") && facts.serviceArea.length > 0) support.measured.add(`${facts.serviceArea.length} count:area`);
+  if (ok("people") && facts.people.length > 0) {
+    support.measured.add(`${facts.people.length} count:staff`);
+    // Past the ruling's letter, support only: the people whose role names the
+    // noun ("2 named technicians" when two roles say technician).
+    const techs = facts.people.filter((p) => /\btech(?:nician)?s?\b/i.test(p.role ?? "")).length;
+    if (techs > 0) support.measured.add(`${techs} count:staff`);
+  }
+  if (ok("certifications") && facts.certifications.length > 0) support.measured.add(`${facts.certifications.length} count:certifications`);
+  if (ok("hours") && alwaysOpenByHours(facts)) support.measured.add("24 time:hour");
+  return support;
+}
+
+/**
+ * Claim numbers in `text` that the record does not hold with the same measure
+ * (KK15-P1 as scoped by ruling kk16). `supportFields` is the set of record
+ * fields that may support a number; absent means every field (ADR-0026
+ * contract 1).
+ */
+export function unsupportedNumbers(text: string, facts: FactsForOffers, supportFields?: ReadonlySet<string>): ClaimNumber[] {
+  const support = numberSupport(facts, supportFields);
+  const missing = claimNumbers(text, true).filter((n) =>
+    n.measure === "money"
+      ? !support.money.has(n.value)
+      : n.measure === "percent"
+        ? !support.percent.has(n.value)
+        : !support.measured.has(`${n.value} ${n.measure}`),
+  );
+  // A range with its first end already reported is one finding, not two.
+  const starts = new Set(missing.map((n) => n.index));
+  return missing.filter((n) => n.rangeStart === undefined || !starts.has(n.rangeStart)).map(({ rangeStart: _r, ...n }) => n);
 }
 
 /* ------------------------------------------------------------------ */
