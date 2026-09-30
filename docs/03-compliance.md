@@ -12,6 +12,69 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk13): KK7-H re-check
+
+Reviewed pushed ae88d96 (`src/lib/industry/{offers.ts,offers.test.ts}`, docs/07's heritage section, the journal entry). Files mode, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset, run 2026-09-30: `offers.test.ts` and `qa.test.ts` 57 passed. Fail first confirmed: the new `offers.test.ts` run against ae88d96's parent in a detached worktree gives 9 failed and 37 passed, the nine being the must-block cases, as the journal says. This office probed 172 sentences of its own against the parent and ae88d96: 68 moved from pass to block, none moved from block to pass. Every must-block and must-pass sentence in the kk12 ruling gives the result it names.
+
+**Merge of ae88d96: PASS.** The change only adds blockers.
+
+**KK7-H close: BLOCK, on two items.** F1 and F3 are met. F4 is not met: a finalist record still supports a claim of winning. F2 is met as written, but the reason given for the exemption is false. The ruling assumed the warranty and guarantee rows hold the promise to the record. They do not hold it for "warrantied" or "warranted", and they do not hold it for "over", "+" or "decades".
+
+**Fix now, industry-analyst, `src/lib/industry/offers.ts` and `offers.test.ts`.** Each needs a planted test that is red on ae88d96 first.
+- **KK13-F4b, the copy side nomination reading.** `claimedAsNomination` returns true today when a nomination word sits directly after the name, even when the same sentence then claims the win. Against a record of "Finalist for the 2023 Angi Super Service Award", each of the following passes on ae88d96 and puts an award the business lost on its own site: "2023 Angi Super Service Award finalist and winner.", "2023 Angi Super Service Award finalist and recipient.", "2023 Angi Super Service Award finalist, then winner.", "Angi Super Service Award finalist turned winner in 2023.", "2023 Angi Super Service Award finalist and eventual champion.", "Finalist for the 2023 Angi Super Service Award, and we won it.", "A finalist for the 2023 Angi Super Service Award that we went on to win.", "Finalist for the 2023 Angi Super Service Award, which we took home." The fix: copy reads as a nomination only when no win word appears anywhere in the sentence (before, match and after), where the win words are `WIN_WORD` plus win, champion, champions, took home, took it home, brought home, brought it home, first place, top honor and top honors. **Must block:** the eight sentences above against that finalist record. **Must stay passing:** "Finalist for the 2023 Angi Super Service Award." and "A 2023 Angi Super Service Award finalist." against the finalist record, and all eight sentences against "Angi Super Service Award 2023". docs/07's Nominations paragraph changes "no win word in the phrase" to "no win word in the sentence".
+- **KK13-F2b, the participle exemption and the warranty row.** (i) A warranty participle (warrantied, warranted, guaranteed, optionally after "fully") directly before "for" exempts only a plain count: no over, more than, nearly, almost, about, upwards of or close to, no + or plus, and not decades, generations or a century form. Warranty terms are exact counts, and "for over 30 years" is not one. (ii) The warranty row reads "warrantied", and reads "warranted" when for, against or to follows. **Must block (tenure),** with warranty "10 year workmanship warranty" and differentiator "Every job guaranteed" on record and no `yearFounded`: "Satisfaction guaranteed for over 30 years.", "Quality workmanship, guaranteed for over 25 years.", "Workmanship guaranteed for decades.", "Every roof guaranteed for 30+ years.", "Fully guaranteed for over 30 years.", "Parts are fully guaranteed for over 5 years." **Must block (warranty),** on an empty record: "Labor is warrantied for 2 years.", "Work warranted for 10 years." On ae88d96 an empty record passes "Labor is warrantied for over 30 years." with no finding at all. **Must stay passing:** "Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years." and "Labor is fully warranted for 2 years." against a record with a warranty, and "If a second look is warranted, we say so." on an empty record.
+- **Pin re-ruled.** The kk12 test "KK12-F2 must stay passing" pins "Parts are fully guaranteed for over 5 years." as a pass. It goes to must block under F2b.
+
+A scratch patch of five lines, which this office wrote to test the two fixes and then threw away, blocks every must-block sentence above. It changes only the one re-ruled pin and changes no finding on 1812 fixture page strings, whether read against each fixture's own record or an empty one. The patch is not the fix, but the fix is small.
+
+KK7-H closes when F4b and F2b land and this office re-probes them. The deadline stands unchanged: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll.
+
+**Where ae88d96 went past the kk12 letter.**
+1. F3 window widened to four words, with keeps, helps and helping added: **accepted.** It only adds blockers.
+2. F4 on the facts side, meaning a nomination earlier in the same sentence with no win word between, and the unnamed and poll rows: **accepted.** It can only withhold support.
+3. `supported` gets the sentence as context: **accepted.**
+4. Copy that itself claims a nomination passes against a nomination record: **accepted only with KK13-F4b.** A true nomination line is true. The check as built is not narrow enough, as F4b shows.
+5. The four false blockers the change accepts: **all accepted, the safe direction.** These are "Most furnaces give 15 to 20 years of service", "5 years of free tune-ups" (which also makes a free offer that needs its own record), "The best shingles for 2024", and "Named an Angi Super Service Award finalist".
+
+**H6 deferral: the ruling. It does not block the KK7-H close. It carries the existing deadline.**
+Option (b), exempting a stat sourced from `warranty`, is **refused**. `sourceField` is a label the model writes, and the gate checks only that the field is populated, not that it says what the stat says. With any warranty on record, a stat of value "30 years", label "in Warren" and sourceField "warranty" would pass. Option (a), reading the label with the value, is **adopted**. It is not enough alone, because a stat value can stand by itself, so a warranty count check goes with it.
+
+**KK13-H6S, the spec.**
+1. `src/lib/pipeline/qa.ts` (pipeline-engineer): the offer scan reads each trust signal as one statement, the value, a space, then the label, instead of reading the two strings apart. Only the offer scan changes. The reader sees the two as one line.
+2. `src/lib/industry/offers.ts` (industry-analyst) adds four tenure forms. Each is supported by `yearFounded` exactly as the span row is:
+   - (a) A span followed by "in". It is not read when last, lasts, lasted, lasting, every or rated sits within three words before the span, or when `SPAN_EXEMPT_BEFORE` holds.
+   - (b) A span followed by "on". It is also supported by a warranty count.
+   - (c) A span that opens a statement (a sentence, heading, list item or joined stat), after at most one of a, an, the or our. It is not read when `SPAN_EXEMPT_AFTER` holds or when "of" is followed by a `SPAN_OF_EXEMPT` noun. It is also supported by a warranty count.
+   - (d) Serving, served or trusted, then up to four words, then a span that ends the statement: "Serving Warren 30 Years", "Trusted 30 years."
+   - **A warranty count** means two things. First, the copy's span is a plain count, as F2b defines it. Second, the same number of years appears as a count, in digits or words ("1 year", "one year", "10-year"), in `warranty` or in one description or differentiators string that contains warrant or guarante.
+   - When H6S lands, F2's participle exemption moves onto the same warranty count check.
+3. **Must block,** with no `yearFounded`:
+   - "30 years in Warren." against an empty record, and again with warranty "30-year workmanship warranty".
+   - "30 years on the job." against an empty record.
+   - "Over 30 years on the job." with warranty "30-year workmanship warranty".
+   - "30 years on the tools." with warranty "10 year workmanship warranty".
+   - "Thirty years on Warren roofs.", "30 Years. One Family.", "30 years roofing Warren", "Serving Warren 30 Years", "Trusted 30 years."
+   - A trust signal with value "30 years", label "in Warren" and sourceField "warranty", with warranty "10 year workmanship warranty".
+   - "2 years on labor" with no warranty on record.
+4. **Must pass,** with `yearFounded` removed from each record:
+   - The signals "10 years" / "workmanship warranty" against vandenberg's warranty, "2 years" / "on labor for every job" against varrowmere's, and "1 year" / "on parts and labor" against wendlecote's.
+   - "5 years on the boxes, doors and hinges we build and install." against birchcombe's warranty.
+   - "One year on the repair" and "1 year on parts and labor" (the kk7 pin) against wendlecote's warranty.
+   - "Most roofs last 20 to 25 years in Michigan.", "Replace the anode rod every 3 years in hard water.", "20 to 30 years, depending on the shingle." against an empty record.
+   - "30 years in Warren." with `yearFounded` 1990.
+   - Every fixture string, against its own record and against that record with `yearFounded` removed, gives no new finding. This office prototyped (a) to (c) with the join and got 0 new findings on 2112 fixture statements.
+5. **Accepted false blocker:** "15 years is a long life for a furnace."
+
+**Found in this probe, to BACKLOG.** The first five carry KK7-H's deadline, because each one lets an invented claim of age or honor, or an invented warranty term, reach a customer's site. Each also passed on ae88d96's parent.
+- **KK13-H9, F3 residual** (industry-analyst). These pass an empty record: "Our roofs have lasted for decades.", "Our furnaces have been running for 30 years.", "Maintaining Macomb furnaces running for 30 years." The equipment exemption does not apply when our, we or us sits within four words before the noun and the verb is perfect or past (has, have, had, was, were, lasted), or when maintain, maintains, maintaining or maintained sits there. **Must stay passing:** "We install roofs that last for decades.", "Servicing boilers that have been running for 30 years."
+- **KK13-H10, F1 residual** (industry-analyst). "Over 20 years of warranty work." and "Decades of warranty repairs across Macomb." pass an empty record. A warranty noun does not exempt when work, works, repair, repairs, service, services, jobs or claims directly follows it. "Nearly 30 years of warranty coverage." stays passing.
+- **KK13-A3, honors the gate does not read** (industry-analyst). These pass an empty record: "Angi Super Service winner.", "Five-time Angi Super Service winner.", "Proud Angi Super Service recipient.", "Winner, Angi Super Service 2023.", "HomeAdvisor Elite Service 2024.", "Thumbtack Top Pro.", "Voted Warren's favorite roofer." Two fixes. First, a capitalized name with a winner, recipient or honoree word is an honor whether or not it has a year. Second, VOTED reads a possessive place before favorite, best, top or #1.
+- **KK13-A4, the A2 residual** (industry-analyst). With "Award-winning roofer" on record, "super service award winner." passes. A lowercase run before "award winner" or "award recipient" is a name, as A2 made it after a verb.
+- **KK13-W1, warranty and guarantee terms** (industry-analyst). The warranty row checks only that a warranty exists. With "1 year on parts and labor" on record, "Labor is warrantied for 10 years." and "10-year workmanship warranty." pass. A warranty or guarantee sentence with a count needs the same count on record, using the H6S warranty count. Source: INV-9, and MCL 445.903(1)(c). Its first-seen date is set by this office's own probe today, not by the heritage ruling.
+- **KK13-N1, a win in the next sentence** (no deadline). "Angi Super Service Award 2023 finalist. We won." passes a finalist record, because the gate reads one sentence at a time. It is labeled [I] in docs/07.
+
+**N1 still applies to every proof:** name the date the proof ran and the clock used.
+
 ## Ruling 2026-09-30 (sprint kk12): KK7-H close
 
 Reviewed pushed: f4e6b75 (`src/lib/industry/{offers.ts,offers.test.ts}`, docs/07's heritage section) and b6f9456 (OFFER_RULE in `src/lib/prompts/site.ts` and its test, six re-recorded `handoff.json`). Files mode, keys unset, run 2026-09-30: tsc clean; industry, pipeline, prompts, app/control, app/site: 67 files, 1446 passed, 8 skipped. Fail first: the kk11 tests run against f4e6b75's parent `offers.ts` in a detached worktree go red, all six kk11 cases plus the H3 line that flipped by ruling. Probed with 101 sentences run against the gate before and after the change: none went from blocked to passed.

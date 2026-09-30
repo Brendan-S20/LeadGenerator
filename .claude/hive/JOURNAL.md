@@ -3205,3 +3205,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Deferred, with evidence, in docs/07: H6's "in"/"on" and sentence-opener rule. It blocks "1 year on parts and labor" (kk7 pin) and three samples' stat values ("10 years" with label "workmanship warranty", from `warranty`) for any business younger than its warranty. Compliance to rule.
 - Proof 2026-09-30, clock fixed 2026-06-15 (N1): 18 new tests; in a detached worktree at 132bcdb (offers.ts identical to b6f9456) the 9 must-block tests fail and the 37 others pass; after, 46/46. Probe of 106 sentences, HEAD against the change: 55 went from pass to block, 8 blocked before and still block, 43 pass on both (42 must-pass plus the deferred bare "30 Years"), 0 went from block to pass. No finding changed on any of the 2519 fixture strings, against their own records or an empty one. tsc clean; industry, pipeline, prompts, app/control, app/site: 1464 passed, 8 skipped; six samples SG8 PASS unchanged.
 - Next: compliance re-probes F1 to F4 (and H6, A1, A2, H7) to close KK7-H; rules on the H6 in/on deferral. No qa.ts, prompt or fixture change was needed.
+
+### 2026-09-30, sprint kk13, queen: KK7-H re-check
+- ae88d96 merge: compliance PASS (only adds blockers; 172-sentence probe, 0 block to pass). Extensions past kk12 accepted, the nomination-copy pass only with F4b.
+- KK7-H close: BLOCK on KK13-F4b and KK13-F2b (docs/03, ruling kk13). H6 deferral carries as KK13-H6S, option (a); option (b) refused because the model writes sourceField.
+- Next: pipeline-engineer lands F4b, F2b fail-first, then H6S and the same-deadline items; compliance re-probes.
