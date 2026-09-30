@@ -201,7 +201,6 @@ describe("heritage, tenure and ownership claims (KK7-H)", () => {
   it("does not read a warranty, a product's age or a backlog as tenure", () => {
     const none = [
       "10 year workmanship warranty, transferable once.",
-      "1 year on parts and labor.",
       "If the roof is under twenty years old, a repair usually holds.",
       "If a repair will hold five more years we will say so.",
       "We bring 3 years of books up to date.",
@@ -209,6 +208,9 @@ describe("heritage, tenure and ownership claims (KK7-H)", () => {
     ];
     // The warranty line is a warranty claim; only tenure is under test here.
     for (const text of none) expect({ text, found: claims(text).filter((c) => c === "tenure") }).toEqual({ text, found: [] });
+    // Ruling kk13 (KK13-H6S) moved this pin: a span before "on" is held to the warranty's own count.
+    const { yearFounded: _drop, ...wendlecote } = factsOf("wendlecote-plumbing");
+    expect(claims("1 year on parts and labor.", wendlecote).filter((c) => c === "tenure")).toEqual([]);
   });
 
   it("needs family ownership in description or differentiators, hyphenated or not", () => {
@@ -342,8 +344,6 @@ describe("KK7-H gaps left open by the kk11 ruling", () => {
       "Roofs over 20 years old need a closer look.",
       "Decades-old wiring is the usual cause.",
       "Shingles rated for 30 years of life.",
-      "Labor is warrantied for 2 years.",
-      "Parts are guaranteed for 5 years.",
       "Shingles rated for 50 years.",
       "Roofs that have lasted for decades still leak at the flashing.",
       "A furnace operating for over 15 years is due for a look.",
@@ -352,6 +352,11 @@ describe("KK7-H gaps left open by the kk11 ruling", () => {
       "Nearly 30 years of warranty coverage.",
     ];
     for (const text of none) expect({ text, found: tenure(text) }).toEqual({ text, found: [] });
+    // Ruling kk13 (KK13-F2b, H6S): a warranty participle exempts only a count the warranty on record carries.
+    const counted = { ...EMPTY, warranty: "Parts guaranteed for 5 years; labor warrantied for 2 years." };
+    for (const text of ["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years."]) {
+      expect({ text, found: tenure(text, counted) }).toEqual({ text, found: [] });
+    }
     // The verb alone exempts nothing: this is the business, not a furnace.
     expect(tenure("Operating for 30 years.")).toEqual(["tenure"]);
     expect(tenure("We have been running for 30 years.")).toEqual(["tenure"]);
@@ -436,6 +441,8 @@ describe("KK7-H close, the kk12 ruling", () => {
   const award = (text: string, facts: FactsForOffers) => claims(text, facts).filter((c) => c === "award");
   // A warranty and a guarantee on record: the warranty and guarantee rows pass, so only tenure is left to read.
   const warranted: FactsForOffers = { ...EMPTY, warranty: "Every job guaranteed: 10 year workmanship warranty." };
+  // Ruling kk13 (KK13-F2b, H6S, W1): a warranty line passes on a record carrying its count.
+  const counted: FactsForOffers = { ...EMPTY, warranty: "Parts guaranteed for 5 years; labor warrantied for 2 years." };
   const blocks = (list: readonly string[], facts: FactsForOffers = EMPTY) => {
     for (const text of list) expect({ text, found: tenure(text, facts) }).toEqual({ text, found: ["tenure"] });
   };
@@ -475,8 +482,6 @@ describe("KK7-H close, the kk12 ruling", () => {
       "Roofs over 20 years old need a closer look.",
       "Decades-old wiring is the usual cause.",
       "Shingles rated for 30 years of life.",
-      "Labor is warrantied for 2 years.",
-      "Parts are guaranteed for 5 years.",
       "Shingles rated for 50 years.",
       "Roofs that have lasted for decades still leak at the flashing.",
       "A furnace operating for over 15 years is due for a look.",
@@ -487,6 +492,7 @@ describe("KK7-H close, the kk12 ruling", () => {
       "Most roofs get 25 years of life.",
       "A tank with 12 years of lifespan left.",
     ]);
+    passes(["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years."], counted);
   });
 
   it("KK12-F2 must block: a guarantee word not directly before for exempts nothing", () => {
@@ -494,7 +500,8 @@ describe("KK7-H close, the kk12 ruling", () => {
   });
 
   it("KK12-F2 must stay passing: a participle directly before for, fully allowed", () => {
-    passes(["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years.", "Labor is fully warranted for 2 years.", "Parts are fully guaranteed for over 5 years."], warranted);
+    // Ruling kk13 re-ruled this pin: "Parts are fully guaranteed for over 5 years." now blocks (KK13-F2b).
+    passes(["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years.", "Labor is fully warranted for 2 years."], counted);
   });
 
   it("KK12-F3 must block: keep or help near the equipment noun is the business keeping it", () => {
@@ -591,10 +598,6 @@ describe("KK7-H close, the kk12 ruling", () => {
       "We keep 7 years of records.",
       "Your furnace's 15th year is when it needs a look.",
       "10 year workmanship warranty, transferable once.",
-      "1 year on parts and labor.",
-      // Deferred with the in, on and sentence-opener rule: stat values from the warranty field.
-      "10 years",
-      "2 years",
     ]);
   });
 
@@ -675,6 +678,174 @@ describe("KK7-H close, the kk12 ruling", () => {
       dana,
     );
     blocks(["22 years of experience."], { ...dana, yearFounded: 2020 });
+  });
+});
+
+/**
+ * KK7-H re-check, ruling 2026-09-30 (sprint kk13). Each must-block case passed
+ * on ae88d96 against a record without the fact it needs. Run 2026-09-30 with
+ * NOW fixed at 2026-06-15 (N1).
+ */
+describe("KK7-H re-check, the kk13 ruling", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const only = (id: string) => (text: string, facts: FactsForOffers = EMPTY) => claims(text, facts).filter((c) => c === id);
+  const tenure = only("tenure");
+  const award = only("award");
+  const warranty = only("warranty");
+  const each = (read: (t: string, f?: FactsForOffers) => string[], list: readonly string[], facts: FactsForOffers, want: string[]) => {
+    for (const text of list) expect({ text, found: read(text, facts) }).toEqual({ text, found: want });
+  };
+  const noYear = (slug: string): FactsForOffers => {
+    const { yearFounded: _drop, ...rest } = factsOf(slug);
+    return rest;
+  };
+  const finalist = { ...EMPTY, certifications: ["Finalist for the 2023 Angi Super Service Award"] };
+  const won = { ...EMPTY, certifications: ["Angi Super Service Award 2023"] };
+  const winsLater = [
+    "2023 Angi Super Service Award finalist and winner.",
+    "2023 Angi Super Service Award finalist and recipient.",
+    "2023 Angi Super Service Award finalist, then winner.",
+    "Angi Super Service Award finalist turned winner in 2023.",
+    "2023 Angi Super Service Award finalist and eventual champion.",
+    "Finalist for the 2023 Angi Super Service Award, and we won it.",
+    "A finalist for the 2023 Angi Super Service Award that we went on to win.",
+    "Finalist for the 2023 Angi Super Service Award, which we took home.",
+  ];
+
+  it("KK13-F4b must block: a win anywhere in the sentence is a win claim", () => {
+    each(award, winsLater, finalist, ["award"]);
+    each(award, ["Finalist for the 2023 Angi Super Service Award, and brought it home.", "2023 Angi Super Service Award finalist, first place in 2023."], finalist, ["award"]);
+  });
+
+  it("KK13-F4b must stay passing: a nomination said as one, and every sentence against a win", () => {
+    each(award, ["Finalist for the 2023 Angi Super Service Award.", "A 2023 Angi Super Service Award finalist."], finalist, []);
+    each(award, winsLater, won, []);
+  });
+
+  const guaranteedTen: FactsForOffers = { ...EMPTY, warranty: "10 year workmanship warranty", differentiators: ["Every job guaranteed"] };
+
+  it("KK13-F2b must block: a participle exempts only a plain count", () => {
+    each(
+      tenure,
+      [
+        "Satisfaction guaranteed for over 30 years.",
+        "Quality workmanship, guaranteed for over 25 years.",
+        "Workmanship guaranteed for decades.",
+        "Every roof guaranteed for 30+ years.",
+        "Fully guaranteed for over 30 years.",
+        "Parts are fully guaranteed for over 5 years.",
+      ],
+      guaranteedTen,
+      ["tenure"],
+    );
+  });
+
+  it("KK13-F2b must block: the warranty row reads warrantied, and warranted before for, against or to", () => {
+    each(warranty, ["Labor is warrantied for 2 years.", "Work warranted for 10 years.", "Roofs warranted against leaks.", "Labor is warrantied for over 30 years."], EMPTY, ["warranty"]);
+    expect(tenure("Labor is warrantied for over 30 years.")).toEqual(["tenure"]);
+  });
+
+  it("KK13-F2b must stay passing", () => {
+    const counted = { ...EMPTY, warranty: "Parts guaranteed for 5 years; labor warrantied for 2 years." };
+    each(claims, ["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years.", "Labor is fully warranted for 2 years."], counted, []);
+    each(claims, ["If a second look is warranted, we say so."], EMPTY, []);
+  });
+
+  it("KK13-H6S must block: in, on, a statement opener and serving or trusted before a closing span", () => {
+    const thirtyYear = { ...EMPTY, warranty: "30-year workmanship warranty" };
+    const tenYear = { ...EMPTY, warranty: "10 year workmanship warranty" };
+    each(tenure, ["30 years in Warren."], EMPTY, ["tenure"]);
+    each(tenure, ["30 years in Warren."], thirtyYear, ["tenure"]);
+    each(tenure, ["30 years on the job."], EMPTY, ["tenure"]);
+    each(tenure, ["Over 30 years on the job."], thirtyYear, ["tenure"]);
+    each(tenure, ["30 years on the tools."], tenYear, ["tenure"]);
+    each(tenure, ["Thirty years on Warren roofs.", "30 Years. One Family.", "30 years roofing Warren", "Serving Warren 30 Years", "Trusted 30 years."], EMPTY, ["tenure"]);
+    // A joined trust signal, value then label, as qa.ts now reads it.
+    each(tenure, ["30 years in Warren"], tenYear, ["tenure"]);
+    each(tenure, ["2 years on labor"], EMPTY, ["tenure"]);
+    // Accepted false blocker (ruling kk13).
+    each(tenure, ["15 years is a long life for a furnace."], EMPTY, ["tenure"]);
+  });
+
+  it("KK13-H6S must pass: warranty counts on record, lifespans, intervals and ranges", () => {
+    each(claims, ["10 years workmanship warranty"], noYear("vandenberg-roofing"), []);
+    each(claims, ["2 years on labor for every job"], noYear("varrowmere-electric"), []);
+    each(claims, ["1 year on parts and labor", "One year on the repair", "1 year on parts and labor."], noYear("wendlecote-plumbing"), []);
+    each(claims, ["5 years on the boxes, doors and hinges we build and install."], noYear("birchcombe-cabinet-works"), []);
+    each(tenure, ["Most roofs last 20 to 25 years in Michigan.", "Replace the anode rod every 3 years in hard water.", "20 to 30 years, depending on the shingle."], EMPTY, []);
+    each(tenure, ["30 years in Warren.", "30 years on the job.", "Serving Warren 30 Years", "30 Years. One Family."], { ...EMPTY, yearFounded: 1990 }, []);
+  });
+
+  it("KK13-H9 must block: our roofs, our furnaces and maintaining are the business", () => {
+    each(tenure, ["Our roofs have lasted for decades.", "Our furnaces have been running for 30 years.", "Maintaining Macomb furnaces running for 30 years."], EMPTY, ["tenure"]);
+  });
+
+  it("KK13-H9 must stay passing", () => {
+    each(tenure, ["We install roofs that last for decades.", "Servicing boilers that have been running for 30 years."], EMPTY, []);
+  });
+
+  it("KK13-H10 must block: warranty work is the business's work", () => {
+    each(tenure, ["Over 20 years of warranty work.", "Decades of warranty repairs across Macomb.", "30 years of warranty service."], EMPTY, ["tenure"]);
+  });
+
+  it("KK13-H10 must stay passing", () => {
+    each(tenure, ["Nearly 30 years of warranty coverage."], EMPTY, []);
+  });
+
+  const honors = [
+    "Angi Super Service winner.",
+    "Five-time Angi Super Service winner.",
+    "Proud Angi Super Service recipient.",
+    "Winner, Angi Super Service 2023.",
+    "HomeAdvisor Elite Service 2024.",
+    "Thumbtack Top Pro.",
+    "Voted Warren's favorite roofer.",
+  ];
+
+  it("KK13-A3 must block: honors without the word award, with or without a year", () => {
+    each(award, honors, EMPTY, ["award"]);
+    each(award, honors, { ...EMPTY, differentiators: ["Award-winning roofer"] }, ["award"]);
+  });
+
+  it("KK13-A3 must pass when the record names the honor, and plain copy stays plain", () => {
+    const cases: Array<[string, string]> = [
+      ["Angi Super Service winner.", "Angi Super Service Award 2023"],
+      ["Five-time Angi Super Service winner.", "Five-time Angi Super Service winner, 2019 to 2023"],
+      ["Proud Angi Super Service recipient.", "Angi Super Service Award 2023"],
+      ["Winner, Angi Super Service 2023.", "Angi Super Service Award 2023"],
+      ["HomeAdvisor Elite Service 2024.", "HomeAdvisor Elite Service, 2024"],
+      ["Thumbtack Top Pro.", "Thumbtack Top Pro 2024"],
+      ["Voted Warren's favorite roofer.", "Voted Warren's favorite roofer by Warren Weekly readers"],
+    ];
+    for (const [text, record] of cases) expect({ text, found: award(text, { ...EMPTY, differentiators: [record] }) }).toEqual({ text, found: [] });
+    each(award, ["Warren winters are hard on roofs.", "Find us on HomeAdvisor and Thumbtack.", "Every Winner Gets A Free Hat", "We are proud of every job."], EMPTY, []);
+  });
+
+  it("KK13-A4 must block: a lowercase name before award winner is a name", () => {
+    const generic = { ...EMPTY, differentiators: ["Award-winning roofer"] };
+    each(award, ["super service award winner.", "angi super service award recipient."], generic, ["award"]);
+  });
+
+  it("KK13-A4 must pass: the name on record, and no name at all", () => {
+    each(award, ["super service award winner.", "angi super service award recipient."], won, []);
+    const generic = { ...EMPTY, differentiators: ["Award-winning roofer"] };
+    each(award, ["We are award winners.", "Our crew is an award winner."], generic, []);
+  });
+
+  it("KK13-W1 must block: a warranty or guarantee term needs the same count on record", () => {
+    const oneYear = { ...EMPTY, warranty: "1 year on parts and labor" };
+    each(warranty, ["Labor is warrantied for 10 years.", "10-year workmanship warranty.", "A 2 year warranty on every repair."], oneYear, ["warranty"]);
+    const guaranteed = { ...EMPTY, differentiators: ["Every job guaranteed"] };
+    each(only("guarantee"), ["Every job guaranteed for 5 years.", "A 30-day guarantee on every job."], guaranteed, ["guarantee"]);
+  });
+
+  it("KK13-W1 must pass: the same count on record", () => {
+    const oneYear = { ...EMPTY, warranty: "1 year on parts and labor" };
+    each(claims, ["1-year warranty on parts and labor.", "One year warranty on every repair.", "Every repair is warrantied for 1 year."], oneYear, []);
+    each(claims, ["10 year workmanship warranty, transferable once."], noYear("vandenberg-roofing"), []);
+    each(claims, ["A 12-month warranty on parts and labor."], noYear("quarrenby-marine"), []);
+    each(claims, ["Every job guaranteed for 5 years."], { ...EMPTY, differentiators: ["Every job guaranteed for five years"] }, []);
   });
 });
 

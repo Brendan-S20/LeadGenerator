@@ -38,6 +38,13 @@
  *   years of service", "in business 30 years", "Acme's 38th year" and "for
  *   generations" (H6); honors without the word award (A1); a lowercase award
  *   name after an award verb (A2); "since 87" (H7).
+ * - KK7-H re-check (ruling 2026-09-30 kk13): a win anywhere in the sentence
+ *   ends a nomination reading (F4b); a warranty participle holds only a plain
+ *   count on record (F2b); spans before "in" or "on", opening a statement or
+ *   closing one after serving or trusted (H6S); our, we and maintain before a
+ *   named thing (H9); warranty work (H10); honors with winner and no year,
+ *   platform honors, "voted Warren's favorite" (A3); a lowercase name before
+ *   "award winner" (A4); warranty and guarantee terms held to the record (W1).
  *
  * Legal footing, verified 2026-09-29 and 2026-09-30 at the sources named in
  * docs/07: the FTC Guide on "free" (16 CFR 251.1(a)(2), (b)(1), (c)), the FTC
@@ -409,8 +416,10 @@ const TENURE_SPAN_ADJ = new RegExp(
  *
  * Three exemptions stand before the match, each narrower than any tenure
  * phrasing. A warranty participle directly before "for" ("labor is warrantied
- * for 2 years") is a promise the warranty and guarantee rows already hold to
- * the record. A named thing with an age verb ("a furnace operating for
+ * for 2 years") holds only a plain count the warranty on record states
+ * (KK13-F2b: the warranty rows did not hold "warrantied", "over" or
+ * "decades" to the record, so the participle alone cannot). A named thing
+ * with an age verb ("a furnace operating for
  * 15 years", "shingles rated for 50 years", "roofs that have lasted for
  * decades") is about the thing, which kk7's furnace case already pinned,
  * unless keep or help sits just before the thing (KK12-F3). Papers
@@ -427,23 +436,33 @@ const EQUIPMENT =
 const RECORDS = "records?|receipts?|files?|returns?|documents?|copies|statements?|versions?";
 
 /**
- * Ruling kk12 narrowed two of the three (KK12-F2, F3). A warranty exempts only
- * as a participle directly before "for" ("labor is warrantied for 2 years",
- * "fully guaranteed for 5 years"): "guaranteed service for over 30 years" and
- * "our guarantee has stood for 30 years" are the business's age. A named thing
- * exempts nothing when keep or help sits within three words before it:
- * "keeping Macomb furnaces running for 30 years" is the business keeping them.
- * The window reaches four words, one past the ruling, so "keeping all of
- * Warren's boilers running for 30 years" blocks too; a false blocker is the
- * safe direction.
+ * Rulings kk12 and kk13 narrowed the exemptions before a span.
+ *
+ * A warranty participle directly before "for" ("labor is warrantied for 2
+ * years", "fully guaranteed for 5 years") is no longer in the pattern: the
+ * bare row's support reads it (KK13-F2b), and it holds only for a plain count
+ * that the warranty on record carries. "Guaranteed for over 30 years" and
+ * "guaranteed for decades" are not warranty terms, and the warranty rows never
+ * held "warrantied" to the record before kk13.
+ *
+ * A named thing with an age verb exempts nothing when keep, help or maintain
+ * sits within four words before it (KK12-F3, KK13-H9): "keeping Macomb
+ * furnaces running for 30 years" is the business keeping them. With a perfect
+ * or past verb (has, have, had, was, were, lasted), our, we or us in the same
+ * window cancels it too: "our roofs have lasted for decades" is the business,
+ * "we install roofs that last for decades" is the roofs.
  */
 const WARRANTY_PARTICIPLE = "warrantied|warranted|guaranteed";
 
-const KEEPING_VERB = "keep|keeps|keeping|kept|help|helps|helping";
+const KEEPING_VERB = "keep|keeps|keeping|kept|help|helps|helping|maintain|maintains|maintaining|maintained";
+
+const EQUIPMENT_AGE_NOW = "operating|running|lasts?|lasting|rated|installed|in use|in service";
+
+const EQUIPMENT_AGE_PAST = "operating|running|lasting|rated|installed|in use|in service";
 
 const SPAN_EXEMPT_BEFORE =
-  `(?<!\\b(?:${WARRANTY_PARTICIPLE})\\s+for\\s+)` +
-  `(?<!(?<!\\b(?:${KEEPING_VERB})(?:\\s+[\\w'-]+){0,3}\\s+)\\b(?:${EQUIPMENT})\\s+(?:that\\s+)?(?:(?:has|have|had|is|are|was|were)\\s+)?(?:been\\s+)?(?:operating|running|lasts?|lasted|lasting|rated|installed|in use|in service)\\s+(?:for\\s+)?)` +
+  `(?<!(?<!\\b(?:${KEEPING_VERB})(?:\\s+[\\w'-]+){0,3}\\s+)\\b(?:${EQUIPMENT})\\s+(?:that\\s+)?(?:(?:is|are)\\s+)?(?:${EQUIPMENT_AGE_NOW})\\s+(?:for\\s+)?)` +
+  `(?<!(?<!\\b(?:${KEEPING_VERB}|our|we|us)(?:\\s+[\\w'-]+){0,3}\\s+)\\b(?:${EQUIPMENT})\\s+(?:that\\s+)?(?:(?:has|have|had|was|were)\\s+(?:been\\s+)?(?:${EQUIPMENT_AGE_PAST}|lasted)|lasted)\\s+(?:for\\s+)?)` +
   `(?<!\\b(?:${RECORDS})\\s+(?:(?:are|is|were|was|get|gets)\\s+)?(?:kept|retained|stored|archived|held|saved)\\s+(?:for\\s+)?)` +
   `(?<!\\b(?:keep|keeps|retain|retains|store|stores|archive|archives|save|saves)\\s+(?:(?:your|the|all|our|every|each)\\s+)?(?:${RECORDS})\\s+(?:for\\s+)?)`;
 
@@ -455,14 +474,20 @@ const SPAN_EXEMPT_BEFORE =
  * three words, never across a comma and never as the start of a hyphenated
  * word ("30 years of life", "30 years of warranty coverage"; not "lifetime",
  * "lifelong", "life-long", "guaranteed", "warrantied"). "Last" exempts nothing:
- * "the last word in roofing" and "lasting quality" are the business.
+ * "the last word in roofing" and "lasting quality" are the business. A
+ * warranty noun followed by work, repair, service, jobs or claims is the
+ * business's work, not a term (KK13-H10): "over 20 years of warranty work".
  */
+const WARRANTY_WORK = "work|works|repair|repairs|service|services|jobs|claims";
+
+const WARRANTY_NOUN = `(?:warranty|warranties|guarantee|guarantees)\\b(?!-)(?!\\s+(?:${WARRANTY_WORK})\\b)`;
+
 const SPAN_EXEMPT_AFTER =
   "(?!(?:\\s+|\\s*-\\s*)old\\b(?!-))" +
-  "(?!(?:[\\s-]+[\\w']+){0,2}[\\s-]+(?:warranty|warranties|guarantee|guarantees|life|lifespan)\\b(?!-))";
+  `(?!(?:[\\s-]+[\\w']+){0,2}[\\s-]+(?:${WARRANTY_NOUN}|(?:life|lifespan)\\b(?!-)))`;
 
 const TENURE_SPAN_BARE = new RegExp(
-  `${SPAN_EXEMPT_BEFORE}(?:(?<!\\b(?:${WARRANTY_PARTICIPLE})\\s+)\\bfor\\s+${SPAN}|\\b(?:over|more than|nearly|almost|upwards of|close to)\\s+${SPAN_CORE}|\\bcelebrating\\s+${SPAN}|\\b(?:${CARDINAL})${PLUS}\\s*-?\\s*years?|\\b(?:(?:${CARDINAL})\\s+)?decades)\\b${SPAN_EXEMPT_AFTER}`,
+  `${SPAN_EXEMPT_BEFORE}(?:\\bfor\\s+${SPAN}|\\b(?:over|more than|nearly|almost|upwards of|close to)\\s+${SPAN_CORE}|\\bcelebrating\\s+${SPAN}|\\b(?:${CARDINAL})${PLUS}\\s*-?\\s*years?|\\b(?:(?:${CARDINAL})\\s+)?decades)\\b${SPAN_EXEMPT_AFTER}`,
   "i",
 );
 
@@ -475,17 +500,9 @@ const ORDINAL =
  * century of roofing") unless the noun after "of" is age, life, use, coverage,
  * warranty, guarantee or a records noun ("20 years of age", "30 years of
  * life", "3 years of books"). "In business" before a span is tenure too.
- *
- * Not read, and why (see docs/07): a span followed by "in" or "on" ("30 years
- * in Warren", "30 years on the job"), and a span that opens a sentence or
- * heading. The same wordings carry warranty terms the kk7 tests pin as not
- * tenure ("1 year on parts and labor"), and three of the six recorded samples
- * carry a stat whose value is "10 years", "2 years" or "1 year" with a label
- * "workmanship warranty" or "on parts and labor" sourced from `warranty`. The
- * rule as written would block that true, sourced copy for any business younger
- * than its warranty; it waits for compliance.
+ * The four forms of KK13-H6S follow below.
  */
-const SPAN_OF_EXEMPT = `age|life|lifespan|use|coverage|warranty|warranties|guarantee|guarantees|books|${RECORDS}`;
+const SPAN_OF_EXEMPT = `age|life|lifespan|use|coverage|${WARRANTY_NOUN}|books|${RECORDS}`;
 
 const TENURE_SPAN_OF = new RegExp(
   `${SPAN_EXEMPT_BEFORE}\\b${SPAN}\\s+of\\s+(?!(?:${SPAN_OF_EXEMPT})\\b(?!-))[\\w'-]+`,
@@ -493,6 +510,94 @@ const TENURE_SPAN_OF = new RegExp(
 );
 
 const TENURE_IN_BUSINESS = new RegExp(`\\bin business\\s+${SPAN}\\b`, "i");
+
+/*
+ * KK13-H6S, ruling 2026-09-30 (sprint kk13). qa.ts reads a trust signal as
+ * one statement, value then label, so "30 years" / "in Warren" reads as "30
+ * years in Warren". Four forms, each held to yearFounded as the span row is:
+ * (a) a span followed by "in", not after last, lasts, lasted, lasting, every
+ *     or rated within three words ("most roofs last 20 to 25 years in
+ *     Michigan", "every 3 years in hard water"), nor where SPAN_EXEMPT_BEFORE
+ *     holds;
+ * (b) a span followed by "on";
+ * (c) a span that opens a statement, after at most one of a, an, the or our,
+ *     not where SPAN_EXEMPT_AFTER holds or "of" comes before an exempt noun;
+ * (d) serving, served or trusted, up to four words, and a span that ends the
+ *     statement ("Serving Warren 30 Years", "Trusted 30 years").
+ * (b) and (c) are also held by a warranty count: a plain count of years that
+ * the warranty on record states ("1 year on parts and labor" against a
+ * warranty of "1 year on parts and labor for every repair we make").
+ * Accepted false blocker, per the ruling: "15 years is a long life for a
+ * furnace."
+ */
+const TENURE_SPAN_IN = new RegExp(
+  `(?<!\\b(?:last|lasts|lasted|lasting|every|rated)(?:\\s+[\\w'-]+){0,2}\\s+)${SPAN_EXEMPT_BEFORE}\\b${SPAN}\\s+in\\b`,
+  "i",
+);
+
+const TENURE_SPAN_ON = new RegExp(`\\b${SPAN}\\s+on\\b`, "i");
+
+const TENURE_SPAN_OPENS = new RegExp(
+  `^[\\s"'(*-]*(?:(?:a|an|the|our)\\s+)?${SPAN}\\b${SPAN_EXEMPT_AFTER}(?!\\s+of\\s+(?:${SPAN_OF_EXEMPT})\\b(?!-))`,
+  "i",
+);
+
+const TENURE_SPAN_CLOSES = new RegExp(
+  `\\b(?:serving|served|trusted)\\b(?:\\s+[\\w.,'&-]+){0,4}?\\s+${SPAN}\\s*[.!]?\\s*$`,
+  "i",
+);
+
+/* ------------------------------------------------------------------ */
+/* Warranty counts (KK13-H6S, F2b, W1)                                  */
+/* ------------------------------------------------------------------ */
+
+/** A term with a count: "1 year", "one year", "10-year", "12 months", "30-day". */
+const TERM = new RegExp(`\\b(${CARDINAL})(?:\\s*-\\s*|\\s+)(years?|yrs?|months?|days?)\\b`, "gi");
+
+function termsOf(text: string): string[] {
+  const out: string[] = [];
+  for (const m of foldTypography(text).matchAll(TERM)) {
+    const n = numberOf(m[1]!);
+    if (n !== null) out.push(`${n} ${m[2]!.toLowerCase().charAt(0)}`);
+  }
+  return out;
+}
+
+/**
+ * The terms the warranty on record states: the `warranty` field, and any
+ * description or differentiators string that says warrant or guarante.
+ */
+function warrantyTerms(facts: FactsForOffers): Set<string> {
+  const sources = [
+    ...factText(facts, ["warranty"]),
+    ...factText(facts, ["description", "differentiators"]).filter((t) => /warrant|guarante/i.test(t)),
+  ];
+  return new Set(sources.flatMap(termsOf));
+}
+
+/**
+ * A plain count of years, as F2b defines it: no over, more than, nearly,
+ * almost, about, upwards of or close to, no + or plus, and not decades,
+ * generations or a century. Null for anything else.
+ */
+function plainYears(match: string): number | null {
+  const m = SPAN_PARSE.exec(match);
+  if (!m || m[1] !== undefined || m[2] === undefined) return null;
+  if (/\+|\bplus\b/i.test(m[0])) return null;
+  return numberOf(m[2]);
+}
+
+/** A plain count of years in the copy that the warranty on record states. */
+function warrantyCount(facts: FactsForOffers, match: string): boolean {
+  const n = plainYears(match);
+  return n !== null && warrantyTerms(facts).has(`${n} y`);
+}
+
+/** Every term a warranty or guarantee sentence states is on record (KK13-W1). */
+function termsHeld(facts: FactsForOffers, sentence: string): boolean {
+  const held = warrantyTerms(facts);
+  return termsOf(sentence).every((t) => held.has(t));
+}
 
 /** "Now in our 38th year", "our twenty-fifth anniversary" (KK11-H1). */
 const TENURE_ORDINAL = new RegExp(`\\bour\\s+(${ORDINAL})\\s+(?:year|anniversary)\\b${SPAN_EXEMPT_AFTER}`, "i");
@@ -566,6 +671,24 @@ function spanSupported(facts: FactsForOffers, match: string, year: number): bool
   if (!span) return false;
   const held = year - facts.yearFounded;
   return span.strict ? span.years < held : span.years <= held;
+}
+
+/** The span row, or a plain count of years the warranty on record states (KK13-H6S (b), (c)). */
+function spanOrWarranty(facts: FactsForOffers, match: string, year: number): boolean {
+  return spanSupported(facts, match, year) || warrantyCount(facts, match);
+}
+
+const PARTICIPLE_BEFORE = new RegExp(`\\b(?:${WARRANTY_PARTICIPLE})\\s+$`, "i");
+
+/**
+ * The bare row. A warranty participle directly before "for" ("labor is
+ * warrantied for 2 years", "fully guaranteed for 5 years") holds only a plain
+ * count that the warranty on record states (KK13-F2b, H6S): "guaranteed for
+ * over 30 years" and "guaranteed for decades" are the business's age.
+ */
+function bareSupported(facts: FactsForOffers, match: string, year: number, context: ClaimContext): boolean {
+  if (spanSupported(facts, match, year)) return true;
+  return /^for\s/i.test(match) && PARTICIPLE_BEFORE.test(context.before) && warrantyCount(facts, match);
 }
 
 const FAMILY =
@@ -693,7 +816,7 @@ const AWARD = new RegExp(
 
 /** Poll and list honors, which are awards without the word. */
 const VOTED =
-  /\bvoted (?:the )?(?:#\s?1|number one|best|top|favou?rite|most)\b|\b(?:reader|people|viewer|consumer|community)(?:'?s'?)? choice\b|\bbest of houzz\b|\bhall of fame\b/i;
+  /\bvoted (?:the )?(?:[\w.&-]+(?:'s|s')\s+)?(?:#\s?1|number one|best|top|favou?rite|most)\b|\b(?:reader|people|viewer|consumer|community)(?:'?s'?)? choice\b|\bbest of houzz\b|\bhall of fame\b/i;
 
 /**
  * "Best of" a place and a year (KK11-H2): "Recognized as Best of Warren 2024",
@@ -724,12 +847,28 @@ const HONOR_BEST = new RegExp(
   "i",
 );
 
-/** A capitalized name, one to five words, then winner or recipient, with a year before or after. Case-sensitive on purpose. */
+/**
+ * A capitalized name, one to five words, then winner, recipient or honoree,
+ * with or without a year (KK12-A1, KK13-A3): "2023 Angi Super Service winner",
+ * "Five-time Angi Super Service winner", "Proud Angi Super Service recipient".
+ * And the word first: "Winner, Angi Super Service 2023". Case-sensitive on
+ * purpose, so a lowercase "winner" in plain copy is not a name.
+ */
 const CAP_WORD = "[A-Z0-9][\\w'&.-]*";
 const WINNER_WORD = "(?:[Ww]inners?|WINNERS?|[Rr]ecipients?|RECIPIENTS?|[Hh]onorees?|HONOREES?)";
 const HONOR_WINNER = new RegExp(
-  `\\b(?:19|20)\\d{2}\\s+(?:${CAP_WORD}\\s+){1,5}?${WINNER_WORD}\\b|\\b(?:${CAP_WORD}\\s+){1,5}?${WINNER_WORD},?\\s+\\(?(?:19|20)\\d{2}\\b\\)?`,
+  `\\b(?:(?:19|20)\\d{2}\\s+)?(?:${CAP_WORD}\\s+){1,5}?${WINNER_WORD}\\b(?:,?\\s+\\(?(?:19|20)\\d{2}\\b\\)?)?|\\b(?:[Ww]inner|WINNER|[Rr]ecipient|RECIPIENT|[Hh]onoree|HONOREE)(?:[,:]|\\s+of(?:\\s+the)?)\\s+${CAP_WORD}(?:\\s+${CAP_WORD}){0,5}`,
 );
+
+/**
+ * Platform honors a business can only hold by being given them, named without
+ * "award" or "winner" (KK13-A3, past the ruling's two fixes, which do not reach
+ * them): "HomeAdvisor Elite Service 2024", "Thumbtack Top Pro", "Angi Super
+ * Service 2023". A listing on the platform is not read: "find us on
+ * HomeAdvisor" names no honor.
+ */
+const PLATFORM_HONOR =
+  /\b(?:home ?advisor)\s+(?:elite service|top rated|most trusted)\b(?:,?\s+\(?(?:19|20)\d{2}\b\)?)?|\bthumbtack\s+top\s+pro\b(?:,?\s+\(?(?:19|20)\d{2}\b\)?)?|\bangi(?:e'?s list)?\s+super\s+service\b(?!\s+awards?\b)(?:,?\s+\(?(?:19|20)\d{2}\b\)?)?|\bnextdoor\s+(?:neighborhood\s+)?fave\b(?:,?\s+\(?(?:19|20)\d{2}\b\)?)?/i;
 
 const AWARD_FIELDS: readonly FactField[] = ["description", "differentiators", "certifications"];
 
@@ -738,7 +877,17 @@ const YEAR_TOKEN = /^(?:19|20)\d{2}$/;
 /** Words that open an award phrase without naming it: "the", "our", "proud", "see". */
 const AWARD_LEAD = new Set([
   "a", "an", "the", "our", "my", "your", "their", "its", "his", "her", "this", "that", "these", "those",
-  "see", "view", "proud", "proudly",
+  "see", "view", "proud", "proudly", "every", "each", "any", "all",
+]);
+
+/**
+ * Words that end a lowercase name run before "award winner" (KK13-A4): "we are
+ * award winners" names nothing, "super service award winner" names "super
+ * service".
+ */
+const CLAUSE_STOP = new Set([
+  "i", "we", "us", "you", "they", "them", "it", "he", "she", "is", "are", "am", "was", "were", "be", "been",
+  "being", "has", "have", "had", "and", "or", "but", "also", "now", "still", "again", "twice", "once",
 ]);
 
 /** Words that describe an award without naming it: "an industry award", "multiple local awards". */
@@ -806,6 +955,17 @@ function nominatedAround(text: string, start: number, end: number): boolean {
 const WIN_WORD =
   /\b(?:won|wins|winning|winners?|recipients?|received|receiving|earned|awarded|hono(?:u)?red|recogni[sz]ed|presented|named|voted)\b/i;
 
+/**
+ * The copy side's win words (KK13-F4b): WIN_WORD, and win, champion,
+ * champions, took or brought (it) home, first place, top honor or honors.
+ * Only the copy side reads these; on the facts side a win word only ever
+ * lends support, so it stays at WIN_WORD.
+ */
+const WIN_IN_SENTENCE = new RegExp(
+  `${WIN_WORD.source}|\\b(?:win|champions?|(?:took|brought)(?: it)? home|first place|top hono(?:u)?rs?)\\b`,
+  "i",
+);
+
 /** Words that may sit between a nomination word and the name in copy: "Finalist for the 2023 Angi Super Service Award". */
 const NOMINATION_JOIN = "for|in|of|at|the|a|an|(?:19|20)\\d{2}";
 
@@ -832,7 +992,9 @@ const CLAIM_BREAK = /^(?:and|or|but|plus|then|also|&)$/i;
  * short.
  */
 function claimedAsNomination(match: string, context: ClaimContext): boolean {
-  if (WIN_WORD.test(match)) return false;
+  // KK13-F4b: a win anywhere in the sentence makes it a win claim.
+  // "2023 Angi Super Service Award finalist and winner" claims the win.
+  if (WIN_IN_SENTENCE.test(`${context.before}${match}${context.after}`)) return false;
   if (NOMINATED_DIRECTLY_AFTER.test(context.after)) return true;
   const lead = CLAIM_LEAD.exec(match)?.[0] ?? "";
   // The join has to end at the name: a capitalized word or digit, a generic
@@ -866,11 +1028,15 @@ function awardName(match: string): { words: string[]; years: string[] } | null {
   let body = verb ? match.slice(verb.index! + verb[0].length) : match;
   const after = /,?\s+(?:in\s+)?\(?((?:19|20)\d{2})\)?$/i.exec(body);
   if (after) body = body.slice(0, after.index);
+  // KK13-A4: before "award winner" or "award recipient", as after a verb, a
+  // name is any run of words, whatever their case, up to a clause word.
+  const suffixed = !verb && /\bawards?[- ](?:winners?|recipients?)$/i.test(body);
   body = body.replace(/[- ](?:winners?|recipients?)$/i, "").replace(/\s*\bawards?$/i, "");
   const tokens = tokensOf(body);
-  const inName = verb
-    ? (t: string) => !AWARD_LEAD.has(t.toLowerCase()) && !AWARD_CONNECTOR.test(t) && !(numberOf(t) !== null && !YEAR_TOKEN.test(t))
-    : nameLike;
+  const anyCase = verb !== undefined || suffixed;
+  const plainWord = (t: string) =>
+    !AWARD_LEAD.has(t.toLowerCase()) && !AWARD_CONNECTOR.test(t) && !(numberOf(t) !== null && !YEAR_TOKEN.test(t));
+  const inName = verb ? plainWord : suffixed ? (t: string) => plainWord(t) && !CLAUSE_STOP.has(t.toLowerCase()) : nameLike;
   let run: string[] = [];
   for (let i = tokens.length - 1; i >= 0; i--) {
     const t = tokens[i]!;
@@ -881,9 +1047,10 @@ function awardName(match: string): { words: string[]; years: string[] } | null {
   if (after) run.push(after[1]!);
   if (run.length === 0) return null;
   if (run.every((t) => AWARD_GENERIC.has(t.toLowerCase()))) return null;
-  if (!verb && !run.some(nameLike)) return null;
+  if (!anyCase && !run.some(nameLike)) return null;
   // "received the prestigious Super Service Award": the name starts at "Super".
-  while (run.length > 0 && !nameLike(run[0]!) && (!verb || AWARD_GENERIC.has(run[0]!.toLowerCase()))) run.shift();
+  while (run.length > 0 && !nameLike(run[0]!) && (!anyCase || AWARD_GENERIC.has(run[0]!.toLowerCase()))) run.shift();
+  if (run.length === 0) return null;
   return { words: run.filter((t) => !YEAR_TOKEN.test(t)), years: run.filter((t) => YEAR_TOKEN.test(t)) };
 }
 
@@ -933,7 +1100,8 @@ function awardSupported(facts: FactsForOffers, match: string, _year: number, con
 function honorSupported(facts: FactsForOffers, match: string, _year: number, context: ClaimContext): boolean {
   const tokens = tokensOf(match).filter((t) => !/^(?:winners?|recipients?|honorees?)$/i.test(t));
   while (tokens.length > 0 && (nameOpener(tokens[0]!) || HONOR_VERB.test(tokens[0]!))) tokens.shift();
-  if (tokens.length === 0) return false;
+  // "Every Winner" names nothing once its lead word is off, so there is no honor to hold.
+  if (tokens.length === 0) return true;
   return namedOnRecord(
     facts,
     tokens.filter((t) => !YEAR_TOKEN.test(t)),
@@ -1023,18 +1191,24 @@ const TABLE: readonly OfferClaim[] = [
   },
   {
     id: "warranty",
-    pattern: /\bwarrant(?:y|ies|eed)\b/i,
-    needs: "business_facts.warranty",
-    source: "auto_marine requiredData; MCL 445.903(1)(c), (cc)",
-    supported: (facts) => populated(facts.warranty),
+    // "Warrantied", and "warranted" before for, against or to (KK13-F2b):
+    // "work warranted for 10 years" is a warranty, "if a second look is
+    // warranted" is not.
+    pattern: /\bwarrant(?:y|ies|eed|ied)\b|\bwarranted(?=\s+(?:for|against|to)\b)/i,
+    needs: "business_facts.warranty, stating every term the sentence gives (\"10-year\", \"12 months\")",
+    source: "auto_marine requiredData; INV-9; MCL 445.903(1)(c), (cc)",
+    // KK13-W1: a term in the sentence needs the same count on record.
+    supported: (facts, match, _year, context) =>
+      populated(facts.warranty) && termsHeld(facts, `${context.before}${match}${context.after}`),
   },
   {
     id: "guarantee",
     pattern: /\bguarantee[ds]?\b|\bmoney[- ]back\b/i,
-    needs: "a guarantee stated in warranty, differentiators, description or methodology",
+    needs: "a guarantee stated in warranty, differentiators, description or methodology, and every term the sentence gives in the warranty on record",
     source: "INV-9; MCL 445.903(1)(c); MCL 333.16221 (medical_dental)",
-    supported: (facts) =>
-      stated(facts, ["warranty", "differentiators", "description", "methodology"], /\bguarantee|\bmoney[- ]back\b/i),
+    supported: (facts, match, _year, context) =>
+      stated(facts, ["warranty", "differentiators", "description", "methodology"], /\bguarantee|\bmoney[- ]back\b/i) &&
+      termsHeld(facts, `${context.before}${match}${context.after}`),
   },
   {
     id: "financing",
@@ -1102,14 +1276,19 @@ const TABLE: readonly OfferClaim[] = [
   // The bare span row comes after the phrasings above, so a sentence they
   // already name ("Serving St Clair Shores for 30 years") gives one finding,
   // not two (see MERGED_IDS).
-  ...[TENURE_SPAN_AFTER, TENURE_SPAN_FOR, TENURE_SPAN_ADJ, TENURE_SPAN_BARE, TENURE_SPAN_OF, TENURE_IN_BUSINESS].map(
-    (pattern): OfferClaim => ({
-      id: "tenure",
-      pattern,
-      needs: "business_facts.yearFounded, with the span at most the current year minus it (strictly less for over or more than)",
-      source: "INV-9; FTC Act s. 5 express and implied claims; MCL 445.903(1)(c), (bb)",
-      supported: spanSupported,
-    }),
+  ...[TENURE_SPAN_AFTER, TENURE_SPAN_FOR, TENURE_SPAN_ADJ, TENURE_SPAN_BARE, TENURE_SPAN_OF, TENURE_IN_BUSINESS, TENURE_SPAN_IN, TENURE_SPAN_ON, TENURE_SPAN_OPENS, TENURE_SPAN_CLOSES].map(
+    (pattern): OfferClaim => {
+      const byWarranty = pattern === TENURE_SPAN_ON || pattern === TENURE_SPAN_OPENS;
+      return {
+        id: "tenure",
+        pattern,
+        needs: byWarranty
+          ? "business_facts.yearFounded, with the span at most the current year minus it (strictly less for over or more than), or a plain count of years that the warranty on record states"
+          : "business_facts.yearFounded, with the span at most the current year minus it (strictly less for over or more than)",
+        source: "INV-9; FTC Act s. 5 express and implied claims; MCL 445.903(1)(c), (bb)",
+        supported: pattern === TENURE_SPAN_BARE ? bareSupported : byWarranty ? spanOrWarranty : spanSupported,
+      };
+    },
   ),
   {
     id: "tenure",
@@ -1204,7 +1383,7 @@ const TABLE: readonly OfferClaim[] = [
     source: "INV-9; 16 CFR 255.0(b); MCL 445.903(1)(a), (c)",
     supported: honorSupported,
   },
-  ...[HONOR_BEST, HONOR_WINNER].map(
+  ...[HONOR_BEST, HONOR_WINNER, PLATFORM_HONOR].map(
     (pattern): OfferClaim => ({
       id: "award",
       pattern,

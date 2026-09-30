@@ -398,7 +398,16 @@ export function runQaGate(
       // estimate", "24/7", "licensed and insured", "text us") asserts a fact
       // whether or not the writer filed it as a claim, so every string a reader
       // sees on the section is read, the claims' own text included.
-      const offerHits = unsupportedOffers(copyStrings(section).join("\n"), facts);
+      // A trust signal is read as one statement, value then label, the way a
+      // reader sees it (KK13-H6S): "30 years" over "in Warren" is "30 years in
+      // Warren", not a bare count beside a place. Only the offer scan joins them.
+      const offerHits = unsupportedOffers(
+        [
+          ...copyStrings({ ...section, signals: [] }),
+          ...section.signals.map((s) => `${s.value} ${s.label}`),
+        ].join("\n"),
+        facts,
+      );
       for (const hit of offerHits) findings.push(offerFinding(hit, where, "States"));
       const offerSeen = new Set(offerHits.map((h) => `${h.claim}:${h.match.toLowerCase()}`));
       for (const action of section.actions) {

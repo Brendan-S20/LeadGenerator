@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { countWords, readingGrade, runQaGate } from "./qa";
 import { BusinessFacts, Section, SitePage } from "@/lib/schemas/site";
@@ -93,6 +95,48 @@ describe("QA gate", () => {
   it("blocks a phone number that does not match the confirmed record", () => {
     const report = runQaGate([page({ body: "Call us at (313) 555-0000 today." })], facts);
     expect(report.findings.some((f) => f.rule === "contact-mismatch")).toBe(true);
+  });
+});
+
+/**
+ * KK13-H6S, ruling 2026-09-30 (sprint kk13): the offer scan reads a trust
+ * signal as one statement, value then label, the way a reader sees it. Run
+ * 2026-09-30 on the real clock; every record here has no yearFounded (N1).
+ */
+describe("QA gate reads a trust signal as one statement (KK13-H6S)", () => {
+  const fixtureFacts = (slug: string): BusinessFacts => {
+    const raw = JSON.parse(readFileSync(join(__dirname, "__fixtures__", slug, "facts.json"), "utf8")) as Record<string, unknown>;
+    delete raw.yearFounded;
+    return BusinessFacts.parse(raw);
+  };
+  const base = BusinessFacts.parse({
+    tenantId: "00000000-0000-0000-0000-000000000002",
+    legalName: "Acme Roofing LLC",
+    displayName: "Acme Roofing",
+  });
+  const withSignal = (value: string, label: string): SitePage[] => [
+    SitePage.parse({
+      path: "/",
+      title: "Acme Roofing",
+      metaDescription: "Roof repair and replacement for homes on the east side of the city.",
+      sections: [{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", claims: [], signals: [{ value, label, sourceField: "warranty" }] }],
+    }),
+  ];
+  const tenureHits = (pages: SitePage[], f: BusinessFacts) =>
+    runQaGate(pages, f).findings.filter((x) => x.rule === "INV-9 unsupported-offer" && x.detail.includes("(tenure)"));
+  const offerHits = (pages: SitePage[], f: BusinessFacts) =>
+    runQaGate(pages, f).findings.filter((x) => x.rule === "INV-9 unsupported-offer");
+
+  it("must block: value 30 years, label in Warren, sourced to warranty", () => {
+    expect(tenureHits(withSignal("30 years", "in Warren"), { ...base, warranty: "10 year workmanship warranty" })).toHaveLength(1);
+    // Read apart, "30 years" alone is held to the warranty's own 30; read as one line it is "30 years in Warren".
+    expect(tenureHits(withSignal("30 years", "in Warren"), { ...base, warranty: "30-year workmanship warranty" })).toHaveLength(1);
+  });
+
+  it("must pass: the three sample warranty signals against their own warranty", () => {
+    expect(offerHits(withSignal("10 years", "workmanship warranty"), fixtureFacts("vandenberg-roofing"))).toEqual([]);
+    expect(offerHits(withSignal("2 years", "on labor for every job"), fixtureFacts("varrowmere-electric"))).toEqual([]);
+    expect(offerHits(withSignal("1 year", "on parts and labor"), fixtureFacts("wendlecote-plumbing"))).toEqual([]);
   });
 });
 
