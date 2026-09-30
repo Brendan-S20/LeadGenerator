@@ -423,6 +423,261 @@ describe("KK7-H gaps left open by the kk11 ruling", () => {
   });
 });
 
+/**
+ * KK7-H close, ruling 2026-09-30 (sprint kk12). Each must-block sentence below
+ * passed `unsupportedOffers` on b6f9456 against a record without the fact it
+ * needs; each must-pass sentence passed then and still passes. Run 2026-09-30
+ * with NOW fixed at 2026-06-15 (N1).
+ */
+describe("KK7-H close, the kk12 ruling", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const tenure = (text: string, facts: FactsForOffers = EMPTY) => claims(text, facts).filter((c) => c === "tenure");
+  const award = (text: string, facts: FactsForOffers) => claims(text, facts).filter((c) => c === "award");
+  // A warranty and a guarantee on record: the warranty and guarantee rows pass, so only tenure is left to read.
+  const warranted: FactsForOffers = { ...EMPTY, warranty: "Every job guaranteed: 10 year workmanship warranty." };
+  const blocks = (list: readonly string[], facts: FactsForOffers = EMPTY) => {
+    for (const text of list) expect({ text, found: tenure(text, facts) }).toEqual({ text, found: ["tenure"] });
+  };
+  const passes = (list: readonly string[], facts: FactsForOffers = EMPTY) => {
+    for (const text of list) expect({ text, found: tenure(text, facts) }).toEqual({ text, found: [] });
+  };
+
+  it("KK12-F1 must block: old, life and last only as the ruling allows them", () => {
+    blocks([
+      "Over 30 years of lasting quality.",
+      "30+ years of lasting results.",
+      "For over 30 years, old-fashioned service.",
+      "For 30 years, the last word in roofing.",
+      "Decades of lifelong customers.",
+      "Over 30 years of lifetime relationships.",
+    ]);
+  });
+
+  it("KK12-F1 must block: guaranteed, warrantied and a noun across a comma do not exempt", () => {
+    blocks(
+      [
+        "Over 25 years of guaranteed workmanship.",
+        "Decades of guaranteed results.",
+        "For over 30 years, every job guaranteed.",
+        "For over 30 years, our warranty has covered every roof.",
+        "30 years of warrantied work.",
+        "Over 30 years of life-long customers.",
+      ],
+      warranted,
+    );
+    // The same sentences with the year on record: nothing is left to block.
+    expect(tenure("Over 25 years of guaranteed workmanship.", { ...warranted, yearFounded: 1990 })).toEqual([]);
+  });
+
+  it("KK12-F1 must stay passing: the kk11 does-not-read list", () => {
+    passes([
+      "Roofs over 20 years old need a closer look.",
+      "Decades-old wiring is the usual cause.",
+      "Shingles rated for 30 years of life.",
+      "Labor is warrantied for 2 years.",
+      "Parts are guaranteed for 5 years.",
+      "Shingles rated for 50 years.",
+      "Roofs that have lasted for decades still leak at the flashing.",
+      "A furnace operating for over 15 years is due for a look.",
+      "We keep your records for seven years.",
+      "Returns are kept for 7 years.",
+      "Nearly 30 years of warranty coverage.",
+      "If the roof is under twenty years old, a repair usually holds.",
+      "Most roofs get 25 years of life.",
+      "A tank with 12 years of lifespan left.",
+    ]);
+  });
+
+  it("KK12-F2 must block: a guarantee word not directly before for exempts nothing", () => {
+    blocks(["Guaranteed service for over 30 years.", "Guaranteed quality for decades.", "Our guarantee has stood for 30 years."], warranted);
+  });
+
+  it("KK12-F2 must stay passing: a participle directly before for, fully allowed", () => {
+    passes(["Labor is warrantied for 2 years.", "Parts are guaranteed for 5 years.", "Labor is fully warranted for 2 years.", "Parts are fully guaranteed for over 5 years."], warranted);
+  });
+
+  it("KK12-F3 must block: keep or help near the equipment noun is the business keeping it", () => {
+    blocks([
+      "Keeping Macomb furnaces running for 30 years.",
+      "Keeping your systems running for over 25 years.",
+      "We have kept Warren's boilers running for 30 years.",
+      "Helping furnaces last for decades.",
+      // Four words back, one past the ruling's three: the safe direction.
+      "Keeping all of Warren's boilers running for 30 years.",
+    ]);
+  });
+
+  it("KK12-F3 must stay passing: the thing's own age", () => {
+    passes([
+      "A furnace operating for over 15 years is due for a look.",
+      "Shingles rated for 50 years.",
+      "Roofs that have lasted for decades still leak at the flashing.",
+    ]);
+  });
+
+  it("KK12-F4 must block: a finalist or nominee on record does not support a win", () => {
+    expect(award("Winner of the 2023 Angi Super Service Award.", { ...EMPTY, certifications: ["Finalist for the 2023 Angi Super Service Award"] })).toEqual(["award"]);
+    expect(award("2023 Angi Super Service Award winner.", { ...EMPTY, description: "We were nominated for the 2023 Angi Super Service Award" })).toEqual(["award"]);
+    // Every nomination word, before the name or directly after it, and the verbless and verb forms.
+    const records = [
+      "Finalists: 2023 Angi Super Service Award",
+      "Nominee, 2023 Angi Super Service Award",
+      "Shortlisted for the 2023 Angi Super Service Award",
+      "Runner-up in the 2023 Angi Super Service Award",
+      "Honorable mention, 2023 Angi Super Service Award",
+      "Received a nomination for the 2023 Angi Super Service Award",
+      "2023 Angi Super Service Award finalist",
+      "Angi Super Service Award nominee, 2023",
+    ];
+    const copy = ["Won the 2023 Angi Super Service Award.", "Recipient of the 2023 Angi Super Service Award.", "Received the 2023 Angi Super Service Award.", "Awarded the 2023 Angi Super Service Award.", "Angi Super Service Award, 2023."];
+    for (const record of records) {
+      for (const text of copy) expect({ record, text, found: award(text, { ...EMPTY, differentiators: [record] }) }).toEqual({ record, text, found: ["award"] });
+    }
+    // An unnamed win against a nomination, "award" seven words past "Finalist".
+    const finalist = { ...EMPTY, certifications: ["Finalist for the 2023 Angi Super Service Award"] };
+    expect(award("Award-winning roofer.", finalist)).toEqual(["award"]);
+    expect(award("Award-winning roofer.", { ...EMPTY, description: "Nominated for two industry awards." })).toEqual(["award"]);
+    // A long official name puts the copy's part of it past six words.
+    expect(award("Won the Small Business of the Year Award.", { ...EMPTY, certifications: ["Finalist in the Macomb County Chamber of Commerce Small Business of the Year Award"] })).toEqual(["award"]);
+    // Copy that only looks like a nomination: a conjunction or a comma ends it, and a win word wins.
+    for (const text of ["2022 finalist and 2023 Angi Super Service Award.", "Finalist, 2023 Angi Super Service Award.", "Angi Super Service Award 2023, 2024 finalist.", "We won the 2023 Angi Super Service Award."]) {
+      expect({ text, found: award(text, finalist) }).toEqual({ text, found: ["award"] });
+    }
+  });
+
+  it("KK12-F4 must stay passing: the same copy against a win on record, and a nomination claimed as one", () => {
+    const won = { ...EMPTY, certifications: ["Angi Super Service Award 2023"] };
+    for (const text of ["Winner of the 2023 Angi Super Service Award.", "2023 Angi Super Service Award winner."]) {
+      expect({ text, found: award(text, won) }).toEqual({ text, found: [] });
+    }
+    // The owner's own nomination, said as a nomination, is still true.
+    const finalist = { ...EMPTY, certifications: ["Finalist for the 2023 Angi Super Service Award"] };
+    expect(award("Finalist for the 2023 Angi Super Service Award.", finalist)).toEqual([]);
+    expect(award("A 2023 Angi Super Service Award finalist.", finalist)).toEqual([]);
+    expect(award("Nominated for an industry award.", finalist)).toEqual([]);
+    // A win word between an earlier nomination and the name leaves the win on record.
+    expect(award("Winner of the 2023 Angi Super Service Award.", { ...EMPTY, differentiators: ["Finalist in 2021 and winner of the 2023 Angi Super Service Award"] })).toEqual([]);
+    expect(award("Award-winning roofer.", { ...EMPTY, differentiators: ["Award-winning roofer, finalist for the 2023 Angi award"] })).toEqual([]);
+  });
+
+  it("KK12-H6 must block: tenure wordings the gate did not read", () => {
+    const list = [
+      "30 Years of Quality Roofing",
+      "30 years of service.",
+      "In business 30 years.",
+      "A quarter century of roofing.",
+      "Acme's 38th year.",
+    ];
+    blocks(list);
+    // Too short a record still blocks: 2016 is ten years back.
+    blocks(list, { ...EMPTY, yearFounded: 2016 });
+    expect(claims("A trusted name for generations.")).toEqual(["generations"]);
+    expect(claims("Trusted by Warren families for generations.")).toEqual(["generations"]);
+  });
+
+  it("KK12-H6 must pass when the record carries it, and not read age, life, use, coverage or records", () => {
+    passes(
+      ["30 Years of Quality Roofing", "30 years of service.", "In business 30 years.", "A quarter century of roofing.", "Acme's 38th year."],
+      { ...EMPTY, yearFounded: 1988 },
+    );
+    expect(claims("A trusted name for generations.", { ...EMPTY, description: "Third-generation roofing family." })).toEqual([]);
+    passes([
+      "A roof with 20 years of age on it.",
+      "Shingles give 30 years of life.",
+      "A water heater with 12 years of use.",
+      "Nearly 30 years of warranty coverage.",
+      "We bring 3 years of books up to date.",
+      "We keep 7 years of records.",
+      "Your furnace's 15th year is when it needs a look.",
+      "10 year workmanship warranty, transferable once.",
+      "1 year on parts and labor.",
+      // Deferred with the in, on and sentence-opener rule: stat values from the warranty field.
+      "10 years",
+      "2 years",
+    ]);
+  });
+
+  it("KK12-A1 must block: honors without the word award", () => {
+    const generic = { ...EMPTY, differentiators: ["Award-winning roofer"] };
+    for (const text of ["Warren's Best Roofer 2024.", "Top Rated Roofer in Warren 2024.", "2023 Angi Super Service winner.", "Best of Warren winner.", "Named Best in Warren 2024."]) {
+      expect({ text, found: award(text, EMPTY) }).toEqual({ text, found: ["award"] });
+      expect({ text, found: award(text, generic) }).toEqual({ text, found: ["award"] });
+    }
+  });
+
+  it("KK12-A1 must pass when the record names the honor, and plain copy stays plain", () => {
+    const cases: Array<[string, string]> = [
+      ["Warren's Best Roofer 2024.", "Warren's Best Roofer, 2024"],
+      ["Top Rated Roofer in Warren 2024.", "Top Rated Roofer in Warren 2024 (Macomb Daily)"],
+      ["2023 Angi Super Service winner.", "Angi Super Service Award 2023"],
+      ["Best of Warren winner.", "Best of Warren winner, 2024"],
+      ["Named Best in Warren 2024.", "Named Best in Warren 2024 by the Warren Weekly"],
+    ];
+    for (const [text, record] of cases) {
+      expect({ text, found: award(text, { ...EMPTY, certifications: [record] }) }).toEqual({ text, found: [] });
+    }
+    for (const text of ["The best time to replace a roof was before 2024.", "Our best season was 2024.", "Top of the line shingles since 2024 codes changed.", "We did our best work in 2024.", "Best for homes built after 1990."]) {
+      expect({ text, found: award(text, EMPTY) }).toEqual({ text, found: [] });
+    }
+  });
+
+  it("KK12-A2 must block: a lowercase award name after an award verb is a name", () => {
+    const generic = { ...EMPTY, differentiators: ["Award-winning roofer"] };
+    for (const text of ["won the super service award.", "We won the super service award.", "Received the angi super service award in 2023."]) {
+      expect({ text, found: award(text, generic) }).toEqual({ text, found: ["award"] });
+    }
+    // Generic words still name nothing.
+    for (const text of ["We won an award.", "Won multiple local awards.", "We received a prestigious industry award."]) {
+      expect({ text, found: award(text, generic) }).toEqual({ text, found: [] });
+    }
+  });
+
+  it("KK12-A2 must pass when the name is on record", () => {
+    const named = { ...EMPTY, certifications: ["Angi Super Service Award 2023"] };
+    for (const text of ["won the super service award.", "We won the super service award.", "Received the angi super service award in 2023."]) {
+      expect({ text, found: award(text, named) }).toEqual({ text, found: [] });
+    }
+  });
+
+  it("KK12-H7 must block: since or founded in plus two digits from 30 to 99", () => {
+    for (const text of ["Roofing since 87.", "Founded in 87.", "Since 87"]) {
+      expect({ text, found: tenure(text) }).toEqual({ text, found: ["tenure"] });
+      expect({ text, found: tenure(text, { ...EMPTY, yearFounded: 1988 }) }).toEqual({ text, found: ["tenure"] });
+    }
+  });
+
+  it("KK12-H7 must pass on the year on record, and not read times, counts or units", () => {
+    for (const text of ["Roofing since 87.", "Founded in 87.", "Since 87"]) {
+      expect({ text, found: tenure(text, { ...EMPTY, yearFounded: 1987 }) }).toEqual({ text, found: [] });
+    }
+    passes([
+      "Crews out since 10 this morning.",
+      "Since 8 this morning.",
+      "Up since 45 minutes ago.",
+      "Open since 30 min before sunrise.",
+      "Rates unchanged since 45 percent of jobs moved online.",
+      "Since 50 degrees is the cutoff, we wait.",
+      "Since 12 of our crew are certified, ask for one.",
+    ]);
+  });
+
+  it("people[].years is still refused (kk12 probe, pinned)", () => {
+    const dana = { ...EMPTY, people: [{ name: "Dana Reyes", years: 22 }] };
+    blocks(
+      [
+        "Dana Reyes has 22 years of experience.",
+        "Dana has over 20 years of experience.",
+        "Dana brings 22 years in the trade.",
+        "Our team has 22 years of experience.",
+        "Dana has been wiring homes for 22 years.",
+      ],
+      dana,
+    );
+    blocks(["22 years of experience."], { ...dana, yearFounded: 2020 });
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };

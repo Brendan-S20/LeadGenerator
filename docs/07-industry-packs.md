@@ -172,19 +172,36 @@ The claims are in the same table in `offers.ts` and reach the gate through the s
 | `tenure` (year) | since, est., established, founded, opened, started, plus a year | `yearFounded` equals the year. "Homes built since 1950" is not read |
 | `tenure` (decade) | since the 1980s, since the '80s | `yearFounded` falls inside the decade |
 | `tenure` (span) | N years in business, of experience, serving, and counting; serving or in business for N years; decades of experience; our N-year history; half a century | `yearFounded` is set and N is at most the current year minus it; "over" and "more than" must be strictly less. A bare "decades" counts as 20 |
-| `tenure` (bare span, kk11) | for N years, for over N years, for decades; over, more than, nearly, almost N years; N+ years, N-plus years; bare decades, three decades; celebrating N years | as the span row. Not read when warranty, guarantee, old, life or last follows within three words, when a warranty or guarantee word sits within three words before, when a named thing has an age verb ("a furnace operating for 15 years", "shingles rated for 50 years"), or when papers have a keeping verb ("we keep your records for seven years") |
+| `tenure` (bare span, kk11, narrowed kk12) | for N years, for over N years, for decades; over, more than, nearly, almost N years; N+ years, N-plus years; bare decades, three decades; celebrating N years | as the span row. Not read when "old" is the next word and not "old-" ("20 years old", "decades-old"); when "life", "lifespan" or the noun warranty, warranties, guarantee or guarantees follows within three words with no comma between ("30 years of life", "30 years of warranty coverage"); when warrantied, warranted or guaranteed sits directly before "for" ("labor is warrantied for 2 years"); when a named thing has an age verb ("a furnace operating for 15 years", "shingles rated for 50 years") and no keep, kept, keeping or help within four words before it; or when papers have a keeping verb ("we keep your records for seven years"). "Last", "lasting", "lifetime", "lifelong", "guaranteed" and "warrantied" after the span exempt nothing (KK12-F1 to F3) |
+| `tenure` (span of, kk12) | 30 Years of Quality Roofing, 30 years of service, a quarter century of roofing | as the span row. Not read when the noun after "of" is age, life, lifespan, use, coverage, warranty, guarantee, books or a records noun (KK12-H6) |
+| `tenure` (in business, kk12) | In business 30 years | as the span row (KK12-H6) |
+| `tenure` (possessive ordinal, kk12) | Acme's 38th year, the Dobrys' 25th anniversary | as the ordinal row. Not a named thing's: "your furnace's 15th year" is not read (KK12-H6) |
 | `tenure` (ordinal, kk11) | our 38th year, our twenty-fifth anniversary | `yearFounded` is set and N is at most the current year minus it, which never overstates |
-| `tenure` (two-digit year, kk11) | since '87, founded in '87, est. '87, Est. 87 | `yearFounded` ends in the two digits. After since, founded and the like the apostrophe is required |
+| `tenure` (two-digit year, kk11, kk12) | since '87, founded in '87, est. '87, Est. 87; since 87, founded in 87 | `yearFounded` ends in the two digits. After since, founded and the like the apostrophe is required, except after "since" or "founded in" with two digits from 30 to 99 and no time or unit word after them ("since 10 this morning", "since 45 minutes ago" are not read) (KK12-H7) |
 | `family_owned` | family owned, run or operated; family business; owned by the X family | a family or relationship statement in description or differentiators, with "owned" in it when the copy says "owned" (kk11). A generation statement no longer counts (kk11) |
 | `family_owned` (relationship) | father and son, husband and wife, mom and pop | the same relationship in description or differentiators |
-| `generations` | three generations, third-generation, 3rd generation, multi-generational, generations of | a generation statement in description or differentiators, with the same count when the copy gives one. A claim about the business never takes generations of customers, families, homeowners, clients or patients as evidence (kk11) |
+| `generations` | three generations, third-generation, 3rd generation, multi-generational, generations of, for generations (kk12) | a generation statement in description or differentiators, with the same count when the copy gives one. A claim about the business never takes generations of customers, families, homeowners, clients or patients as evidence (kk11) |
 | `locally_owned`, `independently_owned` | locally owned or operated, owned locally; independently owned | the same statement in description or differentiators, with "owned" in it when the copy says "owned" (kk11) |
 | `veteran_owned` | veteran-owned, owned by a Marine Corps veteran, service-disabled veteran-owned | a veteran ownership statement in description or differentiators; "disabled" needs "disabled" on record; "owned" needs "owned" on record, so "veteran-led" supports only led, run or operated (kk11) |
 | `woman_owned` | woman- or women-owned, female-owned, owned by two women | a woman ownership statement in description or differentiators; "owned" needs "owned" on record (kk11) |
 | `minority_owned` | minority-, Black-, Hispanic-, Asian-American-, LGBTQ+-owned and the like | the same phrase in description or differentiators. "Minority owned" on record does not support "Black-owned" |
-| `award` | award-winning, an award, award winner; won, received, winner of, recipient of, honored with the 2023 X Award; 2023 X Award winner; X Award, 2023 | unnamed: "award" in description, differentiators or certifications. Named (a capitalized or dated name): the name's words in order and each year in one fact string of those fields (kk11). "Award-winning roofer" supports no named award |
-| `award` (best of, kk11) | Best of Warren 2024, Best of Macomb County, 2024, 2024 Best of Warren | the same words and the year in one fact string of those fields |
+| `award` | award-winning, an award, award winner; won, received, winner of, recipient of, honored with the 2023 X Award; 2023 X Award winner; X Award, 2023 | unnamed: "award" in description, differentiators or certifications. Named: the name's words in order and each year in one fact string of those fields (kk11). Without a verb a name is capitalized or dated; after an award verb it is the run of words before "award" that are not lead, count or generic words, whatever their case, so "won the super service award" is named (KK12-A2). "Award-winning roofer" supports no named award |
+| `award` (best of, kk11, kk12) | Best of Warren 2024, Best of Macomb County, 2024, 2024 Best of Warren, Best of Warren winner | the same words and the year in one fact string of those fields |
+| `award` (honor without the word, kk12) | Warren's Best Roofer 2024, Top Rated Roofer in Warren 2024, Named Best in Warren 2024, #1 Roofer 2024; 2023 Angi Super Service winner | the same words and the year in one fact string of those fields. A lead word (best, top rated, #1, most trusted) is read only with a year that ends the phrase or comes before winner, award, by or from, and not after in, since, after and the like, so "our best work in 2024" is not read (KK12-A1) |
 | `award` (poll) | voted best or #1, readers' choice, best of Houzz, hall of fame | the same kind of honor on record |
+
+**Nominations (KK12-F4).** On every award row, a record that names the business as finalist,
+nominee, nominated, nomination, shortlisted, runner-up or honorable mention within six words before
+the name, or directly after it, supports no claim of winning: won, winner, recipient, received,
+awarded, or a verbless named award. Two reaches go past the ruling, both on the facts side where they
+can only withhold support: a nomination earlier in the same sentence with no win word between
+("Finalist for the 2023 Angi Super Service Award" names a nomination seven words on, to the word
+"award"), and the unnamed rows and the poll row too ("Award-winning" against a finalist record
+blocks). Copy that itself claims a nomination ("Finalist for the 2023 Angi Super Service Award",
+"a 2023 Angi Super Service Award finalist") is supported by any record naming the award. The copy
+side reads narrowly, because a false nomination there would pass a win: no win word in the phrase,
+and the nomination word directly after it, or before it with only for, in, of, at, an article or a
+year between, no comma, no conjunction.
 
 BusinessFacts has no structured field for family ownership, generations, ownership status or
 awards. The ruling names description and differentiators as where the owner states them, so an owner
@@ -230,7 +247,10 @@ blocker is the safe direction.
 - That the patterns catch the phrasings generators produce, and pass the seven recorded sample sites,
   is **[I]**: `offers.test.ts` plants each phrasing both ways, including "since 1987" against 1987
   and 1985, the 25-year limit in 2026 against a 2001 founding, "family-owned" hyphenated and with a
-  non-breaking hyphen, and a curly "Readers' Choice".
+  non-breaking hyphen, and a curly "Readers' Choice". The kk12 proof ran 2026-09-30 with the test
+  clock fixed at 2026-06-15 (N1): every must-block sentence of the kk12 ruling red on b6f9456's
+  `offers.ts` and green after, every must-pass sentence green on both, and no finding changed on any
+  of the 2519 strings in the recorded fixture pages, against their own records or an empty one.
 
 **The kk11 gaps (ruling 2026-09-30, sprint kk11), closed in `offers.ts`.** Each was planted in
 `offers.test.ts` against a record with no `yearFounded` and no award, and each passed before the
@@ -253,10 +273,23 @@ When one sentence names the same claim twice ("Serving Warren for 30 years" is b
 the bare row), the gate reports it once: a later tenure, family, generations or award phrase inside
 one already reported is skipped. A phrase that passed does not skip a stricter one.
 
-**Known gaps, labeled [I].** A named award written in lowercase ("won the super service award")
-names nothing and takes any award on record. A tenure line in a quoted review ("I have used them for
-20 years") is scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope,
-because review text is not the business's claim. "Since 87" with no apostrophe is not read.
+**Known gaps, labeled [I].** A tenure line in a quoted review ("I have used them for 20 years") is
+scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope (KK12-R1), because
+review text is not the business's claim. kk12 closed the lowercase award name and "since 87".
+
+**Deferred from KK12-H6, waiting on compliance.** The ruling reads a span followed by "in" or "on",
+or a span that opens a sentence or heading, as tenure. Not built: "1 year on parts and labor" is a kk7
+pinned pass, and three of the six recorded samples carry a stat whose value is "10 years", "2 years"
+or "1 year" with the label "workmanship warranty" or "on parts and labor", sourced from `warranty`.
+The stat's value reaches the gate as its own string, so the rule as written blocks that true copy for
+any business younger than its warranty. So "30 years in Warren" and "30 years on the job" still pass
+an empty record. A rule that holds would need the label read with the value, or an exemption for a
+stat sourced from `warranty`, and both are compliance's call.
+
+**False blockers kk12 accepts, the safe direction.** "Most furnaces give 15 to 20 years of service"
+and "5 years of free tune-ups" block against a record too young for the span, because "of service"
+is the ruling's own must-block. "The best shingles for 2024" reads as an honor. "Named an Angi
+Super Service Award finalist" reads as a win because "named" is a win word.
 
 "Award-winning" and "years of experience" are also on the universal banned list as superlatives. The
 two rules stack: a sourced award is still banned in that wording, and the writer names the award
