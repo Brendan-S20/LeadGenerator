@@ -12,6 +12,35 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk26): KK25-C1
+
+**Reviewed.** Pushed c3990aa, under rule 6 (billing surface). It touches `checkout/actions.ts`, `checkout/fake/[sessionId]/actions.ts`, `settle-confirmed.test.ts` and the `attestations.test.ts` allowlist.
+
+**Run.** Files mode on 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The checkout suites and the allowlist gave 5 files and 34 passed.
+
+**KK25-C1: PASS, closed.**
+- Continue and the fake approve both re-read `checkoutRefusal(await loadFactsGate(slug))` after the sale hold, and refuse with the existing `checkout_failed`.
+- Refusing on an open report is stricter than asked. It is accepted.
+- The planted regenerate between choose and approve, and between choose and continue, refuses both. The normal path settles.
+- The allowlist entries are accepted: both files read the gate and build no page.
+
+**The hosted-page window: yes, it needs a guard before `BILLING_LIVE_ENABLED`. It joins L10 as KK26-L1.**
+
+*The risk.* A regenerate that lands while the owner is on Stripe's page is settled by `checkout.completed`. The result is a paid tenant serving a version they never confirmed, which promote then keeps re-serving. That is the exact state KK6-F5 exists to prevent. It would make the approved line "Once you are on a plan, we don't rebuild your site from facts you haven't confirmed", and TM8, false for that owner.
+
+*Why the webhook cannot refuse.* The money has moved.
+
+**The platform engineer's lock is accepted, with three parts:**
+1. **Short sessions.** The hosted checkout session is created with a short `expires_at`: Stripe's minimum, 30 minutes, unless Brendan chooses longer.
+2. **Regenerate refuses during an open session.** A tenant's regenerate is refused, as `checkout_open`, before any model call, while that tenant has a session that is neither completed nor past its `expires_at`. The check fails closed: a session record that cannot be read refuses the regenerate.
+3. **Backstop at settlement.** On `checkout.completed`, the handler records whether the served facts version equals the owner's confirmed version. If it does not, it sends one `ops_alert`, counts only. That alert template needs no new approval. The operator then asks the owner to confirm again, and nothing is rebuilt until they do. F5 already refuses that rebuild.
+
+**Must refuse:** a planted regenerate while a live-mode session is open.
+
+**Must pass:** a regenerate after the session completes or expires.
+
+**Owner-requested takedowns are unaffected.** Photo promote and stock re-dress are not regenerates. They rebuild only the served version, so the lock does not reach them (INV-14, INV-29).
+
 ## Ruling 2026-09-30 (sprint kk25): fact-confirm step on
 
 **What was reviewed.**
