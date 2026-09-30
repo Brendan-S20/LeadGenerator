@@ -105,7 +105,15 @@ function chainInto(root: string, dir: string): string[] | null {
   return null;
 }
 
-const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
+// A "use client" directive preceded only by whitespace, line comments and
+// block comments. Every alternative starts on a different character and each
+// matches in exactly one way: the block comment body is the unrolled
+// [^*]*\*+(?:[^/*][^*]*\*+)*, which cannot run past the comment's first
+// closing star-slash. The earlier lazy [\s\S]*? body could stretch one comment
+// over any later closer, so a header followed by n comments had 2^n parses to
+// reject (offers.ts, kk21: over 20 s at 3551964), and it accepted code
+// sandwiched between two comments.
+const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/)*['"]use client['"]/;
 
 describe("the scanners themselves", () => {
   it("type-only imports are erased; every runtime form is kept", () => {
@@ -133,6 +141,32 @@ describe("the scanners themselves", () => {
   it("recognizes a use client directive after comments, and nothing else", () => {
     expect(USE_CLIENT.test('// note\n/* block */\n"use client";\nimport x from "y";')).toBe(true);
     expect(USE_CLIENT.test('import x from "y";\n"use client";')).toBe(false);
+  });
+
+  it("finds a real directive after a header and many comments, in either quote", () => {
+    const lead = "/**\n * Header.\n * More header, with a * star and a / slash.\n **/\n\n/* a */ // b\n/***/\n/* x ** y */\n";
+    expect(USE_CLIENT.test(`${lead}"use client";\nexport const x = 1;`)).toBe(true);
+    expect(USE_CLIENT.test(`${lead}'use client';\nexport const x = 1;`)).toBe(true);
+  });
+
+  it("does not count a directive inside a comment, or one after code", () => {
+    expect(USE_CLIENT.test('/* "use client" */\nexport const x = 1;')).toBe(false);
+    expect(USE_CLIENT.test('/**\n * "use client"\n */\nexport const x = 1;')).toBe(false);
+    expect(USE_CLIENT.test('// "use client"\nexport const x = 1;')).toBe(false);
+    expect(USE_CLIENT.test('/* unterminated "use client"')).toBe(false);
+    // A block comment ends at its first `*/`; the code between two comments is not skippable.
+    expect(USE_CLIENT.test('/* a */ const x = 1; /* b */\n"use client";')).toBe(false);
+  });
+
+  it("stays linear on a long header followed by many whitespace-separated comments (offers.ts, kk21)", () => {
+    const header = `/**\n${Array.from({ length: 60 }, (_, i) => ` * Header line ${i}, a sentence of ordinary length.\n`).join("")} */\n`;
+    const notes = Array.from({ length: 24 }, (_, i) => `\n/** note ${i} */\n// line ${i}\n`).join("");
+    const source = `${header}${notes}\nexport const x = 1;\n`;
+    const started = performance.now();
+    const found = USE_CLIENT.test(source);
+    const elapsed = performance.now() - started;
+    expect(found).toBe(false);
+    expect(elapsed).toBeLessThan(50);
   });
 });
 
