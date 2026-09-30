@@ -3408,3 +3408,7 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Ran scripts/facts-confirm-audit.ts from a HEAD worktree with only the tool added (flag still false), Brendan approved read-only. Nothing written.
 - Result: 1 tenant listed; states none 0, claimed 1, active 0, past_due 0, canceled 0. Paid tenants: with confirmation 0, without 0, no served version 0, stored without inputs 0, facts differ 0. Errors 0. Nothing to do per tenant: no paid tenant exists.
 - Queen: flip committed after compliance kk25 PASS; src/app with the flag on: 174 files, 1847 passed; tsc clean.
+
+### 2026-09-30, sprint kk25, platform-engineer: KK25-C1, settlement re-checks the facts gate (uncommitted)
+- Checkout continue and the fake approve now re-read `checkoutRefusal(loadFactsGate)` after the sale hold; a refusal gives the existing `checkout_failed`. I chose re-checking over recording the version on the checkout context: it is one gate read that `chooseTierAction` already uses, with no context schema change, and it also catches a report opened after choose. attestations.test ALLOWED gains the two checkout action files.
+- Fail-first `control/checkout/settle-confirmed.test.ts` runs on real files stores with a regenerate planted between choose and approve or continue (2 red, then 4/4). The M3 suite mocks the gate clear. tsc 0; `vitest run src/app`: 175 files, 1851 passed, 103 skipped, both fences green.

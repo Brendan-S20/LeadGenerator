@@ -8,6 +8,7 @@ import { buildReceiptMessage } from "@/app/_lib/accounts/customer-notices";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { checkoutContextForAccount, contextLive } from "@/app/_lib/billing/checkout-context";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
+import { checkoutRefusal, loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { originFromHeaders } from "@/app/_lib/origin";
 
@@ -35,6 +36,11 @@ export async function approveCheckoutAction(sessionId: string): Promise<void> {
   if (!context || contextLive(context) !== false) redirect(failed);
   // PB1: a held tenant's checkout never settles, test mode included.
   if ((await saleHoldOf(context.tenantSlug)).held) redirect(failed);
+  // KK25-C1: settle only the version the owner confirmed. The gate
+  // `chooseTierAction` read, read again at settlement: a regenerate from
+  // changed facts since the plan was chosen, or a report opened since, and
+  // nothing settles. Off: no read, as before.
+  if (checkoutRefusal(await loadFactsGate(context.tenantSlug)) !== null) redirect(failed);
   const billing = currentFakeBilling();
 
   try {

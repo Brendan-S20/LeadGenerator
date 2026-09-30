@@ -299,6 +299,10 @@ describe("no page is built from this store", () => {
     // and prints counts; KK22-T1 (report-fence.test.ts) holds it off the
     // report table, since it is not a pinned reader.
     "app/_lib/ops/facts-confirm-audit.ts",
+    // KK25-C1: checkout continue and the fake approve re-read the step's gate
+    // (`checkoutRefusal(loadFactsGate)`) before settlement; they build no page.
+    "app/control/checkout/actions.ts",
+    "app/control/checkout/fake/[sessionId]/actions.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {

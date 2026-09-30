@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { checkoutContextForAccount, contextLive, isHostedCheckoutUrl } from "@/app/_lib/billing/checkout-context";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
+import { checkoutRefusal, loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -23,7 +24,11 @@ export async function continueToPaymentAction(sessionId: string): Promise<void> 
   const hosted = context?.hostedUrl;
   // PB1: a held tenant never reaches the provider's page (the existing error line).
   const held = context ? (await saleHoldOf(context.tenantSlug)).held : false;
-  if (held || contextLive(context) !== true || !hosted || !isHostedCheckoutUrl(hosted)) {
+  // KK25-C1: the facts gate `chooseTierAction` read, read again now, so a
+  // version regenerated from changed facts after the plan was chosen, or a
+  // report opened since, never goes on to payment. Off: no read, as before.
+  const unconfirmed = context && !held ? checkoutRefusal(await loadFactsGate(context.tenantSlug)) !== null : false;
+  if (held || unconfirmed || contextLive(context) !== true || !hosted || !isHostedCheckoutUrl(hosted)) {
     redirect(publicPath(`/checkout/${encodeURIComponent(sessionId)}?error=checkout_failed`));
   }
   redirect(publicPath(hosted));

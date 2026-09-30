@@ -37,6 +37,11 @@ vi.mock("@/app/_lib/billing/bootstrap", () => ({
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription: async (slug: string) => ({ slug }) }));
 // PB1's sale hold, open: this suite's tenant is a roofer with no built site; PB1 is pinned in sale-hold-actions.test.ts.
 vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
+// KK25-C1's facts gate, clear here: this suite is M3 and M2; the re-check is pinned in settle-confirmed.test.ts.
+vi.mock("@/app/_lib/accounts/fact-confirm", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/accounts/fact-confirm")>()),
+  loadFactsGate: async () => ({ kind: "confirmed", factsVersion: "a".repeat(64), confirmedAt: "2026-09-30T00:00:00.000Z", rows: [] }),
+}));
 vi.mock("@/app/_lib/accounts/customer-notices", () => ({
   buildReceiptMessage: async (record: { slug: string }) => ({ ok: true, message: { to: "owner@alpha.test", template: "receipt", data: { slug: record.slug } } }),
 }));
