@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { THEME_IDS, type ThemeId } from "@/lib/design/themes";
 
 /**
@@ -35,6 +36,83 @@ export interface ProofRun {
   /** Page loads in the C2 pass, and requests among them to any host but the page's own. */
   readonly loads: number;
   readonly offHostRequests: number;
+  /**
+   * C2-R: the pass's `network-log.json` records, on every load, the origin it
+   * loaded and when the load started and finished, and it parses under
+   * `NetworkLog`. Only the KK8-R1 pass (`PRE_C2R_RUN_DIR`) may lack it; any other
+   * record without it does not print row 4.
+   */
+  readonly networkLogStamped: boolean;
+}
+
+/**
+ * The one pass taken before C2-R, whose log has no origin or time per load.
+ * docs/03 "Ruling 2026-09-29 (sprint kk7)", "C2-R missed, not a block": its date holds on the log's file time, which
+ * falls between started-at and the first Lighthouse fetch on the same
+ * server. The next pass that replaces the record writes both into each load;
+ * without them, row 4 goes off.
+ */
+export const PRE_C2R_RUN_DIR = "out/kk-landing-v5/proof";
+
+const IsoInstant = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/, "an ISO 8601 UTC timestamp")
+  .refine((s) => !Number.isNaN(Date.parse(s)), "a real instant");
+
+/** One load in the C2 pass, as `scripts/landing-proof-network.mjs` writes it. */
+export const NetworkLoad = z
+  .object({
+    theme: z.enum(THEME_IDS),
+    width: z.number().int().positive(),
+    path: z.string().startsWith("/"),
+    /** The origin the page loaded (its final URL), port explicit. */
+    origin: z
+      .object({
+        scheme: z.enum(["http", "https"]),
+        host: z.string().min(1),
+        port: z.number().int().min(1).max(65535),
+      })
+      .strict(),
+    /** Before navigation, and after the two-second idle that closes the counting window. */
+    startedAt: IsoInstant,
+    finishedAt: IsoInstant,
+    status: z.number().int(),
+    requests: z.number().int().nonnegative(),
+    offHost: z.array(z.string()),
+    csp: z.number().int().nonnegative(),
+  })
+  .refine((l) => Date.parse(l.startedAt) <= Date.parse(l.finishedAt), "a load finishes after it starts");
+export type NetworkLoad = z.infer<typeof NetworkLoad>;
+
+export const NetworkLog = z.array(NetworkLoad).min(1);
+
+/**
+ * Reads a pass's network log against its record. Refuses a log that fails
+ * the schema (a load without its origin or either time among them), a load
+ * that did not load its design's proof host, a load whose start or finish is
+ * not on the record's date, and a log that counts more loads or more
+ * outside requests than the record states. The record's counts also cover
+ * the Lighthouse loads, so the log's are at most, not equal.
+ */
+export function checkNetworkLog(run: ProofRun, raw: unknown): { ok: true; loads: NetworkLoad[] } | { ok: false; problems: string[] } {
+  const parsed = NetworkLog.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, problems: parsed.error.issues.map((i) => `${i.path.join(".") || "log"}: ${i.message}`) };
+  }
+  const loads = parsed.data;
+  const problems: string[] = [];
+  loads.forEach((l, i) => {
+    const host = `proof-${l.theme}.customerready.app`;
+    if (l.origin.host !== host) problems.push(`${i}: loaded ${l.origin.host}, not ${host}`);
+    for (const at of [l.startedAt, l.finishedAt]) {
+      if (at.slice(0, 10) !== run.date) problems.push(`${i}: ${at} is not on ${run.date}`);
+    }
+  });
+  for (const id of THEME_IDS) if (!loads.some((l) => l.theme === id)) problems.push(`no load of ${id}`);
+  if (loads.length > run.loads) problems.push(`${loads.length} loads logged, the record says ${run.loads}`);
+  const off = loads.reduce((n, l) => n + l.offHost.length, 0);
+  if (off > run.offHostRequests) problems.push(`${off} outside requests logged, the record says ${run.offHostRequests}`);
+  return problems.length ? { ok: false, problems } : { ok: true, loads };
 }
 
 /**
@@ -62,6 +140,7 @@ export const LANDING_PROOF_RUN: ProofRun | null = {
   priorSubBar: ["ironwood", "harbor", "heritage"],
   loads: 75,
   offHostRequests: 0,
+  networkLogStamped: false,
 };
 
 export function median(xs: readonly number[]): number {
@@ -95,9 +174,10 @@ export function speedFigure(row: { median: number }[]): string {
   return lo === hi ? String(lo) : `${lo} to ${hi}`;
 }
 
-/** Row 4 prints only from a complete pass with no outside request. */
+/** Row 4 prints only from a complete pass with no outside request, whose loads carry origin and time (C2-R). */
 export function offHostRow(run: ProofRun | null = LANDING_PROOF_RUN): boolean {
-  return run !== null && run.loads > 0 && run.offHostRequests === 0;
+  if (run === null || run.loads <= 0 || run.offHostRequests !== 0) return false;
+  return run.networkLogStamped || run.runDir === PRE_C2R_RUN_DIR;
 }
 
 /** The run's date as the page prints it, e.g. "September 29, 2026". A label, not a sentence. */

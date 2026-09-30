@@ -86,10 +86,12 @@ import {
 } from "./_components/landing";
 import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE } from "./_components/launch-flags";
 import {
+  checkNetworkLog,
   LANDING_PROOF_RUN,
   median,
   meetsF1,
   offHostRow,
+  PRE_C2R_RUN_DIR,
   proofDateLabel,
   speedFigure,
   speedRow,
@@ -1490,7 +1492,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
 
   it("the measured rows print only from a complete run that meets the bar, with its date; never otherwise", () => {
     const full = { ironwood: [99, 100, 100], harbor: [99, 99, 100], foundry: [100, 100, 96], heritage: [98, 98, 97], dispatch: [98, 99, 98] };
-    const good: ProofRun = { date: "2026-09-29", build: "x", runDir: "x", speed: full, priorSubBar: [], loads: 40, offHostRequests: 0 };
+    const good: ProofRun = { date: "2026-09-29", build: "x", runDir: "x", speed: full, priorSubBar: [], loads: 40, offHostRequests: 0, networkLogStamped: true };
     expect(speedRow(good)?.map((r) => r.median)).toEqual([100, 99, 100, 98, 98]);
     expect(speedFigure(speedRow(good)!)).toBe("98 to 100");
     expect(offHostRow(good)).toBe(true);
@@ -1501,6 +1503,9 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(speedRow({ ...good, priorSubBar: ["ironwood"] })).not.toBeNull();
     expect(offHostRow({ ...good, offHostRequests: 1 })).toBe(false);
     expect(offHostRow({ ...good, loads: 0 })).toBe(false);
+    // C2-R: a pass whose log lacks origin and time per load does not print row 4, unless it is the one pre-C2-R pass.
+    expect(offHostRow({ ...good, networkLogStamped: false })).toBe(false);
+    expect(offHostRow({ ...good, networkLogStamped: false, runDir: PRE_C2R_RUN_DIR })).toBe(true);
     expect(speedRow(null)).toBeNull();
     expect(offHostRow(null)).toBe(false);
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
@@ -1565,6 +1570,15 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
         expect(Math.round(lh.categories.performance.score * 100), f.file).toBe(f.performance);
       }
       expect(files.map((f) => f.performance)).toEqual([...run.speed[id]]);
+    }
+    // C2-R: the network log carries origin and time on every load, or the record says it does not and is the one pre-C2-R pass.
+    const log: unknown = JSON.parse(readFileSync(join(dir, "network-log.json"), "utf8"));
+    const checked = checkNetworkLog(run, log);
+    if (run.networkLogStamped) {
+      expect(checked.ok ? [] : checked.problems).toEqual([]);
+    } else {
+      expect(run.runDir).toBe(PRE_C2R_RUN_DIR);
+      expect(checked.ok).toBe(false);
     }
   });
 });
