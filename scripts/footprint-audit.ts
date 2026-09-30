@@ -36,6 +36,8 @@ import { fakeModelProvider, loadFixture } from "../src/lib/providers/models/fake
 import { generateSite } from "../src/lib/pipeline/run";
 import { loadFixtureProof } from "../src/lib/pipeline/fixture-proof";
 import { renderSite } from "../src/lib/render/html";
+import { fixtureClaimsContract } from "../src/app/_lib/sites/fixture-contract";
+import type { ClaimsContract } from "../src/lib/schemas/site";
 import { derivePresentation } from "../src/lib/design/derive";
 import { THEME_IDS, type ThemeId } from "../src/lib/design/themes";
 import {
@@ -72,6 +74,8 @@ interface Tenant {
   proof: ReturnType<typeof loadFixtureProof>;
   mask: FactMask;
   authored: string[];
+  /** ADR-0026: the fixture's recorded contract, rendered at. */
+  claimsContract: ClaimsContract;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -131,7 +135,9 @@ async function loadTenant(fixture: string): Promise<Tenant> {
   });
   const facts = BusinessFacts.parse(loadFixture(dir, "facts.json"));
   const proof = loadFixtureProof(dir);
-  const result = await generateSite(facts, { proof, surface: "preview" });
+  // ADR-0026: replayed at the contract the fixture was recorded under (absent is 1).
+  const claimsContract = fixtureClaimsContract(dir);
+  const result = await generateSite(facts, { proof, surface: "preview", claimsContract });
   /* Everything the tenant's side supplied, read from the fixture files and
      not from the generated pages: the recorded plan and pages (the model's
      output), the proof feed and the facts. Reading result.pages instead would
@@ -153,7 +159,7 @@ async function loadTenant(fixture: string): Promise<Tenant> {
     /* A label the code hands the model verbatim (packs.ts "Get My Free
        Estimate") is template copy even though the recording repeats it. */
     .filter((s) => !inSourceExact(s));
-  return { fixture, facts, plan: result.plan, pages: result.pages, proof, mask, authored: [...new Set(authored)] };
+  return { fixture, facts, plan: result.plan, pages: result.pages, proof, mask, authored: [...new Set(authored)], claimsContract };
 }
 
 function renderTenant(t: Tenant, theme: ThemeId, seed = t.fixture): Map<string, ParsedDocument> {
@@ -170,6 +176,7 @@ function renderTenant(t: Tenant, theme: ThemeId, seed = t.fixture): Map<string, 
       siteUrl: `https://www.${t.fixture}.example`,
       previewBanner: false,
       presentation,
+      ...(t.claimsContract === 2 ? { claimsContract: t.claimsContract } : {}),
     });
     docs.set(page.path, parseDocument(html));
   }

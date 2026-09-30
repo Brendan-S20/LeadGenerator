@@ -165,7 +165,24 @@ describe("the served-bytes gate and the render run at the stored contract", () =
     const r = record();
     const ctx = { facts: r.facts, ...(r.proof ? { proof: r.proof } : {}) };
     expect("claimsContract" in renderInputFor(inputs, ctx, "/")).toBe(false);
-    expect((renderInputFor({ ...inputs, claimsContract: 2 }, ctx, "/") as { claimsContract?: unknown }).claimsContract).toBe(2);
+    expect(renderInputFor({ ...inputs, claimsContract: 2 }, ctx, "/").claimsContract).toBe(2);
     expect(renderFromInputs(inputs, ctx)).toEqual(renderFromInputs(parseStoredInputs(JSON.parse(JSON.stringify(inputs)) as unknown)!, ctx));
+  });
+});
+
+describe("the samples build reads each fixture's recorded contract", () => {
+  it("every sample is contract 1 today, and a sample forced to 2 is gated at 2 and refused", async () => {
+    const { sampleRegistry } = await import("@/app/control/samples/_lib/registry");
+    const { buildSample } = await import("@/app/control/samples/_lib/build");
+    const entries = sampleRegistry();
+    expect(entries.length).toBeGreaterThan(0);
+    for (const e of entries) {
+      expect(e.claimsContract).toBe(1);
+      expect(buildSample(e).status).toBe("ready");
+    }
+    // ADR-0026: the samples forced to 2 block, which is how contract 2 was
+    // proved; the build honors the entry's contract rather than assuming 1.
+    const forced = entries.map((e) => buildSample({ ...e, claimsContract: 2 }));
+    expect(forced.some((b) => b.status === "refused")).toBe(true);
   });
 });

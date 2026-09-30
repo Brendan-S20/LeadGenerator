@@ -117,6 +117,10 @@ export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSampl
     proofSha256: proofDigest(proof),
     seed: slug,
     ownerPhotos: {},
+    // ADR-0026: a sample re-recorded under contract 2 renders its template
+    // cells and is gated at 2 by the two calls below; contract 1 (every sample
+    // today) carries no field, so its bytes are what they were.
+    ...(entry.claimsContract === 2 ? { claimsContract: 2 as const } : {}),
   };
   const rendered = renderFromInputs(inputs, { facts, ...(proof ? { proof } : {}) });
 

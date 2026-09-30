@@ -1,4 +1,7 @@
-import { loadSampleFixture, SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
+import { join } from "node:path";
+import { loadSampleFixture, SAMPLE_FIXTURE_ROOT, SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
+import type { ClaimsContract } from "@/lib/schemas/site";
+import { fixtureClaimsContract } from "@/app/_lib/sites/fixture-contract";
 
 /**
  * The sample businesses the gallery may show: the pipeline's list,
@@ -26,6 +29,12 @@ export interface SampleEntry {
   readonly plan: unknown;
   readonly pages: readonly unknown[];
   readonly proof?: unknown;
+  /**
+   * The claims contract the recorded copy was written under (ADR-0026): the
+   * fixture's handoff.json, read by the replay channel's own reader; absent
+   * or no handoff.json is 1. The build renders and gates at it.
+   */
+  readonly claimsContract?: ClaimsContract;
   /** Set when the pipeline's loader refused the fixture; the entry is then never built. */
   readonly loadError?: string;
 }
@@ -37,7 +46,8 @@ export function sampleRegistry(): readonly SampleEntry[] {
   loaded = SAMPLE_FIXTURES.map(({ slug, trade }): SampleEntry => {
     try {
       const f = loadSampleFixture(slug);
-      return { slug, trade, facts: f.facts, plan: f.plan, pages: f.pages, ...(f.proof ? { proof: f.proof } : {}) };
+      const claimsContract = fixtureClaimsContract(join(SAMPLE_FIXTURE_ROOT, slug));
+      return { slug, trade, facts: f.facts, plan: f.plan, pages: f.pages, ...(f.proof ? { proof: f.proof } : {}), claimsContract };
     } catch (err) {
       return { slug, trade, facts: null, plan: null, pages: [], loadError: (err as Error).message };
     }

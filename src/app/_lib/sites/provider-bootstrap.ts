@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
 import { providers, setProviders } from "@/lib/providers";
 import { anthropicModelProvider } from "@/lib/providers/models/anthropic";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
-import { ClaimsContract } from "@/lib/schemas/site";
+import type { ClaimsContract } from "@/lib/schemas/site";
+import { fixtureClaimsContract } from "./fixture-contract";
+
+export { fixtureClaimsContract };
 
 /**
  * The app-wide model bootstrap, the same role `ensureDevPlacesPortForConfirm`
@@ -110,22 +111,6 @@ const FIXTURES_ROOT = () => join(process.cwd(), "src/lib/pipeline/__fixtures__")
 /** The fixture the replay channel serves: `NORTHLIGHT_DEMO_FIXTURE`, else vandenberg. */
 export function demoFixtureName(env: Readonly<Record<string, string | undefined>> = process.env): string {
   return env[DEMO_FIXTURE_ENV]?.trim() || DEFAULT_DEMO_FIXTURE;
-}
-
-const HandoffContract = z.object({ claimsContract: ClaimsContract.optional() }).passthrough();
-
-/**
- * The claims contract a recorded fixture's copy was written under: its
- * `handoff.json` `claimsContract`, absent (or no `handoff.json`, as
- * vandenberg has none) is 1 (ADR-0026 migration). A value that is not a
- * contract throws: a replay must never guess which rule its copy obeyed.
- */
-export function fixtureClaimsContract(fixtureDir: string): ClaimsContract {
-  const file = join(fixtureDir, "handoff.json");
-  if (!existsSync(file)) return 1;
-  const parsed = HandoffContract.safeParse(JSON.parse(readFileSync(file, "utf8")) as unknown);
-  if (!parsed.success) throw new Error(`The claimsContract in ${file} is not 1 or 2.`);
-  return parsed.data.claimsContract ?? 1;
 }
 
 /**

@@ -28,6 +28,7 @@ import { THEME_IDS } from "../src/lib/design/themes";
 import { derivePresentation } from "../src/lib/design/derive";
 import { resolvePresentation } from "../src/lib/design/variation";
 import { checkPresentation } from "../src/lib/design/contrast";
+import { fixtureClaimsContract } from "../src/app/_lib/sites/fixture-contract";
 
 const args = process.argv.slice(2);
 const flags = args.filter((a) => a.startsWith("--"));
@@ -67,7 +68,10 @@ async function main() {
   const proof = loadFixtureProof(dir);
   // A preview surface: an invented composite proof feed is allowed here and
   // refused at publish. Ruling 2026-09-21b, 10l.
-  const result = await generateSite(facts, { proof, surface: "preview" });
+  // ADR-0026: the replayed copy is gated and rendered at the contract it was
+  // recorded under (handoff.json; absent is 1, every fixture today).
+  const claimsContract = fixtureClaimsContract(dir);
+  const result = await generateSite(facts, { proof, surface: "preview", claimsContract });
   // Optional theme override so the same content can be rendered in every style.
   // The override is applied after generateSite, so QA's checkPlanFit judged the
   // recorded theme, not this one; warn when the override is outside the pack's
@@ -108,6 +112,7 @@ async function main() {
       siteUrl: `https://${fixture}.customerready.app`,
       previewBanner: true,
       presentation,
+      ...(claimsContract === 2 ? { claimsContract } : {}),
     });
     const name = page.path === "/" ? "index.html" : `${page.path.replace(/^\//, "")}.html`;
     writeFileSync(join(outDir, name), localize(html, paths), "utf8");
