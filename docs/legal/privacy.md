@@ -94,6 +94,10 @@ we set a cookie that keeps you signed in for up to 30 days.
 We keep the facts you confirm, and a record of who confirmed each one and when. We only put
 confirmed facts on your site.
 
+If you tell us a fact is wrong, we keep your report: which facts you picked, your note, the account
+that sent it, and when. We use it only to check the facts about your business. Your note is never
+put on your site as you wrote it.
+
 If you look your business up by name in our confirm step, we send the name you type to Google to
 find your listing. We keep only the ID Google gives the listing, not the rest of what Google shows
 you. Google's privacy policy covers that lookup.
@@ -101,6 +105,14 @@ you. Google's privacy policy covers that lookup.
 > **Note:** ADR-0003, INV-9 (`business_facts`, append-only `fact_attestations`), INV-21 (Places is
 > identity only; only the place ID persists; the 30-minute `nl_confirm_place` cookie). Confirm the
 > lookup is reachable on the live host before this paragraph ships; cut it if not.
+>
+> **Note (KK6-F3, growth kk22):** the report paragraph is `fact_corrections` (migration 0021):
+> the facts named, the cleaned note (capped at `CORRECTION_NOTE_MAX`), the reporting account id, the
+> time, and the operator's resolution columns. No generation or render path reads the note, and /ops
+> shows it as escaped text with credential links cut (KK6-N1). "Only to check the facts" is a use
+> promise: it stays true only while nothing else reads the table. The step is behind
+> `FACT_CONFIRM_STEP_ENABLED` (false today); if this page publishes before the flag flips, cut the
+> paragraph and its retention row until it does.
 
 ### When you pay
 
@@ -201,13 +213,17 @@ makes us.
 | Payment records | [NUMBER] years, for tax records |
 | Your permission records, and our log of what we did for you | For good |
 | The facts you confirmed, and who confirmed them | For good |
+| Reports you sent us that a fact was wrong, and your note | For good |
 | The do-not-email list | For good |
 
 > **Note:** The first, third and fifth rows are true today because nothing deletes them on a
 > schedule. Brendan may want set periods instead. The "for good" rows are INV-1 and INV-2
 > (`consent_grants`, `action_log`, both `on delete restrict`), INV-9 (`fact_attestations`, append
 > only) and INV-25. The payment row is counsel's number. The 90-day row carries the same condition as
-> above: it publishes once the purge executes.
+> above: it publishes once the purge executes. The reports row is `fact_corrections` (0021): its guard
+> trigger allows no delete and the hand reverse refuses while any row exists, so "for good" is what
+> the code does. Brendan and counsel: a deletion request cannot remove a report today. If that is
+> not the policy wanted, the table needs a sanctioned delete path before this page publishes.
 
 ## What you can ask us to do
 
@@ -218,8 +234,8 @@ Write to {{CONTACT_INBOX}} and ask us to:
 - delete your information
 
 We answer within [NUMBER] days. We delete everything except the records in the "for good" rows
-above. We keep those because they prove you agreed to what we did, or because they stop us emailing
-you again.
+above. We keep those because they prove what you agreed to or told us, or because they stop us
+emailing you again.
 
 > **Note:** No self-serve deletion exists; an operator does it by hand. The answer time is Brendan's
 > number and must be one he keeps. Counsel: which state privacy laws apply to a Michigan business
