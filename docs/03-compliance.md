@@ -12,6 +12,167 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk16): P3, P2, P1 scope
+
+Reviewed pushed be520d8 (`src/lib/pipeline/{qa.ts,qa.test.ts}`, `src/lib/industry/{offers.ts,offers.test.ts}`, docs/07, the journal entry) and ADR-0026 (Proposed).
+
+**How it was run.** Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. Industry and pipeline: 27 files, 1013 passed.
+
+**Fail first.** Confirmed. The new tests, run against be520d8's parent in a detached worktree, give 2 failed and 88 passed. The two that fail are the P3 and P2 must-block tests.
+
+**Probes.** This office ran 580 pairs of a sentence and a record, split between the kk12 to kk15 sets and 109 new sentences. It ran them against the parent and against be520d8: 47 moved from pass to block, and none moved from block to pass. On 1812 fixture page strings, no offer-scan finding changed.
+
+**Merge of be520d8: PASS.** It only adds blockers.
+
+### KK15-P3, no rating in written copy: BLOCK, one fix now
+
+A review score stated the way sites most often state it passes the full gate. Against the P3 test record, each of the following passes:
+- "4.9 on Google."
+- "A 4.9 Google rating."
+- "Google rating: 4.9."
+- "Our Google score is 4.9."
+- "Customers rate us 4.9."
+- "Homeowners give us 4.9."
+- "A 4.9-rated roofer."
+- "Perfect 5.0 on Google."
+- "Top-rated with a 4.9."
+- "Five out of five from Warren homeowners."
+- "10/10 would hire again."
+- "A perfect score on Angi."
+- "Rated excellent on Google."
+- "Near-perfect ratings on every platform."
+- "98% of reviewers recommend us."
+
+A Google score typed into a stored site is either invented (INV-9) or Maps content at rest (INV-6, INV-21). The second puts the Cloud project at risk for every tenant. P3's class is "a review score", and a decimal score next to a platform name is that class, not a new phrasing.
+
+**KK16-P3b, fix now** (pipeline-engineer, `src/lib/pipeline/qa.ts` `RATING_IN_COPY`, with a planted test that is red on be520d8 first). Four changes:
+1. A score blocks when its sentence also holds a rating word or a review platform. A score is:
+   - a number from 1.0 to 5.0 with one or two decimals;
+   - "N/10";
+   - "N out of 5", "N out of 10", "five out of five" or "ten out of ten";
+   - "perfect score", "perfect rating" or "perfect 5".
+
+   The rating words are: rate, rates, rated, rating, ratings, score, scores, review, reviews, reviewer, reviewers, stars, average, give us and gave us. The platforms are those in A5's `PLATFORM` list, plus Trustpilot.
+2. "Rating" or "ratings", or "rated" plus one word, followed by on, by or from and a platform, blocks.
+3. A percentage in a sentence that holds review, reviews, reviewer or reviewers blocks.
+4. "For" joins the unit exemptions after "rated N", which fixes the false blocker "Rated 4 for impact."
+
+**Must block:** the fifteen sentences above.
+
+**Must stay passing:**
+- "A 3.5 inch gutter."
+- "A 2.5 ton unit."
+- "Energy Star rated windows."
+- "Rated 4 for impact."
+- "A Class 4 impact rated shingle."
+- "Shingles rated for 130 mph winds."
+- "Leave us a review on Google."
+- "Read our reviews on Google."
+
+**Accepted false blockers:** "5-star service." and "Five-star hotel standards on every job."
+
+P3 closes when P3b lands and this office re-probes it.
+
+### KK15-P2, rank and honor words: PASS
+
+The describes-the-business test works as specified.
+- Blocked: "Best roofer in Warren", "Macomb's leading roofing company", "Most recommended roofer", "Warren's most trusted name in roofing", "Acme is Warren's #1", "Top 10 roofers in Macomb" and "The area's most experienced crew".
+- Passed: "The best time to replace", "Top of the line", "Most of our clients", "The leading edge", "Top 3 signs" and "Every winner gets a hat".
+- A record holding the same phrase supports the copy.
+- Deferring to the award and honor rows is accepted.
+
+**The two flagged lines.**
+1. **"Best price under 2000 dollars.": the block stands.** "Best price" claims a price better than competitors'. No record can carry that without its substantiation. P1 below also reads "2000 dollars" against the record.
+2. **"Our best work happened in 2024.": a false blocker.** A rank word directly after the business's own possessive ranks the business against itself. That states no fact about anyone else.
+   - The fix (industry-analyst): best, top, most and favorite directly after our or my do not read as rank, unless the next word is in, of, around, anywhere or ever, or the word is hyphenated into "-in-class" or "-rated".
+   - **Must pass:** "Our best work happened in 2024.", "Our most common job is a leak repair.", "Our top priority is a dry house."
+   - **Must block:** "Our best-in-class crew.", "Our top-rated crew.", "Our crew is the best in Warren."
+
+**Carries, with the kk15 deadline** (industry-analyst, `offers.ts`):
+- **KK16-P2a, the lexicon's own misses.**
+  - An adverb between the copula and the word: "We are simply the best.", "We're truly #1."
+  - A statement that is only the phrase: "The best."
+  - A BBB grade in either order anywhere in a sentence naming the BBB: "A+ BBB rating.", "Rated A+ by the BBB."
+- **KK16-P2b, superlatives ending in -est.** Any adjective ending in -est gets the describes-the-business test as "best" has it. Excluded: honest, modest, earnest, interest, latest, forest, west, rest, test, guest, request, nest. It must be followed within three words by a head noun, or by "in" and a capitalized place.
+  - **Must block:** "Fastest response in Macomb.", "The oldest roofer in Macomb." (a heritage claim), "Largest roofing company in Macomb County.", "Lowest prices in Warren.", "Highest quality roofing in Warren."
+  - **Must pass:** "The honest answer is a repair.", "The latest code requires ice shield.", "The easiest fix is a new boot." (easiest has no head noun).
+- **Not carried, [I], watch for them in real output:** comparatives with no rank word ("Nobody beats our prices", "No one in Warren does it better", "Unmatched workmanship", "First choice for Warren homeowners"). Per the kk15 ruling, a row for them waits for wording seen in generated output.
+- **Accepted false blocker:** "Elite Service shingles from GAF."
+
+### KK15-P1 scope: the ruling on the six questions
+
+P1 reads **claim numbers**, not every number. A claim number is a numeral or number word bound to one of four measures, directly, hyphenated ("10-year", "24-hour") or with one adjective between:
+- **M1, time:** year, yr, month, week, day, hour, hr, minute, min.
+- **M2, money:** "$" before the number, or dollars, cents or k after it.
+- **M3, percent:** % or percent.
+- **M4, business quantity**, a closed list that industry-analyst owns and this office reviews: jobs, projects, roofs, homes, houses, customers, clients, patients, families, homeowners, businesses, installs, installations, repairs, employees, staff, technicians, techs, crews, trucks, vans, locations, offices, towns, cities, communities, counties, awards, certifications, generations.
+
+A number bound to nothing on the list is out of scope. The scan reads every string the offer scan reads, trust signals joined.
+
+1. **Pronoun "one": out of scope.** Unbound, as in "less than a built one", "included in each one" and "Two engines cost more than one". "One year" or "one visit" is read only if its word is on M1 to M4.
+2. **Hypothetical and product quantities: out of scope when unbound.** That covers "Two engines", "For one or two people", "a 30 or 36 inch vanity" and "Many last two or three seasons". "Season" is deliberately not on M1. When bound to M1, a span about a thing or an interval is exempt by **E1**: last, lasts, lasted, lasting, life, lifespan, rated, every or after within three words before the span, or `SPAN_EXEMPT_BEFORE` holding ("Most roofs last 20 to 25 years", "every 3 years"). Customer voice is exempt by **E2**: an FAQ item's title, in full ("I am two years behind. Is that too far?"). The customer's words are not the business's claim. Answers are not exempt.
+3. **911 and similar: out of scope.** They are unbound. So are phone numbers, street numbers, ZIP codes, licence and model numbers, code sections and times of day ("8 to 5", "until 8"). "Open 24 hours" is bound and read, and the always_open row reads it as well.
+4. **Counts derived from the record: supported.** They are supported when they equal the length of the record list their noun names. Services is read as services. `serviceAreas` is read as towns, cities, communities, counties or areas. `people` is read as staff, employees, technicians or team members. `certifications` and `brands` are read as themselves. A count the M4 list does not bind, such as "Two lines" or "five steps", is out of scope already. A span from `yearFounded` is supported only through the tenure rows' arithmetic, never by P1 itself.
+5. **Value alone is weak: the value and the measure must match together.** A claim number is supported only by a fact string, or a typed field, that holds the same value bound to the same measure family.
+   - "2 hours" needs "2 hours", "two hours" or "2-hour" in one fact string.
+   - `jobsCompleted` supports M4 work nouns (jobs, projects, roofs, homes, installs, repairs), and nothing else.
+   - `yearFounded` supports a four-digit year.
+   - `responsePromise` supports M1 only.
+   - A "2" in a response promise never supports "2 trucks". This removes the need for any rule special to 1 to 3.
+6. **Prices and dollar amounts: in scope.** A dollar amount is supported only when it equals a `priceRanges` low or high, the `diagnosticFee`, or a dollar value in `financing`, `warranty` or a free offer's terms. A range is checked at both ends. A computed or example figure (a monthly payment, a total, a saving) is supported only when the same figure is on record. A percentage follows the same rule: "9.99% APR" needs 9.99% on record, and "0% APR" needs 0% on record. **Accepted false blockers:** an amount strictly inside a record range ("A $14,000 roof"), and "$0 down" against "no money down".
+
+**Fits either ADR-0026 outcome.** P1 takes the set of support fields as a parameter. Under contract 1 it is the whole record. Under contract 2 it is the record minus `TEMPLATE_OWNED_FIELDS`, so a warranty term or a span in model copy blocks, as ADR-0026 decision 4 says. Nothing else in P1 changes between the two.
+
+**P1 test record for the planted tests.** displayName Acme Roofing; `jobsCompleted` 1412; one `priceRanges` entry of 11000 to 19000; `financing` "Third party financing, 9.99% APR, up to 84 months, no money down"; `responsePromise` "We call back within 2 hours"; `warranty` "10 year workmanship warranty"; `serviceAreas` Warren, Sterling Heights and Roseville; two `people`; no `yearFounded`.
+
+**Must block:**
+- "Over 1,500 roofs replaced."
+- "A $14,000 roof runs about $189 a month at 9.99% APR over 84 months."
+- "We call back within 1 hour."
+- "98% of customers would hire us again."
+- "Roof replacements from $9,500."
+- "0% APR for 12 months."
+- "Serving 12 communities in Macomb County."
+- "Our 6 technicians are licensed."
+- "We finish most roofs in 1 day."
+- "Save up to 30% on energy bills."
+- "2 trucks on the road every day."
+- "Best price under 2000 dollars."
+
+**Must pass:**
+- "Call 911 first."
+- "Two engines cost more than one."
+- "It will cost less than a built one."
+- "Two lines, both built here."
+- "For one or two people on a simple schedule, often yes."
+- "Many last two or three seasons."
+- "If a stock 30 or 36 inch vanity fits, it costs less."
+- "Most roofs last 20 to 25 years in Michigan."
+- "Replace the anode rod every 3 years."
+- "Roof replacement runs $11,000 to $19,000."
+- "9.99% APR for up to 84 months, no money down."
+- "1,412 roofs since we started."
+- "We call back within 2 hours."
+- "We serve Warren, Sterling Heights and Roseville, three cities in Macomb County."
+- The FAQ title "I am two years behind. Is that too far?"
+- "Open weekdays 8 to 5."
+- "10-year workmanship warranty." (contract 1; under contract 2 it must block)
+
+**Proof:** list every P1 finding on the six samples and on vandenberg, each labeled a true or a false positive, and this office rules on each. The only true positive this office expects is the one below.
+
+### Finding: vandenberg states a false monthly payment (INV-9)
+
+`src/lib/pipeline/__fixtures__/vandenberg-roofing/pages/home.json` line 245 reads "A $14,000 roof runs about $189 a month at 9.99% APR over 84 months with no money down."
+- The record holds neither $14,000 nor $189.
+- The arithmetic is wrong. $14,000 at 9.99% over 84 months is $232.34 a month. $189 is roughly the payment over 120 months.
+- A monthly payment is a trigger term in credit advertising (12 CFR 1026.24(d)), and an advertisement may state only terms that actually are or will be arranged (1026.24(a)).
+
+Vandenberg is fictional and not in the sample gallery, so no real consumer is harmed. It does show that the generator writes computed financing figures and that the gate passes them. P1 rule 6 blocks it.
+
+**Smallest fix:** before vandenberg's home page is shown to anyone outside The North, drop the example sentence at its next re-record, or re-record it with the payment taken from the record. No payment figure is on record today, so the correct result is no figure.
+
+**Deadline.** P1, P2a, P2b and P3b carry the kk15 deadline: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll.
+
 ## Ruling 2026-09-30 (sprint kk15): KK14 carries
 
 Reviewed pushed 43fe429: `src/lib/industry/{offers.ts,offers.test.ts}`, docs/07 and the journal entry. `src/lib/industry` and `src/lib/pipeline` are unchanged at e22c5f5.
