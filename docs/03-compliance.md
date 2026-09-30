@@ -12,6 +12,117 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk22): KK6 confirm-step copy
+
+**What was reviewed.** Pushed 2c59df2: `src/app/_lib/accounts/fact-confirm-copy.ts`, `docs/legal/privacy.md` and the growth journal entry. The three F2 lines growth drafted were read as text.
+
+**What it was read against.** KK6-F1 to F5 (ruling kk6), PV2, PV3, PV7 and PV8, INV-1, INV-9, ADR-0026 and hard rules 10 and 11.
+
+**Readers of the reports table.** Every module that reads `fact_corrections` today:
+- `src/app/_lib/ops/dashboard.ts`
+- `src/app/control/ops/_components/dashboard-sections.tsx`
+- `src/app/_lib/sites/attestations.ts` and `attestations-cli.ts`
+- the copy and flag modules
+- the Db providers
+
+No generation, prompt or render path is among them.
+
+**Verdict: PASS with rewrites.** Every string below is either approved verbatim or approved as rewritten here. `FACT_CONFIRM_COPY_STATUS` may flip to `approved` in the commit that applies this text exactly and pins each string character for character. `FACT_CONFIRM_STEP_ENABLED` stays false until the conditions at the end hold.
+
+### Flagged item 1: "We only put confirmed facts on your site." is false today. Rewrite.
+
+**Why it is false.**
+- A preview is built from facts compiled before anyone confirms them (PV3; ADR-0026 decision 5: `fact_candidates` for a preview).
+- Even after purchase, "only confirmed facts" rests on KK6-F5. F5 means a regenerate or promote to a paid site with a facts version the owner has not confirmed is refused or re-confirmed. It is not built.
+
+**Approved, in place of the sentence:** "Until you confirm them, the facts on your site are ones we gathered from your business's own website, public registries and our own research." This names PV3's sources truly.
+
+**Held until KK6-F5 is built:** "Once you confirm the facts, your site shows only the facts you confirmed."
+
+**TM8 in the terms rests on F5 too.** It reads "we publish only confirmed facts", so it publishes on the same condition.
+
+### Flagged item 2: yes, a test, and one line rewritten.
+
+**KK22-T1, the reader fence.** A compiler-based scan, like the ADR-0017 list fence, pins the set of modules allowed to import or query the report accessor or the `fact_corrections` table: the ops read helpers, the report action, the attestations modules and the CLI, and the Db providers. Any module under these paths that reads it fails the build:
+- `src/lib/pipeline`, `src/lib/prompts`, `src/lib/render`;
+- `src/app/site`;
+- the generation and promote paths in `src/app/_lib/sites`.
+
+Prove the scan bites with a planted import. The use promise "only to check the facts" holds only while this scan holds.
+
+**"Never put on your site as you wrote it" is false in the ordinary course.** An owner who writes "the phone is 586-555-0101" gets exactly that value on the site once the operator corrects the fact. What is true is narrower: the note itself is never shown. The rewrites:
+- `FACTS_REPORT_NOTE_HELP`. Approved: "Your note comes to us. It is not shown on your site."
+- **PV2 report paragraph.** Approved: "If you tell us a fact is wrong, we keep your report: which facts you picked, your note, the account that sent it, and when. We use it only to check and correct the facts about your business. Your note itself is never shown on your site."
+
+### Flagged item 3: resolution is never told to the owner. Not a block. Two lines rewritten.
+
+No line promises a notice, and no law this office applies requires one before purchase. Where a correction leads to a regenerate of a claimed owner's site, the G1 `site_rebuilt` notice already applies.
+
+What is not true is the implied promise that someone will go through every report, which growth rightly kept out of the note help. Resolution is a CLI act that nothing forces. The held lines therefore state the state, not a commitment. Approved:
+- `FACTS_HELD_LINE`: "You told us a fact is wrong. Plans stay closed while your report is open. When it is closed, this page asks you to check the facts again."
+- `FACTS_ERROR_LINES.facts_held`: "You told us a fact is wrong. Plans stay closed while your report is open."
+
+**Recommended, not required.** Brendan commits in writing in the journal that every report is resolved, with a time he keeps, and /ops shows open reports in needs attention. A "report closed" email would be a new transactional template. It comes here under INV-8's closed union before it is added.
+
+### The constants
+
+**Approved verbatim:**
+- `FACTS_STEP_HEADING`: "Check the facts your site is built from"
+- `FACTS_STEP_INTRO`: "Your site is built from these facts about your business. Check each one before you pick a plan. If one is wrong, tell us below."
+- `FACTS_ATTEST_LABEL`: "I checked every fact above. Each one is true for my business today."
+  - This is an attestation of truth in the owner's own voice. It has no verb addressed to us, so it cannot be read as permission to act (KK6-F1, INV-1).
+  - It is a new wording, recorded verbatim on every row, so any later change is a new version reviewed here.
+- `FACTS_CONFIRM_BUTTON`: "Confirm These Facts"
+- `FACTS_REPORT_SUMMARY`: "Something here is wrong"
+- `FACTS_REPORT_FIELDS_LEGEND`: "Which facts are wrong?"
+- `FACTS_REPORT_NOTE_LABEL`: "What should it say?"
+- `FACTS_REPORT_BUTTON`: "Send This to Us"
+- `factsConfirmedLine`: "You confirmed these facts on {date}."
+  - `{date}` is the confirmation row's timestamp, written as a date in US Eastern time, for example "September 30, 2026".
+- `FACTS_UNAVAILABLE_LINE`: "We can't show you your business facts right now. Plans stay closed until we can. Check back later."
+- `FACTS_PLANS_WAIT_LINE`: "Plans open when you confirm the facts above."
+- `FACTS_REPORTED_LINE`: "Thanks. We got your report."
+- `FACTS_ERROR_LINES`:
+  - `facts_unconfirmed`, `facts_unavailable`, `facts_changed`, `facts_not_attested`, `facts_report_empty` and `facts_report_invalid`: as drafted.
+  - `facts_held`: as rewritten above.
+- `FACT_LABELS`: as drafted, except `warranty`, which becomes "Warranty or guarantee". ADR-0026 decision 1 and KK21-G1 both rest on the form labeling the field that way. "Jobs completed" matches the measure P1 reads.
+- `FREE_OFFER_LABELS`: as drafted.
+- `FACTS_ACCEPTS_TEXTS_LINE`: "Yes. Your phone number takes texts, and a person answers them." The owner attests to both halves of the fact.
+- `DAY_NAMES`: not wording that needs a ruling.
+
+**Rewritten:** `FACTS_REPORT_NOTE_HELP`, `FACTS_HELD_LINE`, `facts_held` and `FACT_LABELS.warranty`, as above.
+
+### The three F2 claimed-state lines
+
+These are for platform's `ACCOUNT_STATE_COPY` and `status.tsx`. Approved:
+- **needs_confirmation:** "Check the facts on your site below. Plans open when you confirm them."
+- **held:** "Plans are on hold while your report is open." This is rewritten for the reason under item 3.
+- **unavailable:** "Plans are not open yet. We can't show you your business facts right now." This is growth's alternative. It says why, and it is true.
+
+The approved "Pick a plan below when you're ready." renders only when the facts are `confirmed`, and a test pins that it is absent in each of the other three states.
+
+### Privacy lines
+
+- **PV2 (KK6-F3):** the report paragraph as rewritten under item 2.
+- **The facts paragraph:** as rewritten under item 1.
+- **PV7 row** "Reports you sent us that a fact was wrong, and your note | For good": approved. It is true to the code, since 0021's guard allows no delete and the reverse refuses while rows exist.
+- **PV8 sentence** "We keep those because they prove what you agreed to or told us, or because they stop us emailing you again.": approved.
+
+For Brendan and counsel, not a block: a note is free text an owner may fill with personal detail, and "for good" means a deletion request cannot remove it. If a sanctioned delete path is wanted, it is built and the row changed before the page publishes. Either way, the page states what the code does.
+
+Growth's condition stands: if the privacy page publishes before the step's flag flips, the report paragraph and its row are cut until it does.
+
+### Before `FACT_CONFIRM_STEP_ENABLED` flips
+
+- **KK6-F1:** met once this text lands pinned and the status flips.
+- **KK6-F2:** met once platform wires the three lines and the confirmed-only test.
+- **KK6-F3:** met with the PV2 paragraph.
+- **KK6-F4:** the Db tables, 0021 applied, and the `scripts/` wrapper.
+- **KK6-F5:** the unconfirmed facts-version refusal or re-confirmation.
+- **KK22-T1:** the reader fence.
+
+L10's other items are unchanged.
+
 ## Ruling 2026-09-30 (sprint kk21): ADR-0026 templates and contract 2
 
 **What was reviewed.** The uncommitted working tree on 275ac5a:
