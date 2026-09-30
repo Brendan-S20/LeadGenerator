@@ -3154,3 +3154,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Founder note: version A (ownership) chosen verbatim from spec 12.9 v2. No town for now.
 - Contact address for the site: support@customerready.app, chosen with the option text "Once Google Workspace is set up; I read it and confirm that in writing." Recorded as his written confirmation that he reads it; it renders only once that inbox exists (Workspace is still last, as he decided).
 - Domains confirmed live by the queen: app. 308 to the apex, www 307 to the apex, a tenant host answered by the app with a noindex 404. KK7-H's first run was lost to a container restart before it changed any file; relaunched.
+
+**2026-09-30 kk10, compliance-officer: the founder note, the footer entity lines and the contact block. Ruling staged for docs/03 before the pre-launch checklist; not committed.**
+- Founder note A: PASS. Pinned: the heading, KK10-N1 "I'm Brendan, and I run CustomerReady at The North Consulting." and KK10-N2 "Brendan, The North Consulting". The other sentences are imported with their couplings.
+- Footer: KK10-E1 "CustomerReady is a service of The North Consulting LLC." renders now. KK10-E2, the d/b/a line, waits on a recorded assumed-name filing (MCL 450.4206). When E2 renders, E1 drops "LLC". Exactly one footer line carries the suffix. No address renders, and PV1 still blocks traffic until there is a postal address.
+- KK10-C1: `CONTACT_INBOX_LIVE`, default false, gates every surface showing the address. It flips only after a journal line recording the mailbox, live MX and an outside test message that was read. There is no fallback address.
+- For growth: rewrite terms.md lines 9 to 11, which quote the refused K3-Q10 sentence, and use E1's form in PV1 and TM1 until the filing is recorded. For Brendan: L10-kk10.

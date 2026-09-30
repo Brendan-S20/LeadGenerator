@@ -4973,6 +4973,61 @@ Each of these needs a phrase in `description` or `differentiators`. `bare-listin
 - **KK9-C1, the commit.** The commit message cites `out/kk-landing-v5/proof` and the fingerprint line. `out/` is gitignored, so the run files are kept until the next pass replaces the record.
 - **C2-R missed, not a block.** The log still has no origin or time for each load. The date holds anyway, because the log's file time (22:45:18) falls between `started-at` and the first Lighthouse fetch on the same server. The next pass that replaces `LANDING_PROOF_RUN` writes both into each load. Without them, row 4 goes off.
 
+## Ruling 2026-09-30 (sprint kk10): the founder note, the footer entity lines, and the contact block
+
+Read against Brendan's written decisions of 2026-09-29 and 2026-09-30 (journal, queen), the kk3
+ruling (K3-H1, K3-H2, K3-N4, K3-Q8, K3-Q10), kk4 13.6 (`OFFER_EXPORT_SITE` alone), PV1, TM1, X1,
+INV-8, INV-26 and hard rules 10 and 11. Sources read today, fetch tool, Michigan Legislature:
+- MCL 450.4206: an LLC "may transact business under an assumed name ... other than its name as set
+  forth in its articles of organization" by filing "a certificate stating the true name of the company
+  and the assumed name". Effective five years, renewable.
+- MCL 450.4204(1): a Michigan LLC name contains "limited liability company", or "L.L.C." or "L.C.",
+  "with or without periods or other punctuation". The state of organization is not in the repo; if it
+  is not Michigan, counsel reads that state's equivalent.
+
+**12.9, founder note, version A: PASS, pinned.** Brendan chose it verbatim. The new sentence is his
+own statement of fact, and the note says nothing local, names no surname, claims no tenure and makes
+no Google association.
+- Heading. Approved: "Who is behind it"
+- KK10-N1. Approved: "I'm Brendan, and I run CustomerReady at The North Consulting."
+- Then, imported, never retyped: K3-H2's sentence "You see your finished website before you pay for
+  it." as a statement (its coupling holds: withdrawn in the commit that opens checkout without a built
+  preview), K3-N4's first sentence, and `OFFER_EXPORT_SITE` (approved alone, kk4 13.6; it becomes
+  `EXPORT_SITE` in the same commit as every offer surface).
+- KK10-N2, signature. Approved: "Brendan, The North Consulting"
+- Coupling: withdrawn the day Brendan no longer runs CustomerReady. None of the three "left out" lines
+  may join without the conditions growth wrote for each, reviewed here.
+
+**12.12, footer.** The brand sentence identifies nobody at law unless the legal name sits beside it.
+So exactly one line on the footer carries the suffix, and it is always present.
+- KK10-E1, renders now, true with or without any filing. Approved: "CustomerReady is a service of The North Consulting LLC." It replaces "CustomerReady, a product of The North." on the control-host footer only. The pinned email bodies and `AD_DISCLOSURE` are unchanged, each a separate review.
+- KK10-E2, the d/b/a line. Approved: "The North Consulting LLC, doing business as CustomerReady" It renders only after Brendan records in the journal the assumed-name certificate for "CustomerReady": the state, the filing date and the document number, or a copy under `docs/legal/`. "Doing business as" states that filing exists. Brendan's "it's a DBA" is a decision, not a filing. When E2 renders, E1 is replaced in the same commit by growth's line. Approved: "CustomerReady is a service of The North Consulting." It never renders without E2 beside it.
+- If the filed name differs from "The North Consulting LLC" in any character other than punctuation, the filing governs, and E1 and E2 come back here.
+- No address item renders. Brendan chose no town, and nothing ships with a bracket. PV1 still needs a
+  postal address. The privacy page cannot publish without one, and no traffic goes to the landing page
+  before it publishes (kk ruling, Timing). "No town for now" therefore keeps traffic off.
+- The privacy and terms drafts follow the same rule: E1's form in PV1 and TM1 until the filing is
+  recorded. Counsel confirms the contracting party before `BILLING_LIVE_ENABLED` (L10-kk1).
+
+**The contact block, KK10-C1.** `support@customerready.app` is one constant, and it renders only
+behind one flag, `CONTACT_INBOX_LIVE`, which defaults to false. The flag flips in a commit that cites
+a journal line recording all three of these:
+- (a) the Workspace mailbox exists as a user mailbox, not an alias or an empty group;
+- (b) `customerready.app` MX resolves to Google, read live that day;
+- (c) a message sent from an outside account reached that inbox and Brendan read it, with the date.
+Brendan's written 2026-09-30 confirmation that he reads the address is the other half, and it is
+recorded. The same flag gates every surface that shows the address: the landing footer, the form's
+"Questions?" line, K3-Q8's long answer (the short answer renders while it is off), PV1, PV8 and TM1.
+With the flag off, the address is in no served HTML. There is no fallback address. A test proves both
+states. INV-8: this is a receiving mailbox on the transactional domain. It is never a from or reply-to
+address on cold outbound.
+
+**Stale line, docs/legal/terms.md:9 to 11.** The draft preface still quotes the refused K3-Q10
+sentence as a promise ("They say the same thing this page does"). Growth replaces it with: "The landing page links these terms (spec 12.10, answer 10, K3-Q10). X1 binds them never to contradict an approved string on any surface." This is a note, never published, but it misstates the ruling to counsel.
+
+<!-- ANCHOR: append to the "## Pre-launch checklist, owner: Brendan" list, after the L10-kk1 item. -->
+- [ ] **L10-kk10.** Record the assumed-name certificate for CustomerReady (state, date, document number) before "doing business as" renders anywhere (KK10-E2). Record the KK10-C1 delivery proof before `CONTACT_INBOX_LIVE` flips. Supply the postal address before the privacy page publishes (PV1).
+
 ---
 
 ## Pre-launch checklist, owner: Brendan
