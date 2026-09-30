@@ -12,6 +12,86 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk19): P1 and F1 close
+
+**Commit reviewed.** a576d57, pushed. It touches `src/lib/industry/{offers.ts,offers.test.ts}`, `src/lib/pipeline/{qa.ts,qa.test.ts}`, docs/07 and the journal.
+
+**How it was run.** Files mode on 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- **Suites:** industry, pipeline, site and `_lib/sites` pass: 49 files, 1274 passed, 39 skipped.
+- **Fail first:** confirmed. The new tests fail on the parent in a detached worktree: 6 failed, 122 passed.
+- **Probes:** this office ran 839 pairs of sentence and record, parent against a576d57, through `runQaGate` or the offer scan. 45 moved from pass to block, and 5 moved from block to pass. All 5 come from this office's own kk18 E3b list (see KK19-E3c).
+
+**Merge of a576d57: PASS.** A1 is met. The "98% positive reviews." pin is met. Most of the P1b gap is met. E3b and F1b are partly met.
+
+**KK15-P1 and KK17-F1 are not closed.** Three small items remain. Each needs a planted test that is red on a576d57 first.
+
+**KK19-E3c: the imperative openers are this office's error in kk18. Drop them.**
+- Wait, try, let, allow, give, plan, keep and check let a business's own lead time pass as advice to the reader. These pass the full gate today:
+  - "Allow 3 days for the install."
+  - "Plan on 2 days for most roofs."
+  - "Allow 6 to 8 weeks for custom cabinets." (birchcombe's record)
+  - "Plan on 6 weeks for your kitchen."
+  - "Wait 6 weeks for delivery."
+  - "Wait 2 days for your estimate."
+  - "Check back in 2 days for your quote."
+- Each is the same kind of claim as "Most houses here are one or two days", which kk17 ruled a true positive.
+- **Fix.** E3 applies only to an M1 span, and only when one of these holds:
+  - the sentence contains "yourself";
+  - "before you", "until you", "after you" or "while you" follows the span within three words.
+- The business-word and offer-word exclusions stay.
+- **Must block:** the seven sentences above.
+- **Must pass:** "Try doing it yourself for three months first." and "Wait 30 days before you paint new siding."
+- **Accepted false blocker, again:** "Give new caulk 2 days to cure."
+- No fixture relies on the dropped openers. The only fixture sentence E3 reaches holds "yourself".
+
+**KK19-F1c: a repayment period the record holds, wherever it is written.**
+- The kk18 must-block list named these sentences. They still pass outside a financing section against vandenberg's record, because no credit word sits in the same sentence:
+  - "Spread it over 84 months."
+  - "Up to 84 months."
+  - "Take up to 84 months."
+  - "Terms up to 84 months."
+  - "9.99% for 84 months."
+- A likely place for them is an FAQ answer, "Yes. Up to 84 months.", under the question "Can I pay over time?".
+- **Fix.** A month or year span whose value and unit appear in the record's `financing` text is a period of repayment wherever it appears, unless E1 exempts it. "Mos" and "mos." also read as months, folded as "yrs" is.
+- **Must block,** in a hero or FAQ section against vandenberg's record: the five sentences above, and "84 mos. to pay."
+- **Must pass:**
+  - "Most roofs last 20 to 25 years."
+  - "We use a third party lender: 9.99% APR, no money down, subject to credit approval."
+  - "Rates hold for 30 days." in a financing section.
+
+**KK19-F1d: the service-name carve-out, accepted only for "monthly".**
+- As built, a credit word inside any record service name or price label is left out of the test. So these real credit payments pass, against a record carrying financing, a service named "Payment plans", and price labels "Payment plan" and "Roof financing, monthly":
+  - "Payment plans: $150 a month."
+  - "Payment plan: $150 a month."
+  - "$150 a month on a payment plan."
+  - "Roof financing: $199 a month."
+  - "Pay-as-you-go repairs: $150 a month."
+  - "Payment plans at $49 a month." Here the $49 matches a different, monthly maintenance price.
+- Each states a payment amount, a 12 CFR 1026.24(d)(1) triggering term, with no payment schedule on record.
+- **Fix.** The carve-out removes only the word "monthly" from a record service name or price label. Financ*, loan, loans, lender, credit, APR, interest, pay, payment and payments are never removed.
+- **Must block:** the six sentences above, against that record.
+- **Must pass:**
+  - "Monthly bookkeeping: $450 a month." and "Payroll at $220 a month.", against tallypine's record.
+  - "Monthly roof maintenance: $49 a month.", against the record above.
+- Tallypine's copy need not change.
+
+**Probed and holding.**
+- **A1:** holds. "The company is 30 years old.", "This business is 25 years old.", "Pete's shop is 30 years old.", "A 30-year-old family business.", "Our crew is 30 years old." and "Acme is 30 years old." block. The class (a) must-pass list passes.
+- **E3b:** holds for money, percentages and counts. "Your new roof runs $9,500.", "Your repair is covered for 5 years." and "Most of your neighbors saved 30%." block.
+- **The tallypine carve-out case:** "Monthly bookkeeping, financed at $450 a month.", "Monthly bookkeeping payments of $450 a month.", "Monthly bookkeeping on credit, $450 a month." and "Payroll: pay $220 a month." all block. The carve-out does not let a credit word through when that word sits outside the record name.
+- **P1b:** "Thousands of satisfied Warren homeowners." and "Hundreds of happy repeat customers." block. The residuals are labeled [I], with no deadline: "Dozens of Warren and Macomb families.", "Thousands of the best roofs." and "Hundreds of very happy local families." The round-number warning still reaches them, and further reach is enumeration.
+
+**Close.** KK15-P1 closes when E3c lands. KK17-F1 closes when F1c and F1d land. This office then re-probes them against these must-block and must-pass sets alone.
+
+**Deadline.** Both stay on the kk15 deadline: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll.
+
+**Still carried from kk18.**
+- The stored-version dry run of `gateServedBytes`.
+- Superseding the stored vandenberg versions before `/site` is shown outside The North.
+- Tallypine's re-record before the gallery flag flips.
+- The [I] items.
+- ADR-0026, awaiting Brendan.
+
 ## Ruling 2026-09-30 (sprint kk18): P1 on, F1, P1b, P3c
 
 **What this office reviewed.** The pushed commits 917c1b1 and f324f7d:
