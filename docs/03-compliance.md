@@ -12,6 +12,44 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk24): KK23-F1a to F1c
+
+**Commits reviewed.** Pushed 05a69d0 (`qa.ts`, `qa-offers.test.ts`, `prompts/site.ts` and its test, docs/07) and e8a47b6 (`served-gate.ts`, `served-gate-offer.test.ts`).
+
+**How it was checked.** Files mode, 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The pipeline, prompts and `_lib/sites` suites ran 50 files: 1151 passed, 39 skipped. This office then replayed its kk23 probe and 12 new cases on `trades_replacement`. The record carried an estimate with the terms "Homes within 25 miles of St. Clair Shores" and an inspection with the terms "One per household, with a signed estimate".
+
+**Verdict: PASS. KK23-F1a, F1b and F1c are met, so KK7-F1 closes.**
+
+**F1a.**
+- These block as `free-offer-condition`: "Free estimates for homes within 10 miles.", "Free estimate with any roof replacement.", "Free estimate if you book this month.", "Free estimates, one per household.", "Free inspection, one per home, with a signed estimate.", "Estimates at no cost, only within 10 miles.", a heading, and an FAQ item.
+- These pass: "Get a free estimate.", "Ask us for a free estimate on your roof." and the inspection with its terms written verbatim.
+- A condition word in an unrelated sentence is not read by F1a.
+- Accepted as a false blocker: "Call when you want a free estimate."
+
+**F1b.**
+- A title or meta description that names the estimate blocks as `free-offer-in-search-text` when the record carries terms.
+- It passes when the record's free estimate has none.
+
+**F1c.** The served gate passes facts to the rendered gate, so a promote or regenerate checks offer placement. `served-gate-offer.test.ts` pins this.
+
+**WRITE prompt additions: PASS.** Both lines say what the gate enforces and nothing more. They carry the owner's terms verbatim and appear only when a record carries terms. The 45 recorded prompts stay byte-identical.
+
+**[I], watched in real output under the kk15 rule. No new row for these.**
+- A condition in the next sentence: "Get a free estimate. Available only for homes within 10 miles."
+- A condition not on the list: "Free estimates on weekdays.", "Free estimates for anyone in Warren."
+
+In each case the drawn terms still sit beside the action, so a reader sees the true conditions at the outset.
+
+### What remains before `FACT_CONFIRM_STEP_ENABLED` may flip
+
+1. **PB1a lands committed.** It is in the working tree now, uncommitted: `copy.ts`, `page.tsx`, `view.tsx`, the claim page and `pack-held.test.ts`. It is a flip condition. With the step on and PB1a absent, a held professional tenant would see the confirm step and "Plans open when you confirm them.", which is false for them. It goes to this office before it merges, under rule 6 (billing surface).
+2. **KK23-F5a.** The flip commit's journal records how many tenants are in a paid state with no confirmation of their served facts version, as counts only, and what was done with each.
+3. **The privacy page.** It stays as it is. e31245e keeps the refused sentence out for good. If the page publishes with the flag on, it may add the kk23 replacement ("Before you pick a plan, we ask you to confirm these facts. Once you are on a plan, we don't rebuild your site from facts you haven't confirmed."). This is optional and not a flip condition.
+
+**Already met:** KK6-F1 to F5, KK22-T1, KK7-F1 (via KK23-F1a to F1c) and F4 (0021 live, Db tables, `npm run facts:corrections`).
+
+**The flip commit comes to this office.** It changes a code constant with its conditions in the diff, as the flag file requires.
+
 ## Ruling 2026-09-30 (sprint kk23b): PB1a held line
 
 **Approved (option 1):** "Plans are not open yet for businesses like yours."
