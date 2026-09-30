@@ -167,6 +167,12 @@ business, so this closes a live defect rather than adding a rule (ruling 2026-09
 The claims are in the same table in `offers.ts` and reach the gate through the same
 `unsupportedOffers` call.
 
+Every row reads "yr", "yrs", "yr." and "yrs." as year and years, on the copy side and the facts side
+alike, because the text is normalized once before any pattern runs (KK14-S1): "30+ Yrs Experience",
+"30 yrs in Warren" and a "10 yr workmanship warranty" read as they would spelled out. The period goes
+with the abbreviation unless the text ends there or a capital follows, so "30 yrs. of service" stays
+one statement and "1 yr. Call us" stays two.
+
 | Claim id | What copy says | Supported only when |
 |---|---|---|
 | `tenure` (year) | since, est., established, founded, opened, started, plus a year | `yearFounded` equals the year. "Homes built since 1950" is not read |
@@ -178,6 +184,8 @@ The claims are in the same table in `offers.ts` and reach the gate through the s
 | `tenure` (span on, kk13) | 30 years on the job, 2 years on labor | as the span row, or a warranty count (below) (KK13-H6S b) |
 | `tenure` (span opens a statement, kk13) | 30 Years. One Family.; 30 years roofing Warren; a sentence, heading, list item or joined trust signal that starts with a span, after at most one of a, an, the or our | as the span row, or a warranty count. Not read where the after-span exemptions of the bare row hold ("10 years workmanship warranty") or "of" comes before an exempt noun. Accepted false blocker: "15 years is a long life for a furnace" (KK13-H6S c) |
 | `tenure` (span closes, kk13) | Serving Warren 30 Years; Trusted 30 years. | as the span row: serving, served or trusted, up to four words, and a span that ends the statement (KK13-H6S d) |
+| `tenure` (span closes after -ing, kk14) | Roofing Warren 30 years.; Fixing furnaces across Macomb 30 years. | as the span row: a word ending in -ing, up to four words, and a span that ends the statement. Not read after for, after, within, in, under, each, per or than, nor within three words of last, lasting, every or rated, nor where the named-thing exemptions hold ("shingles lasting 30 years", "replacing filters every 3 years", "replacing after 20 years") (KK14-H11) |
+| `tenure` (the business's name, kk14) | Acme roofs have lasted for over 30 years. | as the span row, when the business's name word (the displayName's first word after a leading article) sits within four words before a named thing with a perfect or past verb: the name stands for "our" in the H9 window. Another name, or none, leaves the thing's own age unread (KK14-H11) |
 | `tenure` (in business, kk12) | In business 30 years | as the span row (KK12-H6) |
 | `tenure` (possessive ordinal, kk12) | Acme's 38th year, the Dobrys' 25th anniversary | as the ordinal row. Not a named thing's: "your furnace's 15th year" is not read (KK12-H6) |
 | `tenure` (ordinal, kk11) | our 38th year, our twenty-fifth anniversary | `yearFounded` is set and N is at most the current year minus it, which never overstates |
@@ -194,6 +202,11 @@ The claims are in the same table in `offers.ts` and reach the gate through the s
 | `award` (honor without the word, kk12, kk13) | Warren's Best Roofer 2024, Top Rated Roofer in Warren 2024, Named Best in Warren 2024, #1 Roofer 2024; 2023 Angi Super Service winner, Angi Super Service winner, Five-time Angi Super Service winner, Proud Angi Super Service recipient, Winner, Angi Super Service 2023 | the same words and the year in one fact string of those fields. A lead word (best, top rated, #1, most trusted) is read only with a year that ends the phrase or comes before winner, award, by or from, and not after in, since, after and the like, so "our best work in 2024" is not read (KK12-A1). A capitalized name with winner, recipient or honoree is read with or without a year (KK13-A3); "Five-time" stays in the name, so the count needs the record too |
 | `award` (platform honor, kk13) | HomeAdvisor Elite Service 2024, HomeAdvisor Top Rated or Most Trusted, Thumbtack Top Pro, Angi Super Service 2023, Nextdoor Neighborhood Fave | the same words and year in one fact string of those fields. Past the ruling's two fixes, which do not reach "HomeAdvisor Elite Service 2024" or "Thumbtack Top Pro": a named list, adds blockers only. "Find us on HomeAdvisor" is not read (KK13-A3) |
 | `award` (poll) | voted best or #1, voted Warren's favorite (a possessive place, KK13-A3), readers' choice, best of Houzz, hall of fame | the same kind of honor on record |
+| `award` (of the Year, kk14) | Warren Chamber Business of the Year, Macomb Business of the Year 2023, Contractor of the Year | the capitalized name before it, the role and "of the Year", and the year, in one fact string of those fields. Structural: a role noun (business, company, contractor, roofer, plumber, electrician, shop, firm, provider and the like) before "of the year", so "the busiest time of the year" is not read (KK14-A5) |
+| `award` (ranking, kk14) | Rated #1 roofer in Warren, Voted Macomb County's best, ranked top in Macomb | rated, ranked or voted, then #1, number one, best or top, with a possessive of up to three words between: the same words from the rank on, in order, on record. Stricter than the poll row, which takes any poll honor. "Rated for winds up to 130 mph" is not read (KK14-A5) |
+| `award` (platform honor, kk14) | Top-rated on Angi, Elite Service Provider on HomeAdvisor, Yelp Top 100 | an honor word (top-rated, highest-rated, elite, preferred, premier, most trusted, top pro, super service, #1) within three words before "on" a review or listing platform, or a platform's own "Top N": the same words on record, hyphens and spaces alike. Structural, anchored on the platform, in place of more list entries. "Find us on HomeAdvisor" and "leave us a review on Google" are not read (KK14-A5) |
+| `award` (BBB grade, kk14) | BBB A+ rated, A+ rating with the BBB | the BBB and the same letter grade in one fact string of those fields (KK14-A5) |
+| `award` (winner, no name, kk14) | Proud Winner, Named Winner!, Voted Winner | any award on record, as "award-winning" is. "Every Winner Gets A Free Hat" (every, each, any, all, no) is not a claim about the business (KK14-A5) |
 
 **Nominations (KK12-F4).** On every award row, a record that names the business as finalist,
 nominee, nominated, nomination, shortlisted, runner-up or honorable mention within six words before
@@ -209,7 +222,14 @@ side reads narrowly, because a false nomination there would pass a win: no win w
 presented, named, voted, win, champion, took or brought (it) home, first place, top honor or
 honors), and the nomination word directly after it, or before it with only for, in, of, at, an
 article or a year between, no comma, no conjunction. "2023 Angi Super Service Award finalist and
-winner" against a finalist record blocks.
+winner" against a finalist record blocks. **Structural, KK14-F4c:** nothing but punctuation or a year
+may follow the nomination phrase in the sentence, so a win the list does not name ("and victor",
+"which we clinched", "took the top spot", "ultimate pick") ends the nomination reading too.
+Accepted false blocker, per the ruling: "A 2023 Angi Super Service Award finalist, one of five in
+Michigan." The win-word list stays beside the structural rule, because a win before the nomination
+("We won, and were a finalist for the 2023 Angi Super Service Award") leaves nothing after it: with
+the list removed, that sentence and "Winner in 2022, finalist for the 2023 ..." went from block to
+pass in the kk14 probe.
 
 **Warranty counts and terms (KK13-H6S, F2b, W1).** A warranty count is a plain count of years in
 the copy (no over, more than, nearly, almost, about, upwards of or close to, no + or plus, not
@@ -224,8 +244,12 @@ or guarantee sentence that gives a term needs the same term on record (KK13-W1):
 and labor" on record, "10-year workmanship warranty" and "labor is warrantied for 10 years" block.
 Terms read in years, months and days; months and days go past the ruling's years, adds blockers
 only ("a 30-day guarantee" needs 30 days on record). "12 months" and "1 year" are not read as the
-same term, a false blocker. A term-free warranty ("lifetime warranty") still needs only a warranty on
-record. The offers table above names the term check on its warranty row.
+same term, a false blocker. Terms with no count need the same term on record too (KK14-W1b): "a
+decade", "decade-long" and "two decades" read as years, a bare "decades" is its own term, "half a
+century" and "a century" read as years, "lifetime", "lifelong", "for life" and "for the life of" read
+as lifetime, and "forever" and "permanent" as forever. With "1 year on parts and labor" on record,
+"lifetime warranty on labor" and "our warranty lasts a decade" block. "Forever" and "lifetime" are
+not read as the same term, a false blocker. The offers table above names the term check on its warranty row.
 
 BusinessFacts has no structured field for family ownership, generations, ownership status or
 awards. The ruling names description and differentiators as where the owner states them, so an owner
@@ -278,7 +302,10 @@ blocker is the safe direction.
 kk13 proof ran 2026-09-30, the tests with the clock fixed at 2026-06-15 and the corpus on the real
 clock (N1): every kk13 must-block test red on ae88d96 and green after, and no finding added or
 dropped on the 1812 fixture page strings, read apart or with each trust signal joined, against each
-record, the record with `yearFounded` removed, and an empty one.
+record, the record with `yearFounded` removed, and an empty one. The kk14 proof ran 2026-09-30 on
+the same clocks: every kk14 must-block test red on 6060aef and green after, no probe sentence from
+kk12, kk13 or kk14 went from block to pass, and no finding was added or dropped on the fixture
+strings against each record, without `yearFounded`, or empty.
 
 **The kk11 gaps (ruling 2026-09-30, sprint kk11), closed in `offers.ts`.** Each was planted in
 `offers.test.ts` against a record with no `yearFounded` and no award, and each passed before the
@@ -306,7 +333,10 @@ scanned as copy and blocks, a false blocker that is pipeline-engineer's to scope
 review text is not the business's claim. kk12 closed the lowercase award name and "since 87"; kk13
 closed the in, on and statement-opener spans that kk12 deferred. **KK13-N1:** a win in the next
 sentence ("Angi Super Service Award 2023 finalist. We won.") passes a finalist record, because the
-gate reads one sentence at a time. No deadline.
+gate reads one sentence at a time. No deadline. **KK14-N2**, accepted by compliance, no deadline:
+with a 10-year warranty on record and no `yearFounded`, "10 years on the job" and "10 years roofing
+Warren" pass, because the warranty count holds a statement-opening span. If tightened, a warranty
+count holds such a span only when nothing follows it or the statement names a warranty or term noun.
 
 **False blockers kk12 accepts, the safe direction.** "Most furnaces give 15 to 20 years of service"
 and "5 years of free tune-ups" block against a record too young for the span, because "of service"

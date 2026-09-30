@@ -849,6 +849,146 @@ describe("KK7-H re-check, the kk13 ruling", () => {
   });
 });
 
+/**
+ * KK14 backlog, ruling 2026-09-30 (sprint kk14). Each must-block case passes
+ * 6060aef against a record without the fact it needs. Run 2026-09-30 with NOW
+ * fixed at 2026-06-15 (N1).
+ */
+describe("KK14 backlog, the kk14 ruling", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const only = (id: string) => (text: string, facts: FactsForOffers = EMPTY) => claims(text, facts).filter((c) => c === id);
+  const tenure = only("tenure");
+  const award = only("award");
+  const warranty = only("warranty");
+  const each = (read: (t: string, f?: FactsForOffers) => string[], list: readonly string[], facts: FactsForOffers, want: string[]) => {
+    for (const text of list) expect({ text, found: read(text, facts) }).toEqual({ text, found: want });
+  };
+  const noYear = (slug: string): FactsForOffers => {
+    const { yearFounded: _drop, ...rest } = factsOf(slug);
+    return rest;
+  };
+  const finalist = { ...EMPTY, certifications: ["Finalist for the 2023 Angi Super Service Award"] };
+  const won = { ...EMPTY, certifications: ["Angi Super Service Award 2023"] };
+  const oneYear = { ...EMPTY, warranty: "1 year on parts and labor" };
+
+  const yrs = ["30 yrs in Warren.", "Over 30 yrs of service.", "For 30 yrs, Acme has roofed.", "30+ Yrs Experience", "Over 30 yrs. of service.", "30 yr. roofing tradition.", "30 YRS IN WARREN"];
+
+  it("KK14-S1 must block: yrs and yr read as years in every span", () => {
+    each(tenure, yrs, EMPTY, ["tenure"]);
+    // A trust bar stat, value then label, as qa.ts joins it.
+    each(tenure, ["30+ Yrs Experience"], { ...EMPTY, yearFounded: 2010 }, ["tenure"]);
+  });
+
+  it("KK14-S1 must pass: the record carries it, and a warranty in yrs", () => {
+    each(tenure, yrs, { ...EMPTY, yearFounded: 1990 }, []);
+    each(claims, ["10 yr workmanship warranty", "10 yrs. workmanship warranty, transferable once."], noYear("vandenberg-roofing"), []);
+    each(claims, ["1 yr on parts and labor"], noYear("wendlecote-plumbing"), []);
+  });
+
+  const unlisted = [
+    "2023 Angi Super Service Award finalist and victor.",
+    "Finalist for the 2023 Angi Super Service Award, which we clinched.",
+    "2023 Angi Super Service Award finalist and took the top spot.",
+    "2023 Angi Super Service Award finalist and ultimate pick.",
+  ];
+
+  it("KK14-F4c must block: anything but punctuation or a year after the nomination is not a nomination", () => {
+    each(award, unlisted, finalist, ["award"]);
+    // Accepted false blocker (ruling kk14).
+    each(award, ["A 2023 Angi Super Service Award finalist, one of five in Michigan."], finalist, ["award"]);
+    // The win-word list stays: a win before the nomination still voids it.
+    each(award, ["We won, and were a finalist for the 2023 Angi Super Service Award."], finalist, ["award"]);
+  });
+
+  it("KK14-F4c must stay passing", () => {
+    each(
+      award,
+      ["Finalist for the 2023 Angi Super Service Award.", "A 2023 Angi Super Service Award finalist.", "Proud finalist for the 2023 Angi Super Service Award.", "Angi Super Service Award finalist, 2023."],
+      finalist,
+      [],
+    );
+    each(award, unlisted, won, []);
+  });
+
+  it("KK14-W1b must block: a term with no count needs the same term on record", () => {
+    each(warranty, ["Lifetime warranty on labor.", "Our warranty lasts a decade.", "A decade-long warranty.", "Our warranty lasts for decades."], oneYear, ["warranty"]);
+    each(only("guarantee"), ["Every job guaranteed for life.", "Guaranteed forever."], { ...EMPTY, differentiators: ["Every job guaranteed for 1 year"] }, ["guarantee"]);
+  });
+
+  it("KK14-W1b must pass: the same term on record", () => {
+    each(claims, ["Lifetime warranty on labor."], { ...EMPTY, warranty: "Lifetime warranty on labor" }, []);
+    each(claims, ["Our warranty lasts a decade.", "A decade-long warranty."], noYear("vandenberg-roofing"), []);
+    each(claims, ["Every job guaranteed for life."], { ...EMPTY, differentiators: ["Lifetime guarantee on every job"] }, []);
+  });
+
+  const acme: FactsForOffers = { ...EMPTY, displayName: "Acme Roofing" };
+
+  it("KK14-H11 must block: a span closing after an -ing word, and the business's name as our", () => {
+    each(tenure, ["Roofing Warren 30 years.", "Fixing furnaces across Macomb 30 years."], EMPTY, ["tenure"]);
+    each(tenure, ["Acme roofs have lasted for over 30 years.", "Acme's furnaces have been running for 30 years."], acme, ["tenure"]);
+  });
+
+  it("KK14-H11 must pass: the record carries it, another name, and the thing's own age", () => {
+    each(tenure, ["Roofing Warren 30 years.", "Acme roofs have lasted for over 30 years."], { ...acme, yearFounded: 1990 }, []);
+    each(tenure, ["Acme roofs have lasted for over 30 years."], { ...EMPTY, displayName: "Birch Roofing" }, []);
+    each(tenure, ["Shingles lasting 30 years.", "Replacing filters every 3 years.", "Most roofs need replacing after 20 years.", "Roofs that have lasted for decades still leak."], acme, []);
+    each(tenure, ["The roofs have lasted for decades."], { ...EMPTY, displayName: "The Acme Group" }, []);
+    each(tenure, ["Everything warrantied for 10 years."], noYear("vandenberg-roofing"), []);
+  });
+
+  const honors = [
+    "Warren Chamber Business of the Year.",
+    "Macomb Business of the Year 2023.",
+    "Rated #1 roofer in Warren.",
+    "Top-rated on Angi.",
+    "Voted Macomb County's best.",
+    "Yelp Top 100.",
+    "Elite Service Provider on HomeAdvisor.",
+    "BBB A+ rated.",
+    "Proud Winner.",
+    "Named Winner!",
+    "Voted Winner.",
+  ];
+
+  it("KK14-A5 must block: rankings and honors without award words", () => {
+    each(award, honors, EMPTY, ["award"]);
+    // A grade needs the same grade.
+    each(award, ["BBB A+ rated."], { ...EMPTY, certifications: ["BBB accredited, B rating"] }, ["award"]);
+  });
+
+  it("KK14-A5 must pass when the record carries the honor, and plain copy stays plain", () => {
+    const cases: Array<[string, string]> = [
+      ["Warren Chamber Business of the Year.", "Warren Chamber Business of the Year, 2022"],
+      ["Macomb Business of the Year 2023.", "Macomb Business of the Year 2023"],
+      ["Rated #1 roofer in Warren.", "Rated #1 roofer in Warren by Warren Weekly readers"],
+      ["Top-rated on Angi.", "Top rated on Angi"],
+      ["Voted Macomb County's best.", "Voted Macomb County's best roofer, 2024"],
+      ["Yelp Top 100.", "Yelp Top 100 Home Services, 2024"],
+      ["Elite Service Provider on HomeAdvisor.", "Elite Service Provider on HomeAdvisor"],
+      ["BBB A+ rated.", "BBB accredited, A+ rating"],
+      ["Proud Winner.", "Angi Super Service Award 2023"],
+      ["Named Winner!", "Angi Super Service Award 2023"],
+      ["Voted Winner.", "Angi Super Service Award 2023"],
+    ];
+    for (const [text, record] of cases) expect({ text, found: award(text, { ...EMPTY, certifications: [record] }) }).toEqual({ text, found: [] });
+    each(
+      award,
+      [
+        "Every Winner Gets A Free Hat",
+        "Find us on HomeAdvisor and Thumbtack.",
+        "Top 3 signs your roof needs work.",
+        "The busiest time of the year is spring.",
+        "Shingles rated for 50 years.",
+        "Leave us a review on Google.",
+        "Rated for winds up to 130 mph.",
+      ],
+      EMPTY,
+      [],
+    );
+  });
+});
+
 describe("actions", () => {
   it("refuses an sms link or a free label unless the record carries it", () => {
     const text = { label: "Text Us", href: "sms:+17345550127", kind: "text" };
