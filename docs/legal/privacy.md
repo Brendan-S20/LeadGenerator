@@ -91,12 +91,13 @@ we set a cookie that keeps you signed in for up to 30 days.
 
 ### When you check the facts on your site
 
-We keep the facts you confirm, and a record of who confirmed each one and when. We only put
-confirmed facts on your site.
+We keep the facts you confirm, and a record of who confirmed each one and when. Until you confirm
+them, the facts on your site are ones we gathered from your business's own website, public
+registries and our own research.
 
 If you tell us a fact is wrong, we keep your report: which facts you picked, your note, the account
-that sent it, and when. We use it only to check the facts about your business. Your note is never
-put on your site as you wrote it.
+that sent it, and when. We use it only to check and correct the facts about your business. Your note
+itself is never shown on your site.
 
 If you look your business up by name in our confirm step, we send the name you type to Google to
 find your listing. We keep only the ID Google gives the listing, not the rest of what Google shows
@@ -106,13 +107,18 @@ you. Google's privacy policy covers that lookup.
 > identity only; only the place ID persists; the 30-minute `nl_confirm_place` cookie). Confirm the
 > lookup is reachable on the live host before this paragraph ships; cut it if not.
 >
-> **Note (KK6-F3, growth kk22):** the report paragraph is `fact_corrections` (migration 0021):
-> the facts named, the cleaned note (capped at `CORRECTION_NOTE_MAX`), the reporting account id, the
-> time, and the operator's resolution columns. No generation or render path reads the note, and /ops
-> shows it as escaped text with credential links cut (KK6-N1). "Only to check the facts" is a use
-> promise: it stays true only while nothing else reads the table. The step is behind
+> **Note (KK6-F3, growth kk22, both paragraphs as ruled in docs/03 "Ruling 2026-09-30 (sprint
+> kk22)"):** the "Until you confirm them" sentence replaces "We only put confirmed facts on your
+> site.", which was false for previews (item 1). The held sentence "Once you confirm the facts, your
+> site shows only the facts you confirmed." stays out until KK6-F5 is built; TM8 in the terms waits
+> on the same condition. The report paragraph is `fact_corrections` (migration 0021): the facts
+> named, the cleaned note (capped at `CORRECTION_NOTE_MAX`), the reporting account id, the time, and
+> the operator's resolution columns. No generation, prompt or render path reads it, and /ops shows
+> the note as escaped text with credential links cut (KK6-N1). "Only to check and correct" is a use
+> promise that holds only while the KK22-T1 reader fence holds. "Your note itself" is the narrow
+> truth: a value an operator corrects from a note does reach the site. The step is behind
 > `FACT_CONFIRM_STEP_ENABLED` (false today); if this page publishes before the flag flips, cut the
-> paragraph and its retention row until it does.
+> report paragraph and its retention row until it does.
 
 ### When you pay
 
