@@ -427,7 +427,10 @@ export async function generateSite(
       ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
       stock: placement.images,
       media: placement.media,
-      ...(ownerCount > 0 ? { ownerPhotos: ownerPlaced, pack: planned.value.pack } : {}),
+      // KK7-F1: the record and pack, so the free offer's drawn terms are checked.
+      pack: planned.value.pack,
+      facts,
+      ...(ownerCount > 0 ? { ownerPhotos: ownerPlaced } : {}),
     }),
   );
   qa.passed = qa.findings.every((f) => f.severity !== "blocker");

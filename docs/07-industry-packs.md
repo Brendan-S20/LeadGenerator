@@ -115,11 +115,15 @@ states it. Negated phrases are skipped. Questions are skipped too, except a free
 - **Free** needs the proposed structured field `freeOffers` with the matching kind (estimate,
   consultation, inspection, diagnostic, second opinion, service call), and its `terms` render beside
   the offer. A free-text differentiator is not enough, because a condition inside a sentence cannot
-  be placed at the outset of the offer. KK7-F1 (ruling kk7, built kk22): WRITE is told to write the
-  terms "directly beside the action", and `INV-9 free-offer-terms` is section scoped. Every section
-  that states the offer, in copy or in an action label such as "Get My Free Estimate", carries the
-  terms in that same section; an offer stated only in the title or meta description needs them in a
-  section of the page. The renderer's structured terms element beside the primary action is owed.
+  be placed at the outset of the offer. KK7-F1 (ruling kk7, built kk22, revised kk22b): the renderer
+  draws the pack's offer terms, verbatim, in a `p.offer-terms` directly after every button carrying
+  the free label, and `gateRenderedSite` proves it (`KK7-F1 offer-terms-missing`, `-unplaced`,
+  `offer-without-terms`; given no record, a page drawing terms fails closed). WRITE is told the
+  site draws the conditions and not to write or reword them. The text gate blocks the drawn terms
+  restated in copy (`INV-9 free-offer-terms-restated`), and it blocks the offer named in a section, or
+  only in the title or meta, with no free action in reach (`INV-9 free-offer-terms`). A paraphrase is
+  not detectable by a string test. A free offer of a kind the pack draws no button for keeps the
+  model-written rule: its terms sit in the section that names it.
 - **Text us**, and any `sms:` action, needs the proposed `acceptsTexts: true`. A text link to a number
   that cannot take texts is a dead end the customer never hears about.
 - **Everything else** needs the same kind of statement, not negated, in the named fields, or a

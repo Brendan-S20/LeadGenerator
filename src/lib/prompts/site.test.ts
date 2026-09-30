@@ -122,20 +122,26 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     expect(rest).not.toMatch(/free consultation/i);
   });
 
-  it("uses the free label with its terms once the record carries them", () => {
+  it("uses the free label once the record carries the offer, and never hands WRITE the terms to write", () => {
     const withOffer = { ...facts, freeOffers: [{ kind: "estimate" as const, terms: "For homes within 20 miles of Dearborn." }] };
     const text = prompt("trades_replacement", withOffer);
     expect(line(text, "PRIMARY ACTION:")).toContain("PRIMARY ACTION: Get My Free Estimate.");
-    expect(line(text, "PRIMARY ACTION:")).toContain("For homes within 20 miles of Dearborn.");
+    expect(line(text, "PRIMARY ACTION:")).not.toContain("For homes within 20 miles of Dearborn.");
     expect(line(text, "BANNED CTA LABELS:")).not.toContain("Get My Free Estimate");
   });
 
-  it("KK7-F1: puts the free offer's conditions directly beside the action, not merely on the page", () => {
+  it("KK7-F1: the site draws the conditions beside the action, so WRITE is told not to write them", () => {
     const withOffer = { ...facts, freeOffers: [{ kind: "estimate" as const, terms: "For homes within 20 miles of Dearborn." }] };
-    expect(line(prompt("trades_replacement", withOffer), "PRIMARY ACTION:")).toMatch(
-      /^PRIMARY ACTION: Get My Free Estimate\. Write its conditions, exactly as recorded, directly beside the action: For homes within 20 miles of Dearborn\. /,
+    const text = prompt("trades_replacement", withOffer);
+    expect(line(text, "PRIMARY ACTION:")).toMatch(
+      /^PRIMARY ACTION: Get My Free Estimate\. The site draws its recorded conditions directly beside every "Get My Free Estimate" button\. Do not write or reword them, and name the free offer only in a section that carries this action\. /,
     );
-    expect(prompt("trades_replacement", withOffer)).not.toContain("on the same page as the action");
+    expect(text).not.toContain("Write its conditions");
+    expect(text).not.toContain("on the same page as the action");
+    // With no terms on record the line is the plain one, as every fixture's is.
+    expect(line(prompt("trades_replacement", { ...facts, freeOffers: [{ kind: "estimate" as const }] }), "PRIMARY ACTION:")).toMatch(
+      /^PRIMARY ACTION: Get My Free Estimate\. SECONDARY:/,
+    );
   });
 
   it("carries the offer rule on every page call, free of em dashes", () => {

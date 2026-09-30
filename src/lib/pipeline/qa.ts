@@ -510,18 +510,48 @@ function sectionCopy(section: Section): string {
 }
 
 /**
- * A supported free offer whose record carries terms must show them where the
- * offer is made. 16 CFR 251.1(c) puts the conditions "at the outset of the
- * offer", so the scope is the section (KK7-F1, ruling 2026-09-29 kk7), not the
- * page: every section that states the offer, in its copy or in an action label
- * such as the primary "Get My Free Estimate", carries the terms in that same
- * section. A title or meta description belongs to no section, so an offer
- * stated only there needs the terms in a section of the page. Offers with no
- * terms on record need nothing here.
+ * The free offer the renderer draws terms for: the pack's offer, when the
+ * record carries it with terms (`ctaFor`'s `primaryTerms`). Its label is the
+ * button the terms are drawn beside. Null without a pack or without terms.
  */
-function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts): Finding[] {
+export function drawnFreeOffer(packId: PackId | undefined, facts: BusinessFacts): { kind: string; label: string; terms: string } | null {
+  if (!packId) return null;
+  const cta = ctaFor(packId, facts);
+  const kind = pack(packId).cta.offer?.kind;
+  return cta.primaryTerms && kind ? { kind, label: cta.primary, terms: cta.primaryTerms } : null;
+}
+
+/** Case and whitespace blind, as the renderer matches the free label. */
+export function sameActionLabel(a: string, b: string): boolean {
+  const norm = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/**
+ * A supported free offer whose record carries terms shows them where the
+ * offer is made. 16 CFR 251.1(c) puts the conditions "at the outset of the
+ * offer", so the scope is the section (KK7-F1, ruling 2026-09-29 kk7).
+ *
+ * The pack's own offer (the free primary action) has its terms drawn by the
+ * renderer, directly after every button carrying the free label, and the
+ * rendered gate proves that on the HTML (`qa-rendered.ts`, KK7-F1 rules). So
+ * the model's copy must name that offer only in a section carrying the free
+ * action, and must not write the terms itself: a second copy repeats them and
+ * a reworded one can state them wrong. A verbatim restatement, rewrapped or
+ * recased, blocks (`free-offer-terms-restated`). A paraphrase cannot be told
+ * from other copy by a string test; the prompt forbids it and the rendered
+ * terms are always the record's own words beside it.
+ *
+ * Any other free offer on record with terms (a kind the pack draws no button
+ * for) keeps the model-written rule: the section that names it carries its
+ * terms. A title or meta description belongs to no section, so an offer named
+ * only there needs the free action, or for another kind its terms, in some
+ * section of the page. Offers with no terms on record need nothing here.
+ */
+function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts, packId: PackId | undefined): Finding[] {
   const offers = facts.freeOffers ?? [];
   if (!offers.some((o) => o.terms && o.terms.trim() !== "")) return [];
+  const drawn = drawnFreeOffer(packId, facts);
   const withoutOffers: BusinessFacts = { ...facts, freeOffers: [] };
   const termsOf = (match: string): { kind: string; terms: string } | null => {
     const kind = freeOfferKind(match);
@@ -531,23 +561,28 @@ function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts): Finding[]
   // The free phrases in a text, found by asking the scan with the offers taken
   // away; each one it names is an offer the record then has to carry.
   const freeHits = (text: string) => unsupportedOffers(text, withoutOffers).filter((h) => h.claim === "free_offer");
+  const carriesFree = (section: Section) => drawn !== null && section.actions.some((a) => sameActionLabel(a.label, drawn.label));
   const out: Finding[] = [];
-  const sections = page.sections.map((section) => folded(sectionCopy(section)));
+  const copies = page.sections.map((section) => folded(sectionCopy(section)));
+  const placed = (kind: string, terms: string, section: Section, i: number) =>
+    drawn !== null && kind === drawn.kind ? carriesFree(section) : copies[i]!.includes(folded(terms));
   for (const [i, section] of page.sections.entries()) {
-    const copy = sectionCopy(section);
+    const where = `${page.path} section[${i}] (${section.kind})`;
     const seen = new Set<string>();
-    for (const hit of freeHits(copy)) {
+    for (const hit of freeHits(sectionCopy(section))) {
       const offer = termsOf(hit.match);
       if (!offer || seen.has(offer.kind)) continue;
       seen.add(offer.kind);
-      if (!sections[i]!.includes(folded(offer.terms))) {
-        out.push({
-          severity: "blocker",
-          rule: "INV-9 free-offer-terms",
-          where: `${page.path} section[${i}] (${section.kind})`,
-          detail: `"${hit.match}" is in this section but its terms on record ("${offer.terms}") are not. 16 CFR 251.1(c): the conditions sit directly beside the offer, in the same section (KK7-F1).`,
-        });
-      }
+      if (placed(offer.kind, offer.terms, section, i)) continue;
+      out.push({
+        severity: "blocker",
+        rule: "INV-9 free-offer-terms",
+        where,
+        detail:
+          drawn !== null && offer.kind === drawn.kind
+            ? `"${hit.match}" is in this section but the "${drawn.label}" action is not, so no terms are drawn here. Name the offer only in a section carrying that action; the site draws its terms on record ("${offer.terms}") beside it. 16 CFR 251.1(c), KK7-F1.`
+            : `"${hit.match}" is in this section but its terms on record ("${offer.terms}") are not. 16 CFR 251.1(c): the conditions sit directly beside the offer, in the same section (KK7-F1).`,
+      });
     }
   }
   const seen = new Set<string>();
@@ -559,17 +594,39 @@ function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts): Finding[]
       const offer = termsOf(hit.match);
       if (!offer || seen.has(offer.kind)) continue;
       seen.add(offer.kind);
-      if (!sections.some((t) => t.includes(folded(offer.terms)))) {
-        out.push({
-          severity: "blocker",
-          rule: "INV-9 free-offer-terms",
-          where: `${page.path} ${field}`,
-          detail: `"${hit.match}" is in the ${field} but its terms on record ("${offer.terms}") are in no section of this page. 16 CFR 251.1(c): the conditions sit with the offer.`,
-        });
-      }
+      if (page.sections.some((section, i) => placed(offer.kind, offer.terms, section, i))) continue;
+      out.push({
+        severity: "blocker",
+        rule: "INV-9 free-offer-terms",
+        where: `${page.path} ${field}`,
+        detail: `"${hit.match}" is in the ${field} but no section of this page carries ${drawn !== null && offer.kind === drawn.kind ? `the "${drawn.label}" action its terms are drawn beside` : `its terms on record ("${offer.terms}")`}. 16 CFR 251.1(c): the conditions sit with the offer.`,
+      });
+    }
+  }
+  // The drawn offer's terms are the renderer's: the model never restates them.
+  if (drawn !== null) {
+    const needle = folded(drawn.terms);
+    const restated = [
+      ["title", folded(page.title)],
+      ["metaDescription", folded(page.metaDescription)],
+    ] as Array<[string, string]>;
+    for (const [field, text] of restated) {
+      if (text.includes(needle)) out.push(restatedFinding(`${page.path} ${field}`, drawn.terms));
+    }
+    for (const [i, section] of page.sections.entries()) {
+      if (copies[i]!.includes(needle)) out.push(restatedFinding(`${page.path} section[${i}] (${section.kind})`, drawn.terms));
     }
   }
   return out;
+}
+
+function restatedFinding(where: string, terms: string): Finding {
+  return {
+    severity: "blocker",
+    rule: "INV-9 free-offer-terms-restated",
+    where,
+    detail: `The copy restates the free offer's terms on record ("${terms}"), which the site draws itself beside every free action. Drop them from the copy; a second copy repeats them and a reworded one can state them wrong (KK7-F1).`,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -645,7 +702,7 @@ export function runQaGate(
         findings.push(offerFinding(hit, `${page.path} ${field}`, "States"));
       }
     }
-    findings.push(...freeOfferTermsFindings(page, facts));
+    findings.push(...freeOfferTermsFindings(page, facts, packId));
 
     for (const [i, section] of page.sections.entries()) {
       const where = `${page.path} section[${i}] (${section.kind})`;

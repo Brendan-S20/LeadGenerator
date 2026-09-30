@@ -227,8 +227,14 @@ export function writeUser(
   // an offer ("free") or a capability ("text us") appears only when the record
   // carries it, and every one it does not carry is banned by name. INV-9.
   const cta = ctaFor(plan.pack, facts);
+  // KK7-F1: the renderer draws a free offer's recorded conditions directly
+  // beside every button carrying the free label (html.ts, `offer-terms`), so
+  // WRITE never writes them: a second copy would repeat them, and a reworded
+  // one could state them wrong. The gate blocks a restatement and an offer
+  // named in a section with no such button. Emitted only when the record
+  // carries terms, so no recorded prompt carries this line.
   const primary = cta.primaryTerms
-    ? `PRIMARY ACTION: ${cta.primary}. Write its conditions, exactly as recorded, directly beside the action: ${cta.primaryTerms}`
+    ? `PRIMARY ACTION: ${cta.primary}. The site draws its recorded conditions directly beside every "${cta.primary}" button. Do not write or reword them, and name the free offer only in a section that carries this action.`
     : `PRIMARY ACTION: ${cta.primary}.`;
   const secondary = cta.secondary.length > 0 ? `SECONDARY: ${cta.secondary.join(", ")}.` : "SECONDARY: none.";
   const contract2 = claimsContract === 2;

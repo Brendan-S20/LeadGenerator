@@ -187,52 +187,58 @@ describe("ctaFor(...).banned is the banned-label list, not the pack's raw list",
 describe("free-offer terms sit with the offer (16 CFR 251.1(c))", () => {
   const terms = "For homes within 20 miles of Dearborn.";
   const withTerms = { ...BASE, freeOffers: [{ kind: "estimate" as const, terms }] };
+  const free = { label: "Get My Free Estimate", href: "#contact", kind: "form" as const };
 
-  it("blocks a page that states the offer without the terms on record", () => {
+  /*
+   * KK7-F1, as built in kk22b: the renderer draws the recorded terms directly
+   * after every action carrying the free label (html.ts, `offer-terms`), and
+   * the rendered gate proves it (qa-rendered-offer.test.ts). The text gate
+   * holds the model to naming the offer only in a section that carries that
+   * action, and never writing the terms itself.
+   */
+  it("blocks a section that names the drawn offer without the free action", () => {
     const found = rule(gate(page([{ kind: "hero", heading: "Free roof estimates" }]), withTerms), "INV-9 free-offer-terms");
     expect(found).toHaveLength(1);
-    expect(found[0]!.detail).toContain(terms);
-  });
-
-  it("passes when the terms are on the page, rewrapped or recased", () => {
-    const p = page([{ kind: "hero", heading: "Free roof estimates", body: "for homes within 20 miles\nof Dearborn." }]);
-    expect(rule(gate(p, withTerms), "INV-9 free-offer-terms")).toEqual([]);
-  });
-
-  it("KK7-F1: blocks a section that states the offer when its terms sit only in another section", () => {
-    const p = page([
-      { kind: "hero", heading: "Free roof estimates", body: "We fix roofs." },
-      { kind: "service_area", heading: "Where we work", body: terms },
-    ]);
-    const found = rule(gate(p, withTerms), "INV-9 free-offer-terms");
-    expect(found).toHaveLength(1);
     expect(found[0]!.where).toBe("/ section[0] (hero)");
+    expect(found[0]!.detail).toContain("Get My Free Estimate");
   });
 
-  it("KK7-F1: the section carrying the free primary action carries the terms", () => {
-    const action = { label: "Get My Free Estimate", href: "#contact", kind: "form" as const };
-    const apart = page([
-      { kind: "hero", heading: "Roof repair", body: "We fix roofs.", actions: [action] },
-      { kind: "service_area", heading: "Where we work", body: terms },
-    ]);
-    expect(rule(gate(apart, withTerms), "INV-9 free-offer-terms")).toHaveLength(1);
-    const beside = page([{ kind: "hero", heading: "Roof repair", body: `We fix roofs. ${terms}`, actions: [action] }]);
-    expect(rule(gate(beside, withTerms), "INV-9 free-offer-terms")).toEqual([]);
+  it("passes a section that names the offer and carries the free action, with no terms in the copy", () => {
+    const p = page([{ kind: "hero", heading: "Free roof estimates", body: "We fix roofs.", actions: [free] }]);
+    expect(rule(gate(p, withTerms), "INV-9 free-offer-terms")).toEqual([]);
+    expect(rule(gate(p, withTerms), "INV-9 free-offer-terms-restated")).toEqual([]);
   });
 
-  it("KK7-F1: every section that states the offer carries the terms, each reported once", () => {
+  it("blocks the model restating the drawn terms, rewrapped or recased, anywhere on the page", () => {
+    const beside = page([{ kind: "hero", heading: "Roof repair", body: "We fix roofs. for homes within 20 miles\nof Dearborn.", actions: [free] }]);
+    expect(rule(gate(beside, withTerms), "INV-9 free-offer-terms-restated").map((f) => f.where)).toEqual(["/ section[0] (hero)"]);
+    const meta = page([{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", actions: [free] }], {
+      metaDescription: `Roof repair in Dearborn. ${terms} Call for a written price first.`,
+    });
+    expect(rule(gate(meta, withTerms), "INV-9 free-offer-terms-restated").map((f) => f.where)).toEqual(["/ metaDescription"]);
+  });
+
+  it("every section that names the drawn offer carries the free action, each reported once", () => {
     const p = page([
-      { kind: "hero", heading: "Free roof estimates", body: terms },
+      { kind: "hero", heading: "Free roof estimates", actions: [free] },
       { kind: "faq", heading: "Is the estimate free?", body: "Yes, every estimate is free." },
     ]);
-    const found = rule(gate(p, withTerms), "INV-9 free-offer-terms");
-    expect(found.map((f) => f.where)).toEqual(["/ section[1] (faq)"]);
+    expect(rule(gate(p, withTerms), "INV-9 free-offer-terms").map((f) => f.where)).toEqual(["/ section[1] (faq)"]);
   });
 
-  it("KK7-F1: an offer stated only in the title or meta description needs the terms in a section of the page", () => {
-    const titled = (body: string) => page([{ kind: "hero", heading: "Roof repair", body }], { title: "Free roof estimates in Dearborn" });
-    expect(rule(gate(titled("We fix roofs."), withTerms), "INV-9 free-offer-terms")).toHaveLength(1);
-    expect(rule(gate(titled(`We fix roofs. ${terms}`), withTerms), "INV-9 free-offer-terms")).toEqual([]);
+  it("an offer named only in the title or meta description needs the free action in a section of the page", () => {
+    const titled = (actions: Action[]) => page([{ kind: "hero", heading: "Roof repair", body: "We fix roofs.", actions }], { title: "Free roof estimates in Dearborn" });
+    expect(rule(gate(titled([]), withTerms), "INV-9 free-offer-terms").map((f) => f.where)).toEqual(["/ title"]);
+    expect(rule(gate(titled([free]), withTerms), "INV-9 free-offer-terms")).toEqual([]);
+  });
+
+  it("a free offer the site does not draw still carries its own terms in the section's copy", () => {
+    // trades_replacement draws the estimate offer; an inspection offer is not
+    // behind any button, so its terms are the model's to write beside it.
+    const inspection = { ...BASE, freeOffers: [{ kind: "inspection" as const, terms: "One per home." }] };
+    expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections" }]), inspection), "INV-9 free-offer-terms")).toHaveLength(1);
+    expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections", body: "One per home." }]), inspection), "INV-9 free-offer-terms")).toEqual([]);
+    expect(rule(gate(page([{ kind: "hero", heading: "Free roof inspections", body: "One per home." }]), inspection), "INV-9 free-offer-terms-restated")).toEqual([]);
   });
 
   it("asks nothing of an offer with no terms on record, or a page with no offer", () => {

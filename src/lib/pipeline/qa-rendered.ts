@@ -1,11 +1,12 @@
-import type { Finding } from "./qa";
+import { drawnFreeOffer, sameActionLabel, type Finding } from "./qa";
+import { freeOfferKind, unsupportedOffers } from "@/lib/industry/offers";
 import { OWNER_POSITIONS } from "@/lib/design/owner-positions";
 import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
 import type { PackId } from "@/lib/industry/packs";
 import { OWNER_VARIANT_FORMATS, ownerPhotoProblem, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
 import { STOCK_VARIANT_WIDTHS, isStockSafeNeighbor, type StockImage } from "@/lib/photos/stock";
-import type { SectionKind } from "@/lib/schemas/site";
+import type { BusinessFacts, SectionKind } from "@/lib/schemas/site";
 import type { StockPlacedMedia } from "@/lib/schemas/stock";
 import { MEDIA_ROUTE } from "./stock";
 
@@ -112,6 +113,13 @@ export interface RenderedGateContext {
   readonly ownerPhotos?: OwnerPhotoMap;
   /** The pack, for decision 7's position map. Required when `ownerPhotos` is not empty. */
   readonly pack?: PackId;
+  /**
+   * The confirmed record the page was rendered from, with `pack`, for KK7-F1:
+   * the free offer's terms drawn beside every free action. Omitted, a page
+   * that draws any `offer-terms` element fails, since the terms cannot be
+   * checked against a record the gate was not given.
+   */
+  readonly facts?: BusinessFacts;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -979,6 +987,88 @@ function mediaFindings(
 }
 
 /* -------------------------------------------------------------------------- */
+/* KK7-F1: a free offer's terms beside the free action                         */
+/* -------------------------------------------------------------------------- */
+
+/** An element's text as a reader sees it: tags as breaks, entities decoded, whitespace folded. */
+function visibleText(html: string, el: Element): string {
+  return decodeEntities(html.slice(el.tag.end, el.closeStart).replace(/<[^>]*>/g, "\n"))
+    .replace(/[ \t\f\r]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim();
+}
+
+/**
+ * 16 CFR 251.1(c), KK7-F1, on the served bytes. When the record carries the
+ * pack's free offer with terms (`drawnFreeOffer`):
+ * - every link whose text is the free label is followed directly, with only
+ *   whitespace between, by a `p.offer-terms` whose text is the terms on
+ *   record, verbatim (`offer-terms-missing`);
+ * - every `p.offer-terms` is one of those (`offer-terms-unplaced`), so terms
+ *   never sit beside another action, and a page drawing terms gated with no
+ *   record fails closed;
+ * - every `section` whose text names that offer ("free estimates") holds a
+ *   placed terms element (`offer-without-terms`), so a band the renderer draws
+ *   without its actions cannot name the offer bare.
+ */
+function offerTermsFindings(
+  page: RenderedPage,
+  tags: readonly Tag[],
+  els: readonly Element[],
+  ctx: RenderedGateContext,
+  block: (rule: string, where: string, detail: string) => void,
+): void {
+  const offer = ctx.facts ? drawnFreeOffer(ctx.pack, ctx.facts) : null;
+  const termsEls = els.filter((e) => e.tag.name === "p" && hasClass(e.tag, "offer-terms"));
+  const placed = new Set<number>();
+  if (offer) {
+    for (const link of els) {
+      if (link.tag.name !== "a" || !sameActionLabel(visibleText(page.html, link), offer.label)) continue;
+      const next = tags.find((t) => t.start >= link.closeEnd);
+      const between = next ? page.html.slice(link.closeEnd, next.start) : "";
+      const terms = next && between.trim() === "" ? termsEls.find((e) => e.tag === next) : undefined;
+      if (terms && visibleText(page.html, terms) === offer.terms) {
+        placed.add(terms.tag.start);
+        continue;
+      }
+      block(
+        "KK7-F1 offer-terms-missing",
+        `${page.path} action "${offer.label}"`,
+        `The free action is not directly followed by its terms on record ("${offer.terms}"), verbatim, in an offer-terms element. 16 CFR 251.1(c): the conditions sit at the outset of the offer.`,
+      );
+    }
+  }
+  for (const e of termsEls) {
+    if (placed.has(e.tag.start)) continue;
+    block(
+      "KK7-F1 offer-terms-unplaced",
+      `${page.path} offer-terms`,
+      offer
+        ? `An offer-terms element ("${visibleText(page.html, e).slice(0, 120)}") does not directly follow a "${offer.label}" action with the terms on record.`
+        : ctx.facts
+          ? "An offer-terms element renders, but the record carries no free offer with terms for this pack's free action."
+          : "An offer-terms element renders, but the gate was given no record (facts and pack) to check its terms against. It fails closed.",
+    );
+  }
+  if (!offer || !ctx.facts) return;
+  const withoutOffers: BusinessFacts = { ...ctx.facts, freeOffers: [] };
+  for (const section of els.filter((e) => e.tag.name === "section")) {
+    const named = unsupportedOffers(visibleText(page.html, section), withoutOffers).some(
+      (h) => h.claim === "free_offer" && freeOfferKind(h.match) === offer.kind,
+    );
+    if (!named) continue;
+    const inside = [...placed].some((at) => section.tag.end <= at && at < section.closeStart);
+    if (!inside) {
+      block(
+        "KK7-F1 offer-without-terms",
+        `${page.path} section ${sectionKindOf(section.tag)}`,
+        `The section names the free offer but draws no terms on record ("${offer.terms}") in it. 16 CFR 251.1(c): the conditions sit with the offer.`,
+      );
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* The gate                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -1019,6 +1109,9 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
         );
       }
     }
+
+    // KK7-F1: a free offer's terms directly beside every free action.
+    offerTermsFindings(page, tags, els, ctx, block);
 
     // ADR-0019 decision 6: every media reference is placed stock or an approved owner photo at its own position.
     mediaFindings(page, tags, raw, els, refs, stockIds, owners, ctx.pack, block);
