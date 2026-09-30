@@ -12,6 +12,39 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk23b): PB1a held line
+
+**Approved (option 1):** "Plans are not open yet for businesses like yours."
+
+**Approved, the claim-page title:** "Not open yet"
+
+**Why option 1.** It states the state and names no reason, date or profession. "Yet" is true: option B is backlogged, and the counsel items are open. Option 2 says the same thing less plainly. Option 3 reads as a capacity limit, which is not the reason.
+
+**The line renders only for `why: "pack_held"`.** The other sale-hold reasons are not about the kind of business, so this line would be false for them.
+- **Claim page:** `no_site` and `no_inputs` keep the existing 404. `read_failed` shows the approved generic line "Something went wrong. Try again."
+- **Account page:** those three reasons show the approved F2 unavailable line, "Plans are not open yet. We can't show you your business facts right now."
+
+On the claim page, the held line and its title render only after the share token verifies, as the hold does now. Without a valid token the answer stays the one 404.
+
+**How the hold meets the confirm step: the hold wins.** Growth's proposal is accepted. For a `pack_held` tenant the account page renders the held line once, in the claimed status line's place and in the plans' place. None of the following render:
+- the plan buttons;
+- the pick line "Pick a plan below when you're ready.";
+- the three `CLAIMED_FACTS_LINES`;
+- `FACTS_PLANS_WAIT_LINE`;
+- the confirm step: heading, intro, facts, tick, button and report form.
+
+This holds with `FACT_CONFIRM_STEP_ENABLED` on or off. The step's intro, "Check each one before you pick a plan", would be false for a held tenant.
+
+**The pinning test.** For a `pack_held` tenant, with the flag on and off, the test asserts four things:
+- the held line appears exactly once;
+- none of the strings listed above appears;
+- no plan action is rendered;
+- `chooseTierAction` still refuses.
+
+**What an owner loses, and why it is accepted.** A held owner cannot report a wrong fact through the step. Their preview is noindex behind a token, no sale can happen, and no outbound reaches a professional business before PB1a lands. Nothing wrong about them is published or sold. If option B ships, the step returns for every business it releases.
+
+**PB1a is met** when this line, the title and the test land.
+
 ## Ruling 2026-09-30 (sprint kk23): kk22 builds
 
 **Commits reviewed.** All pushed:
