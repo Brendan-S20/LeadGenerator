@@ -63,10 +63,11 @@ that kind, and write "text us" or link a text only when acceptsTexts is true.
 Write 24/7, same day, a response time, emergency service, licensed, certified,
 insured, bonded, a warranty, a guarantee, financing, no obligation, walk-ins or
 accepting new patients or clients only when the CONFIRMED FACTS say it. The
-same holds for heritage: a founding year or years in business only from
-yearFounded (that year, or no more years than have passed since it), and family
-owned, generations, locally owned, independently owned, veteran, woman or
-minority owned, or an award only when description or differentiators says so.
+same holds for heritage: a founding year, years in business or years of
+experience only from yearFounded (that year, or no more years than have passed
+since it), and family owned, generations, locally owned, independently owned,
+veteran, woman or minority owned, or an award only when description or
+differentiators says so, and name only an award the record names.
 Words like these are claims even in a button, a heading, a question or a meta
 description. When the record is silent, leave them out.
 `.trim();

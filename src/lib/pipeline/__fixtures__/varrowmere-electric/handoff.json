@@ -4,7 +4,7 @@
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
   "slug": "varrowmere-electric",
-  "recordedAt": "2026-09-30T05:55:09.432Z",
+  "recordedAt": "2026-09-30T06:32:24.585Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
@@ -24,35 +24,35 @@
       "index": 2,
       "id": "02-write-home",
       "stage": "write",
-      "promptHash": "94a52fd2ba88a940",
+      "promptHash": "d535e77b87e87eea",
       "responseFile": "02-write-home.response.json"
     },
     {
       "index": 3,
       "id": "03-write-power-loss-and-breakers",
       "stage": "write",
-      "promptHash": "e72788f0bbd44cdc",
+      "promptHash": "5ed84ce914364a9d",
       "responseFile": "03-write-power-loss-and-breakers.response.json"
     },
     {
       "index": 4,
       "id": "04-write-hot-outlets-and-burning-smells",
       "stage": "write",
-      "promptHash": "0037d5668409aee0",
+      "promptHash": "9158c4c6558498b4",
       "responseFile": "04-write-hot-outlets-and-burning-smells.response.json"
     },
     {
       "index": 5,
       "id": "05-write-panel-replacement",
       "stage": "write",
-      "promptHash": "2210696a0f2a75e0",
+      "promptHash": "1637f407b6a16554",
       "responseFile": "05-write-panel-replacement.response.json"
     },
     {
       "index": 6,
       "id": "06-write-contact",
       "stage": "write",
-      "promptHash": "40454330da66eb0c",
+      "promptHash": "554df5da9ec8e59c",
       "responseFile": "06-write-contact.response.json"
     }
   ]

@@ -4,7 +4,7 @@
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
   "slug": "wendlecote-plumbing",
-  "recordedAt": "2026-09-30T05:55:06.626Z",
+  "recordedAt": "2026-09-30T06:32:27.919Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
@@ -24,35 +24,35 @@
       "index": 2,
       "id": "02-write-home",
       "stage": "write",
-      "promptHash": "58605a54eb371201",
+      "promptHash": "ea7c4b69736bb9ec",
       "responseFile": "02-write-home.response.json"
     },
     {
       "index": 3,
       "id": "03-write-burst-pipes-and-leaks",
       "stage": "write",
-      "promptHash": "09c3511548072dba",
+      "promptHash": "54f0db81fe73acff",
       "responseFile": "03-write-burst-pipes-and-leaks.response.json"
     },
     {
       "index": 4,
       "id": "04-write-drains-and-sewers",
       "stage": "write",
-      "promptHash": "c681becad63a2743",
+      "promptHash": "81659cc305ac230a",
       "responseFile": "04-write-drains-and-sewers.response.json"
     },
     {
       "index": 5,
       "id": "05-write-water-heaters-and-sump-pumps",
       "stage": "write",
-      "promptHash": "e0827227b36f04d6",
+      "promptHash": "059b9da2ba803eb6",
       "responseFile": "05-write-water-heaters-and-sump-pumps.response.json"
     },
     {
       "index": 6,
       "id": "06-write-contact",
       "stage": "write",
-      "promptHash": "21c4f477370b22b1",
+      "promptHash": "6b983e527fd2f3f4",
       "responseFile": "06-write-contact.response.json"
     }
   ]

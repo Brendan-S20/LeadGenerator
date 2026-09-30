@@ -142,6 +142,9 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     for (const words of ["founding year", "years in business", "family owned", "generations", "locally owned", "veteran", "woman", "minority owned", "an award", "yearFounded"]) {
       expect(flat, words).toContain(words);
     }
+    // Ruling kk11: tenure covers years of experience, and an award is named only as the record names it.
+    expect(flat).toContain("years in business or years of experience");
+    expect(flat).toContain("and name only an award the record names");
   });
 
   it("prints no offer field for a record that has none, so a stored record's prompt is unchanged by the fields existing", () => {
