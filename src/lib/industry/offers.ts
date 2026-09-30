@@ -2071,23 +2071,15 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
       const bounds = statementAround(folded, n.index);
       const sentence = folded.slice(bounds.start, bounds.end);
       const business = namesTheBusiness(sentence, name);
-      // E3 (ruling kk17, class (b), narrowed by KK18-E3b and KK19-E3c):
-      // advice to the reader. Only a time span, only when the sentence says
-      // "yourself" or "before you", "until you", "after you" or "while you"
-      // follows the span within three words, and the sentence names neither
-      // the business nor an offer or term: "Wait 30 days before you paint new
-      // siding", "Try doing it yourself for three months first". A business's
-      // own lead time is read ("Allow 3 days for the install", "Wait 2 days
-      // for your estimate"), and so, as an accepted false blocker, is "Give
-      // new caulk 2 days to cure".
-      if (
-        n.measure.startsWith("time:") &&
-        (/\byourself\b/i.test(sentence) ||
-          /^\s*[\w-]*\s*(?:[\w'-]+\s+){0,2}(?:before|until|after|while)\s+you\b/i.test(folded.slice(n.unitEnd ?? n.end, bounds.end))) &&
-        !business &&
-        !E3_OFFER_WORD.test(sentence)
-      )
-        continue;
+      // E3 (ruling kk17, class (b), narrowed by KK18-E3b, KK19-E3c and
+      // KK20-E3d): advice to the reader. Only a time span, only in a sentence
+      // that says "yourself" and names neither the business nor an offer or
+      // term: "Try doing it yourself for three months first". A "you" after
+      // the span is not enough ("Your cabinets arrive 6 weeks after you
+      // order" is the business's lead time), so "Wait 30 days before you paint
+      // new siding", "Let it cure 2 days until you walk on it" and "Give new
+      // caulk 2 days to cure" block, accepted false blockers.
+      if (n.measure.startsWith("time:") && /\byourself\b/i.test(sentence) && !business && !E3_OFFER_WORD.test(sentence)) continue;
       if (n.measure.startsWith("time:")) {
         // The span starts at the range's first end.
         let start = n.index;

@@ -1214,8 +1214,10 @@ describe("kk17: claim number classes, round counts and financing trigger terms",
     blocks(["You get 30 days to pay.", "Your first 30 days are free.", "You will have us out within 1 hour."]);
   });
 
-  it("KK17 class (b) must pass: advice to the reader (E3)", () => {
-    passes(["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding."]);
+  it("KK17 class (b) must pass: advice to the reader (E3, narrowed by KK20-E3d to 'yourself')", () => {
+    passes(["Try doing it yourself for three months first."]);
+    // Ruling kk20 (KK20-E3d): an accepted false blocker, no "yourself".
+    blocks(["Wait 30 days before you paint new siding."]);
   });
 
   it("KK17 class (c) must block: N more than anyone", () => {

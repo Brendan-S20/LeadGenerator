@@ -391,10 +391,10 @@ describe("QA gate, kk18", () => {
     }
   });
 
-  it("KK18-E3b must pass: advice to the reader, time only (narrowed by KK19-E3c)", () => {
-    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding."]) {
-      expect({ body, n: numbers(body) }).toEqual({ body, n: 0 });
-    }
+  it("KK18-E3b must pass: advice to the reader, time only (narrowed by KK19-E3c and KK20-E3d)", () => {
+    expect(numbers("Try doing it yourself for three months first.")).toBe(0);
+    // Ruling kk20 (KK20-E3d): an accepted false blocker, no "yourself".
+    expect(numbers("Wait 30 days before you paint new siding.")).toBeGreaterThan(0);
     // Ruling kk19 (KK19-E3c) returned this to an accepted false blocker: no "yourself", no "before you".
     expect(numbers("Give new caulk 2 days to cure.")).toBeGreaterThan(0);
   });
@@ -472,9 +472,21 @@ describe("QA gate, kk19", () => {
     expect(numbers(hero("Allow 6 to 8 weeks for custom cabinets."), birch)).toBeGreaterThan(0);
   });
 
-  it("KK19-E3c must pass: 'yourself', or before, until, after or while you after the span", () => {
-    for (const body of ["Try doing it yourself for three months first.", "Wait 30 days before you paint new siding.", "Let it cure 2 days until you walk on it."]) {
-      expect({ body, n: numbers(hero(body)) }).toEqual({ body, n: 0 });
+  it("KK19-E3c must pass, as KK20-E3d leaves it: 'yourself' only", () => {
+    expect(numbers(hero("Try doing it yourself for three months first."))).toBe(0);
+    // Ruling kk20 (KK20-E3d): accepted false blockers, the "before/until you" branch is gone.
+    for (const body of ["Wait 30 days before you paint new siding.", "Let it cure 2 days until you walk on it."]) {
+      expect({ body, blocked: numbers(hero(body)) > 0 }).toEqual({ body, blocked: true });
+    }
+  });
+
+  it("KK20-E3d must block: a business's lead time with 'you' after it", () => {
+    for (const [body, f] of [
+      ["Your cabinets arrive 6 weeks after you order.", birch],
+      ["Expect 3 days of work while you are away.", vb],
+      ["Allow 6 weeks for delivery before you schedule the install.", birch],
+    ] as const) {
+      expect({ body, blocked: numbers(hero(body), f) > 0 }).toEqual({ body, blocked: true });
     }
   });
 

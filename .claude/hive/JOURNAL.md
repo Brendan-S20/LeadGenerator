@@ -3292,3 +3292,10 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-09-30, sprint kk20, queen: KK17-F1 closed
 - Compliance PASS on d407718. KK17-F1 closed. KK15-P1 closes on KK20-E3d, a pre-approved deletion. Ruling kk20 in docs/03.
+
+### 2026-09-30, sprint kk20, pipeline-engineer: KK20-E3d closes KK15-P1 (uncommitted)
+- Per docs/03 "Ruling 2026-09-30 (sprint kk20)", E3 is now "yourself" only, with no business word and no offer word; the before/until/after/while-you branch is gone. The three KK20 sentences block; "Wait 30 days before you paint new siding" and "Let it cure 2 days until you walk on it" pins flipped to accepted false blockers.
+- Proof 2026-09-30: worktree at 9d3315c (industry and pipeline identical to d407718) fails the 4 new or flipped tests, 131 pass; after, 135 of 135. Seven fixtures pass the default gate with 0 findings; tsc clean; industry, pipeline, site and _lib 2314 passed, 92 skipped.
+
+### 2026-09-30, sprint kk20, queen: KK15-P1 closed
+- KK20-E3d landed under the kk20 pre-approval: the three planted sentences are red on d407718 and block now, "Try doing it yourself" passes, all seven fixtures pass the default gate. Industry, pipeline, site, _lib: 143 files, 2314 passed; tsc clean. KK15-P1 is closed per ruling kk20.

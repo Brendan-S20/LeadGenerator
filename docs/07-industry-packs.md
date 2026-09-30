@@ -390,12 +390,12 @@ follows ("5 more years than anyone" is read); a thing's age ("old" after the spa
 younger or newer than before it) when the sentence names neither we, we're, us, our, the business's
 name word, nor (KK18-A1) company, business, firm, shop, outfit, crew or team, so "We are 30 years
 old" and "The company is 30 years old" are read and "A 25-year-old roof" is not; E3, advice to the
-reader, narrowed by KK18-E3b and KK19-E3c to a time span only, when the sentence says "yourself" or
-"before you", "until you", "after you" or "while you" follows the span within three words, and the
-sentence names neither the business nor an offer or term word ("Wait 30 days before you paint new
-siding", "Try doing it yourself for three months first"; not "Your roof will be done in 3 days" nor a
-business's own lead time, "Allow 3 days for the install", "Wait 2 days for your estimate"; "Give new
-caulk 2 days to cure" blocks, an accepted false blocker); and E2, an FAQ item's title, which `qa.ts`
+reader, narrowed by KK18-E3b, KK19-E3c and KK20-E3d (ruling 2026-09-30, sprint kk20) to a time span
+only, in a sentence that says "yourself" and names neither the business nor an offer or term word
+("Try doing it yourself for three months first"; not "Your roof will be done in 3 days", nor a
+business's own lead time, "Allow 3 days for the install", "Your cabinets arrive 6 weeks after you
+order"; "Wait 30 days before you paint new siding", "Let it cure 2 days until you walk on it" and
+"Give new caulk 2 days to cure" block, accepted false blockers); and E2, an FAQ item's title, which `qa.ts`
 leaves out. **KK17-P1b:** "Hundreds of", "Thousands of" or "Dozens of" bound to an M4 noun, directly
 or through up to two words that are not function words ("Thousands of satisfied Warren
 homeowners", kk18), is a claim number with no value and never matches the record. Support is
