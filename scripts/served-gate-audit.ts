@@ -11,7 +11,7 @@
  * write, no regenerate, no promote, no audit row, no email. Prints counts and
  * blocker rule ids only, never a slug, name, URL, token or copy. The optional
  * ids file holds version ids and reasons only, for a later, separately
- * approved regenerate. Logic and tests: src/app/_lib/sites/served-gate-audit.ts.
+ * approved regenerate. Logic and tests: src/app/_lib/ops/served-gate-audit.ts.
  *
  * The backend check runs before the store modules load, because they read
  * DATA_BACKEND at import.
@@ -23,7 +23,7 @@ if (raw !== "files" && raw !== "postgres") {
   process.exit(3);
 }
 
-import("../src/app/_lib/sites/served-gate-audit")
+import("../src/app/_lib/ops/served-gate-audit")
   .then(({ runServedGateAuditCli }) =>
     runServedGateAuditCli(process.argv.slice(2), process.env, {
       out: (line) => process.stdout.write(`${line}\n`),

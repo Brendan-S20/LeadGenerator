@@ -8,11 +8,11 @@ import { storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { defaultPhotoFilesRoot, filesPhotoTables, type PhotoFilesRoot } from "@/app/_lib/photos/files";
 import { gateOwnerPhotos, ownerRenderOf } from "@/app/_lib/photos/promote";
 import { photoTablesFrom, type OwnerMediaRow, type PhotoTables } from "@/app/_lib/photos/tables";
-import * as files from "./files";
-import { factsDigest, ownerMapOf, proofDigest } from "./inputs";
-import * as pg from "./postgres";
-import { gateServedBytes } from "./served-gate";
-import { defaultRoots, type ProspectRecord, type ServedSite, type StoreRoots } from "./store";
+import * as files from "@/app/_lib/sites/files";
+import { factsDigest, ownerMapOf, proofDigest } from "@/app/_lib/sites/inputs";
+import * as pg from "@/app/_lib/sites/postgres";
+import { gateServedBytes } from "@/app/_lib/sites/served-gate";
+import { defaultRoots, type ProspectRecord, type ServedSite, type StoreRoots } from "@/app/_lib/sites/store";
 
 /**
  * The stored-version dry run (docs/03, "Ruling 2026-09-30 (sprint kk20)",

@@ -11,10 +11,10 @@ import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import type { PhotoTables } from "@/app/_lib/photos/tables";
-import { buildCandidate } from "./candidate";
-import * as files from "./files";
-import * as pg from "./postgres";
-import { gateServedBytes } from "./served-gate";
+import { buildCandidate } from "@/app/_lib/sites/candidate";
+import * as files from "@/app/_lib/sites/files";
+import * as pg from "@/app/_lib/sites/postgres";
+import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import {
   filesAuditSource,
   liveOwnerMap,
@@ -27,7 +27,7 @@ import {
   type ServedGateAuditReport,
   type ServedGateAuditSource,
 } from "./served-gate-audit";
-import type { ProspectRecord, StoredSite } from "./store";
+import type { ProspectRecord, StoredSite } from "@/app/_lib/sites/store";
 
 /**
  * The stored-version dry run (docs/03, ruling kk20, carried item 2). The
