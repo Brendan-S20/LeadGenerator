@@ -65,9 +65,14 @@ function deps(over: Partial<FactsGateDeps> = {}): FactsGateDeps {
 const version = (slug: string) => factsDigest(prospects[slug]!.facts);
 
 describe("the flag", () => {
-  it("is off, and cannot be turned on while the copy is a placeholder", () => {
-    expect(FACT_CONFIRM_STEP_ENABLED).toBe(false);
+  it("is on (sprint kk25, Brendan's approval), and never on while the copy is a placeholder", () => {
+    expect(FACT_CONFIRM_STEP_ENABLED).toBe(true);
+    expect(FACT_CONFIRM_COPY_STATUS).toBe("approved");
     expect(FACT_CONFIRM_STEP_ENABLED && FACT_CONFIRM_COPY_STATUS !== "approved").toBe(false);
+  });
+
+  it("on by default: the gate reads, and with no store it is unavailable, never off", async () => {
+    expect(await loadFactsGate(A, { store: null })).toEqual({ kind: "unavailable", reason: "store_unavailable" });
   });
 
   it("off: the gate is `off` before any read, checkout is allowed, and neither act writes", async () => {
@@ -85,8 +90,6 @@ describe("the flag", () => {
     expect(gate).toEqual({ kind: "off" });
     expect(checkoutAllowed(gate)).toBe(true);
     expect(checkoutRefusal(gate)).toBeNull();
-    // The module default is the constant, which is false.
-    expect(await loadFactsGate(A, { ...throwing, enabled: undefined })).toEqual({ kind: "off" });
     expect(await confirmFacts(A, { factsVersion: version(A), attested: true, accountId: "acct_a" }, { ...deps(), enabled: false })).toEqual({ ok: false, error: "facts_unavailable" });
     expect(await reportFacts(A, { factsVersion: version(A), fields: ["phone"], note: "", accountId: "acct_a" }, { ...deps(), enabled: false })).toEqual({ ok: false, error: "facts_unavailable" });
     expect(await store.attestations.listBySlug(A)).toEqual([]);

@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The off path, pinned by overriding the constant (it ships on since sprint
+// kk25): this file never relies on the module default.
+vi.mock("@/app/_lib/accounts/fact-confirm-flag", () => ({ FACT_CONFIRM_STEP_ENABLED: false }));
+
 /**
- * The confirm step with the flag as shipped, false (L10-kk2): checkout
+ * The confirm step with the flag off (L10-kk2): checkout
  * behaves exactly as before, reading no fact, no served site and no ledger,
  * and the two step actions write nothing and go back to /account. The store
  * modules are replaced with ones that throw if touched.
@@ -65,7 +69,7 @@ beforeEach(() => {
 });
 
 describe("the flag off", () => {
-  it("is off", () => {
+  it("is off here, by override", () => {
     expect(FACT_CONFIRM_STEP_ENABLED).toBe(false);
   });
 

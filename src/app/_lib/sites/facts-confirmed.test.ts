@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
+import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { filesAttestationStore, recordConfirmation, type AttestationStore } from "./attestations";
 import { isPaidState, PAID_SUBSCRIPTION_STATES, paidFactsRefusal, type PaidFactsDeps } from "./facts-confirmed";
@@ -168,9 +170,32 @@ describe("KK6-F5: the regenerate refuses a paid tenant's unconfirmed facts befor
     expect(builds.n).toBe(1);
   });
 
-  it("the default check follows FACT_CONFIRM_STEP_ENABLED, false today: a regenerate is not refused for facts", async () => {
+  it("the default check follows FACT_CONFIRM_STEP_ENABLED, on since kk25: the real stores refuse a paid unconfirmed rebuild, and pass it once confirmed", async () => {
+    expect(FACT_CONFIRM_STEP_ENABLED).toBe(true);
+    const subs = join(dir, "subscriptions");
+    const saved = { subs: process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR, facts: process.env.NORTHLIGHT_FACT_CONFIRM_DIR };
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = subs;
+    process.env.NORTHLIGHT_FACT_CONFIRM_DIR = dir;
+    try {
+      await saveSubscription({ ...emptySubscription(SLUG), state: "active", ownerEmail: "owner@paid.test" }, { subscriptionsRoot: subs });
+      const refusedBuilds = { n: 0 };
+      expect(await regenerateSite(SLUG, regenerateDeps(undefined, refusedBuilds))).toEqual({ kind: "refused", reason: "facts_unconfirmed" });
+      expect(refusedBuilds.n).toBe(0);
+      await confirm(facts());
+      const builds = { n: 0 };
+      await expect(regenerateSite(SLUG, regenerateDeps(undefined, builds))).rejects.toBeInstanceOf(ReachedBuild);
+      expect(builds.n).toBe(1);
+    } finally {
+      if (saved.subs === undefined) delete process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR;
+      else process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = saved.subs;
+      if (saved.facts === undefined) delete process.env.NORTHLIGHT_FACT_CONFIRM_DIR;
+      else process.env.NORTHLIGHT_FACT_CONFIRM_DIR = saved.facts;
+    }
+  });
+
+  it("the off path, by the explicit override: a paid unconfirmed rebuild goes on to build", async () => {
     const builds = { n: 0 };
-    await expect(regenerateSite(SLUG, regenerateDeps(undefined, builds))).rejects.toBeInstanceOf(ReachedBuild);
+    await expect(regenerateSite(SLUG, regenerateDeps((s, f) => paidFactsRefusal(s, f, on("active", { enabled: false })), builds))).rejects.toBeInstanceOf(ReachedBuild);
     expect(builds.n).toBe(1);
   });
 });

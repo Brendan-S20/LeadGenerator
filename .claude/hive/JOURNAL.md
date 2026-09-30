@@ -3407,3 +3407,4 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-09-30, sprint kk25, queen: KK23-F5a count (live, read only, counts only)
 - Ran scripts/facts-confirm-audit.ts from a HEAD worktree with only the tool added (flag still false), Brendan approved read-only. Nothing written.
 - Result: 1 tenant listed; states none 0, claimed 1, active 0, past_due 0, canceled 0. Paid tenants: with confirmation 0, without 0, no served version 0, stored without inputs 0, facts differ 0. Errors 0. Nothing to do per tenant: no paid tenant exists.
+- Queen: flip committed after compliance kk25 PASS; src/app with the flag on: 174 files, 1847 passed; tsc clean.

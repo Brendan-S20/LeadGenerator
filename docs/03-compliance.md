@@ -12,6 +12,46 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk25): fact-confirm step on
+
+**What was reviewed.**
+- The uncommitted flip in the working tree on b0e55b3: `fact-confirm-flag.ts` (true), `fact-confirm.test.ts`, `facts-flag-off.test.ts` and `facts-confirmed.test.ts`.
+- The audit tool committed in b0e55b3: `scripts/facts-confirm-audit.ts`, `src/app/_lib/ops/facts-confirm-audit.ts` and its test, and the widened `attestations.test.ts` allowlist.
+- The queen's journal entry for KK23-F5a.
+
+**How it was run.** Files mode on 2026-09-30, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The accounts, sites, ops, account, claim, checkout and billing suites ran with the flag on: 99 files, 940 passed, 52 skipped. The report fence and the attestations allowlist were among them, and both are green. The flag is read in one production place, `fact-confirm.ts` for the step, the gate and the actions, and in `facts-confirmed.ts` for KK6-F5. Every off-path test sets the flag itself.
+
+**PASS. The flip may merge.**
+
+**The flip conditions from the flag's own comment and from rulings kk6 to kk24b are all met:**
+- the copy is approved and pinned (kk22 and ce01b49);
+- 0021 is applied live, with both Db tables and `npm run facts:corrections`;
+- KK6-F1 to F5, KK22-T1, KK7-F1 (KK23-F1a to F1c) and PB1a (kk24b) are met.
+
+**KK23-F5a is met.** The count was read live, read only and as counts only, before the flip: 1 tenant, claimed; 0 in a paid state; 0 paid without a confirmation; 0 errors.
+- The tool prints counts and error class names only, never a slug or a message.
+- Its test proves zero writes on files and on a proxied Db.
+- Reading confirmations and served versions is within the allowlist.
+- The tool does not touch the report table, and the fence holds it to that.
+
+There is nothing to do for any tenant. The one claimed tenant will see the confirm step when this deploys.
+
+**What goes live, and why each part is acceptable.**
+- The step writes `fact_attestations` with the approved label verbatim, and `fact_corrections` with the owner's note. No generation, prompt or render path reads the note (KK22-T1).
+- `chooseTierAction` refuses unless the served facts version is confirmed with no open report, and it fails closed in postgres mode.
+- A paid tenant's regenerate is refused unless the facts are confirmed (KK6-F5).
+- The PB1 hold wins whatever the flag says.
+
+**Carries. Neither blocks this flip.**
+
+**KK25-C1, before `BILLING_LIVE_ENABLED`, which joins L10.** Checkout continue and the fake approve do not read the facts gate. They rest on `chooseTierAction` having read it. That leaves a gap: between choosing a plan and approving the payment, an operator may regenerate a claimed, unpaid tenant from changed facts. That is allowed, since F5 reaches paid tenants only. The tenant would then become paid while serving a version they never confirmed. A promote would keep re-serving it.
+- **Fix, one of two:** either continue and approve re-check `checkoutRefusal`, or the checkout context records the confirmed facts version and settlement refuses when the served version differs.
+- **Must block:** a planted regenerate between choose and approve.
+
+**Standing: the privacy page timing.** The step collects owner statements and free-text notes. The existing rule stands: the privacy page, with the PV2 report paragraph as ruled in kk22, publishes before any traffic reaches the control host. No one outside The North can reach `/account` today, because Vercel is not connected and no outbound has gone. So the flip does not change that timing. It raises the cost of missing it.
+
+**Recommended, as in kk22.** Brendan's written commitment to resolve every report, and open reports shown in /ops needs attention. A report holds that owner's checkout until an operator runs `npm run facts:corrections`.
+
 ## Ruling 2026-09-30 (sprint kk24b): PB1a
 
 **Reviewed:** pushed commit 074cd42, under rule 6 (billing surface). It touches `src/app/_lib/accounts/copy.ts`, the account `page.tsx` and `view.tsx`, `pack-held.test.ts`, and the claim page and its test.

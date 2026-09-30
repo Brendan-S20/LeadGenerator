@@ -20,5 +20,12 @@
  *   3. meets docs/03 "Ruling 2026-09-29 (sprint kk6)", KK6-F1 to KK6-F5 (the
  *      operator's resolve command is `npm run facts:corrections`, since a
  *      report holds checkout until an operator resolves it).
+ *
+ * ON since sprint kk25: Brendan approved the flip in writing (queen, sprint
+ * kk25), after compliance recorded 1 to 3 met (kk22 copy approved and pinned;
+ * 0021 applied live 2026-09-29 with both Db tables; F1 to F5, KK22-T1 and
+ * PB1a met through ruling kk24b). KK23-F5a's count is taken with
+ * `scripts/facts-confirm-audit.ts` and recorded in the flip's journal entry.
+ * Every test of the off path overrides this constant; none relies on it.
  */
-export const FACT_CONFIRM_STEP_ENABLED = false as boolean;
+export const FACT_CONFIRM_STEP_ENABLED = true as boolean;
