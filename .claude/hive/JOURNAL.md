@@ -3193,3 +3193,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - OFFER_RULE now reads "a founding year, years in business or years of experience only from yearFounded" and ends the heritage sentence "...or an award only when description or differentiators says so, and name only an award the record names." people[].years is not mentioned (ruling). site.test.ts pins both phrases; it was red first, then green.
 - The prompt text changes every write-stage promptHash (plan hashes unchanged). No test compares a stored hash to a live prompt, but handoff.json would have been stale, so all six samples were re-recorded through handoff:emit/ingest with the same replies (byte-compared against a backup), QA PASS with zero findings. Per sample, only handoff.json changed (recordedAt plus 5 write hashes), and each README got a note. Pages and plans are byte-identical. No sample page states years of experience or an award.
 - Proof, keys unset, files mode: tsc 0; vitest industry, pipeline, prompts, app/control, app/site: 67 files passed, 1 skipped, 1446 tests passed, 8 skipped; providers/models 29 passed. No em or en dash in touched files. The style hook still flags site.ts lines 35 to 36 (the prompt's own banned-word list), same as HEAD.
+
+### 2026-09-30, sprint kk12, queen: KK7-H close review
+- f4e6b75 (analyst H1 to H5) was run by the queen before commit: tsc clean, 31 files, 1042 passed. The two "tests UNRUN" headings above describe the analyst's session, not the commit.
+- b6f9456 OFFER_RULE kk11 additions and six re-recorded samples: compliance PASS.
+- KK7-H close: compliance BLOCK on KK12-F1 to F4 (docs/03, ruling kk12). Both commits stay. Nothing went looser: 101 sentences, none moved from blocked to passed.
+- Next: F1 to F4 in offers.ts with fail-first tests, then compliance re-check. H6, A1, A2, H7 carry the same deadline. BACKLOG updated.
