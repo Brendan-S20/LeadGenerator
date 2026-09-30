@@ -78,6 +78,8 @@ export function gateServedBytes(input: ServedGateInput): ServedGateResult {
         siteUrl: inputs.siteUrl,
         stock: inputs.stock,
         pack,
+        // KK7-F1: the record the free offer's terms are checked against.
+        facts,
         ownerPhotos: input.ownerPhotos ?? {},
         ...(input.media ? { media: input.media } : {}),
       },
