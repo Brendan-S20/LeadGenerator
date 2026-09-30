@@ -115,7 +115,11 @@ states it. Negated phrases are skipped. Questions are skipped too, except a free
 - **Free** needs the proposed structured field `freeOffers` with the matching kind (estimate,
   consultation, inspection, diagnostic, second opinion, service call), and its `terms` render beside
   the offer. A free-text differentiator is not enough, because a condition inside a sentence cannot
-  be placed at the outset of the offer.
+  be placed at the outset of the offer. KK7-F1 (ruling kk7, built kk22): WRITE is told to write the
+  terms "directly beside the action", and `INV-9 free-offer-terms` is section scoped. Every section
+  that states the offer, in copy or in an action label such as "Get My Free Estimate", carries the
+  terms in that same section; an offer stated only in the title or meta description needs them in a
+  section of the page. The renderer's structured terms element beside the primary action is owed.
 - **Text us**, and any `sms:` action, needs the proposed `acceptsTexts: true`. A text link to a number
   that cannot take texts is a dead end the customer never hears about.
 - **Everything else** needs the same kind of statement, not negated, in the named fields, or a

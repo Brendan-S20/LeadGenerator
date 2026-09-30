@@ -504,34 +504,69 @@ function folded(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+/** The copy a reader sees on one section, trust signals joined value then label (KK13-H6S). */
+function sectionCopy(section: Section): string {
+  return [...copyStrings({ ...section, signals: [] }), ...section.signals.map((s) => `${s.value} ${s.label}`)].join("\n");
+}
+
 /**
- * A supported free offer whose record carries terms must show them on the same
- * page. 16 CFR 251.1(c): the conditions of a free offer sit at its outset, not
- * behind a click. Offers with no terms on record need nothing here.
+ * A supported free offer whose record carries terms must show them where the
+ * offer is made. 16 CFR 251.1(c) puts the conditions "at the outset of the
+ * offer", so the scope is the section (KK7-F1, ruling 2026-09-29 kk7), not the
+ * page: every section that states the offer, in its copy or in an action label
+ * such as the primary "Get My Free Estimate", carries the terms in that same
+ * section. A title or meta description belongs to no section, so an offer
+ * stated only there needs the terms in a section of the page. Offers with no
+ * terms on record need nothing here.
  */
 function freeOfferTermsFindings(page: SitePage, facts: BusinessFacts): Finding[] {
   const offers = facts.freeOffers ?? [];
   if (!offers.some((o) => o.terms && o.terms.trim() !== "")) return [];
   const withoutOffers: BusinessFacts = { ...facts, freeOffers: [] };
-  const copy = [page.title, page.metaDescription, ...page.sections.flatMap((s) => copyStrings(s))].join("\n");
-  const pageText = folded(copy);
-  const out: Finding[] = [];
-  const seen = new Set<string>();
-  // The free phrases on this page, found by asking the scan with the offers
-  // taken away; each one it names is an offer the record then has to carry.
-  for (const hit of unsupportedOffers(copy, withoutOffers)) {
-    if (hit.claim !== "free_offer") continue;
-    const kind = freeOfferKind(hit.match);
+  const termsOf = (match: string): { kind: string; terms: string } | null => {
+    const kind = freeOfferKind(match);
     const terms = offers.find((o) => o.kind === kind)?.terms?.trim();
-    if (!terms || seen.has(kind)) continue;
-    seen.add(kind);
-    if (!pageText.includes(folded(terms))) {
-      out.push({
-        severity: "blocker",
-        rule: "INV-9 free-offer-terms",
-        where: page.path,
-        detail: `"${hit.match}" is on this page but its terms on record ("${terms}") are not. 16 CFR 251.1(c): the conditions sit with the offer.`,
-      });
+    return terms ? { kind, terms } : null;
+  };
+  // The free phrases in a text, found by asking the scan with the offers taken
+  // away; each one it names is an offer the record then has to carry.
+  const freeHits = (text: string) => unsupportedOffers(text, withoutOffers).filter((h) => h.claim === "free_offer");
+  const out: Finding[] = [];
+  const sections = page.sections.map((section) => folded(sectionCopy(section)));
+  for (const [i, section] of page.sections.entries()) {
+    const copy = sectionCopy(section);
+    const seen = new Set<string>();
+    for (const hit of freeHits(copy)) {
+      const offer = termsOf(hit.match);
+      if (!offer || seen.has(offer.kind)) continue;
+      seen.add(offer.kind);
+      if (!sections[i]!.includes(folded(offer.terms))) {
+        out.push({
+          severity: "blocker",
+          rule: "INV-9 free-offer-terms",
+          where: `${page.path} section[${i}] (${section.kind})`,
+          detail: `"${hit.match}" is in this section but its terms on record ("${offer.terms}") are not. 16 CFR 251.1(c): the conditions sit directly beside the offer, in the same section (KK7-F1).`,
+        });
+      }
+    }
+  }
+  const seen = new Set<string>();
+  for (const [field, text] of [
+    ["title", page.title],
+    ["metaDescription", page.metaDescription],
+  ] as const) {
+    for (const hit of freeHits(text)) {
+      const offer = termsOf(hit.match);
+      if (!offer || seen.has(offer.kind)) continue;
+      seen.add(offer.kind);
+      if (!sections.some((t) => t.includes(folded(offer.terms)))) {
+        out.push({
+          severity: "blocker",
+          rule: "INV-9 free-offer-terms",
+          where: `${page.path} ${field}`,
+          detail: `"${hit.match}" is in the ${field} but its terms on record ("${offer.terms}") are in no section of this page. 16 CFR 251.1(c): the conditions sit with the offer.`,
+        });
+      }
     }
   }
   return out;

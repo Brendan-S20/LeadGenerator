@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BusinessFacts, type SitePage } from "@/lib/schemas/site";
 import { SampleRecordRefusal, sampleFactViolations } from "@/lib/schemas/sample";
@@ -283,5 +284,48 @@ describe("SG1 refusals on the pipeline", () => {
     const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
     const result = await generateSite(facts, { proof: { reviews: [] }, surface: "preview" });
     expect(result.qa.findings.filter((f) => f.rule.startsWith("SG"))).toEqual([]);
+  });
+});
+
+/**
+ * ADR-0026: a sample is gated at the claims contract its copy was written
+ * under. Every sample records 1 today, so the gate's output is unchanged; a
+ * sample recorded under 2 is gated at 2, and a caller that builds the sample
+ * object by hand still gets the fixture's own contract.
+ */
+describe("gateSample gates at the fixture's claims contract (ADR-0026)", () => {
+  it("loads each sample's recorded contract, 1 today, and gates exactly as runQaGate at 1", () => {
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const sample = loadSampleFixture(slug);
+      expect({ slug, contract: sample.claimsContract }).toEqual({ slug, contract: 1 });
+      const report = gateSample(sample);
+      expect(report.passed).toBe(true);
+      expect(report.findings).toEqual(runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview").findings);
+    }
+  });
+
+  it("a sample recorded under contract 2 is gated at 2", () => {
+    const root = mkdtempSync(join(tmpdir(), "sample-contract-"));
+    try {
+      const slug = "wendlecote-plumbing";
+      cpSync(join(SAMPLE_FIXTURE_ROOT, slug), join(root, slug), { recursive: true });
+      const handoff = join(root, slug, "handoff.json");
+      writeFileSync(handoff, JSON.stringify({ ...JSON.parse(readFileSync(handoff, "utf8")), claimsContract: 2 }));
+      const sample = loadSampleFixture(slug, root);
+      expect(sample.claimsContract).toBe(2);
+      // Wendlecote's copy states its founding year, which contract 2 bars.
+      const two = gateSample(sample);
+      expect(two.passed).toBe(false);
+      expect(two.findings.some((f) => f.rule.startsWith("ADR-0026") || f.rule.startsWith("INV-9"))).toBe(true);
+      expect(gateSample({ ...sample, claimsContract: 1 }).passed).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a sample object built without a contract is gated at its fixture's own", () => {
+    const { claimsContract: _recorded, ...bare } = loadSampleFixture("wendlecote-plumbing");
+    expect(gateSample(bare).passed).toBe(true);
+    expect(gateSample({ ...bare, claimsContract: 2 }).passed).toBe(false);
   });
 });

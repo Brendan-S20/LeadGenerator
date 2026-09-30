@@ -130,6 +130,14 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     expect(line(text, "BANNED CTA LABELS:")).not.toContain("Get My Free Estimate");
   });
 
+  it("KK7-F1: puts the free offer's conditions directly beside the action, not merely on the page", () => {
+    const withOffer = { ...facts, freeOffers: [{ kind: "estimate" as const, terms: "For homes within 20 miles of Dearborn." }] };
+    expect(line(prompt("trades_replacement", withOffer), "PRIMARY ACTION:")).toMatch(
+      /^PRIMARY ACTION: Get My Free Estimate\. Write its conditions, exactly as recorded, directly beside the action: For homes within 20 miles of Dearborn\. /,
+    );
+    expect(prompt("trades_replacement", withOffer)).not.toContain("on the same page as the action");
+  });
+
   it("carries the offer rule on every page call, free of em dashes", () => {
     for (const pack of PACK_IDS) expect(prompt(pack)).toContain(OFFER_RULE);
     expect(OFFER_RULE).not.toContain("\u2014");

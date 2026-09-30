@@ -228,7 +228,7 @@ export function writeUser(
   // carries it, and every one it does not carry is banned by name. INV-9.
   const cta = ctaFor(plan.pack, facts);
   const primary = cta.primaryTerms
-    ? `PRIMARY ACTION: ${cta.primary}. Write its conditions, exactly as recorded, on the same page as the action: ${cta.primaryTerms}`
+    ? `PRIMARY ACTION: ${cta.primary}. Write its conditions, exactly as recorded, directly beside the action: ${cta.primaryTerms}`
     : `PRIMARY ACTION: ${cta.primary}.`;
   const secondary = cta.secondary.length > 0 ? `SECONDARY: ${cta.secondary.join(", ")}.` : "SECONDARY: none.";
   const contract2 = claimsContract === 2;

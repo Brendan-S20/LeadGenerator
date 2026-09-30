@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
+import { SitePage, SitePlan, type ClaimsContract, type ProofFeed } from "@/lib/schemas/site";
 import { SampleBusinessFacts } from "@/lib/schemas/sample";
+import { fixtureClaimsContract } from "@/app/_lib/sites/fixture-contract";
 import { loadFixtureProof } from "./fixture-proof";
 import { checkPlanFit, runQaGate, type QaReport } from "./qa";
 
@@ -45,6 +46,13 @@ export interface SampleFixture {
   readonly pages: SitePage[];
   /** `{ reviews: [] }` where the pack places a reviews section, so the gate can see it is empty; absent otherwise. */
   readonly proof: ProofFeed | undefined;
+  /**
+   * The claims contract the sample's copy was written under (ADR-0026), from
+   * its `handoff.json` through `fixtureClaimsContract`: absent there means 1.
+   * Every sample is 1 today. `gateSample` gates at it; a sample object built
+   * without it is gated at the contract its fixture directory records.
+   */
+  readonly claimsContract?: ClaimsContract;
 }
 
 function readJson(file: string): unknown {
@@ -74,16 +82,21 @@ export function loadSampleFixture(slug: string, root: string = SAMPLE_FIXTURE_RO
     if (page.path !== spec.path) throw new Error(`Sample ${entry.slug}: ${file} records ${page.path}, not ${spec.path}.`);
     return page;
   });
-  return { slug: entry.slug, trade: entry.trade, facts, plan, pages, proof: loadFixtureProof(dir) };
+  return { slug: entry.slug, trade: entry.trade, facts, plan, pages, proof: loadFixtureProof(dir), claimsContract: fixtureClaimsContract(dir) };
 }
 
 /**
  * The QA gate over a loaded sample, on the preview surface (a sample never
- * publishes, SG1), plus plan fit. A serving route can refuse a sample whose
- * report does not pass, which it never should once the test suite is green.
+ * publishes, SG1), plus plan fit, at the sample's claims contract (ADR-0026):
+ * `sample.claimsContract` when the caller carries it, else the contract the
+ * fixture directory records under SAMPLE_FIXTURE_ROOT, so a caller that builds
+ * the object by hand cannot gate a contract 2 sample under the looser 1. A
+ * serving route can refuse a sample whose report does not pass, which it never
+ * should once the test suite is green.
  */
 export function gateSample(sample: SampleFixture): QaReport {
-  const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview");
+  const claimsContract = sample.claimsContract ?? fixtureClaimsContract(join(SAMPLE_FIXTURE_ROOT, sample.slug));
+  const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", undefined, claimsContract);
   report.findings.push(...checkPlanFit(sample.plan));
   report.passed = report.findings.every((f) => f.severity !== "blocker");
   return report;
