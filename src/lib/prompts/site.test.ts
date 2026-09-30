@@ -137,6 +137,11 @@ describe("writeUser: the actions come from the record through ctaFor (INV-9)", (
     expect(OFFER_RULE).toMatch(/acceptsTexts/);
     // Ruling kk7: the gate enforces new patients and clients, so the rule names them.
     expect(OFFER_RULE.replace(/\s+/g, " ")).toContain("accepting new patients or clients");
+    // Ruling kk7, KK7-H: the heritage and tenure claims the gate enforces.
+    const flat = OFFER_RULE.replace(/\s+/g, " ");
+    for (const words of ["founding year", "years in business", "family owned", "generations", "locally owned", "veteran", "woman", "minority owned", "an award", "yearFounded"]) {
+      expect(flat, words).toContain(words);
+    }
   });
 
   it("prints no offer field for a record that has none, so a stored record's prompt is unchanged by the fields existing", () => {

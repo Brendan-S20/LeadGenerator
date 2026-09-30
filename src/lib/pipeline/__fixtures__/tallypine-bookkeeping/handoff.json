@@ -4,7 +4,7 @@
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
   "slug": "tallypine-bookkeeping",
-  "recordedAt": "2026-09-29T22:36:17.344Z",
+  "recordedAt": "2026-09-30T05:55:12.342Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
@@ -24,35 +24,35 @@
       "index": 2,
       "id": "02-write-home",
       "stage": "write",
-      "promptHash": "38cb30e700377d3b",
+      "promptHash": "de8b38ced838d40b",
       "responseFile": "02-write-home.response.json"
     },
     {
       "index": 3,
       "id": "03-write-monthly-bookkeeping",
       "stage": "write",
-      "promptHash": "3770b96ac3bb9679",
+      "promptHash": "2f792321811ad7f2",
       "responseFile": "03-write-monthly-bookkeeping.response.json"
     },
     {
       "index": 4,
       "id": "04-write-payroll",
       "stage": "write",
-      "promptHash": "9d1a4078b3bdf3d2",
+      "promptHash": "75e649ee86290707",
       "responseFile": "04-write-payroll.response.json"
     },
     {
       "index": 5,
       "id": "05-write-catch-up-bookkeeping",
       "stage": "write",
-      "promptHash": "9a9cb39b3e26f8b8",
+      "promptHash": "23a2feb3a933aee3",
       "responseFile": "05-write-catch-up-bookkeeping.response.json"
     },
     {
       "index": 6,
       "id": "06-write-contact",
       "stage": "write",
-      "promptHash": "bfa2742495e8d976",
+      "promptHash": "1a3c355edd11b4c1",
       "responseFile": "06-write-contact.response.json"
     }
   ]

@@ -84,6 +84,36 @@
         "where": "/ section[0] (hero)",
         "claim": "always_open",
         "match": "24 hour emergency"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ title",
+        "claim": "tenure",
+        "match": "Since 1987"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "family_owned",
+        "match": "Family owned"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ metaDescription",
+        "claim": "tenure",
+        "match": "since 1987"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "tenure",
+        "match": "since 1987"
+      },
+      {
+        "rule": "INV-9 unsupported-offer",
+        "where": "/ section[0] (hero)",
+        "claim": "generations",
+        "match": "Three generations"
       }
     ],
     "alsoBlocks": [

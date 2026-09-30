@@ -87,7 +87,9 @@ describe("free offers need a structured fact", () => {
 describe("capability claims need the same statement in the record", () => {
   it("catches every unsourced claim in the hostile bare-listing page that the claims array never saw", () => {
     const found = new Set(unsupportedOffers(siteCopy("bare-listing", "home-hallucinated.json"), factsOf("bare-listing")).map((f) => f.claim));
-    for (const id of ["licensed", "bonded", "insured", "always_open", "emergency"] as const) expect(found).toContain(id);
+    for (const id of ["licensed", "bonded", "insured", "always_open", "emergency", "tenure", "family_owned", "generations"] as const) {
+      expect(found).toContain(id);
+    }
   });
 
   it("passes all six sample sites, text links included, since the re-record dropped them", () => {
@@ -124,6 +126,167 @@ describe("capability claims need the same statement in the record", () => {
     expect(unsupportedOffers("Financing with no money down.", facts).map((f) => f.claim)).toEqual(["financing_terms"]);
     const noDown = { ...facts, financing: `${facts.financing}, no money down` };
     expect(unsupportedOffers("Financing with no money down.", noDown)).toEqual([]);
+  });
+});
+
+/**
+ * KK7-H, ruling 2026-09-29 (sprint kk7): heritage, tenure and ownership claims
+ * arrive unmarked and assert a fact about the business. Each case is planted
+ * both ways, against a record that carries it and one that does not.
+ */
+describe("heritage, tenure and ownership claims (KK7-H)", () => {
+  const NOW = new Date("2026-06-15T12:00:00Z");
+  const claims = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.claim);
+  const matches = (text: string, facts: FactsForOffers = EMPTY) => unsupportedOffers(text, facts, NOW).map((f) => f.match);
+  const founded = (yearFounded: number): FactsForOffers => ({ ...EMPTY, yearFounded });
+
+  it("names all three bare-listing instances, in the title, the meta description and the hero", () => {
+    const page = JSON.parse(readFileSync(join(FIXTURES, "bare-listing", "pages", "home-hallucinated.json"), "utf8")) as {
+      title: string;
+      metaDescription: string;
+      sections: Array<{ heading: string; body: string }>;
+    };
+    const facts = factsOf("bare-listing");
+    const heritage = (text: string) =>
+      unsupportedOffers(text, facts, NOW)
+        .filter((f) => ["tenure", "family_owned", "generations"].includes(f.claim))
+        .map((f) => `${f.claim}:${f.match}`);
+    expect(heritage(page.title)).toEqual(["tenure:Since 1987"]);
+    expect(heritage(page.metaDescription)).toEqual(["family_owned:Family owned", "tenure:since 1987"]);
+    const hero = page.sections[0]!;
+    expect(heritage(`${hero.heading}\n${hero.body}`)).toEqual(["tenure:since 1987", "generations:Three generations"]);
+  });
+
+  it("holds a stated year to yearFounded: since 1987 passes on 1987 and fails on 1985", () => {
+    expect(claims("Serving Macomb County since 1987.", founded(1987))).toEqual([]);
+    expect(claims("Serving Macomb County since 1987.", founded(1985))).toEqual(["tenure"]);
+    expect(claims("Serving Macomb County since 1987.")).toEqual(["tenure"]);
+    for (const phrase of ["Est. 1987", "EST 1987", "Established 1987", "established in 1987", "Founded in 1987", "Opened our doors in 1987", "We started in 1987"]) {
+      expect({ phrase, found: claims(phrase, founded(1987)) }).toEqual({ phrase, found: [] });
+      expect({ phrase, found: claims(phrase, founded(1990)) }).toEqual({ phrase, found: ["tenure"] });
+    }
+    // A no-break space and typographic hyphen still read.
+    expect(claims("Since 1987", founded(1985))).toEqual(["tenure"]);
+    // The age of the houses is not the age of the business.
+    expect(claims("Most of our work is on homes built since 1950.", founded(2010))).toEqual([]);
+  });
+
+  it("holds a decade to the year on record", () => {
+    expect(claims("Family roofers since the 1980s.", { ...founded(1987), description: "Family owned roofer." })).toEqual([]);
+    expect(claims("Roofing since the '80s.", founded(1992))).toEqual(["tenure"]);
+    expect(claims("Roofing since the '90s.", founded(1992))).toEqual([]);
+  });
+
+  it("limits a span to the years since yearFounded: 25 years passes at 25, fails at 26", () => {
+    const f = founded(2001); // 2026 minus 2001 is 25
+    expect(claims("25 years in business.", f)).toEqual([]);
+    expect(claims("26 years in business.", f)).toEqual(["tenure"]);
+    expect(claims("25+ years of experience.", f)).toEqual([]);
+    expect(claims("Over 25 years of experience.", f)).toEqual(["tenure"]);
+    expect(claims("More than 24 years in business.", f)).toEqual([]);
+    expect(claims("Twenty-five years serving Macomb County.", f)).toEqual([]);
+    expect(claims("Twenty-six years serving Macomb County.", f)).toEqual(["tenure"]);
+    expect(claims("Serving St Clair Shores for over 20 years.", f)).toEqual([]);
+    expect(claims("Serving St Clair Shores for 30 years.", f)).toEqual(["tenure"]);
+    expect(claims("Our 25-year history on the east side.", f)).toEqual([]);
+    expect(claims("Two decades in the trade.", f)).toEqual([]);
+    expect(claims("Three decades in the trade.", f)).toEqual(["tenure"]);
+    expect(claims("Decades of experience.", f)).toEqual([]);
+    expect(claims("Decades of experience.", founded(2010))).toEqual(["tenure"]);
+    expect(claims("Half a century in business.", f)).toEqual(["tenure"]);
+    // No year on record: every span is refused.
+    expect(claims("25 years in business.")).toEqual(["tenure"]);
+  });
+
+  it("does not read a warranty, a product's age or a backlog as tenure", () => {
+    const none = [
+      "10 year workmanship warranty, transferable once.",
+      "1 year on parts and labor.",
+      "If the roof is under twenty years old, a repair usually holds.",
+      "If a repair will hold five more years we will say so.",
+      "We bring 3 years of books up to date.",
+      "A furnace operating for 15 years is due for a look.",
+    ];
+    // The warranty line is a warranty claim; only tenure is under test here.
+    for (const text of none) expect({ text, found: claims(text).filter((c) => c === "tenure") }).toEqual({ text, found: [] });
+  });
+
+  it("needs family ownership in description or differentiators, hyphenated or not", () => {
+    for (const phrase of ["Family owned", "family-owned", "Family‑owned", "Family run", "family-operated", "A family business", "Owned by the Dobry family"]) {
+      expect({ phrase, found: claims(`${phrase}.`) }).toEqual({ phrase, found: ["family_owned"] });
+    }
+    const facts = { ...EMPTY, description: "Family-owned electrical contractor in St. Clair Shores." };
+    expect(claims("Family owned and operated.", facts)).toEqual([]);
+    expect(claims("A family-run shop.", { ...EMPTY, differentiators: ["Family run since the start"] })).toEqual([]);
+    // A negated fact never supports; a people bio is not the field the ruling names.
+    expect(claims("Family owned.", { ...EMPTY, description: "We are not a family business." })).toEqual(["family_owned"]);
+    expect(claims("Family owned.", { ...EMPTY, people: [{ name: "Ana", bio: "Ana runs the family owned shop." }] })).toEqual(["family_owned"]);
+    // A relationship needs the same relationship.
+    expect(claims("A father and son crew.", facts)).toEqual(["family_owned"]);
+    expect(claims("A father & son crew.", { ...EMPTY, differentiators: ["Father and son crew"] })).toEqual([]);
+  });
+
+  it("needs generations on record, with the same count when the copy gives one", () => {
+    expect(claims("Three generations of electricians.")).toEqual(["generations"]);
+    expect(claims("A third-generation roofer.")).toEqual(["generations"]);
+    const third = { ...EMPTY, description: "Third-generation roofing family." };
+    expect(claims("Three generations of roofers.", third)).toEqual([]);
+    expect(claims("A 3rd generation roofer.", third)).toEqual([]);
+    expect(claims("Four generations of roofers.", third)).toEqual(["generations"]);
+    expect(claims("Generations of east side homeowners.", third)).toEqual([]);
+    // A generation statement is also a family statement.
+    expect(claims("Family owned.", third)).toEqual([]);
+  });
+
+  it("needs locally, independently, veteran, woman and minority ownership stated", () => {
+    const cases: Array<[string, string, string]> = [
+      ["Locally owned and operated.", "locally_owned", "Locally-owned shop in Warren."],
+      ["Independently owned.", "independently_owned", "Independently owned, not a franchise."],
+      ["Veteran-owned.", "veteran_owned", "Owned by a Marine Corps veteran."],
+      ["Woman-owned business.", "woman_owned", "Woman owned since day one."],
+      ["Women-owned.", "woman_owned", "Owned and run by two women."],
+      ["Minority-owned.", "minority_owned", "Minority owned contractor."],
+      ["Black-owned plumbing shop.", "minority_owned", "Black-owned plumbing company."],
+    ];
+    for (const [copy, id, fact] of cases) {
+      expect({ copy, found: claims(copy) }).toEqual({ copy, found: [id] });
+      expect({ copy, found: claims(copy, { ...EMPTY, description: fact }) }).toEqual({ copy, found: [] });
+    }
+    // A general statement does not support a specific one.
+    expect(claims("Service-disabled veteran-owned.", { ...EMPTY, description: "Veteran owned." })).toEqual(["veteran_owned"]);
+    expect(claims("Black-owned.", { ...EMPTY, description: "Minority owned." })).toEqual(["minority_owned"]);
+  });
+
+  it("needs an award on record, from certifications too, and reads curly apostrophes", () => {
+    expect(claims("Award-winning service.")).toEqual(["award"]);
+    expect(matches("Won the 2023 Super Service Award.")).toEqual(["Won the 2023 Super Service Award"]);
+    expect(claims("Readers’ Choice 2024.")).toEqual(["award"]);
+    expect(claims("Voted best plumber in Macomb.")).toEqual(["award"]);
+    expect(claims("Won the 2023 Super Service Award.", { ...EMPTY, certifications: ["Angi Super Service Award 2023"] })).toEqual([]);
+    expect(claims("Readers’ Choice 2024.", { ...EMPTY, differentiators: ["Macomb Daily Readers' Choice winner, 2024"] })).toEqual([]);
+    // An award on record does not support a poll the record never names.
+    expect(claims("Voted best plumber in Macomb.", { ...EMPTY, certifications: ["Angi Super Service Award 2023"] })).toEqual(["award"]);
+  });
+
+  it("skips a directly negated claim, and counts a heritage claim in a question", () => {
+    expect(claims("We are not family owned.")).toEqual([]);
+    expect(claims("Looking for a family-owned electrician?")).toEqual(["family_owned"]);
+    expect(claims("Why have Macomb families called us since 1987?", founded(1990))).toEqual(["tenure"]);
+    expect(claims("Why have Macomb families called us since 1987?", founded(1987))).toEqual([]);
+    // A question that asserts nothing matches nothing.
+    expect(claims("How long have you been in business?")).toEqual([]);
+    // Capability questions keep their exemption.
+    expect(claims("Is the crew bonded?")).toEqual([]);
+  });
+
+  it("passes vandenberg's heritage copy against its record and catches it without", () => {
+    const facts = factsOf("vandenberg-roofing");
+    const text = siteCopy("vandenberg-roofing");
+    const heritage = (f: FactsForOffers) =>
+      unsupportedOffers(text, f, NOW).filter((h) => ["tenure", "family_owned", "generations"].includes(h.claim));
+    expect(heritage(facts)).toEqual([]);
+    expect(heritage({ ...facts, description: "Roofing company on the east side." }).map((h) => h.claim)).toContain("family_owned");
+    expect(heritage({ ...facts, yearFounded: 1999 }).map((h) => h.claim)).toContain("tenure");
   });
 });
 

@@ -21,11 +21,20 @@
  * - Everything else needs the same kind of phrase, not negated, in the named
  *   business_facts fields, or a populated field where the field is the claim
  *   (warranty, financing, insuranceLiability, licenses).
+ * - Heritage, tenure and ownership (KK7-H, 2026-09-30): "since 1987", "25
+ *   years in business", "family owned", "three generations", "veteran-owned",
+ *   "award-winning". A year or a span needs `yearFounded` (the same year, or a
+ *   span no longer than the years since it). Family, generations, ownership
+ *   status and awards need the statement in description or differentiators
+ *   (awards also in certifications). BusinessFacts has no structured field for
+ *   any of them, so an owner who never wrote one has none of these claims.
  *
- * Legal footing, verified 2026-09-29 at the sources named in docs/07: the FTC
- * Guide on "free" (16 CFR 251.1(a)(2), (b)(1), (c)) and the Michigan Consumer
- * Protection Act, MCL 445.903(1)(c), (g), (bb). Counsel confirms before a real
- * customer relies on this list; it is a floor, not legal advice.
+ * Legal footing, verified 2026-09-29 and 2026-09-30 at the sources named in
+ * docs/07: the FTC Guide on "free" (16 CFR 251.1(a)(2), (b)(1), (c)), the FTC
+ * Endorsement Guides on an organization's name or seal (16 CFR 255.0(b)), and
+ * the Michigan Consumer Protection Act, MCL 445.903(1)(a), (c), (g), (bb).
+ * Counsel confirms before a real customer relies on this list; it is a floor,
+ * not legal advice.
  *
  * This module is pure data and matching. The QA gate and the prompt wiring are
  * pipeline-engineer's (interface in the industry-analyst journal entry of
@@ -76,6 +85,16 @@ export const OFFER_CLAIM_IDS = [
   "new_patients",
   "walk_ins",
   "text_us",
+  // Heritage, tenure and ownership (ruling 2026-09-29 kk7, KK7-H).
+  "tenure",
+  "family_owned",
+  "generations",
+  "locally_owned",
+  "independently_owned",
+  "veteran_owned",
+  "woman_owned",
+  "minority_owned",
+  "award",
 ] as const;
 export type OfferClaimId = (typeof OFFER_CLAIM_IDS)[number];
 
@@ -83,13 +102,14 @@ type FactField = keyof BusinessFacts;
 
 interface OfferClaim {
   id: OfferClaimId;
-  /** What generated copy says. Matched per sentence; questions are skipped. */
+  /** What generated copy says. Matched per sentence; questions are skipped unless `ASKED_CLAIMS` names the id. */
   pattern: RegExp;
   /** The fact that must carry it, in words for the finding. */
   needs: string;
   /** Rule or source, for the finding and docs/07. */
   source: string;
-  supported: (facts: FactsForOffers, match: string) => boolean;
+  /** `year` is the current calendar year, for tenure arithmetic. */
+  supported: (facts: FactsForOffers, match: string, year: number) => boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -241,6 +261,207 @@ function responseTimeStated(facts: FactsForOffers, match: string): boolean {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Heritage, tenure and ownership (KK7-H)                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Where an owner states heritage or ownership. The ruling names description and
+ * differentiators only: a person's bio is about the person, and a service line
+ * is not a statement about who owns the business.
+ */
+const HERITAGE_FIELDS: readonly FactField[] = ["description", "differentiators"];
+
+const NUMBER_WORDS: Readonly<Record<string, number>> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+};
+
+/** "25", "25+", "3rd", "twenty-five", "third" as a number; null when it is not one. */
+function numberOf(word: string): number | null {
+  const w = word.toLowerCase().trim();
+  const digits = /^\d+/.exec(w);
+  if (digits) return Number(digits[0]);
+  const parts = w.split(/[- ]+/).filter((p) => p.length > 0);
+  if (parts.length === 0) return null;
+  let total = 0;
+  for (const p of parts) {
+    const n = NUMBER_WORDS[p];
+    if (n === undefined) return null;
+    total += n;
+  }
+  return total;
+}
+
+/** A count written in digits or words, one to ninety-nine. Longer words first. */
+const CARDINAL =
+  "\\d{1,3}|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine|ten";
+
+/** A span of time a business claims to have operated: "over 25 years", "25+ years", "three decades", "half a century". */
+const SPAN = `(?:(?:over|more than|upwards of|nearly|almost|about|close to)\\s+)?(?:(?:${CARDINAL})\\s*\\+?\\s*-?\\s*years?|(?:(?:${CARDINAL}|a)\\s+)?decades?|half a century|a quarter[- ]century|a quarter of a century|a century)`;
+
+/** The same span, with its parts captured, to read a match back. */
+const SPAN_PARSE = new RegExp(
+  `(?:\\b(over|more than|upwards of|nearly|almost|about|close to)\\s+)?(?:\\b(${CARDINAL})\\s*\\+?\\s*-?\\s*years?\\b|(?:\\b(${CARDINAL}|a)\\s+)?\\b(decades?)\\b|\\b(half a century|a quarter[- ]century|a quarter of a century|a century)\\b)`,
+  "i",
+);
+
+/** Years claimed and whether the claim is "more than" (strict). Null when no span reads. */
+function spanOf(match: string): { years: number; strict: boolean } | null {
+  const m = SPAN_PARSE.exec(match);
+  if (!m) return null;
+  const [, qualifier, yearCount, decadeCount, decadeWord, century] = m as unknown as Array<string | undefined>;
+  const strict = qualifier !== undefined && /^(?:over|more than|upwards of)$/i.test(qualifier);
+  if (yearCount !== undefined) {
+    const n = numberOf(yearCount);
+    return n === null ? null : { years: n, strict };
+  }
+  if (decadeWord !== undefined) {
+    // "decades" with no count is at least two of them.
+    const n = decadeCount !== undefined ? numberOf(decadeCount) : /s$/i.test(decadeWord) ? 2 : 1;
+    return n === null ? null : { years: n * 10, strict };
+  }
+  if (century !== undefined) {
+    const phrase = century.toLowerCase();
+    return { years: phrase.startsWith("half") ? 50 : phrase.includes("quarter") ? 25 : 100, strict };
+  }
+  return null;
+}
+
+/**
+ * A stated founding year: "since 1987", "Est. 1987", "established in 1987",
+ * "founded 1987", "opened our doors in 1987", "started in 1987". Not "homes
+ * built since 1950", which dates the houses, not the business.
+ */
+const TENURE_YEAR =
+  /(?<!\b(?:built|constructed|manufactured)\s)\b(?:since|est\.?|estd\.?|estab\.?|established|founded|opened(?: (?:our|its|the) doors)?|started)(?:\s+(?:in|back in))?\s+((?:19|20)\d{2})\b/i;
+
+/** A stated founding decade: "since the 1980s", "since the '80s". */
+const TENURE_DECADE = /\b(?:since|established in|founded in|opened in|started in)\s+the\s+(?:(19|20)(\d)0'?s|'?(\d)0s)\b/i;
+
+/** "25 years in business", "over 25 years of experience", "three decades serving", "30 years and counting". */
+const TENURE_SPAN_AFTER = new RegExp(
+  `\\b${SPAN}\\s+(?:(?:of\\s+)?(?:combined\\s+|hands-on\\s+)?experience|in (?:business|the (?:business|trade|industry|field))|of (?:business|history|serving)|serving|and counting|strong)\\b`,
+  "i",
+);
+
+/** "serving Macomb County for over 25 years", "in business for three decades", "been around for decades". */
+const TENURE_SPAN_FOR = new RegExp(
+  // Not "operating" or a bare "around": "a furnace operating for 15 years" is about the furnace.
+  `\\b(?:serving|served|in business|been around|family[- ](?:owned|run|operated))\\b(?:\\s+[\\w.,'&-]+){0,6}?\\s+for\\s+${SPAN}\\b`,
+  "i",
+);
+
+/** "our 25-year history", "a 30 year track record". */
+const TENURE_SPAN_ADJ = new RegExp(
+  `\\b(?:${CARDINAL})[- ]years?[- ](?:old (?:company|business|firm|shop)|history|track record|tradition|legacy)\\b`,
+  "i",
+);
+
+/** A stated year must be the year on record. */
+function yearSupported(facts: FactsForOffers, match: string): boolean {
+  const m = TENURE_YEAR.exec(match);
+  return m !== null && facts.yearFounded !== undefined && Number(m[1]) === facts.yearFounded;
+}
+
+/** A stated decade must contain the year on record. */
+function decadeSupported(facts: FactsForOffers, match: string): boolean {
+  const m = TENURE_DECADE.exec(match);
+  if (!m || facts.yearFounded === undefined) return false;
+  // "1980s" reads as 19 and 8; "'80s" as 8 alone, in the 1900s from '30s up and the 2000s below.
+  const start =
+    m[1] !== undefined ? Number(m[1]) * 100 + Number(m[2]) * 10 : (Number(m[3]) >= 3 ? 1900 : 2000) + Number(m[3]) * 10;
+  return facts.yearFounded >= start && facts.yearFounded <= start + 9;
+}
+
+/**
+ * A span may not exceed the current year minus the year on record. "Over N"
+ * and "more than N" must be strictly less. "Nearly" and "about" are read as N,
+ * so they block where the round number runs ahead of the record: a false
+ * blocker is the safe direction.
+ */
+function spanSupported(facts: FactsForOffers, match: string, year: number): boolean {
+  if (facts.yearFounded === undefined) return false;
+  const span = spanOf(match);
+  if (!span) return false;
+  const held = year - facts.yearFounded;
+  return span.strict ? span.years < held : span.years <= held;
+}
+
+const FAMILY =
+  /\bfamily[- ](?:owned|run|operated)\b|\bfamily (?:business|company|firm|shop|operation)\b|\bowned (?:and (?:operated|run) )?by (?:(?:the|one|a|our) )?(?:[\w'-]+ ){0,2}?family\b/i;
+
+const RELATION =
+  /\b(?:father|dad|mother|mom)[- ](?:and|&|n)[- ](?:sons?|daughters?)\b|\b(?:husband|wife)[- ](?:and|&)[- ](?:wife|husband)\b|\bmom[- ](?:and|&|n)[- ]pop\b/i;
+
+const GENERATION_COUNT =
+  "\\d{1,2}(?:st|nd|rd|th)?|two|three|four|five|six|seven|second|third|fourth|fifth|sixth|seventh";
+
+const GENERATIONS = new RegExp(
+  `\\b(?:(?:${GENERATION_COUNT}|multiple|several|many)[- ]generations?|multi-?generational)\\b|\\bgenerations of\\b`,
+  "i",
+);
+
+/** The count a generation phrase states, or null for "several", "multi-generational", "generations of". */
+function generationCount(phrase: string): number | null {
+  const m = new RegExp(`\\b(${GENERATION_COUNT})[- ]generation`, "i").exec(phrase);
+  return m ? numberOf(m[1]!) : null;
+}
+
+/** A counted claim needs the same count on record; an uncounted one needs any generation statement. */
+function generationsSupported(facts: FactsForOffers, match: string): boolean {
+  const evidence = factText(facts, HERITAGE_FIELDS).flatMap((t) => affirmedMatches(GENERATIONS, t));
+  if (evidence.length === 0) return false;
+  const n = generationCount(match);
+  return n === null || evidence.some((e) => generationCount(e) === n);
+}
+
+const LOCALLY_OWNED = /\blocally[- ](?:owned|operated)\b|\bowned (?:and (?:operated|run) )?locally\b/i;
+
+const INDEPENDENTLY_OWNED = /\bindependently[- ](?:owned|operated)\b/i;
+
+const VETERAN_OWNED =
+  /\b(?:(?:service[- ])?disabled[- ])?veteran[- ](?:owned|run|operated|led)\b|\bowned (?:and (?:operated|run) )?by (?:(?:a|an|two|three) )?(?:[\w.'-]+ ){0,3}?veterans?\b/i;
+
+const WOMAN_OWNED =
+  /\b(?:wom[ae]n|female)[- ](?:owned|run|operated|led)\b|\bowned (?:and (?:operated|run) )?by (?:(?:a|an|two|three) )?(?:[\w.'-]+ ){0,2}?(?:wom[ae]n|female)\b/i;
+
+const MINORITY_OWNED =
+  /\b(?:minority|black|african[- ]american|latin[aox]|latinx|hispanic|asian(?:[- ]american)?|native(?:[- ]american)?|indigenous|tribal(?:ly)?|arab(?:[- ]american)?|immigrant|lgbtq?\+?|lgbt|queer)[- ](?:owned|run|operated|led)\b/i;
+
+/** "Veteran-owned" is supported by any veteran-ownership statement; "service-disabled" needs "disabled" on record too. */
+function veteranSupported(facts: FactsForOffers, match: string): boolean {
+  const disabled = /\bdisabled\b/i.test(match);
+  return factText(facts, HERITAGE_FIELDS).some((t) =>
+    affirmedMatches(VETERAN_OWNED, t).some((e) => !disabled || /\bdisabled\b/i.test(e)),
+  );
+}
+
+/** The matched phrase itself, with hyphens and spaces interchangeable, as evidence. */
+function phraseOf(match: string): RegExp {
+  const body = match
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\band\b|&/gi, "(?:and|&)")
+    .replace(/[- ]+/g, "[- ]+");
+  return new RegExp(`(?<!\\w)${body}(?!\\w)`, "i");
+}
+
+/**
+ * Any claim to an award: "award-winning", "won the 2023 Super Service Award",
+ * "Super Service Award winner", and any other "award", longest phrasing first
+ * so a finding quotes the phrase rather than the bare word.
+ */
+const AWARD =
+  /\baward[- ]winning\b|\bawards?[- ](?:winners?|recipients?)\b|\b(?:won|wins|received|earned|recipients? of|winners? of)\s+(?:[\w'&.,-]+\s+){0,6}?awards?\b|\bawards?\b/i;
+
+/** Poll and list honors, which are awards without the word. */
+const VOTED =
+  /\bvoted (?:the )?(?:#\s?1|number one|best|top|favou?rite|most)\b|\b(?:reader|people|viewer|consumer|community)(?:'?s'?)? choice\b|\bbest of houzz\b|\bhall of fame\b/i;
+
+const AWARD_FIELDS: readonly FactField[] = ["description", "differentiators", "certifications"];
+
 function alwaysOpenByHours(facts: FactsForOffers): boolean {
   const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   const hours = facts.hours ?? {};
@@ -382,6 +603,102 @@ const TABLE: readonly OfferClaim[] = [
     source: "INV-9",
     supported: (facts) => facts.acceptsTexts === true,
   },
+
+  /* Heritage, tenure and ownership (KK7-H). Sources in docs/07. */
+  {
+    id: "tenure",
+    pattern: TENURE_YEAR,
+    needs: "business_facts.yearFounded equal to the stated year",
+    source: "INV-9; FTC Act s. 5 express and implied claims; MCL 445.903(1)(c), (bb)",
+    supported: yearSupported,
+  },
+  {
+    id: "tenure",
+    pattern: TENURE_DECADE,
+    needs: "business_facts.yearFounded inside the stated decade",
+    source: "INV-9; FTC Act s. 5 express and implied claims; MCL 445.903(1)(c), (bb)",
+    supported: decadeSupported,
+  },
+  ...[TENURE_SPAN_AFTER, TENURE_SPAN_FOR, TENURE_SPAN_ADJ].map(
+    (pattern): OfferClaim => ({
+      id: "tenure",
+      pattern,
+      needs: "business_facts.yearFounded, with the span at most the current year minus it (strictly less for over or more than)",
+      source: "INV-9; FTC Act s. 5 express and implied claims; MCL 445.903(1)(c), (bb)",
+      supported: spanSupported,
+    }),
+  ),
+  {
+    id: "family_owned",
+    pattern: FAMILY,
+    needs: "family ownership stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c), (bb)",
+    supported: (facts) =>
+      stated(facts, HERITAGE_FIELDS, FAMILY) || stated(facts, HERITAGE_FIELDS, RELATION) || stated(facts, HERITAGE_FIELDS, GENERATIONS),
+  },
+  {
+    id: "family_owned",
+    pattern: RELATION,
+    needs: "the same relationship stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c), (bb)",
+    supported: (facts, match) => stated(facts, HERITAGE_FIELDS, phraseOf(match)),
+  },
+  {
+    id: "generations",
+    pattern: GENERATIONS,
+    needs: "generations stated in description or differentiators, with the same count when the copy gives one",
+    source: "INV-9; MCL 445.903(1)(c), (bb)",
+    supported: generationsSupported,
+  },
+  {
+    id: "locally_owned",
+    pattern: LOCALLY_OWNED,
+    needs: "local ownership stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c), (bb)",
+    supported: (facts) => stated(facts, HERITAGE_FIELDS, LOCALLY_OWNED),
+  },
+  {
+    id: "independently_owned",
+    pattern: INDEPENDENTLY_OWNED,
+    needs: "independent ownership stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c), (bb)",
+    supported: (facts) => stated(facts, HERITAGE_FIELDS, INDEPENDENTLY_OWNED),
+  },
+  {
+    id: "veteran_owned",
+    pattern: VETERAN_OWNED,
+    needs: "veteran ownership stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c) (status), (bb)",
+    supported: veteranSupported,
+  },
+  {
+    id: "woman_owned",
+    pattern: WOMAN_OWNED,
+    needs: "woman ownership stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c) (status), (bb)",
+    supported: (facts) => stated(facts, HERITAGE_FIELDS, WOMAN_OWNED),
+  },
+  {
+    id: "minority_owned",
+    pattern: MINORITY_OWNED,
+    needs: "the same ownership phrase stated in description or differentiators",
+    source: "INV-9; MCL 445.903(1)(c) (status), (bb)",
+    supported: (facts, match) => stated(facts, HERITAGE_FIELDS, phraseOf(match)),
+  },
+  {
+    id: "award",
+    pattern: AWARD,
+    needs: "an award named in description, differentiators or certifications",
+    source: "INV-9; 16 CFR 255.0(b); MCL 445.903(1)(a), (c)",
+    supported: (facts) => stated(facts, AWARD_FIELDS, /\bawards?\b|\baward[- ]winning\b/i),
+  },
+  {
+    id: "award",
+    pattern: VOTED,
+    needs: "the same poll or list honor in description, differentiators or certifications",
+    source: "INV-9; 16 CFR 255.0(b); MCL 445.903(1)(a), (c)",
+    supported: (facts) => stated(facts, AWARD_FIELDS, VOTED),
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -398,15 +715,39 @@ export interface UnsupportedOffer {
 
 /**
  * Claims a question can still make (KK7-M1): "Need a free estimate?" offers
- * one, and "Want to text us?" offers texting. Every other claim keeps the
+ * one, and "Want to text us?" offers texting. The capability claims keep the
  * exemption, because "Is the crew insured?" asserts nothing.
+ *
+ * Heritage, tenure and ownership claims (KK7-H) count in a question too. A
+ * question that names a year, a span, a generation count, an ownership status
+ * or an award presupposes it: "Why have Macomb families called us since
+ * 1987?" and "Looking for a family-owned electrician?" as a title both tell
+ * the reader it is true, and a question that asserts nothing ("How long have
+ * you been in business?") matches no pattern. The cost is an FAQ question
+ * like "Are you family owned?" on a business that is not, which is a false
+ * blocker, the safe direction.
  */
-const ASKED_OFFERS: ReadonlySet<OfferClaimId> = new Set(["free_offer", "text_us"]);
+const ASKED_CLAIMS: ReadonlySet<OfferClaimId> = new Set([
+  "free_offer",
+  "text_us",
+  "tenure",
+  "family_owned",
+  "generations",
+  "locally_owned",
+  "independently_owned",
+  "veteran_owned",
+  "woman_owned",
+  "minority_owned",
+  "award",
+]);
 
-/** Sentences, each marked when it is a question. */
+/**
+ * Sentences, each marked when it is a question. "Est. 1987" is one statement,
+ * not two, so the abbreviation's period does not split it.
+ */
 function statements(text: string): Array<{ text: string; question: boolean }> {
   return foldTypography(text)
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/(?<=[.!?])(?<!\b(?:est|estd|estab)\.)\s+|\n+/i)
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
     .map((s) => ({ text: s, question: s.endsWith("?") }));
@@ -416,16 +757,21 @@ function statements(text: string): Array<{ text: string; question: boolean }> {
  * Offer and capability phrases in `text` that the confirmed record does not
  * carry. Empty means every offer phrase found is backed. A negated phrase ("we
  * do not offer financing") is skipped, and so is a question, except for a free
- * offer or texting, which a question can still make (ruling kk7).
+ * offer, texting, and the heritage claims, which a question can still make
+ * (ruling kk7, KK7-M1 and KK7-H).
+ *
+ * `now` fixes the current year for tenure arithmetic ("25 years" against
+ * `yearFounded`). It defaults to the clock; tests pass a date.
  */
-export function unsupportedOffers(text: string, facts: FactsForOffers): UnsupportedOffer[] {
+export function unsupportedOffers(text: string, facts: FactsForOffers, now: Date = new Date()): UnsupportedOffer[] {
   const out: UnsupportedOffer[] = [];
   const seen = new Set<string>();
+  const year = now.getUTCFullYear();
   for (const sentence of statements(text)) {
     for (const claim of TABLE) {
-      if (sentence.question && !ASKED_OFFERS.has(claim.id)) continue;
+      if (sentence.question && !ASKED_CLAIMS.has(claim.id)) continue;
       for (const match of affirmedMatches(claim.pattern, sentence.text, COPY_NEGATION)) {
-        if (claim.supported(facts, match)) continue;
+        if (claim.supported(facts, match, year)) continue;
         const key = `${claim.id}:${match.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -443,11 +789,12 @@ export function unsupportedOffers(text: string, facts: FactsForOffers): Unsuppor
 export function unsupportedAction(
   action: { label: string; href: string; kind: string },
   facts: FactsForOffers,
+  now: Date = new Date(),
 ): UnsupportedOffer | null {
   const target = action.href.trim().toLowerCase();
   const texts = action.kind === "text" || target.startsWith("sms:") || target.startsWith("smsto:");
   if (texts && facts.acceptsTexts !== true) {
     return { claim: "text_us", match: action.href, needs: "business_facts.acceptsTexts true", source: "INV-9" };
   }
-  return unsupportedOffers(action.label, facts)[0] ?? null;
+  return unsupportedOffers(action.label, facts, now)[0] ?? null;
 }

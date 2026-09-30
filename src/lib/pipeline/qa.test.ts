@@ -11,6 +11,9 @@ const facts: BusinessFacts = BusinessFacts.parse({
   serviceArea: ["Grosse Pointe", "St. Clair Shores"],
   services: [{ name: "Roof replacement" }],
   yearFounded: 1998,
+  // The meta description and the claim say "family run" (KK7-H: a family claim
+  // needs the owner's statement in description or differentiators).
+  description: "Family run roofing company.",
 });
 
 function page(over: Partial<Section>): SitePage {
@@ -47,7 +50,10 @@ describe("QA gate", () => {
       facts,
     );
     expect(report.passed).toBe(false);
-    expect(report.findings[0]?.rule).toBe("INV-9 unsourced-claim");
+    const rules = report.findings.map((f) => f.rule);
+    expect(rules).toContain("INV-9 unsourced-claim");
+    // The same words are an award claim too (KK7-H), with no award on record.
+    expect(report.findings.some((f) => f.rule === "INV-9 unsupported-offer" && f.detail.includes("(award)"))).toBe(true);
   });
 
   it("blocks a trust signal citing a field that does not exist", () => {

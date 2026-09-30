@@ -12,6 +12,25 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-09-30 (sprint kk11): KK7-H, heritage and tenure claims
+
+Reviewed uncommitted: `src/lib/industry/{offers.ts,offers.test.ts}`, docs/07's heritage section, `bare-listing/expected-qa.json`, `src/lib/pipeline/qa.test.ts`, OFFER_RULE in `src/lib/prompts/site.ts` and its test, the six re-recorded samples. Files mode, keys unset: 6 files, 174 passed. Sources checked: 16 CFR 255.0(b) and 255.4 Example 3 (law.cornell.edu) say what docs/07 quotes. MCL 445.903(1)(a) and (c) are quoted correctly.
+
+**Merge: PASS.** The change only adds blockers. The year, decade, counted generation, relationship and minority phrase paths hold. So do negation per kk7 ("Not family owned, but locally owned" passes; "Since 1987, no job too small" blocks), questions as claims, and the "Est." split.
+
+**KK7-H: not closed.** Its deadline stands: before the API channel writes for a real business, before any preview reaches a prospect, and no later than the close of sprint ll. Each item below needs a planted test that fails first. Against a record with no `yearFounded` and no award, these all pass the full `runQaGate`:
+- **KK11-H1, bare spans.** "For over 30 years, Acme has fixed roofs", "Trusted by Warren homeowners for 30 years", "Helping families for three decades", "30+ Years", "Now in our 38th year", "since '87". KK7-H named "over N years" and "decades". Fix: in copy, match `for` or `over`/`more than`/`nearly` plus SPAN, `N+ years`, and bare `decades`, unless warranty, guarantee, old, life or last follows within three words. Also match a two-digit year after since or est., and "our Nth year".
+- **KK11-H2.** "Recognized as Best of Warren 2024" passes. Add "Best of" followed by a place and a year to VOTED.
+- **KK11-H3, loose evidence.** "Served three generations of Warren families" supports "A third-generation family business". "Serving generations of homeowners" supports "Family owned". Fix: drop GENERATIONS from `family_owned` support, and do not count "generations of" followed by customers, families, homeowners, clients or patients as evidence.
+- **KK11-H4.** "Award-winning roofer" on record supports "Winner of the 2023 Angi Super Service Award". A named award needs its name on record: `phraseOf` for the won or received branch.
+- **KK11-H5.** "Veteran-led" and "woman-led" on record support "-owned". An ownership claim needs "owned" in the evidence.
+
+**people[].years: refused today, and that stands.** It may support "N years of experience" later, when all of these hold. First, `Person.years` is documented, and labeled at owner confirm, as years in the trade. Second, the sentence names that person and has no business subject (we, our, the business name, team, combined). Third, N is at most `years`, and strictly less after "over". OFFER_RULE does not mention it until the gate allows it.
+
+**Real clock: PASS.** Only fail-to-pass drift is possible, because a fixed year or span only gets truer with time. Year precision can overstate by under a year in January. That is the precision of the record, and I accept it. "Over" is correctly strict. N1: `runQaGate` takes no `now`, so a proof replayed after a new year can differ. Record the date in the proof.
+
+**OFFER_RULE: PASS.** After "years in business", add "or years of experience". Add "and name only an award the record names".
+
 ---
 
 ## INV-1: No action without recorded, specific, express consent

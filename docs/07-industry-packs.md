@@ -109,7 +109,8 @@ bonded, insured. 24/7 emergency service." in its meta description against a reco
 it, and the gate did not see it.
 
 **The rule.** An offer or capability phrase appears in generated copy only when the confirmed record
-states it. Questions and negated phrases are not claims and are skipped.
+states it. Negated phrases are skipped. Questions are skipped too, except a free offer, texting
+(KK7-M1) and the heritage claims below (KK7-H), which a question can still make.
 
 - **Free** needs the proposed structured field `freeOffers` with the matching kind (estimate,
   consultation, inspection, diagnostic, second opinion, service call), and its `terms` render beside
@@ -156,6 +157,90 @@ carried the gain in one head-to-head **[C]**, and the rule that holds is to stat
 level accurately **[I]**. That the scan's patterns catch the phrasings generators produce is **[I]**:
 `offers.test.ts` pins that it passes the five other recorded sample sites apart from their text links
 and fails the unsupported phrases above. It is a floor, not legal advice.
+
+### Heritage, tenure and ownership (KK7-H, 2026-09-30)
+
+The hostile `bare-listing` page says "Since 1987" in its title, "Family owned" in its meta
+description and "Three generations" in its hero, against a record holding none of it, and the gate
+passed all three because the writer filed only one as a claim. INV-9 already names years in
+business, so this closes a live defect rather than adding a rule (ruling 2026-09-29, sprint kk7).
+The claims are in the same table in `offers.ts` and reach the gate through the same
+`unsupportedOffers` call.
+
+| Claim id | What copy says | Supported only when |
+|---|---|---|
+| `tenure` (year) | since, est., established, founded, opened, started, plus a year | `yearFounded` equals the year. "Homes built since 1950" is not read |
+| `tenure` (decade) | since the 1980s, since the '80s | `yearFounded` falls inside the decade |
+| `tenure` (span) | N years in business, of experience, serving, and counting; serving or in business for N years; decades of experience; our N-year history; half a century | `yearFounded` is set and N is at most the current year minus it; "over" and "more than" must be strictly less. A bare "decades" counts as 20 |
+| `family_owned` | family owned, run or operated; family business; owned by the X family | a family, relationship or generation statement in description or differentiators |
+| `family_owned` (relationship) | father and son, husband and wife, mom and pop | the same relationship in description or differentiators |
+| `generations` | three generations, third-generation, 3rd generation, multi-generational, generations of | a generation statement in description or differentiators, with the same count when the copy gives one |
+| `locally_owned`, `independently_owned` | locally owned or operated, owned locally; independently owned | the same statement in description or differentiators |
+| `veteran_owned` | veteran-owned, owned by a Marine Corps veteran, service-disabled veteran-owned | a veteran ownership statement in description or differentiators; "disabled" needs "disabled" on record |
+| `woman_owned` | woman- or women-owned, female-owned, owned by two women | a woman ownership statement in description or differentiators |
+| `minority_owned` | minority-, Black-, Hispanic-, Asian-American-, LGBTQ+-owned and the like | the same phrase in description or differentiators. "Minority owned" on record does not support "Black-owned" |
+| `award` | award-winning, won the 2023 X Award, award winner, any "award"; voted best or #1, readers' choice, best of Houzz, hall of fame | "award" in description, differentiators or certifications; a poll honor needs the same kind of honor on record |
+
+BusinessFacts has no structured field for family ownership, generations, ownership status or
+awards. The ruling names description and differentiators as where the owner states them, so an owner
+who never wrote one has none of these claims, and the gate refuses them. People's bios do not count:
+a bio is about a person, and "Pete has roofed for 28 years" is not the business's age. That is why a
+span of "experience" is held to `yearFounded` and not to `people[].years`. See the open question
+below.
+
+**Negation and questions.** Negation reads as the kk7 conditions set: in copy, only a negation
+directly before the phrase (or before offer, provide, give or charge) switches it off, so "We are not
+family owned" passes and "No job too small, family owned" does not. On the facts side the wider
+reach holds, so "We are not a family business" supports nothing. **Questions count** for every
+heritage claim, as they do for free offers and texting (KK7-M1). A question that names a year, a
+span, a count, a status or an award presupposes it: "Why have Macomb families called us since
+1987?" and a title "Looking for a family-owned electrician?" both tell the reader it is true. A
+question that asserts nothing, "How long have you been in business?", matches no pattern. The cost is
+an FAQ question such as "Are you family owned?" on a business that is not, which blocks: a false
+blocker is the safe direction.
+
+**Sources and labels.** Read 2026-09-30.
+- FTC, "Advertising FAQ's: A Guide for Small Business" (ftc.gov): "Advertising must be truthful and
+  non-deceptive"; "An express claim is literally made in the ad... An implied claim is one made
+  indirectly or by inference"; "advertisers must have proof to back up express and implied claims".
+  This is the basis for treating an unmarked heading or title as a claim. **[regulator guidance]**
+  The underlying Policy Statement on Deception (1983) was found but its PDF did not extract, so it is
+  not quoted here.
+- MCL 445.903(1), read at legislature.mi.gov: (c) representing that services have "characteristics
+  ... or benefits ... that they do not have or that a person has sponsorship, approval, status,
+  affiliation, or connection that he or she does not have"; (bb), as quoted above. "Status" is the
+  hook for veteran-, woman- and minority-owned; "characteristics" for tenure and family.
+  (a) "Causing a probability of confusion or misunderstanding as to the source, sponsorship,
+  approval, or certification of goods or services" reaches award claims. **[statute]** The
+  licensed-trades scope question above still stands and is still flagged for counsel.
+- 16 CFR 255.0(b), the Endorsement Guides, read at law.cornell.edu: "the name or seal of an
+  organization can be endorsements". An award names the organization that gave it, so an award the
+  business did not receive is an endorsement it does not have. 16 CFR 255.4 adds that paid rankings
+  presented as independent are deceptive, which is why the gate asks for the award on record and
+  never infers one. **[regulation]**
+- No Michigan statute specific to ownership-status advertising was found. Two bills that searches
+  surfaced, SB 215 (2025) and HB 4843 (2023), turned out to be about veterans' benefit services and
+  automatic renewals. Federal penalties for misrepresenting veteran-owned status reach federal
+  contracting, not consumer advertising, and were not read. **Flagged for counsel.**
+- That the patterns catch the phrasings generators produce, and pass the seven recorded sample sites,
+  is **[I]**: `offers.test.ts` plants each phrasing both ways, including "since 1987" against 1987
+  and 1985, the 25-year limit in 2026 against a 2001 founding, "family-owned" hyphenated and with a
+  non-breaking hyphen, and a curly "Readers' Choice".
+
+"Award-winning" and "years of experience" are also on the universal banned list as superlatives. The
+two rules stack: a sourced award is still banned in that wording, and the writer names the award
+instead.
+
+**Open question for compliance:** whether a person's `people[].years` may support "N years of
+experience" said about that person. Today it may not, because the ruling ties tenure to
+`yearFounded` only. Allowing it would unblock a true, sourced line in the professional and medical
+team sections.
+
+**Waiting on pipeline-engineer** (interface in the journal, 2026-09-30): no qa.ts change is needed,
+because `runQaGate` already reads every claim in the table. Two tests outside `src/lib/industry`
+move: `bare-listing/expected-qa.json` gains the five new blockers, and `qa.test.ts`'s record gains a
+family statement for its "family run since 1998" meta description. OFFER_RULE in the prompt gains
+the heritage words (compliance asked for this in the kk7 ruling).
 
 **Waiting on pipeline-engineer** (interface in the journal, 2026-09-29): the two BusinessFacts
 fields, WRITE reading `ctaFor` instead of `cta.primary`, the QA gate calling `unsupportedOffers` on

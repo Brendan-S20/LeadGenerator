@@ -4,7 +4,7 @@
   "ms": 0,
   "note": "Recorded through the handoff channel: a human ran these prompts in a Claude subscription session, so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
   "slug": "thornquay-auto-repair",
-  "recordedAt": "2026-09-29T22:36:23.209Z",
+  "recordedAt": "2026-09-30T05:55:18.339Z",
   "factsSource": "facts.json",
   "qaPassed": true,
   "modelExpectation": {
@@ -24,35 +24,35 @@
       "index": 2,
       "id": "02-write-home",
       "stage": "write",
-      "promptHash": "449c26538864ac5c",
+      "promptHash": "b2f623f19bf5b2e6",
       "responseFile": "02-write-home.response.json"
     },
     {
       "index": 3,
       "id": "03-write-check-engine-light",
       "stage": "write",
-      "promptHash": "4f2d2705a7556609",
+      "promptHash": "f7b6b4a77879fd3f",
       "responseFile": "03-write-check-engine-light.response.json"
     },
     {
       "index": 4,
       "id": "04-write-brakes",
       "stage": "write",
-      "promptHash": "7d89b7c55d24c6f1",
+      "promptHash": "2c163b6467cf74d0",
       "responseFile": "04-write-brakes.response.json"
     },
     {
       "index": 5,
       "id": "05-write-cooling-system",
       "stage": "write",
-      "promptHash": "d16b4b5c5da2d920",
+      "promptHash": "4f573985744e3a6e",
       "responseFile": "05-write-cooling-system.response.json"
     },
     {
       "index": 6,
       "id": "06-write-contact",
       "stage": "write",
-      "promptHash": "f82573d78b0101f1",
+      "promptHash": "ba24f525c75b1e45",
       "responseFile": "06-write-contact.response.json"
     }
   ]
