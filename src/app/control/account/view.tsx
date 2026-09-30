@@ -52,6 +52,14 @@ export interface AccountViewProps {
   readonly factsGate?: FactsGate;
   readonly confirmFactsAction?: FormAction;
   readonly reportFactsAction?: FormAction;
+  /**
+   * PB1a: the sale hold's line (`PACK_HELD_LINE`, or the F2 unavailable line
+   * for a hold that is not about the kind of business). Set, the confirm step
+   * and every plan render nowhere, and the line renders once: as the claimed
+   * status line (`page.tsx` puts it there), or in the plans' place under a
+   * canceled plan's own line.
+   */
+  readonly heldLine?: string | null;
 }
 
 export function AccountView({
@@ -70,9 +78,11 @@ export function AccountView({
   factsGate,
   confirmFactsAction,
   reportFactsAction,
+  heldLine,
 }: AccountViewProps) {
   const choosable = subscription.state === "claimed" || subscription.state === "canceled";
-  const step = choosable && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
+  const held = choosable && typeof heldLine === "string" ? heldLine : null;
+  const step = choosable && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
   // With the step on, a plan button renders only for confirmed facts.
   const plansOpen = !factsGate || checkoutAllowed(factsGate);
   return (
@@ -133,7 +143,15 @@ export function AccountView({
         <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} />
       ) : null}
 
-      {choosable && (
+      {/* PB1a: the hold wins. A claimed tenant's status line already says it;
+          a canceled one gets it here, once, in the plans' place. */}
+      {held && subscription.state === "canceled" ? (
+        <section className="pick">
+          <p className="np-body plans-held">{held}</p>
+        </section>
+      ) : null}
+
+      {choosable && !held && (
         <section className="pick">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {plansOpen ? (

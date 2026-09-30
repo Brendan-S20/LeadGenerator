@@ -3,7 +3,16 @@ import { notFound } from "next/navigation";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { checkClaimAccess } from "@/app/_lib/accounts/claim-access";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
-import { CLAIM_PITCH, claimHeadline, claimSentLine, EMAIL_ASK_HELP, EMAIL_ASK_LABEL, SEND_LINK_BUTTON } from "@/app/_lib/accounts/copy";
+import {
+  CLAIM_PITCH,
+  claimHeadline,
+  claimSentLine,
+  EMAIL_ASK_HELP,
+  EMAIL_ASK_LABEL,
+  PACK_HELD_LINE,
+  PACK_HELD_TITLE,
+  SEND_LINK_BUTTON,
+} from "@/app/_lib/accounts/copy";
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
@@ -48,9 +57,28 @@ export default async function ClaimPage({
   const token = typeof q.k === "string" ? q.k : null;
   const access = await checkClaimAccess(slug, token);
   if (!access.ok || token === null) notFound();
-  // PB1: a held tenant (professional_b2b, or a pack that cannot be shown)
-  // gets the gate's one notFound, the same page as a bad link.
-  if ((await saleHoldOf(slug)).held) notFound();
+  // PB1 / PB1a (docs/03, ruling kk23b): the hold, only after the token has
+  // verified, so a prober without one still gets the one 404. `pack_held`
+  // gets the approved title and line; `no_site` and `no_inputs` keep the 404;
+  // `read_failed` gets the approved generic line. No form in any of them.
+  const hold = await saleHoldOf(slug);
+  if (hold.held) {
+    if (hold.why === "no_site" || hold.why === "no_inputs") notFound();
+    return hold.why === "pack_held" ? (
+      <main className="claim np-container-narrow">
+        <style>{HELD_CSS}</style>
+        <p className="np-eyebrow">CustomerReady</p>
+        <h1 className="np-h1">{PACK_HELD_TITLE}</h1>
+        <p className="np-body">{PACK_HELD_LINE}</p>
+      </main>
+    ) : (
+      <main className="claim np-container-narrow">
+        <style>{HELD_CSS}</style>
+        <p className="np-eyebrow">CustomerReady</p>
+        {errorMessage("read_failed")}
+      </main>
+    );
+  }
 
   const prospect = access.prospect;
   const subscription = await loadSubscription(slug);
@@ -170,6 +198,9 @@ function errorMessage(error: string | undefined) {
     </p>
   );
 }
+
+/** The held page's frame, the not-found page's own. */
+const HELD_CSS = `.claim{padding:40px 20px 96px}.claim h1{margin:6px 0 14px}`;
 
 const CSS = `
 .claim{padding:40px 20px 96px}

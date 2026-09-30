@@ -6,6 +6,8 @@ import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf }
 import type { BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
+import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { accountModel } from "./model";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
@@ -55,10 +57,16 @@ export default async function AccountPage({
   // L10-kk2: the confirm step, only where a plan can be chosen. `off`, with no
   // read, while FACT_CONFIRM_STEP_ENABLED is false. Read before the model, so
   // the claimed line follows it (KK6-F2).
-  const factsGate: FactsGate =
-    subscription.state === "claimed" || subscription.state === "canceled" ? await loadFactsGate(session.slug) : { kind: "off" };
+  const choosable = subscription.state === "claimed" || subscription.state === "canceled";
+  // PB1 / PB1a: where a plan could be chosen, the sale hold first. A held
+  // tenant's page shows one line in place of the claimed line and the plans,
+  // and the confirm step is not read or shown (the hold wins, flag on or off).
+  const saleHold: SaleHold | null = choosable ? await saleHoldOf(session.slug) : null;
+  const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
+  const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
-  const statusView = await statusViewFor(session.slug, model.displayState, model.line);
+  const baseView = await statusViewFor(session.slug, model.displayState, model.line);
+  const statusView: AccountStatusView = heldLine !== null && baseView.state === "claimed" ? { ...baseView, line: heldLine } : baseView;
 
   return (
     <AccountView
@@ -75,6 +83,7 @@ export default async function AccountPage({
       updateCardAction={updateCardAction}
       signOutAction={signOutAction}
       factsGate={factsGate}
+      heldLine={heldLine}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
     />
@@ -97,6 +106,11 @@ async function statusViewFor(slug: string, state: AccountDisplayState, line: str
     exportProfile: exportProfileSentence(managerAccess),
     exportSite: exportSiteSentence(domain),
   };
+}
+
+/** PB1a: the held line only for the kind of business; any other hold reason gets the approved F2 unavailable line. */
+function heldLineOf(hold: Extract<SaleHold, { held: true }>): string {
+  return hold.why === "pack_held" ? PACK_HELD_LINE : CLAIMED_FACTS_LINES.unavailable;
 }
 
 async function safePreviewLink(slug: string): Promise<string | null> {

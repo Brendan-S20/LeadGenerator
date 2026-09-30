@@ -110,6 +110,18 @@ export const CLAIMED_FACTS_LINES: Readonly<Record<"needs_confirmation" | "held" 
   unavailable: "Plans are not open yet. We can't show you your business facts right now.",
 });
 
+/**
+ * PB1a, approved verbatim (docs/03, "Ruling 2026-09-30 (sprint kk23b): PB1a
+ * held line"), for a sale hold with `why: "pack_held"` only: on /account in
+ * the claimed status line's place and the plans' place, once; on
+ * /claim/<slug>, under `PACK_HELD_TITLE`, only after the share token
+ * verifies. The other hold reasons are not about the kind of business, so
+ * they never show it: /account shows `CLAIMED_FACTS_LINES.unavailable`, the
+ * claim page its 404 or its generic line.
+ */
+export const PACK_HELD_LINE = "Plans are not open yet for businesses like yours.";
+export const PACK_HELD_TITLE = "Not open yet";
+
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {
   return `Canceled, effective ${date}. No fee, no notice period. You're welcome to come back any time.`;

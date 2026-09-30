@@ -23,10 +23,8 @@ vi.mock("@/app/_lib/sites/store", () => ({
     slug === "vandenberg-roofing" ? { slug, facts: { displayName: "Vandenberg Roofing", city: "Grand Rapids", phone: "(616) 555-0100" } } : null,
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription: async () => ({ ownerEmail: null, state: "none" }) }));
-const hold = vi.hoisted(() => ({ held: false }));
-vi.mock("@/app/_lib/billing/sale-hold", () => ({
-  saleHoldOf: async () => (hold.held ? { held: true, why: "pack_held" } : { held: false }),
-}));
+const hold = vi.hoisted(() => ({ value: { held: false } as { held: false } | { held: true; why: "pack_held" | "no_site" | "no_inputs" | "read_failed" } }));
+vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => hold.value }));
 vi.mock("./actions", () => {
   const requestMagicLinkAction = async () => undefined;
   requestMagicLinkAction.bind = (_this: unknown, ...args: unknown[]) => {
@@ -82,16 +80,49 @@ describe("ClaimPage gate", () => {
   });
 });
 
-describe("PB1: a held tenant's claim page is the gate's one notFound", () => {
-  it("the slug's own token, but the sale hold holds it: notFound, nothing bound", async () => {
+describe("PB1a: the claim page for a held tenant, after the share token verifies", () => {
+  const withHold = async <T,>(value: typeof hold.value, run: () => Promise<T>): Promise<T> => {
+    hold.value = value;
+    try {
+      return await run();
+    } finally {
+      hold.value = { held: false };
+    }
+  };
+
+  it("pins the title and the line character for character", async () => {
+    const { PACK_HELD_LINE, PACK_HELD_TITLE } = await import("@/app/_lib/accounts/copy");
+    expect(PACK_HELD_TITLE).toBe("Not open yet");
+    expect(PACK_HELD_LINE).toBe("Plans are not open yet for businesses like yours.");
+  });
+
+  it("pack_held: the approved title and line, no form, nothing bound", async () => {
     const k = await mintPreviewToken("vandenberg-roofing");
     const before = seen.bound.length;
-    hold.held = true;
-    try {
-      expect(await outcome("vandenberg-roofing", { k })).toBe("NEXT_NOT_FOUND");
-    } finally {
-      hold.held = false;
-    }
+    const html = (await withHold({ held: true, why: "pack_held" }, () => outcome("vandenberg-roofing", { k }))).replace(/&#x27;/g, "'");
+    expect(html).toContain('<h1 class="np-h1">Not open yet</h1>');
+    expect(html.split("Plans are not open yet for businesses like yours.")).toHaveLength(2);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("There is no site to claim at this link.");
     expect(seen.bound.length).toBe(before);
+  });
+
+  it("without a valid token a held tenant is still the one 404: no pack leaks", async () => {
+    const probes: Record<string, string>[] = [{}, { k: "" }, { k: await mintPreviewToken("other-roofing") }];
+    for (const q of probes) {
+      expect(await withHold({ held: true, why: "pack_held" }, () => outcome("vandenberg-roofing", q))).toBe("NEXT_NOT_FOUND");
+    }
+  });
+
+  it("no_site and no_inputs keep the existing 404; read_failed shows the approved generic line", async () => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    for (const why of ["no_site", "no_inputs"] as const) {
+      expect(await withHold({ held: true, why }, () => outcome("vandenberg-roofing", { k })), why).toBe("NEXT_NOT_FOUND");
+    }
+    const html = (await withHold({ held: true, why: "read_failed" }, () => outcome("vandenberg-roofing", { k }))).replace(/&#x27;/g, "'");
+    expect(html).toContain("Something went wrong. Try again.");
+    expect(html).not.toContain("Plans are not open yet for businesses like yours.");
+    expect(html).not.toContain("Not open yet");
+    expect(html).not.toContain("<form");
   });
 });

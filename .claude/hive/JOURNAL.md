@@ -3361,6 +3361,12 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - privacy.md: PV2 paragraph as ruled; "We only put confirmed facts on your site." replaced by the approved "Until you confirm them..." sentence; the F5 sentence held out, note says why. terms.md TM8 not touched (not mine this sprint), and it waits on F5 too.
 - Queen runs: `npx tsc --noEmit`, `vitest run src/app/_lib/accounts src/app/control/account`, check-style on the three files. Grep em dash and tell scans: 0 hits.
 
+### 2026-09-30, sprint kk23, growth: PB1a drafts and the kk23 privacy sentence (report only, no file changed but this one)
+- KK23-PB1a: three options for the professional-services hold line plus a claim-page title, handed back as text; recommended "Plans are not open yet for businesses like yours." Platform wires after compliance pins.
+- Collision flagged: for a PB1-held tenant, the F2 claimed lines, FACTS_PLANS_WAIT_LINE and the confirm step all say confirming opens plans, which would be false. They must not render beside the PB1a line.
+- kk23 privacy sentence NOT applied: the ruling says it ships only with the step flag on. It goes after "…our own research." in privacy.md "When you check the facts on your site". The Note there still says the held sentence waits on F5; F5 is built and the sentence is still refused, so that Note is stale and needs the kk23 text.
+- Follow-up (queen's go-ahead): the stale Note in privacy.md is fixed, Note text only. The old sentence is recorded as refused for good under kk23, and the replacement sentence and TM8 ship only with the flag on. The replacement sentence itself is NOT on the page. Grep em dash and tell scan: 0 hits. Uncommitted.
+
 ### 2026-09-30, sprint kk22, pipeline-engineer: gateSample at the fixture contract, KK7-F1 prompt and gate
 - `gateSample` gates at `sample.claimsContract`, or at the fixture's recorded contract when a caller omits it; `loadSampleFixture` now carries it. All samples are 1, so the gate output is unchanged. WRITE now says "directly beside the action", and `free-offer-terms` is section scoped, with title and meta needing the terms in some section.
 - Proof: 7 new tests red on 4ff4a38 (7 failed, 165 passed), all green after; 439 of 439 contract 1 hashes identical (renders, 45 prompts, replays), so no re-record is needed, since no fixture has `freeOffers`; tsc 0; src/lib, src/app/site and src/app/control/samples: 116 files, 2824 passed.
@@ -3385,3 +3391,11 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - KK22-T1: `sites/report-fence.test.ts` is a compiler scan. It pins 16 exact reader modules and forbids pipeline, prompts, render, app/site and 17 generation and promote modules; planted imports and a planted real read go red. Every new test was red first. Proof: tsc 0; `vitest run src/app` 171 files, 1824 passed, 103 skipped, fence included.
 
 - 2026-09-30 kk22, platform-engineer: `gateServedBytes` now passes `facts` to `gateRenderedSite` (KK7-F1), so the served gate no longer fails closed on drawn offer terms. New `sites/served-gate-offer.test.ts` was red first (offer-terms-unplaced), then 3 of 3 passed. tsc 0; `vitest run src/app/_lib src/lib/pipeline`: 146 files, 2185 passed, 92 skipped (uncommitted).
+
+### 2026-09-30, sprint kk23, pipeline-engineer: KK23-F1a and F1b
+- `INV-9 free-offer-condition` blocks a word from the closed condition list outside the verbatim terms in any sentence naming an offer with terms, whether or not the offer has a button; `INV-9 free-offer-in-search-text` blocks such an offer in the title or meta description (it replaces the old title and meta rule). WRITE hears both only when a record carries terms, so the 45 recorded prompts are unchanged.
+- Proof: 6 tests red on eb33d0d, all green after; 439 of 439 contract 1 hashes identical; tsc 0; src/lib, site, _lib/sites: 138 files, 3000 passed.
+
+### 2026-09-30, sprint kk23b, platform-engineer: PB1a held line (uncommitted)
+- `PACK_HELD_LINE` and `PACK_HELD_TITLE` pinned in accounts/copy.ts. The claim page shows them for pack_held only after the token verifies; no_site and no_inputs keep the 404, and read_failed gets the generic line. /account shows the held line once (other reasons get the F2 unavailable line), with no plans and no confirm step, and the gate is not read; chooseTierAction still refuses.
+- Fail-first: `control/account/pack-held.test.ts` (real page.tsx, flag getter on and off; 7 red, then 11/11) and 2 red claim-page cases (then 6/6). Proof: tsc 0; `vitest run src/app` 173 files, 1841 passed, 103 skipped, fence included.
