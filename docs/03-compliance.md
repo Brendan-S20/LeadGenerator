@@ -12,6 +12,167 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint mm1): landing v6
+
+**Reviewed (702ae8b, docs only):**
+- `docs/copy-funnel-spec.md` section 15 (growth);
+- `docs/design/landing-v6-visuals.md` (designer), with section 7 as the questions;
+- the mock screenshots in the scratchpad `mm1-mock/shots/`, at 390 and 1280: `index`, `today` and `hero-strip-alt`.
+
+**Read against:**
+- FX1 to FX3, SG1 to SG9, and W1 to W3 (kk5);
+- ll1 Part 1 (the motif and the wireframe) and Part 2 (LF2, LF3, LF9, and the count);
+- ll3 S2, the ll3b pins and T1 to T6, and the ll4 labels;
+- kk31, U6, INV-5, INV-7, INV-9, INV-14, INV-29 and INV-30;
+- hard rules 10 and 11.
+
+No new primary source was read. The style check is clean on both documents.
+
+**Verdict: PASS as a spec, with three refusals and two re-cuts.** Nothing is built. Each condition below binds the build commit, and that commit comes here with screenshots at 390 and 1280. Only V6-C1 and V6-L1 render today.
+
+**The four questions.**
+- **Consent:** nothing here acts for a customer.
+- **Reviews:** every rating, star, review and "5.0 on Google" shape on the reference page is refused, and the refusals are right.
+- **Third-party data:** none is used. The samples are fictional under SG1, and no Places content appears.
+- **Cold email:** nothing here is sent.
+
+**The reference page.** The designbox screenshots stay in the scratchpad and never enter the repo. No sentence, illustration or asset of theirs is used, and their name stays out of customer copy, as 15.0 says. Taking the structure and the device of a picture beside every claim is fine.
+
+### Findings that bind the build, most severe first
+
+**MM1-F1. The signal rings behind the product shot: refused.**
+- **Where:** `landing-v6-visuals.md` 3.1, "The signal rings sit behind the phone", and spec 15.4, "The rings stay behind it".
+- **What would happen:** in `index-1280-hero.png` and `index-390-hero.png`, the rings radiate from a phone showing "Call (313) 555-0148". ll1 Part 1 bars the motif from appearing with a number or a call control, because that reads as calls arriving, the K3-N1 outcome claim. The hero strip alternate does the same three times.
+- **The fix:** when the product shot renders, the hero carries no rings. The rings stay with the wireframe (today) and at the final ask. A test pins that no element with the ring class shares a band with a sample image.
+
+**MM1-F2. Sample images in `public/` before the gallery flip: refused.**
+- **Where:** design section 8 says the images can "land first and stay unreferenced".
+- **What would happen:** a file in `public/` is served whether or not anything links to it. That is the FX1 lesson: the old product shots were fetchable and carried a fixture's numbers in pixels. G1 (the LARA name search) is not done for any of the six names. Shots of names not yet cleared would be public.
+- **The fix:** the images land in a served path only in or after the commit that flips `SAMPLES_GALLERY_APPROVED`. Until then they live outside `public/`, or are not committed. A static import counts as a served path.
+
+**MM1-F3. The address bar's host.**
+- **Where:** FX2 asks for the real sample path. The mock reads `customerready.app/samples/<slug>`, and the product domain is still undecided.
+- **The fix:** the bar's host is read from the same constant the control host serves under, never typed. If the domain changes, the shots are retaken (C8).
+
+**MM1-F4 and F5:** the two re-cuts, V6-R9 and V6-O2, below.
+
+### Pins
+
+Each line marked `Approved:` is approved verbatim, and becomes one constant that is imported and never retyped.
+
+- **V6-C1.** Approved: "Call and Text buttons"
+  - It renders now, and only with V5-P3 or P3b and V5-P4 directly under it, since they carry the conditions.
+  - It is withdrawn in any commit that removes V5-P4.
+- **V6-C2.** Approved, under `LEADS_REACH_OWNER`: "The quote form"
+- **V6-R0.** Approved, under `LEADS_REACH_OWNER`: "What happens when someone sends a request"
+- **V6-R1.** Approved: "They fill in the form."
+- **V6-R2.** Approved: "They see where it went."
+- **V6-R3.** Approved: "The page they land on says their request is on its way to you."
+  - It rests on LC-S2, and is re-cut in any commit that changes LC-S2.
+- **V6-R4.** Approved: "If you have a phone number, that page shows it too, for anything urgent."
+  - It rests on LC-S3 and its phone condition.
+- **V6-R5.** Approved: "If they gave an email address, you can reply from your inbox."
+  - True as built: the endpoint refuses a malformed email (`fields.ts`), so any stored email is a single address, and `requesterReplyTo` sets Reply-To from it.
+  - It is withdrawn if either check is loosened.
+- **V6-R6.** Approved: "It waits in your account."
+- **V6-R7.** Approved: "Your account lists your requests. You can delete one, or download them all as a CSV file."
+  - It rests on the ll4 owner list.
+- **V6-R8.** Approved: "You reply."
+- **V6-R9, re-cut (MM1-F4).**
+  - **Why:** "We never call, text or email the person who asked." is false in one case we built. P14 tells a requester to write to CustomerReady to see or delete their request, and we answer that.
+  - Approved: "We never call, text or email the person who asked, unless they write to us first."
+  - **Coupling:** it is withdrawn in any commit that sends a requester anything other than a reply to their own message to us. LF7's fence stays its proof.
+- R1 to R9 all render under `LEADS_REACH_OWNER` only.
+- **V6-O1.** Approved, under `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`: "Quote requests"
+- **V6-O2, re-cut (MM1-F5).**
+  - **Why:** "You collect them, not us" reads as "we do not hold them". We store them for up to 180 days (P8, P12).
+  - Approved, same two flags: "You collect them. We store them and send them to you, and your account lets you download them all."
+  - **Coupling:** it rests on T1 and the CSV download. Counsel's T1 role split stays the reason for `TERMS_PAGE_APPROVED`.
+- **V6-L1.** Approved: "If you already have a website"
+  - It sits only over the 13.4 listing band, as specified. If that band's content changes, the eyebrow comes back here.
+
+### Growth's three questions
+
+**1. The ownership panel moving to band 10: accepted.**
+- No ruling ties it to the hero.
+- The hero keeps its price line with `DISCLOSURE_GBP` beside it.
+- `PROOF_OWNERSHIP_CELL` keeps ownership on the first scroll.
+- The title's coupling in `landing-copy.ts` travels with it.
+- **Condition:** `DISCLOSURE_GBP` keeps its three placements (hero, strip, ladder), by test. Fewer is refused (ll1).
+
+**2. An empty speech bubble in the Text pill: the same case as the phone glyph, accepted.**
+- It is an empty outline. No dots, which read as a message arriving, and no text, badge, count or motion.
+- It sits only where V5-P4's condition is stated beside it.
+- INV-7 is not engaged: the button opens the visitor's own messaging app, and we send nothing.
+
+**3. The request-path drawings, and every v6 drawing outside a sample shot: under W1 to W3, yes.**
+- This covers the band 5 crop, the band 6, 7 and 8 fragments, the band 9 tiles and the band 10 icons.
+- **W1 extends:** the build gives them one container class. A test pins that each one renders no text node, no `img` or `picture`, no `svg` with `text`, and stays `aria-hidden`.
+- **W2 and W3 apply unchanged.**
+- **The ll1 motif bar applies in band 9 as well, as 15.9 proposes:** no person, notification, badge, unread dot, time, number, star, calendar, booked tick or motion.
+
+### The designer's C1 to C8
+
+**C1: a bar present but too small to read is accepted, on conditions.**
+- FX2's second clause, the caption, exists because a framed shot shrinks the bar. "Visible" means present and recognisable, not legible at thumbnail scale.
+- At 1280 the bar reads in both frames, and the source images carry it at full size.
+- **Conditions, by the capture assertions and the 390 and 1280 shots:**
+  - the bar is whole and uncropped in every `srcset` variant;
+  - no frame, including the overlapping phone, covers the laptop's bar;
+  - the caption is a `figcaption` in the same `figure`, at body size, overlapped by nothing at either width;
+  - FX2's alt text names the sample's trade.
+
+**C2: the hero strip is refused. One sample only.**
+- FX2 is one shot with one caption directly under its frame.
+- Three made-up businesses side by side in the hero is the picture a buyer reads as a client list, which is the SG8 harm.
+- `hero-strip-alt-390-hero.png` shows the failure: the one caption is printed over the phones and cannot be read.
+- The strip's job belongs to band 4, where every card carries its own SG4(c) label.
+
+**C3: the text-free outline. The form drawn with labels is refused.**
+- **Why.** A faithful drawing of our form has LC-C1 directly above "Send Request" (LF2). LC-C1 names the business, so a faithful drawing needs a business name. That is the FX2 case, and a drawing cannot carry the SG4(a) bar.
+- **The mock's version.** It leaves the consent line out, so it shows a form we do not ship. The fields also differ by pack (town or ZIP, and year, make and model).
+- **What carries the words instead.** V5-P6 beside the drawing says what the form asks.
+- **Applies to** band 5 column 2 and band 9 step 1.
+
+**C4:** as question 2, accepted.
+
+**C5:** as question 3, yes.
+
+**C6: no labelled example of either is pinned.** I agree with the designer, with one correction.
+- **The correction:** the `lead_received` words are pinned (ll3).
+- **The email:** drawing it needs a requester's name and number, which is an invented person on the page.
+- **The count:** an example count is a number on a page that bars outcome numbers (ll1 Part 2).
+- **The count glyph:** its redraw to equal bars or a week grid (15.9, 15.15 item 3) is a condition of the commit that turns `LEAD_COUNT_LIVE` on.
+
+**C7: five samples on the landing and six in the gallery is accepted.**
+- **The premise is stale.** KK23-PB1b is met for bookkeeping (kk31). What remains is tallypine's re-record, and that gates the gallery flip itself.
+- **What follows:** at the flip, tallypine is either re-recorded and may appear in both, or absent from both. The landing row is always a subset of what the gallery serves.
+- **What the page may not say:** no count of samples appears anywhere (15.6).
+
+**C8: the manifest plus a CI test is accepted for drift, on conditions.**
+- **The first set comes here.** The first committed shot set, which lands with the gallery flip under MM1-F2, comes here with 390 and 1280 screenshots.
+- **The test runs in CI's check mode** and fails on a changed facts digest or page hash.
+- **Capture refuses** unless the sample passed `gateSample`, `gateServedBytes` and `sampleDocumentProblems`, and the bar is the first element and inside the frame.
+- **After the first set,** a regenerated shot that only refreshes the manifest does not come back here.
+- **These do come back here:** a change to which sample is the hero, the frame, the crop, the caption, the address bar, or the capture assertions.
+
+### `FOUNDER_PHOTO_APPROVED`: accepted as a flag, on conditions
+
+U6 governs photos a customer sends us. It does not reach Brendan's own photo. What governs that photo is consent, rights, provenance and what the picture implies. The flag may be true only when all of these hold:
+
+- **FP1.** Brendan's written yes in the journal names the file and confirms it is a real, unaltered photo of him. It is not AI-generated, not a composite, and not stock.
+- **FP2.** He took it, or the photographer's written permission for use on this site is recorded with it (INV-14 in spirit).
+- **FP3.** No other identifiable person appears, and no third-party mark or customer's business appears: no logo on clothing, no vehicle, no storefront. Any of those implies a partner or a client.
+- **FP4.** Metadata is stripped, by a test that reads the shipped bytes. It is self-hosted, with no outside request (INV-30 in spirit).
+- **FP5.** Its alt text is pinned here before it ships.
+- **FP6.** It is one photo beside the founder note. It is never a team picture, never a placeholder silhouette while the flag is false, and never reused as a picture of a customer or of the work.
+
+### Also accepted
+
+- **Every REFUSE row in 15.1.** Each reason is right.
+- **The mock as a record.** It is not approved copy.
+- **Growth's 15.15 item 1 (no channel after purchase).** This is a product gap. It becomes compliance once Phase 3 profile work exists, because INV-5's seven business days start at the customer's notice, and that notice needs somewhere to land. It comes back with Phase 3. Today the photo takedown runs through `NORTHLIGHT_REPLY_TO` (U2).
+
 ## Ruling 2026-10-01 (sprint ll5): lead delivery and placement
 
 **Reviewed (all committed, capture still off):**
