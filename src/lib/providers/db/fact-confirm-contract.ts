@@ -225,15 +225,11 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
   // ------------------------------------------------- 0023, verified_source
   //
   // 0023 records a source only on a report that names practiceArea
-  // (`fact_corrections_source_for_area`, compliance kk28), and practiceArea
-  // joins FACT_CONFIRM_FIELDS only at the release flip. Until then no report
-  // the provider admits can hold a source, so the recording cases skip, and
-  // what runs today is the refusal. platform's verified-source.pg.test.ts
-  // proves recording at the SQL level meanwhile.
+  // (`fact_corrections_source_for_area`, compliance kk28). practiceArea joined
+  // FACT_CONFIRM_FIELDS at the release flip (sprint kk31), so the recording
+  // cases run on the fake and on scratch Postgres, beside the refusal.
 
-  const AREA_REPORTABLE = (FACT_CONFIRM_FIELDS as readonly string[]).includes("practiceArea");
-  const AREA_SKIP = "(skipped until the release flip adds practiceArea to FACT_CONFIRM_FIELDS)";
-  const areaReport = (over: Partial<FactCorrectionInsert> = {}) => report({ fields: ["practiceArea" as never], ...over });
+  const areaReport = (over: Partial<FactCorrectionInsert> = {}) => report({ fields: ["practiceArea"], ...over });
 
   it("a source on a report that does not name practiceArea is invalid_request before any write, open or resolved, and nothing changes", async () => {
     const db = await ready();
@@ -263,7 +259,7 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
     await refusal(() => db.factCorrections.resolve(A, randomUUID(), { ...ACT, verifiedSource: "LARA" }), "not_found");
   });
 
-  it.skipIf(!AREA_REPORTABLE)(`a practice-area report resolved with a source records it, reads it back on resolve and list, and every source on the list is accepted ${AREA_SKIP}`, async () => {
+  it(`a practice-area report resolved with a source records it, reads it back on resolve and list, and every source on the list is accepted`, async () => {
     const db = await ready();
     for (const [i, source] of FACT_CORRECTION_VERIFIED_SOURCES.entries()) {
       const open = await db.factCorrections.insert(A, areaReport({ reportedAt: `2026-09-29T15:00:0${i}.000Z` }));
@@ -276,7 +272,7 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
     expect((await db.factCorrections.listBySlug(A)).map((r) => r.verifiedSource)).toEqual([...FACT_CORRECTION_VERIFIED_SOURCES]);
   });
 
-  it.skipIf(!AREA_REPORTABLE)(`a source is set only by the resolving act: offered to a practice-area report already resolved, it is a conflict and changes nothing ${AREA_SKIP}`, async () => {
+  it(`a source is set only by the resolving act: offered to a practice-area report already resolved, it is a conflict and changes nothing`, async () => {
     const db = await ready();
     const plain = await db.factCorrections.insert(A, areaReport());
     const resolvedPlain = await db.factCorrections.resolve(A, plain.id, ACT);

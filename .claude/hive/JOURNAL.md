@@ -3459,3 +3459,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-10-01, sprint kk30, pipeline-engineer: KK29-T1b
 - The your/their exemption in offers.ts `licensed_title` now lapses after a copula or when the name word is in the sentence. 2 tests red on 79ca673, all green after; 439 of 439 hashes identical; tsc 0; src/lib and site: 117 files, 2816 passed.
+
+### 2026-10-01, sprint kk31, platform-engineer (single writer): the practice-area release (uncommitted, for compliance)
+- `practiceArea` is confirmable everywhere: CONFIRMABLE_FACT_KEYS, the provider's FACT_CONFIRM_FIELDS, FACT_LABELS "Type of business", and PRACTICE_AREA_LABELS with the six approved values, pinned. The app and provider pins now read 0022's lists, both ways. The verified-source recording cases are un-skipped. `PRACTICE_AREA_RELEASE_ENABLED` is true. The ADR-0027 voiding test uses the default key list.
+- New practice-area-release.test runs end to end on real stores: accounting, bookkeeping and consulting claim and choose a plan once confirmed; law, insurance, financial advice and an absent area hold with the PB1a line; KK28-N1 still refuses. 7 cases are red with the flag off.
+- tsc 0; `vitest run src/app src/lib`: 292 files, 4677 passed, both fences green; scratch pg 27 files, 217/217, none skipped. Screens are in scratchpad/kk31-release/ (390 and 1280, "Type of business: Bookkeeping").

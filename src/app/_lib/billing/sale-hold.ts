@@ -34,14 +34,16 @@ export const PACKS_HELD_FROM_SALE: readonly PackId[] = Object.freeze(["professio
  * `PRACTICE_AREAS_HELD_FROM_SALE` (law, insurance, financial advice) and an
  * absent area, as `pack_held`, so PB1a's approved line still applies.
  *
- * Off until the owner can confirm the area: the release rests on the owner
- * having confirmed it at checkout (the facts gate requires every stated fact
- * confirmed), and that needs `practiceArea` in `CONFIRMABLE_FACT_KEYS`, with
- * its label and the db provider's field list. A test holds this switch equal
- * to that membership, so neither moves without the other. Off, every
- * professional_b2b tenant is held exactly as before.
+ * The release rests on the owner having confirmed the area at checkout (the
+ * facts gate requires every stated fact confirmed), so it is on only while
+ * `practiceArea` is in `CONFIRMABLE_FACT_KEYS`, with its label and the db
+ * provider's field list. A test holds this switch equal to that membership,
+ * so neither moves without the other. Off, every professional_b2b tenant is
+ * held. ON since sprint kk31: Brendan approved the release, and compliance
+ * kk29 listed the conditions this flip meets (KK29-T1b, the area
+ * confirmable with its approved labels, the recording contract cases green).
  */
-export const PRACTICE_AREA_RELEASE_ENABLED = false as boolean;
+export const PRACTICE_AREA_RELEASE_ENABLED = true as boolean;
 
 export type SaleHold = { readonly held: false } | { readonly held: true; readonly why: "pack_held" | "no_site" | "no_inputs" | "read_failed" };
 

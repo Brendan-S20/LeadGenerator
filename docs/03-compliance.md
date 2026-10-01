@@ -12,6 +12,47 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint kk31): practice-area release
+
+**What was reviewed.**
+- The uncommitted flip on 09067e3: `fact-confirm-copy.ts` and its test, `fact-confirm.ts`, `billing/sale-hold.ts`, `attestations.ts` and its test, `facts-digest-routing.test.ts`, the provider's `types.ts`, `fact-confirm-contract.ts` and its fake test, and the new `practice-area-release.test.ts`.
+- Pushed 09067e3 (KK29-T1b).
+- The screenshots in the scratchpad `kk31-release/`.
+
+**How it was run.** Files mode, 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- Suites: account, accounts, billing, `_lib/sites`, `providers/db` and industry. 82 files, 1042 passed, 163 skipped.
+- This office reran its kk29 probe against 09067e3.
+
+**PASS. The release may merge.**
+
+**KK29-T1b is met.**
+- These block on an unlicensed record: "Tally Books is your CPA." and "Your CPA, Tally Books."
+- These pass, as before: "We work alongside your CPA.", "We hand your CPA a clean packet." and "Their CPA files it."
+
+**Each kk29 condition is met.**
+1. `practiceArea` is in `CONFIRMABLE_FACT_KEYS` and `FACT_CONFIRM_FIELDS`. The app and provider lists equal 0022's CHECK lists both ways, and a pin holds that.
+2. The label "Type of business" and the six values are the kk27 text, character for character, and pinned. The step shows the value label, never the stored enum. The 390 screenshot reads "Type of business" over "Bookkeeping", with no explanatory line.
+3. The verified-source contract cases run green on fake and on scratch Postgres, with nothing skipped.
+4. The release pin moves with the confirmable membership.
+
+**The release test covers the routing as ruled.**
+- Accounting, bookkeeping and consulting are released. They reach billing only after the owner confirms the area.
+- Law, insurance, financial advice and an absent area stay `pack_held`. They show the PB1a line and refuse.
+- An unlicensed "Tally Books CPA" record is refused at the confirm step (KK28-N1).
+- With the flag false, seven of the nine cases are red. That is the proof the flag is what releases the sale.
+
+**Accepted.**
+- **Earlier confirmations do not count for the new field.** A confirmation recorded before this lacks a `practiceArea` row, so a tenant with an area must confirm again. That is the right failure: nothing is sold on an unconfirmed area. No live tenant has an area today.
+
+**Recommended, not required.**
+- **Show the area in /ops.** Show the area, and the `ops_audit` source row behind it, on the /ops prospect view, so an operator sees why a professional tenant is held or released.
+- **Areas outside professional_b2b.** The sale hold reads the area only for `professional_b2b`. An area set on any other pack is shown on that tenant's step and does nothing. `import-prospect` should warn when it sets an area on a record whose served pack is not `professional_b2b`.
+
+**Standing.**
+- Law, insurance and financial advice stay held under PB1 until counsel confirms the MRPC item and this office registers the insurer and SEC 206(4)-1 rules.
+- KK23-PB1b is met for bookkeeping by this release. Tallypine's re-record still precedes the gallery flip.
+- Every released sale still needs `BILLING_LIVE_ENABLED` and its L10 list, KK26-L1 included.
+
 ## Ruling 2026-10-01 (sprint kk29): N1 and the source record
 
 **Reviewed.** Pushed fc0a6dd and 9c890b0, under rule 6, together with migration 0023 and the queen's journal entry for applying 0022 and 0023 live.

@@ -1434,7 +1434,7 @@ export interface PreviewPurgeTable {
 // dropped. Neither namespace can delete: both tables are append-only in the
 // schema, and the one change a correction admits is its resolution, once.
 
-/** 0021's field list, in the app's display order. Every `BusinessFacts` key except `tenantId` and `sample`. */
+/** 0021's field list plus 0022's `practiceArea`, in the app's display order. Every `BusinessFacts` key except `tenantId` and `sample`. */
 export const FACT_CONFIRM_FIELDS = [
   "displayName",
   "legalName",
@@ -1468,6 +1468,7 @@ export const FACT_CONFIRM_FIELDS = [
   "insuranceAccepted",
   "specialties",
   "gallery",
+  "practiceArea",
 ] as const;
 
 export type FactConfirmField = (typeof FACT_CONFIRM_FIELDS)[number];

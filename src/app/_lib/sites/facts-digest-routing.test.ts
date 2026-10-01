@@ -15,11 +15,11 @@ import type { ServedSite } from "./store";
  *
  *   1. A record without the area keeps a byte-identical digest: every
  *      fixture's digest, taken before the change, pinned here.
- *   2. A change to the area alone still voids the owner's confirmation once
- *      the area is confirmable (the release on, forced here through the
- *      injectable key list): the confirmation's per-fact value digest no
- *      longer matches, so checkout and KK6-F5 both refuse, though the facts
- *      version did not move.
+ *   2. A change to the area alone still voids the owner's confirmation, now
+ *      through the default key list (the area is confirmable since the
+ *      release, kk31): the confirmation's per-fact value digest no longer
+ *      matches, so checkout and KK6-F5 both refuse, though the facts version
+ *      did not move.
  */
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
@@ -54,49 +54,45 @@ describe("factsDigest leaves the routing-only keys out", () => {
   });
 });
 
-describe("with the area confirmable (release forced on), a change to it alone voids the confirmation", () => {
-  const RELEASE_ON_KEYS: readonly string[] = [...CONFIRMABLE_FACT_KEYS, ...ROUTING_ONLY_FACT_KEYS];
+describe("with the area confirmable (the release on since kk31), a change to it alone voids the confirmation, through the default key list", () => {
   const SLUG = "tallypine-firm";
   const bookkeeping: BusinessFacts = { ...read("tallypine-bookkeeping"), practiceArea: "bookkeeping" };
   const law: BusinessFacts = { ...bookkeeping, practiceArea: "law" };
   const version = factsDigest(bookkeeping);
-  const confirmation = (): FactAttestationRecord[] => {
-    const rows = confirmationRows({ facts: bookkeeping, factsVersion: version, actor: "acct_t", wording: "w" }, "11111111-1111-4111-8111-111111111111");
-    const area = { ...rows[0]!, field: "practiceArea" as never, confirmedValueSha256: factValueDigest("bookkeeping") };
-    return [...rows, area].map((r, i) => ({ ...r, id: `row-${i}` }));
-  };
+  const confirmation = (): FactAttestationRecord[] =>
+    confirmationRows({ facts: bookkeeping, factsVersion: version, actor: "acct_t", wording: "w" }, "11111111-1111-4111-8111-111111111111").map((r, i) => ({ ...r, id: `row-${i}` }));
   const store = (rows: FactAttestationRecord[]): AttestationStore =>
     ({ attestations: { listBySlug: async () => rows }, corrections: { listBySlug: async () => [] } }) as unknown as AttestationStore;
   const served = { ref: "r", pages: {}, generation: {}, inputs: { factsSha256: version } } as unknown as ServedSite;
 
+  it("the area is a confirmable key, and a confirmation of the record carries its own row", () => {
+    expect(CONFIRMABLE_FACT_KEYS as readonly string[]).toContain("practiceArea");
+    const area = confirmation().find((r) => r.field === "practiceArea");
+    expect(area?.confirmedValueSha256).toBe(factValueDigest("bookkeeping"));
+  });
+
   it("the version does not move, and the confirmation stands for the area it named", () => {
     expect(factsDigest(law)).toBe(version);
-    expect(currentConfirmation(confirmation(), bookkeeping, version, RELEASE_ON_KEYS)).not.toBeNull();
-    expect(currentConfirmation(confirmation(), law, version, RELEASE_ON_KEYS)).toBeNull();
+    expect(currentConfirmation(confirmation(), bookkeeping, version)).not.toBeNull();
+    expect(currentConfirmation(confirmation(), law, version)).toBeNull();
   });
 
   it("checkout refuses: the gate reads needs_confirmation for the changed area", async () => {
-    const gate = await loadFactsGate(SLUG, {
-      enabled: true,
-      store: store(confirmation()),
-      loadProspect: async () => ({ slug: SLUG, facts: law }),
-      readServedSite: async () => served,
-      confirmableKeys: RELEASE_ON_KEYS,
-    });
-    expect(gate.kind).toBe("needs_confirmation");
-    expect(checkoutRefusal(gate)).toBe("facts_unconfirmed");
-    const before = await loadFactsGate(SLUG, {
-      enabled: true,
-      store: store(confirmation()),
-      loadProspect: async () => ({ slug: SLUG, facts: bookkeeping }),
-      readServedSite: async () => served,
-      confirmableKeys: RELEASE_ON_KEYS,
-    });
-    expect(before.kind).toBe("confirmed");
+    const gate = (facts: BusinessFacts) =>
+      loadFactsGate(SLUG, {
+        enabled: true,
+        store: store(confirmation()),
+        loadProspect: async () => ({ slug: SLUG, facts }),
+        readServedSite: async () => served,
+      });
+    const changed = await gate(law);
+    expect(changed.kind).toBe("needs_confirmation");
+    expect(checkoutRefusal(changed)).toBe("facts_unconfirmed");
+    expect((await gate(bookkeeping)).kind).toBe("confirmed");
   });
 
   it("KK6-F5 refuses a paid rebuild of the changed area", async () => {
-    const deps = { enabled: true, subscriptionState: async () => "active" as const, store: store(confirmation()), confirmableKeys: RELEASE_ON_KEYS };
+    const deps = { enabled: true, subscriptionState: async () => "active" as const, store: store(confirmation()) };
     expect(await paidFactsRefusal(SLUG, bookkeeping, deps)).toBeNull();
     expect(await paidFactsRefusal(SLUG, law, deps)).toBe("facts_unconfirmed");
   });

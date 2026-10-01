@@ -16,7 +16,7 @@ import {
   type AttestationStore,
   type ConfirmableFactKey,
 } from "@/app/_lib/sites/attestations";
-import { DAY_NAMES, FACT_LABELS, FACTS_ACCEPTS_TEXTS_LINE, FACTS_ATTEST_LABEL, FREE_OFFER_LABELS, type FactsErrorCode } from "./fact-confirm-copy";
+import { DAY_NAMES, FACT_LABELS, FACTS_ACCEPTS_TEXTS_LINE, FACTS_ATTEST_LABEL, FREE_OFFER_LABELS, PRACTICE_AREA_LABELS, type FactsErrorCode } from "./fact-confirm-copy";
 import { FACT_CONFIRM_STEP_ENABLED } from "./fact-confirm-flag";
 import type { FactRow, FactsGate, FactsUnavailableReason } from "./fact-confirm-gate";
 
@@ -76,6 +76,9 @@ function linesOf(key: ConfirmableFactKey, facts: BusinessFacts): string[] {
       return facts.acceptsTexts === true ? [FACTS_ACCEPTS_TEXTS_LINE] : [];
     case "gallery":
       return facts.gallery.map((g) => `${g.caption} (${g.town})`);
+    case "practiceArea":
+      // The approved value label (kk27 item 1), never the stored enum.
+      return facts.practiceArea ? [PRACTICE_AREA_LABELS[facts.practiceArea]] : [];
     case "methodology": {
       const m = facts.methodology;
       if (!m) return [];

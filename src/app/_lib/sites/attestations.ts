@@ -90,6 +90,8 @@ export const CONFIRMABLE_FACT_KEYS = [
   "insuranceAccepted",
   "specialties",
   "gallery",
+  // 0022 (PB1 option B, rulings kk27 and kk29): routing-only, confirmed like any fact.
+  "practiceArea",
 ] as const;
 
 export type ConfirmableFactKey = (typeof CONFIRMABLE_FACT_KEYS)[number];

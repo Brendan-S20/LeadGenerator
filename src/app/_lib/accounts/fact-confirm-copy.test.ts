@@ -1,3 +1,4 @@
+import { PRACTICE_AREAS } from "@/lib/schemas/site";
 import { describe, expect, it } from "vitest";
 import {
   FACT_CONFIRM_COPY_STATUS,
@@ -19,6 +20,7 @@ import {
   FACTS_UNAVAILABLE_LINE,
   factsConfirmedLine,
   FREE_OFFER_LABELS,
+  PRACTICE_AREA_LABELS,
 } from "./fact-confirm-copy";
 
 /**
@@ -110,7 +112,20 @@ describe("the confirm step copy (docs/03, ruling kk22)", () => {
       insuranceAccepted: "Insurance plans you take",
       specialties: "Specialties",
       gallery: "Past jobs",
+      practiceArea: "Type of business",
     });
+  });
+
+  it("pins every practice area value label (kk27 item 1), and no area is added or dropped", () => {
+    expect(PRACTICE_AREA_LABELS).toEqual({
+      law: "Law",
+      accounting: "Accounting",
+      bookkeeping: "Bookkeeping",
+      insurance: "Insurance",
+      financial_advice: "Financial advice",
+      consulting: "Consulting",
+    });
+    expect(Object.keys(PRACTICE_AREA_LABELS).sort()).toEqual([...PRACTICE_AREAS].sort());
   });
 
   it("pins every free offer label, and no kind is added or dropped", () => {

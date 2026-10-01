@@ -1,4 +1,5 @@
 import type { FreeOfferKind } from "@/lib/industry/offers";
+import type { PracticeArea } from "@/lib/schemas/site";
 import type { ConfirmableFactKey } from "@/app/_lib/sites/attestations";
 
 /**
@@ -143,6 +144,18 @@ export const FACT_LABELS: Readonly<Record<ConfirmableFactKey, string>> = {
   insuranceAccepted: "Insurance plans you take",
   specialties: "Specialties",
   gallery: "Past jobs",
+  // Approved kk27 item 1. No explanatory line: one would tell a held business which answer opens plans.
+  practiceArea: "Type of business",
+};
+
+/** Approved kk27 item 1. The practice area's value on the step, one per area. */
+export const PRACTICE_AREA_LABELS: Readonly<Record<PracticeArea, string>> = {
+  law: "Law",
+  accounting: "Accounting",
+  bookkeeping: "Bookkeeping",
+  insurance: "Insurance",
+  financial_advice: "Financial advice",
+  consulting: "Consulting",
 };
 
 /** Approved kk22. Each free offer's name on the step; its terms follow it. */
