@@ -12,6 +12,80 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint kk27): practice area
+
+**What was reviewed.** The uncommitted working tree on e1f8aea:
+- `src/lib/schemas/site.ts` (`practiceArea`, `PRACTICE_AREAS`, `PRACTICE_AREAS_HELD_FROM_SALE`, `ROUTING_ONLY_FACT_KEYS`, `withoutRoutingFacts`);
+- `offers.ts`, `qa.ts` and `prompts/site.ts`;
+- `billing/sale-hold.ts` and its test;
+- `supabase/migrations/0022_practice_area_fact.sql`;
+- docs/07.
+
+**How it was run.** Files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. This office also probed the gate against a record with `practiceArea: "accounting"` and no licence.
+
+**Source read today.** MCL 339.723, on the Michigan Legislature site.
+- It bars any person who is not a licensee from using "certified public accountant", "CPA", "or any other word, words, letters, or figures to indicate that the person using them is a certified public accountant".
+- It names "certified accountant", "chartered accountant", "public accountant" and "registered accountant" as misleading.
+- It bars an unlicensed firm from those designations and "CPAs" in connection with its name.
+- The penalty is administrative fines of up to $25,000 per violation.
+
+**Merge with `PRACTICE_AREA_RELEASE_ENABLED` false: PASS.** The routing-only design is correct:
+- the field never reaches PLAN or WRITE;
+- it is no claim source and no support;
+- the renderer does not read it;
+- all 439 hashes are unchanged.
+
+0022 is additive, checks its precondition, runs in one transaction and widens both CHECK lists by exactly one key. It is safe to apply. With the flag off, every `professional_b2b` tenant is held exactly as before.
+
+**New condition before the release flag flips, KK27-T1, a licensed-title row (industry-analyst, `offers.ts`).** The probe passed, on an empty record:
+- "We are CPAs."
+- "Our CPA reviews every return."
+- "Tally Books, CPA"
+- "Enrolled agents on staff."
+
+The release would sell exactly the businesses whose sites the generator could write these on. A site that says "CPA" for an unlicensed bookkeeper is the owner's exposure under MCL 339.723 (INV-9).
+
+The fix: "CPA", "CPAs", "C.P.A.", "certified public accountant", "certified accountant", "chartered accountant", "public accountant", "registered accountant" and "enrolled agent" are supported only by a `licenses` or `certifications` entry naming the same title.
+- **Must block:** the four sentences above, and "Certified public accountants in Wayne County.", on a record with no licence.
+- **Must pass:** "Your accountant in Livonia.", "We prepare tax returns.", and "Tally Books, CPA" when `licenses` holds a CPA licence.
+
+T1 also binds before any preview of a `professional_b2b` business reaches a prospect.
+
+**Item 1, the copy: PASS.**
+- Approved: the label "Type of business".
+- Approved: the values "Law", "Accounting", "Bookkeeping", "Insurance", "Financial advice" and "Consulting".
+- No explanatory line. Growth is right: any line would tell a held business which answer opens plans. The approved attestation label already covers this row, as every fact on the step.
+- The row renders only when a value is on record.
+
+**Item 2, gaming: yes, and it is a rule, not a preference.** An operator who resolves a correction that moves `practiceArea` from a held value (law, insurance, financial_advice) or from absent to a released one must verify it against at least one of these, and never against the owner's note alone:
+- the business's own website;
+- a public registry: the State Bar of Michigan directory, DIFS licence lookup, FINRA BrokerCheck or the SEC adviser search, or LARA.
+
+The resolution records which source was checked, by name, not the page content. If any source shows a held line, the value stays held. The same rule binds `import-prospect`: the operator sets the area from those sources, never from a guess.
+
+**Item 3, two lines of work: yes.** Record the held value whenever any held line applies, even when it is not the main one. A bookkeeper who also gives investment or insurance advice is `financial_advice` or `insurance`.
+
+Recommended, not required: the sale hold also holds a released area whose `services`, `description` or `licenses` name law, insurance or investment, financial or retirement advice. That is a backstop to the operator's call. A false hold is the safe direction.
+
+**Item 4, the digest: accepted, with an ADR addendum.** Excluding `ROUTING_ONLY_FACT_KEYS` from `factsDigest` is right. A value no page shows should not make a served site out of date or cost a model call. It holds on two conditions, each pinned by a test:
+- A record without the area keeps a byte-identical digest, so no stored version moves.
+- `currentConfirmation` still voids the confirmation when the area alone changes, so checkout and KK6-F5 still refuse until the owner confirms the new value.
+
+What `factsDigest` covers is load-bearing for promote, regenerate and the confirm step. A later agent could reverse it by accident. So the architect writes an addendum (to ADR-0023, or a short new ADR) stating that routing-only keys are outside the digest and why, and links it from the journal (hive rule 4).
+
+**Item 5, the kk23 clash: confirmed covered.** With the release flag on, a held area or an absent one returns `pack_held`, so PB1a's page renders: the held line once, with no step, no F2 lines, no wait line and no plans, whatever the facts flag says.
+
+One cost, accepted and labeled [I]. A business wrongly recorded as held cannot report it through the step, because the step is hidden. Item 2 governs any correction made by other routes. Opening the step to a held tenant would show a law firm the answer that opens plans.
+
+**Before `PRACTICE_AREA_RELEASE_ENABLED` flips:**
+- KK27-T1;
+- the item 2 operator rule, written into docs/11 and the CLI help;
+- the item 4 test and ADR addendum;
+- `practiceArea` in `CONFIRMABLE_FACT_KEYS` with the approved label, as the pin already requires;
+- 0022 applied.
+
+**PB1 for law, insurance and financial advice is unchanged:** those areas stay held until counsel confirms the MRPC item and this office registers the insurer and SEC 206(4)-1 rules.
+
 ## Ruling 2026-09-30 (sprint kk26): KK25-C1
 
 **Reviewed.** Pushed c3990aa, under rule 6 (billing surface). It touches `checkout/actions.ts`, `checkout/fake/[sessionId]/actions.ts`, `settle-confirmed.test.ts` and the `attestations.test.ts` allowlist.
