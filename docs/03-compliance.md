@@ -12,6 +12,79 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint kk28): T1 and the practice area source
+
+**Reviewed.** Commits dd47348 (KK27-T1), 543e94b (the routing-only render pin) and eb3edc3 (the item 2 source rule), all pushed. Run in files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. This office probed the `licensed_title` row with 20 sentences against three records: no licence, a CPA licence, and an Enrolled Agent certification.
+
+### (1) KK27-T1: PASS
+
+Against the record with no licence, these all block:
+- "We are CPAs.", "Our CPA reviews every return.", "Tally Books, CPA" and "A C.P.A. firm."
+- "CPA-reviewed books." and "cpa firm in Livonia"
+- "Certified public accountants in Wayne County."
+- chartered, public, registered and certified accountants
+- "Enrolled agents on staff." and "IRS enrolled agent."
+
+With a CPA licence on record, the CPA forms pass, and the other titles still block. With an Enrolled Agent certification, enrolled agent passes and CPA blocks. "Your accountant in Livonia." passes.
+
+The accepted false blockers are accepted: "Do I need a CPA?" and "Looking for a CPA?". The same goes for "Not a CPA firm.", where an article sits between the negation and the title.
+
+**Recommended before the release flag flips, not required.**
+- "We work alongside your CPA." and "We hand your CPA a clean packet." block. That is lawful copy, because the title names the client's adviser, not the business (MCL 339.723 bars use "to indicate that the person using them is a certified public accountant"). A bookkeeper's site will say it often. The fix: a title directly after "your" or "their" is exempt, unless "we are", "we're", "I am", "I'm" or "as" sits directly before that word.
+  - Must pass: those two sentences.
+  - Must block: "We are your CPA." and "As your CPA, we file on time."
+- "EA" alone is ambiguous, so it is left [I].
+
+### (2) The name gap: refuse. Do not accept it as the owner's own.
+
+A rank word in a recorded name is puffery the owner chose (kk21 N1). A licensed title in a name is different: it is the statute's own case. MCL 339.723 bars an unlicensed firm from those designations "in connection with the firm name". A site we build and sell that draws "Smith CPA" in its header publishes that use, under the owner's name and ours.
+
+**KK28-N1, the rule.** When `displayName` or `legalName` contains a licensed title and no `licenses` or `certifications` entry names the same title, all three of these refuse:
+- `import-prospect`, which names the title and asks for the licence from the LARA lookup;
+- generation, as a record-level blocker `INV-9 licensed-title-in-name`, so a record already stored cannot render;
+- the confirm step, which renders the unavailable state.
+
+A licensed firm adds its licence to the record and passes.
+
+**Tests.**
+- Must refuse: "Smith CPA" with no licence, at import and at the gate.
+- Must pass: "Smith CPA" with a Michigan CPA licence on record.
+
+### (3) Migration 0023 and recording the source
+
+**0023, approved as proposed.** `fact_corrections.verified_source text`, under these conditions:
+- a closed CHECK list holding exactly the six item 2 sources;
+- the column is set only in the same update that resolves the row, which the guard trigger enforces;
+- null for every report that is not about `practiceArea`;
+- the hand reverse refuses while any row has a value;
+- additive, with a precondition block, in one transaction, with scratch-pg green before it is applied.
+
+The db provider's `resolve` gains `verifiedSource`, with fake parity. `facts:corrections` keeps refusing to resolve a `practiceArea` report until 0023 is live, which is the right failure.
+
+**Imports record the source too, in `ops_audit`.** Item 2's rule is proof. A source that is printed and not stored proves nothing later.
+- When `import-prospect` sets a released area, it writes one append-only `ops_audit` row naming the operator, the action, the slug, the field `practiceArea`, the value and the source from the same closed list.
+- The CLI refuses unless a named operator is given (the ops-account handle) and the row is written. It fails closed when the audit write fails.
+- Nothing from the source page is stored, only its name.
+- `fact_corrections` stays report-only.
+
+### (4) What remains before `PRACTICE_AREA_RELEASE_ENABLED` may flip
+
+**Done:**
+- KK27-T1, by dd47348.
+- The item 2 rule in docs/11, both help texts and the import refusal, by eb3edc3.
+- The routing-only render pin, by 543e94b.
+- ADR-0027, which exists and is linked from the journal.
+- The digest exclusion in `inputs.ts`, with `facts-digest-routing.test.ts`.
+
+**Remaining:**
+1. **KK28-N1**, the licensed title in a name: import, gate and confirm step.
+2. **0023 applied live**, and the provider's `resolve` with `verifiedSource`.
+3. **The import source** in `ops_audit` with a named operator, failing closed.
+4. **`practiceArea` in `CONFIRMABLE_FACT_KEYS`**, with the label "Type of business" and the six approved values, as the release pin already requires.
+5. **The flip commit** comes to this office.
+
+Law, insurance and financial advice stay held under PB1.
+
 ## Ruling 2026-10-01 (sprint kk27): practice area
 
 **What was reviewed.** The uncommitted working tree on e1f8aea:
