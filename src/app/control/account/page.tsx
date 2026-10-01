@@ -12,6 +12,8 @@ import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, 
 import { accountModel } from "./model";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
+import { ownerLeadCountVisible, ownerWeeklyCounts } from "@/app/_lib/leads/counts";
+import { LeadCountSection } from "./lead-counts";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -67,6 +69,11 @@ export default async function AccountPage({
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
   const baseView = await statusViewFor(session.slug, model.displayState, model.line);
   const statusView: AccountStatusView = heldLine !== null && baseView.state === "claimed" ? { ...baseView, line: heldLine } : baseView;
+  // ADR-0028 decision 8: the weekly quote-request count, only with the lead
+  // form switch on and a published site. With the switch off nothing is read.
+  const leadWeeks = ownerLeadCountVisible(subscription)
+    ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date() }).catch(() => null)
+    : null;
 
   return (
     <AccountView
@@ -86,6 +93,7 @@ export default async function AccountPage({
       heldLine={heldLine}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
+      leadCounts={<LeadCountSection weeks={leadWeeks} />}
     />
   );
 }

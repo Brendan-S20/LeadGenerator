@@ -1,0 +1,128 @@
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { loadProspect, readServedSite } from "@/app/_lib/sites/store";
+import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
+import type { PackId } from "@/lib/industry/packs";
+import type { TenantStatus } from "@/lib/providers/db/types";
+import type { PracticeArea } from "@/lib/schemas/site";
+import { readSmtpConfig } from "@/lib/providers/email/smtp";
+import { leadFormConfig, type LeadEnv } from "./config";
+import { SURFACE_HEADER, type LeadFieldKey } from "./contract";
+import { leadFieldsFor } from "./fields";
+import { leadStore, type LeadStore } from "./store";
+
+/**
+ * Whether a tenant's form is live for THIS request (ADR-0028 decision 2, LF5).
+ * Decided per request, so stored bytes stay immutable and a cancel turns the
+ * form off on the next request with no regenerate. Live only when ALL hold,
+ * checked cheapest first, so with the switch off or on a preview nothing at
+ * all is read:
+ *
+ *   1. the switch: LEAD_FORM_ENABLED and LEAD_FORM_SECRET (`config.ts`);
+ *   2. the surface is `public` (a preview never collects, INV-10). Today the
+ *      middleware marks every tenant request `preview`, so this alone keeps
+ *      every form inert until public serving ships;
+ *   3. the tenant is not a sample (SG6);
+ *   4. a live transactional sender is configured (SMTP complete): storage is
+ *      not delivery, so no live form without email;
+ *   5. a lead store exists (`Db.siteLeads`, the open join point);
+ *   6. an active, live-mode subscription with `published_at` set;
+ *   7. the tenant row is `live` with `published_at` set;
+ *   8. the served site's pack has a form for this record (`fields.ts`, read
+ *      through `leadFormFor`): medical_dental never does, and
+ *      professional_b2b does only for a practice area outside law, insurance
+ *      and financial advice, never for an absent one (LF4).
+ *
+ * Any read that throws is `error`: inert, never live.
+ */
+
+export type LeadSurface = "preview" | "public";
+
+export type LeadInertReason =
+  | "disabled"
+  | "preview"
+  | "sample"
+  | "no_sender"
+  | "no_store"
+  | "not_paid"
+  | "test_mode"
+  | "unpublished"
+  | "not_live"
+  | "no_form"
+  | "error";
+
+export type LeadFormState =
+  | {
+      readonly live: true;
+      readonly slug: string;
+      readonly pack: PackId;
+      readonly fields: readonly LeadFieldKey[];
+      readonly secret: string;
+      readonly store: LeadStore;
+    }
+  | { readonly live: false; readonly reason: LeadInertReason };
+
+export interface LeadEligibilityDeps {
+  readonly env: LeadEnv;
+  readonly surface: LeadSurface;
+  subscription(slug: string): Promise<SubscriptionRecord>;
+  tenant(slug: string): Promise<{ status: TenantStatus; publishedAt: string | null } | null>;
+  servedPack(slug: string): Promise<PackId | null>;
+  /** The record's confirmed practice area (routing only, never stated), or undefined. */
+  practiceArea(slug: string): Promise<PracticeArea | undefined>;
+  fieldsFor(pack: PackId | null, practiceArea: PracticeArea | undefined): readonly LeadFieldKey[] | null;
+  store(): LeadStore | null;
+}
+
+/** The surface a request arrived on: `public` only when the middleware said exactly that. */
+export function surfaceOf(headers: Headers): LeadSurface {
+  return headers.get(SURFACE_HEADER) === "public" ? "public" : "preview";
+}
+
+const inert = (reason: LeadInertReason): LeadFormState => ({ live: false, reason });
+
+export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Promise<LeadFormState> {
+  const config = leadFormConfig(deps.env);
+  if (!config.enabled) return inert("disabled");
+  if (deps.surface !== "public") return inert("preview");
+  if (isSampleSlug(slug)) return inert("sample");
+  if (readSmtpConfig(deps.env).status !== "complete") return inert("no_sender");
+  try {
+    const store = deps.store();
+    if (store === null) return inert("no_store");
+
+    const sub = await deps.subscription(slug);
+    if (sub.state !== "active") return inert("not_paid");
+    if (sub.live !== true) return inert("test_mode");
+    if (sub.publishedAt === null) return inert("unpublished");
+
+    const tenant = await deps.tenant(slug);
+    if (tenant === null || tenant.status !== "live" || tenant.publishedAt === null) return inert("not_live");
+
+    const pack = await deps.servedPack(slug);
+    const fields = deps.fieldsFor(pack, pack === null ? undefined : await deps.practiceArea(slug));
+    if (pack === null || fields === null) return inert("no_form");
+
+    return { live: true, slug, pack, fields, secret: config.secret, store };
+  } catch {
+    return inert("error");
+  }
+}
+
+/** The production reads. The tenant row exists only in postgres; files mode has none, so it is never live. */
+export function defaultEligibilityDeps(surface: LeadSurface, env: LeadEnv = process.env): LeadEligibilityDeps {
+  return {
+    env,
+    surface,
+    subscription: (slug) => loadSubscription(slug),
+    tenant: async (slug) => {
+      if (selectDataBackend() !== "postgres") return null;
+      const row = await storeDb().tenants.getBySlug(slug);
+      return row === null ? null : { status: row.status, publishedAt: row.publishedAt };
+    },
+    servedPack: async (slug) => (await readServedSite(slug))?.inputs?.plan.pack ?? null,
+    practiceArea: async (slug) => (await loadProspect(slug))?.facts.practiceArea,
+    fieldsFor: (pack, practiceArea) => leadFieldsFor(pack, practiceArea === undefined ? {} : { practiceArea }),
+    store: () => leadStore(),
+  };
+}

@@ -8,8 +8,9 @@
  * (the JSON-LD breakout M1 proved, or anything like it) into inert text. The
  * rest follows from what the renderer emits and INV-30's "no load from another
  * host": styles are one inline `<style>` block, fonts are `/_fonts/...` and
- * images are `/_media/...` on the page's own origin, there is no form, no
- * frame, no plugin and no fetch. Everything not named is refused by
+ * images are `/_media/...` on the page's own origin, there is no live form
+ * (see `LIVE_LEAD_FORM_CSP` for the one exception), no frame, no plugin and no
+ * fetch. Everything not named is refused by
  * `default-src 'none'`.
  *
  * `'self'` is the document's own URL origin. On the operator's sandboxed view
@@ -20,17 +21,30 @@
  * Navigation is not governed here: links, `tel:`, `sms:`, `mailto:`, the
  * canonical link and the pending page's meta refresh all keep working.
  */
-export const TENANT_SITE_CSP = [
-  "default-src 'none'",
-  "script-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-  "img-src 'self'",
-  "font-src 'self'",
-  "style-src 'unsafe-inline'",
-].join("; ");
+function tenantSiteCsp(formAction: "'none'" | "'self'"): string {
+  return [
+    "default-src 'none'",
+    "script-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    `form-action ${formAction}`,
+    "frame-ancestors 'none'",
+    "img-src 'self'",
+    "font-src 'self'",
+    "style-src 'unsafe-inline'",
+  ].join("; ");
+}
+
+export const TENANT_SITE_CSP = tenantSiteCsp("'none'");
+
+/**
+ * The one exception, ADR-0028 decision 2 and LF6: a page whose quote form the
+ * serve switch has just turned live (`src/app/_lib/leads/live-form.ts`) may
+ * post to its own origin, and nowhere else. Every other tenant response,
+ * previews, samples, the pending and 404 pages and the lead result pages
+ * included, keeps `form-action 'none'`.
+ */
+export const LIVE_LEAD_FORM_CSP = tenantSiteCsp("'self'");
 
 /**
  * The operator's view of a stored site on the control host: `sandbox` (an

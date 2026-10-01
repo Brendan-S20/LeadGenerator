@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { tierById } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
@@ -60,6 +61,12 @@ export interface AccountViewProps {
    * canceled plan's own line.
    */
   readonly heldLine?: string | null;
+  /**
+   * ADR-0028 decision 8: the weekly quote-request count, already rendered
+   * (`LeadCountSection`), or nothing. `page.tsx` builds it only under
+   * `ownerLeadCountVisible`, so with the switch off this is always empty.
+   */
+  readonly leadCounts?: ReactNode;
 }
 
 export function AccountView({
@@ -79,6 +86,7 @@ export function AccountView({
   confirmFactsAction,
   reportFactsAction,
   heldLine,
+  leadCounts,
 }: AccountViewProps) {
   const choosable = subscription.state === "claimed" || subscription.state === "canceled";
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -180,6 +188,8 @@ export function AccountView({
           </p>
         </section>
       )}
+
+      {leadCounts ?? null}
 
       {/* One row per paid charge, each chosen by its own receipt's flag; a
           row without one is left out. DISCLOSURE_GBP never waits on a flag. */}

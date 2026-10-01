@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { leadFormFor, PACK_IDS } from "@/lib/industry/packs";
+import { LEAD_BASE_FIELDS, LEAD_INTAKE_HELD_AREAS } from "@/lib/schemas/lead";
+import { PRACTICE_AREAS } from "@/lib/schemas/site";
+import { leadFieldsFor, parseLead } from "./fields";
+
+/**
+ * ADR-0028 decision 1: the pack decides the fields; every form has name and
+ * phone (required), email and "What do you need?" (optional, 1000
+ * characters), and at most one extra. Read through `leadFormFor`, the same
+ * function the renderer and the gate read. medical_dental never has a form,
+ * and professional_b2b has none for law, insurance, financial advice or an
+ * absent practice area (LF4).
+ */
+
+describe("leadFieldsFor (through leadFormFor)", () => {
+  it("is each pack's declared form, field for field", () => {
+    expect(leadFieldsFor("trades_emergency")).toEqual([...LEAD_BASE_FIELDS, "town_or_zip"]);
+    expect(leadFieldsFor("trades_replacement")).toEqual([...LEAD_BASE_FIELDS, "town_or_zip"]);
+    expect(leadFieldsFor("showroom_retail")).toEqual([...LEAD_BASE_FIELDS]);
+    expect(leadFieldsFor("auto_marine")).toEqual([...LEAD_BASE_FIELDS, "vehicle"]);
+    expect(leadFieldsFor(null)).toBeNull();
+    for (const pack of PACK_IDS) {
+      if (pack === "professional_b2b") continue;
+      expect(leadFieldsFor(pack), pack).toEqual(leadFormFor(pack)?.fields.map((f) => f.key) ?? null);
+    }
+  });
+
+  it("medical_dental has no form, whatever else is true (LF4)", () => {
+    expect(leadFieldsFor("medical_dental")).toBeNull();
+    for (const practiceArea of PRACTICE_AREAS) expect(leadFieldsFor("medical_dental", { practiceArea }), practiceArea).toBeNull();
+  });
+
+  it("professional_b2b: no form for law, insurance, financial advice, or no area; a form for the released areas", () => {
+    expect(leadFieldsFor("professional_b2b")).toBeNull();
+    for (const practiceArea of LEAD_INTAKE_HELD_AREAS) expect(leadFieldsFor("professional_b2b", { practiceArea }), practiceArea).toBeNull();
+    for (const practiceArea of ["accounting", "bookkeeping", "consulting"] as const) {
+      expect(leadFieldsFor("professional_b2b", { practiceArea }), practiceArea).toEqual([...LEAD_BASE_FIELDS]);
+    }
+  });
+});
+
+describe("parseLead", () => {
+  const fields = ["name", "phone", "email", "message", "town_or_zip"] as const;
+  const form = (o: Record<string, string>) => new URLSearchParams(o);
+
+  it("accepts the required two and trims", () => {
+    const r = parseLead(form({ name: "  Ana Ruiz ", phone: " (616) 555-0142 " }), fields);
+    expect(r).toEqual({ ok: true, lead: { name: "Ana Ruiz", phone: "(616) 555-0142", email: null, message: null, extra: {} } });
+  });
+
+  it("keeps the optional fields and the pack's extra, and ignores anything the pack does not name", () => {
+    const r = parseLead(
+      form({ name: "Ana", phone: "616 555 0142", email: "ana@example.com", message: "Roof leak", town_or_zip: "49503", vehicle: "x", rating: "5" }),
+      fields,
+    );
+    expect(r).toEqual({ ok: true, lead: { name: "Ana", phone: "616 555 0142", email: "ana@example.com", message: "Roof leak", extra: { town_or_zip: "49503" } } });
+  });
+
+  it("refuses a missing name or phone, a phone with too few digits, a bad email, and an overlong message", () => {
+    expect(parseLead(form({ phone: "6165550142" }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana" }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana", phone: "555" }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana", phone: "call me maybe" }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana", phone: "6165550142", email: "not-an-email" }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana", phone: "6165550142", message: "x".repeat(1001) }), fields).ok).toBe(false);
+    expect(parseLead(form({ name: "Ana", phone: "6165550142", message: "x".repeat(1000) }), fields).ok).toBe(true);
+  });
+});

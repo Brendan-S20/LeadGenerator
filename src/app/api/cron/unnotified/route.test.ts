@@ -111,7 +111,9 @@ describe("the route is reached as itself, on a schedule of at least every 6 hour
 
   it("vercel.json schedules this path every 6 hours (O4)", () => {
     const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] };
-    expect(vercel.crons).toEqual([{ path: "/api/cron/unnotified", schedule: "0 */6 * * *" }]);
+    // ll2 added the daily leads purge beside it; this path's own entry is unchanged.
+    expect(vercel.crons).toContainEqual({ path: "/api/cron/unnotified", schedule: "0 */6 * * *" });
+    expect(vercel.crons.filter((c) => c.path === "/api/cron/unnotified")).toHaveLength(1);
   });
 });
 

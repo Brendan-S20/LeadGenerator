@@ -4,6 +4,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 import { PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { requestSite } from "@/app/_lib/sites/generate";
 import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_lib/sites/pages";
+import { defaultEligibilityDeps, surfaceOf } from "@/app/_lib/leads/eligibility";
+import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
 import { TENANT_SITE_CSP } from "../csp";
 
 /**
@@ -51,12 +53,16 @@ export const dynamic = "force-dynamic";
  */
 export const maxDuration = 300;
 
-function htmlResponse(body: string, status: number): NextResponse {
+function htmlResponse(
+  body: string,
+  status: number,
+  policy: { csp: string; cacheControl: string } = { csp: TENANT_SITE_CSP, cacheControl: "no-store, private" },
+): NextResponse {
   return new NextResponse(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store, private",
+      "cache-control": policy.cacheControl,
       // Second lock on the same door as the middleware's own header and the
       // `<meta name="robots">` tag `renderSite` writes when `previewBanner`
       // is true. INV-10. Unconditional here because nothing served by this
@@ -65,7 +71,10 @@ function htmlResponse(body: string, status: number): NextResponse {
       "x-robots-tag": "noindex, nofollow",
       // Security review M1: a site document runs no script, so none may run.
       // On every answer, the pending, retry and 404 pages included. `../csp.ts`.
-      "content-security-policy": TENANT_SITE_CSP,
+      // ADR-0028 LF6: `form-action 'self'` only on a response whose quote
+      // form the serve switch turned live (`serveWithLeadForm`); every other
+      // answer keeps `form-action 'none'`.
+      "content-security-policy": policy.csp,
       "x-content-type-options": "nosniff",
     },
   });
@@ -104,5 +113,11 @@ export async function GET(
   // a stored page cannot carry it, so the visitor's own cookie (verified by
   // the middleware before this route is reached) is added to this slug's
   // claim links per response. Nothing else in the document changes.
-  return htmlResponse(withClaimToken(html, slug, req.cookies.get(PREVIEW_COOKIE)?.value), 200);
+  const page = withClaimToken(html, slug, req.cookies.get(PREVIEW_COOKIE)?.value);
+  // ADR-0028 decision 2: the stored form is inert; it goes live for this
+  // response only when the tenant is live, paid and published on a public
+  // surface with the switch on. Today every request is a preview, so this
+  // returns the page unchanged with form-action 'none'.
+  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl });
 }

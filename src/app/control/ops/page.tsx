@@ -4,6 +4,8 @@ import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
 import { ActivityFeed, DASHBOARD_CSS, KpiTiles, NeedsAttention } from "./_components/dashboard-sections";
 import { TableRegion } from "./_components/table-region";
+import { OpsLeadCounts } from "./_components/lead-counts";
+import { loadOpsLeadView } from "@/app/_lib/leads/counts";
 
 /**
  * /ops. The operator dashboard (ADR-0022 slice 1, read only): live KPI tiles,
@@ -22,6 +24,7 @@ export default async function OpsOverviewPage() {
   await requireOperator();
   const view = await collectDashboard();
   const source = currentOpsSourceLabels();
+  const leads = await loadOpsLeadView();
 
   return (
     <main>
@@ -98,6 +101,8 @@ export default async function OpsOverviewPage() {
           </tbody>
         </table>
       </TableRegion>
+
+      <OpsLeadCounts view={leads} />
     </main>
   );
 }

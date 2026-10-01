@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
+import { LEAD_PATH, SURFACE_HEADER } from "@/app/_lib/leads/contract";
 
 /**
  * Host-based multi-tenant routing. ADR-0001.
@@ -118,6 +119,15 @@ export function isSamplePagePath(pathname: string): boolean {
   return pathname.startsWith("/samples/") && pathname.length > "/samples/".length;
 }
 
+/**
+ * The quote form's endpoint (ADR-0028 decision 3). On a tenant host it goes
+ * through the same gate and rewrite as the pages; on the control host it is
+ * refused, like `/_media`.
+ */
+function isLeadPath(pathname: string): boolean {
+  return pathname === LEAD_PATH || pathname.startsWith(`${LEAD_PATH}/`);
+}
+
 function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
 }
@@ -199,6 +209,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     // Stock bytes serve on a tenant host only, behind that tenant's gate.
     // Refused here by construction, not by the absence of a control route.
     if (isMediaPath(url.pathname)) return refuse(false);
+    // The quote form posts to its own tenant host only (ADR-0028, LF6).
+    if (isLeadPath(url.pathname)) return refuse(false);
     if (isControlPublicAsset(url.pathname)) {
       // A `public/` file (the logo, the marketing shots, icons): served as it
       // is. Control host only; a tenant host never reaches this branch, so its
@@ -438,6 +450,13 @@ function renderTenant(
   const forwarded = new Headers(req.headers);
   forwarded.set("x-northlight-host", host);
   forwarded.set("x-northlight-slug", slug);
+  // ADR-0028 decision 2, LF5: which surface this is. Every tenant request
+  // served today passes the share-token preview gate, so it is a preview, and
+  // a quote form never collects on one. `set` replaces any value a visitor
+  // sent. The day public serving ships, its own branch sets "public" here,
+  // reviewed with LF1 to LF10 (`src/app/_lib/leads/inert-today.test.ts` pins
+  // that nothing does today).
+  forwarded.set(SURFACE_HEADER, "preview");
 
   const res = NextResponse.rewrite(target, { request: { headers: forwarded } });
   res.headers.set("x-northlight-host", host);

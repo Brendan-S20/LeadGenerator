@@ -1,0 +1,193 @@
+import { createHmac } from "node:crypto";
+import { takeSlots, type ThrottleRule, type ThrottleVerdict } from "@/app/_lib/accounts/throttle";
+import { refusalBody } from "@/app/_lib/preview-gate";
+import { loadProspect } from "@/app/_lib/sites/store";
+import { TENANT_SITE_CSP } from "@/app/site/csp";
+import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
+import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadFormState } from "./eligibility";
+import { formVersionFor, notSentPageHtml, sentPageHtml } from "./copy";
+import { parseLead } from "./fields";
+import type { LeadStore } from "./store";
+import { checkLeadToken } from "./token";
+
+/**
+ * `POST /_lead` on a tenant host (ADR-0028 decision 3), in the ADR's order:
+ *
+ *   1. 404, before the body is read, unless this tenant's form is live for
+ *      this request (`eligibility.ts`). That covers every preview, sample,
+ *      unpaid, past_due, canceled, test-mode and unpublished tenant (LF5);
+ *   2. same Origin, else 404;
+ *   3. urlencoded only, 8 KB cap, else "not sent";
+ *   4. the honeypot: filled is a bot;
+ *   5. the time trap: missing, forged or under 3 seconds is a bot; over 24
+ *      hours is "not sent" (a real visitor with an old tab, told honestly);
+ *   6. throttles: 3 an hour per visitor, keyed by an HMAC of the IP so no IP
+ *      is stored or reversible (`accounts/throttle.ts`, insert-if-absent);
+ *      3000 a day across the deployment, counted from `site_leads`; 30 a day
+ *      per tenant. Over any is "not sent";
+ *   7. zod against the pack's fields; a failure is "not sent".
+ *
+ * A bot gets the normal "sent" page and NOTHING is stored. A stored request
+ * gets the same page. "Not sent" always shows the phone on record (LF9).
+ *
+ * WRITES: one `site_leads` row through the lead store, and the throttle's
+ * opaque slot keys. Nothing else: no prospect, interest or suppression store,
+ * no outbound mail (LF7, `fence.test.ts`). Delivery to the owner
+ * (`lead_received`, decision 6) is integrations-engineer's, after LF3; the row
+ * waits with `notified_at` null.
+ */
+
+export const LEAD_MAX_BODY_BYTES = 8192;
+export const LEAD_VISITOR_LIMIT_PER_HOUR = 3;
+export const LEAD_TENANT_LIMIT_PER_DAY = 30;
+export const LEAD_DEPLOYMENT_LIMIT_PER_DAY = 3000;
+const DAY_S = 24 * 60 * 60;
+const HOUR_S = 60 * 60;
+
+export interface LeadPostDeps {
+  state(slug: string): Promise<LeadFormState>;
+  now(): Date;
+  throttle(rules: readonly ThrottleRule[]): Promise<ThrottleVerdict>;
+  /** The business's name and phone on record, for the result pages. */
+  business(slug: string): Promise<{ name: string; phone: string | null } | null>;
+  /** Kinds and counts only, never a submitted value. */
+  log(line: string): void;
+}
+
+export function defaultLeadPostDeps(req: Request): LeadPostDeps {
+  return {
+    state: (slug) => leadFormState(slug, defaultEligibilityDeps(surfaceOf(req.headers))),
+    now: () => new Date(),
+    throttle: (rules) => takeSlots(rules),
+    business: async (slug) => {
+      const record = await loadProspect(slug);
+      return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
+    },
+    log: (line) => console.warn(line),
+  };
+}
+
+const HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "no-store, private",
+  "x-robots-tag": "noindex, nofollow",
+  "content-security-policy": TENANT_SITE_CSP,
+  "x-content-type-options": "nosniff",
+} as const;
+
+const html = (body: string, status: number) => new Response(body, { status, headers: HEADERS });
+const refuse = () => html(refusalBody(), 404);
+
+function expectedOrigin(req: Request): string | null {
+  const host = req.headers.get("host");
+  if (!host) return null;
+  const forwarded = req.headers.get("x-forwarded-proto");
+  const proto = forwarded === "https" || forwarded === "http" ? forwarded : new URL(req.url).protocol.replace(":", "");
+  return `${proto}://${host}`;
+}
+
+/** The body, capped, or null when it is not the urlencoded form or is too big. */
+async function readForm(req: Request): Promise<URLSearchParams | null> {
+  const type = (req.headers.get("content-type") ?? "").toLowerCase();
+  if (!type.startsWith("application/x-www-form-urlencoded")) return null;
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > LEAD_MAX_BODY_BYTES) return null;
+  if (req.body === null) return null;
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > LEAD_MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  return new URLSearchParams(new TextDecoder().decode(Buffer.concat(chunks)));
+}
+
+function visitorKey(req: Request, secret: string): string {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim() || "unknown";
+  return createHmac("sha256", secret).update(`nl-lead-visitor/v1/${ip}`).digest("hex").slice(0, 32);
+}
+
+export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<Response> {
+  const slug = req.headers.get("x-northlight-slug") ?? "";
+  if (slug === "") return refuse();
+  const state = await deps.state(slug);
+  if (!state.live) return refuse();
+
+  const origin = req.headers.get("origin");
+  const expected = expectedOrigin(req);
+  if (origin === null || expected === null || origin !== expected) return refuse();
+
+  const business = (await safe(() => deps.business(slug))) ?? { name: "this business", phone: null };
+  const notSent = (status: number) => html(notSentPageHtml(business), status);
+  const sent = () => html(sentPageHtml(business), 200);
+
+  const form = await readForm(req);
+  if (form === null) return notSent(400);
+
+  const now = deps.now();
+  if ((form.get(LEAD_HONEYPOT_FIELD) ?? "") !== "") return bot(deps, "honeypot", sent);
+  const verdict = checkLeadToken(form.get(LEAD_TOKEN_FIELD), slug, state.secret, now);
+  if (verdict === "forged" || verdict === "too_fast") return bot(deps, verdict, sent);
+  if (verdict === "expired") return notSent(400);
+
+  const visitor = await deps.throttle([{ key: `lead:visitor:${visitorKey(req, state.secret)}`, limit: LEAD_VISITOR_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);
+  if (!visitor.ok) return capped(deps, "visitor", notSent);
+  if (!(await underDeploymentCap(state.store, now))) return capped(deps, "deployment", notSent);
+  const tenant = await deps.throttle([{ key: `lead:tenant:${slug}`, limit: LEAD_TENANT_LIMIT_PER_DAY, windowSeconds: DAY_S }]);
+  if (!tenant.ok) return capped(deps, "tenant", notSent);
+
+  const parsed = parseLead(form, state.fields);
+  if (!parsed.ok) return notSent(422);
+
+  try {
+    await state.store.insert(slug, {
+      pack: state.pack,
+      formVersion: formVersionFor(state.pack, state.fields),
+      ...parsed.lead,
+      receivedAt: now,
+    });
+  } catch (error) {
+    deps.log(`[leads] request not stored: ${error instanceof Error ? error.name : "unknown"}`);
+    return notSent(503);
+  }
+  return sent();
+}
+
+async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean> {
+  try {
+    return (await store.countAllSince(new Date(now.getTime() - DAY_S * 1000))) < LEAD_DEPLOYMENT_LIMIT_PER_DAY;
+  } catch {
+    return false;
+  }
+}
+
+function bot(deps: LeadPostDeps, kind: string, sent: () => Response): Response {
+  deps.log(`[leads] bot check failed (${kind}); nothing stored`);
+  return sent();
+}
+
+function capped(deps: LeadPostDeps, which: string, notSent: (status: number) => Response): Response {
+  deps.log(`[leads] cap reached (${which}); nothing stored`);
+  return notSent(429);
+}
+
+async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
+}
+
+export type { LeadFormState };
