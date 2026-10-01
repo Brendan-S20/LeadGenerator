@@ -37,11 +37,14 @@ returns a 404 (no share token), which is correct.
 
 ---
 
-## 2. Operator write sign-in (the named operator account)
+## 2. Operator sign-in: your email and password
 
-The shared `OPS_TOKEN` passphrase stays read-only forever. Writes in `/ops` (approving photos,
-regenerating, and soon pausing or canceling a customer) need a named operator with its own
-passphrase, and a signing secret for that session.
+You sign in to `/ops` with your own email and password (ADR-0029). That session can write:
+approving photos, regenerating, pausing or canceling a customer. The shared `OPS_TOKEN` key still
+works for now, read-only, and a later deploy removes it.
+
+**Before you start:** the queen tells you migration 0024 is applied and the email sign-in code is
+deployed. Until both are true, the commands below say "unavailable" and change nothing.
 
 **2a. The signing secret.** On your own machine:
 
@@ -54,7 +57,8 @@ Do not paste it anywhere else. (The cloud session that builds this project has i
 value in its `.env.local`, generated without being printed; the two never need to match.)
 
 **2b. Your operator account.** This runs once, from a terminal on your own machine, because the
-passphrase prompt is typed by you with the echo off and never touches a file or a chat:
+password prompt is typed by you with the echo off and never touches a file or a chat. There is no
+web page that creates an account, on purpose.
 
 ```
 git clone https://github.com/Brendan-S20/LeadGenerator.git
@@ -70,18 +74,47 @@ SUPABASE_URL=https://elbcbgvlkhavoebnepes.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<from the Supabase dashboard, Project Settings, API keys, secret>
 ```
 
-Then:
+Then one of these two, using your real address:
+
+- If you already made an operator called "Brendan" under the old steps, give it your email:
+
+  ```
+  npm run ops-account -- set-email --email you@example.com "Brendan"
+  ```
+
+- If you have no operator yet, make one:
+
+  ```
+  npm run ops-account -- create --email you@example.com "Brendan"
+  ```
+
+`npm run ops-account -- list` shows which. Either way you type a new password twice. The rules:
+
+- 15 to 128 characters. A short sentence works. Spaces and any characters are fine.
+- Not a common password (the command checks a list stored in the repository, nothing is sent
+  anywhere).
+- Not containing the part of your email before the @, or the word customerready.
+
+Redeploy on Vercel so the signing secret is live, open `https://customerready.app/ops/enter`, and
+sign in with your email and that password. The page at `/ops/account` shows your name and email,
+and is where you change the password later. Changing it there signs out every other session you
+have.
+
+To use the shared read-only key instead, leave the email blank and type the key as the password.
+That goes away in the next deploy.
+
+**If you forget the password,** on your own machine:
 
 ```
-npm run ops-account -- create "Brendan"
+npm run ops-account -- rotate --email you@example.com
 ```
 
-Type a passphrase of your choosing twice (a short sentence works). Redeploy on Vercel so the new
-signing secret is live, open `https://customerready.app/ops/enter`, fill in the operator name field
-with "Brendan" and type your own passphrase. Leaving the name blank signs in with the shared
-read-only passphrase instead. The header shows you as a write-capable operator.
+It sets a new one and signs out every session you had. Other verbs: `disable --email <address>`,
+`revoke-session <id>`, `list`.
 
-Other verbs, for later: `rotate "Brendan"`, `disable "Brendan"`, `list`, `revoke-session <id>`.
+**If sign-in says no to everyone,** including the right password, the 100 attempts a day limit has
+been reached. The way back in is deleting the rows of `ops_signin_failures` in the Supabase SQL
+editor, and telling the queen so it goes in the journal.
 
 ---
 

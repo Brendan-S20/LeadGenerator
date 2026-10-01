@@ -91,7 +91,7 @@ export type OpsEnv = Record<string, string | undefined>;
  * an accented letter typed on a phone matches the same letter typed on a
  * laptop, which can arrive as different code points.
  */
-function normalizePassphrase(raw: string): string {
+export function normalizePassphrase(raw: string): string {
   return raw.trim().normalize("NFC");
 }
 

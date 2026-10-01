@@ -1,18 +1,21 @@
 /**
  * The operator-account CLI. ADR-0022 decision 3, migration 0014, sprint
- * 2026-09-26-x. Operator tooling, run by Brendan against the postgres backing.
- * No email anywhere.
+ * 2026-09-26-x; since sprint ll1, ADR-0029 Deploy A and migration 0024: email
+ * is the sign-in key. Operator tooling, run by Brendan on his own machine
+ * against the postgres backing. There is no web setup page (ADR-0029 decision
+ * 3); this is how an operator account is made.
  *
- *   npm run ops-account -- create  "<display name>"
- *   npm run ops-account -- rotate  "<display name>"
- *   npm run ops-account -- disable "<display name>"
+ *   npm run ops-account -- create    --email <address> "<display name>"
+ *   npm run ops-account -- set-email --email <address> "<display name>"
+ *   npm run ops-account -- rotate    --email <address>   (or "<display name>")
+ *   npm run ops-account -- disable   --email <address>   (or "<display name>")
  *   npm run ops-account -- revoke-session "<session id>"
  *   npm run ops-account -- list
  *
  * The logic and its tests live in src/app/_lib/ops/ops-account-cli.ts; this file
- * binds it to the process: a no-echo passphrase prompt (create and rotate) and
- * the postgres accounts backend. The passphrase is typed by a human, never
- * generated into a file and never printed back.
+ * binds it to the process: a no-echo password prompt (create, set-email and
+ * rotate) and the postgres accounts backend. The password is typed by a human,
+ * never generated into a file and never printed back.
  *
  * JOIN POINT (WIRED, sprint 2026-09-26-x): `opsAccountsBackend` returns the
  * postgres `OpsAccounts` over migration 0014's three tables,
@@ -33,7 +36,7 @@ function opsAccountsBackend(): OpsAccounts {
   return postgresOpsAccountsBacking();
 }
 
-/** Reads one line with the echo suppressed, so a typed passphrase never lands on
+/** Reads one line with the echo suppressed, so a typed password never lands on
  * screen, in scrollback or in a terminal recording. */
 function readSecret(prompt: string): Promise<string> {
   return new Promise((resolve) => {

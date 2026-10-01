@@ -102,6 +102,80 @@ export interface OpsAccounts {
   appendAudit(entry: OpsAuditEntry): Promise<void>;
 }
 
+// ------------------------------------------------- email sign-in (ADR-0029)
+
+/**
+ * What migration 0024 adds to an operator row: the sign-in email (stored as
+ * the one `normalizeEmail` writes it, unique where not null, never set back to
+ * null) and when its password was last set under ADR-0029's rules. An email
+ * never exists without a `passwordChangedAt` (0024's trigger refuses it).
+ */
+export interface OpsOperatorCredential {
+  readonly email: string | null;
+  readonly passwordChangedAt: string | null;
+}
+
+export interface OpsEmailOperatorRecord extends OpsOperatorRecord {
+  readonly email: string;
+  readonly passwordChangedAt: string | null;
+}
+
+/**
+ * The email methods, ADR-0029 Deploy A. A separate interface, not new members
+ * of `OpsAccounts`, so a backing that has not grown them yet is still a valid
+ * `OpsAccounts` and email sign-in is cleanly unavailable on it
+ * (`opsEmailAccounts` returns null) instead of half working.
+ *
+ *   JOIN POINT (OPEN, sprint ll1): the postgres adapter,
+ *   `postgresOpsAccounts` in src/lib/providers/db/ops-accounts-postgres.ts
+ *   (integrations-engineer territory), implements these six over migration
+ *   0024's two columns and returns `OpsAccounts & OpsEmailAccounts`. Until it
+ *   does, postgres-mode email sign-in, the CLI's email verbs and the password
+ *   change all fail closed as unavailable. `inMemoryOpsAccounts` below is the
+ *   reference behavior it must match, and `accounts-email.test.ts` its spec.
+ *
+ * Every `email` argument is already normalized by the caller
+ * (`operator-email.ts`); the backing matches it exactly and refuses one that
+ * is not normalized, as 0024's trigger does.
+ */
+export interface OpsEmailAccounts {
+  /** Sign-in lookup by normalized email; disabled operators included (the caller refuses them). */
+  findOperatorByEmail(email: string): Promise<OpsEmailOperatorRecord | null>;
+  /** The email and password time for one operator, or null for an unknown id. */
+  getOperatorCredential(id: string): Promise<OpsOperatorCredential | null>;
+  /** CLI: create an operator with an email and a password set now. Conflict on a duplicate name or email. */
+  createEmailOperator(input: {
+    displayName: string;
+    email: string;
+    secretScrypt: string;
+    passwordChangedAt: Date;
+  }): Promise<OpsEmailOperatorRecord>;
+  /** CLI set-email: the email and a new password in one write. Conflict on a duplicate email or unknown id. */
+  setOperatorEmail(id: string, input: { email: string; secretScrypt: string; passwordChangedAt: Date }): Promise<void>;
+  /** A new password under the new rules, recording when. Conflict on an unknown id. */
+  setOperatorPassword(id: string, input: { secretScrypt: string; passwordChangedAt: Date }): Promise<void>;
+  /**
+   * Revoke every live (unrevoked) session of one operator, except
+   * `exceptSessionId` when given. Returns how many were revoked. Idempotent.
+   */
+  revokeOperatorSessions(operatorId: string, opts?: { exceptSessionId?: string; at?: Date }): Promise<number>;
+}
+
+const EMAIL_METHODS = [
+  "findOperatorByEmail",
+  "getOperatorCredential",
+  "createEmailOperator",
+  "setOperatorEmail",
+  "setOperatorPassword",
+  "revokeOperatorSessions",
+] as const satisfies ReadonlyArray<keyof OpsEmailAccounts>;
+
+/** True when a backing carries every email method. */
+export function hasEmailAccounts(accounts: OpsAccounts): accounts is OpsAccounts & OpsEmailAccounts {
+  const probe = accounts as OpsAccounts & Partial<Record<(typeof EMAIL_METHODS)[number], unknown>>;
+  return EMAIL_METHODS.every((m) => typeof probe[m] === "function");
+}
+
 export class OpsAccountUnavailableError extends Error {
   constructor(message = "ops accounts backend is not available") {
     super(message);
@@ -146,6 +220,16 @@ export function opsAccounts(): OpsAccounts | null {
   return autoBacking;
 }
 
+/**
+ * The email-capable backing, or null: no backing at all (files mode), or one
+ * without the email methods (the postgres adapter before its ADR-0029 join
+ * point lands). Every caller treats null as "email sign-in unavailable" and
+ * fails closed.
+ */
+export function opsEmailAccounts(accounts: OpsAccounts | null = opsAccounts()): (OpsAccounts & OpsEmailAccounts) | null {
+  return accounts !== null && hasEmailAccounts(accounts) ? accounts : null;
+}
+
 function selectPostgresBackingIfConfigured(): OpsAccounts | null {
   let backend: string;
   try {
@@ -171,13 +255,26 @@ export function postgresOpsAccountsBacking(): OpsAccounts {
     }
     throw error;
   };
-  return {
+  const wrapped: OpsAccounts = {
     ...backing,
     createOperator: (input) => backing.createOperator(input).catch(asConflict(`operator "${input.displayName}" already exists`)),
     setOperatorSecret: (id, secretScrypt) => backing.setOperatorSecret(id, secretScrypt).catch(asConflict(`no operator ${id}`)),
     disableOperator: (id) => backing.disableOperator(id).catch(asConflict(`no operator ${id}`)),
     insertWriteSession: (input) => backing.insertWriteSession(input).catch(asConflict(`no operator ${input.operatorId}`)),
   };
+  // ADR-0029: once the adapter carries the email methods (the open join point
+  // above), its mutating ones get the same conflict mapping. Until then the
+  // spread carries none of them and `opsEmailAccounts` reads this as null.
+  if (!hasEmailAccounts(backing)) return wrapped;
+  const withEmail: OpsAccounts & OpsEmailAccounts = {
+    ...backing,
+    ...wrapped,
+    createEmailOperator: (input) =>
+      backing.createEmailOperator(input).catch(asConflict(`operator "${input.displayName}" or that email already exists`)),
+    setOperatorEmail: (id, input) => backing.setOperatorEmail(id, input).catch(asConflict(`no operator ${id}, or that email is taken`)),
+    setOperatorPassword: (id, input) => backing.setOperatorPassword(id, input).catch(asConflict(`no operator ${id}`)),
+  };
+  return withEmail;
 }
 
 /**
@@ -217,7 +314,8 @@ export async function writeOpsAudit(entry: OpsAuditEntry, accounts: OpsAccounts 
 // because it is never the internet-facing backing (that is postgres).
 
 export interface InMemoryOpsSeed {
-  readonly operators?: readonly OpsOperatorRecord[];
+  /** Operators, optionally with 0024's email and password time. */
+  readonly operators?: ReadonlyArray<OpsOperatorRecord & Partial<OpsOperatorCredential>>;
   // Named `writeSessions`, not `sessions`: the plain `sessions` would collide
   // with the account-session Db table name, and this module sits in the sign-in
   // path whose INV-28 clause f scan forbids reaching a Db table by that name.
@@ -239,16 +337,80 @@ function cryptoRandomUuid(): string {
   return globalThis.crypto.randomUUID();
 }
 
-export function inMemoryOpsAccounts(seed: InMemoryOpsSeed = {}, clock: Clock = systemClock): OpsAccounts {
-  const operators = new Map<string, OpsOperatorRecord>();
+type StoredOperator = OpsOperatorRecord & OpsOperatorCredential;
+
+export function inMemoryOpsAccounts(seed: InMemoryOpsSeed = {}, clock: Clock = systemClock): OpsAccounts & OpsEmailAccounts {
+  const operators = new Map<string, StoredOperator>();
   const sessions = new Map<string, OpsSessionRecord>();
   const audit: OpsAuditEntry[] = [];
-  for (const op of seed.operators ?? []) operators.set(op.id, op);
+  for (const op of seed.operators ?? []) {
+    operators.set(op.id, { ...op, email: op.email ?? null, passwordChangedAt: op.passwordChangedAt ?? null });
+  }
   for (const s of seed.writeSessions ?? []) sessions.set(s.id, s);
 
   const fold = (name: string) => name.trim().toLowerCase();
 
+  // Migration 0024's trigger and index, as the reference: an email is stored
+  // normalized (trim, lower case), unique where not null, and never without a
+  // password time.
+  const checkEmail = (email: string, selfId: string | null): void => {
+    if (email !== email.trim().toLowerCase() || email.length === 0) {
+      throw new OpsAccountConflictError("email must be normalized");
+    }
+    for (const op of operators.values()) {
+      if (op.email === email && op.id !== selfId) throw new OpsAccountConflictError("that email already belongs to an operator");
+    }
+  };
+  const withEmail = (op: StoredOperator): OpsEmailOperatorRecord => ({ ...op, email: op.email as string });
+
   return {
+    async findOperatorByEmail(email) {
+      for (const op of operators.values()) if (op.email !== null && op.email === email) return withEmail(op);
+      return null;
+    },
+    async getOperatorCredential(id) {
+      const op = operators.get(id);
+      return op ? { email: op.email, passwordChangedAt: op.passwordChangedAt } : null;
+    },
+    async createEmailOperator({ displayName, email, secretScrypt, passwordChangedAt }) {
+      const key = fold(displayName);
+      for (const op of operators.values()) {
+        if (fold(op.displayName) === key) throw new OpsAccountConflictError(`operator "${displayName}" already exists`);
+      }
+      checkEmail(email, null);
+      const record: StoredOperator = {
+        id: clock.uuid(),
+        displayName: displayName.trim(),
+        secretScrypt,
+        createdAt: clock.now().toISOString(),
+        disabledAt: null,
+        email,
+        passwordChangedAt: passwordChangedAt.toISOString(),
+      };
+      operators.set(record.id, record);
+      return withEmail(record);
+    },
+    async setOperatorEmail(id, { email, secretScrypt, passwordChangedAt }) {
+      const op = operators.get(id);
+      if (!op) throw new OpsAccountConflictError(`no operator ${id}`);
+      checkEmail(email, id);
+      operators.set(id, { ...op, email, secretScrypt, passwordChangedAt: passwordChangedAt.toISOString() });
+    },
+    async setOperatorPassword(id, { secretScrypt, passwordChangedAt }) {
+      const op = operators.get(id);
+      if (!op) throw new OpsAccountConflictError(`no operator ${id}`);
+      operators.set(id, { ...op, secretScrypt, passwordChangedAt: passwordChangedAt.toISOString() });
+    },
+    async revokeOperatorSessions(operatorId, opts = {}) {
+      const at = (opts.at ?? clock.now()).toISOString();
+      let revoked = 0;
+      for (const s of sessions.values()) {
+        if (s.operatorId !== operatorId || s.revokedAt !== null || s.id === opts.exceptSessionId) continue;
+        sessions.set(s.id, { ...s, revokedAt: at });
+        revoked += 1;
+      }
+      return revoked;
+    },
     async findOperatorByDisplayName(displayName) {
       const key = fold(displayName);
       for (const op of operators.values()) if (fold(op.displayName) === key) return op;
@@ -265,12 +427,14 @@ export function inMemoryOpsAccounts(seed: InMemoryOpsSeed = {}, clock: Clock = s
       for (const op of operators.values()) {
         if (fold(op.displayName) === key) throw new OpsAccountConflictError(`operator "${displayName}" already exists`);
       }
-      const record: OpsOperatorRecord = {
+      const record: StoredOperator = {
         id: clock.uuid(),
         displayName: displayName.trim(),
         secretScrypt,
         createdAt: clock.now().toISOString(),
         disabledAt: null,
+        email: null,
+        passwordChangedAt: null,
       };
       operators.set(record.id, record);
       return record;

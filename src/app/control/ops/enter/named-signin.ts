@@ -4,10 +4,12 @@ import {
   OPS_SESSION_MAX_AGE_SECONDS,
   verifyOperatorSecret,
 } from "@/app/_lib/ops/gate";
-import { opsAccounts, type OpsOperatorRecord } from "@/app/_lib/ops/accounts-db";
+import { opsAccounts, opsEmailAccounts, type OpsAccounts, type OpsOperatorRecord } from "@/app/_lib/ops/accounts-db";
+import { operatorEmail } from "@/app/_lib/ops/operator-email";
 
 /**
  * Named-operator sign-in: display name plus that operator's own passphrase,
+ * kept beside email sign-in for ADR-0029 Deploy A and deleted by Deploy B,
  * minting a WRITE-capable session (ADR-0022 decision 3). Distinct from the
  * shared passphrase, which mints a read-only session and can never reach here.
  *
@@ -57,11 +59,61 @@ export async function namedSignIn(
   }
 
   if (!verifyOperatorSecret(passphrase, operator.secretScrypt)) return null;
+  return mintFor(accounts, operator.id, now);
+}
 
+/**
+ * Email sign-in, ADR-0029 decision 1, Deploy A: the operator's email plus their
+ * password, minting the same write-capable session as a named sign-in. The
+ * email is normalized by the one `normalizeEmail` (`operator-email.ts`) and
+ * matched exactly, as migration 0024 stores it.
+ *
+ * Indistinguishable failures, in response and in work. Every refusal before
+ * the operator's own hash is reached (no email-capable backing, a malformed
+ * address, a lookup fault, an unknown email, a disabled operator, an operator
+ * whose password was never set under ADR-0029's rules) burns exactly one
+ * scrypt comparison against `ABSENT_OPERATOR_HASH`, the same cost a wrong
+ * password pays against the real hash. The route then gives every refusal the
+ * same 400 ms wait and the same page. `opts.verify` is a test seam that counts
+ * comparisons; production always uses `verifyOperatorSecret`.
+ *
+ * INV-28: no database write before the password verifies; the route's
+ * reservation in gate state runs first, so an email attempt counts toward the
+ * 100-in-24-hours cap like every other sign-in.
+ */
+export async function emailSignIn(
+  email: string,
+  password: string,
+  opts: { now?: Date; verify?: (presented: unknown, stored: string) => boolean } = {},
+): Promise<{ value: string } | null> {
+  const verify = opts.verify ?? verifyOperatorSecret;
+  const accounts = opsEmailAccounts(opsAccounts());
+  const key = operatorEmail(email);
+
+  let operator: { id: string; secretScrypt: string; disabledAt: string | null; passwordChangedAt: string | null } | null = null;
+  if (accounts !== null && key !== null) {
+    try {
+      operator = await accounts.findOperatorByEmail(key);
+    } catch {
+      operator = null;
+    }
+  }
+
+  if (accounts === null || operator === null || operator.disabledAt !== null || operator.passwordChangedAt === null) {
+    verify(password, ABSENT_OPERATOR_HASH);
+    return null;
+  }
+
+  if (!verify(password, operator.secretScrypt)) return null;
+  return mintFor(accounts, operator.id, opts.now ?? new Date());
+}
+
+/** Inserts the session row for a verified operator and signs its cookie, or null on any fault. */
+async function mintFor(accounts: OpsAccounts, operatorId: string, now: Date): Promise<{ value: string } | null> {
   const expiresAt = new Date(now.getTime() + OPS_SESSION_MAX_AGE_SECONDS * 1000);
   let sessionId: string;
   try {
-    const session = await accounts.insertWriteSession({ operatorId: operator.id, expiresAt });
+    const session = await accounts.insertWriteSession({ operatorId, expiresAt });
     sessionId = session.id;
   } catch {
     return null;

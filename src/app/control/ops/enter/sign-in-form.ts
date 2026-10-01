@@ -17,17 +17,25 @@ import { OPS_CSS } from "../_components/ops-surface";
  * failure line is identical for every failure reason (gate.ts property 2).
  */
 
+/** The password field. The name predates ADR-0029 and is kept so a cached form still posts. */
 export const PASSPHRASE_FIELD = "passphrase";
 
 /**
- * The optional operator display name. Left blank, sign-in is the shared
- * passphrase (read-only). Filled in with that operator's own passphrase, sign-in
- * is a named operator (write-capable), which is a postgres-mode feature and
- * cleanly refused elsewhere. ADR-0022 decision 3.
+ * The operator's email, ADR-0029 Deploy A. Filled in, sign-in is email plus
+ * that operator's own password (write-capable). Left blank, the password field
+ * is the shared `OPS_TOKEN` key (read-only), until Deploy B removes it.
+ */
+export const EMAIL_FIELD = "email";
+
+/**
+ * The operator display name, ADR-0022 decision 3. No longer on the form:
+ * ADR-0029 makes email the sign-in key. The route still honors a posted value
+ * until Deploy B deletes display-name sign-in, so an operator who has not run
+ * `set-email` yet is not locked out by a cached page.
  */
 export const OPERATOR_FIELD = "operator";
 
-export const SIGN_IN_FAILED_LINE = "That passphrase did not work.";
+export const SIGN_IN_FAILED_LINE = "That sign-in did not work.";
 
 /**
  * Fixed wait before any failed sign-in answers, the same for every failure
@@ -42,7 +50,8 @@ export const SIGN_IN_FAILED_LINE = "That passphrase did not work.";
  */
 export const SIGN_IN_FAILURE_DELAY_MS = 400;
 
-/** The form is one password field; a body larger than this is not it. */
+/** The form is an email and a password (at most 254 and 128 characters,
+ * urlencoded); a body larger than this is not it. */
 export const SIGN_IN_MAX_BODY_BYTES = 4096;
 
 export function renderSignInForm(opts: { failed: boolean }): string {
@@ -56,12 +65,12 @@ export function renderSignInForm(opts: { failed: boolean }): string {
 <style>${PRODUCT_SURFACE_CSS}${OPS_CSS}</style>
 </head><body><div class="np"><main class="ops ops-enter">
 <div class="ops-head"><h1>Back house</h1></div>
-<p class="ops-note">Operator sign in. The session lasts 12 hours. Leave the name blank for read-only access.</p>${failure}
+<p class="ops-note">Sign in with your operator email and password. The session lasts 12 hours. To use the shared read-only key, leave the email blank and type the key as the password.</p>${failure}
 <form method="post" action="/ops/enter">
-<div class="np-field"><label for="${OPERATOR_FIELD}">Operator name (optional)</label>
-<input class="np-input" id="${OPERATOR_FIELD}" name="${OPERATOR_FIELD}" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
-<div class="np-field"><label for="${PASSPHRASE_FIELD}">Passphrase</label>
-<input class="np-input" id="${PASSPHRASE_FIELD}" name="${PASSPHRASE_FIELD}" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus></div>
+<div class="np-field"><label for="${EMAIL_FIELD}">Email</label>
+<input class="np-input" id="${EMAIL_FIELD}" name="${EMAIL_FIELD}" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" autofocus></div>
+<div class="np-field"><label for="${PASSPHRASE_FIELD}">Password</label>
+<input class="np-input" id="${PASSPHRASE_FIELD}" name="${PASSPHRASE_FIELD}" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required></div>
 <button type="submit" class="np-btn np-btn-primary np-btn-block">Sign in</button>
 </form>
 </main></div></body></html>`;

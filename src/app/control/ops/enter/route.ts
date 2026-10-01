@@ -7,8 +7,9 @@ import {
   setOperatorSessionCookie,
 } from "@/app/_lib/ops/session-cookie";
 import { admitSignIn } from "./gate-state";
-import { namedSignIn } from "./named-signin";
+import { emailSignIn, namedSignIn } from "./named-signin";
 import {
+  EMAIL_FIELD,
   OPERATOR_FIELD,
   PASSPHRASE_FIELD,
   SIGN_IN_FAILURE_DELAY_MS,
@@ -19,10 +20,18 @@ import {
 /**
  * `/ops/enter`, the way into the back house.
  *
- * GET renders the sign-in form. POST reads the passphrase from the form body,
- * compares it to `OPS_TOKEN` in constant time (`gate.ts`), and on a match
- * mints a signed 12 hour session cookie and 303s to `/ops`. The cookie holds
- * the signed session, never the token.
+ * GET renders the sign-in form. POST reads the form body. Three shapes, in
+ * this order (ADR-0029 Deploy A):
+ *   1. an email: email plus that operator's own password (`emailSignIn`),
+ *      minting a write session that points at an `ops_sessions` row;
+ *   2. a display name in the legacy `operator` field (ADR-0022 decision 3,
+ *      no longer on the form, deleted by Deploy B), the same write session;
+ *   3. neither: the password field is compared to `OPS_TOKEN` in constant time
+ *      (`gate.ts`) and a match mints the stateless read-only session (deleted
+ *      by Deploy B).
+ * A success 303s to `/ops` with a signed 12 hour session cookie, which holds
+ * the signed session, never a credential. A filled-in email never falls
+ * through to the shared key: it is an email attempt, right or wrong.
  *
  * The URL is never read. The retired entry, `GET /ops/enter?t=<token>`, now
  * gets the plain form and grants nothing, and a POST ignores its query string
@@ -74,10 +83,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const creds = await readCredentials(req);
   if (creds === null) return refuse(req);
 
-  // Named operator sign-in (write-capable). A postgres-mode feature: with no
-  // accounts backing, `namedSignIn` returns null and this refuses, so named
-  // sign-in is cleanly unavailable rather than half-working. The shared
-  // passphrase can never take this branch.
+  // Email sign-in (write-capable), ADR-0029. Every refusal inside is one
+  // scrypt comparison and lands on the same fixed failure below.
+  if (creds.email.length > 0) {
+    const signed = await emailSignIn(creds.email, creds.passphrase);
+    if (signed === null) return refuse(req);
+    return signedIn(req, signed.value);
+  }
+
+  // Named operator sign-in by display name (write-capable), until Deploy B. A
+  // postgres-mode feature: with no accounts backing, `namedSignIn` returns
+  // null and this refuses. The shared passphrase can never take this branch.
   if (creds.operator.length > 0) {
     const named = await namedSignIn(creds.operator, creds.passphrase);
     if (named === null) return refuse(req);
@@ -123,14 +139,14 @@ function form(req: NextRequest, failed: boolean): NextResponse {
 }
 
 /**
- * The operator name and passphrase from an urlencoded form body, or null for
+ * The email, legacy operator name and password from an urlencoded form body, or null for
  * anything else (a non-form or oversized body, which refuses like a wrong
  * passphrase). Both fields default to empty when absent, so a body missing the
  * passphrase is a clean failure, not a crash. The body is read with a byte cap
  * rather than through `formData()`, which would buffer whatever size a client
  * chose to send. The URL is never read: only the request body.
  */
-async function readCredentials(req: NextRequest): Promise<{ operator: string; passphrase: string } | null> {
+async function readCredentials(req: NextRequest): Promise<{ email: string; operator: string; passphrase: string } | null> {
   const type = req.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) return null;
   const declared = Number(req.headers.get("content-length") ?? "0");
@@ -157,6 +173,7 @@ async function readCredentials(req: NextRequest): Promise<{ operator: string; pa
 
   const body = new URLSearchParams(new TextDecoder().decode(Buffer.concat(chunks)));
   return {
+    email: (body.get(EMAIL_FIELD) ?? "").trim(),
     operator: (body.get(OPERATOR_FIELD) ?? "").trim(),
     passphrase: body.get(PASSPHRASE_FIELD) ?? "",
   };

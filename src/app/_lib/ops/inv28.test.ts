@@ -84,24 +84,41 @@ const SIGN_OUT_ROUTE = join(OPS_ROUTES, "sign-out/route.ts");
  * route (`generation/act/route.ts`).
  * Sprint 2026-09-27-ff, slice 6d: subscription pause and cancel and the
  * sign-in link resend, one route (`subscriptions/act/route.ts`, L9).
+ * Sprint ll1, ADR-0029 decision 8: the signed-in operator's own password
+ * change, one route (`account/act/route.ts`). It acts on no customer; it is
+ * the clause 5 allowlist addition the ADR names, held for this office's review.
  */
 const STOCK_ACT_ROUTE = join(OPS_ROUTES, "stock/act/route.ts");
 const UPLOADS_ACT_ROUTE = join(OPS_ROUTES, "uploads/act/route.ts");
 const GENERATION_ACT_ROUTE = join(OPS_ROUTES, "generation/act/route.ts");
 const SUBSCRIPTIONS_ACT_ROUTE = join(OPS_ROUTES, "subscriptions/act/route.ts");
-const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([STOCK_ACT_ROUTE, UPLOADS_ACT_ROUTE, GENERATION_ACT_ROUTE, SUBSCRIPTIONS_ACT_ROUTE]);
+const ACCOUNT_ACT_ROUTE = join(OPS_ROUTES, "account/act/route.ts");
+const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
+  STOCK_ACT_ROUTE,
+  UPLOADS_ACT_ROUTE,
+  GENERATION_ACT_ROUTE,
+  SUBSCRIPTIONS_ACT_ROUTE,
+  ACCOUNT_ACT_ROUTE,
+]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
 const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
 const DB_TYPES = join(DB_DIR, "types.ts");
 
+/**
+ * The one email normalization (`normalizeEmail`, trim then lower case). ADR-0029
+ * decision 1 keys operator sign-in on it, so the sign-in path imports it. It is
+ * a pure module with no imports at all, which a test below pins, so this entry
+ * can never carry a table or another provider into the sign-in closure.
+ */
+const NORMALIZE_EMAIL = join(PROVIDERS, "outbound/normalize.ts");
 /** The only provider entry points the sign-in path may import (clause f). */
-const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts")];
+const SIGN_IN_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts"), NORMALIZE_EMAIL];
 /**
  * The same two for sign-out, which revokes its own `ops_sessions` row through
  * `accounts-db.ts` (security review 2026-09-28, M4) and reaches no `Db` table.
  */
-const SIGN_OUT_PROVIDER_ENTRIES = SIGN_IN_PROVIDER_ENTRIES;
+const SIGN_OUT_PROVIDER_ENTRIES = [join(DB_DIR, "index.ts"), join(PROVIDERS, "index.ts")];
 /** The row check every read route makes second (clause c, M4). */
 const LIVE_CHECK = "operatorSessionIsLive";
 
@@ -115,6 +132,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/uploads/act",
   "/ops/generation/act",
   "/ops/subscriptions/act",
+  "/ops/account/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
@@ -573,13 +591,19 @@ function signOutPathViolations(readFile: (file: string) => string = read): strin
 const SIGN_OUT_REVOKER = "revokeSignedOutSession";
 const SIGN_OUT_ACCOUNT_CALL = "revokeSession";
 
-/** The `OpsAccounts` method names, from the interface in accounts-db.ts. */
+/**
+ * The `OpsAccounts` method names, from the interface in accounts-db.ts, and
+ * since ADR-0029 the `OpsEmailAccounts` methods beside it, so sign-out can no
+ * more reach a password write or a bulk revoke than a create.
+ */
 function opsAccountsMethods(readFile: (file: string) => string = read): Set<string> {
   const sf = parse(ACCOUNTS_DB, readFile(ACCOUNTS_DB));
-  const iface = sf.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === "OpsAccounts");
   const out = new Set<string>();
-  for (const m of iface?.members ?? []) {
-    if ((ts.isMethodSignature(m) || ts.isPropertySignature(m)) && m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))) out.add(m.name.text);
+  for (const name of ["OpsAccounts", "OpsEmailAccounts"]) {
+    const iface = sf.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === name);
+    for (const m of iface?.members ?? []) {
+      if ((ts.isMethodSignature(m) || ts.isPropertySignature(m)) && m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))) out.add(m.name.text);
+    }
   }
   return out;
 }
@@ -983,6 +1007,7 @@ describe("INV-28 over the real tree", () => {
         "src/app/_lib/ops/photo-write.ts",
         "src/app/_lib/ops/generation-write.ts",
         "src/app/_lib/ops/customer-write.ts",
+        "src/app/_lib/ops/password-change.ts",
       ]),
     );
   });
@@ -1297,5 +1322,92 @@ describe("each clause bites: planted sources fail", () => {
     }
     // Sign-out is exempt: a revoked session must still be able to clear its cookie.
     expect(ungatedHandlerViolations(SIGN_OUT_ROUTE, read(SIGN_OUT_ROUTE))).toEqual([]);
+  });
+});
+
+// ------------------------------------------------- ADR-0029, Deploy A (sprint ll1)
+//
+// Three widenings, each pinned so it cannot grow quietly:
+//   1. the account route joins the named write allowlist (clause 5 review);
+//   2. the sign-in path may import `normalizeEmail`, a module with no imports;
+//   3. the gate-state reservation (`admitSignIn`) gains exactly one caller
+//      outside the sign-in route, the password change, which ADR-0029
+//      decision 6 counts against the same cap.
+
+const ADMIT = "admitSignIn";
+const GATE_STATE_MODULE = join(ENTER, "gate-state.ts");
+const PASSWORD_CHANGE = join(OPS_LIB, "password-change.ts");
+const ADMIT_CALLERS: ReadonlySet<string> = new Set([SIGN_IN_ROUTE, PASSWORD_CHANGE]);
+
+/** Every non-test module that imports `admitSignIn` from the gate-state module, by any spelling. */
+function admitImportViolations(file: string, source: string): string[] {
+  if (isTest(file) || file === GATE_STATE_MODULE || ADMIT_CALLERS.has(file)) return [];
+  const sf = parse(file, source);
+  const out: string[] = [];
+  for (const spec of valueImports(file, source)) {
+    if (resolveLocal(file, spec) === GATE_STATE_MODULE) out.push(`${rel(file)} imports the gate-state module; only the sign-in route and the password change reserve a row`);
+  }
+  walk(sf, (n) => {
+    if (ts.isIdentifier(n) && n.text === ADMIT && !ts.isImportSpecifier(n.parent)) {
+      out.push(`${rel(file)}:${lineOf(sf, n)} names ${ADMIT}`);
+    }
+  });
+  return out;
+}
+
+describe("ADR-0029 Deploy A widenings, each exact", () => {
+  it("(a,c) the account write route is allowed a POST but must gate on write capability first", () => {
+    expect(writeHandlerViolations(ACCOUNT_ACT_ROUTE, read(ACCOUNT_ACT_ROUTE))).toEqual([]);
+    expect(ungatedHandlerViolations(ACCOUNT_ACT_ROUTE, read(ACCOUNT_ACT_ROUTE))).toEqual([]);
+    const sessionOnly = 'import { checkOperatorSession } from "@/app/_lib/ops/gate";\nexport async function POST() { checkOperatorSession(null); }\n';
+    expect(ungatedHandlerViolations(ACCOUNT_ACT_ROUTE, sessionOnly).length).toBeGreaterThan(0);
+    const readsFirst =
+      'import { requireWriteOperator } from "@/app/_lib/ops/require-operator";\nexport async function POST() { await Promise.resolve(0); await requireWriteOperator(); }\n';
+    expect(ungatedHandlerViolations(ACCOUNT_ACT_ROUTE, readsFirst)).toHaveLength(1);
+    expect(writeHandlerViolations(join(OPS_ROUTES, "account/other/route.ts"), "export async function POST() {}\n")).toHaveLength(1);
+  });
+
+  it("(b) /ops/account/act is a form target; a sibling is not", () => {
+    const page = join(OPS_ROUTES, "account/page.tsx");
+    expect(serverActionViolations(page, read(page))).toEqual([]);
+    expect(serverActionViolations(page, 'export default function P() { return <form action="/ops/account/reset" method="post" />; }')).toHaveLength(1);
+  });
+
+  it("(g) the password change audits through recordOpsAudit, and stripping it fails", () => {
+    expect(unauditedWriterViolations(ACCOUNT_ACT_ROUTE)).toEqual([]);
+    const stripped = read(PASSWORD_CHANGE).replace(/recordOpsAudit\(/g, "Promise.resolve(");
+    expect(unauditedWriterViolations(ACCOUNT_ACT_ROUTE, planted(PASSWORD_CHANGE, stripped)).length).toBeGreaterThan(0);
+  });
+
+  it("(f) normalizeEmail, the one new sign-in provider entry, imports nothing at all", () => {
+    expect(valueImports(NORMALIZE_EMAIL, read(NORMALIZE_EMAIL))).toEqual([]);
+    expect(parse(NORMALIZE_EMAIL, read(NORMALIZE_EMAIL)).statements.some((s) => ts.isImportDeclaration(s) || ts.isExportDeclaration(s))).toBe(false);
+    // The sign-in closure really does reach it, so the entry is not dead weight.
+    const { providerEdges } = closureOf(signInRoots());
+    expect(providerEdges.map((e) => rel(e.to))).toContain("src/lib/providers/outbound/normalize.ts");
+    // Sign-out is not widened.
+    expect(SIGN_OUT_PROVIDER_ENTRIES).not.toContain(NORMALIZE_EMAIL);
+    // Any other outbound module on the sign-in path still fails.
+    const named = join(ENTER, "named-signin.ts");
+    const widened = `import { send } from "@/lib/providers/outbound/send";\n${read(named)}`;
+    expect(signInPathViolations(planted(named, widened)).some((l) => l.includes("imports provider src/lib/providers/outbound/send"))).toBe(true);
+  });
+
+  it("(f) the gate-state reservation has exactly two callers: the sign-in route and the password change", () => {
+    const v = scan(allSources(), admitImportViolations);
+    expect(v, `INV-28 clause 4 and 5, ADR-0029 decision 6:\n  ${v.join("\n  ")}`).toEqual([]);
+    for (const caller of ADMIT_CALLERS) expect(read(caller), rel(caller)).toContain(`${ADMIT}(`);
+    const stock = join(OPS_LIB, "stock-write.ts");
+    expect(admitImportViolations(stock, `import { admitSignIn } from "@/app/control/ops/enter/gate-state";\n${read(stock)}`).length).toBeGreaterThan(0);
+  });
+
+  it("(f) S1 covers the email methods: sign-out cannot reach a password write or a bulk revoke", () => {
+    const methods = opsAccountsMethods();
+    for (const m of ["findOperatorByEmail", "setOperatorEmail", "setOperatorPassword", "revokeOperatorSessions", "createEmailOperator"]) {
+      expect(methods.has(m), m).toBe(true);
+    }
+    const revoker = read(ACCOUNTS_DB).replace("await accounts.revokeSession(sessionId);", "await (accounts as never as { revokeOperatorSessions(id: string): Promise<number> }).revokeOperatorSessions(sessionId);");
+    expect(revoker).not.toBe(read(ACCOUNTS_DB));
+    expect(signOutAccountCallViolations(planted(ACCOUNTS_DB, revoker)).some((l) => l.includes("revokeOperatorSessions"))).toBe(true);
   });
 });

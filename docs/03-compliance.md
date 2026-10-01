@@ -12,6 +12,61 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll1b): ops email sign-in, Deploy A
+
+**Reviewed:** the uncommitted working tree on aaf42d3, under INV-28 clause 5:
+- `src/app/_lib/ops/{password-change,operator-password,operator-email,accounts-db,gate,ops-account-cli}.ts`, `common-passwords.data.ts` and `inv28.test.ts`;
+- `src/app/control/ops/enter/{route,named-signin,sign-in-form}.ts`;
+- `src/app/control/ops/account/**`;
+- `scripts/ops-account.ts`, `supabase/migrations/0024_ops_operator_email.sql` and docs/12 step 2.
+
+**Run:** files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The ops library and console suites ran 57 files: 640 passed, 16 skipped.
+
+**PASS. Deploy A may merge.** Every condition in the ll1 Part 3 Deploy A list is met in the tree.
+
+**Sign-in (clauses 1, 3 and 4).**
+- `/ops/enter` reserves its cap row before it reads the body, for every branch.
+- An email sign-in looks up the normalized email. If the email is unknown, disabled, has no `password_changed_at`, or the store is unavailable, it burns one scrypt against the absent-operator hash and returns the same fixed refusal and delay as every other failure.
+- The credential enters only as a POST body. The shared key still mints only a read-only session, so it gains no write power.
+- Importing `normalizeEmail` into the sign-in path is accepted. The module has no imports, the scan pins that, and sign-out does not gain it.
+
+**The password change, `/ops/account/act` (clause 5 allowlist addition): accepted.** The handler runs in this order:
+1. `requireWriteOperator` first, so a read-only or missing session gets the 404;
+2. a urlencoded body only, capped at 4 KB;
+3. a same-origin check and the session CSRF token;
+4. the new-password rules, which compare no secret;
+5. a cap row reserved through `admitSignIn` before the current password is compared, with a failure answered after the fixed delay.
+
+It then writes only the operator's `secret_scrypt` and `password_changed_at`, revokes that operator's other sessions, and writes one `ops_audit` row, `operator.password_changed`, which records no value. It does nothing else.
+
+`admitSignIn` now has exactly two callers, the sign-in route and this handler, and the scan pins them. That matches ADR-0029 decision 6: the change counts against the same cap, and it opens no second counter. GET answers the 404.
+
+`revoke_failed` is reported truthfully: the password changed, and the other sessions did not end. The page names the CLI step that ends them. That is accepted.
+
+**Password rules (ADR-0029 decision 2): met in the route and in all three CLI verbs.**
+- Length is 15 to 128, after NFC and trim.
+- There are no composition rules and no expiry.
+- The bundled 16,044-entry list carries the SecLists MIT notice, and no network call is made.
+- A password containing the email's local part (three characters or more) or "customerready" is refused.
+
+`create` requires `--email`. `set-email` and `rotate` revoke the operator's sessions. Passwords are read only at the no-echo prompt.
+
+**0024: approved to apply** after scratch-pg is green. It has a precondition block and adds two nullable columns, a partial unique index and one guard trigger. The trigger enforces three things:
+- an email is never set back to null;
+- an email is normalized;
+- an email needs `password_changed_at`.
+
+It is additive. The reverse is the ADR's: drop it after reverting Deploy A's code.
+
+**Before Deploy A is used live, as already ruled:**
+- the integrations-engineer's postgres `OpsEmailAccounts` adapter lands with its contract (`accounts-email.test.ts`). Until then postgres mode fails closed as `unavailable`, which is correct;
+- 0024 is applied;
+- docs/12 step 2 is followed by Brendan in his own terminal.
+
+The queen tells Brendan both are true before he runs step 2, as docs/12 says.
+
+**Deploy B** carries the OE1 to OE6 amendment text approved in ll1, and the files-mode console conditions. It comes here as its own review.
+
 ## Ruling 2026-10-01 (sprint ll1): landing v5, lead capture, ops sign-in
 
 **What was reviewed:**
