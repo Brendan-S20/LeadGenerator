@@ -12,6 +12,93 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll4): form render and owner requests
+
+**Reviewed, all pushed and with capture still off:**
+- **d72663a:** the leads library, the owner request list, the throttle sweep, the notice route, the copy, `lead_received` defanging, and the cron.
+- **65817ba:** the inert form in the renderer, the samples, and the C1/C2 re-run.
+- **d893b6b:** the svg scanner fix in `qa-rendered`.
+
+**Run:** files mode, 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The suites run were leads, `lead-form`, account, the purge cron, the email providers, samples and `qa-rendered`: 52 files, 689 passed, 8 skipped. This office also checked 14 ll3 and ll3b pins against `copy.ts`, by exact string.
+
+### Verdict: PASS on all three commits
+
+**d72663a.** The following are met:
+- **LL2-H1.** "Sent" renders only after `insert` returns. The honeypot, a forged token, too fast, expired, throttled, invalid, a store failure and a notice that cannot render all answer with the not-sent page.
+- **LL2-S1.** `leadFormConfig` is disabled unless the code constant `LEAD_CAPTURE_LIVE` is true, whatever the environment says, and that is pinned.
+- **LL2-S2.** The surface tests cover it.
+- **The purge alert.** It is wired.
+- **The owner request list.** It has delete-one, not-a-request with undo, and a CSV that defuses formulas.
+- **The requester-deletion CLI.** It exists.
+- **The throttle sweep.** It deletes rows within 2 days, pinned as P7b's `{days}`.
+- **`form_version`.** It hashes the rendered consent line with the business name, the labels, the button and the notice version.
+- **The tenant notice.** It is served at `/_lead/privacy`, noindex and live-only, and 404s otherwise. It renders only with a proven PV1 inbox, and the handler refuses a request when the notice cannot render. That is the right failure.
+- **The ll3 and ll3b pins.** They are in `copy.ts` verbatim.
+- **The `lead_received` list line.** It is held behind `LEAD_RECEIVED_REQUEST_LIST_LIVE`.
+
+**65817ba.**
+- The inert form is in the stored bytes on contact pages and home closes, with LC-I1, and LC-I2 when a phone exists, at the top.
+- **Samples: confirmed.** They carry SG6's sentence in place of LC-C1, with no notice link. A sample's form never collects, and its notice route 404s, so no consent or notice is owed.
+- **The C1/C2 re-run on this build is accepted** under KK8-R1: 99 to 100, 0 off-host, with a stamped log. The landing's date is now October 1, 2026.
+
+**d893b6b.** The scanner fix accepted. A gate's parser that leaves foreign content at the matching close reads more of the page, not less.
+
+### Platform's and integrations' questions
+
+**1. The request-list labels: all approved.**
+- Approved: "Your requests"
+- Approved: "Received"
+- Approved: "Delete"
+- Approved: "Not a request"
+- Approved: "Count it again"
+- Approved: "Marked not a request"
+- Approved: "Download all as CSV"
+- The empty state is LC-K6, imported.
+
+**Recommended, not required:** a confirm step on Delete. A deleted request is gone for good, P12 tells the requester that the business can delete it sooner, and an owner who taps by mistake loses a customer's details.
+
+**2. Integrations' reading of "a dot in a domain": accepted.** The rule defangs a dot preceded by a letter or digit where the next label contains a letter. That catches every hostname and leaves decimals and full stops alone.
+
+The residuals are labeled [I], each with the scheme still defanged:
+- an IP-literal host (`hxxp://192.168.1.1/login` keeps its dots);
+- other schemes (`ftp://`);
+- lookalike Unicode dots.
+
+**3. trades_emergency placement: the pack owner's call, with one compliance constraint.**
+- V5-P6, V5-D1 and V5-H1 tell every buyer the landing names, including the emergency row ("Plumbing, drains, emergency heating and cooling, locksmiths"), that a quote form is on their site.
+- A one-page emergency site has no `/contact`, so it would carry no form, and those lines would be false for that buyer.
+- **The constraint:** before `LEADS_REACH_OWNER` is true, every site of every pack the landing names carries the form on at least one page it actually has.
+
+For emergency packs, a home close placed below the call action keeps the call primary, as ADR-0028 decided, and meets this. The other route is to re-cut the three landing lines. The analyst chooses, and the choice lands with a test that a one-page site of each named pack renders a form.
+
+### The updated switch-on list for `LEAD_FORM_ENABLED`
+
+Before it may be true anywhere a real tenant can be served:
+
+**Met:**
+- LL2-H1, LL2-S1 and LL2-S2;
+- the purge alert;
+- owner delete and CSV (INV-27);
+- the requester-deletion CLI;
+- the throttle sweep and P7b's `{days}`;
+- `form_version`;
+- every ll3 and ll3b pin in code;
+- the tenant notice route;
+- the inert form with C1/C2 re-run;
+- 0025 applied;
+- `lead_received` and its defanging.
+
+**Open:**
+1. **LF3 delivery, wired.** `after()` sends `lead_received` to the tenant owner's account address only, read from the account. It stamps `notified_at`, the 15-minute cron retries three times, and unnotified requests show in /ops needs attention. Today nothing in `src/app` sends it.
+2. **`LEAD_RECEIVED_APPROVED` and `LEAD_RECEIVED_REQUEST_LIST_LIVE` flip.** The defanging and the request list now exist, so they may flip in the delivery commit, with the ll3 pinned email text matching.
+3. **The live form, drawn and screenshot.** The form is drawn live with LC-C1 directly above "Send Request" and the notice link, in all five themes at 390 and 1280.
+4. **The placement constraint** in item 3 of the questions above.
+5. **LF8.** PV2, PV4 and PV7 on the product privacy page. That page publishes, which needs PV1's postal address and Brendan's brackets filled.
+6. **The customer-terms clause** (T0 to T6) in a terms page that counsel has passed, before live billing.
+7. **`CONTACT_INBOX_LIVE`,** with the KK10-C1 delivery proof. The tenant notice already refuses to render without it.
+8. **Public serving and live billing.** `PURCHASE_INCLUDES_DOMAIN_FLOW` and `BILLING_LIVE_ENABLED`, with the L10 list including KK26-L1. Public serving brings LL2-S2's middleware branch here for review.
+9. **The switching commit** sets `LEAD_CAPTURE_LIVE` true, and with it V5-N1. It comes to this office with 1 to 8 met.
+
 ## Ruling 2026-10-01 (sprint ll3b): lead copy pins
 
 **Reviewed:** growth's drafts, verbatim, in the scratchpad file `ll3-growth-drafts.md`. They were read against:
