@@ -311,9 +311,40 @@ function CrawlLogSection({ crawl }: { crawl: CrawlSummary }) {
 export function TenantExtrasSection({ slug, extras }: { slug: string; extras: TenantExtras }) {
   return (
     <>
+      {extras.practiceArea ? <PracticeAreaBlock view={extras.practiceArea} /> : null}
       <SubscriptionBlock extras={extras} />
       <PhotosBlock slug={slug} extras={extras} />
       <ActionLogBlock extras={extras} />
+    </>
+  );
+}
+
+/** Compliance kk31: the area by its approved label, and what its import recorded, names only. */
+function PracticeAreaBlock({ view }: { view: NonNullable<TenantExtras["practiceArea"]> }) {
+  const a = view.audit;
+  return (
+    <>
+      <h2 className="np-h3 ops-sec">Practice area</h2>
+      <dl className="ops-kv">
+        <KV label="Type of business">{view.label ?? none("not set")}</KV>
+        {view.label === null ? null : a.kind === "recorded" ? (
+          <>
+            <KV label="Verified against">{a.source ?? <span className="ops-err">unrecognized source</span>}</KV>
+            <KV label="Set by">{a.operator ?? none("operator not recorded")}</KV>
+            <KV label="Set on">{day(a.at)}</KV>
+          </>
+        ) : (
+          <KV label="Import record">
+            {a.kind === "none" ? (
+              <span className="ops-err">no import record for this value</span>
+            ) : a.kind === "not_modeled" ? (
+              none("not modeled in files mode")
+            ) : (
+              <span className="ops-err">the ops_audit row could not be read</span>
+            )}
+          </KV>
+        )}
+      </dl>
     </>
   );
 }
@@ -457,8 +488,8 @@ function Preview({ link }: { link: PreviewLink }) {
   );
 }
 
-function none() {
-  return <span className="ops-none">not recorded</span>;
+function none(text = "not recorded") {
+  return <span className="ops-none">{text}</span>;
 }
 
 /** The date part of an ISO timestamp. */

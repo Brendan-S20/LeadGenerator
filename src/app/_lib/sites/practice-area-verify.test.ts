@@ -112,7 +112,7 @@ describe("import-prospect", () => {
     expect(out).toEqual(["imported        pb-books  practice area accounting, verified against LARA, by Brendan North"]);
     expect((await postgres.loadProspect(db, "pb-books"))?.facts.practiceArea).toBe("accounting");
     expect(audits).toEqual([
-      { operatorId: "op-1", action: "prospect.practice_area", target: "pb-books", detail: { field: "practiceArea", value: "accounting", source: "LARA" } },
+      { operatorId: "op-1", action: "prospect.practice_area", target: "pb-books", detail: { field: "practiceArea", value: "accounting", source: "LARA", operator: "Brendan North" } },
     ]);
   });
 
@@ -147,6 +147,19 @@ describe("import-prospect", () => {
     expect(line).toContain("LARA");
     expect(line).not.toContain("Tally Books");
     expect(await db.tenants.getBySlug("pb-cpa")).toBeNull();
+  });
+
+  it("warns, and still imports, when it sets an area on a record whose served pack is not professional_b2b", async () => {
+    seed("roofer-area", "law");
+    const runWith = (pack: string | null) =>
+      runImportCli(["roofer-area"], { out: (l) => out.push(l), err: (l) => err.push(l) }, { db: () => db, roots, accounts: () => accounts, servedPack: async () => pack as never });
+    expect(await runWith("trades_replacement")).toBe(0);
+    expect(err.join("\n")).toContain("WARNING: roofer-area carries a practice area, but its served site is the trades_replacement pack");
+    err = [];
+    expect(await runWith("professional_b2b")).toBe(0);
+    expect(err.join("\n")).not.toContain("WARNING");
+    expect(await runWith(null)).toBe(0);
+    expect(err.join("\n")).not.toContain("WARNING");
   });
 
   it("KK28-N1: imports the same name with a CPA licence on record", async () => {

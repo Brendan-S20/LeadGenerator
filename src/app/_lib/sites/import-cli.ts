@@ -1,9 +1,10 @@
 import type { Db } from "@/lib/providers/db/types";
+import type { PackId } from "@/lib/industry/packs";
 import { licensedTitlesInNameUnsupported } from "@/lib/industry/offers";
 import { opsAccounts, type OpsAccounts } from "@/app/_lib/ops/accounts-db";
 import * as files from "./files";
 import * as postgres from "./postgres";
-import { isReleasedArea, PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sources";
+import { isReleasedArea, PRACTICE_AREA_AUDIT_ACTION, PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sources";
 import type { StoreRoots } from "./store";
 
 /**
@@ -64,10 +65,11 @@ export interface ImportDeps {
   roots: StoreRoots;
   /** The ops_audit backing and operator lookup. Defaults to `opsAccounts()`; null refuses a released area. */
   accounts?: () => OpsAccounts | null;
+  /** The served version's pack, or null when nothing is served. Defaults to the database's served version. */
+  servedPack?: (slug: string) => Promise<PackId | null>;
 }
 
-/** The ops_audit action for a practice area set by import. */
-export const PRACTICE_AREA_AUDIT_ACTION = "prospect.practice_area";
+export { PRACTICE_AREA_AUDIT_ACTION };
 
 const USAGE = [
   'usage: import-prospect [--no-proof] [--verified-source "<name>" --operator "First Last"] <slug> [<slug> ...]',
@@ -161,6 +163,7 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       }
       areaNote = `  practice area ${area}, verified against ${source}, by ${audited.operator}`;
     }
+    if (area !== undefined) await warnAreaOffPack(slug, db, deps, io);
     try {
       const existed = (await db.tenants.getBySlug(slug)) !== null;
       await postgres.saveProspect(db, record);
@@ -195,12 +198,30 @@ async function auditArea(
       operatorId: op.id,
       action: PRACTICE_AREA_AUDIT_ACTION,
       target: slug,
-      detail: { field: "practiceArea", value: area, source },
+      detail: { field: "practiceArea", value: area, source, operator: op.displayName },
     });
     return { ok: true, operator: op.displayName };
   } catch (err) {
     return { ok: false, why: `the ops_audit write failed (${nameOf(err)})` };
   }
+}
+
+/**
+ * Compliance kk31, recommended: an area on a record whose served site is not
+ * professional_b2b routes nothing, but the owner still sees it on the confirm
+ * step. A warning, not a refusal. Nothing served, or a read that fails, says
+ * nothing.
+ */
+async function warnAreaOffPack(slug: string, db: Db, deps: ImportDeps, io: ImportIo): Promise<void> {
+  let pack: PackId | null;
+  try {
+    pack = await (deps.servedPack ?? (async (s: string) => (await postgres.readServedSite(db, s))?.inputs?.plan.pack ?? null))(slug);
+  } catch {
+    return;
+  }
+  if (pack === null || pack === "professional_b2b") return;
+  io.err(`WARNING: ${slug} carries a practice area, but its served site is the ${pack} pack.`);
+  io.err("  The area routes only professional_b2b sales; the owner will still see it on the confirm step and be asked to confirm it.");
 }
 
 /** Loud on purpose: the cutover's preview detour was this, silently. */

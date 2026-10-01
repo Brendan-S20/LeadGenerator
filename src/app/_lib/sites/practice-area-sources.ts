@@ -30,6 +30,9 @@ export function verifiedSourceOf(raw: string | undefined): PracticeAreaSource | 
   return PRACTICE_AREA_SOURCES.find((s) => norm(s) === norm(raw)) ?? null;
 }
 
+/** The ops_audit action an import writes when it sets a released area (ruling kk28 part 3). */
+export const PRACTICE_AREA_AUDIT_ACTION = "prospect.practice_area";
+
 export const RELEASED_PRACTICE_AREAS: readonly PracticeArea[] = PRACTICE_AREAS.filter(
   (a) => !(PRACTICE_AREAS_HELD_FROM_SALE as readonly string[]).includes(a),
 );

@@ -7,6 +7,11 @@ import { reviewTablesFor } from "@/app/_lib/photos/wiring";
 import type { OwnerMediaRow, OwnerReviewStatus } from "@/app/_lib/photos/tables";
 import type { SitePhotoActionRow } from "@/app/_lib/photos/review-tables";
 import type { StockMediaRow } from "@/lib/providers/db/types";
+import type { PracticeArea } from "@/lib/schemas/site";
+import { PRACTICE_AREA_LABELS } from "@/app/_lib/accounts/fact-confirm-copy";
+import { loadProspect } from "@/app/_lib/sites/store";
+import { PRACTICE_AREA_AUDIT_ACTION, verifiedSourceOf } from "@/app/_lib/sites/practice-area-sources";
+import { lifecycleLedger, type LifecycleLedger } from "./customer-write";
 
 /**
  * The per-tenant detail extras: what the prospect detail page pulls together
@@ -64,8 +69,26 @@ export interface SubscriptionDetail {
   readonly test: boolean;
 }
 
+/**
+ * The practice area on record (compliance kk31, recommended): the approved
+ * value label, or null when none is set, and what the import that set this
+ * value recorded in ops_audit (`prospect.practice_area`): the source by name
+ * from the closed list, the operator, and when. Names only, never page
+ * content.
+ */
+export interface PracticeAreaView {
+  readonly label: string | null;
+  readonly audit:
+    | { readonly kind: "recorded"; readonly source: string | null; readonly operator: string | null; readonly at: string }
+    | { readonly kind: "none" }
+    | { readonly kind: "not_modeled" }
+    | { readonly kind: "unread" };
+}
+
 export interface TenantExtras {
   readonly backend: DataBackend;
+  /** Always set by `loadTenantExtras`; optional only so a hand-built view (scripts/screenshot-ops.tsx) still compiles. */
+  readonly practiceArea?: PracticeAreaView;
   readonly subscription: SubscriptionDetail;
   readonly ownerPhotos: readonly OwnerPhotoView[];
   /** Null in files mode: the stock library is database only (no rows to read). */
@@ -79,6 +102,10 @@ export interface TenantExtrasDeps {
   readonly siteActions?: (slug: string) => Promise<SitePhotoActionRow[]>;
   readonly stockBySlug?: (slug: string) => Promise<StockMediaRow[]>;
   readonly subscription?: (slug: string) => Promise<SubscriptionRecord>;
+  /** The practice area on record. Defaults to the prospect store's facts. */
+  readonly practiceArea?: (slug: string) => Promise<PracticeArea | null>;
+  /** The ops_audit reader. Defaults to `lifecycleLedger()` (postgres only; null in files mode). */
+  readonly ledger?: LifecycleLedger | null;
 }
 
 function safeTier(id: TierId | null): Tier | null {
@@ -148,5 +175,27 @@ export async function loadTenantExtras(slug: string, deps: TenantExtrasDeps = {}
 
   const actions = [...(await siteActions(slug))].sort((a, b) => b.performedAt.localeCompare(a.performedAt) || b.id.localeCompare(a.id));
 
-  return { backend, subscription, ownerPhotos, stockPhotos, actions };
+  const practiceArea = await practiceAreaView(slug, deps);
+
+  return { backend, subscription, ownerPhotos, stockPhotos, actions, practiceArea };
+}
+
+async function practiceAreaView(slug: string, deps: TenantExtrasDeps): Promise<PracticeAreaView> {
+  const area = await (deps.practiceArea ?? (async (s: string) => (await loadProspect(s))?.facts.practiceArea ?? null))(slug);
+  if (!area) return { label: null, audit: { kind: "none" } };
+  const label = PRACTICE_AREA_LABELS[area];
+  const ledger = deps.ledger !== undefined ? deps.ledger : lifecycleLedger();
+  if (!ledger) return { label, audit: { kind: "not_modeled" } };
+  let rows;
+  try {
+    rows = await ledger.list({ actions: [PRACTICE_AREA_AUDIT_ACTION], target: slug, since: new Date(0) });
+  } catch {
+    return { label, audit: { kind: "unread" } };
+  }
+  // The newest row that set this very value; an older row for another value says nothing about this one.
+  const match = [...rows].reverse().find((r) => r.detail?.value === area);
+  if (!match) return { label, audit: { kind: "none" } };
+  const source = typeof match.detail?.source === "string" ? verifiedSourceOf(match.detail.source) : null;
+  const operator = typeof match.detail?.operator === "string" && match.detail.operator.trim() !== "" ? match.detail.operator.trim() : null;
+  return { label, audit: { kind: "recorded", source, operator, at: match.at } };
 }
