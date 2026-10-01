@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NeedsAttention } from "@/app/control/ops/_components/dashboard-sections";
 import { filesAttestationStore, guardedAttestationStore, type AttestationStore, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
-import { collectDashboard, type DashboardDeps } from "./dashboard";
+import { collectDashboard, openForLabel, type DashboardDeps } from "./dashboard";
 import { makeOpsFixture, writeProspect, type OpsFixture } from "./testing";
 
 /**
@@ -68,6 +68,9 @@ describe("needs attention: owner fact reports", () => {
     expect(row!.secondary).toContain("https://app.example/u/[redacted");
     expect(row!.cli).toContain(`npm run facts:corrections -- resolve alpha-roofing ${open.id} --outcome facts_updated|no_change_needed --operator "First Last"`);
     expect(row!.at).toBe("2026-09-29T12:00:00.000Z");
+    // kk27: the tenant slug in the row itself, and how long the report has held checkout.
+    expect(row!.primary).toContain("alpha-roofing");
+    expect(row!.openFor).toBe("open 6 hours");
 
     const without = await collectDashboard(fixture.roots, deps(async () => []));
     expect(view.needsAttention.total).toBe(without.needsAttention.total + 1);
@@ -75,6 +78,9 @@ describe("needs attention: owner fact reports", () => {
     const html = renderToStaticMarkup(createElement(NeedsAttention, { view }));
     expect(html).toContain("Owner fact reports");
     expect(html).toContain(open.id);
+    expect(html).toContain("open 6 hours");
+    expect(html).toContain("npm run facts:corrections -- resolve alpha-roofing");
+    expect(html).toContain("<span class=\"ops-attn-count hot\">(1)</span>");
     expect(html).not.toMatch(/<form|<button|<textarea/);
   });
 
@@ -96,5 +102,22 @@ describe("needs attention: owner fact reports", () => {
   it("is not modeled where the backend has no store for it", async () => {
     const view = await collectDashboard(fixture.roots, deps(null));
     expect(view.needsAttention.factCorrections).toEqual({ modeled: false, rows: [] });
+  });
+});
+
+describe("how long a report has been open (kk27)", () => {
+  const at = "2026-09-29T12:00:00.000Z";
+  const plus = (ms: number) => new Date(Date.parse(at) + ms);
+  const H = 3_600_000;
+  it("reads in hours under two days, then in days", () => {
+    expect(openForLabel(at, plus(-5 * 60_000))).toBe("open under an hour");
+    expect(openForLabel(at, plus(30 * 60_000))).toBe("open under an hour");
+    expect(openForLabel(at, plus(H))).toBe("open 1 hour");
+    expect(openForLabel(at, plus(47 * H))).toBe("open 47 hours");
+    expect(openForLabel(at, plus(49 * H))).toBe("open 2 days");
+    expect(openForLabel(at, plus(73 * H))).toBe("open 3 days");
+  });
+  it("an unreadable time reads as unknown, never as fresh", () => {
+    expect(openForLabel("not a time", plus(H))).toBe("open for an unknown time");
   });
 });

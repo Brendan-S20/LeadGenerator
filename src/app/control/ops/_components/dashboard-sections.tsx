@@ -25,6 +25,7 @@ export const DASHBOARD_CSS = `
 .ops-attn-count.zero{color:var(--np-ink-muted)}
 .ops-attn-count.hot{color:var(--np-danger)}
 .ops-attn-problem{margin:0 0 10px;padding:10px 12px;border-left:4px solid var(--np-danger);font-weight:700;line-height:1.45}
+.ops-open-for{display:block;margin-top:2px;font-size:12px;font-weight:700;color:var(--np-ink);white-space:nowrap}
 .ops-cli,.ops-table td.ops-cli{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--np-ink-muted);white-space:normal;word-break:break-word;min-width:24ch}
 .ops-feed{margin:0;padding:0;list-style:none;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden}
 .ops-feed li{display:grid;grid-template-columns:150px 90px 1fr;gap:12px;padding:10px 14px;border-bottom:1px solid var(--np-line);font-size:13px;align-items:baseline}
@@ -157,7 +158,10 @@ function AttentionTr({ row }: { row: AttentionRow }) {
     <tr>
       <td className="ops-wrap">{row.primary}</td>
       <td className="ops-wrap">{row.secondary}</td>
-      <td className="ops-num">{row.at ? row.at.slice(0, 10) : <span className="ops-none">n/a</span>}</td>
+      <td className="ops-num">
+        {row.at ? row.at.slice(0, 10) : <span className="ops-none">n/a</span>}
+        {row.openFor ? <span className="ops-open-for">{row.openFor}</span> : null}
+      </td>
       <td>{row.href ? <a href={row.href}>{row.hrefLabel ?? "open"}</a> : <span className="ops-none">none</span>}</td>
       <td className="ops-cli">{row.cli}</td>
     </tr>
@@ -224,7 +228,7 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           id="attn-fact-reports"
           title="Owner fact reports"
           group={needsAttention.factCorrections}
-          note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Not modeled in postgres mode until the db provider carries the fact tables."
+          note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Each row says how long the report has held checkout. Not modeled where the backend cannot read the fact tables."
         />
       ) : null}
       <AttentionTable

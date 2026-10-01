@@ -80,6 +80,8 @@ export interface AttentionRow {
   readonly hrefLabel?: string;
   /** What acts on this, shown as text: a CLI verb or the console place. */
   readonly cli: string;
+  /** How long the thing has waited, as words ("open 6 hours"), where the wait itself matters (an owner fact report holds checkout). */
+  readonly openFor?: string;
 }
 
 export interface AttentionGroup {
@@ -312,9 +314,24 @@ async function rebuiltGroup(ledger: LifecycleLedger | null, servedRef: (slug: st
  * nowhere a page is built from. What acts on it is the fact-corrections
  * command, never a control here (INV-28 clause 5).
  */
+/**
+ * How long an owner report has been open, in words: hours under two days,
+ * then whole days. A time that does not parse reads as unknown, never as
+ * fresh, so a corrupt row cannot look like it just arrived.
+ */
+export function openForLabel(reportedAt: string, now: Date): string {
+  const at = Date.parse(reportedAt);
+  if (!Number.isFinite(at)) return "open for an unknown time";
+  const hours = Math.floor((now.getTime() - at) / 3_600_000);
+  if (hours < 1) return "open under an hour";
+  if (hours < 48) return `open ${hours} hour${hours === 1 ? "" : "s"}`;
+  return `open ${Math.floor(hours / 24)} days`;
+}
+
 async function factCorrectionsGroup(
   prospects: readonly ProspectRow[],
   read: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null,
+  now: Date,
 ): Promise<AttentionGroup> {
   if (!read) return { modeled: false, rows: [] };
   const rows: AttentionRow[] = [];
@@ -332,9 +349,11 @@ async function factCorrectionsGroup(
       const note = c.note ? `; note: "${redactLiveLinks(c.note.replace(/\n/g, " / "))}"` : "";
       rows.push({
         slug: p.slug,
-        primary: p.businessName ?? p.slug,
+        // The slug itself, which the resolve command takes, beside the name.
+        primary: p.businessName ? `${p.businessName}, ${p.slug}` : p.slug,
         secondary: `Owner report ${c.id}, ${named}${note}. Checkout is held for this tenant.`,
         at: c.reportedAt,
+        openFor: openForLabel(c.reportedAt, now),
         href: `/ops/prospects/${p.slug}`,
         cli: `correct the record and regenerate if a fact is wrong, then: npm run facts:corrections -- resolve ${p.slug} ${c.id} --outcome facts_updated|no_change_needed --operator "First Last"`,
       });
@@ -569,7 +588,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
             };
           }
         })();
-  const factCorrections = await factCorrectionsGroup(prospects, correctionsRead);
+  const factCorrections = await factCorrectionsGroup(prospects, correctionsRead, now);
 
   const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, unnotified];
   const needsAttention: NeedsAttentionView = {
