@@ -12,6 +12,51 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint kk29): N1 and the source record
+
+**Reviewed.** Pushed fc0a6dd and 9c890b0, under rule 6, together with migration 0023 and the queen's journal entry for applying 0022 and 0023 live.
+
+**Run.** Files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The industry, pipeline, `_lib/sites`, `_lib/accounts` and `providers/db` suites: 86 files, 1781 passed, 161 skipped. This office probed the name predicate and the adviser exemption with its own cases.
+
+**Verdict: PASS, with one condition before the release flip.**
+
+**KK28-N1: met.**
+- The record-level blocker `INV-9 licensed-title-in-name` fires on "Smith CPA", "Smith & Co., CPAs" and "Smith C.P.A. PLLC" when the record holds no licence, and clears once a CPA licence is on record. "Smith Accounting" is never read as a title.
+- `import-prospect` refuses before writing anything, and it names the title, not the business.
+- The confirm step returns unavailable with `licensed_title_in_name`, which shows the approved unavailable line.
+
+**0023: met.** It carries the closed six-source CHECK, `source_for_area` and `source_with_resolution`. The guard allows the source only in the update that resolves the row, and never after resolution. The insert trigger refuses a source at insert. The hand reverse refuses while any row has one.
+- The provider refuses a source on a report that does not name the area, as `invalid_request`, before it writes.
+- `facts:corrections` records the source.
+- 0022 and 0023 were applied live in order, after scratch-pg came back green, under Brendan's standing allowance. The provider code that selects the column was pushed after, which is the order 0023 requires. The live checks are recorded with counts and no rows.
+
+**The import source record: met.** For a released area, `import-prospect` requires `--verified-source` from the closed list and `--operator` naming a live, not disabled, ops operator. It writes the `prospect.practice_area` `ops_audit` row, with field, value and source, before it writes the record, and it fails closed when the operator lookup or the audit write fails.
+
+The operator name is the operator's own statement. That is consistent with every other CLI act under INV-28 clause 5, and it is accepted. Only the source's name is stored.
+
+**The adviser exemption: met as written, but the wording had a gap.** "We work alongside your CPA.", "We hand your CPA a clean packet." and "Their CPA files it." pass. "We are your CPA.", "We're your CPA team.", "As your CPA, we file on time.", "Think of us as your CPA." and "I am your CPA." block.
+
+Two forms the kk28 wording did not reach still pass on an unlicensed record: "Tally Books is your CPA." and "Your CPA, Tally Books." Both claim the title for the business.
+
+**KK29-T1b, before the release flip.** The exemption no longer applies in two cases:
+- a copula sits directly before "your" or "their": is, are, am, be, being, 're or 'm;
+- the business's name word (displayName after a leading article) appears in the same sentence.
+
+**Must block** (unlicensed): "Tally Books is your CPA.", "Your CPA, Tally Books." and "Our team is your CPA."
+
+**Must pass:** "We work alongside your CPA." and "We hand your CPA a clean packet."
+
+**Accepted false blocker:** "Tally Books works with your CPA."
+
+### What remains before `PRACTICE_AREA_RELEASE_ENABLED` may flip
+
+1. **KK29-T1b.**
+2. **`practiceArea` confirmable.** It joins `CONFIRMABLE_FACT_KEYS` with the label "Type of business" and the values "Law", "Accounting", "Bookkeeping", "Insurance", "Financial advice" and "Consulting". It is added to the db provider's field list (`FACT_CONFIRM_FIELDS`). A pin holds the keys equal to 0022's CHECK lists both ways. The release pin moves with it.
+3. **The skipped contract cases run green.** The verified-source recording cases that skip until the flip run in the flip commit, on fake and on scratch Postgres.
+4. **The flip commit comes to this office.**
+
+Already met: T1, N1, 0022 and 0023 live, the item 2 source rule at both write points, ADR-0027 and the digest exclusion. Law, insurance and financial advice stay held under PB1.
+
 ## Ruling 2026-10-01 (sprint kk28): T1 and the practice area source
 
 **Reviewed.** Commits dd47348 (KK27-T1), 543e94b (the routing-only render pin) and eb3edc3 (the item 2 source rule), all pushed. Run in files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. This office probed the `licensed_title` row with 20 sentences against three records: no licence, a CPA licence, and an Enrolled Agent certification.
