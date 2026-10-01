@@ -2976,6 +2976,466 @@ Evidence: `packs.ts` `requiredData` (`priceRanges`, `diagnosticFee`), `words.max
 
 ---
 
+# 14. Landing v5: lead generation
+
+**[DRAFT, PENDING COMPLIANCE. Written by growth, sprint ll1, 2026-10-01. Nothing new here is approved,
+pinned or wired.]** Brendan, in writing: "I'm not the hugest fan of what's going on, there's no base set
+designs/styles, and we shouldn't tell them that. Also, we should be oriented towards lead generation for
+these websites, we want to prove we can convert without them lifting a muscle." He confirmed two things
+to the queen: (1) stop showing the templates (the "Five designs" band, its lead and captions, and every
+per-design proof row); (2) the page needs a design system, which the designer owns. This section is
+structure and words only.
+
+The buyer's question is "will this get me calls and jobs, with no work from me." The honest answer
+today has three parts, and the page is built around them:
+
+1. **What the site does on a phone is true now** and can lead: the number on every page, the call bar,
+   the text button, a measured speed score.
+2. **Leads reaching him is not true yet, for two reasons.** The quote form (ADR-0028) is not built. And
+   every paid site stays at a private link (`LADDER_LINE.ship`), so no customer of his can find it. A
+   form on a private site collects nothing. Every line about requests reaching him waits on both.
+3. **Results are not measured.** No line says or implies more calls, more leads or a better rate
+   (buyer research 4.6, the HomeAdvisor order; K3-N1). The weekly count, when it ships, lets him judge
+   for himself. We do not judge it for him.
+
+## 14.0 Conditions used in this section
+
+| Name | True when | Exists today |
+|---|---|---|
+| `LEAD_CAPTURE_LIVE` | ADR-0028 is accepted, the quote form renders on every generated site, its delivery is built and tested, and this office has ruled on it | No. New flag, false |
+| `LEAD_COUNT_LIVE` | The owner can see a weekly count of requests, as ADR-0028 builds it, including weeks with zero | No. New flag, false |
+| Site public at purchase | A paid site is public on the owner's domain: the `LADDER_LINE.coming` item ships (today `PURCHASE_INCLUDES_DOMAIN_FLOW`, or whichever flag that commit adds) | No |
+| `LEADS_REACH_OWNER` | `LEAD_CAPTURE_LIVE` and site public at purchase, both | No. Derived, never set by hand |
+| `PHONE_EVERY_PAGE_CONFIRMED` | As kk3 rules for K3-D3 | Yes, false |
+| `SAMPLES_GALLERY_APPROVED`, `CONTACT_INBOX_LIVE`, `ASSUMED_NAME_FILING_RECORDED`, `PRIVACY_PAGE_APPROVED`, `TERMS_PAGE_APPROVED` | As ruled | Yes, all false |
+| `FACT_CONFIRM_STEP_ENABLED` | The owner confirm step gates checkout | Yes, **true** since kk25 |
+| `LANDING_PROOF_RUN` | C1 and C2 met on the shipping build | Yes, 2026-09-29 |
+
+The word "lead" never appears in customer copy. The page says **"quote request"** or **"request"**,
+because that is what the form produces. A request is not a job or a customer, and calling it one is
+the claim the HomeAdvisor order punished.
+
+Marks used below: **kept** (an approved line or constant, unchanged), **moved** (approved, new
+place), **NEW, needs a pin**, **removed**.
+
+## 14.1 Page order
+
+| # | Section | Anchor | Change |
+|---|---|---|---|
+| 1 | Header and nav | | kept |
+| 2 | Hero, with the ownership panel | | kept today, one gated headline |
+| 3 | Proof strip | | kept |
+| 4 | What your site does on a customer's phone | `#on-a-phone` | NEW, replaces the "Five designs" band |
+| 5 | Sample sites (flag) | `#samples` | intro re-cut |
+| 6 | How it works | `#how-it-works` | one new step, one gated step |
+| 7 | What you get the day you pay | `#what-you-get` | phone line moved to 4, one gated line |
+| 8 | Who we build for | `#who-we-build-for` | lead re-cut |
+| 9 | Your Google listing and your website | `#listing` | kept |
+| 10 | Checked before you see it | `#checked` | rows moved to 4 or removed; the turns-away list stays |
+| 11 | Pricing | `#pricing` | kept; one gated card sentence |
+| 12 | What we will not do | `#will-not` | kept; one gated line |
+| 13 | Questions to ask anyone selling you a website | `#ask-anyone` | kept |
+| 14 | Who is behind it | `#about` | kept |
+| 15 | Questions | `#questions` | Q8 re-cut, one gated addition |
+| 16 | The form | `#get-started` | kept |
+| 17 | Footer | | kept |
+
+Why section 4 moves up to third place: it answers the buyer's question with things that are true
+today, and it sits in the slot the template band used to take. Section 13.6 stays away from the ladder
+(8.4): "What we will not do" still sits between them.
+
+## 14.2 Header and nav
+
+**Kept.** Samples (only while `SAMPLES_GALLERY_APPROVED`), Pricing, Questions, Sign in. No button in
+the header. No "Designs" link exists and none is added.
+
+## 14.3 Hero
+
+**Kept today:**
+- Eyebrow: K3-H1, "For contractors and local shops in Metro Detroit".
+- Headline: K3-H2, "See your finished website before you pay for it."
+- Subhead: K3-H3.
+- Button: K3-H5, "Ask for Yours".
+- Price line: K3-H4, then `DISCLOSURE_GBP`.
+- The panel: `OWN_PANEL_TITLE`, `DOMAIN_IF_WE_REGISTER`, `PANEL_SITE_ROW`, `PANEL_PROFILE_ROW`.
+
+Headline options:
+
+- **A (recommended today): K3-H2, kept.** It is the only headline that is true for every buyer today,
+  and it is the acquisition motion: the preview is the pitch.
+- **B, NEW, needs a pin. Only under `LEADS_REACH_OWNER`:** "We build and host your website. Quote
+  requests from it go to your email."
+- C, NEW, **not recommended**: "We build your website. You answer the phone."
+
+Send A now. Switch to B in the commit that makes `LEADS_REACH_OWNER` true. B describes a mechanism and
+promises no number. C is the closest to Brendan's words, and it is the best line of the three. But
+"you answer the phone" tells a buyer the phone will ring. That is a call promise, which K3-N1 says on
+the same page we will not make. Do not send C.
+
+**Coupling, for platform:** `founderNoteSentences` builds the note's second sentence from
+`HERO_HEADLINE` with `asStatement`. If B ships, the founder note must import the K3-H2 string
+directly, or it renders "You we build and host your website."
+
+Subhead options: **A (recommended): K3-H3, kept.** No new subhead. A phone line in the subhead
+would rest on `PHONE_EVERY_PAGE_CONFIRMED`, which is false. And section 4 says it a scroll later,
+with its conditions.
+
+Hero art is the designer's. Note W2 and W3 (kk5). The wireframe can show a phone with a bar on it. If
+a word such as "Call" appears in the art, it becomes a product shot, and FX2 applies in full.
+
+## 14.4 What your site does on a customer's phone
+
+**Status: NEW section, ready for compliance.** It replaces 13.3, "Five designs", on the page.
+
+Heading options:
+- **A (recommended), NEW, needs a pin:** "What your site does on a customer's phone"
+- B, NEW, needs a pin: "Built for the phone call"
+
+Send A. It says where, and it promises nothing. B is shorter, but "built for" is a purpose claim
+that a reader can take as a result.
+
+Lead, NEW, needs a pin:
+
+> Here is what a customer finds when they open your site on a phone.
+
+Rows, in this order:
+
+1. **Moved, approved:** `GET_PHONE_EVERY_PAGE` under `PHONE_EVERY_PAGE_CONFIRMED`, else
+   `GET_PHONE_IF_ANY`. The line moves here from 12.5.
+2. **NEW, needs a pin, under `PHONE_EVERY_PAGE_CONFIRMED`:** "When they scroll, a Call button stays at
+   the bottom of the screen."
+   **Fallback, NEW, needs a pin:** "If you have a phone number, a Call button stays at the bottom of the
+   screen when they scroll."
+3. **NEW, needs a pin:** "If your number takes texts, a Text button sits beside it."
+4. **The speed figure** from `speedFigure` (today "99 to 100"), under C1 exactly as now. **NEW
+   caption, needs a pin:** "Phone speed score out of 100, the middle of three runs."
+5. **Moved, approved:** the "0" figure and `CHECKED_OFFHOST`, under C2 exactly as now.
+6. **Moved, approved:** `CHECKED_NOTE`, then the run's date (`proofDateLabel`). It follows rows 4
+   and 5 and renders only when one of them does.
+7. **NEW, needs a pin, under `LEAD_CAPTURE_LIVE`:** "A short quote form on your site asks for their
+   name, their number and what they need."
+8. **NEW, needs a pin, under `LEADS_REACH_OWNER`:** "Each request goes to your email."
+9. **NEW, needs a pin, under `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`:** "Each week you see how many
+   requests came in. It counts form requests, not phone calls."
+
+Today rows 1 to 6 render. With every flag on, this section answers the buyer's whole question in
+order: they can reach you, it loads fast, a request comes to you, and you can count the requests.
+
+What each row rests on:
+
+- **Row 2:** `.callbar` in `src/lib/render/html.ts` renders `tel:` on every page that has a phone. It
+  is sticky inside `.tail`, so it is held off the first screen and pins when the reader scrolls
+  (docs/05 6.1, `src/lib/render/fold.test.ts`). It is hidden at 760px and wider, which is why the row
+  says "on a phone". It releases at the end of the content, above the footer. "Stays at the bottom of
+  the screen" is true for the whole reading of the page. If compliance reads it as "all the way down",
+  use "follows them down the page."
+- **The brief's "call and text buttons on the first screen" is not used, because it is false.** The bar
+  is kept off the first screen by design and by a standing test. The first screen carries the header
+  number and the hero action, and the hero action is a call only when the plan names none (`hero()`,
+  the fallback). The Text button lives only in the bar.
+- **Row 3:** html.ts line 2509: the bar adds `sms:` only when `ctaFor` lists "Text Us", which needs
+  `acceptsTexts === true` (`packs.ts`, `gated`). `acceptsTexts` is a confirmable fact (KK6-M1), so the
+  owner sets it at the confirm step. A text button sends nothing from us (kk7: INV-7 not engaged).
+- **Row 4:** `LANDING_PROOF_RUN`, 2026-09-29, medians 99 to 100 across the five builds of one test
+  site. The caption drops "for each design", and the per-design list under the figure
+  (`.chk-designs`, theme names and medians) is removed. Lighthouse stays unnamed (C1 condition 3). The
+  C1 rule itself is unchanged: every build passes or the row is off. **ADR-0028 changes the renderer
+  on every site, so the commit that ships the form re-runs C1 and C2 or turns rows 4 and 5 off (the
+  KK8-R1 pattern).** The form's post must stay on our origin, or row 5 comes off.
+- **Rows 7 to 9:** none is true today. Each one's wording must match ADR-0028 as built:
+  - Row 7's three fields must be the form's fields exactly. If the form asks for something else, the
+    row is re-cut.
+  - Row 8 assumes email delivery. **If ADR-0028 sends requests by text message, INV-7 blocks it:**
+    no SMS before Phase 4, and none without a per-client 10DLC plan Brendan approves.
+  - Row 9's count must count what the owner received: after any spam filter, the same number he
+    could count in his inbox. It must show weeks with zero. A count that includes spam is an inflated
+    result, which is the exact claim 4.6 forbids.
+  - "Not phone calls" stays until call counting ships. Counting calls is the Foundation Coming line, "a
+    report of your calls and clicks", and it would add an outside load (C2).
+
+## 14.5 Sample sites
+
+**Status: one re-cut, ready for compliance.** Everything else is unchanged and behind
+`SAMPLES_GALLERY_APPROVED` (G1 to G5): `SAMPLE_LABEL`, K3-S2 "Look at this sample", SG4 alt text, SG5
+noindex, the card's order.
+
+K3-S1's second sentence, "Each site uses the designs and page order we use for that trade.", tells the
+buyer there is a fixed set of designs. It is **removed**. The intro becomes, NEW as a whole, needs a
+pin (the other four sentences are K3-S1's, verbatim and in order):
+
+> Every business below is made up. The words were written for this gallery. Each site passed the same
+> checks a site must pass before its owner sees it. Tap one to look around.
+
+K3-S1's couplings carry over unchanged: sentence two stays while any sample's words came from outside
+the production channel, and sentence three stays while no check is skipped for `sample: true`.
+
+## 14.6 How it works
+
+**Status: step 3 NEW, ready for compliance. The gated last step waits on `LEADS_REACH_OWNER`.**
+Heading kept: "How it works".
+
+Today:
+
+> **1. We build it first.** (kept, `STEP_BUILD`)
+>
+> **2. You look at the work.** (kept, `STEP_LOOK`)
+>
+> **3. You check the facts.** Before you pay, you check each fact your site is built from. If one is
+> wrong, you tell us. Plans stay closed while your report is open.
+>
+> **4.** `STEP_PAY_LIVE` or `STEP_PAY_TEST`, by the live gate (kept, K3-W1 and K3-W2).
+>
+> **5. After you pay.** (kept, K3-W3: `STEP_AFTER.stays`, `FOUNDATION_PHOTO_SENTENCE` under L10-gg2,
+> `STEP_AFTER.cancel`)
+
+Step 3:
+- The title "You check the facts." is NEW and needs a pin.
+- "Before you pay, you check each fact your site is built from." is NEW and needs a pin.
+- "If one is wrong, you tell us." is NEW and needs a pin.
+- "Plans stay closed while your report is open." is the second sentence of `FACTS_HELD_LINE` (kk22,
+  approved for /account). It is new to this page, so it needs a landing pin, or it is imported by
+  sentence the way `firstSentence` derives others.
+
+Step 3 rests on `FACT_CONFIRM_STEP_ENABLED`, which is true: `chooseTierAction` refuses until the facts
+are confirmed, and an open report holds checkout until an operator resolves it. It promises no fix
+and no turnaround, like `FACTS_HELD_LINE`. It is withdrawn in any commit that turns the flag off.
+This is the "you check the facts" step Brendan asked for, and it is the one step that is work for the
+owner. The page says so, and Q8 says so.
+
+Under `LEADS_REACH_OWNER`, step 5 becomes:
+
+> **5. It goes live, and requests come to you.** After you pay, your site goes public on your own
+> domain. Each request goes to your email. (`FOUNDATION_PHOTO_SENTENCE` under L10-gg2.)
+> `STEP_AFTER.cancel`.
+
+- The title "It goes live, and requests come to you." is NEW and needs a pin.
+- "After you pay, your site goes public on your own domain." is NEW and needs a pin. It is re-cut in
+  the domain-flow commit to match what ships: who registers the domain, and when the site goes
+  public. `STEP_AFTER.stays` is withdrawn in that same commit, with `LADDER_LINE.ship` and
+  `RANKINGS_NOTHING_MOVES`, as their couplings already require.
+- "Each request goes to your email." is 14.4 row 8, one constant.
+- Under `LEAD_COUNT_LIVE` as well, 14.4 row 9 follows, as the same constant.
+
+## 14.7 What you get the day you pay
+
+**Status: one gated line, ready for compliance.** Heading kept. Kept in order: `GET_WEBSITE`;
+`GET_PAGES` under `PAGE_SET_RULE_CONFIRMED`; `GET_CHECKED` or `GET_CHECKED_HOME`; `GET_HOSTING`;
+`GET_PHOTO_LINK` under L10-gg2; then `LADDER_LINE.ship` and `LADDER_LINE.coming`.
+
+**Moved:** the phone line (K3-D3 or its fallback) goes to 14.4 row 1. It is not printed twice.
+
+**NEW, needs a pin, under `LEAD_CAPTURE_LIVE`:** "A quote form on your site sends each request to your
+email."
+
+This line needs only `LEAD_CAPTURE_LIVE`, not public: it is an inventory line (PS1), true of the form
+on a private link. It says nothing about who will use the form. The same sentence joins the Foundation
+ship line (14.10), so there is one constant and one pin.
+
+## 14.8 Who we build for
+
+**Status: lead re-cut, ready for compliance.** The heading `WHO_HEADING` is kept, and all five
+`WHO_ROWS` are kept. The emergency row already leads with "when you answer calls".
+
+Lead options:
+- **A (recommended), NEW, needs a pin:** "Each kind of business has its own must-haves."
+- B: `WHO_LEAD`, kept: "Each kind of business gets its own page order and its own must-haves."
+
+Send A. "Its own page order" tells the reader there is a fixed layout per trade, which is the template
+fact Brendan asked us to stop telling. The rows still carry the must-haves, and each one is a gate
+blocker.
+
+## 14.9 Your Google listing and your website
+
+**Kept, unchanged** (13.4, kk4 PASS). It answers the buyer's next question, "will my site get me
+found", with the honest split between the profile and the site. If the page runs over budget, this is
+the first band to fold into FAQ 6.
+
+## 14.10 Checked before you see it, and pricing
+
+**Checked before you see it.** Heading kept. What stays: `TURNS_AWAY_HEADING`, the four
+`TURNS_AWAY` lines and `TURNS_AWAY_CLOSE`. Rows 2 and 4, and the note, moved to 14.4. Row 3 (the
+"135 of 135" figure and `CHECKED_CONTRAST`) is **removed**: "versions of our designs" with a count is
+the template fact. The test behind it stays in the suite, so only the page line goes.
+
+**Pricing: prices unchanged.** Kept: the heading "Pricing", `PRICING_LINE` (K3-P1), and `TierLadder`
+exactly as approved (`TIER_SUMMARIES`, `LADDER_LINE`, the footer line, `DISCLOSURE_GBP`), with no
+recommendation mark (PS5).
+
+Under `LEAD_CAPTURE_LIVE`, Foundation's ship line gains the 14.7 sentence at the end, "A quote form on
+your site sends each request to your email." It goes in `TIER_SUMMARIES` in `src/app/_lib/billing/copy.ts`,
+ruled under PS1 in the commit that ships the form. Growth and Command read "Everything in Foundation",
+so `PRICING_LINE` stays true. If the form ships to some tiers and not others, `PRICING_LINE` is
+withdrawn in that commit (T3), and the tier extras question (12.7.1) reopens.
+
+## 14.11 What we will not do
+
+**Kept:** the heading, K3-N1 to K3-N3, `DOMAIN_IF_WE_REGISTER`, and K3-N4 to K3-N7. K3-N1, "We will not
+promise you a ranking or a number of calls.", is the line that keeps this page honest, and it stays
+near the top of the list.
+
+**NEW, needs a pin, under `LEAD_CAPTURE_LIVE`:** "We will not sell your quote requests or send them to
+anyone else."
+
+This is the most useful sentence in the section for this buyer, who has paid lead marketplaces for
+leads sold to three other contractors. It ships only with a structural guarantee in ADR-0028, and a
+test that proves it:
+- a request is delivered to the tenant's owner and to no other address;
+- it is never written to a prospect, interest or outbound table;
+- it is never used in any model context.
+
+**Considered, not added:** "We will not count a request twice or count spam." It is true only if
+14.4 row 9's condition holds, so that condition carries it instead.
+
+## 14.12 Questions to ask, and who is behind it
+
+**13.6 kept, unchanged.** Optional, **not recommended** for word budget, NEW, needs a pin, under
+`LEAD_CAPTURE_LIVE`: "Who else gets my quote requests?" answered by the 14.11 line. It is a fair
+question for this buyer to ask a vendor, but it repeats 14.11 a screen apart.
+
+**12.9 founder note, kept verbatim** (kk10): `FOUNDER_HEADING`, KK10-N1, K3-H2 as a statement,
+K3-N4's first sentence, `OFFER_EXPORT_SITE`, and KK10-N2. See the coupling in 14.3 if headline B
+ships.
+
+## 14.13 Questions
+
+**Kept:** Q1 (Google, then `DISCLOSURE_GBP`'s first sentence), Q2 as approved, Q4 domain, Q5 cancel (the
+cancel line, `EXPORT_PROFILE`, `OFFER_EXPORT_SITE`: three paragraphs, profile first, never merged, no
+time on the site sentence), Q6 rankings, Q9 locations, and Q10 terms (only with both page flags). Q3
+stays off under `QA_EVERY_PAGE_CONFIRMED`. Q7 stays out: cancel timing is still Brendan's, and "Cancel
+anytime" with no money-back guarantee is the rule.
+
+**Q2, an added paragraph.** NEW, needs a pin. Only under `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`.
+It goes after the approved answer, which stays word for word:
+
+> Your site counts its quote requests, and you see the number each week. You can judge it by that.
+
+This is as close to "prove it works" as we can honestly get: we show him the number and let him judge
+it. "We have no customer results to show you yet." stays until a result exists and comes here first
+(K3-Q2's coupling).
+
+**Q8, re-cut.** The question "How much of my time does it take?" is kept. Answer, NEW, needs a pin:
+
+> You look at your site and check its facts before you pay. After that, we host it, and you don't have
+> to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.
+
+Why:
+- The approved short answer leaves out the confirm step, which is now real and required
+  (`FACT_CONFIRM_STEP_ENABLED`).
+- The long answer waited on a read inbox only to make "tell us if a fact is wrong" true. The confirm
+  step's report form is now that channel, with no email needed. The office rules whether that meets
+  K3-Q8's condition. If it does not, the approved short answer stays.
+- "You don't have to touch it" is true today: hosting runs without any act by the owner, and photos
+  are optional.
+
+The sentence leaves out three things on purpose. A fact that changes later, such as new hours, needs
+him to tell us. A failed card needs him to update it. And we make no promise to keep the site current
+on our own. It must never become "we keep it up to date" until a build does that.
+
+**Optional, not recommended:** "Where do quote requests go?", which repeats 14.4 row 8 and 14.11.
+
+## 14.14 The form and the final call to action
+
+**Kept, unchanged: version T.** `FORM_HEADING` "Want to see yours?", `INTEREST_BEFORE_SUBMIT`,
+`FORM_BUTTON` "Save My Request", `FORM_FINE_PRINT`, the Privacy link under `PRIVACY_PAGE_APPROVED`,
+and after submit `FORM_SENT_HEADING` and `INTEREST_AFTER_SUBMIT`.
+
+No lead line goes near the form. The form builds nothing today ("We're not building sites from this
+form yet."). A line about quote requests beside it would tell a visitor he is signing up for leads
+from a form that records his name. The final call to action changes only with version L, under R1
+to R8, when "See Yours First" returns.
+
+## 14.15 Footer
+
+**Kept, unchanged.**
+- KK10-E1 renders now. KK10-E2 and `FOOTER_SERVICE_LINE` render only under
+  `ASSUMED_NAME_FILING_RECORDED`, together, and E1 goes in that same commit.
+- K3-G1.
+- The links: Sample sites under its flag, Terms and Privacy under theirs, and Sign in.
+- The contact address only under `CONTACT_INBOX_LIVE`.
+- No address item.
+
+## 14.16 Approved lines removed by v5
+
+Removed from the page. The constants may stay in `landing-copy.ts` until platform removes the
+imports, with the pin tests re-pointed to say they are absent.
+
+| Line | Where it was | Why |
+|---|---|---|
+| "Five designs, made by hand" (`DESIGNS_HEADING`) | 13.3, kk4 | Brendan: do not show the templates |
+| "The software picks the design that fits your trade. It does not make up colors or layouts. Each design comes in 27 versions." (`designsLead`) | 13.3, kk4 | Same |
+| "A dark page with heavy capitals. For roofing, concrete, auto and marine." | 13.3 caption, ironwood | Same |
+| "A warm white page with serif headings. For showrooms and offices." and "A warm white page with serif headings. For showrooms." (`HARBOR_CAPTION_NO_OFFICES`) | 13.3 caption, harbor | Same |
+| "A white page with rounded cards. It fits almost any business." | 13.3 caption, foundry | Same |
+| "Warm paper and a centered crest. For family businesses with a long history." | 13.3 caption, heritage | Same |
+| "Tight type and price tables. For call-out trades, where your hours decide the call." | 13.3 caption, dispatch | Same |
+| The five theme names as labels, and the "Aa" specimens (`ThemeShowcase`) | 13.3 band, kk5 S1 | Same. kk5's S1 test ("every `content:` value is exactly Aa") becomes "no `content:` value", or the office re-rules it |
+| "Phone speed score, middle of three runs, for each design." (`CHECKED_SPEED`) | 13.5 row 2, kk4 | Replaced by 14.4 row 4's caption |
+| The per-design list under the speed figure: five theme names with their medians (`.chk-designs`) | 13.5 row 2 | A per-design proof row |
+| "135 of 135" with "Versions of our designs that pass the AA contrast test for readable text." (`CHECKED_CONTRAST`) | 13.5 row 3, kk4 | Counts the design versions |
+| "Each site uses the designs and page order we use for that trade." (K3-S1, sentence 2) | 12.4 intro | Names the fixed designs. K3-S1 is replaced as a whole by 14.5 |
+| "Each kind of business gets its own page order and its own must-haves." (`WHO_LEAD`) | 13.2 lead | Recommended out (14.8 A). It stays if the office refuses A |
+| "You look at your site. We haven't timed that with a real owner yet, so we won't give you a number." (`FAQ_TIME.withoutAddress`) | 12.10 Q8 | Replaced by 14.13. It stays if the new Q8 is refused |
+| "Today, your site stays at the private link." (`STEP_AFTER.stays`) | 12.6 step 5 | **Not removed today.** It goes only in the commit that makes a site public at purchase |
+
+Not removed: `GET_PHONE_EVERY_PAGE` and `GET_PHONE_IF_ANY` move to 14.4. `CHECKED_OFFHOST` and
+`CHECKED_NOTE` move to 14.4. The turns-away lines stay where they are. "Cancel anytime", the cancel
+cell and every export line are untouched.
+
+## 14.17 Every NEW sentence, verbatim, for compliance
+
+Ids are growth's working labels. The office assigns its own.
+
+| Id | Text | Where | Renders |
+|---|---|---|---|
+| V5-H1 | "We build and host your website. Quote requests from it go to your email." | 14.3, headline B | `LEADS_REACH_OWNER` |
+| V5-H2 | "We build your website. You answer the phone." | 14.3, headline C | Never: growth does not recommend it. Listed so the office can rule on it |
+| V5-S1 | "Every business below is made up. The words were written for this gallery. Each site passed the same checks a site must pass before its owner sees it. Tap one to look around." | 14.5 | `SAMPLES_GALLERY_APPROVED` |
+| V5-P1 | "What your site does on a customer's phone" | 14.4 heading A | Now |
+| V5-P1b | "Built for the phone call" | 14.4 heading B | Alternate only |
+| V5-P2 | "Here is what a customer finds when they open your site on a phone." | 14.4 lead | Now |
+| V5-P3 | "When they scroll, a Call button stays at the bottom of the screen." | 14.4 row 2 | `PHONE_EVERY_PAGE_CONFIRMED` |
+| V5-P3b | "If you have a phone number, a Call button stays at the bottom of the screen when they scroll." | 14.4 row 2 fallback | Now, while P3 is off |
+| V5-P4 | "If your number takes texts, a Text button sits beside it." | 14.4 row 3 | Now |
+| V5-P5 | "Phone speed score out of 100, the middle of three runs." | 14.4 row 4 | C1, as today |
+| V5-P6 | "A short quote form on your site asks for their name, their number and what they need." | 14.4 row 7 | `LEAD_CAPTURE_LIVE`. The fields must equal ADR-0028's |
+| V5-P7 | "Each request goes to your email." | 14.4 row 8, 14.6 step 5 | `LEADS_REACH_OWNER`. Email only (INV-7) |
+| V5-P8 | "Each week you see how many requests came in." | 14.4 row 9, 14.6 step 5 | `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER` |
+| V5-P9 | "It counts form requests, not phone calls." | 14.4 row 9 | Same as P8. Withdrawn when calls are counted |
+| V5-W1 | "You check the facts." | 14.6 step 3 title | Now (`FACT_CONFIRM_STEP_ENABLED`) |
+| V5-W2 | "Before you pay, you check each fact your site is built from." | 14.6 step 3 | Now |
+| V5-W3 | "If one is wrong, you tell us." | 14.6 step 3 | Now |
+| V5-W4 | "Plans stay closed while your report is open." | 14.6 step 3 | Now. kk22 text, new to this page |
+| V5-W5 | "It goes live, and requests come to you." | 14.6 step 5 title | `LEADS_REACH_OWNER` |
+| V5-W6 | "After you pay, your site goes public on your own domain." | 14.6 step 5 | Site public at purchase. Re-cut in the domain-flow commit |
+| V5-D1 | "A quote form on your site sends each request to your email." | 14.7, and Foundation's ship line (14.10) | `LEAD_CAPTURE_LIVE` |
+| V5-B1 | "Each kind of business has its own must-haves." | 14.8 lead A | Now |
+| V5-N1 | "We will not sell your quote requests or send them to anyone else." | 14.11 | `LEAD_CAPTURE_LIVE`, with the structural test |
+| V5-A1 | "Who else gets my quote requests?" | 14.12, optional | `LEAD_CAPTURE_LIVE`. Not recommended |
+| V5-Q2 | "Your site counts its quote requests, and you see the number each week. You can judge it by that." | 14.13, Q2's added paragraph | `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER` |
+| V5-Q8 | "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number." | 14.13, Q8 | Now |
+| V5-Q11 | "Where do quote requests go?" | 14.13, optional | `LEADS_REACH_OWNER`. Not recommended |
+
+Rendering today: V5-P1, P2, P3b, P4, P5, W1 to W4, B1 and Q8, about 120 words. They replace about
+110 words removed in 14.16, so the page stays near its 900-word budget. With every flag on, add about
+80 words.
+
+Checked against the rules: no em or en dash; no Hibu claim, named or unnamed; no competitor named; no
+ranking, call or lead-volume promise; no Google association; no "leads" in customer copy; no line
+reveals a theme, a theme count or a version count; the two export sentences untouched; and nothing
+with a bracket.
+
+For ADR-0028 (the architect's), the questions this copy depends on:
+- Which fields the form asks for.
+- Delivery by email through `providers().email`. A request to an owner is transactional and never
+  touches the outbound stack (INV-8).
+- The spam rule, and what the count counts.
+- Where the owner sees the count, and that zero weeks show.
+- The no-share guarantee and its test.
+- The notice on the tenant's form for the person submitting it (PV rules, retention).
+- That the request never enters a model context or a prospect table.
+
+---
+
 ## Out of scope for this document
 
 Cold outbound copy (subject lines, openers, the preview link email) is **not** in this spec and must
