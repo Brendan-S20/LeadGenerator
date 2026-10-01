@@ -495,8 +495,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly two deletes, both expired-row sweeps", () => {
-  it("no namespace has a delete-shaped method other than the two named sweeps", () => {
+describe("the interface exposes exactly three deletes, all expired-row sweeps", () => {
+  it("no namespace has a delete-shaped method other than the three named sweeps", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -505,7 +505,12 @@ describe("the interface exposes exactly two deletes, both expired-row sweeps", (
         if (/delete|remove|purge|destroy|drop|truncate|clear/i.test(method)) deleteShaped.push(`${namespace}.${method}`);
       }
     }
-    expect(deleteShaped.sort()).toEqual(["opsSigninFailures.deleteExpired", "sessions.deleteExpired"]);
+    expect(deleteShaped.sort()).toEqual([
+      "opsSigninFailures.deleteExpired",
+      "sessions.deleteExpired",
+      // 0025's retention: requests at or past purge_after (ADR-0028 decision 5).
+      "siteLeads.deleteExpired",
+    ]);
   });
 
   it("the only cross-tenant reads are named listForOps; every other list is one tenant's or the library's", () => {

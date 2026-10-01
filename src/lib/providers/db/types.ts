@@ -63,6 +63,7 @@
  */
 
 import type { TierId } from "../billing/tiers";
+import type { PackId } from "@/lib/industry/packs";
 
 /** A jsonb column's value. The owning store validates it on read. */
 export type Jsonb = unknown;
@@ -1598,6 +1599,58 @@ export interface FactCorrectionsTable {
   resolve(slug: string, id: string, act: FactCorrectionResolveAct): Promise<FactCorrectionRow>;
 }
 
+// --------------------------------------------------------------- site leads
+//
+// Migration 0025 (ADR-0028 decision 4; compliance ll1 Part 2, LF1 to LF10
+// and retention). The shape is the app's `LeadStore`
+// (src/app/_lib/leads/store.ts), which reads `Db.siteLeads` by name;
+// `site-leads-fake.test.ts` holds the two assignable. Every method is keyed by
+// tenant slug except `countAllSince` and `opsCounts`, which return counts
+// only. No method returns a request's contents: the owner's view and export
+// (INV-27) are later, tenant-keyed methods. LF7 fences every module outside
+// the readers from these names.
+
+/** 0025's pack CHECK: every pack but medical_dental (LF4). */
+export const SITE_LEAD_PACKS = ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b"] as const;
+
+/** 180 days, 0025's default and ceiling for `purge_after` after receipt. */
+export const SITE_LEAD_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+
+export interface SiteLeadInsert {
+  readonly pack: PackId;
+  /** sha256 hex of the labels and consent line the visitor saw. */
+  readonly formVersion: string;
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string | null;
+  readonly message: string | null;
+  /** The pack's optional extra field, by its `LEAD_EXTRA_FIELDS` key. */
+  readonly extra: Readonly<Record<string, string>>;
+  readonly receivedAt: Date;
+}
+
+export interface SiteLeadsTable {
+  /**
+   * Stores one request for the tenant at `slug`, with purge_after at
+   * receivedAt plus 180 days. `invalid_request`, before any request, for
+   * anything 0025 would refuse (medical_dental, a bad form version, a name,
+   * phone, email, message or extra field out of bounds, a NUL, a bad time);
+   * `not_found` for an unknown slug. Repeat safe: the id is minted here and a
+   * replayed request inserts nothing.
+   */
+  insert(slug: string, lead: SiteLeadInsert): Promise<void>;
+  /** The owner's count: this tenant's rows received in [from, to), minus those marked not a request. An unknown slug is 0. */
+  countForTenant(slug: string, range: { from: Date; to: Date }): Promise<number>;
+  /** Across tenants, COUNT ONLY: rows received at or after `since`. */
+  countAllSince(since: Date): Promise<number>;
+  /** Across tenants, COUNTS ONLY. `pastPurge` is rows whose purge_after is at or before `now`. */
+  opsCounts(now: Date): Promise<{ stored: number; unnotified: number; pastPurge: number }>;
+  /** Moves this tenant's purge_after to `purgeAfter` where that is earlier; never later. Rows changed; an unknown slug is 0. */
+  shortenRetention(slug: string, purgeAfter: Date): Promise<number>;
+  /** Deletes every row whose purge_after is at or before `now`. Rows deleted. */
+  deleteExpired(now: Date): Promise<number>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1639,4 +1692,6 @@ export interface Db {
   readonly factAttestations: FactAttestationsTable;
   /** `fact_corrections` (0021): the owner's reports that a fact is wrong. Resolved once, never deleted. */
   readonly factCorrections: FactCorrectionsTable;
+  /** `site_leads` (0025): quote requests from a tenant's live form. Tenant-keyed; the cross-tenant reads are counts only (LF7). */
+  readonly siteLeads: SiteLeadsTable;
 }

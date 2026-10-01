@@ -12,6 +12,195 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll3b): lead copy pins
+
+**Reviewed:** growth's drafts, verbatim, in the scratchpad file `ll3-growth-drafts.md`. They were read against:
+- LF1, LF2 and LF9 (ruling ll1 Part 2), ll2 and ll3;
+- KK10-E1 and E2;
+- PV1 and PV6;
+- INV-8 and INV-30;
+- hard rules 10 and 11.
+
+Each line marked `Approved:` is approved verbatim and becomes one constant, imported and never retyped. `{business}` is `displayName` on record. `{phone}` is the phone on record, and every line carrying it renders only when one exists.
+
+### A correction to ll3, first
+
+ll3 said the notice should state that the throttle code "can't be reversed". **That is wrong, and it is withdrawn.** The code is an HMAC of the IP under `LEAD_FORM_SECRET`, cut to 128 bits. Anyone holding that key can compute the code for every one of the roughly four billion IPv4 addresses and match it. We hold the key, so the address is recoverable by us. Without the key it is not.
+
+The notice therefore promises what we do with the code, not that it cannot be undone. P7b below is re-cut on that basis.
+
+### Form and result pages
+
+- **LC-C1b: not pinned.** LC-C1 (ll3) is the consent line. One version ships.
+- **LC-I2**, on an inert form. Approved: "To reach {business}, call {phone}."
+- **LC-S1** stays as pinned in ll2. Approved: "Request sent"
+- **LC-S3.** Approved: "If it's urgent, call {business} at {phone}." It promises no time.
+- **LC-L1**, on both result pages. Approved: "Back to the site"
+- **Not-sent page.** LC-N1 stays as pinned: "Request not sent". The following replace ll2's "Your request was not sent." and "Please try again later.", which are withdrawn:
+  - **LC-N2.** Approved: "Your request did not go through."
+  - **LC-N3.** Approved: "Please call {business} at {phone}."
+  - **LC-N4.** Approved: "Please go back and try again later."
+- Under LL2-H1, every path that stores nothing uses this page.
+
+### The owner's count on /account
+
+- **LC-K1.** Approved: "Requests from your website"
+- **LC-K2.** Approved: "These are requests sent through the form on your site. Phone calls are not counted. Weeks start on Monday." Weeks are cut on Monday in US Eastern time, and the code states that zone.
+- **LC-K3.** Approved, rendering only while the not-a-request control renders: "Requests you mark as not a request are left out."
+- **LC-K4.**
+  - Approved: "Week of {date}"
+  - Approved: "{n} requests"
+  - Approved: "1 request"
+  - Approved: "0 requests"
+  - Zero weeks always show.
+  - The alternate is also approved, if platform keeps the two-line form: Approved: "This week: {n}" Approved: "Last week: {m}"
+- **LC-K6.** Approved, as the empty state: "No requests have come in through your form."
+- The count is the one defined in ll1 Part 1.
+
+### The tenant-site privacy notice (LF1)
+
+The text is approved. It publishes only under the switch-on conditions, and the couplings below decide what each line rests on.
+
+- **LC-P0.** Approved: "Privacy notice for this site's request form"
+- **LC-C2** stays pinned (ll3): "Privacy notice".
+- **P1.** Approved: "{business} collects the requests sent through the form on this site. CustomerReady runs this site for {business}."
+- **P2** is KK10-E1, imported, never retyped: "CustomerReady is a service of The North Consulting LLC." When E2 renders, P2 follows the same swap in the same commit.
+- **"What the form collects":**
+  - Approved: "What the form collects"
+  - **P3.** Approved: "Your name and phone number."
+  - **P4.** Approved: "Your email and what you need, if you give them."
+  - **P5a.** Approved, only on packs with the town field: "Your town or ZIP code, if you give it."
+  - **P5b.** Approved, only on auto_marine: "The year, make and model you enter, if you give them."
+  - **P6.** Approved: "Please don't put health details, account numbers or other private details in your message."
+  - **P7.** Approved: "The form does not keep your IP address. Vercel, which hosts this site, keeps IP addresses in its server logs for a period it sets."
+- **P7b, re-cut.** Approved: "To limit spam, the form keeps a code made from your IP address with a secret key. The code is not stored with your request. It is used only to count how many requests come from the same address in an hour, and it is deleted within {days} days."
+  - `{days}` is the period the code enforces.
+  - **Flagged, owed:** the throttle-row sweep owed since 0015 does not exist. Today those rows are never deleted, so no true `{days}` exists.
+  - The sweep is built, with its period pinned by test, before this notice publishes. That makes it a lead switch-on condition.
+- **"Why":**
+  - Approved: "Why"
+  - **P8, re-cut.** Every use is named, because "for nothing else" alone left out the storage and the weekly count. Approved: "Your request goes to {business} so they can reply to you about it. CustomerReady stores it, sends it to {business} and counts it for them, and uses it for nothing else."
+- **"Who gets it":**
+  - Approved: "Who gets it"
+  - **P9.** Approved: "CustomerReady emails your request to {business}, and they can see it in their CustomerReady account." It rests on the owner's request list (ll2 condition 5).
+  - **P10.** Approved: "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site." It changes in the commit that changes any of those processors (PV4's rule).
+  - **P11.** Approved: "CustomerReady never sells your request or shares it with another business. CustomerReady will hand it over if the law requires it."
+- **"How long it is kept":**
+  - Approved: "How long it is kept"
+  - **P12.** Approved: "CustomerReady deletes your request 180 days after you send it, or 30 days after {business}'s plan with CustomerReady ends, whichever comes first. {business} can delete it sooner." Its last sentence rests on the owner's delete control (ll2 condition 5).
+  - **P13.** Approved: "A copy that was already emailed to {business} stays in their inbox. CustomerReady can't delete that copy."
+- **"Your choices":**
+  - Approved: "Your choices"
+  - **P14, re-cut.** It adds seeing the request, which the CLI can do and CalOPPA's review item asks after. Approved: "To see your request or have it deleted, ask {business} or write to CustomerReady at {PV1 address}." The PV1 address is a confirmed-read address. A placeholder fails the build, as under PV1.
+- **"Tracking":**
+  - Approved: "Tracking"
+  - **P15.** Approved: "No company tracks you across other websites from this site, so a browser's Do Not Track setting changes nothing here." It rests on INV-30: no third-party load on a tenant site. It is withdrawn in any commit that adds one.
+- **"Changes":**
+  - Approved: "Changes"
+  - **P16.** Approved: "If this notice changes, the new version is posted here with a new date."
+  - **P17.** Approved: "This notice took effect on {date}."
+- **The contact block.** Approved: "{business}: {phone}" Approved: "CustomerReady: {PV1 address}"
+- **Where it is served and how it is versioned.** The notice is served noindex at a fixed path on the tenant host, and linked from the consent line and the footer of every page with a live form. Its version, the hash of the rendered text, joins `form_version` (ll3).
+- **Checked against LF1's list: complete.** It covers who collects, the fields, IP handling, the purpose, the recipients and processors, no sale, retention, the emailed copy, deletion and review, DNT, the effective date and sensitive details.
+
+### The customer-terms clause (`docs/legal/terms.md`)
+
+- **LC-T0.** Approved: "Quote requests from your site"
+- **T1.** Approved: "When your site is live, people can send you a request through its form. You collect those requests. We run the form and deliver them to you."
+- **T2.** Approved: "You use each request only to reply to that person about what they asked."
+- **T3.** Approved: "You do not call, text or email them to sell or market anything else unless they agree to it separately."
+- **T4.** Approved: "You do not sell a request or share it with another business."
+- **T5.** Approved: "When you reply by phone or text, you follow the laws that cover calls and texts."
+- **T6.** Approved: "We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you."
+
+These lines are approved as plain-language terms. The terms page as a whole still waits on counsel (TM list and `TERMS_PAGE_APPROVED`). T1's allocation, that the business collects and we run and deliver, is the role split counsel should confirm.
+
+### What this adds to the lead switch-on list (ll2)
+
+- the throttle-row sweep and its pinned period (P7b);
+- the owner's request list with delete-one, on which P9, P12 and the ll3 email line rest;
+- every pinned line above, matching character for character in code;
+- the notice's version in `form_version`.
+
+## Ruling 2026-10-01 (sprint ll3): lead store, lead emails, lead copy
+
+**Reviewed.**
+- (A) The uncommitted working tree on e8fb68c, under rule 6:
+  - `src/lib/providers/db/{site-leads*.ts,types.ts,fake.ts,postgres.ts}`;
+  - `src/lib/providers/email/{lead-received.ts,templates.ts,smtp.ts,outbox.ts,validate.ts,index.ts}`;
+  - their tests and `outbound/separation.test.ts`.
+- (B) Growth's lead copy drafts, as the queen relayed them.
+
+**Run.** Files mode on 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The providers suites ran 72 files: 1069 passed, 127 skipped.
+
+### (A) Providers: PASS, with one condition before `LEAD_RECEIVED_APPROVED` flips
+
+**`Db.siteLeads`.**
+- `validSiteLead` refuses as `invalid_request` exactly what 0025 refuses: unknown keys, an unknown pack, a `form_version` that is not a SHA-256, out-of-range or NUL-bearing fields, extra keys outside the pack's set, and a bad instant.
+- `purge_after` is computed as receipt plus 180 days.
+- Inserts carry their own id and ignore duplicates.
+- Every per-tenant read needs the tenant key, and the one cross-tenant read returns counts only.
+- The fake matches postgres.
+
+**`buildLeadPurgeAlert`.** It is an `ops_alert` kind, `lead_purge_unfinished`, sent to `OPS_ALERT_TO` only. It carries a failed flag, a count and a time, and names no business or requester. That is accepted under the 2026-09-27c conditions. Its callers are limited to the O3 paths.
+
+**`lead_received`.** It meets LF3:
+- it goes to one plain account address;
+- Reply-To is the requester's single plain address, only when valid, and is absent otherwise;
+- it is plain text, with a fixed subject and first line;
+- control and bidi characters are stripped;
+- the message is quoted line by line;
+- it carries exactly one link, `<origin>/account`, with no query, fragment or credentials;
+- the dev outbox withholds every requester detail;
+- `LEAD_RECEIVED_APPROVED=false` refuses the send.
+
+The separation scan covers it. The caller that supplies `ownerAccountEmail` is platform's. The switching review checks that it reads the tenant owner's account address and nothing else.
+
+**INV-8, restated.** Amendment 2026-10-01: `lead_received` joins the closed union. It is transactional: it goes only to a customer's own account address, about a request made on that customer's own site, and nothing is ever sent to the requester. The union is now eleven templates: ten customer-facing and one internal (`ops_alert`, whose kinds now include `lead_purge_unfinished`). The 2026-09-27 standing conditions bind all eleven.
+
+**The integrations question: a URL the requester types may be shown only defanged.** Mail clients turn plain-text URLs into links. Our sender is trusted by the owner, so a form message reading "verify your account at https://..." would arrive as a phishing link we carried.
+
+The condition, before `LEAD_RECEIVED_APPROVED` flips: in every requester-typed field (name, email shown in the body, extras, message), a URL or a bare domain is defanged:
+- `https://` becomes `hxxps://`;
+- `http://` becomes `hxxp://`;
+- each dot in a domain becomes `[.]`.
+
+The requester's email stays usable as Reply-To, a header, unchanged. A test plants "https://evil.example/login" and "evil.example" in each field and finds neither intact in the body.
+
+**The email's words. Approved, to send only once `LEAD_RECEIVED_APPROVED` flips:**
+- Approved: "New quote request from your website"
+- Approved: "This came from the quote form on your website."
+- Approved: "{business} got this request."
+- Approved: "If you reply to this email, your reply goes to the email address they gave."
+- The no-email line, re-cut. "That works" is wrong when no address was given at all. Approved: "They did not give an email address we can reply to. Call or text the number above."
+- Approved: "See your requests in your account:" This is true only when the owner's account page lists the requests (ll2 condition 5). Until then, the email's last two lines come off.
+
+**`LEAD_RECEIVED_APPROVED` may flip when** the defanging lands, the request list exists, and this pinned text matches, character for character.
+
+### (B) Growth's lead copy
+
+**Approved now, from the text relayed verbatim:**
+- **LC-C1, the consent line.** Approved: "By sending this, you let {business} call, text or email you about this request. CustomerReady runs this site for {business} and uses your details for nothing else." `{business}` is `displayName` on record. It sits directly above the button. It carries no box and no marketing consent (LF2).
+- **C2, the link to the notice.** Approved: "Privacy notice"
+- **LC-I1, the inert line on every preview.** Approved: "This form is not taking requests right now."
+- **S2.** Approved: "Your request is on its way to {business}." It replaces ll2's "Your request was sent to {name}.", which is withdrawn. Delivery is asynchronous, with retries, and "on its way" is the true word.
+
+**Growth's three points.**
+- **Never quote `responsePromise` on the sent page: agreed.** A recorded response time is about a call or a visit, not a form reply. LF9 is tightened: the sent page states no reply time at all.
+- **The `form_version` hash: agreed.** It covers the consent line as rendered, with the business name in it, plus the labels, the button and the notice version. It is a condition of the form's switching commit.
+- **The expired token shows not-sent: agreed,** and already met. LL2-H1 widens it to every path that stores nothing.
+
+**Not ruled: no verbatim text has reached this office.** Please relay each one word for word:
+- LC-C1b (the alternate);
+- LC-I2;
+- S1, S3 and L1;
+- N1 to N4 (ll2's not-sent lines stand until then);
+- K1 to K6, the owner count;
+- P0 to P17, the tenant-site privacy notice, P7b included;
+- T0 to T6, the customer-terms clause.
+
+This office pins only text it has read. The notice (LF1) and the terms clause are switch-on conditions, so nothing waits on them today. For the notice, LF1's required contents are the checklist the review will hold P0 to P17 to. P7b, on the HMAC'd IP code, is welcome: the throttle key is derived from the IP, used only for the hourly limit, and cannot be reversed. How long its rows persist depends on the throttle sweep owed since 0015, so the notice states that period as the code enforces it, and says this plainly, and not that we keep no IP information at all.
+
 ## Ruling 2026-10-01 (sprint ll2): landing v5 build and lead capture build
 
 **Reviewed (all pushed):**

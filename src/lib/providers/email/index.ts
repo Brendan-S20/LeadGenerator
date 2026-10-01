@@ -52,7 +52,23 @@ export {
   opsAlertRecipient,
   buildOpsAlert,
   buildOwnerLedgerAlert,
+  type LeadPurgeAlertData,
+  buildLeadPurgeAlert,
+  type LeadReceivedEmailData,
 } from "./templates";
+
+export {
+  LEAD_RECEIVED_VERSION,
+  LEAD_RECEIVED_APPROVED,
+  LEAD_RECEIVED_ACCOUNT_PATH,
+  LEAD_RECEIVED_FIRST_LINE,
+  LEAD_RECEIVED_SUBJECT,
+  leadReceivedCopy,
+  buildLeadReceivedEmail,
+  sendLeadReceivedEmail,
+  type LeadReceivedFacts,
+  type LeadReceivedInput,
+} from "./lead-received";
 
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";
 
@@ -69,7 +85,7 @@ export { DEFAULT_OUTBOX_DIR, writeOutbox, type OutboxOptions, type OutboxRecord 
 
 export { fakeTransactionalEmailProvider, type FakeEmailOptions } from "./fake";
 
-export { sendProblemOf, replyToProblemOf, stockPhotoRemovedProblemOf, type SendProblem } from "./validate";
+export { sendProblemOf, replyToProblemOf, stockPhotoRemovedProblemOf, leadReceivedProblemOf, type SendProblem } from "./validate";
 
 export {
   STOCK_REMOVED_NOTICE_APPROVED,

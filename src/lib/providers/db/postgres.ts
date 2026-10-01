@@ -34,6 +34,7 @@ import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
 import { postgresPhotoTables } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
+import { postgresSiteLeads } from "./site-leads-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1141,6 +1142,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   const facts = postgresFactConfirmTables({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
+  // ---- quote requests (0025), in their own module; counts only out
+
+  const siteLeads = postgresSiteLeads({ client, run, exec, rows, one, pageAll, tenantIdFor });
+
   // ---- the interface
 
   return {
@@ -1888,6 +1893,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     sitePhotoActions: photos.sitePhotoActions,
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
+    siteLeads,
   };
 }
 

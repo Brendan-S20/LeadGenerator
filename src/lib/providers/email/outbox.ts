@@ -15,7 +15,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { EmailMessage } from "./templates";
+import type { EmailMessage, LeadReceivedEmailData } from "./templates";
 
 export const DEFAULT_OUTBOX_DIR = join(process.cwd(), "data", "outbox");
 
@@ -44,6 +44,17 @@ function defaultId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+/** What the outbox keeps of a lead_received email: identifiers and the fixed subject, never the request. */
+function leadReceivedOutboxData(data: LeadReceivedEmailData): EmailMessage["data"] {
+  return {
+    tenantSlug: data.tenantSlug,
+    receivedAt: data.receivedAt,
+    accountUrl: data.accountUrl,
+    subject: data.subject,
+    withheld: "the request is not written to disk",
+  } as unknown as EmailMessage["data"];
+}
+
 /** Writes one message as a JSON file and returns the path written. Throws on a write failure; never swallows one. */
 export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}): string {
   const dir = options.dir ?? DEFAULT_OUTBOX_DIR;
@@ -53,11 +64,16 @@ export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}):
 
   mkdirSync(dir, { recursive: true });
 
+  // LF3 and ADR-0028: a requester's details are never written to disk in
+  // development. The outbox keeps that a lead_received email was sent, to
+  // whom, when and for which tenant, and withholds the request and its
+  // Reply-To (the requester's own address).
+  const withheld = message.template === "lead_received";
   const record: OutboxRecord = {
     to: message.to,
-    replyTo: "replyTo" in message ? message.replyTo : null,
+    replyTo: withheld ? null : "replyTo" in message ? (message.replyTo ?? null) : null,
     template: message.template,
-    data: message.data,
+    data: withheld ? leadReceivedOutboxData(message.data) : message.data,
     sentAt: stamp.toISOString(),
     marker: "TEST",
   };

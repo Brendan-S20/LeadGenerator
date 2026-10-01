@@ -37,7 +37,7 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import type { EmailMessage, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
+import type { EmailMessage, LeadPurgeAlertData, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -201,6 +201,7 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "photos_up":
     case "site_rebuilt":
     case "stock_photo_removed":
+    case "lead_received":
       return { subject: message.data.subject, text: message.data.text };
     case "receipt":
     case "subscription_canceled":
@@ -221,7 +222,31 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
  * never a customer.
  */
 function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
+  if (data.kind === "lead_purge_unfinished") return renderLeadPurgeAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
+}
+
+/** Counts only: no business, no requester, no id, no link. */
+function renderLeadPurgeAlert(data: LeadPurgeAlertData): { subject: string; text: string } {
+  const requests = (n: number) => (n === 1 ? "1 quote request" : `${n} quote requests`);
+  const subject = data.failed
+    ? "CustomerReady ops alert: the quote request purge failed"
+    : `CustomerReady ops alert: ${requests(data.count ?? 0)} past the purge date`;
+  const status = data.failed
+    ? "The daily purge of quote requests did not finish."
+    : "The daily purge of quote requests finished, and requests past their purge date are still stored.";
+  const count =
+    data.count === null
+      ? "The count of requests past their purge date could not be read."
+      : `${requests(data.count)} ${data.count === 1 ? "is" : "are"} at or past the purge date.`;
+  const lines = [
+    `${status} ${count} A request is deleted 180 days after it arrives, or 30 days after the business's plan ends, whichever is first.`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "The ops dashboard shows the same counts. This alert names no business and no requester.",
+  ];
+  return { subject, text: lines.join("\n") };
 }
 
 function renderOwnerLedgerAlert(data: OwnerLedgerAlertData): { subject: string; text: string } {

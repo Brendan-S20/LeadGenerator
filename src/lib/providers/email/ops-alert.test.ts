@@ -26,6 +26,7 @@ import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
 import { renderMail, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
 import {
+  buildLeadPurgeAlert,
   buildOpsAlert,
   buildOwnerLedgerAlert,
   OPS_ALERT_TO_ENV,
@@ -181,7 +182,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   const SRC = join(process.cwd(), "src");
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
-  const NAMES = /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+  const NAMES = /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];
@@ -206,6 +207,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
     expect(NAMES.test(readFileSync(join(SRC, "lib/providers/email/templates.ts"), "utf8"))).toBe(true);
     expect(NAMES.test('import { buildOpsAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildOwnerLedgerAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildLeadPurgeAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('const t = "ops_alert";')).toBe(true);
     expect(NAMES.test("const opsAlertCount = 1;")).toBe(false);
   });
@@ -303,5 +305,82 @@ describe("GP5 kind: buildOwnerLedgerAlert, O1 to O3", () => {
     await refusedByBoth(ledgerAlert({}, "owner@alpha.example"), ENV, "invalid_request", "a customer address");
     await refusedByBoth(ledgerAlert(), {}, "not_configured", "unset");
     await refusedByBoth({ ...ledgerAlert(), replyTo: INBOX } as unknown as EmailMessage, ENV, "invalid_request", "a reply-to");
+  });
+});
+
+// ---------------------------------------------------------- lead_purge_unfinished
+
+const CHECKED = new Date("2026-10-02T04:30:00.000Z");
+
+describe("lead purge kind: buildLeadPurgeAlert, O1 to O3, counts only (ruling ll1 Part 2, retention)", () => {
+  it("builds the ops_alert template to OPS_ALERT_TO only, from the purge's own counts, and nothing when unset or malformed", () => {
+    expect(buildLeadPurgeAlert({ failed: false, pastPurge: 3, checkedAt: CHECKED }, ENV)).toEqual({
+      to: INBOX,
+      template: "ops_alert",
+      data: { kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: 3 },
+    });
+    expect(buildLeadPurgeAlert({ failed: true, pastPurge: null, checkedAt: CHECKED }, {})).toBeNull();
+    expect(buildLeadPurgeAlert({ failed: true, pastPurge: null, checkedAt: CHECKED }, { [OPS_ALERT_TO_ENV]: "a@b.example, c@d.example" })).toBeNull();
+    expect(requiresReplyTo("ops_alert")).toBe(false);
+  });
+
+  it("sends through both adapters to the configured inbox: a failed run with no count, and rows past purge", async () => {
+    const { smtp, fake, mails } = adapters(ENV);
+    for (const counts of [
+      { failed: true, pastPurge: null, checkedAt: CHECKED },
+      { failed: true, pastPurge: 0, checkedAt: CHECKED },
+      { failed: false, pastPurge: 2, checkedAt: CHECKED },
+    ]) {
+      const message = buildLeadPurgeAlert(counts, ENV)!;
+      await fake.send(message);
+      await smtp.send(message);
+    }
+    expect(mails.map((m) => [m.to, m.replyTo])).toEqual([
+      [INBOX, undefined],
+      [INBOX, undefined],
+      [INBOX, undefined],
+    ]);
+    expect(readdirSync(dir)).toHaveLength(3);
+  });
+
+  it("renders counts and a time only: no business, no requester, no id, no link", () => {
+    const failed = renderMail(buildLeadPurgeAlert({ failed: true, pastPurge: null, checkedAt: CHECKED }, ENV)!);
+    expect(failed.subject).toBe("CustomerReady ops alert: the quote request purge failed");
+    expect(failed.text).toContain("The daily purge of quote requests did not finish.");
+    expect(failed.text).toContain("could not be read");
+    expect(failed.text).toContain("Checked at 2026-10-02T04:30:00.000Z.");
+    const late = renderMail(buildLeadPurgeAlert({ failed: false, pastPurge: 1, checkedAt: CHECKED }, ENV)!);
+    expect(late.subject).toBe("CustomerReady ops alert: 1 quote request past the purge date");
+    expect(late.text).toContain("1 quote request is at or past the purge date.");
+    const many = renderMail(buildLeadPurgeAlert({ failed: false, pastPurge: 4, checkedAt: CHECKED }, ENV)!);
+    expect(many.subject).toBe("CustomerReady ops alert: 4 quote requests past the purge date");
+    for (const { subject, text } of [failed, late, many]) {
+      expect(`${subject}\n${text}`).not.toMatch(/https?:|@|[0-9a-f]{8}-[0-9a-f]{4}-|\u2014/);
+    }
+  });
+
+  const purge = (data: Record<string, unknown>): EmailMessage => ({ to: INBOX, template: "ops_alert", data } as unknown as EmailMessage);
+  const widened: Array<[string, EmailMessage]> = [
+    ["a slug riding along", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: 1, slug: "alpha-roofing" })],
+    ["a requester's email riding along", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: 1, email: "ana@example.com" })],
+    ["rows riding along", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: 1, rows: [] })],
+    ["no count on a run that did not fail", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: null })],
+    ["nothing to alert", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: false, count: 0 })],
+    ["a fractional count", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: true, count: 1.5 })],
+    ["failed as text", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: "yes", count: 1 })],
+    ["no time", purge({ kind: "lead_purge_unfinished", checkedAt: "today", failed: true, count: null })],
+    ["a missing key", purge({ kind: "lead_purge_unfinished", checkedAt: CHECKED, failed: true })],
+  ];
+  for (const [label, message] of widened) {
+    it(`refused by both adapters: ${label}`, async () => {
+      await refusedByBoth(message, ENV, "invalid_request", label);
+    });
+  }
+
+  it("any other `to` is refused, a reply-to is refused, and unset is not_configured", async () => {
+    const message = buildLeadPurgeAlert({ failed: true, pastPurge: null, checkedAt: CHECKED }, ENV)!;
+    await refusedByBoth({ ...message, to: "owner@alpha.example" }, ENV, "invalid_request", "a customer address");
+    await refusedByBoth({ ...message, replyTo: INBOX } as unknown as EmailMessage, ENV, "invalid_request", "a reply-to");
+    await refusedByBoth(message, {}, "not_configured", "unset");
   });
 });

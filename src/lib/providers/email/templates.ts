@@ -297,6 +297,38 @@ export interface StockPhotoRemovedEmailData {
   readonly text: string;
 }
 
+// --------------------------------------------------------- lead_received
+//
+// LF3 (docs/03, ruling 2026-10-01, sprint ll1, Part 2): a visitor sent a quote
+// request through the owner's live site form, and the owner is told by email.
+// Transactional: it goes to the tenant owner's account address and no other,
+// about a request made to his own business. Reply-To is the requester's email
+// only when given and one plain address; it is a header for the owner's reply
+// and is never sent to. Plain text, the fields as entered and escaped, a fixed
+// first line, one tokenless account link. Never a copy to the requester, never
+// a BCC, never through providers/outbound. The words are composed in
+// `./lead-received.ts`, and the send gate re-composes them from the payload.
+
+/**
+ * The request as the visitor entered it, and the facts the email is composed
+ * from. `extra` is keyed by the pack's extra field (`LEAD_EXTRA_FIELDS`).
+ * `tenantSlug` is for the outbox record and is not rendered.
+ */
+export interface LeadReceivedEmailData {
+  readonly tenantSlug: string;
+  readonly businessName: string;
+  readonly receivedAt: Date;
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string | null;
+  readonly message: string | null;
+  readonly extra: Readonly<Record<string, string>>;
+  /** The owner's account page: http or https, path `/account`, no query, no fragment, no credentials (the B2 rule). */
+  readonly accountUrl: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
 /** The environment variable naming the watched inbox every reply-to notice names (INV-14 U2). */
 export const WATCHED_REPLY_TO_ENV = "NORTHLIGHT_REPLY_TO";
 
@@ -398,8 +430,32 @@ export interface OwnerLedgerAlertData {
   readonly versions: readonly OwnerLedgerAlertVersion[];
 }
 
+/**
+ * The lead purge kind (ADR-0028 decision 5; docs/03 ruling ll1 Part 2,
+ * retention: "E5's pattern applies to the cron. A failed run, or a row past
+ * `purge_after`, reaches the operator through `ops_alert` with counts only").
+ * The daily purge of quote requests either failed, or finished with requests
+ * still at or past their purge date. COUNTS ONLY: no slug, no id, no requester
+ * detail; there is no key for one. The same shape as the purge's own
+ * `LeadPurgeCounts` (src/app/_lib/leads/purge.ts), plus the kind, with its
+ * `pastPurge` carried as `count`.
+ */
+export interface LeadPurgeAlertData {
+  readonly kind: "lead_purge_unfinished";
+  /** When the run checked. */
+  readonly checkedAt: Date;
+  /** True when a step of the run failed. */
+  readonly failed: boolean;
+  /**
+   * Requests at or past purge_after after the run (the purge's `pastPurge`),
+   * named `count` like every kind's "how many need attention"; null when the
+   * count could not be read, which only a failed run may say.
+   */
+  readonly count: number | null;
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
-export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData;
+export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData | LeadPurgeAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -429,6 +485,20 @@ export function buildOpsAlert(data: OpsAlertData, env: Readonly<Record<string, s
  */
 export function buildOwnerLedgerAlert(data: OwnerLedgerAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
+}
+
+/**
+ * The lead purge alert, under the same O1 to O3 rules: the recipient is
+ * `OPS_ALERT_TO` and nowhere else, counts only, no reply-to. Takes the purge's
+ * own counts (`{ failed, pastPurge, checkedAt }`); null when the variable is
+ * unset or malformed. Callers live where the O3 scan allows them: the cron
+ * route, not `src/app/_lib/leads`.
+ */
+export function buildLeadPurgeAlert(
+  counts: { readonly failed: boolean; readonly pastPurge: number | null; readonly checkedAt: Date },
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): EmailMessage | null {
+  return opsAlertTo({ kind: "lead_purge_unfinished", checkedAt: counts.checkedAt, failed: counts.failed, count: counts.pastPurge }, env);
 }
 
 function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string | undefined>>): EmailMessage | null {
@@ -470,6 +540,8 @@ export type EmailMessage =
     }
   /** INV-29 P3: Reply-To is `NORTHLIGHT_REPLY_TO` exactly, checked at send time; sends only once `STOCK_REMOVED_NOTICE_APPROVED`. */
   | { readonly to: string; readonly replyTo: string; readonly template: "stock_photo_removed"; readonly data: StockPhotoRemovedEmailData }
+  /** LF3: to the owner's account address only; Reply-To the requester's email only when given and valid, and absent otherwise. */
+  | { readonly to: string; readonly replyTo?: string; readonly template: "lead_received"; readonly data: LeadReceivedEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -488,6 +560,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
   "stock_photo_removed",
+  "lead_received",
   "ops_alert",
 ]);
 

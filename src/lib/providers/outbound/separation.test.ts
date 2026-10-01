@@ -150,11 +150,14 @@ describe("INV-8: no template crosses", () => {
     expect(transactional).toContain("ops_alert");
     // INV-8 amendment 2026-09-28: INV-29 P3's customer notice, covered both ways below.
     expect(transactional).toContain("stock_photo_removed");
+    // LF3 (docs/03 ruling 2026-10-01, sprint ll1, Part 2): the owner's quote request email, covered both ways below.
+    expect(transactional).toContain("lead_received");
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the ten INV-8 names, nine customer-facing and one internal", () => {
+  it("the transactional union is exactly the eleven INV-8 names, ten customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
+      "lead_received",
       "magic_link",
       "ops_alert",
       "photo_link",
@@ -172,6 +175,15 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).not.toContain("stock_photo_removed");
     const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("stock_photo_removed"));
     expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+  });
+
+  it("lead_received both ways: not an outbound name, never a literal in providers/outbound, and its module imports nothing outbound", () => {
+    expect(outbound).not.toContain("lead_received");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("lead_received"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+    const composer = readFileSync(join(EMAIL_DIR, "lead-received.ts"), "utf8");
+    expect(composer).not.toMatch(/from\s+["'][^"']*outbound/);
+    expect(composer).toContain("sender: TransactionalEmail");
   });
 
   it("the two unions share no name", () => {

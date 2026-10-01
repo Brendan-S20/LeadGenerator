@@ -13,6 +13,7 @@
 
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import type { EmailErrorKind } from "./errors";
+import { isAccountLinkOnly, LEAD_RECEIVED_APPROVED, leadReceivedCopy, leadReceivedFactsProblem, requesterReplyTo } from "./lead-received";
 import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
 import {
   isEmailTemplateName,
@@ -28,6 +29,8 @@ import {
   watchedReplyToOf,
   WATCHED_REPLY_TO_ENV,
   type EmailMessage,
+  type OpsAlertData,
+  type OwnerLedgerAlertData,
 } from "./templates";
 
 export interface SendProblem {
@@ -62,6 +65,19 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
   if (replyToProblem) return { kind: "invalid_request", message: replyToProblem };
 
   if (message.template === "ops_alert") return opsAlertProblemOf(message, env);
+
+  if (message.template === "lead_received") {
+    // The payload first, so a malformed email is named as malformed even while
+    // the gate is shut; then the gate, last.
+    const payloadProblem = leadReceivedProblemOf(message);
+    if (payloadProblem) return payloadProblem;
+    if (!LEAD_RECEIVED_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The lead_received email is not approved to send yet (LEAD_RECEIVED_APPROVED is false, docs/03 ruling ll1 Part 2, LF3).",
+      };
+    }
+  }
 
   if (message.template === "stock_photo_removed") {
     // The payload first, so a malformed notice is named as malformed even
@@ -144,6 +160,42 @@ export function stockPhotoRemovedProblemOf(
   return null;
 }
 
+const LEAD_RECEIVED_DATA_KEYS = ["accountUrl", "businessName", "email", "extra", "message", "name", "phone", "receivedAt", "subject", "tenantSlug", "text"];
+
+/**
+ * LF3 (docs/03 ruling 2026-10-01, sprint ll1, Part 2). Exactly the declared
+ * fields, past a cast too. `to` is one plain address and never the
+ * requester's own. Reply-To is the requester's email, trimmed, exactly when it
+ * is one plain address, and absent otherwise. The one link is the tokenless
+ * account link. The subject and text are exactly the composition of the
+ * facts, so no sentence and no link can ride in that the composer did not
+ * write. Messages never quote a value.
+ */
+export function leadReceivedProblemOf(message: Extract<EmailMessage, { template: "lead_received" }>): SendProblem | null {
+  const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The lead_received template ${why}.` });
+  const keys = Object.keys(message).sort();
+  const withReply = ["data", "replyTo", "template", "to"];
+  const withoutReply = ["data", "template", "to"];
+  if (!(keys.length === withReply.length && keys.every((k, i) => k === withReply[i])) && !(keys.length === withoutReply.length && keys.every((k, i) => k === withoutReply[i]))) {
+    return invalid("carries exactly to, template, data and, when the requester gave an email, replyTo");
+  }
+  const to = message.to.trim();
+  if (!isSingleAddress(to)) return invalid("goes to one plain account address");
+  const data = message.data as unknown;
+  if (data === null || typeof data !== "object" || !sameKeys(data, LEAD_RECEIVED_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = message.data;
+  const factsProblem = leadReceivedFactsProblem(d);
+  if (factsProblem) return invalid(factsProblem);
+  if (!isAccountLinkOnly(d.accountUrl)) return invalid("carries only the account link");
+  const requester = requesterReplyTo(d.email);
+  if (requester !== null && requester.toLowerCase() === to.toLowerCase()) return invalid("never goes to the requester");
+  const replyTo = (message as { replyTo?: unknown }).replyTo;
+  if (requester === null ? replyTo !== undefined : replyTo !== requester) return invalid("replies only to the requester's own valid email, and to nothing else");
+  const composed = leadReceivedCopy(d);
+  if (composed.subject !== d.subject || composed.text !== d.text) return invalid("carries exactly the composed words for its facts");
+  return null;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A served version ref: a `sites` row uuid (postgres) or a sha256 content digest (files mode). */
 const SITE_REF = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64})$/;
@@ -182,9 +234,11 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The ops_alert template ${why}.` });
   if (data === null || typeof data !== "object") return invalid("carries exactly its declared fields and nothing else");
   const kind = (data as { kind?: unknown }).kind;
+  if (kind === "lead_purge_unfinished") return leadPurgeAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
-  const d = message.data;
+  // The two listing kinds; the lead purge kind returned above.
+  const d = message.data as OpsAlertData | OwnerLedgerAlertData;
   if (!isCount(d.thresholdHours) || d.thresholdHours === 0) return invalid("needs a whole positive threshold in hours");
   if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
   const listed: unknown = d.kind === "action_log_unnotified" ? d.rows : d.versions;
@@ -202,6 +256,25 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
     if (typeof r.actionClass !== "string" || !ACTION_CLASS.test(r.actionClass)) return invalid("row classes are action_class values");
     if (!isDate(r.performedAt)) return invalid("row times are valid times");
   }
+  return null;
+}
+
+const LEAD_PURGE_KEYS = ["checkedAt", "count", "failed", "kind"];
+
+/**
+ * The lead purge kind (docs/03 ruling ll1 Part 2, retention): counts only.
+ * Exactly its four keys; a time; `failed` true or false; `count` (requests
+ * past their purge date) a whole number, or null only when the run failed. A
+ * run that did not fail alerts only for at least one request past its date.
+ */
+function leadPurgeAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, LEAD_PURGE_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { checkedAt: unknown; failed: unknown; count: unknown };
+  if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
+  if (typeof d.failed !== "boolean") return invalid("needs failed as true or false");
+  if (d.count === null) return d.failed ? null : invalid("needs a count unless the run failed");
+  if (!isCount(d.count)) return invalid("needs a whole count of requests past their purge date");
+  if (!d.failed && d.count === 0) return invalid("alerts only for a failed run or a request past its purge date");
   return null;
 }
 
@@ -228,7 +301,11 @@ function ownerLedgerVersionsProblemOf(versions: readonly unknown[], invalid: (wh
 /** Why this message breaks the reply-to rule or its payload copy, or null. Never quotes a value. */
 export function replyToProblemOf(message: EmailMessage): string | null {
   const replyTo = (message as { replyTo?: unknown }).replyTo;
-  if (!requiresReplyTo(message.template)) {
+  // LF3: lead_received's Reply-To is optional and is the requester's own
+  // address; `leadReceivedProblemOf` holds it to exactly that.
+  if (message.template === "lead_received") {
+    if (replyTo !== undefined && !isSingleAddress(replyTo)) return "The lead_received template's reply-to is one plain address when present.";
+  } else if (!requiresReplyTo(message.template)) {
     if (replyTo !== undefined) return `The ${message.template} template carries no reply-to.`;
   } else if (!isSingleAddress(replyTo)) {
     return `The ${message.template} template needs a reply-to that is one plain address.`;

@@ -38,6 +38,7 @@ import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { previewPurgeArgs } from "./preview-purge";
 import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import { fakeFactConfirmTables } from "./fact-confirm-fake";
+import { fakeSiteLeads } from "./site-leads-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -182,9 +183,16 @@ export interface FakeDb extends Db {
     | "sitePhotoActions"
     | "magicLinkUses"
     | "factAttestations"
-    | "factCorrections",
+    | "factCorrections"
+    | "siteLeads",
     number
   >;
+  /**
+   * Test hook for 0025's state columns, which no `siteLeads` method writes
+   * yet: marks this tenant's requests received at `receivedAt` as not a
+   * request, or notified. Returns rows changed.
+   */
+  siteLeadState(slug: string, receivedAt: Date, state: { notRequest?: boolean; notified?: boolean }): number;
 }
 
 interface SiteRecord {
@@ -877,6 +885,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   });
 
   const facts = fakeFactConfirmTables({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
+  const leads = fakeSiteLeads({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) }, now);
 
   // ------------------------------------------------------------- seeding
 
@@ -970,6 +979,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       ...photos.counts(),
       magicLinkUses: magicLinkUses.size,
       ...facts.counts(),
+      siteLeads: leads.count(),
     }),
 
     organizations: {
@@ -1341,5 +1351,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     sitePhotoActions: photos.sitePhotoActions,
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
+    siteLeads: leads.siteLeads,
+    siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }
