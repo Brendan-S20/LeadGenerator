@@ -127,7 +127,7 @@ describe("INV-29 S5, placement", () => {
         ? { ...p, html: p.html.replace(/"@type":"(\w+)",/, `"@type":"$1","image":"${SITE}${stock[0]!.variants.webp[1280]}","logo":{"url":"${stock[0]!.credit.pageUrl}"},`) }
         : p,
     );
-    const found = rules(gateRenderedSite(planted, { siteUrl: SITE, stock, media }));
+    const found = rules(gateRenderedSite(planted, { siteUrl: SITE, stock, media, pack: plan.pack, facts: facts() }));
     expect(found.filter((r) => r === "INV-29 S5 stock-in-jsonld")).toHaveLength(2);
   });
 
@@ -137,7 +137,7 @@ describe("INV-29 S5, placement", () => {
       p.path === "/" ? { ...p, html: p.html.replace("</head>", `<meta property="og:image" content="${SITE}${stock[0]!.variants.webp[1280]}"></head>`) } : p,
     );
     // Own origin, so S2 is satisfied; S5 still refuses it because it is stock.
-    const found = rules(gateRenderedSite(planted, { siteUrl: SITE, stock, media }));
+    const found = rules(gateRenderedSite(planted, { siteUrl: SITE, stock, media, pack: plan.pack, facts: facts() }));
     expect(found).toContain("INV-29 S5 stock-in-og-image");
     expect(found).not.toContain("INV-29 S2 third-party-image");
   });
@@ -184,14 +184,14 @@ describe("INV-29 S5, placement", () => {
     expect(reviews).not.toContain("_media");
     expect(reviews).not.toContain("atmos");
     // The band is between sections, never in one.
-    expect(rules(gateRenderedSite(renderAll(), { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(rules(gateRenderedSite(renderAll(), { siteUrl: SITE, stock, media, pack: plan.pack, facts: facts() }))).toEqual([]);
 
     // Planted inside the review component, the gate refuses it.
     const band = home.html.match(/<figure class="atmos"[\s\S]*?<\/figure>/)![0];
     const moved = renderAll().map((p) =>
       p.path === "/" ? { ...p, html: p.html.replace(band, "").replace("<blockquote>", `<blockquote>${band}`) } : p,
     );
-    const found = rules(gateRenderedSite(moved, { siteUrl: SITE, stock, media }));
+    const found = rules(gateRenderedSite(moved, { siteUrl: SITE, stock, media, pack: plan.pack, facts: facts() }));
     expect(found).toContain("INV-29 S5 stock-in-review");
     expect(found).toContain("INV-29 S5 stock-inside-section");
 
@@ -199,7 +199,7 @@ describe("INV-29 S5, placement", () => {
     const bare = renderAll().map((p) =>
       p.path === "/" ? { ...p, html: p.html.replace("<blockquote>", `<blockquote><img src="${stock[0]!.variants.webp[640]}" alt="">`) } : p,
     );
-    const bareFound = rules(gateRenderedSite(bare, { siteUrl: SITE, stock, media }));
+    const bareFound = rules(gateRenderedSite(bare, { siteUrl: SITE, stock, media, pack: plan.pack, facts: facts() }));
     expect(bareFound).toContain("INV-29 S5 stock-in-review");
     expect(bareFound).toContain("INV-29 S5 stock-outside-band");
   });

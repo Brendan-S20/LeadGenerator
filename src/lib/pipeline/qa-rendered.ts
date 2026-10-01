@@ -60,8 +60,11 @@ import { MEDIA_ROUTE } from "./stock";
  * script a page may carry is `application/ld+json`, with no `<` anywhere in
  * its text (the renderer writes `<`), so neither `</script` nor `<!--`
  * can end it early or hold it open. No inline event handler, no `javascript:`
- * URL. A raw-text or RCDATA element after inline SVG or MathML fails, because
+ * URL. A raw-text or RCDATA element inside inline SVG or MathML fails, because
  * in foreign content its body is markup and the gate will not guess which.
+ * Foreign content runs from `<svg>` or `<math>` to its matching close tag
+ * (nesting counted; `<svg/>` opens none), so HTML after a closed icon is read
+ * as HTML (ll4).
  *
  * S5, rendered. No stock URL in JSON-LD `image` or `logo` (or any image-shaped
  * key) or in `og:image`; no stock image inside a `section` element (so never
@@ -243,7 +246,10 @@ function scan(html: string): { tags: Tag[]; raw: RawText[]; unreadable: Unreadab
   const raw: RawText[] = [];
   const unreadable: Unreadable[] = [];
   const n = html.length;
-  let foreign = false;
+  // Open SVG and MathML elements, innermost last. Foreign content lasts until
+  // the matching close tag, as a browser's tree builder leaves it, so markup
+  // after a closed inline icon is HTML again.
+  const foreignOpen: string[] = [];
   let i = 0;
   while (i < n) {
     const lt = html.indexOf("<", i);
@@ -278,14 +284,23 @@ function scan(html: string): { tags: Tag[]; raw: RawText[]; unreadable: Unreadab
     if (read.end < 0) break;
     tags.push({ name, closing, attrs: read.attrs, start: lt, end: read.end });
     i = read.end;
+    if (name === "svg" || name === "math") {
+      if (closing) {
+        const at = foreignOpen.lastIndexOf(name);
+        if (at >= 0) foreignOpen.length = at;
+      } else if (html[read.end - 2] !== "/") {
+        // `<svg/>` is self-closing in foreign content and opens nothing.
+        foreignOpen.push(name);
+      }
+      continue;
+    }
     if (closing) continue;
-    if (name === "svg" || name === "math") foreign = true;
     if (!RAW_TEXT.has(name) && !OPAQUE.has(name)) continue;
 
-    if (foreign) {
+    if (foreignOpen.length > 0) {
       unreadable.push({
         where: `<${name}>`,
-        detail: `A ${name} element follows inline SVG or MathML, where its body may be markup rather than text. The renderer emits none there.`,
+        detail: `A ${name} element sits inside inline SVG or MathML, where its body may be markup rather than text. The renderer emits none there.`,
       });
     }
     if (OPAQUE_REFUSED.has(name)) {

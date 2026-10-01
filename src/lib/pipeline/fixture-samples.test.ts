@@ -184,7 +184,8 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug)
         }),
       }));
       for (const page of rendered) expect(page.html).toContain(`data-theme="${themeId}"`);
-      expect(blockers(gateRenderedSite(rendered, { siteUrl: "https://preview.invalid" }))).toEqual([]);
+      // The record and pack, as run.ts and served-gate.ts pass them.
+      expect(blockers(gateRenderedSite(rendered, { siteUrl: "https://preview.invalid", pack: result.plan.pack, facts: sample.facts }))).toEqual([]);
       // SG7 as rendered: no star, no rating, no review body.
       for (const page of rendered) {
         expect(page.html).not.toContain("★");

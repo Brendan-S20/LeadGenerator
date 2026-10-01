@@ -112,7 +112,9 @@ function render(map: OwnerPhotoMap = full): RenderedPage[] {
   }));
 }
 
-const ctx: RenderedGateContext = { siteUrl: SITE, ownerPhotos: full, pack: "trades_replacement" };
+// The record and pack the page was rendered from, as run.ts and
+// served-gate.ts pass them, so the quote form (ADR-0028) is checked too.
+const ctx: RenderedGateContext = { siteUrl: SITE, ownerPhotos: full, pack: "trades_replacement", facts };
 const stockSet = (mediaId: string, format: "avif" | "webp"): StockImage["variants"]["webp"] => ({
   640: `/_media/${mediaId}/640.${format}`,
   1280: `/_media/${mediaId}/1280.${format}`,
@@ -157,8 +159,8 @@ describe("the owner image rule in the rendered gate: what passes", () => {
   });
 
   it("with no map given, any owner photo the page draws fails: the default is empty, never the stored map", () => {
-    expect(blockerRules(render(), { siteUrl: SITE, pack: "trades_replacement" })).toEqual(["ADR-0019 image-unresolved"]);
-    expect(blockerRules(render({}), { siteUrl: SITE })).toEqual([]);
+    expect(blockerRules(render(), { siteUrl: SITE, pack: "trades_replacement", facts })).toEqual(["ADR-0019 image-unresolved"]);
+    expect(blockerRules(render({}), { siteUrl: SITE, pack: "trades_replacement", facts })).toEqual([]);
   });
 
   it("an HTML comment never makes a tag, but a withdrawn id in one still fails", () => {
@@ -285,7 +287,8 @@ describe("decision 7's positions", () => {
   });
 
   it("fails an owner map with no pack, since no position can be checked", () => {
-    expect(blockerRules(render(), { siteUrl: SITE, ownerPhotos: full })).toEqual(["ADR-0019 owner-photo-position"]);
+    // With no pack the quote form cannot be checked either, so it fails closed too (ADR-0028).
+    expect(blockerRules(render(), { siteUrl: SITE, ownerPhotos: full })).toEqual(["ADR-0019 owner-photo-position", "ADR-0028 form-not-allowed"]);
   });
 });
 
@@ -301,7 +304,9 @@ describe("variants and alt, as the app copy held them", () => {
     const bareRoot = edit("/", (h) => h.replace(`src="/_media/${id(1)}/1280.webp"`, `src="_media/${id(1)}/1280.webp"`));
     expect(blockerRules(bareRoot)).toEqual([]);
     const deeper = bareRoot.map((p) => (p.path === "/" ? { ...p, path: "/services/roofing" } : p));
-    expect(blockerRules(deeper)).toEqual(["ADR-0019 owner-variant-unlisted"]);
+    // Moving the home page also moves its closing quote form off the home
+    // page, which the form's placement rule refuses (ADR-0028).
+    expect(blockerRules(deeper)).toEqual(["ADR-0019 owner-variant-unlisted", "ADR-0028 form-placement"]);
   });
 
   it("fails an owner image whose alt is not its media row's", () => {

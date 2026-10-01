@@ -67,6 +67,14 @@ function site(withStock: readonly StockImage[] = stock) {
   return pages.map((p) => ({ path: p.path, html: render(p.path, withStock) }));
 }
 
+/**
+ * The record and pack the page was rendered from, as production passes them
+ * (run.ts, served-gate.ts). The gate needs both to check the quote form
+ * (ADR-0028) and the free-offer terms (KK7-F1); without them a page drawing
+ * either fails closed.
+ */
+const record = () => ({ pack: plan.pack, facts: facts() });
+
 const blockers = (f: ReturnType<typeof gateRenderedSite>) => f.filter((x) => x.severity === "blocker");
 const rules = (f: ReturnType<typeof gateRenderedSite>) => [...new Set(blockers(f).map((x) => x.rule))].sort();
 
@@ -79,8 +87,8 @@ function plantHome(snippet: string, where: "main" | "head" = "main") {
 
 describe("S2: no third-party image URL reaches a page", () => {
   it("passes every rendered fixture page, with and without its stock band", () => {
-    expect(blockers(gateRenderedSite(site([]), { siteUrl: SITE }))).toEqual([]);
-    expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(blockers(gateRenderedSite(site([]), { ...record(), siteUrl: SITE }))).toEqual([]);
+    expect(blockers(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
   it("does not read navigation as a load: canonical, the claim link, an anchor to Pexels", () => {
@@ -90,7 +98,7 @@ describe("S2: no third-party image URL reaches a page", () => {
     const linked = home
       .replace("</head>", '<link rel="alternate" hreflang="es" href="https://elsewhere.example/es"></head>')
       .replace("</main>", `<p><a href="${stock[0]!.credit.pageUrl}">a link</a></p></main>`);
-    expect(blockers(gateRenderedSite([{ path: "/", html: linked }], { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(blockers(gateRenderedSite([{ path: "/", html: linked }], { ...record(), siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
   it.each([
@@ -108,12 +116,12 @@ describe("S2: no third-party image URL reaches a page", () => {
     ["a lazy-loading preload link", `<link rel="preload" as="image" href="${PLANTED}">`],
     ["an SVG image href", `<svg><image href="${PLANTED}"/></svg>`],
   ])("fails a planted images.pexels.com URL in %s", (_label, snippet) => {
-    const findings = gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(plantHome(snippet), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings)).toContain("INV-29 S2 third-party-image");
   });
 
   it("fails a planted Pexels og:image in the head", () => {
-    const findings = gateRenderedSite(plantHome(`<meta property="og:image" content="${PLANTED}">`, "head"), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(plantHome(`<meta property="og:image" content="${PLANTED}">`, "head"), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings)).toContain("INV-29 S2 third-party-image");
   });
 
@@ -146,7 +154,7 @@ describe("band integrity (S6 retired 2026-09-26; placement, row match and count 
 
   it("passes a band matching its placement and media row", () => {
     expect(home().html).toContain('class="atmos"');
-    expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(blockers(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
   it("passes a band with no credit line at all: S6 is retired", () => {
@@ -154,35 +162,35 @@ describe("band integrity (S6 retired 2026-09-26; placement, row match and count 
     // strips it, so the gate is proven not to require it either way.
     const bare = swapHome((h) => h.replace(/<figcaption class="atmos-credit">[\s\S]*?<\/figcaption>/, ""));
     expect(bare.find((p) => p.path === "/")!.html).not.toMatch(/Photo by [^<]* on Pexels/);
-    const findings = gateRenderedSite(bare, { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(bare, { ...record(), siteUrl: SITE, stock, media });
     expect(blockers(findings)).toEqual([]);
     expect(findings.map((f) => f.rule)).not.toContain("INV-29 S6 stock-credit-missing");
   });
 
   it("holds the band to its media row on id and alt, and no longer on the credit fields", () => {
-    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: [] }))).toContain("INV-29 stock-credit-unmatched");
+    expect(rules(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media: [] }))).toContain("INV-29 stock-credit-unmatched");
     const otherId = [{ ...media[0]!, id: "00000000-0000-4000-8000-000000000000" }];
-    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: otherId }))).toContain("INV-29 stock-credit-unmatched");
+    expect(rules(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media: otherId }))).toContain("INV-29 stock-credit-unmatched");
     const wrongAlt = [{ ...media[0]!, altText: "A different sky" }];
-    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock, media: wrongAlt }))).toContain("INV-29 stock-credit-unmatched");
+    expect(rules(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media: wrongAlt }))).toContain("INV-29 stock-credit-unmatched");
     // The name and link are no longer on the page, so they are not compared.
     const otherCredit = [{ ...media[0]!, photographerName: "Someone Else", providerPageUrl: "https://www.pexels.com/photo/another-9/" }];
-    expect(blockers(gateRenderedSite(site(), { siteUrl: SITE, stock, media: otherCredit }))).toEqual([]);
+    expect(blockers(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock, media: otherCredit }))).toEqual([]);
   });
 
   it("fails a band with no placement record, a second band on a page, and a band loading another photo", () => {
-    expect(rules(gateRenderedSite(site(), { siteUrl: SITE, stock: [], media }))).toContain("INV-29 stock-unrecorded");
+    expect(rules(gateRenderedSite(site(), { ...record(), siteUrl: SITE, stock: [], media }))).toContain("INV-29 stock-unrecorded");
     const band = home().html.match(/<figure class="atmos"[\s\S]*?<\/figure>/)![0];
     const twice = swapHome((h) => h.replace("</main>", `${band}</main>`));
-    expect(rules(gateRenderedSite(twice, { siteUrl: SITE, stock, media }))).toContain("INV-29 stock-count");
+    expect(rules(gateRenderedSite(twice, { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 stock-count");
     const other = swapHome((h) => h.replace(stock[0]!.variants.webp[1280], "/_media/other/1280.webp"));
-    expect(rules(gateRenderedSite(other, { siteUrl: SITE, stock, media }))).toContain("INV-29 stock-mismatch");
+    expect(rules(gateRenderedSite(other, { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 stock-mismatch");
   });
 
   it("fails the same photo on two pages", () => {
     const band = home().html.match(/<figure class="atmos"[\s\S]*?<\/figure>/)![0];
     const cta = site().map((p) => (p.path === "/about" ? { ...p, html: p.html.replace("</main>", `${band}</main>`) } : p));
-    expect(rules(gateRenderedSite(cta, { siteUrl: SITE, stock, media }))).toContain("INV-29 stock-count");
+    expect(rules(gateRenderedSite(cta, { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 stock-count");
   });
 
   it("keeps the band out of the word budget and reading grade", async () => {
@@ -221,7 +229,7 @@ describe("INV-30 B5: no third-party load of any kind reaches a page", () => {
       expect(home, theme).toMatch(/<link rel="preload"[^>]*href="\/_fonts\/[^"]+\.woff2"/);
       expect(home, theme).toContain("@font-face");
       expect(home, theme).not.toMatch(/googleapis|gstatic/);
-      expect(blockers(gateRenderedSite(html, { siteUrl: SITE, stock, media })), theme).toEqual([]);
+      expect(blockers(gateRenderedSite(html, { ...record(), siteUrl: SITE, stock, media })), theme).toEqual([]);
     }
   });
 
@@ -240,7 +248,7 @@ describe("INV-30 B5: no third-party load of any kind reaches a page", () => {
     ["a base href", '<base href="https://cdn.example.com/">'],
     ["a script src", '<script type="application/ld+json" src="https://cdn.example.com/x.json"></script>'],
   ])("fails %s in the head", (_label, snippet) => {
-    const findings = gateRenderedSite(plantHome(snippet, "head"), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(plantHome(snippet, "head"), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings)).toContain(B5);
     expect(rules(findings)).not.toContain("INV-29 S2 third-party-image");
   });
@@ -251,14 +259,14 @@ describe("INV-30 B5: no third-party load of any kind reaches a page", () => {
     ["a video src", '<video src="https://cdn.example.com/v.mp4"></video>'],
     ["an @import in a style attribute", "<div style=\"@import url('https://cdn.example.com/a.css')\"></div>"],
   ])("fails %s in the body", (_label, snippet) => {
-    expect(rules(gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media }))).toContain(B5);
+    expect(rules(gateRenderedSite(plantHome(snippet), { ...record(), siteUrl: SITE, stock, media }))).toContain(B5);
   });
 
   it("allows a root-relative face, preload and stylesheet on the page's own origin", () => {
     const own =
       '<link rel="preload" as="font" type="font/woff2" crossorigin href="/_fonts/abc.woff2">' +
       `<link rel="stylesheet" href="${SITE}/site.css"><style>@font-face{font-family:Y;src:url(/_fonts/def.woff2) format("woff2")}</style>`;
-    expect(blockers(gateRenderedSite(plantHome(own, "head"), { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(blockers(gateRenderedSite(plantHome(own, "head"), { ...record(), siteUrl: SITE, stock, media }))).toEqual([]);
   });
 
   it("classifies CSS loads: @import and @font-face apart from image url()", () => {
@@ -281,7 +289,7 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
     const f = { ...facts(), displayName: probe, legalName: probe };
     const html = renderSite({ facts: BusinessFacts.parse(f), plan, pages, activePath: "/", siteUrl: SITE, proof: proof(), previewBanner: true, stock });
     expect(html.match(RENDERED_JSONLD)![0]).toContain("Acme\\u003c/script x\\u003e");
-    const findings = gateRenderedSite([{ path: "/", html }], { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite([{ path: "/", html }], { ...record(), siteUrl: SITE, stock, media });
     expect(findings.filter((x) => x.rule.startsWith("M1"))).toEqual([]);
   });
 
@@ -292,19 +300,20 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
     ["an uppercase close with a tab", '{"name":"Acme</SCRIPT\t><svg onload=alert(1)>"}'],
     ["a comment opener", '{"name":"<!--","x":"<script>"}'],
   ])("fails a probe planted raw in JSON-LD: %s", (_label, body) => {
-    const findings = gateRenderedSite(jsonld(body), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(jsonld(body), { ...record(), siteUrl: SITE, stock, media });
     expect(findings.some((x) => x.rule.startsWith("M1") || x.rule === "jsonld unparseable"), JSON.stringify(rules(findings))).toBe(true);
   });
 
   it("closes a script where a browser does, so the injected markup after `</script x>` is read as markup", () => {
-    const findings = gateRenderedSite(jsonld('{"name":"Acme</script x><svg onload=alert(document.domain)>"}'), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(jsonld('{"name":"Acme</script x><svg onload=alert(document.domain)>"}'), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings)).toEqual(expect.arrayContaining(["M1 inline-handler", "jsonld unparseable"]));
-    const second = gateRenderedSite(jsonld('{"name":"</script><script>alert(1)</script>"}'), { siteUrl: SITE, stock, media });
+    const second = gateRenderedSite(jsonld('{"name":"</script><script>alert(1)</script>"}'), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(second)).toContain("M1 script-not-jsonld");
   });
 
   it("does not let a comment inside a script body hide the markup after the script's real close", () => {
     const findings = gateRenderedSite(jsonld('{"a":"<!--"}</script><img src="https://images.pexels.com/p.jpeg" alt=""><script type="application/ld+json">{"b":"-->"}'), {
+      ...record(),
       siteUrl: SITE,
       stock,
       media,
@@ -314,17 +323,17 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
 
   it("does not let a quoted attribute value open a script that hides markup", () => {
     const planted = `<div title="<script>"></div><img src="https://images.pexels.com/p.jpeg" alt=""><div title="</script>"></div>`;
-    expect(rules(gateRenderedSite(plantHome(planted), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+    expect(rules(gateRenderedSite(plantHome(planted), { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
   });
 
   it("ends a comment at `--!>` as a browser does", () => {
     const planted = `<!-- x --!><img src="https://images.pexels.com/p.jpeg" alt=""><!-- y -->`;
-    expect(rules(gateRenderedSite(plantHome(planted), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+    expect(rules(gateRenderedSite(plantHome(planted), { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
   });
 
   it("does not let RCDATA hide markup: a title closes at `</title`", () => {
     const planted = `<title><script></title><img src="https://images.pexels.com/p.jpeg" alt=""><title></script></title>`;
-    expect(rules(gateRenderedSite(plantHome(planted, "head"), { siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
+    expect(rules(gateRenderedSite(plantHome(planted, "head"), { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 S2 third-party-image");
   });
 
   it.each([
@@ -333,11 +342,29 @@ describe("M1: the gate reads scripts, comments and tags the way a browser does",
     ["an inline handler", '<img src="/a.webp" alt="" onerror="alert(1)">'],
     ["a javascript: URL", '<a href=" java\tscript:alert(1)">x</a>'],
     ["an unclosed script", '<script type="application/ld+json">{}'],
-    ["a style after inline SVG", '<svg width="1" height="1"></svg><style>.x{}</style>'],
+    ["a style inside inline SVG", '<svg width="1" height="1"><style>.x{}</style></svg>'],
+    ["a style inside MathML", "<math><style>.x{}</style></math>"],
+    ["a style inside nested SVG left open by one close", '<svg><svg></svg><style>.x{}</style></svg>'],
     ["a noscript", '<noscript><img src="/a.webp" alt=""></noscript>'],
   ])("fails %s", (_label, snippet) => {
-    const findings = gateRenderedSite(plantHome(snippet), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(plantHome(snippet), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings).some((r) => r.startsWith("M1")), JSON.stringify(rules(findings))).toBe(true);
+  });
+
+  /*
+   * Foreign content ends at its matching close tag, as a browser's tree
+   * builder leaves it, so markup after inline icons is read as HTML again
+   * (ll4: the quote form's textarea follows the trade icons).
+   */
+  it.each([
+    ["a textarea after a closed svg", '<svg width="1" height="1"><path d="M0 0"/></svg><textarea name="message"></textarea>'],
+    ["a style after a closed svg", '<svg width="1" height="1"></svg><style>.x{}</style>'],
+    ["a textarea after nested svgs both closed", "<svg><svg></svg></svg><textarea></textarea>"],
+    ["a textarea after a self-closing svg", '<svg width="1" height="1"/><textarea></textarea>'],
+    ["a textarea after closed MathML", "<math><mi>x</mi></math><textarea></textarea>"],
+  ])("reads %s as HTML", (_label, snippet) => {
+    const findings = gateRenderedSite(plantHome(snippet), { ...record(), siteUrl: SITE, stock, media });
+    expect(rules(findings).filter((r) => r.startsWith("M1"))).toEqual([]);
   });
 });
 
@@ -367,7 +394,7 @@ describe("JSON-LD as published: the subtype plus a second BreadcrumbList script 
 
   it("passes every fixture page, and a service page carries both scripts", () => {
     const out = published();
-    expect(blockers(gateRenderedSite(out, { siteUrl: SITE, stock, media }))).toEqual([]);
+    expect(blockers(gateRenderedSite(out, { ...record(), siteUrl: SITE, stock, media }))).toEqual([]);
     const inner = out.find((p) => p.path !== "/")!;
     const types = [...inner.html.matchAll(LD)].map((m) => (JSON.parse(m[1]!) as { "@type": string })["@type"]);
     expect(types).toEqual(["RoofingContractor", "BreadcrumbList"]);
@@ -377,7 +404,7 @@ describe("JSON-LD as published: the subtype plus a second BreadcrumbList script 
     const probe = "Acme</script x><svg onload=alert(document.domain)><!--";
     const f = BusinessFacts.parse({ ...facts(), displayName: probe, legalName: probe });
     const out = published(f, () => probe);
-    const findings = gateRenderedSite(out, { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(out, { ...record(), siteUrl: SITE, stock, media });
     expect(findings.filter((x) => x.rule.startsWith("M1") || x.rule === "jsonld unparseable")).toEqual([]);
     const inner = out.find((p) => p.path !== "/")!;
     const crumbs = [...inner.html.matchAll(LD)].map((m) => JSON.parse(m[1]!) as { itemListElement?: { name: string }[] })[1]!;
@@ -386,15 +413,15 @@ describe("JSON-LD as published: the subtype plus a second BreadcrumbList script 
 
   it("reads the second script too: the same probe written with bare JSON.stringify fails", () => {
     const probe = "Acme</script x><svg onload=alert(document.domain)>";
-    const findings = gateRenderedSite(published(facts(), () => probe, (v) => JSON.stringify(v)), { siteUrl: SITE, stock, media });
+    const findings = gateRenderedSite(published(facts(), () => probe, (v) => JSON.stringify(v)), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(findings)).toEqual(expect.arrayContaining(["M1 inline-handler", "jsonld unparseable"]));
     // A raw `<` that closes nothing is still refused in the second script.
-    const opener = gateRenderedSite(published(facts(), () => "<!-- x", (v) => JSON.stringify(v)), { siteUrl: SITE, stock, media });
+    const opener = gateRenderedSite(published(facts(), () => "<!-- x", (v) => JSON.stringify(v)), { ...record(), siteUrl: SITE, stock, media });
     expect(rules(opener)).toContain("M1 jsonld-markup");
   });
 
   it("S5 holds in the second script: a stock image there fails", () => {
     const withImage = (v: unknown) => jsonForScript({ ...(v as object), image: `${SITE}${stock[0]!.variants.webp[1280]}` });
-    expect(rules(gateRenderedSite(published(facts(), undefined, withImage), { siteUrl: SITE, stock, media }))).toContain("INV-29 S5 stock-in-jsonld");
+    expect(rules(gateRenderedSite(published(facts(), undefined, withImage), { ...record(), siteUrl: SITE, stock, media }))).toContain("INV-29 S5 stock-in-jsonld");
   });
 });
