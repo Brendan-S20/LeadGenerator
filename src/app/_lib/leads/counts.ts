@@ -1,6 +1,6 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { leadFormConfig, type LeadEnv } from "./config";
-import { leadStore, type LeadStore } from "./store";
+import { hasDeliveryMethods, leadStore, type LeadStore } from "./store";
 
 /**
  * The honest count (ADR-0028 decision 8; compliance ll1, Part 1, the count's
@@ -109,6 +109,8 @@ export async function ownerWeeklyCounts(
 export interface OpsLeadView {
   readonly enabled: boolean;
   readonly counts: { stored: number; unnotified: number; pastPurge: number } | null;
+  /** LF3: requests not yet emailed, count and the oldest one's age, never a detail. Null with no delivery store. */
+  readonly unnotified: { count: number; oldestAgeMinutes: number | null } | null;
 }
 
 /** /ops: counts only, or null when there is no store. Never throws. */
@@ -121,7 +123,20 @@ export async function opsLeadCounts(store: LeadStore | null, now: Date): Promise
   }
 }
 
+/** /ops: unnotified requests by count and the oldest one's age in minutes, or null. Never throws. */
+export async function opsUnnotified(store: LeadStore | null, now: Date): Promise<OpsLeadView["unnotified"]> {
+  if (store === null || !hasDeliveryMethods(store)) return null;
+  try {
+    const s = await store.unnotifiedSummary();
+    const oldest = s.oldestReceivedAt === null ? null : Math.max(0, Math.floor((now.getTime() - Date.parse(s.oldestReceivedAt)) / 60_000));
+    return { count: s.count, oldestAgeMinutes: oldest };
+  } catch {
+    return null;
+  }
+}
+
 /** What the /ops overview shows. */
 export async function loadOpsLeadView(now: Date = new Date(), env: LeadEnv = process.env): Promise<OpsLeadView> {
-  return { enabled: leadFormConfig(env).enabled, counts: await opsLeadCounts(leadStore(), now) };
+  const store = leadStore();
+  return { enabled: leadFormConfig(env).enabled, counts: await opsLeadCounts(store, now), unnotified: await opsUnnotified(store, now) };
 }

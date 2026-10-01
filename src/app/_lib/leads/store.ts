@@ -95,6 +95,43 @@ export function hasOwnerMethods(store: LeadStore): store is LeadStore & LeadOwne
   return OWNER_METHODS.every((m) => typeof probe[m] === "function");
 }
 
+/** One request with its delivery state, for composing `lead_received`. */
+export interface DeliveryLead extends OwnerLead {
+  readonly notifiedAt: string | null;
+  readonly notifyAttempts: number;
+}
+
+/**
+ * Delivery (LF3; compliance ll4 switch-on item 1). Tenant-keyed, but for the
+ * one counts-only summary /ops reads.
+ *
+ *   JOIN POINT (OPEN, sprint ll5): `Db.siteLeads` gains these five over
+ *   0025's notified_at and notify_attempts grants (integrations-engineer).
+ *   `inMemoryLeadStore` is the reference and `delivery.test.ts` the spec.
+ *   Until they land, a form cannot go live (`eligibility.ts`: no delivery is
+ *   no live form), so no request is ever stored that could not be sent.
+ */
+export interface LeadDeliveryStore {
+  /** Stores one request, as `insert`, and returns its id. */
+  insertReturningId(slug: string, lead: LeadInsert): Promise<string>;
+  /** One of this tenant's requests with its delivery state, or null when the id is not this tenant's. */
+  getForDelivery(slug: string, id: string): Promise<DeliveryLead | null>;
+  /** This tenant's undelivered ids with fewer than `maxAttempts` attempts, received before `receivedBefore`, oldest first. */
+  listUndelivered(slug: string, opts: { maxAttempts: number; receivedBefore: Date }): Promise<string[]>;
+  /** One attempt: notify_attempts plus one, and notified_at = `at` when delivered. False when the row is gone or already notified. */
+  recordAttempt(slug: string, id: string, delivered: boolean, at: Date): Promise<boolean>;
+  /** Across tenants, COUNT AND AGE ONLY: undelivered rows and the oldest one's receipt time. */
+  unnotifiedSummary(): Promise<{ count: number; oldestReceivedAt: string | null }>;
+}
+
+const DELIVERY_METHODS = ["insertReturningId", "getForDelivery", "listUndelivered", "recordAttempt", "unnotifiedSummary"] as const;
+
+/** True when a store carries the delivery methods. */
+export function hasDeliveryMethods(store: LeadStore): store is LeadStore & LeadDeliveryStore {
+  const probe = store as unknown as Record<string, unknown>;
+  return DELIVERY_METHODS.every((m) => typeof probe[m] === "function");
+}
+
 /** A row as the reference keeps it. */
 export interface StoredLead {
   readonly id: string;
@@ -109,14 +146,73 @@ export interface StoredLead {
   readonly receivedAt: string;
   readonly notifiedAt: string | null;
   readonly notRequestAt: string | null;
+  readonly notifyAttempts: number;
   readonly purgeAfter: string;
 }
 
 /** The reference behavior, and the test backing. Process-local; never internet-facing. */
-export function inMemoryLeadStore(): LeadStore & LeadOwnerStore & { rows(): readonly StoredLead[]; markNotRequest(id: string): void } {
+export function inMemoryLeadStore(): LeadStore & LeadOwnerStore & LeadDeliveryStore & { rows(): readonly StoredLead[]; markNotRequest(id: string): void } {
   let rows: StoredLead[] = [];
   const digits = (s: string) => s.replace(/\D/g, "");
+  const insertRow = (slug: string, lead: LeadInsert): string => {
+    const id = randomUUID();
+    rows.push({
+      id,
+      slug,
+      pack: lead.pack,
+      formVersion: lead.formVersion,
+      name: lead.name,
+      phone: lead.phone,
+      email: lead.email,
+      message: lead.message,
+      extra: { ...lead.extra },
+      receivedAt: lead.receivedAt.toISOString(),
+      notifiedAt: null,
+      notRequestAt: null,
+      notifyAttempts: 0,
+      purgeAfter: new Date(lead.receivedAt.getTime() + LEAD_RETENTION_MS).toISOString(),
+    });
+    return id;
+  };
   return {
+    async insertReturningId(slug, lead) {
+      return insertRow(slug, lead);
+    },
+    async getForDelivery(slug, id) {
+      const r = rows.find((x) => x.slug === slug && x.id === id);
+      if (!r) return null;
+      return {
+        id: r.id,
+        receivedAt: r.receivedAt,
+        name: r.name,
+        phone: r.phone,
+        email: r.email,
+        message: r.message,
+        extra: { ...r.extra },
+        notRequest: r.notRequestAt !== null,
+        notifiedAt: r.notifiedAt,
+        notifyAttempts: r.notifyAttempts,
+      };
+    },
+    async listUndelivered(slug, { maxAttempts, receivedBefore }) {
+      return rows
+        .filter((r) => r.slug === slug && r.notifiedAt === null && r.notifyAttempts < maxAttempts && Date.parse(r.receivedAt) < receivedBefore.getTime())
+        .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+        .map((r) => r.id);
+    },
+    async recordAttempt(slug, id, delivered, at) {
+      let hit = false;
+      rows = rows.map((r) => {
+        if (r.slug !== slug || r.id !== id || r.notifiedAt !== null) return r;
+        hit = true;
+        return { ...r, notifyAttempts: Math.min(10, r.notifyAttempts + 1), notifiedAt: delivered ? at.toISOString() : null };
+      });
+      return hit;
+    },
+    async unnotifiedSummary() {
+      const pending = rows.filter((r) => r.notifiedAt === null).map((r) => r.receivedAt).sort();
+      return { count: pending.length, oldestReceivedAt: pending[0] ?? null };
+    },
     async listForTenant(slug) {
       return rows
         .filter((r) => r.slug === slug)
@@ -156,21 +252,7 @@ export function inMemoryLeadStore(): LeadStore & LeadOwnerStore & { rows(): read
       return before - rows.length;
     },
     async insert(slug, lead) {
-      rows.push({
-        id: randomUUID(),
-        slug,
-        pack: lead.pack,
-        formVersion: lead.formVersion,
-        name: lead.name,
-        phone: lead.phone,
-        email: lead.email,
-        message: lead.message,
-        extra: { ...lead.extra },
-        receivedAt: lead.receivedAt.toISOString(),
-        notifiedAt: null,
-        notRequestAt: null,
-        purgeAfter: new Date(lead.receivedAt.getTime() + LEAD_RETENTION_MS).toISOString(),
-      });
+      insertRow(slug, lead);
     },
     async countForTenant(slug, { from, to }) {
       return rows.filter((r) => {

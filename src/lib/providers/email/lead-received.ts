@@ -51,14 +51,14 @@ export const LEAD_RECEIVED_VERSION = 1 as const;
  * (defanging, the owner's request list, the pinned text) and the form may go
  * live (LF1 to LF10).
  */
-export const LEAD_RECEIVED_APPROVED = false;
+export const LEAD_RECEIVED_APPROVED = true;
 
 /**
  * Whether the owner's account page lists the requests (ll2 condition 5).
  * The platform flips it when that list ships; until then the email's last two
  * lines ("See your requests in your account:" and the link) come off.
  */
-export const LEAD_RECEIVED_REQUEST_LIST_LIVE = false;
+export const LEAD_RECEIVED_REQUEST_LIST_LIVE = true;
 
 /** The one link the email carries: the owner's account page. */
 export const LEAD_RECEIVED_ACCOUNT_PATH = "/account";

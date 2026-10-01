@@ -179,6 +179,13 @@ describe("3. every tenant state, every switch on, on a preview surface: inert", 
         business: async () => ({ name: "Vandenberg Roofing", phone: "6165550100" }),
         log: () => undefined,
         noticeVersion: () => "n".repeat(64),
+        // LF3: nothing is ever scheduled, so nothing can be sent, while the form is inert.
+        schedule: () => {
+          throw new Error("a lead_received send was scheduled for an inert form");
+        },
+        deliver: async () => {
+          throw new Error("a lead_received send was attempted for an inert form");
+        },
       });
       expect(res.status).toBe(404);
       expect(req.bodyUsed).toBe(false);
@@ -247,6 +254,13 @@ describe("5. LF4 at the endpoint: even on a public surface, a held or area-less 
         business: async () => ({ name: "Firm", phone: "6165550100" }),
         log: () => undefined,
         noticeVersion: () => "n".repeat(64),
+        // LF3: nothing is ever scheduled, so nothing can be sent, while the form is inert.
+        schedule: () => {
+          throw new Error("a lead_received send was scheduled for an inert form");
+        },
+        deliver: async () => {
+          throw new Error("a lead_received send was attempted for an inert form");
+        },
       });
       expect(res.status).toBe(404);
       expect(req.bodyUsed).toBe(false);

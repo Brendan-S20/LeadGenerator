@@ -11,7 +11,7 @@ import { leadFormConfig, type LeadEnv } from "./config";
 import { LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
 import { SURFACE_HEADER, type LeadFieldKey } from "./contract";
 import { leadFieldsFor } from "./fields";
-import { leadStore, type LeadStore } from "./store";
+import { hasDeliveryMethods, leadStore, type LeadDeliveryStore, type LeadStore } from "./store";
 
 /**
  * Whether a tenant's form is live for THIS request (ADR-0028 decision 2, LF5).
@@ -64,7 +64,7 @@ export type LeadFormState =
       readonly pack: PackId;
       readonly fields: readonly LeadFieldKey[];
       readonly secret: string;
-      readonly store: LeadStore;
+      readonly store: LeadStore & LeadDeliveryStore;
     }
   | { readonly live: false; readonly reason: LeadInertReason };
 
@@ -104,7 +104,8 @@ export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Pr
   if (readSmtpConfig(deps.env).status !== "complete") return inert("no_sender");
   try {
     const store = deps.store();
-    if (store === null) return inert("no_store");
+    // No delivery, no live form: storage is not delivery (ADR-0028 decision 2).
+    if (store === null || !hasDeliveryMethods(store)) return inert("no_store");
     if (!(deps.noticeReady ?? noticeReadyNow)()) return inert("no_notice");
 
     const sub = await deps.subscription(slug);

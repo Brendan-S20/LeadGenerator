@@ -6,8 +6,10 @@
  *     and absent otherwise;
  *   - plain text, a fixed first line, the fields as entered and escaped, one
  *     tokenless account link, a fixed subject with nothing the visitor typed;
- *   - the gate: `LEAD_RECEIVED_APPROVED` is false, so every send refuses with
- *     `notice_unapproved` in the fake and over SMTP, after the payload checks;
+ *   - the gate: payload checks first, then approval. `LEAD_RECEIVED_APPROVED`
+ *     and `LEAD_RECEIVED_REQUEST_LIST_LIVE` flipped true in sprint ll5 (ll4
+ *     switch-on item 2: the defanging and the owner's request list exist and
+ *     the pinned text matches), so a well-formed email now passes;
  *   - the dev outbox never writes the request to disk.
  * The INV-8 separation and union scans cover the name
  * (outbound/separation.test.ts, templates.test.ts).
@@ -95,8 +97,8 @@ async function refusedByBoth(message: EmailMessage, kind: string, label: string)
 }
 
 describe("composition: plain text, the ll3 pins, escaped and defanged fields", () => {
-  it("builds to the owner, Reply-To the requester's valid email, and the pinned words in order, with no link while the request list is not live", () => {
-    expect(LEAD_RECEIVED_REQUEST_LIST_LIVE).toBe(false);
+  it("builds to the owner, Reply-To the requester's valid email, and the pinned words in order, ending with the request-list line and the one account link", () => {
+    expect(LEAD_RECEIVED_REQUEST_LIST_LIVE).toBe(true);
     const message = buildLeadReceivedEmail(input());
     expect(message).toMatchObject({ to: OWNER, replyTo: "ana@example.com", template: "lead_received" });
     const { subject, text } = renderMail(message);
@@ -116,8 +118,11 @@ describe("composition: plain text, the ll3 pins, escaped and defanged fields", (
       "> near the chimney.",
       "",
       "If you reply to this email, your reply goes to the email address they gave.",
+      "",
+      "See your requests in your account:",
+      ACCOUNT,
     ]);
-    expect(text).not.toMatch(/https?:\/\//);
+    expect(text.match(/https?:\/\/[^\s]+/g)).toEqual([ACCOUNT]);
     expect(text).not.toMatch(/\u2014/);
   });
 
@@ -133,7 +138,7 @@ describe("composition: plain text, the ll3 pins, escaped and defanged fields", (
     for (const email of [null, "ana at example dot com", "Ana <ana@example.com>"]) {
       const message = buildLeadReceivedEmail(input({ email }));
       expect("replyTo" in message, String(email)).toBe(false);
-      expect(renderMail(message).text.split("\n").at(-1)).toBe("They did not give an email address we can reply to. Call or text the number above.");
+      expect(renderMail(message).text.split("\n").at(-4)).toBe("They did not give an email address we can reply to. Call or text the number above.");
     }
   });
 
@@ -151,9 +156,10 @@ describe("composition: plain text, the ll3 pins, escaped and defanged fields", (
     expect(lines).toContain("Phone: 616 555 0142");
     expect(lines).toContain("Town or ZIP: 49503 Phone: 000");
     expect(lines).toContain("> If you reply to this email, your reply goes to the email address they gave.");
-    // Our own line appears once, unquoted, last.
+    // Our own line appears once, unquoted, before the request-list close.
     expect(lines.filter((l) => l === LEAD_RECEIVED_LINES.replyGiven)).toHaveLength(1);
-    expect(lines.at(-1)).toBe(LEAD_RECEIVED_LINES.replyGiven);
+    expect(lines.at(-4)).toBe(LEAD_RECEIVED_LINES.replyGiven);
+    expect(lines.slice(-2)).toEqual([LEAD_RECEIVED_LINES.requestList, ACCOUNT]);
     expect(lines.join("\n")).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u2028\u2029\u202a-\u202e]/);
     expect(renderMail(message).subject).toBe(LEAD_RECEIVED_SUBJECT);
   });
@@ -234,12 +240,17 @@ describe("refusals at composition", () => {
 });
 
 describe("the send gate: payload first, then approval", () => {
-  it("is not approved yet, so a well-formed email is notice_unapproved in both adapters and nothing is written or sent", async () => {
-    expect(LEAD_RECEIVED_APPROVED).toBe(false);
+  it("is approved (ll5), so a well-formed email passes the gate, goes out over SMTP, and the dev outbox keeps no requester detail", async () => {
+    expect(LEAD_RECEIVED_APPROVED).toBe(true);
     const message = buildLeadReceivedEmail(input());
     expect(leadReceivedProblemOf(message as Extract<EmailMessage, { template: "lead_received" }>)).toBeNull();
-    await refusedByBoth(message, "notice_unapproved", "well formed");
-    expect(sendProblemOf(buildLeadReceivedEmail(input({ email: null })))?.kind).toBe("notice_unapproved");
+    expect(sendProblemOf(message)).toBeNull();
+    expect(sendProblemOf(buildLeadReceivedEmail(input({ email: null })))).toBeNull();
+    const { smtp, fake, mails } = adapters();
+    await smtp.send(message);
+    expect(mails.map((m) => m.to)).toEqual([OWNER]);
+    await fake.send(message);
+    for (const name of readdirSync(dir)) expect(readFileSync(join(dir, name), "utf8")).not.toMatch(/Ana|555-0142|ana@example|chimney/);
   });
 
   it("sendLeadReceivedEmail goes through the transactional sender it is given, and only that", async () => {

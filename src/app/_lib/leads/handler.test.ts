@@ -7,7 +7,7 @@ import { takeSlots } from "@/app/_lib/accounts/throttle";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
 import { handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handler";
 import type { LeadFormState } from "./eligibility";
-import { inMemoryLeadStore, type LeadStore } from "./store";
+import { inMemoryLeadStore, type LeadDeliveryStore, type LeadStore } from "./store";
 import { issueLeadToken } from "./token";
 import { readFileSync } from "node:fs";
 import { LEAD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
@@ -25,7 +25,7 @@ const SLUG = "vandenberg-roofing";
 const T0 = new Date("2026-10-01T12:00:00Z");
 const LATER = new Date(T0.getTime() + 60_000);
 
-function live(store: LeadStore): LeadFormState {
+function live(store: LeadStore & LeadDeliveryStore): LeadFormState {
   return {
     live: true,
     slug: SLUG,
@@ -36,8 +36,10 @@ function live(store: LeadStore): LeadFormState {
   };
 }
 
-function harness(opts: { state?: (store: LeadStore) => LeadFormState; now?: Date } = {}) {
+function harness(opts: { state?: (store: LeadStore & LeadDeliveryStore) => LeadFormState; now?: Date } = {}) {
   const store = inMemoryLeadStore();
+  const scheduled: Array<() => Promise<void>> = [];
+  const delivered: Array<[string, string]> = [];
   const throttle = filesMagicLinkUseStore(mkdtempSync(join(tmpdir(), "nl-lead-throttle-")));
   let stateReads = 0;
   const deps: LeadPostDeps = {
@@ -50,8 +52,14 @@ function harness(opts: { state?: (store: LeadStore) => LeadFormState; now?: Date
     business: async () => ({ name: "Vandenberg Roofing", phone: "(616) 555-0100" }),
     log: () => undefined,
     noticeVersion: () => "n".repeat(64),
+    schedule: (task) => {
+      scheduled.push(task);
+    },
+    deliver: async (slug, id) => {
+      delivered.push([slug, id]);
+    },
   };
-  return { store, deps, reads: () => stateReads };
+  return { store, deps, reads: () => stateReads, scheduled, delivered };
 }
 
 function post(fields: Record<string, string>, headers: Record<string, string> = {}): Request {
@@ -178,7 +186,8 @@ describe("POST /_lead", () => {
     const source = readFileSync(new URL("./handler.ts", import.meta.url), "utf8");
     const calls = source.split("sentPageHtml(").length - 1;
     expect(calls).toBe(1);
-    expect(source.indexOf("sentPageHtml(")).toBeGreaterThan(source.indexOf("await state.store.insert("));
+    expect(source.indexOf("await state.store.insertReturningId(")).toBeGreaterThan(0);
+    expect(source.indexOf("sentPageHtml(")).toBeGreaterThan(source.indexOf("await state.store.insertReturningId("));
   });
 
   it("with no phone on record, not sent says to go back and try later", async () => {
@@ -231,7 +240,7 @@ describe("POST /_lead", () => {
 
   it("refuses at 3000 stored in a day across the deployment, before taking a tenant slot", async () => {
     const h = harness();
-    const full: LeadStore = { ...h.store, countAllSince: async () => 3000 };
+    const full = { ...h.store, countAllSince: async () => 3000 };
     const res = await handleLeadPost(post(good()), { ...h.deps, state: async () => live(full) });
     expect(res.status).toBe(429);
     expect(h.store.rows()).toEqual([]);
@@ -239,9 +248,30 @@ describe("POST /_lead", () => {
 
   it("a store failure is not sent, never a false sent", async () => {
     const h = harness();
-    const broken: LeadStore = { ...h.store, insert: async () => { throw new Error("db down"); } };
+    const broken = { ...h.store, insertReturningId: async (): Promise<string> => { throw new Error("db down"); } };
     const res = await handleLeadPost(post(good()), { ...h.deps, state: async () => live(broken) });
     expect(res.status).toBe(503);
     expect(await res.text()).toContain(NOT_SENT_MARKER);
+  });
+
+  it("LF3: a stored request schedules lead_received for that row after the response; a refusal schedules nothing", async () => {
+    const h = harness();
+    await handleLeadPost(post({ ...good(), phone: "nope" }), h.deps);
+    await handleLeadPost(post({ ...good(), [LEAD_HONEYPOT_FIELD]: "x" }), h.deps);
+    expect(h.scheduled).toEqual([]);
+    const res = await handleLeadPost(post(good()), h.deps);
+    expect(res.status).toBe(200);
+    expect(h.scheduled).toHaveLength(1);
+    expect(h.delivered).toEqual([]);
+    await h.scheduled[0]!();
+    const [row] = h.store.rows();
+    expect(h.delivered).toEqual([[SLUG, row!.id]]);
+  });
+
+  it("a delivery that throws inside the scheduled task never reaches the visitor", async () => {
+    const h = harness();
+    const res = await handleLeadPost(post(good()), { ...h.deps, deliver: async () => { throw new Error("smtp down"); } });
+    expect(res.status).toBe(200);
+    await expect(h.scheduled[0]!()).resolves.toBeUndefined();
   });
 });

@@ -3549,3 +3549,16 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-10-01, sprint ll4, designer: C1/C2 re-run on the quote-form build (uncommitted)
 - New LANDING_PROOF_RUN in out/ll4-landing-proof/proof, built by scratch export (HEAD d72663a + tree, no env). Lighthouse 13.5.0 x3 per design: medians 100/99/100/100/100, all runs 99 to 100, a11y 100. C2 stamped log: 75 loads, 258 requests, 0 off-host, 0 CSP; networkLogStamped true. The page still prints "99 to 100" and "0"; only the date moves to October 1, 2026. Pins moved to the new record; tsc 0, control+render 693 passed.
+
+### 2026-10-01, sprint ll5, platform-engineer: LF3 delivery wired, capture still off (uncommitted)
+- Built:
+  - after a stored request, `after()` sends `lead_received` via `sendLeadReceivedEmail` to the owner's account address only (account by `accountId`, never the claim's `ownerEmail`) and stamps `notified_at`;
+  - `/api/cron/leads-notify` (`*/15`) retries until 4 attempts;
+  - /ops shows the unnotified count and age;
+  - Delete in the owner list now takes two taps with no new words;
+  - `LEAD_RECEIVED_APPROVED` and `LEAD_RECEIVED_REQUEST_LIST_LIVE` flipped true (the ll3 pin test passes).
+
+  Proof: tsc 0; `vitest run src/app src/lib` 328 files, 5188 passed, 0 failed; mutations bite.
+- Open join point: `Db.siteLeads` needs the five `LeadDeliveryStore` methods (integrations). Until it has them no form can go live (no delivery means no live form). Four assertions in `lead-received.test.ts` that pinned the constants false were updated to the flipped state.
+
+### 2026-10-01, sprint ll5, pipeline-engineer: ll4 item 4. trades_emergency places the form in the home close too (below the call), and `leadFormGoesHere` in lead.ts is now the one placement rule (on a site with no /contact, the contact placement falls back to the home contact band); the gate uses it, `lead-form-coverage.test.ts` checks every pack against a multi-page and two one-page shapes, the renderer still owes the home-contact-band fallback (bare-listing pinned as pending), prompts and replays are identical, and 20 emergency home renders change; suite 127 files, 3023 passed, tsc 0.

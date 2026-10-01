@@ -64,4 +64,17 @@ describe("LeadRequestsSection", () => {
     expect(html).toContain(REQUESTS_COPY.none);
     expect(html).not.toContain("/account/requests/csv");
   });
+
+  it("Delete takes two taps: the first opens a confirm holding the real Delete, with no new words", () => {
+    const html = render(ROWS);
+    // Each request's delete form sits inside a closed disclosure whose summary is the first "Delete".
+    const blocks = html.match(/<details class="lead-delete"><summary[^>]*>Delete<\/summary><form[^>]*>[\s\S]*?<\/form><\/details>/g) ?? [];
+    expect(blocks).toHaveLength(ROWS.length);
+    for (const b of blocks) {
+      expect(b).not.toContain(" open");
+      expect(b).toMatch(/<button type="submit"[^>]*>Delete<\/button>/);
+    }
+    // No delete form outside a confirm.
+    expect((html.match(/name="id"/g) ?? []).length).toBe(ROWS.length * 2);
+  });
 });

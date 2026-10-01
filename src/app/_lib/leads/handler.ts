@@ -8,7 +8,9 @@ import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadFormState } 
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { formVersionFor, LEAD_NOTICE_EFFECTIVE_DATE, noticeEntityLines, notSentPageHtml, privacyNotice, sentPageHtml } from "./copy";
 import { parseLead } from "./fields";
+import { after } from "next/server";
 import type { LeadStore } from "./store";
+import { defaultDeliveryDeps, deliverLead } from "./delivery";
 import { checkLeadToken } from "./token";
 
 /**
@@ -37,9 +39,10 @@ import { checkLeadToken } from "./token";
  *
  * WRITES: one `site_leads` row through the lead store, and the throttle's
  * opaque slot keys. Nothing else: no prospect, interest or suppression store,
- * no outbound mail (LF7, `fence.test.ts`). Delivery to the owner
- * (`lead_received`, decision 6) is integrations-engineer's, after LF3; the row
- * waits with `notified_at` null.
+ * no outbound mail (LF7, `fence.test.ts`). Then, after the response is sent,
+ * `after()` makes the first attempt at `lead_received` to the owner's account
+ * address (`delivery.ts`, LF3); a failure there never reaches the visitor, and
+ * the 15-minute cron retries it.
  */
 
 export const LEAD_MAX_BODY_BYTES = 8192;
@@ -61,6 +64,10 @@ export interface LeadPostDeps {
   log(line: string): void;
   /** The version of the privacy notice this form links (ll3b), or null when it cannot render. */
   noticeVersion(business: { name: string; phone: string | null }, fields: LeadFormStateLive["fields"]): string | null;
+  /** Runs a task after the response is sent (`after()` from next/server in production). */
+  schedule(task: () => Promise<void>): void;
+  /** The first delivery attempt for a stored request. */
+  deliver(slug: string, id: string): Promise<unknown>;
 }
 
 type LeadFormStateLive = Extract<LeadFormState, { live: true }>;
@@ -90,6 +97,8 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
     },
     log: (line) => console.warn(line),
     noticeVersion: defaultNoticeVersion,
+    schedule: (task) => after(task),
+    deliver: (slug, id) => deliverLead(slug, id, defaultDeliveryDeps()),
   };
 }
 
@@ -177,8 +186,9 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   const noticeVersion = deps.noticeVersion(business, state.fields);
   if (noticeVersion === null) return notSent(503);
 
+  let id: string;
   try {
-    await state.store.insert(slug, {
+    id = await state.store.insertReturningId(slug, {
       pack: state.pack,
       formVersion: formVersionFor({ pack: state.pack, fields: state.fields, business: business.name, noticeVersion }),
       ...parsed.lead,
@@ -188,6 +198,14 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
     deps.log(`[leads] request not stored: ${error instanceof Error ? error.name : "unknown"}`);
     return notSent(503);
   }
+  // LF3: the first attempt at the owner's email, after the response.
+  deps.schedule(async () => {
+    try {
+      await deps.deliver(slug, id);
+    } catch (error) {
+      deps.log(`[leads] lead_received attempt threw: ${error instanceof Error ? error.name : "unknown"}`);
+    }
+  });
   // LL2-H1: the one place "sent" is built, after the row is stored.
   return html(sentPageHtml(business), 200);
 }

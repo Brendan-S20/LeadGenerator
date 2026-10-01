@@ -58,6 +58,8 @@ const READERS: ReadonlySet<string> = new Set([
   // ll4: the owner's own requests (INV-27) and the operator's requester deletion.
   `${LEADS_DIR}/owner.ts`,
   `${LEADS_DIR}/requester-cli.ts`,
+  // ll5: LF3 delivery, the first attempt and the 15-minute retry.
+  `${LEADS_DIR}/delivery.ts`,
 ]);
 const READER_DIRS = ["src/lib/providers/db"];
 
