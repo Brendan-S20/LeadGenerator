@@ -107,8 +107,17 @@ describe("rendered gate: the lead form (ADR-0028)", () => {
     expect(rules([contact(form())], { siteUrl: "https://test.example" })).toContain("ADR-0028 form-not-allowed");
   });
 
-  it("refuses the form outside its placement: trades_emergency at the home close, any pack on a service page or mid-page", () => {
-    expect(rules([homeClose(form())], ctxFor("trades_emergency"))).toEqual(["ADR-0028 form-placement"]);
+  it("ll4 item 4: trades_emergency carries the form in the home close too", () => {
+    expect(lf([homeClose(form())], ctxFor("trades_emergency"))).toEqual([]);
+  });
+
+  it("a site with no contact page carries it in the home page's contact band; a site with one does not", () => {
+    const homeContact = { path: "/", html: pageWith("/", `<section class="hero stacked"><h1>Roofs</h1></section><section id="contact" class="band k-contact"><div class="wrap">${form()}</div></section>`) };
+    expect(lf([homeContact], ctxFor("trades_replacement"))).toEqual([]);
+    expect(rules([homeContact, contact("")], ctxFor("trades_replacement"))).toEqual(["ADR-0028 form-placement"]);
+  });
+
+  it("refuses the form outside its placement: on a service page, or mid-page on the home page", () => {
     expect(rules([{ path: "/roof-repair", html: contact(form()).html }], ctxFor("trades_replacement"))).toEqual(["ADR-0028 form-placement"]);
     const midHome = { path: "/", html: pageWith("/", `<section id="cta" class="band k-cta"><div class="wrap">${form()}</div></section><section id="faq" class="band k-faq"></section>`) };
     expect(rules([midHome], ctxFor("trades_replacement"))).toEqual(["ADR-0028 form-placement"]);

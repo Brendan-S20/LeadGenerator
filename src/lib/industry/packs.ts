@@ -124,8 +124,10 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Response time claims come from the record, never invented",
     ],
     bannedCopy: ["fast, friendly service", "your satisfaction is our priority"],
-    // The call stays primary (ADR-0028): the form is on the contact page only.
-    leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact"], button: LEAD_BUTTON },
+    // The call stays primary (ADR-0028): on the home close the form sits below
+    // the band's call action. Compliance ll4 item 4 added the home close, so a
+    // one-page emergency site, which has no /contact, still carries a form.
+    leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "responsePromise", why: "Availability is the whole pitch in a breakdown. An implied 24/7 that is not true is worse than a stated window." },
     ],

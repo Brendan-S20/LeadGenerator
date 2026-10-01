@@ -5,12 +5,12 @@ import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
 import { leadFormFor, type PackId } from "@/lib/industry/packs";
 import {
   LEAD_CONSENT_ATTR,
-  LEAD_CONTACT_PATH,
   LEAD_FORM_ATTR,
   LEAD_FORM_INERT_OPEN,
   LEAD_HONEYPOT_FIELD,
   LEAD_PATH,
   LEAD_TOKEN_FIELD,
+  leadFormGoesHere,
   type LeadForm,
 } from "@/lib/schemas/lead";
 import { OWNER_VARIANT_FORMATS, ownerPhotoProblem, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
@@ -1116,9 +1116,9 @@ function controlMatches(tag: Tag, control: LeadForm["fields"][number]["control"]
  * - `form-not-allowed`: a form that is not the lead form, a form on a pack or
  *   practice area with none (medical_dental, held professional intake), or a
  *   form when the gate was given no pack, so it cannot check one;
- * - `form-placement`: the contact page, or the last section of the home page
- *   when it is a `cta` band and the pack places one there, and nowhere else;
- *   `form-count`: one per page;
+ * - `form-placement`: only where `leadFormGoesHere` (src/lib/schemas/lead.ts)
+ *   allows, the same function the renderer draws by; `form-count`: one per
+ *   page;
  * - `form-action`: stored, the exact sentinel opening (no `action`, the
  *   fieldset disabled); live, a POST to `/_lead` on the page's own host;
  * - `form-fields`: exactly the pack's fields, each its own control, length,
@@ -1130,6 +1130,7 @@ function controlMatches(tag: Tag, control: LeadForm["fields"][number]["control"]
  */
 function leadFormFindings(
   page: RenderedPage,
+  sitePaths: readonly string[],
   tags: readonly Tag[],
   els: readonly Element[],
   ctx: RenderedGateContext,
@@ -1162,16 +1163,19 @@ function leadFormFindings(
     const inside = (outer: Element, at: number) => outer.tag.end <= at && at < outer.closeStart;
     const section = sections.filter((s) => inside(s, form.tag.start)).pop();
     const lastSection = sections.filter((s) => !sections.some((o) => o !== s && inside(o, s.tag.start))).pop();
-    const onContact = page.path === LEAD_CONTACT_PATH && expected.placements.includes("contact");
-    const onHomeClose =
-      page.path === "/" &&
-      expected.placements.includes("home_close") &&
+    const placed =
       section !== undefined &&
-      sectionKindOf(section.tag) === "cta" &&
-      lastSection !== undefined &&
-      inside(lastSection, form.tag.start);
-    if (!onContact && !onHomeClose) {
-      block("ADR-0028 form-placement", where, `The lead form renders where this pack places none. It goes on ${expected.placements.map((p) => (p === "contact" ? "the contact page" : "the home page's closing band")).join(" and ")}.`);
+      leadFormGoesHere(expected, sitePaths, {
+        path: page.path,
+        sectionKind: sectionKindOf(section.tag),
+        isLastSection: lastSection !== undefined && section === lastSection,
+      });
+    if (!placed) {
+      block(
+        "ADR-0028 form-placement",
+        where,
+        `The lead form renders where this pack places none. It goes in ${expected.placements.map((p) => (p === "contact" ? "the contact page's contact band (the home page's, on a site with no contact page)" : "the home page's closing cta band")).join(" or ")}.`,
+      );
     }
 
     const within = tags.filter((t) => !t.closing && inside(form, t.start));
@@ -1276,6 +1280,7 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
   const mediaSeen = new Map<string, string>();
   const stockIds = new Set(stock.map((s) => s.mediaId));
   const owners = ownerEntries(ctx.ownerPhotos ?? {});
+  const sitePaths = pages.map((p) => p.path);
   for (const [id, owner] of owners) {
     if (stockIds.has(id)) block("ADR-0019 owner-stock-collision", owner.kind, `Media id ${id} is both placed stock and an owner photo; stock rules would hide the owner rules.`);
   }
@@ -1306,7 +1311,7 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
     offerTermsFindings(page, tags, els, ctx, block);
 
     // ADR-0028: the lead form, only when a page draws a form.
-    leadFormFindings(page, tags, els, ctx, ownOrigin, block);
+    leadFormFindings(page, sitePaths, tags, els, ctx, ownOrigin, block);
 
     // ADR-0019 decision 6: every media reference is placed stock or an approved owner photo at its own position.
     mediaFindings(page, tags, raw, els, refs, stockIds, owners, ctx.pack, block);

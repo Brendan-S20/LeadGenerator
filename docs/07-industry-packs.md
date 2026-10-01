@@ -147,8 +147,16 @@ A pack adds at most one extra from a closed list: `town_or_zip` for both trades 
 ("Year, make and model") for auto_marine. No rating, satisfaction, feedback or review key may ever
 join the list (INV-4). A test pins that.
 
-**Where it goes.** On the contact page for every pack with a form. On the home page's closing `cta`
-band for every pack except trades_emergency, which keeps the call primary.
+**Where it goes.** Two places, for every pack with a form, trades_emergency included since
+compliance ll4 item 4:
+- the contact band of the contact page, or of the home page on a site with no `/contact`;
+- the home page's closing `cta` band, below that band's actions, so a call stays primary.
+
+A page carries one form at most. `leadFormGoesHere` in `lead.ts` decides, and both the renderer
+and the gate read it. Every pack with a form now carries it on a page the site has, for both a
+multi-page and a one-page site (`lead-form-coverage.test.ts`). A one-page site that closes on its
+contact band (bare-listing) needs the renderer to draw by `leadFormGoesHere`. Until it does, that
+shape carries no form and the test pins the gap as pending.
 
 **Who gets one.**
 - medical_dental has none in any state (LF4).

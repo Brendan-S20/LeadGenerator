@@ -7,6 +7,7 @@ import {
   LEAD_FIELD_SPECS,
   LEAD_INTAKE_HELD_AREAS,
   leadFormDeclProblem,
+  leadFormGoesHere,
   resolveLeadForm,
 } from "./lead";
 import * as platform from "@/app/_lib/leads/contract";
@@ -81,12 +82,33 @@ describe("leadForm per pack (ADR-0028 decision 1)", () => {
     }
   });
 
-  it("the contact page everywhere, the home close everywhere but trades_emergency", () => {
+  it("the contact page and the home close on every pack with a form, trades_emergency included (ll4 item 4)", () => {
     for (const id of PACK_IDS) {
       const decl = PACKS[id].leadForm;
       if (!decl) continue;
-      expect({ id, placements: decl.placements }).toEqual({ id, placements: id === "trades_emergency" ? ["contact"] : ["contact", "home_close"] });
+      expect({ id, placements: decl.placements }).toEqual({ id, placements: ["contact", "home_close"] });
     }
+  });
+
+  it("leadFormGoesHere: the contact page's contact band, or the home page's when the site has no contact page, and the home close", () => {
+    const form = { placements: ["contact", "home_close"] as const };
+    const multi = ["/", "/roof-repair", "/contact"];
+    const single = ["/"];
+    const at = (path: string, sectionKind: string, isLastSection = false) => ({ path, sectionKind, isLastSection });
+    expect(leadFormGoesHere(form, multi, at("/contact", "contact"))).toBe(true);
+    expect(leadFormGoesHere(form, multi, at("/contact", "showroom"))).toBe(true);
+    expect(leadFormGoesHere(form, multi, at("/contact", "hero"))).toBe(false);
+    // A site with a contact page draws no form in the home page's contact band.
+    expect(leadFormGoesHere(form, multi, at("/", "contact", true))).toBe(false);
+    // A one-page site draws it in the home page's contact band.
+    expect(leadFormGoesHere(form, single, at("/", "contact", true))).toBe(true);
+    expect(leadFormGoesHere(form, single, at("/", "office"))).toBe(true);
+    // The home close: the home page's last section, a cta band.
+    expect(leadFormGoesHere(form, multi, at("/", "cta", true))).toBe(true);
+    expect(leadFormGoesHere(form, multi, at("/", "cta", false))).toBe(false);
+    expect(leadFormGoesHere(form, multi, at("/roof-repair", "cta", true))).toBe(false);
+    expect(leadFormGoesHere({ placements: ["contact"] }, multi, at("/", "cta", true))).toBe(false);
+    expect(leadFormGoesHere({ placements: ["home_close"] }, single, at("/", "contact", true))).toBe(false);
   });
 
   it("LF4: medical_dental has no form, in any state", () => {

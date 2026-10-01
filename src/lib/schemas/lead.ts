@@ -73,6 +73,36 @@ export type LeadPlacement = (typeof LEAD_PLACEMENTS)[number];
 /** The page path the contact placement draws on. */
 export const LEAD_CONTACT_PATH = "/contact";
 
+/** The bands the contact placement draws in: the first of these on the contact page. */
+export const LEAD_CONTACT_BANDS = ["contact", "showroom", "office"] as const;
+
+/** One band of one page, as the renderer and the rendered gate both see it. */
+export interface LeadSlot {
+  /** The page's path. */
+  readonly path: string;
+  /** The band's section kind. */
+  readonly sectionKind: string;
+  /** True when the band is the page's last section. */
+  readonly isLastSection: boolean;
+}
+
+/**
+ * Whether the form may be drawn in this band (ADR-0028 decision 1, compliance
+ * ll4 item 4). The renderer draws it in the first band on a page where this is
+ * true, once per page; the rendered gate refuses a form anywhere it is false.
+ * One function, so the two cannot disagree.
+ * - `contact`: a contact, showroom or office band on the contact page. A site
+ *   with no `/contact` page (a one-page site) uses its home page instead, so
+ *   every site of a pack with a form carries one on a page it has.
+ * - `home_close`: the home page's last section, when it is a `cta` band. The
+ *   form sits below that band's actions, so a call stays the primary action.
+ */
+export function leadFormGoesHere(form: Pick<LeadForm, "placements">, sitePaths: readonly string[], slot: LeadSlot): boolean {
+  const contactPage = sitePaths.includes(LEAD_CONTACT_PATH) ? LEAD_CONTACT_PATH : "/";
+  if (form.placements.includes("contact") && slot.path === contactPage && (LEAD_CONTACT_BANDS as readonly string[]).includes(slot.sectionKind)) return true;
+  return form.placements.includes("home_close") && slot.path === "/" && slot.sectionKind === "cta" && slot.isLastSection;
+}
+
 /** A pack's form as packs.ts declares it (ADR-0028 decision 1). */
 export interface LeadFormDecl {
   /** Every field, in order: the four base fields, then at most one extra. */
