@@ -1376,8 +1376,22 @@ function licensedTitleOf(match: string): LicensedTitle | null {
 /** "your" or "their" directly before the title. */
 const CLIENTS_ADVISER = /\b(?:your|their)\s+$/i;
 
-/** The business as the adviser: "we are", "we're", "I am", "I'm" or "as" directly before that word. */
-const ADVISER_IS_US = /\b(?:we\s+are|we're|i\s+am|i'm|as)\s+(?:your|their)\s+$/i;
+/**
+ * The business as the adviser: "we are", "we're", "I am", "I'm" or "as"
+ * directly before that word (ruling kk28), or a copula (is, are, am, be,
+ * being, 're, 'm) directly before it (KK29-T1b): "Our team is your CPA."
+ */
+const ADVISER_IS_US = /(?:\b(?:we\s+are|we're|i\s+am|i'm|as|is|are|am|be|being)|'re|'m)\s+(?:your|their)\s+$/i;
+
+/**
+ * KK29-T1b: the business's name word (`nameWord`, KK14-H11's) anywhere in the
+ * sentence lapses the exemption: "Your CPA, Tally Books." The accepted false
+ * blocker is "Tally Books works with your CPA."
+ */
+function namedInSentence(facts: FactsForOffers, sentence: string): boolean {
+  const name = nameWord(facts);
+  return name !== null && new RegExp(`\\b${escaped(name)}\\b`, "i").test(sentence);
+}
 
 /** The titles the record's licence and certification entries name, as written. */
 function licensedTitlesOnRecord(facts: FactsForOffers): Set<LicensedTitle> {
@@ -1501,7 +1515,7 @@ const TABLE: readonly OfferClaim[] = [
       // alongside your CPA."), unless "we are", "we're", "I am", "I'm" or
       // "as" sits directly before that word ("We are your CPA.", "As your
       // CPA, we file on time.").
-      if (CLIENTS_ADVISER.test(context.before) && !ADVISER_IS_US.test(context.before)) return true;
+      if (CLIENTS_ADVISER.test(context.before) && !ADVISER_IS_US.test(context.before) && !namedInSentence(facts, `${context.before}${match}${context.after}`)) return true;
       const title = licensedTitleOf(match);
       return title !== null && licensedTitlesOnRecord(facts).has(title);
     },

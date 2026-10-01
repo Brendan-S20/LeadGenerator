@@ -107,6 +107,10 @@ Ruling kk28 added two rules:
 - **The client's adviser.** A title directly after "your" or "their" names the client's adviser and
   is not read ("We work alongside your CPA."), unless "we are", "we're", "I am", "I'm" or "as" sits
   directly before that word ("We are your CPA." and "As your CPA, we file on time." block).
+  KK29-T1b: it also lapses after a copula (is, are, am, be, being, 're, 'm) directly before "your"
+  or "their" ("Our team is your CPA."), and when the business's name word (`nameWord`, as KK14-H11
+  reads it) is anywhere in the sentence ("Your CPA, Tally Books."). "Their CPA files it." still
+  passes, and "Tally Books works with your CPA." is an accepted false blocker.
 - **KK28-N1, a title in the name.** A `displayName` or `legalName` carrying a title from the list,
   with no `licenses` or `certifications` entry naming it, is the record-level blocker `INV-9
   licensed-title-in-name` in `runQaGate`. It blocks whatever the pages say, so generation and the

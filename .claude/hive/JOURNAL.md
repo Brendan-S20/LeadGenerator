@@ -3456,3 +3456,6 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-10-01, sprint kk29, queen: 0022 and 0023 applied live
 - Applied 0022_practice_area_fact and 0023_fact_correction_verified_source to north-leads through the Supabase migration tool (Brendan standing written allowance for live migrations, 2026-09-28), precondition blocks passed, after scratch-pg 27 files, 215 passed, 2 skipped. Verified live: verified_source column, 3 constraints, insert trigger, service_role update granted, anon refused; both field CHECKs admit practiceArea; 0 fact_corrections rows.
 - Then pushed the provider code that selects verified_source (it must never precede 0023). PRACTICE_AREA_RELEASE_ENABLED stays false.
+
+### 2026-10-01, sprint kk30, pipeline-engineer: KK29-T1b
+- The your/their exemption in offers.ts `licensed_title` now lapses after a copula or when the name word is in the sentence. 2 tests red on 79ca673, all green after; 439 of 439 hashes identical; tsc 0; src/lib and site: 117 files, 2816 passed.

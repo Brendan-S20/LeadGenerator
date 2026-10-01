@@ -1481,3 +1481,28 @@ describe("kk28: the licensed title in a name, and the client's own adviser", () 
     }
   });
 });
+
+/**
+ * KK29-T1b, ruling 2026-10-01 (sprint kk29): the your/their exemption lapses
+ * after a copula, or when the business's name word sits in the sentence.
+ */
+describe("KK29-T1b: the client's-adviser exemption lapses", () => {
+  const tally = BusinessFacts.parse({ tenantId: "00000000-0000-4000-8000-0000000000c3", legalName: "Tally Books LLC", displayName: "Tally Books" });
+  const hits = (s: string) => unsupportedOffers(s, tally).filter((h) => h.claim === "licensed_title").length;
+
+  it("must block on an unlicensed record", () => {
+    for (const s of ["Tally Books is your CPA.", "Your CPA, Tally Books.", "Our team is your CPA.", "They're your CPA.", "Tally will be your enrolled agent.", "Being their CPA is our job."]) {
+      expect({ s, hits: hits(s) }).toEqual({ s, hits: 1 });
+    }
+  });
+
+  it("must still pass", () => {
+    for (const s of ["We work alongside your CPA.", "We hand your CPA a clean packet.", "Their CPA files it."]) {
+      expect({ s, hits: hits(s) }).toEqual({ s, hits: 0 });
+    }
+  });
+
+  it("accepted false blocker: the name in a sentence that names the client's adviser", () => {
+    expect(hits("Tally Books works with your CPA.")).toBe(1);
+  });
+});
