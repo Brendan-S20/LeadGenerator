@@ -34,7 +34,14 @@
  * so a signed cookie whose row no longer authorizes a write resolves to
  * nothing.
  *
- * Proven against a live scratch cluster in `ops-accounts.pg.test.ts`.
+ * EMAIL SIGN-IN (ADR-0029 Deploy A, migration 0024). The six
+ * `OpsEmailAccounts` methods read and write 0024's two columns (`email`,
+ * `password_changed_at`) and nothing else does: every 0014 method above keeps
+ * `OPERATOR_COLS`, which names neither, so on a database without 0024 the
+ * whole of `OpsAccounts` still works and only the six email methods fail.
+ *
+ * Proven against a live scratch cluster in `ops-accounts.pg.test.ts` and
+ * `ops-email.pg.test.ts` (which also runs every 0014 method with 0024 reversed).
  */
 
 import { randomUUID } from "node:crypto";
@@ -46,6 +53,9 @@ import { isUuid } from "./rules";
 import type {
   OpsAccounts,
   OpsAuditEntry,
+  OpsEmailAccounts,
+  OpsEmailOperatorRecord,
+  OpsOperatorCredential,
   OpsOperatorRecord,
   OpsSessionRecord,
   ResolvedOpsSession,
@@ -88,6 +98,38 @@ function toOperator(raw: z.infer<typeof OperatorRaw>): OpsOperatorRecord {
     disabledAt: isoOrNull(raw.disabled_at),
   };
 }
+
+/**
+ * 0024's columns. Named ONLY by the six email methods: no 0014 path selects
+ * them, so nothing but email sign-in depends on 0024 being applied.
+ */
+const EMAIL_OPERATOR_COLS = `${OPERATOR_COLS}, email, password_changed_at`;
+const CREDENTIAL_COLS = "email, password_changed_at";
+
+const EmailOperatorRaw = OperatorRaw.extend({
+  email: z.string().min(1),
+  password_changed_at: Timestamp.nullable(),
+});
+
+const CredentialRaw = z.object({
+  email: z.string().nullable(),
+  password_changed_at: Timestamp.nullable(),
+});
+
+function toEmailOperator(raw: z.infer<typeof EmailOperatorRaw>): OpsEmailOperatorRecord {
+  return { ...toOperator(raw), email: raw.email, passwordChangedAt: isoOrNull(raw.password_changed_at) };
+}
+
+/**
+ * 0024's trigger rule for a stored email, checked before any request: exactly
+ * what `normalizeEmail` writes (trimmed, lower case) and not empty. Stricter
+ * than the trigger at the edges (JavaScript trims every whitespace, btrim only
+ * spaces), never looser.
+ */
+const isNormalizedEmail = (email: unknown): email is string =>
+  typeof email === "string" && email.length > 0 && email === email.trim().toLowerCase();
+
+const validInstant = (value: unknown): value is Date => value instanceof Date && !Number.isNaN(value.getTime());
 
 const SESSION_COLS = "id, operator_id, created_at, expires_at, revoked_at";
 
@@ -168,7 +210,7 @@ function adapterHelpers(log: DbLogger) {
   return { run, exec, rows, one };
 }
 
-export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): OpsAccounts {
+export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): OpsAccounts & OpsEmailAccounts {
   const client = options.client ?? createDbClient(options);
   const log: DbLogger = options.logger ?? defaultDbLogger;
   const now = options.now ?? (() => new Date());
@@ -180,7 +222,138 @@ export function postgresOpsAccounts(options: PostgresOpsAccountsOptions = {}): O
     return raw ? toOperator(raw) : null;
   }
 
+  /**
+   * The email writes' refusals, in the reference's terms (the app wrapper maps
+   * `conflict` and `not_found` to `OpsAccountConflictError`): a duplicate name
+   * or email is 23505, already `conflict`; 0024's trigger raises 23514 for an
+   * email rule the pre-check missed, which is the same refusal, so `conflict`.
+   */
+  async function emailWrite<T>(op: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (error) {
+      if (error instanceof DbError && error.code === "23514") throw new DbError("conflict", op, { code: "23514" }, "The email is not normalized or has no password time.");
+      throw error;
+    }
+  }
+
   return {
+    // ------------------------------------------------ email sign-in (0024)
+
+    findOperatorByEmail: (email) =>
+      run("opsAccounts.findOperatorByEmail", async () => {
+        // A stored email is always normalized, so one that is not matches
+        // nothing; no request is sent for it.
+        if (!isNormalizedEmail(email)) return null;
+        const raw = await one(
+          "opsAccounts.findOperatorByEmail",
+          EmailOperatorRaw,
+          client.from(OPS_OPERATORS_TABLE).select(EMAIL_OPERATOR_COLS).eq("email", email).maybeSingle(),
+        );
+        return raw ? toEmailOperator(raw) : null;
+      }),
+
+    getOperatorCredential: (id) =>
+      run("opsAccounts.getOperatorCredential", async () => {
+        if (!isUuid(id)) return null;
+        const raw = await one(
+          "opsAccounts.getOperatorCredential",
+          CredentialRaw,
+          client.from(OPS_OPERATORS_TABLE).select(CREDENTIAL_COLS).eq("id", id).maybeSingle(),
+        );
+        const credential: OpsOperatorCredential | null = raw ? { email: raw.email, passwordChangedAt: isoOrNull(raw.password_changed_at) } : null;
+        return credential;
+      }),
+
+    createEmailOperator: ({ displayName, email, secretScrypt, passwordChangedAt }) =>
+      run("opsAccounts.createEmailOperator", () => {
+        const op = "opsAccounts.createEmailOperator";
+        return emailWrite(op, async () => {
+          if (!isNormalizedEmail(email)) throw new DbError("conflict", op, {}, "The email must be normalized.");
+          if (!validInstant(passwordChangedAt)) throw new DbError("invalid_request", op, {}, "passwordChangedAt is not a valid instant.");
+          const inserted = await rows(
+            op,
+            EmailOperatorRaw,
+            client
+              .from(OPS_OPERATORS_TABLE)
+              .insert({
+                id: randomUUID(),
+                display_name: displayName.trim(),
+                secret_scrypt: secretScrypt,
+                email,
+                password_changed_at: passwordChangedAt.toISOString(),
+              })
+              .select(EMAIL_OPERATOR_COLS),
+          );
+          const row = inserted[0];
+          if (!row) throw new DbError("malformed_response", op, {}, "Inserted operator row was not returned.");
+          return toEmailOperator(row);
+        });
+      }),
+
+    setOperatorEmail: (id, { email, secretScrypt, passwordChangedAt }) =>
+      run("opsAccounts.setOperatorEmail", () => {
+        const op = "opsAccounts.setOperatorEmail";
+        return emailWrite(op, async () => {
+          if (!isUuid(id)) throw new DbError("not_found", op, {}, "No operator for that id.");
+          if (!isNormalizedEmail(email)) throw new DbError("conflict", op, {}, "The email must be normalized.");
+          if (!validInstant(passwordChangedAt)) throw new DbError("invalid_request", op, {}, "passwordChangedAt is not a valid instant.");
+          // The email and the new password in one update, as 0024's trigger
+          // requires (an email never stands without its password time).
+          const updated = await rows(
+            op,
+            IdRow,
+            client
+              .from(OPS_OPERATORS_TABLE)
+              .update({ email, secret_scrypt: secretScrypt, password_changed_at: passwordChangedAt.toISOString() })
+              .eq("id", id)
+              .select("id"),
+          );
+          if (!updated[0]) throw new DbError("not_found", op, {}, "No operator for that id.");
+        });
+      }),
+
+    setOperatorPassword: (id, { secretScrypt, passwordChangedAt }) =>
+      run("opsAccounts.setOperatorPassword", () => {
+        const op = "opsAccounts.setOperatorPassword";
+        return emailWrite(op, async () => {
+          if (!isUuid(id)) throw new DbError("not_found", op, {}, "No operator for that id.");
+          if (!validInstant(passwordChangedAt)) throw new DbError("invalid_request", op, {}, "passwordChangedAt is not a valid instant.");
+          const updated = await rows(
+            op,
+            IdRow,
+            client
+              .from(OPS_OPERATORS_TABLE)
+              .update({ secret_scrypt: secretScrypt, password_changed_at: passwordChangedAt.toISOString() })
+              .eq("id", id)
+              .select("id"),
+          );
+          if (!updated[0]) throw new DbError("not_found", op, {}, "No operator for that id.");
+        });
+      }),
+
+    revokeOperatorSessions: (operatorId, opts = {}) =>
+      run("opsAccounts.revokeOperatorSessions", async () => {
+        const op = "opsAccounts.revokeOperatorSessions";
+        // An unknown or malformed operator id revokes nothing, like the reference.
+        if (!isUuid(operatorId)) return 0;
+        const at = opts.at ?? now();
+        if (!validInstant(at)) throw new DbError("invalid_request", op, {}, "at is not a valid instant.");
+        // One update over every unrevoked session of this operator. An
+        // exception id that is not a uuid names no session, so it filters
+        // nothing (and is not sent, where Postgres would refuse it as 22P02).
+        let query = client
+          .from(OPS_SESSIONS_TABLE)
+          .update({ revoked_at: at.toISOString() })
+          .eq("operator_id", operatorId)
+          .is("revoked_at", null);
+        if (opts.exceptSessionId !== undefined && isUuid(opts.exceptSessionId)) query = query.neq("id", opts.exceptSessionId);
+        const revoked = await rows(op, IdRow, query.select("id"));
+        return revoked.length;
+      }),
+
+    // ------------------------------------------------------- 0014 methods
+
     findOperatorByDisplayName: (displayName) =>
       run("opsAccounts.findOperatorByDisplayName", async () => {
         const key = fold(displayName);
