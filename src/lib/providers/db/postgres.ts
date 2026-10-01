@@ -1144,7 +1144,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   // ---- quote requests (0025), in their own module; counts only out
 
-  const siteLeads = postgresSiteLeads({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const siteLeads = postgresSiteLeads({ client, run, exec, rows, one, pageAll, tenantIdFor }, now);
 
   // ---- the interface
 

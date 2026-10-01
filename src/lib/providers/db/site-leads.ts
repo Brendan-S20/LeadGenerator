@@ -12,7 +12,7 @@
 import { LEAD_EXTRA_FIELDS, LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
 import { DbError } from "./errors";
 import { isValidInstant, SHA256_HEX } from "./rules";
-import { SITE_LEAD_PACKS, SITE_LEAD_RETENTION_MS, type SiteLeadInsert } from "./types";
+import { SITE_LEAD_MAX_NOTIFY_ATTEMPTS, SITE_LEAD_PACKS, SITE_LEAD_RETENTION_MS, type SiteLeadInsert } from "./types";
 
 export const SITE_LEADS = "site_leads";
 
@@ -63,4 +63,54 @@ export function validSiteLead(op: string, lead: SiteLeadInsert): ValidSiteLead {
 export function validInstantArg(op: string, value: unknown, name: string): Date {
   if (!(value instanceof Date) || !isValidInstant(value)) throw new DbError("invalid_request", op, {}, `${name} is not a valid instant.`);
   return value;
+}
+
+/** listUndelivered's options, validated: a whole number of attempts from 0 to 0025's ceiling, and a time. */
+export function validUndeliveredOpts(op: string, opts: unknown): { maxAttempts: number; receivedBefore: Date } {
+  const o = (opts ?? {}) as { maxAttempts?: unknown; receivedBefore?: unknown };
+  const max = o.maxAttempts;
+  if (typeof max !== "number" || !Number.isInteger(max) || max < 0 || max > SITE_LEAD_MAX_NOTIFY_ATTEMPTS) {
+    throw new DbError("invalid_request", op, {}, "maxAttempts is not a whole number from 0 to 10.");
+  }
+  return { maxAttempts: max, receivedBefore: validInstantArg(op, o.receivedBefore, "receivedBefore") };
+}
+
+/** recordAttempt's flag, validated. */
+export function validDelivered(op: string, delivered: unknown): boolean {
+  if (typeof delivered !== "boolean") throw new DbError("invalid_request", op, {}, "delivered is not true or false.");
+  return delivered;
+}
+
+/** Postgres answers a uuid in lowercase; any other id can name no row. */
+export const LEAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** setNotRequest's flag, validated. */
+export function validNotRequest(op: string, notRequest: unknown): boolean {
+  if (typeof notRequest !== "boolean") throw new DbError("invalid_request", op, {}, "notRequest is not true or false.");
+  return notRequest;
+}
+
+/** The phone's digits, for matching a requester. */
+export const phoneDigits = (s: string) => s.replace(/\D/g, "");
+/** An email, trimmed and case-folded, for matching a requester. */
+export const emailKey = (s: string) => s.trim().toLowerCase();
+
+/**
+ * deleteForRequester's match, validated: a phone with at least one digit, an
+ * email that is not blank, or both. Never quoted in an error.
+ */
+export function validRequesterMatch(op: string, match: unknown): { phone: string | null; email: string | null } {
+  const m = (match ?? {}) as { phone?: unknown; email?: unknown };
+  if ((m.phone !== undefined && typeof m.phone !== "string") || (m.email !== undefined && typeof m.email !== "string")) {
+    throw new DbError("invalid_request", op, {}, "A requester match is a phone, an email, or both, as text.");
+  }
+  const phone = typeof m.phone === "string" && phoneDigits(m.phone) !== "" ? phoneDigits(m.phone) : null;
+  const email = typeof m.email === "string" && emailKey(m.email) !== "" ? emailKey(m.email) : null;
+  if (phone === null && email === null) throw new DbError("invalid_request", op, {}, "A requester match needs a phone with a digit or an email.");
+  return { phone, email };
+}
+
+/** Whether a stored request is from the matched requester. */
+export function isRequester(row: { phone: string; email: string | null }, match: { phone: string | null; email: string | null }): boolean {
+  return (match.phone !== null && phoneDigits(row.phone) === match.phone) || (match.email !== null && row.email !== null && emailKey(row.email) === match.email);
 }

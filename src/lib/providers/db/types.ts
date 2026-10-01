@@ -1605,10 +1605,11 @@ export interface FactCorrectionsTable {
 // and retention). The shape is the app's `LeadStore`
 // (src/app/_lib/leads/store.ts), which reads `Db.siteLeads` by name;
 // `site-leads-fake.test.ts` holds the two assignable. Every method is keyed by
-// tenant slug except `countAllSince` and `opsCounts`, which return counts
-// only. No method returns a request's contents: the owner's view and export
-// (INV-27) are later, tenant-keyed methods. LF7 fences every module outside
-// the readers from these names.
+// tenant slug except `countAllSince`, `opsCounts` and `unnotifiedSummary`,
+// which return counts (and one age) only. Two methods return a request's
+// contents, both tenant-keyed: `getForDelivery`, for composing the owner's
+// email, and `listForTenant`, the owner's own list (INV-27). LF7 fences every
+// module outside the readers from these names.
 
 /** 0025's pack CHECK: every pack but medical_dental (LF4). */
 export const SITE_LEAD_PACKS = ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b"] as const;
@@ -1649,6 +1650,63 @@ export interface SiteLeadsTable {
   shortenRetention(slug: string, purgeAfter: Date): Promise<number>;
   /** Deletes every row whose purge_after is at or before `now`. Rows deleted. */
   deleteExpired(now: Date): Promise<number>;
+
+  // ---- delivery (LF3; compliance ll4 switch-on item 1), the app's `LeadDeliveryStore`
+
+  /** Stores one request, as `insert`, and returns its id (minted here, so a replayed request returns the same id and stores one row). */
+  insertReturningId(slug: string, lead: SiteLeadInsert): Promise<string>;
+  /**
+   * The ONE read that returns a request's contents: one of this tenant's
+   * requests with its delivery state, for composing the owner's email and
+   * nothing else. Null when the id is malformed or not this tenant's.
+   */
+  getForDelivery(slug: string, id: string): Promise<SiteLeadForDelivery | null>;
+  /** This tenant's undelivered ids with fewer than `maxAttempts` attempts, received before `receivedBefore`, oldest first. Ids only. */
+  listUndelivered(slug: string, opts: { maxAttempts: number; receivedBefore: Date }): Promise<string[]>;
+  /**
+   * One attempt: notify_attempts plus one (held at 0025's ceiling of 10), and
+   * notified_at = `at` when delivered. Only while notified_at is null. False
+   * when the row is gone, not this tenant's, or already notified.
+   */
+  recordAttempt(slug: string, id: string, delivered: boolean, at: Date): Promise<boolean>;
+  /** Across tenants, COUNT AND AGE ONLY: undelivered rows and the oldest one's receipt time. */
+  unnotifiedSummary(): Promise<{ count: number; oldestReceivedAt: string | null }>;
+
+  // ---- the owner's requests (INV-27; compliance ll2 condition 5), the app's `LeadOwnerStore`
+
+  /** This tenant's requests, newest first, every field the visitor gave and the owner's mark. An unknown slug is []. */
+  listForTenant(slug: string): Promise<SiteLeadOwnerRow[]>;
+  /** Deletes one of this tenant's requests. False when the id is malformed or not this tenant's. */
+  deleteForTenant(slug: string, id: string): Promise<boolean>;
+  /** Marks one of this tenant's requests not a request (now), or clears the mark. False when the id is not this tenant's. */
+  setNotRequest(slug: string, id: string, notRequest: boolean): Promise<boolean>;
+  /**
+   * Deletes every request on this one tenant from the requester matched by
+   * phone digits or email case-folded. Returns a COUNT only. `invalid_request`
+   * for a match that names neither a phone with a digit nor an email.
+   */
+  deleteForRequester(slug: string, match: { phone?: string; email?: string }): Promise<number>;
+}
+
+/** One request as its own owner sees it (INV-27), as `listForTenant` returns it. */
+export interface SiteLeadOwnerRow {
+  readonly id: string;
+  readonly receivedAt: string;
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string | null;
+  readonly message: string | null;
+  readonly extra: Readonly<Record<string, string>>;
+  readonly notRequest: boolean;
+}
+
+/** 0025's ceiling on notify_attempts. */
+export const SITE_LEAD_MAX_NOTIFY_ATTEMPTS = 10;
+
+/** One request with its delivery state, as `getForDelivery` returns it. Times are ISO strings. */
+export interface SiteLeadForDelivery extends SiteLeadOwnerRow {
+  readonly notifiedAt: string | null;
+  readonly notifyAttempts: number;
 }
 
 // ------------------------------------------------------------------- the db

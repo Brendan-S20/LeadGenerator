@@ -7,7 +7,7 @@ import { takeSlots } from "@/app/_lib/accounts/throttle";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
 import { handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handler";
 import type { LeadFormState } from "./eligibility";
-import { inMemoryLeadStore, type LeadDeliveryStore, type LeadStore } from "./store";
+import { inMemoryLeadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
 import { issueLeadToken } from "./token";
 import { readFileSync } from "node:fs";
 import { LEAD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
@@ -25,7 +25,7 @@ const SLUG = "vandenberg-roofing";
 const T0 = new Date("2026-10-01T12:00:00Z");
 const LATER = new Date(T0.getTime() + 60_000);
 
-function live(store: LeadStore & LeadDeliveryStore): LeadFormState {
+function live(store: LeadStore & LeadDeliveryStore & LeadOwnerStore): LeadFormState {
   return {
     live: true,
     slug: SLUG,
@@ -36,7 +36,7 @@ function live(store: LeadStore & LeadDeliveryStore): LeadFormState {
   };
 }
 
-function harness(opts: { state?: (store: LeadStore & LeadDeliveryStore) => LeadFormState; now?: Date } = {}) {
+function harness(opts: { state?: (store: LeadStore & LeadDeliveryStore & LeadOwnerStore) => LeadFormState; now?: Date } = {}) {
   const store = inMemoryLeadStore();
   const scheduled: Array<() => Promise<void>> = [];
   const delivered: Array<[string, string]> = [];

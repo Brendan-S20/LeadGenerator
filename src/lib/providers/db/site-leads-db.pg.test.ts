@@ -9,11 +9,32 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DbError } from "./errors";
-import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
+import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
+import { silentDbLogger } from "./log";
+import { postgresDb } from "./postgres";
 import { lead, siteLeadsContract } from "./site-leads-contract";
 import type { Db } from "./types";
 
 const config = requireScratchOrAnnounceSkip("providers/db/site-leads-db.pg.test.ts");
+
+/**
+ * The real adapter over the same PostgREST, where the first request matching
+ * `lose` is forwarded (so it lands) and its answer replaced by a 503, the way
+ * a gateway loses one; the client's own retry then replays it.
+ */
+function losingDb(s: ScratchStack, lose: (method: string, path: string) => boolean): Db {
+  let lost = false;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const response = await fetch(input, init);
+    if (!lost && lose((init?.method ?? "GET").toUpperCase(), url.pathname)) {
+      lost = true;
+      return new Response(JSON.stringify({ message: "upstream" }), { status: 503, headers: { "content-type": "application/json" } });
+    }
+    return response;
+  }) as typeof fetch;
+  return postgresDb({ env: s.restEnv, logger: silentDbLogger, fetchImpl, maxAttempts: 2, sleep: async () => {} });
+}
 
 async function seed(db: Db, slugs: readonly string[]): Promise<void> {
   const orgId = (await db.organizations.getIdByName("The North")) as string;
@@ -66,6 +87,30 @@ describe.skipIf(!config)("siteLeads on scratch Postgres with 0025", () => {
         purge_ok: true,
         slug: "tenant-alpha",
       },
+    ]);
+  });
+
+  it("a replayed insert stores one row, and a replayed attempt counts once", async () => {
+    await seed(stack().db, ["tenant-alpha"]);
+    const inserting = losingDb(stack(), (method, path) => method === "POST" && path.endsWith("/site_leads"));
+    const id = await inserting.siteLeads.insertReturningId("tenant-alpha", lead());
+    expect(await stack().sql("select id from site_leads")).toEqual([{ id }]);
+
+    const attempting = losingDb(stack(), (method, path) => method === "PATCH" && path.endsWith("/site_leads"));
+    expect(await attempting.siteLeads.recordAttempt("tenant-alpha", id, false, new Date("2026-10-01T12:00:05Z"))).toBe(true);
+    expect(await stack().sql("select notify_attempts, notified_at from site_leads")).toEqual([{ notify_attempts: 1, notified_at: null }]);
+  });
+
+  it("an attempt moves only notified_at and notify_attempts", async () => {
+    const db = stack().db;
+    await seed(db, ["tenant-alpha"]);
+    const id = await db.siteLeads.insertReturningId("tenant-alpha", lead({ message: "Roof leaks." }));
+    const cols = "name, phone, email, message, extra, pack, form_version, received_at, purge_after, owner_seen_at, not_request_at";
+    const before = await stack().sql(`select ${cols} from site_leads`);
+    await db.siteLeads.recordAttempt("tenant-alpha", id, true, new Date("2026-10-01T12:00:05Z"));
+    expect(await stack().sql(`select ${cols} from site_leads`)).toEqual(before);
+    expect(await stack().sql("select notify_attempts, notified_at = '2026-10-01T12:00:05Z'::timestamptz as stamped from site_leads")).toEqual([
+      { notify_attempts: 1, stamped: true },
     ]);
   });
 

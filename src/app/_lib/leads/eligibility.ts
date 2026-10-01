@@ -11,7 +11,7 @@ import { leadFormConfig, type LeadEnv } from "./config";
 import { LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
 import { SURFACE_HEADER, type LeadFieldKey } from "./contract";
 import { leadFieldsFor } from "./fields";
-import { hasDeliveryMethods, leadStore, type LeadDeliveryStore, type LeadStore } from "./store";
+import { hasDeliveryMethods, hasOwnerMethods, leadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
 
 /**
  * Whether a tenant's form is live for THIS request (ADR-0028 decision 2, LF5).
@@ -28,7 +28,9 @@ import { hasDeliveryMethods, leadStore, type LeadDeliveryStore, type LeadStore }
  *   3. the tenant is not a sample (SG6);
  *   4. a live transactional sender is configured (SMTP complete): storage is
  *      not delivery, so no live form without email;
- *   5. a lead store exists (`Db.siteLeads`), and the privacy notice can
+ *   5. a lead store exists (`Db.siteLeads`) with delivery (`no_store`) and the
+ *      owner's request list (`no_owner_list`: the email's list line and P9
+ *      and P12 rest on it), and the privacy notice can
  *      render (a proven PV1 inbox and an effective date; the consent line
  *      links it, ll3b);
  *   6. an active, live-mode subscription with `published_at` set;
@@ -49,6 +51,7 @@ export type LeadInertReason =
   | "sample"
   | "no_sender"
   | "no_store"
+  | "no_owner_list"
   | "no_notice"
   | "not_paid"
   | "test_mode"
@@ -64,7 +67,7 @@ export type LeadFormState =
       readonly pack: PackId;
       readonly fields: readonly LeadFieldKey[];
       readonly secret: string;
-      readonly store: LeadStore & LeadDeliveryStore;
+      readonly store: LeadStore & LeadDeliveryStore & LeadOwnerStore;
     }
   | { readonly live: false; readonly reason: LeadInertReason };
 
@@ -106,6 +109,10 @@ export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Pr
     const store = deps.store();
     // No delivery, no live form: storage is not delivery (ADR-0028 decision 2).
     if (store === null || !hasDeliveryMethods(store)) return inert("no_store");
+    // The owner's request list (INV-27): the lead_received email tells the
+    // owner "See your requests in your account:", and the tenant notice (P9,
+    // P12) rests on it too, so no live form without it.
+    if (!hasOwnerMethods(store)) return inert("no_owner_list");
     if (!(deps.noticeReady ?? noticeReadyNow)()) return inert("no_notice");
 
     const sub = await deps.subscription(slug);

@@ -495,8 +495,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly three deletes, all expired-row sweeps", () => {
-  it("no namespace has a delete-shaped method other than the three named sweeps", () => {
+describe("the interface exposes exactly five deletes: three expired-row sweeps and two tenant-keyed quote request deletions", () => {
+  it("no namespace has a delete-shaped method other than the five named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -510,6 +510,10 @@ describe("the interface exposes exactly three deletes, all expired-row sweeps", 
       "sessions.deleteExpired",
       // 0025's retention: requests at or past purge_after (ADR-0028 decision 5).
       "siteLeads.deleteExpired",
+      // The owner deletes one of his own requests (INV-27), and the operator a
+      // requester's requests on one tenant (ll1 retention); both tenant-keyed.
+      "siteLeads.deleteForRequester",
+      "siteLeads.deleteForTenant",
     ]);
   });
 
@@ -531,6 +535,9 @@ describe("the interface exposes exactly three deletes, all expired-row sweeps", 
       "ownerMedia.listByStatus",
       // The operator's uploads view: the one cross-tenant owner photo read, fenced (ADR-0017).
       "ownerMedia.listForOps",
+      // One tenant's quote requests for its owner (INV-27), and its undelivered ids (LF3); slug first, LF7 fenced.
+      "siteLeads.listForTenant",
+      "siteLeads.listUndelivered",
       // One tenant's site_photos action_log rows, slug first (INV-1 amendment).
       "sitePhotoActions.listBySlug",
       // The B3 unnotified alert's read: id, slug, class and time only (INV-8 O6), fenced (ADR-0017).
@@ -550,6 +557,8 @@ describe("the interface exposes exactly three deletes, all expired-row sweeps", 
     expect(db.ownerMedia.listByRequest.length).toBe(2);
     expect(db.ownerMedia.listByStatus.length).toBe(2);
     expect(db.sitePhotoActions.listBySlug.length).toBe(1);
+    expect(db.siteLeads.listUndelivered.length).toBe(2);
+    expect(db.siteLeads.listForTenant.length).toBe(1);
   });
 
   it("the stock tables add no delete: reject and withdraw are status moves", () => {

@@ -114,6 +114,16 @@ describe("deliverLead", () => {
     expect(h.sent).toEqual([]);
   });
 
+  it("never sends from a store without the owner's request list: the email's list line would be false", async () => {
+    const full = inMemoryLeadStore();
+    const id = await full.insertReturningId(SLUG, lead());
+    const { listForTenant: _l, deleteForTenant: _d, setNotRequest: _n, deleteForRequester: _r, ...noOwnerList } = full;
+    const h = harness({ store: noOwnerList as unknown as LeadDeliveryDeps["store"] });
+    expect(await deliverLead(SLUG, id, h.deps)).toBe("no_owner_list");
+    expect(await runLeadRetry({ ...h.deps, tenants: async () => [SLUG] })).toEqual({ status: "no_store" });
+    expect(h.sent).toEqual([]);
+  });
+
   it("a request from another tenant is not found under this slug", async () => {
     const h = harness();
     const id = await h.store.insertReturningId("other-tenant", lead());

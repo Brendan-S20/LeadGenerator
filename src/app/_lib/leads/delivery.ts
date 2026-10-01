@@ -5,7 +5,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { sendLeadReceivedEmail, transactionalEmailFromEnv } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
-import { hasDeliveryMethods, leadStore, type LeadDeliveryStore, type LeadStore } from "./store";
+import { hasDeliveryMethods, hasOwnerMethods, leadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
 
 /**
  * LF3 delivery (ADR-0028 decision 6; compliance ll3 LF3 and ll4 switch-on
@@ -40,7 +40,8 @@ export const LEAD_RETRY_MIN_AGE_MS = 5 * 60 * 1000;
 const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app";
 
 export interface LeadDeliveryDeps {
-  readonly store: (LeadStore & LeadDeliveryStore) | null;
+  /** With the owner methods too: the email says "See your requests in your account:", so it is sent only where that list exists. */
+  readonly store: (LeadStore & LeadDeliveryStore & LeadOwnerStore) | null;
   /** The tenant owner's account address, or null. */
   ownerAddress(slug: string): Promise<string | null>;
   /** The business name on record. */
@@ -53,7 +54,7 @@ export interface LeadDeliveryDeps {
   log(line: string): void;
 }
 
-export type DeliveryResult = "sent" | "already" | "gone" | "exhausted" | "no_owner" | "no_sender" | "no_business" | "failed" | "refused";
+export type DeliveryResult = "sent" | "already" | "gone" | "exhausted" | "no_owner" | "no_sender" | "no_business" | "no_owner_list" | "failed" | "refused";
 
 /**
  * The claimed account's own address: the account the subscription names, and
@@ -76,7 +77,7 @@ export async function defaultOwnerAccountAddress(
 export function defaultDeliveryDeps(): LeadDeliveryDeps {
   const store = leadStore();
   return {
-    store: store !== null && hasDeliveryMethods(store) ? store : null,
+    store: store !== null && hasDeliveryMethods(store) && hasOwnerMethods(store) ? store : null,
     ownerAddress: (slug) => defaultOwnerAccountAddress(slug),
     businessName: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
     sender: () => transactionalEmailFromEnv(),
@@ -95,6 +96,9 @@ export async function deliverLead(slug: string, id: string, deps: LeadDeliveryDe
   }
   const store = deps.store;
   if (store === null) return "gone";
+  // The email ends "See your requests in your account:" (LEAD_RECEIVED_REQUEST_LIST_LIVE):
+  // never sent from a store whose owner list does not exist.
+  if (!hasOwnerMethods(store)) return "no_owner_list";
   try {
     const row = await store.getForDelivery(slug, id);
     if (row === null) return "gone";
@@ -144,7 +148,7 @@ export type LeadRetryOutcome =
 /** The 15-minute retry: every published tenant's undelivered requests, under four attempts and over 5 minutes old. */
 export async function runLeadRetry(deps: LeadDeliveryDeps & { tenants(): Promise<readonly string[]> }): Promise<LeadRetryOutcome> {
   const store = deps.store;
-  if (store === null) return { status: "no_store" };
+  if (store === null || !hasOwnerMethods(store)) return { status: "no_store" };
   const now = deps.now();
   const receivedBefore = new Date(now.getTime() - LEAD_RETRY_MIN_AGE_MS);
   let attempted = 0;

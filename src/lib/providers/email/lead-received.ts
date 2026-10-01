@@ -6,11 +6,11 @@
  * THE WORDS ARE PINNED (docs/03, ruling 2026-10-01, sprint ll3, "The email's
  * words"). `LEAD_RECEIVED_LINES` holds them, and `lead-received.test.ts`
  * reads the ruling and holds the two equal, character for character.
- * `LEAD_RECEIVED_APPROVED` stays false until the ruling's three conditions
- * hold (the defanging below, the owner's request list, this text), and while
- * false every send refuses with `notice_unapproved` (`./validate.ts`), in the
- * fake and over SMTP alike. Building is allowed, so the platform can compose
- * and test it. The form is switched off today, so nothing calls this yet.
+ * `LEAD_RECEIVED_APPROVED` flipped true in sprint ll5 on the ruling's three
+ * conditions (the defanging below, the owner's request list, this text).
+ * Were it false, every send would refuse with `notice_unapproved`
+ * (`./validate.ts`), in the fake and over SMTP alike; that branch stays proven
+ * by `lead-received-unapproved.test.ts`. Nothing sends while the form is off.
  *
  * THE REQUEST LIST LINE. "See your requests in your account:" and the link are
  * true only once the owner's account page lists the requests (ll2 condition

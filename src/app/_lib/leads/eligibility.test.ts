@@ -87,6 +87,15 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
     expect(await reason(production)).toBe("no_notice");
   });
 
+  it("a store without the owner's request list means no live form: the email's list line must be true (no_owner_list)", async () => {
+    const full = inMemoryLeadStore();
+    const { listForTenant: _l, deleteForTenant: _d, setNotRequest: _n, deleteForRequester: _r, ...noOwnerList } = full;
+    expect(await reason(deps({ store: () => noOwnerList }))).toBe("no_owner_list");
+    // A store without delivery is still no_store, checked first.
+    const { insertReturningId: _i, getForDelivery: _g, listUndelivered: _u, recordAttempt: _a, unnotifiedSummary: _s, ...noDelivery } = full;
+    expect(await reason(deps({ store: () => noDelivery }))).toBe("no_store");
+  });
+
   it("no lead store (the Db.siteLeads join point) means no live form", async () => {
     expect(await reason(deps({ store: () => null }))).toBe("no_store");
   });

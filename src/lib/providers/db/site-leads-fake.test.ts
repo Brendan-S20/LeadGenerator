@@ -7,11 +7,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { LEAD_RETENTION_MS, type LeadStore } from "@/app/_lib/leads/store";
+import { LEAD_RETENTION_MS, type DeliveryLead, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore, type OwnerLead } from "@/app/_lib/leads/store";
 import { PACK_IDS } from "@/lib/industry/packs";
 import { fakeDb, FAKE_NORTH_ORG_ID, type FakeDb } from "./fake";
 import { lead, siteLeadsContract } from "./site-leads-contract";
-import { SITE_LEAD_PACKS, SITE_LEAD_RETENTION_MS, type SiteLeadsTable } from "./types";
+import { SITE_LEAD_MAX_NOTIFY_ATTEMPTS, SITE_LEAD_PACKS, SITE_LEAD_RETENTION_MS, type SiteLeadForDelivery, type SiteLeadOwnerRow, type SiteLeadsTable } from "./types";
 
 describe("siteLeads on the fake", () => {
   siteLeadsContract({
@@ -28,8 +28,12 @@ describe("siteLeads on the fake", () => {
 describe("the provider's siteLeads is the app's LeadStore, over 0025", () => {
   const sql = readFileSync(join(process.cwd(), "supabase/migrations/0025_site_leads.sql"), "utf8").replace(/^\s*--.*$/gm, "");
 
-  it("SiteLeadsTable is assignable to LeadStore, and the retention is the app's", () => {
+  it("SiteLeadsTable is assignable to LeadStore, LeadDeliveryStore and LeadOwnerStore, and the retention is the app's", () => {
     expectTypeOf<SiteLeadsTable>().toMatchTypeOf<LeadStore>();
+    expectTypeOf<SiteLeadsTable>().toMatchTypeOf<LeadDeliveryStore>();
+    expectTypeOf<SiteLeadForDelivery>().toEqualTypeOf<DeliveryLead>();
+    expectTypeOf<SiteLeadsTable>().toMatchTypeOf<LeadOwnerStore>();
+    expectTypeOf<SiteLeadOwnerRow>().toEqualTypeOf<OwnerLead>();
     expect(SITE_LEAD_RETENTION_MS).toBe(LEAD_RETENTION_MS);
   });
 
@@ -48,9 +52,21 @@ describe("the provider's siteLeads is the app's LeadStore, over 0025", () => {
     expect(sql).toContain("check (form_version ~ '^[0-9a-f]{64}$')");
     expect(sql).toContain("check (purge_after <= received_at + interval '180 days')");
     expect(SITE_LEAD_RETENTION_MS).toBe(180 * 24 * 60 * 60 * 1000);
+    expect(sql).toContain(`check (notify_attempts between 0 and ${SITE_LEAD_MAX_NOTIFY_ATTEMPTS})`);
   });
 
-  it("the fake keeps only what the counts and the purge read: no request contents are held", async () => {
+  it("every update names only columns 0025 grants update on", () => {
+    expect(sql).toContain("grant update (notified_at, notify_attempts, owner_seen_at, not_request_at, purge_after) on table site_leads to service_role;");
+    const adapter = readFileSync(join(process.cwd(), "src/lib/providers/db/site-leads-postgres.ts"), "utf8");
+    const updates = [...adapter.matchAll(/\.update\(\{([^}]*)\}/g)].map((m) => m[1]!.replace(/\s+/g, " ").trim());
+    expect(updates.sort()).toEqual([
+      "not_request_at: notRequest ? now().toISOString() : null",
+      "notify_attempts: next, ...(delivered ? { notified_at: at",
+      "purge_after: target",
+    ]);
+  });
+
+  it("the fake's counts carry no request contents", async () => {
     const db = fakeDb();
     await db.tenants.insert({ orgId: FAKE_NORTH_ORG_ID, slug: "tenant-alpha" });
     await db.siteLeads.insert("tenant-alpha", lead({ name: "Ana Ruiz", email: "ana@example.com", message: "Roof leaks." }));
