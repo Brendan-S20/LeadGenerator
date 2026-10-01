@@ -12,6 +12,51 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll5): lead delivery and placement
+
+**Reviewed (all committed, capture still off):**
+- 842b2b9: delivery, the retry cron, the /ops unnotified view, the delete confirm, and the two `lead_received` flags.
+- 61a46b7 and bbb95f4: `leadFormGoesHere`, the emergency home close, one-page sites, and the call fallback above a form.
+- 2b6a88e: the `Db.siteLeads` delivery and owner methods.
+
+**How it was checked:**
+- Files mode, 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- Suites run: leads, the notify cron, lead-form coverage, the lead-form renderer, the db and email providers, account and ops. Result: 87 files, 1099 passed, 158 skipped.
+- This office looked at the live-form screenshots in the scratchpad `ll5-live-form/shots/`, including bare-listing on dispatch at 390.
+
+**Verdict: PASS on all four commits.**
+
+### LF3 delivery is met
+
+- **Who it goes to.** `deliverLead` reads the tenant owner's account address through `subscription.accountId` and then the account record. It never uses the claim's `ownerEmail`, and a sample tenant is refused.
+- **What it sends.** It sends `lead_received` with the ll3 text and the defanging, and stamps `notified_at` only after a successful send. A miss records an attempt and logs kinds only.
+- **Retries.** The 15-minute cron retries requests at least 5 minutes old, up to 4 attempts.
+- **Visibility.** /ops shows the unnotified count and age, red at 60 minutes, with counts only.
+- **When delivery can run.** Only when the store has both the delivery methods and the owner list. A form goes live only under the same condition, so the email's "See your requests in your account:" line is always true when it is sent.
+- **The flags.** `LEAD_RECEIVED_APPROVED` and `LEAD_RECEIVED_REQUEST_LIST_LIVE` are true, with the pinned text matching. That is accepted: both were conditioned on what this commit builds.
+
+**The double-send edge: accepted.** The worst case is a second copy of a request in the owner's own inbox. Nothing reaches the requester or a third party. Recommended, not required: claim the row before sending, by stamping an in-flight attempt in the same update that reads it.
+
+**The delete confirm: accepted.** It uses details and summary, with approved labels only.
+
+### Placement (ll4 item 4) is met
+
+- `leadFormGoesHere` is the one placement rule, and the coverage test proves that every pack with a form places it on a page the site actually has.
+- `trades_emergency` gains the home close. One-page sites draw the form in the home contact band.
+- A closing band that carries the form and names no call gets the hero's existing "Call {phone}" fallback above it, so the call stays primary as ADR-0028 decided.
+- The vandenberg pages are byte-identical, so the landing proof holds.
+- **The screenshots.** At 390, the bare-listing dispatch shot shows LC-C1 directly above "Send Request", with the "Privacy notice" link and only the pinned labels. That is LF2 as ruled.
+
+### What remains before `LEAD_FORM_ENABLED` may be true
+
+1. **LF8.** The product privacy page publishes with PV2, PV4 and PV7 covering requesters. That needs PV1's postal address and Brendan's brackets filled.
+2. **The terms.** T0 to T6 sit in a terms page counsel has passed, before live billing.
+3. **`CONTACT_INBOX_LIVE`.** It needs the KK10-C1 delivery proof. The tenant notice already refuses to render without the inbox.
+4. **Public serving and live billing.** `PURCHASE_INCLUDES_DOMAIN_FLOW` and `BILLING_LIVE_ENABLED`, with the L10 list, KK26-L1 included. The public-serving commit brings LL2-S2's middleware branch here.
+5. **The switching commit.** It sets `LEAD_CAPTURE_LIVE` true, and with it V5-N1. It comes to this office with 1 to 4 met.
+
+**Nothing else on the lead list is open.**
+
 ## Ruling 2026-10-01 (sprint ll4): form render and owner requests
 
 **Reviewed, all pushed and with capture still off:**
