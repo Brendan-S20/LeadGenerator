@@ -474,3 +474,29 @@ describe("kk7 merge conditions", () => {
     expect(claims("Estimates at no cost.", { ...LICENSED, freeOffers: [{ kind: "estimate" }] })).toEqual([]);
   });
 });
+
+/**
+ * KK27-T1 through the gate: the title row reads every surface the offer scan
+ * reads, with no wiring of its own (offers.ts `licensed_title`).
+ */
+describe("KK27-T1: a licensed title on every surface", () => {
+  const tally = BusinessFacts.parse({ ...BASE, legalName: "Tally Books LLC", displayName: "Tally Books", practiceArea: "bookkeeping" });
+  const licensed = BusinessFacts.parse({ ...tally, licenses: [{ kind: "Certified Public Accountant", number: "1101000000" }] });
+  const titled = (f: BusinessFacts, p: SitePage) =>
+    gate(p, f, "professional_b2b").filter((x) => x.rule === "INV-9 unsupported-offer" && x.detail.includes("(licensed_title)"));
+  const surfaces: Array<[string, SitePage]> = [
+    ["title", page([{ kind: "hero", heading: "Bookkeeping" }], { title: "Tally Books, CPA" })],
+    ["metaDescription", page([{ kind: "hero", heading: "Bookkeeping" }], { metaDescription: "Certified public accountants in Wayne County. Monthly books and payroll, priced before we start." })],
+    ["heading", page([{ kind: "hero", heading: "Our CPA reviews every return" }])],
+    ["body", page([{ kind: "hero", heading: "Bookkeeping", body: "Enrolled agents on staff." }])],
+    ["signal", page([{ kind: "hero", heading: "Bookkeeping", signals: [{ value: "CPA", label: "on every file", sourceField: "displayName" }] }])],
+    ["action", page([{ kind: "hero", heading: "Bookkeeping", actions: [{ label: "Talk to a CPA", href: "#contact", kind: "form" }] }])],
+  ];
+
+  it("blocks on every surface with no licence, and passes each with a CPA licence except the enrolled agent", () => {
+    for (const [where, p] of surfaces) {
+      expect({ where, hits: titled(tally, p).length > 0 }).toEqual({ where, hits: true });
+      expect({ where, hits: titled(licensed, p).length > 0 }).toEqual({ where, hits: where === "body" });
+    }
+  });
+});

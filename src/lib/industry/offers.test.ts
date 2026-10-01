@@ -1361,3 +1361,83 @@ describe("actions", () => {
     expect(unsupportedAction({ label: "Get My Estimate", href: "/estimate", kind: "form" }, EMPTY)).toBeNull();
   });
 });
+
+/**
+ * KK27-T1, ruling 2026-10-01 (sprint kk27), MCL 339.723: the accountancy
+ * titles are supported only by a `licenses` or `certifications` entry naming
+ * the same title. CPA, CPAs, C.P.A. and certified public accountant are one
+ * title. A business name is no support: "Tally Books, CPA" passes only with
+ * the licence, whatever the name says.
+ */
+describe("KK27-T1: licensed accountancy titles", () => {
+  const tally = BusinessFacts.parse({ tenantId: "00000000-0000-4000-8000-0000000000c1", legalName: "Tally Books LLC", displayName: "Tally Books", practiceArea: "bookkeeping" });
+  const withLicence = (kind: string) => BusinessFacts.parse({ ...tally, licenses: [{ kind, number: "1101000000" }] });
+  const titles = (text: string, facts: FactsForOffers = tally) =>
+    unsupportedOffers(text, facts).filter((h) => h.claim === "licensed_title").map((h) => h.match);
+
+  it("must block, on a record with no licence", () => {
+    for (const s of ["We are CPAs.", "Our CPA reviews every return.", "Tally Books, CPA", "Enrolled agents on staff.", "Certified public accountants in Wayne County."]) {
+      expect({ s, hits: titles(s).length > 0 }).toEqual({ s, hits: true });
+    }
+  });
+
+  it("must pass", () => {
+    expect(titles("Your accountant in Livonia.")).toEqual([]);
+    expect(titles("We prepare tax returns.")).toEqual([]);
+    expect(titles("Tally Books, CPA", withLicence("Certified Public Accountant"))).toEqual([]);
+    expect(titles("Tally Books, CPA", withLicence("CPA"))).toEqual([]);
+  });
+
+  it("reads every listed title and its forms", () => {
+    for (const s of [
+      "A C.P.A. on every file.",
+      "Our CPA's review.",
+      "A certified accountant.",
+      "A chartered accountant.",
+      "A public accountant.",
+      "A registered accountant.",
+      "An enrolled agent.",
+      "Ask a CPA?",
+    ]) {
+      expect({ s, hits: titles(s).length }).toEqual({ s, hits: 1 });
+    }
+    // Negated, it states nothing.
+    expect(titles("We are not CPAs.")).toEqual([]);
+  });
+
+  it("CPA and certified public accountant are one title; every other title needs its own entry", () => {
+    const cpa = withLicence("CPA");
+    expect(titles("Certified public accountants in Wayne County.", cpa)).toEqual([]);
+    expect(titles("Our C.P.A. reviews every return.", withLicence("Certified Public Accountant"))).toEqual([]);
+    // A CPA licence is not an enrolled agent, nor a "public accountant" or "chartered accountant" title.
+    expect(titles("Enrolled agents on staff.", cpa)).toEqual(["Enrolled agents"]);
+    expect(titles("A chartered accountant.", cpa)).toEqual(["chartered accountant"]);
+    expect(titles("A public accountant.", cpa)).toEqual(["public accountant"]);
+    const ea = BusinessFacts.parse({ ...tally, certifications: ["Enrolled Agent, IRS"] });
+    expect(titles("Enrolled agents on staff.", ea)).toEqual([]);
+    expect(titles("We are CPAs.", ea)).toEqual(["CPAs"]);
+  });
+
+  it("a name, a description, a differentiator or a person's role is no support", () => {
+    const named = BusinessFacts.parse({
+      ...tally,
+      displayName: "Tally Books, CPA",
+      legalName: "Tally Books CPA LLC",
+      description: "A CPA firm.",
+      differentiators: ["Run by a CPA"],
+      people: [{ name: "Ann Tally", role: "CPA", credential: "CPA" }],
+    });
+    expect(titles("Tally Books, CPA", named)).toEqual(["CPA"]);
+  });
+
+  it("no fixture states a licensed title", () => {
+    const slugs = readdirSync(FIXTURES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    let read = 0;
+    for (const slug of slugs) {
+      if (!readdirSync(join(FIXTURES, slug)).includes("pages")) continue;
+      read += 1;
+      expect({ slug, hits: titles(siteCopy(slug), factsOf(slug)) }).toEqual({ slug, hits: [] });
+    }
+    expect(read).toBeGreaterThanOrEqual(7);
+  });
+});

@@ -90,6 +90,19 @@ routing only (`ROUTING_ONLY_FACT_KEYS`):
 
 It is absent on every fixture, so digests, prompts and renders are unchanged.
 
+**Accountancy titles (KK27-T1, ruling 2026-10-01 kk27, MCL 339.723).** The offer row
+`licensed_title` covers these titles:
+- "CPA", "CPAs", "C.P.A." and "certified public accountant" (one title);
+- "certified accountant", "chartered accountant", "public accountant" and "registered accountant";
+- "enrolled agent".
+
+A title passes only when a `licenses` kind or a `certifications` entry names the same title. The
+business name, a description, a differentiator or a person's role or credential is no support, so
+"Tally Books, CPA" blocks without the licence whatever the name says. The row reads every surface
+the offer scan reads (copy, headings, trust signals, actions, title and meta description), and it
+counts in a question. A false blocker on an FAQ question is the safe direction. No fixture states
+any of these titles.
+
 ### medical_dental
 Insurance acceptance is a hard binary qualification gate, so it sits near the top, above services
 and above reviews. A patient whose plan is not taken is not a lead at any price.

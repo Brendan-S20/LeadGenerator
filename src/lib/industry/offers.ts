@@ -99,6 +99,8 @@ export const OFFER_CLAIM_IDS = [
   "emergency",
   "licensed",
   "certified",
+  // Accountancy titles (ruling 2026-10-01 kk27, KK27-T1, MCL 339.723).
+  "licensed_title",
   "insured",
   "bonded",
   "warranty",
@@ -1348,6 +1350,42 @@ function alwaysOpenByHours(facts: FactsForOffers): boolean {
   return days.every((d) => /^0?0:00\s*-\s*(?:24:00|23:59)$/.test((hours[d] ?? "").trim()));
 }
 
+/* ------------------------------------------------------------------ */
+/* Accountancy titles (KK27-T1)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The titles MCL 339.723 reserves, longest first so "certified public
+ * accountant" is read whole and never as "public accountant". "C.P.A." with
+ * its periods, "CPA", "CPAs" and "CPA's" are the CPA title.
+ */
+const LICENSED_TITLE =
+  /\bcertified\s+public\s+accountants?\b|\b(?:certified|chartered|public|registered)\s+accountants?\b|\benrolled\s+agents?\b|\bCPA(?:'?s)?\b|(?<![\w.])C\.\s?P\.\s?A\.(?:'?s\b)?/gi;
+
+type LicensedTitle = "cpa" | "certified accountant" | "chartered accountant" | "public accountant" | "registered accountant" | "enrolled agent";
+
+/** The one title a match names. CPA and certified public accountant are the same title. */
+function licensedTitleOf(match: string): LicensedTitle | null {
+  const m = match.toLowerCase().replace(/\s+/g, " ");
+  if (/^c\.? ?p\.? ?a\.?(?:'?s)?$/.test(m) || m.startsWith("certified public accountant")) return "cpa";
+  if (m.startsWith("enrolled agent")) return "enrolled agent";
+  const t = /^(certified|chartered|public|registered) accountant/.exec(m);
+  return t ? (`${t[1]} accountant` as LicensedTitle) : null;
+}
+
+/** The titles the record's licence and certification entries name, as written. */
+function licensedTitlesOnRecord(facts: FactsForOffers): Set<LicensedTitle> {
+  const entries = [...(facts.certifications ?? []), ...(facts.licenses ?? []).map((l) => l.kind)];
+  const out = new Set<LicensedTitle>();
+  for (const entry of entries) {
+    for (const m of foldTypography(entry).matchAll(LICENSED_TITLE)) {
+      const title = licensedTitleOf(m[0]);
+      if (title) out.add(title);
+    }
+  }
+  return out;
+}
+
 const TABLE: readonly OfferClaim[] = [
   ...FREE_PATTERNS.map(
     (pattern): OfferClaim => ({
@@ -1400,6 +1438,23 @@ const TABLE: readonly OfferClaim[] = [
     needs: "business_facts.certifications, or a licence or person's credential naming a certification",
     source: "INV-9; MRPC 7.4 (professional_b2b); MCL 445.903(1)(c)",
     supported: (facts) => populated(facts.certifications) || stated(facts, ["licenses", "people"], /\bcertif/i),
+  },
+  {
+    // KK27-T1, ruling 2026-10-01 (sprint kk27). MCL 339.723 bars a person who
+    // is not a licensee from "certified public accountant", "CPA" or any word
+    // indicating one, names certified, chartered, public and registered
+    // accountant as misleading, and bars "CPAs" with an unlicensed firm's name.
+    // Enrolled agent is the IRS credential, held the same way. Each is
+    // supported only by a `licenses` or `certifications` entry naming the same
+    // title; the business name, a description or a person's role never is.
+    id: "licensed_title",
+    pattern: LICENSED_TITLE,
+    needs: "a business_facts.licenses or certifications entry naming the same title (CPA and certified public accountant are one title)",
+    source: "INV-9; MCL 339.723; ruling 2026-10-01 kk27 (KK27-T1)",
+    supported: (facts, match) => {
+      const title = licensedTitleOf(match);
+      return title !== null && licensedTitlesOnRecord(facts).has(title);
+    },
   },
   {
     id: "insured",
@@ -2376,6 +2431,9 @@ export interface UnsupportedOffer {
  * blocker, the safe direction.
  */
 const ASKED_CLAIMS: ReadonlySet<OfferClaimId> = new Set([
+  // KK27-T1: "Looking for a CPA?" presupposes the title as surely as a
+  // statement does. A false blocker on an FAQ question is the safe direction.
+  "licensed_title",
   "free_offer",
   "text_us",
   "tenure",
