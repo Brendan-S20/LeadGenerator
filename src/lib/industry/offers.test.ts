@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
-import { freeOfferKind, unsupportedAction, unsupportedNumbers, unsupportedOffers, type FactsForOffers } from "./offers";
+import { freeOfferKind, licensedTitleInNameUnsupported, licensedTitlesInNameUnsupported, unsupportedAction, unsupportedNumbers, unsupportedOffers, type FactsForOffers } from "./offers";
 
 const FIXTURES = join(__dirname, "..", "pipeline", "__fixtures__");
 
@@ -1439,5 +1439,45 @@ describe("KK27-T1: licensed accountancy titles", () => {
       expect({ slug, hits: titles(siteCopy(slug), factsOf(slug)) }).toEqual({ slug, hits: [] });
     }
     expect(read).toBeGreaterThanOrEqual(7);
+  });
+});
+
+/**
+ * Ruling 2026-10-01 (sprint kk28). KK28-N1: a licensed title in the recorded
+ * name with no licence naming it is the statute's own case ("in connection
+ * with the firm name"), refused at the record. And the recommended exemption:
+ * a title naming the client's adviser ("your CPA") is not the business's.
+ */
+describe("kk28: the licensed title in a name, and the client's own adviser", () => {
+  const smith = (extra: Record<string, unknown> = {}) =>
+    BusinessFacts.parse({ tenantId: "00000000-0000-4000-8000-0000000000c2", legalName: "Smith Books LLC", displayName: "Smith CPA", ...extra });
+  const michiganCpa = { licenses: [{ kind: "Michigan Certified Public Accountant", number: "1101000000" }] };
+
+  it("KK28-N1: Smith CPA without a licence is refused; with a Michigan CPA licence it passes", () => {
+    expect(licensedTitleInNameUnsupported(smith())).toBe(true);
+    expect(licensedTitlesInNameUnsupported(smith())).toEqual([{ field: "displayName", title: "cpa", match: "CPA" }]);
+    expect(licensedTitleInNameUnsupported(smith(michiganCpa))).toBe(false);
+    expect(licensedTitlesInNameUnsupported(smith(michiganCpa))).toEqual([]);
+  });
+
+  it("KK28-N1: reads legalName too, every title on T1's list, and only the same title supports", () => {
+    expect(licensedTitlesInNameUnsupported(smith({ displayName: "Smith Books", legalName: "Smith Enrolled Agents LLC" }))).toEqual([
+      { field: "legalName", title: "enrolled agent", match: "Enrolled Agents" },
+    ]);
+    expect(licensedTitleInNameUnsupported(smith({ displayName: "Smith Chartered Accountants", ...michiganCpa }))).toBe(true);
+    expect(licensedTitleInNameUnsupported(smith({ displayName: "Smith C.P.A.", certifications: ["Certified Public Accountant"] }))).toBe(false);
+    expect(licensedTitleInNameUnsupported(smith({ displayName: "Smith Books" }))).toBe(false);
+  });
+
+  it("the client's adviser: must pass", () => {
+    for (const s of ["We work alongside your CPA.", "We hand your CPA a clean packet.", "We send their enrolled agent the forms."]) {
+      expect({ s, hits: unsupportedOffers(s, EMPTY).filter((h) => h.claim === "licensed_title") }).toEqual({ s, hits: [] });
+    }
+  });
+
+  it("the client's adviser: must block when the business is the subject", () => {
+    for (const s of ["We are your CPA.", "As your CPA, we file on time.", "We're your CPA.", "I am your enrolled agent.", "I'm their CPA."]) {
+      expect({ s, hits: unsupportedOffers(s, EMPTY).filter((h) => h.claim === "licensed_title").length }).toEqual({ s, hits: 1 });
+    }
   });
 });

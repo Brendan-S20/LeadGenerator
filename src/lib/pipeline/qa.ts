@@ -14,6 +14,7 @@ import {
   REVIEW_PLATFORM_SOURCE,
   foldTypography,
   freeOfferKind,
+  licensedTitlesInNameUnsupported,
   unsupportedAction,
   unsupportedNumbers,
   unsupportedOffers,
@@ -1113,6 +1114,21 @@ export function runQaGate(
         }
       });
     }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* KK28-N1: a licensed title in the recorded name. MCL 339.723.            */
+  /* ---------------------------------------------------------------------- */
+
+  // Record level, whatever the pages say: the header draws the name, so a
+  // record naming an accountancy title with no licence behind it cannot render.
+  for (const hit of licensedTitlesInNameUnsupported(facts)) {
+    findings.push({
+      severity: "blocker",
+      rule: "INV-9 licensed-title-in-name",
+      where: `business_facts.${hit.field}`,
+      detail: `The recorded ${hit.field} carries "${hit.match}", a title MCL 339.723 reserves to licensees, and no licenses or certifications entry names it. Add the licence from the LARA lookup, or correct the name. Ruling 2026-10-01 kk28 (KK28-N1).`,
+    });
   }
 
   /* ---------------------------------------------------------------------- */

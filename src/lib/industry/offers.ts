@@ -1362,7 +1362,7 @@ function alwaysOpenByHours(facts: FactsForOffers): boolean {
 const LICENSED_TITLE =
   /\bcertified\s+public\s+accountants?\b|\b(?:certified|chartered|public|registered)\s+accountants?\b|\benrolled\s+agents?\b|\bCPA(?:'?s)?\b|(?<![\w.])C\.\s?P\.\s?A\.(?:'?s\b)?/gi;
 
-type LicensedTitle = "cpa" | "certified accountant" | "chartered accountant" | "public accountant" | "registered accountant" | "enrolled agent";
+export type LicensedTitle = "cpa" | "certified accountant" | "chartered accountant" | "public accountant" | "registered accountant" | "enrolled agent";
 
 /** The one title a match names. CPA and certified public accountant are the same title. */
 function licensedTitleOf(match: string): LicensedTitle | null {
@@ -1372,6 +1372,12 @@ function licensedTitleOf(match: string): LicensedTitle | null {
   const t = /^(certified|chartered|public|registered) accountant/.exec(m);
   return t ? (`${t[1]} accountant` as LicensedTitle) : null;
 }
+
+/** "your" or "their" directly before the title. */
+const CLIENTS_ADVISER = /\b(?:your|their)\s+$/i;
+
+/** The business as the adviser: "we are", "we're", "I am", "I'm" or "as" directly before that word. */
+const ADVISER_IS_US = /\b(?:we\s+are|we're|i\s+am|i'm|as)\s+(?:your|their)\s+$/i;
 
 /** The titles the record's licence and certification entries name, as written. */
 function licensedTitlesOnRecord(facts: FactsForOffers): Set<LicensedTitle> {
@@ -1384,6 +1390,44 @@ function licensedTitlesOnRecord(facts: FactsForOffers): Set<LicensedTitle> {
     }
   }
   return out;
+}
+
+/** A licensed title in the recorded name that no licence or certification entry names. */
+export interface LicensedTitleInName {
+  field: "displayName" | "legalName";
+  /** The title, normalized: "cpa" for CPA, C.P.A. and certified public accountant. */
+  title: LicensedTitle;
+  /** The words as the name writes them. */
+  match: string;
+}
+
+/**
+ * KK28-N1, ruling 2026-10-01 (sprint kk28). MCL 339.723 bars an unlicensed
+ * firm from the accountancy designations "in connection with the firm name",
+ * so a `displayName` or `legalName` carrying one of T1's titles with no
+ * `licenses` or `certifications` entry naming the same title is refused at
+ * the record: at import, at the confirm step and by the gate
+ * (`INV-9 licensed-title-in-name`). Empty means the name is clear. A licensed
+ * firm adds its licence to the record and passes.
+ */
+export function licensedTitlesInNameUnsupported(facts: FactsForOffers): LicensedTitleInName[] {
+  const held = licensedTitlesOnRecord(facts);
+  const out: LicensedTitleInName[] = [];
+  for (const field of ["displayName", "legalName"] as const) {
+    const seen = new Set<LicensedTitle>();
+    for (const m of foldTypography(facts[field] ?? "").matchAll(LICENSED_TITLE)) {
+      const title = licensedTitleOf(m[0]);
+      if (title === null || held.has(title) || seen.has(title)) continue;
+      seen.add(title);
+      out.push({ field, title, match: m[0] });
+    }
+  }
+  return out;
+}
+
+/** KK28-N1 as a predicate: true when the recorded name carries a licensed title no entry supports. */
+export function licensedTitleInNameUnsupported(facts: FactsForOffers): boolean {
+  return licensedTitlesInNameUnsupported(facts).length > 0;
 }
 
 const TABLE: readonly OfferClaim[] = [
@@ -1451,7 +1495,13 @@ const TABLE: readonly OfferClaim[] = [
     pattern: LICENSED_TITLE,
     needs: "a business_facts.licenses or certifications entry naming the same title (CPA and certified public accountant are one title)",
     source: "INV-9; MCL 339.723; ruling 2026-10-01 kk27 (KK27-T1)",
-    supported: (facts, match) => {
+    supported: (facts, match, _year, context) => {
+      // Ruling kk28 (recommended exemption): a title directly after "your" or
+      // "their" names the client's adviser, not the business ("We work
+      // alongside your CPA."), unless "we are", "we're", "I am", "I'm" or
+      // "as" sits directly before that word ("We are your CPA.", "As your
+      // CPA, we file on time.").
+      if (CLIENTS_ADVISER.test(context.before) && !ADVISER_IS_US.test(context.before)) return true;
       const title = licensedTitleOf(match);
       return title !== null && licensedTitlesOnRecord(facts).has(title);
     },

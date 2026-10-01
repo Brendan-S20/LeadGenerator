@@ -103,6 +103,16 @@ the offer scan reads (copy, headings, trust signals, actions, title and meta des
 counts in a question. A false blocker on an FAQ question is the safe direction. No fixture states
 any of these titles.
 
+Ruling kk28 added two rules:
+- **The client's adviser.** A title directly after "your" or "their" names the client's adviser and
+  is not read ("We work alongside your CPA."), unless "we are", "we're", "I am", "I'm" or "as" sits
+  directly before that word ("We are your CPA." and "As your CPA, we file on time." block).
+- **KK28-N1, a title in the name.** A `displayName` or `legalName` carrying a title from the list,
+  with no `licenses` or `certifications` entry naming it, is the record-level blocker `INV-9
+  licensed-title-in-name` in `runQaGate`. It blocks whatever the pages say, so generation and the
+  served gate refuse. `licensedTitleInNameUnsupported(facts)` (and `licensedTitlesInNameUnsupported`
+  for the detail) in `offers.ts` is the shared predicate for import and the confirm step.
+
 ### medical_dental
 Insurance acceptance is a hard binary qualification gate, so it sits near the top, above services
 and above reviews. A patient whose plan is not taken is not a lead at any price.

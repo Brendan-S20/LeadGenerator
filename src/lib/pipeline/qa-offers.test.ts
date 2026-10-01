@@ -500,3 +500,27 @@ describe("KK27-T1: a licensed title on every surface", () => {
     }
   });
 });
+
+/** KK28-N1 through the gate: a record-level blocker, whatever the copy says. */
+describe("KK28-N1: a licensed title in the recorded name", () => {
+  const smith = (extra: Record<string, unknown> = {}) =>
+    BusinessFacts.parse({ ...BASE, legalName: "Smith Books LLC", displayName: "Smith CPA", ...extra });
+  const plain = page([{ kind: "hero", heading: "Bookkeeping", body: "We keep your books." }]);
+  const named = (f: BusinessFacts) => runQaGate([plain], f, "professional_b2b").findings.filter((x) => x.rule === "INV-9 licensed-title-in-name");
+
+  it("must refuse: Smith CPA with no licence, even when no page says CPA", () => {
+    const found = named(smith());
+    expect(found).toHaveLength(1);
+    expect(found[0]!.severity).toBe("blocker");
+    expect(found[0]!.where).toBe("business_facts.displayName");
+    expect(runQaGate([plain], smith(), "professional_b2b").passed).toBe(false);
+  });
+
+  it("must pass: Smith CPA with a Michigan CPA licence on record", () => {
+    expect(named(smith({ licenses: [{ kind: "Michigan Certified Public Accountant", number: "1101000000" }] }))).toEqual([]);
+  });
+
+  it("asks nothing of a name with no licensed title", () => {
+    expect(named(BASE)).toEqual([]);
+  });
+});
