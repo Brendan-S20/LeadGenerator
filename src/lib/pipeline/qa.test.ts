@@ -652,3 +652,33 @@ describe("readability", () => {
     expect(countWords("We fix roofs in Grosse Pointe.")).toBe(6);
   });
 });
+
+/**
+ * PB1 option B: practiceArea routes the sale and is never a fact the site
+ * states, so a claim or trust signal citing it is unsourced, under both
+ * claims contracts.
+ */
+describe("practiceArea is not a claim source (PB1 option B)", () => {
+  const record = BusinessFacts.parse({
+    tenantId: "00000000-0000-4000-8000-0000000000b3",
+    legalName: "Tally Books LLC",
+    displayName: "Tally Books",
+    services: [{ name: "Monthly bookkeeping" }],
+    practiceArea: "bookkeeping",
+  });
+  const meta = "Monthly bookkeeping for small businesses, with a written monthly price before any work starts.";
+  const page = (over: Partial<Section>): SitePage[] => [
+    SitePage.parse({ path: "/", title: "Tally Books", metaDescription: meta, sections: [{ kind: "hero", heading: "Bookkeeping", body: "We keep your books.", claims: [], ...over }] }),
+  ];
+  const unsourced = (pages: SitePage[], contract: 1 | 2) =>
+    runQaGate(pages, record, undefined, undefined, "preview", undefined, contract).findings.filter((f) => f.rule === "INV-9 unsourced-claim");
+
+  it("blocks a claim or a trust signal citing practiceArea", () => {
+    for (const contract of [1, 2] as const) {
+      expect(unsourced(page({ claims: [{ text: "A bookkeeping firm", sourceField: "practiceArea" }] }), contract)).toHaveLength(1);
+      expect(unsourced(page({ signals: [{ value: "Bookkeeping", label: "our practice", sourceField: "practiceArea" }] }), contract)).toHaveLength(1);
+      // A real field still sources.
+      expect(unsourced(page({ claims: [{ text: "Monthly bookkeeping", sourceField: "services" }] }), contract)).toEqual([]);
+    }
+  });
+});

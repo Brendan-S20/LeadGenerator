@@ -1,5 +1,6 @@
 import type { PackId } from "@/lib/industry/packs";
-import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
+import { PRACTICE_AREAS_HELD_FROM_SALE, type BusinessFacts } from "@/lib/schemas/site";
+import { loadProspect, readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 
 /**
  * PB1 (docs/03, section 13.2, "Condition PB1", before `BILLING_LIVE_ENABLED`
@@ -15,8 +16,9 @@ import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
  * professional_b2b tenant is held, read from the served version's
  * `inputs.plan.pack`, the plan its site was built from. A tenant whose pack
  * cannot be shown (nothing served, a version stored without inputs, a read
- * that fails) is held too. A structured, owner-confirmed practice area that
- * lets bookkeeping and consulting through is on the backlog (option B).
+ * that fails) is held too. Option B, the owner-confirmed practice area that
+ * lets accounting, bookkeeping and consulting through, is built below behind
+ * `PRACTICE_AREA_RELEASE_ENABLED`.
  *
  * Callers: `requestMagicLink` and the claim page (claim step 1),
  * `chooseTierAction` and `continueToPaymentAction` (checkout). Each shows its
@@ -26,11 +28,30 @@ import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 
 export const PACKS_HELD_FROM_SALE: readonly PackId[] = Object.freeze(["professional_b2b"]);
 
+/**
+ * PB1 option B (sprint kk27b): within professional_b2b, the practice area on
+ * record releases a sale for accounting, bookkeeping and consulting, and holds
+ * `PRACTICE_AREAS_HELD_FROM_SALE` (law, insurance, financial advice) and an
+ * absent area, as `pack_held`, so PB1a's approved line still applies.
+ *
+ * Off until the owner can confirm the area: the release rests on the owner
+ * having confirmed it at checkout (the facts gate requires every stated fact
+ * confirmed), and that needs `practiceArea` in `CONFIRMABLE_FACT_KEYS`, with
+ * its label and the db provider's field list. A test holds this switch equal
+ * to that membership, so neither moves without the other. Off, every
+ * professional_b2b tenant is held exactly as before.
+ */
+export const PRACTICE_AREA_RELEASE_ENABLED = false as boolean;
+
 export type SaleHold = { readonly held: false } | { readonly held: true; readonly why: "pack_held" | "no_site" | "no_inputs" | "read_failed" };
 
 export interface SaleHoldDeps {
   /** Defaults to the site store's served version. */
   readonly readServed?: (slug: string) => Promise<ServedSite | null>;
+  /** The facts on record, for the practice area. Defaults to the prospect store. */
+  readonly readFacts?: (slug: string) => Promise<BusinessFacts | null>;
+  /** Defaults to `PRACTICE_AREA_RELEASE_ENABLED`. */
+  readonly practiceAreaConfirmable?: boolean;
 }
 
 export async function saleHoldOf(slug: string, deps: SaleHoldDeps = {}): Promise<SaleHold> {
@@ -42,5 +63,15 @@ export async function saleHoldOf(slug: string, deps: SaleHoldDeps = {}): Promise
   }
   if (!served) return { held: true, why: "no_site" };
   if (!served.inputs) return { held: true, why: "no_inputs" };
-  return PACKS_HELD_FROM_SALE.includes(served.inputs.plan.pack) ? { held: true, why: "pack_held" } : { held: false };
+  if (!PACKS_HELD_FROM_SALE.includes(served.inputs.plan.pack)) return { held: false };
+  if (!(deps.practiceAreaConfirmable ?? PRACTICE_AREA_RELEASE_ENABLED)) return { held: true, why: "pack_held" };
+  let facts: BusinessFacts | null;
+  try {
+    facts = await (deps.readFacts ?? (async (s: string) => (await loadProspect(s))?.facts ?? null))(slug);
+  } catch {
+    return { held: true, why: "read_failed" };
+  }
+  const area = facts?.practiceArea;
+  if (!area || (PRACTICE_AREAS_HELD_FROM_SALE as readonly string[]).includes(area)) return { held: true, why: "pack_held" };
+  return { held: false };
 }

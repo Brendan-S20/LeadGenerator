@@ -2,7 +2,8 @@ import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BusinessFacts } from "@/lib/schemas/site";
+import { BusinessFacts, ROUTING_ONLY_FACT_KEYS } from "@/lib/schemas/site";
+import { PRACTICE_AREA_RELEASE_ENABLED } from "@/app/_lib/billing/sale-hold";
 import { SampleRecordRefusal } from "@/lib/schemas/sample";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import {
@@ -57,10 +58,19 @@ const FACTS = BusinessFacts.parse({
 });
 
 describe("the key list", () => {
-  it("is every BusinessFacts key but tenantId and sample, so no stated fact escapes confirmation", () => {
-    const shape = Object.keys(BusinessFacts.shape).filter((k) => k !== "tenantId" && k !== "sample");
+  it("is every BusinessFacts key but tenantId and sample, so no stated fact escapes confirmation (routing-only keys join when their release is on)", () => {
+    // docs/03 ruling kk27: while PRACTICE_AREA_RELEASE_ENABLED is false the
+    // routing-only keys (practiceArea) route nothing and are not confirmable;
+    // once it is true they must be. sale-hold.test.ts pins the flag to this
+    // membership in the other direction.
+    const routing = new Set<string>(ROUTING_ONLY_FACT_KEYS);
+    const shape = Object.keys(BusinessFacts.shape).filter(
+      (k) => k !== "tenantId" && k !== "sample" && (PRACTICE_AREA_RELEASE_ENABLED || !routing.has(k)),
+    );
     expect([...CONFIRMABLE_FACT_KEYS].sort()).toEqual(shape.sort());
     expect(new Set(CONFIRMABLE_FACT_KEYS).size).toBe(CONFIRMABLE_FACT_KEYS.length);
+    if (PRACTICE_AREA_RELEASE_ENABLED) expect(CONFIRMABLE_FACT_KEYS as readonly string[]).toContain("practiceArea");
+    else for (const k of routing) expect(CONFIRMABLE_FACT_KEYS as readonly string[], k).not.toContain(k);
   });
 
   it("is exactly both of 0021's lists, and a superset of 0001's nine", () => {

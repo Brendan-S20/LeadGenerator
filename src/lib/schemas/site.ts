@@ -303,6 +303,35 @@ export type SitePlan = z.infer<typeof SitePlan>;
 export const ClaimsContract = z.union([z.literal(1), z.literal(2)]);
 export type ClaimsContract = z.infer<typeof ClaimsContract>;
 
+/**
+ * The owner-confirmed practice area of a professional business (PB1 option B,
+ * docs/03 rulings kk22 PB1 and kk23 PB1b). It routes the sale and nothing
+ * else: the sale hold refuses the areas in PRACTICE_AREAS_HELD_FROM_SALE and
+ * releases the rest. It is not copy. The model never sees it (both prompts
+ * omit ROUTING_ONLY_FACT_KEYS), no claim or trust signal may cite it, and it
+ * supports no claim word or number in the gate. The values cover the
+ * professional_b2b pack's examples (Law, Accounting, Insurance, Consulting,
+ * Financial advice) plus bookkeeping, which the pack serves (the tallypine
+ * sample) and which the counsel hold does not reach.
+ */
+export const PRACTICE_AREAS = ["law", "accounting", "bookkeeping", "insurance", "financial_advice", "consulting"] as const;
+export const PracticeArea = z.enum(PRACTICE_AREAS);
+export type PracticeArea = z.infer<typeof PracticeArea>;
+
+/**
+ * The practice areas the sale hold refuses until counsel confirms the MRPC item
+ * and compliance registers the insurer and SEC 206(4)-1 rules (ruling kk22,
+ * PB1). Every other area is released. A professional record with no practice
+ * area confirmed is the platform's to hold, failing closed.
+ */
+export const PRACTICE_AREAS_HELD_FROM_SALE = ["law", "insurance", "financial_advice"] as const satisfies readonly PracticeArea[];
+
+/**
+ * Record keys that route a sale and are never a fact the site states: omitted
+ * from the PLAN and WRITE prompts, never a claim source, never claim support.
+ */
+export const ROUTING_ONLY_FACT_KEYS = ["practiceArea"] as const;
+
 /** The confirmed record. The only legitimate input to generation. ADR-0003. */
 export const BusinessFacts = z.object({
   tenantId: z.string().uuid(),
@@ -385,8 +414,23 @@ export const BusinessFacts = z.object({
     .array(z.object({ kind: z.enum(FREE_OFFER_KINDS), terms: z.string().max(160).optional() }))
     .optional(),
   acceptsTexts: z.boolean().optional(),
+
+  /**
+   * PB1 option B: the owner-confirmed practice area, for the sale hold only.
+   * See PRACTICE_AREAS. Optional with no default, like `sample` and
+   * `freeOffers`, so a stored record parses to the value it had and its
+   * `factsDigest` is unchanged.
+   */
+  practiceArea: PracticeArea.optional(),
 });
 export type BusinessFacts = z.infer<typeof BusinessFacts>;
+
+/** The record with every routing-only key removed: what a model may read. */
+export function withoutRoutingFacts(facts: BusinessFacts): BusinessFacts {
+  const out: Record<string, unknown> = { ...facts };
+  for (const key of ROUTING_ONLY_FACT_KEYS) delete out[key];
+  return out as BusinessFacts;
+}
 
 /**
  * Live proof, kept separate from business_facts on purpose.

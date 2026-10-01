@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { BusinessFacts, ClaimsContract, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
+import { BusinessFacts, ClaimsContract, SitePage, SitePlan, withoutRoutingFacts, type ProofFeed } from "@/lib/schemas/site";
 import { StockImageRef } from "@/lib/schemas/stock";
 import { THEME_IDS } from "@/lib/design/themes";
 import type { PresentationRecord } from "@/lib/design/variation";
@@ -164,9 +164,18 @@ export function digestOf(value: unknown): string {
   return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
 }
 
-/** The digest of the facts as the store parses them, so a digest taken at generation and one taken at promote agree. */
+/**
+ * The digest of the facts as the store parses them, so a digest taken at
+ * generation and one taken at promote agree. It leaves out the routing-only
+ * keys (`ROUTING_ONLY_FACT_KEYS`, practiceArea; docs/03 ruling kk27 item 4):
+ * they route a sale and are on no page, so setting one never puts a served
+ * site out of date or costs a regenerate. A record without them digests byte
+ * for byte as before. A change to one still voids an owner's confirmation
+ * once it is confirmable, through the confirmation's per-fact value digest
+ * (`currentConfirmation`), not through this version.
+ */
 export function factsDigest(facts: BusinessFacts): string {
-  return digestOf(BusinessFacts.parse(facts));
+  return digestOf(withoutRoutingFacts(BusinessFacts.parse(facts)));
 }
 
 export function proofDigest(proof: ProofFeed | undefined): string | null {

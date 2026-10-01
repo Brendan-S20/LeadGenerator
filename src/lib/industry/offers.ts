@@ -148,6 +148,13 @@ interface ClaimContext {
 /* Helpers                                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * schemas/site.ts ROUTING_ONLY_FACT_KEYS, restated here because schemas/site.ts
+ * imports this module's FREE_OFFER_KINDS at load, so a value import back would
+ * be a cycle. `site-offers.test.ts` pins the two equal.
+ */
+export const ROUTING_ONLY_KEYS: readonly string[] = ["practiceArea"];
+
 function flatten(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (Array.isArray(value)) for (const v of value) flatten(v, out);
@@ -1848,9 +1855,9 @@ function rankPhrase(text: string, start: number, word: string, facts: FactsForOf
   return null;
 }
 
-/** Every string on the record, the business name included, folded. */
+/** Every string on the record, the business name included, folded. Routing-only keys are not facts. */
 function allFactText(facts: FactsForOffers): string[] {
-  return flatten(facts).map(foldTypography);
+  return flatten(Object.entries(facts).filter(([k]) => !ROUTING_ONLY_KEYS.includes(k)).map(([, v]) => v)).map(foldTypography);
 }
 
 /** The record holds the same word in the same phrase (KK15-P2). */
@@ -2139,7 +2146,9 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
 }
 
 /** Fields that are identifiers or flags, never a number's support. */
-const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses"]);
+// `practiceArea` routes the sale (PB1 option B, ROUTING_ONLY_FACT_KEYS in
+// schemas/site.ts) and supports nothing.
+const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses", ...ROUTING_ONLY_KEYS]);
 
 /** Fields where a dollar amount or a percentage may stand (ruling kk16, P1 rule 6). */
 const MONEY_FIELDS = new Set(["diagnosticFee", "financing", "warranty", "freeOffers", "insuranceLiability"]);

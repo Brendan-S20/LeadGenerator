@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
-import { BusinessFacts } from "@/lib/schemas/site";
+import { BusinessFacts, PRACTICE_AREAS, PRACTICE_AREAS_HELD_FROM_SALE } from "@/lib/schemas/site";
+import { CONFIRMABLE_FACT_KEYS } from "@/app/_lib/sites/attestations";
 import { buildCandidate } from "@/app/_lib/sites/candidate";
 import * as files from "@/app/_lib/sites/files";
 import type { StoredSiteInputs } from "@/app/_lib/sites/inputs";
 import type { ServedSite, StoredSite } from "@/app/_lib/sites/store";
-import { PACKS_HELD_FROM_SALE, saleHoldOf } from "./sale-hold";
+import { PACKS_HELD_FROM_SALE, PRACTICE_AREA_RELEASE_ENABLED, saleHoldOf } from "./sale-hold";
 
 /**
  * PB1 (docs/03, section 13.2, "Condition PB1"): claim and checkout refuse a
@@ -85,5 +86,54 @@ describe("saleHoldOf through the real store (files)", () => {
   it("a site stored without inputs, and a slug with nothing served, are held", async () => {
     expect(await saleHoldOf("bare-site")).toEqual({ held: true, why: "no_inputs" });
     expect(await saleHoldOf("nothing-served")).toEqual({ held: true, why: "no_site" });
+  });
+});
+
+describe("PB1 option B: the practice area releases bookkeeping, accounting and consulting", () => {
+  const firm = async (area: string | undefined, deps: Record<string, unknown> = {}) =>
+    saleHoldOf("pb-firm", {
+      readServed: async () => pack("professional_b2b"),
+      readFacts: async () => ({ ...facts(), ...(area ? { practiceArea: area } : {}) }) as BusinessFacts,
+      practiceAreaConfirmable: true,
+      ...deps,
+    });
+
+  it("releases accounting, bookkeeping and consulting; holds law, insurance, financial advice and an absent area as pack_held", async () => {
+    for (const area of ["accounting", "bookkeeping", "consulting"]) expect(await firm(area), area).toEqual({ held: false });
+    for (const area of [...PRACTICE_AREAS_HELD_FROM_SALE, undefined]) expect(await firm(area), String(area)).toEqual({ held: true, why: "pack_held" });
+  });
+
+  it("covers every practice area: each is either released or held, none forgotten", async () => {
+    for (const area of PRACTICE_AREAS) {
+      const held = (PRACTICE_AREAS_HELD_FROM_SALE as readonly string[]).includes(area);
+      expect(await firm(area), area).toEqual(held ? { held: true, why: "pack_held" } : { held: false });
+    }
+  });
+
+  it("fails closed: no record, or a read that throws, is held", async () => {
+    expect(await firm("bookkeeping", { readFacts: async () => null })).toEqual({ held: true, why: "pack_held" });
+    expect(await firm("bookkeeping", { readFacts: async () => Promise.reject(new Error("down")) })).toEqual({ held: true, why: "read_failed" });
+  });
+
+  it("releases nothing until the owner can confirm the area: while practiceArea is not a confirmable fact, every professional tenant stays held", async () => {
+    expect(await firm("bookkeeping", { practiceAreaConfirmable: false })).toEqual({ held: true, why: "pack_held" });
+  });
+
+  it("the release switch is exactly whether practiceArea is a confirmable fact, so neither can move without the other", () => {
+    expect(PRACTICE_AREA_RELEASE_ENABLED).toBe((CONFIRMABLE_FACT_KEYS as readonly string[]).includes("practiceArea"));
+  });
+
+  it("a trade pack never reads the practice area", async () => {
+    let reads = 0;
+    const out = await saleHoldOf("roofer", {
+      readServed: async () => pack("trades_replacement"),
+      readFacts: async () => {
+        reads += 1;
+        return null;
+      },
+      practiceAreaConfirmable: true,
+    });
+    expect(out).toEqual({ held: false });
+    expect(reads).toBe(0);
   });
 });

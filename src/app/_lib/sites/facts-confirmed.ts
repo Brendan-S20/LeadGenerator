@@ -52,6 +52,8 @@ export interface PaidFactsDeps {
   readonly subscriptionState?: (slug: string) => Promise<SubscriptionState>;
   /** Defaults to `attestationStoreFor()`; null means it cannot be read here. */
   readonly store?: AttestationStore | null;
+  /** The keys a confirmation must cover; defaults to `CONFIRMABLE_FACT_KEYS` (see `currentConfirmation`). */
+  readonly confirmableKeys?: readonly string[];
 }
 
 /** Null when the rebuild may go on; else why a paid tenant's rebuild is refused. */
@@ -68,7 +70,7 @@ export async function paidFactsRefusal(slug: string, facts: BusinessFacts, deps:
   if (!store) return "facts_confirm_unavailable";
   try {
     const rows = await store.attestations.listBySlug(slug);
-    return currentConfirmation(rows, facts, factsDigest(facts)) ? null : "facts_unconfirmed";
+    return currentConfirmation(rows, facts, factsDigest(facts), deps.confirmableKeys) ? null : "facts_unconfirmed";
   } catch {
     return "facts_confirm_unavailable";
   }

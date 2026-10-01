@@ -78,6 +78,18 @@ the one vertical where mobile **converts better** than desktop, 21 percent versu
 
 Criminal defense and personal injury behave like emergency trades. Branch accordingly.
 
+**Practice area routes the sale, never the copy (PB1 option B, rulings kk22 PB1 and kk23 PB1b).**
+`BusinessFacts.practiceArea` is an optional, owner-confirmed value from `PRACTICE_AREAS` in
+`src/lib/schemas/site.ts`: law, accounting, bookkeeping, insurance, financial_advice or consulting.
+That covers the pack's five examples, plus bookkeeping. The sale hold refuses
+`PRACTICE_AREAS_HELD_FROM_SALE` (law, insurance, financial_advice) and releases the rest. It is
+routing only (`ROUTING_ONLY_FACT_KEYS`):
+- PLAN and WRITE never see it (`withoutRoutingFacts`);
+- a claim or trust signal citing it is `INV-9 unsourced-claim`;
+- the claim gate takes no support from it.
+
+It is absent on every fixture, so digests, prompts and renders are unchanged.
+
 ### medical_dental
 Insurance acceptance is a hard binary qualification gate, so it sits near the top, above services
 and above reviews. A patient whose plan is not taken is not a lead at any price.

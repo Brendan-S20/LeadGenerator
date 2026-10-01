@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFFER_RULE, OFFER_RULE_CONTRACT_2, PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM, writeUser } from "./site";
+import { OFFER_RULE, OFFER_RULE_CONTRACT_2, PLAN_SYSTEM, REVIEW_PROVENANCE_RULE, THEME_CHOICE, WRITE_SYSTEM, planUser, writeUser } from "./site";
 import { THEME_IDS } from "@/lib/design/themes";
 import { BusinessFacts, REVIEW_PROVENANCE, SitePlan } from "@/lib/schemas/site";
 import { PACK_IDS } from "@/lib/industry/packs";
@@ -254,5 +254,38 @@ describe("writeUser under claims contract 2 (ADR-0026)", () => {
     // Contract 1 carries neither: its prompt is the recorded one.
     expect(OFFER_RULE).not.toContain("business name exactly as recorded");
     expect(OFFER_RULE).not.toContain("give that number");
+  });
+});
+
+/**
+ * PB1 option B: practiceArea routes the sale and is never shown to a model.
+ * A record carrying it prompts byte for byte as the same record without it.
+ */
+describe("practiceArea never reaches a prompt (PB1 option B)", () => {
+  const facts = BusinessFacts.parse({
+    tenantId: "00000000-0000-4000-8000-0000000000b2",
+    legalName: "Tally Books LLC",
+    displayName: "Tally Books",
+    services: [{ name: "Monthly bookkeeping" }],
+  });
+  const plan = SitePlan.parse({
+    tone: "plainspoken",
+    theme: "harbor",
+    pack: "professional_b2b",
+    pages: [{ path: "/", title: "Home", navLabel: "Home", purpose: "Calls", sections: ["hero", "fees"] }],
+  });
+
+  it("PLAN and WRITE, under both claims contracts, omit it entirely", () => {
+    for (const area of ["law", "bookkeeping", "financial_advice"] as const) {
+      const routed = BusinessFacts.parse({ ...facts, practiceArea: area });
+      expect(planUser(routed)).toBe(planUser(facts));
+      expect(planUser(routed)).not.toContain("practiceArea");
+      for (const contract of [1, 2] as const) {
+        const text = writeUser(routed, plan, plan.pages[0]!, contract);
+        expect(text).toBe(writeUser(facts, plan, plan.pages[0]!, contract));
+        expect(text).not.toContain("practiceArea");
+        expect(text).not.toContain(`"${area}"`);
+      }
+    }
   });
 });

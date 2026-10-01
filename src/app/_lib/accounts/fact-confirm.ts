@@ -44,6 +44,8 @@ export interface FactsGateDeps {
   /** The guarded store; null is postgres without the provider tables. Defaults to `attestationStoreFor()`. */
   readonly store?: AttestationStore | null;
   readonly now?: () => Date;
+  /** The keys a confirmation must cover; defaults to `CONFIRMABLE_FACT_KEYS` (see `currentConfirmation`). */
+  readonly confirmableKeys?: readonly string[];
 }
 
 // ------------------------------------------------------------ display rows
@@ -128,7 +130,7 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
     if (served.inputs.factsSha256 !== factsVersion) return unavailable("site_out_of_date");
 
     const rows = factRows(facts);
-    const confirmation = currentConfirmation(await store.attestations.listBySlug(slug), facts, factsVersion);
+    const confirmation = currentConfirmation(await store.attestations.listBySlug(slug), facts, factsVersion, deps.confirmableKeys);
     const resolved = { facts, factsVersion, store };
     if (confirmation) {
       return { gate: { kind: "confirmed", factsVersion, confirmedAt: confirmation.confirmedAt, rows }, resolved };

@@ -556,8 +556,14 @@ export function currentConfirmation(
   rows: readonly FactAttestationRecord[],
   facts: Readonly<Record<string, unknown>>,
   factsVersion: string,
+  /**
+   * The keys a confirmation must cover. Defaults to `CONFIRMABLE_FACT_KEYS`;
+   * a test passes the release-on set (with practiceArea) to prove a change to
+   * a routing-only fact voids a confirmation once it is confirmable.
+   */
+  keys: readonly string[] = CONFIRMABLE_FACT_KEYS,
 ): ConfirmationSummary | null {
-  const required = statedFactKeys(facts);
+  const required = keys.filter((key) => isStated(facts[key]));
   if (required.length === 0) return null;
   const groups = new Map<string, FactAttestationRecord[]>();
   for (const row of rows) {
@@ -568,7 +574,7 @@ export function currentConfirmation(
   }
   let best: ConfirmationSummary | null = null;
   for (const [confirmationId, group] of groups) {
-    const byField = new Map(group.map((r) => [r.field, r]));
+    const byField = new Map<string, FactAttestationRecord>(group.map((r) => [r.field, r]));
     const covers = required.every((key) => byField.get(key)?.confirmedValueSha256 === factValueDigest(facts[key]));
     if (!covers) continue;
     const confirmedAt = group[0]!.createdAt;

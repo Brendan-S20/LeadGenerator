@@ -1,4 +1,4 @@
-import type { BusinessFacts, ClaimsContract, ProofFeed, ReviewProvenance, Section, SitePage, SitePlan } from "@/lib/schemas/site";
+import { ROUTING_ONLY_FACT_KEYS, type BusinessFacts, type ClaimsContract, type ProofFeed, type ReviewProvenance, type Section, type SitePage, type SitePlan } from "@/lib/schemas/site";
 import { TEMPLATE_OWNED_FIELDS, isTemplateOwned } from "@/lib/industry/fact-templates";
 import { theme, type ThemeId } from "@/lib/design/themes";
 import {
@@ -440,9 +440,10 @@ function servicePages(pages: SitePage[]): SitePage[] {
 /**
  * Fields of the record that are about the record, not about the business. A
  * claim citing one is not sourced by it: `sample: true` says the business is
- * made up, which is the opposite of a fact about it (SG1).
+ * made up, which is the opposite of a fact about it (SG1), and a routing-only
+ * key (`practiceArea`, PB1 option B) routes the sale and is never copy.
  */
-const NOT_A_FACT = new Set(["sample"]);
+const NOT_A_FACT = new Set<string>(["sample", ...ROUTING_ONLY_FACT_KEYS]);
 
 /** Every string value on a page, keys excluded. */
 function pageStrings(value: unknown): string[] {
