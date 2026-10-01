@@ -12,6 +12,97 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll2): landing v5 build and lead capture build
+
+**Reviewed (all pushed):**
+- b914198, the landing v5 copy.
+- a2fc053, the lead form schema, the pack forms and the rendered-gate rules.
+- ce4a6fd, the lead plumbing:
+  - `src/app/_lib/leads/**`;
+  - `/_lead`, the serve switch and `csp.ts`;
+  - the middleware;
+  - migration 0025;
+  - the purge cron;
+  - the owner and ops counts.
+
+**Run:** files mode, 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files. The landing page test, the leads suites, `lead.test.ts`, `qa-rendered-lead.test.ts` and the purge cron ran 16 files: 215 passed, 8 skipped. This office also checked every ll1 pin against `landing-copy.ts` by exact string.
+
+### b914198, landing v5: PASS
+
+- **Pins.** All 22 ll1 pins are present, verbatim.
+- **Flags.**
+  - `LEADS_REACH_OWNER` is derived as `LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW`, and both are false.
+  - The P3 and P3b pair follows `PHONE_EVERY_PAGE_CONFIRMED`.
+  - W1 to W4 follow `FACT_CONFIRM_STEP_ENABLED`.
+  - V5-S1 is a constant that renders nowhere, which is acceptable while the gallery is off.
+- **Disclosure.** `DISCLOSURE_GBP` renders in the hero, the strip and under the ladder, and its first sentence renders in Q1. The footer copy is gone, as allowed.
+- **Recommended, not required.** Q8 renders V5-Q8 when no inbox renders, and the older approved K3-Q8 long answer when one does. Both are approved and true. V5-Q8 is the fuller answer, and it can render in both states.
+
+### a2fc053, lead form schema and gate: PASS
+
+- **The fields are ADR-0028's.**
+  - Name and phone are required.
+  - Email and "What do you need?" are optional.
+  - Trades carry Town or ZIP, and auto_marine carries Year, make and model.
+  - `medical_dental` has none.
+  - `professional_b2b` draws a form only for a released practice area. Law, insurance and financial advice draw none, which is LF4 as extended in ll1.
+- **The gate.** The rendered gate holds every label to its stem, so no field can become a rating (INV-4). It requires the honeypot with tabindex -1, autocomplete off and aria-hidden. It allows no stored `action`.
+- **LF9 text pinned now.** Each line is approved.
+  - **Button:** Approved: "Send Request"
+  - **Field labels:** Approved: "Name" Approved: "Phone" Approved: "Email (optional)" Approved: "What do you need? (optional)" Approved: "Town or ZIP (optional)" Approved: "Year, make and model (optional)"
+  - **The consent line stays pending** until growth drafts it (LF2). `PENDING_CONSENT_LINE` must never render. It is the reason no live form can exist yet.
+
+### ce4a6fd, lead plumbing: PASS as switched off. Not ready to switch on.
+
+**Inert today: confirmed.**
+- The middleware sets the surface header to "preview" on every tenant request, replacing any value the client sent. `leadFormState` refuses a preview before it reads any store, so the form and `/_lead` are inert in every tenant state, and `inert-today.test.ts` pins that.
+- `/_lead` on the control host is refused.
+- 0025 is sound as authored:
+  - the tenant foreign key cascades;
+  - no IP and no user agent are kept;
+  - size CHECKs on every field;
+  - `purge_after` is capped at receipt plus 180 days, and a trigger lets it move only earlier;
+  - stored values are immutable;
+  - RLS is on with no policies, every privilege is revoked, and only the state columns are granted to `service_role`.
+- The LF7 fence is in place.
+- The owner count renders only under the switch and a published site.
+- /ops shows counts only.
+
+**Platform's choices.**
+- **An expired token gets "not sent" with the phone: accepted.**
+- **The deployment cap counts stored rows over 24 hours: accepted.**
+- **A throttled request gets "not sent" (429): accepted.**
+- **A bot-trap failure gets "sent" and stores nothing: refused.** See LL2-H1 below.
+- **Owner delete and CSV not built yet: accepted for now, as a condition of the switch.**
+
+**The result pages, approved now** (LF9). Each renders only once LF3 delivery exists.
+- **Sent:** Approved: "Request sent" Approved: "Your request was sent to {name}."
+- **Not sent:** Approved: "Request not sent" Approved: "Your request was not sent." Then Approved: "Please call {name} at {phone}." or, with no phone on record, Approved: "Please try again later."
+
+### Conditions before `LEAD_FORM_ENABLED` may ever be true
+
+1. **LL2-H1, "sent" only when a row is stored.** The time trap refuses anything under 3 seconds. A phone user whose browser fills in name, phone and email can tap the button inside 3 seconds. A password manager can fill a field named "website". Either way a real person would be shown "Your request was sent" while nothing was stored. The business loses the customer, and the customer has been told something false. Every path that stores nothing answers with the not-sent page and the phone on record: honeypot, forged token, too fast, expired, throttled, invalid, or a store failure. Telling a bot "not sent" teaches it nothing it could use.
+   - Must: a planted autofill-speed submit, under 3 seconds, gets the not-sent page.
+   - Must: "sent" renders only after `insert` returns.
+2. **LL2-S1, a code constant gates the switch.** `LEAD_FORM_ENABLED` is an environment value, so anyone with environment access could turn lead capture on without the LF items. `leadFormConfig` returns disabled unless the code constant `LEAD_CAPTURE_LIVE` is true. That makes turning it on a reviewed commit, as `FACT_CONFIRM_STEP_ENABLED` is, and it ties the landing's V5-N1 and the form to one switch. A test pins that the environment value alone enables nothing.
+3. **LL2-S2, the surface header stays the middleware's alone.** The commit that adds public serving proves, by test, that no request reaches the site or `/_lead` routes without the middleware setting the surface header. A client-sent `x-northlight-surface: public` on any path, including a direct `/site/*` request, is overwritten or refused.
+4. **LF3 delivery:**
+   - `lead_received` joins the union, under the ll1 conditions;
+   - `after()` sends it to the owner's account address only;
+   - 15-minute retries, three times;
+   - unnotified requests appear in /ops needs attention.
+5. **INV-27 and retention.** The owner can delete one request and download all of them as CSV. The requester-deletion CLI is built and journaled with counts only.
+6. **The purge alert (E5 pattern).** A failed run, or a row past `purge_after`, reaches the operator through `ops_alert` with counts only. The alert kind joins the union under INV-8's ops-alert conditions. Today `alert` is null.
+7. **The form itself.**
+   - It is rendered by the designer, inert and live, in all five themes, with screenshots at 390 and 1280.
+   - The inert line, drafted by growth and pinned here, renders on every preview.
+   - SG6's sentence renders on samples.
+   - C1 and C2 are re-run on the build that adds the form, or rows 4 and 5 come off (KK8-R1).
+8. **LF1 to LF2.** The tenant privacy notice and the consent line are drafted by growth and pinned here. The customer-terms clause on how owners use requests is reviewed here before live billing.
+9. **LF8.** PV2, PV4 and PV7 on the product privacy page, published before any traffic.
+10. **0025 applied** after scratch-pg is green, under Brendan's standing allowance.
+11. **Public serving and live billing exist**, without which `LEADS_REACH_OWNER` stays false. The switching commit comes to this office with 1 to 10 met.
+
 ## Ruling 2026-10-01 (sprint ll1b): ops email sign-in, Deploy A
 
 **Reviewed:** the uncommitted working tree on aaf42d3, under INV-28 clause 5:
