@@ -204,6 +204,26 @@ Operator acts that change in postgres mode:
   the slug is regenerated. Its labels follow `DATA_BACKEND`: in postgres mode they name the live
   database, and crawl-only prospects (candidates, no record) read "crawl only".
 
+### Practice area: set only from a named source (operator runbook, docs/03 ruling kk27)
+
+A `professional_b2b` record carries `practiceArea` in its `facts.json`, one of law, accounting,
+bookkeeping, insurance, financial_advice or consulting. It routes the sale and nothing else: law,
+insurance and financial advice stay held (PB1), and an absent area is held too.
+
+Practice area (PB1, docs/03 ruling kk27): set accounting, bookkeeping or consulting only after checking the business's own website or a public registry (State Bar of Michigan directory, DIFS licence lookup, FINRA BrokerCheck or SEC adviser search, LARA), never the owner's note alone, and name the source with --verified-source.
+
+If any source shows law, insurance or financial advice, record that held area, even when it is not the main line of work.
+
+Sources by name: "own website", "State Bar of Michigan directory", "DIFS licence lookup", "FINRA BrokerCheck", "SEC adviser search", "LARA".
+
+- **Import.** `scripts/import-prospect.ts --verified-source "LARA" <slug>` imports a record whose
+  area is released; without the flag it is refused. A held area or none needs no source. The line
+  printed names the area and the source.
+- **Owner reports.** `npm run facts:corrections -- resolve ... --verified-source "<name>"` is required
+  for a report that names the practice area. Until a migration gives the resolution a column for
+  the source (0021's resolution columns cannot hold it), such a report is refused rather than
+  resolved without its source. Reports that do not name the area resolve as before.
+
 ### Clearing a qa_failed generation (operator runbook)
 
 A failed generation is bounded, not retried: the request path serves the failure (the preview's

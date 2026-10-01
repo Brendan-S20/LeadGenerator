@@ -3,7 +3,8 @@ import { runFactCorrectionsCli } from "../src/app/_lib/sites/attestations-cli";
 
 /**
  * `npm run facts:corrections -- list <slug>` and
- * `npm run facts:corrections -- resolve <slug> <id> --outcome facts_updated|no_change_needed --operator "First Last"`.
+ * `npm run facts:corrections -- resolve <slug> <id> --outcome facts_updated|no_change_needed --operator "First Last"`,
+ * plus `--verified-source "<name>"` for a report naming the practice area (docs/03 ruling kk27; docs/11).
  * L10-kk2: an owner's report that a fact is wrong holds checkout until an
  * operator resolves it here. The logic and exit codes are in
  * src/app/_lib/sites/attestations-cli.ts. The backend follows DATA_BACKEND;

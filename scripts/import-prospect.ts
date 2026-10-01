@@ -4,7 +4,12 @@
  * nothing reads data/prospects/, so a record prepared there becomes a preview
  * tenant only through this.
  *
- *   npx tsx --env-file=.env.local scripts/import-prospect.ts <slug> [<slug> ...] [--no-proof]
+ *   npx tsx --env-file=.env.local scripts/import-prospect.ts <slug> [<slug> ...] [--no-proof] [--verified-source "<name>"]
+ *
+ * A record whose practiceArea is released (accounting, bookkeeping,
+ * consulting) is imported only with --verified-source naming the website or
+ * public registry checked (docs/03 ruling kk27; the rule and the source names
+ * are in docs/11 and in the usage text).
  *
  * A record without proof.json is refused with a warning (any reviews section
  * would fail the QA gate under INV-22 and the preview would serve 503);

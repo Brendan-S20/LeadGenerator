@@ -5,6 +5,7 @@ import {
   type CorrectionResolution,
 } from "./attestations";
 import { redactLiveLinks } from "@/app/_lib/ops/outbox";
+import { PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sources";
 
 /**
  * The operator's command for owner fact reports (L10-kk2), the logic. A report
@@ -20,6 +21,12 @@ import { redactLiveLinks } from "@/app/_lib/ops/outbox";
  * `no_change_needed`: the operator checked and the record stands; the owner
  * confirms the same version. Either way the owner confirms again: resolving
  * never confirms on anyone's behalf. No free text is taken from the operator.
+ *
+ * A report naming `practiceArea` (docs/03 ruling kk27, item 2) resolves only
+ * with `--verified-source "<name>"`, one of the ruling's sources, recorded
+ * with the resolution. 0021's resolution columns (resolved_at, resolved_by,
+ * resolution) cannot hold it, so until a migration adds a column for it such
+ * a report is refused with the source named, never resolved without it.
  *
  * The wrapper is `scripts/fact-corrections.ts` (`npm run facts:corrections`);
  * it calls `runFactCorrectionsCli(process.argv.slice(2), io, { store:
@@ -40,7 +47,8 @@ export interface FactCorrectionsCliDeps {
 
 const USAGE = [
   "usage: npm run facts:corrections -- list <slug>",
-  `       npm run facts:corrections -- resolve <slug> <id> --outcome ${CORRECTION_RESOLUTIONS.join("|")} --operator "First Last"`,
+  `       npm run facts:corrections -- resolve <slug> <id> --outcome ${CORRECTION_RESOLUTIONS.join("|")} --operator "First Last" [--verified-source "<name>"]`,
+  ...PRACTICE_AREA_RULE_LINES,
 ].join("\n");
 
 function isResolution(value: string | undefined): value is CorrectionResolution {
@@ -83,11 +91,13 @@ export async function runFactCorrectionsCli(argv: readonly string[], io: FactCor
   const [id, ...flags] = rest;
   let outcome: string | undefined;
   let operator: string | undefined;
+  let sourceArg: string | undefined;
   for (let i = 0; i < flags.length; i += 1) {
     const flag = flags[i];
     const value = flags[i + 1];
     if (flag === "--outcome" && value !== undefined) outcome = value;
     else if (flag === "--operator" && value !== undefined) operator = value;
+    else if (flag === "--verified-source" && value !== undefined) sourceArg = value;
     else {
       io.err(USAGE);
       return 2;
@@ -97,6 +107,29 @@ export async function runFactCorrectionsCli(argv: readonly string[], io: FactCor
   if (!id || !isResolution(outcome) || !operator || operator.trim() === "") {
     io.err(USAGE);
     return 2;
+  }
+
+  // Ruling kk27 item 2: a report naming the practice area needs a named
+  // source; a source given for any other report is refused, so nothing
+  // implies it was recorded.
+  let namesArea: boolean;
+  try {
+    const report = (await deps.store.corrections.listBySlug(slug)).find((c) => c.id === id);
+    namesArea = (report?.fields as readonly string[] | undefined)?.includes("practiceArea") ?? false;
+  } catch (err) {
+    io.err(`fact-corrections: could not read (${err instanceof Error ? err.message : "unknown error"}). Nothing was changed.`);
+    return 3;
+  }
+  const source = sourceArg === undefined ? null : verifiedSourceOf(sourceArg);
+  if (namesArea ? source === null : sourceArg !== undefined) {
+    io.err(USAGE);
+    return 2;
+  }
+  if (namesArea) {
+    io.err(
+      `fact-corrections: refused. This report names the practice area, and its resolution must record the source checked (${source}); 0021's resolution columns cannot record the source yet. Nothing was changed; a migration adding the source comes first.`,
+    );
+    return 1;
   }
 
   try {

@@ -3432,3 +3432,14 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-10-01, sprint kk27, architect: ADR-0027 (docs only)
 - New docs/adr/0027-routing-only-facts-outside-the-facts-digest.md, Accepted per ruling kk27 item 4: the facts digest covers exactly the facts that can reach a page; routing-only keys are out of it, and per-fact value digests still void a changed area's confirmation. Checked against inputs.ts, site.ts, facts-digest-routing.test.ts; no code touched.
 - Owed (designer): a render test that a record with and without each ROUTING_ONLY_FACT_KEYS key renders byte-identical HTML in five themes; today only prompts and the gate are guarded. A key leaving the list changes digests and needs a migration note with the carrying-record count.
+
+### 2026-10-01, sprint kk28, pipeline-engineer: KK27-T1 accountancy titles
+- New offers.ts row `licensed_title` (MCL 339.723): CPA/C.P.A./certified public accountant, certified, chartered, public and registered accountant, and enrolled agent pass only on a `licenses` or `certifications` entry naming the same title. A name, description, differentiator or person's credential never supports one, and it counts in a question. It reads every gated surface with no qa.ts wiring.
+- Proof: 5 tests red on a833049, all green after; 439 of 439 hashes identical (45 prompts); tsc 0; src/lib, site, _lib/sites: 140 files, 3021 passed.
+
+### 2026-10-01, sprint kk28, designer: ADR-0027 renderer guard
+- `src/lib/render/routing-facts.test.ts`: renders all 8 fixtures with and without each value of every `ROUTING_ONLY_FACT_KEYS` key (6 practice areas). Each combination is checked on every page, in all five themes, banner on and off, under claims contracts 1 and 2, and must be byte-identical. That is the full cross product, about 2.2s. A key added without values fails tsc. The test went red when html.ts was made to read `practiceArea`, then green after the revert. tsc clean; src/lib/render 6 files, 142 passed.
+
+### 2026-10-01, sprint kk28, platform-engineer: ruling kk27 item 2, a practice area set only from a named source (uncommitted)
+- `sites/practice-area-sources.ts` holds the closed source list and the rule lines, which a test pins in docs/11 and in both commands' usage. import-prospect refuses a released area without `--verified-source` and prints the area and source. facts:corrections requires the source for a report naming practiceArea, then refuses that resolution: 0021 has no column to record the source, so I propose a migration. Reports not naming the area are unchanged.
+- Red first (6 failing, then 10/10). tsc 0; `vitest run src/app`: 177 files, 1875 passed, 108 skipped, both fences green.

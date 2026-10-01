@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/providers/db/types";
 import * as files from "./files";
 import * as postgres from "./postgres";
+import { isReleasedArea, PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sources";
 import type { StoreRoots } from "./store";
 
 /**
@@ -27,9 +28,19 @@ import type { StoreRoots } from "./store";
  * one by one on purpose: ADR-0017 decision 6 says the file records are demo
  * data and the tables start empty, so this is not a bulk backfill.
  *
- * Prints the slug and an outcome per line, never a fact value. Exit codes: 0
- * all imported; 1 any slug had no record, was refused for missing proof, or
- * failed; 2 usage; 3 could not run.
+ * PRACTICE AREA (docs/03 ruling kk27, item 2): a record whose
+ * `practiceArea` is released (accounting, bookkeeping, consulting) is
+ * imported only with `--verified-source "<name>"`, one of the ruling's
+ * sources (`./practice-area-sources.ts`): the operator checked the
+ * business's own website or a public registry, never the owner's note. A
+ * held area (law, insurance, financial advice) or none needs no source,
+ * because holding is the safe direction. The line names the area and the
+ * source.
+ *
+ * Prints the slug and an outcome per line, never a fact value other than the
+ * practice area (a closed enum, never copy). Exit codes: 0 all imported; 1
+ * any slug had no record, was refused for missing proof or an unverified
+ * area, or failed; 2 usage; 3 could not run.
  */
 
 export interface ImportIo {
@@ -42,14 +53,28 @@ export interface ImportDeps {
   roots: StoreRoots;
 }
 
-const USAGE = "usage: import-prospect [--no-proof] <slug> [<slug> ...]";
+const USAGE = ['usage: import-prospect [--no-proof] [--verified-source "<name>"] <slug> [<slug> ...]', ...PRACTICE_AREA_RULE_LINES].join("\n");
 const NO_PROOF_FLAG = "--no-proof";
+const SOURCE_FLAG = "--verified-source";
 
 export async function runImportCli(argv: readonly string[], io: ImportIo, deps: ImportDeps): Promise<number> {
-  const allowNoProof = argv.includes(NO_PROOF_FLAG);
-  const rest = argv.filter((arg) => arg !== NO_PROOF_FLAG);
-  const slugs = rest.filter((arg) => !arg.startsWith("-"));
-  if (slugs.length === 0 || slugs.length !== rest.length) {
+  let allowNoProof = false;
+  let sourceArg: string | undefined;
+  const slugs: string[] = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]!;
+    if (arg === NO_PROOF_FLAG) allowNoProof = true;
+    else if (arg === SOURCE_FLAG && sourceArg === undefined && argv[i + 1] !== undefined) {
+      sourceArg = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith(`${SOURCE_FLAG}=`) && sourceArg === undefined) sourceArg = arg.slice(SOURCE_FLAG.length + 1);
+    else if (arg.startsWith("-")) {
+      io.err(USAGE);
+      return 2;
+    } else slugs.push(arg);
+  }
+  const source = sourceArg === undefined ? null : verifiedSourceOf(sourceArg);
+  if (slugs.length === 0 || (sourceArg !== undefined && source === null)) {
     io.err(USAGE);
     return 2;
   }
@@ -85,10 +110,17 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
         continue;
       }
     }
+    const area = record.facts.practiceArea;
+    if (isReleasedArea(area) && source === null) {
+      io.out(`refused         ${slug}  (practice area ${area} is released only with ${SOURCE_FLAG}; see docs/11)`);
+      failures += 1;
+      continue;
+    }
+    const areaNote = area === undefined ? "" : isReleasedArea(area) ? `  practice area ${area}, verified against ${source}` : `  practice area ${area} (held)`;
     try {
       const existed = (await db.tenants.getBySlug(slug)) !== null;
       await postgres.saveProspect(db, record);
-      io.out(`${existed ? "updated " : "imported"}        ${slug}`);
+      io.out(`${existed ? "updated " : "imported"}        ${slug}${areaNote}`);
     } catch (err) {
       io.out(`failed          ${slug}  ${nameOf(err)}`);
       failures += 1;
