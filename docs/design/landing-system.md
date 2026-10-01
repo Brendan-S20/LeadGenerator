@@ -1,8 +1,8 @@
-# The landing design system (proposal, sprint ll1)
+# The landing design system (sprint ll1)
 
-**Status: proposal, not built.** Owner: designer. Audit and proposal only; no source file changed in
-ll1. On acceptance this becomes `docs/05-design-system.md` section 10.3 and replaces the landing's
-ad hoc values; until then section 10, 10.1 and 10.2 describe what ships.
+**Status: built, 2026-10-01.** Owner: designer. Brendan approved it ("Build it") and it shipped in
+the same sprint, uncommitted at the time of writing. Section 7 records where the build departs
+from the proposal below. `docs/05-design-system.md` section 10.3 points here.
 
 Scope: CustomerReady's own front house at the control host root (`src/app/control/_components/landing.tsx`,
 `site-chrome.tsx`, `tier-ladder.tsx`, `product-surface.ts`), and by extension every control page that
@@ -307,7 +307,7 @@ air between the disclosure and the phone at 390; step paragraphs double spaced; 
 drew a tenant first screen with the call bar on it, which 6.1 forbids, so it now draws the scrolled
 state.
 
-## 5. Migration, when accepted
+## 5. Migration (done in this order, ll1)
 
 One writer per file, in this order, each step screenshot-proven at 390 and 1280:
 
@@ -332,3 +332,42 @@ untouched.
   (its rows are claims about other sellers and go through compliance, including the banned Hibu
   twelve-month line).
 - **Brendan:** whether an inbound number exists at all (3.5).
+
+## 7. As built (ll1), where it departs from the proposal
+
+- **Token names** extend the existing set rather than renaming it: `--np-radius-s|m|l|pill` (8, 12,
+  20, 999), `--np-shadow-raise|lift`, type `--np-display|title|figure|h3|lead|body|small|micro`,
+  space `--np-band|band-s|head-gap|gap|wrap|gutter`, colours as in 3.1, plus `--np-surface-frost`
+  (the header's 94 percent surface, kept as one named rgba because `color-mix` has no safe fallback
+  there). All on `:root` in `product-surface.ts`.
+- **A ninth type role, `--np-h2` 22 to 26,** for a section heading in a narrow app column (claim,
+  account), where the 44px title would crowd the form. The landing uses it once, at Archivo, for the
+  proof strip's three smaller cells, so Archivo's floor is 22px, not 24.
+- **`.np` sets `line-height:1.6`.** It never set one, so any paragraph without its own class drew at
+  the browser's `normal` (about 1.15). Found in a screenshot of the who and steps bands.
+- **The ownership panel is a ledger under the hero,** full width, three columns from 900px and
+  stacked below. In the phone column it would have covered the call bar the rings come from. It
+  sits above the rings (`z-index:1`); without that the rings drew across it.
+- **The hero art has no svg.** kk5 W1 refuses an svg inside `.hero-art`, so the call pill carries the
+  signal dot instead of a phone glyph and the panel's house is a CSS `clip-path`. W1 is unchanged.
+- **Rows 2 and 3 of "Checked before you see it" are gone with the showcase.** Row 2's caption ends
+  "for each design" and prints five medians; row 3 counts the designs' versions. Neither stands
+  without naming the designs and no replacement sentence was written, so the band carries row 4,
+  the note and the date. `speedRow` still reads the record.
+- **Band tones** after the showcase left: surface hero, ink strip, surface who, alt what you get,
+  surface listing, alt how it works, ink checked, alt pricing, surface refusals, alt questions to
+  ask, surface founder note, alt questions, ink ask. No neighbours match; three ink bands. The
+  refusals moved off ink to keep the count at three.
+- **Patterns used:** who we build for is a ruled ledger; what you get and listing are the two
+  card-grid bands; how it works is the node line; the refusals and the questions to ask are ruled
+  lists; the founder note is prose with no box (the kk10 markup and "quiet card" pins hold).
+- **No call button outside the illustration.** Brendan: no CustomerReady number.
+- **Not changed, flagged:** the CONFIRM wizard's own inputs (`confirm/page.tsx`,
+  `confirm/details/page.tsx`) still draw `--np-line` edges at 1.26:1; they are outside this
+  sprint's paths. `/samples` and `/privacy` with their flags off serve Next's default unstyled 404.
+
+Proof (ll1 build): `scratchpad/ll1-build/shots/` (landing fold and full, 14 section crops per
+width, sent state, samples and privacy flag-off, claim, account facts step, confirmed, checkout,
+account active, each at 390 and 1280), `report.json` (every `scrollWidth` equal to the viewport,
+0 off-host requests), `lighthouse/` (landing, mobile, three runs). [M] Rendered input edge on
+`/claim`: 3.59:1, was 1.26:1.

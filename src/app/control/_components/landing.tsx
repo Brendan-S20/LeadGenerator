@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
 import { preload } from "react-dom";
-import { fallbackFaceCss, fontHref, primaryFace, themeFontFiles } from "@/lib/design/fonts/faces";
-import type { FontFile } from "@/lib/design/fonts/types";
-import type { Theme } from "@/lib/design/themes";
-import { THEME_IDS, THEMES, type ThemeId } from "@/lib/design/themes";
-import { fluid } from "@/lib/design/tokens";
-import { MOTIFS, everyPresentation, optionsFor } from "@/lib/design/variation";
-import { checkPresentation } from "@/lib/design/contrast";
+import { fontHref } from "@/lib/design/fonts/faces";
+import { FALLBACK_LOCALS, FALLBACK_METRICS } from "@/lib/design/fonts/fallback";
+import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import { iconSvg, packIcon } from "@/lib/design/icons";
+import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
@@ -61,16 +58,10 @@ import {
   ASK_NOTICE,
   ASK_PRICE,
   ASK_WRITING,
-  CHECKED_CONTRAST,
   CHECKED_HEADING,
   CHECKED_NOTE,
   CHECKED_OFFHOST,
-  CHECKED_SPEED,
-  DESIGN_CAPTIONS,
-  DESIGNS_HEADING,
-  designsLead,
   GET_CHECKED_HOME,
-  HARBOR_CAPTION_NO_OFFICES,
   LISTING_HEADING,
   LISTING_PROFILE,
   LISTING_SITE,
@@ -85,7 +76,7 @@ import {
   FOUNDER_INTRO,
   FOUNDER_SIGNATURE,
 } from "./landing-copy";
-import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
+import { LANDING_PROOF_RUN, offHostRow, proofDateLabel } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { TierLadder } from "./tier-ladder";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -185,9 +176,11 @@ export function Landing({ state }: { state: LandingState }) {
       <main className="lp">
         {/* 12.3 hero: result first, the price beside the button. No product
             shot until FX2 (a servable, labeled sample): the art beside the
-            words is a text-free wireframe in the foundry palette, no business,
-            no number, no words, hidden from assistive tech. The ownership
-            panel sits over its corner (12.1, as shipped). */}
+            words is a text-free phone wireframe in the product palette, no
+            business, no number, no words, hidden from assistive tech, with
+            the signal rings centred on its call bar
+            (docs/design/landing-system.md 3.7 and 3.8). The ownership panel (12.1) is the ledger
+            under the hero, so it never covers the call bar. */}
         <section className="np-section hero">
           <div className="np-container hero-grid">
             <div className="hero-words">
@@ -206,33 +199,35 @@ export function Landing({ state }: { state: LandingState }) {
             </div>
             <div className="hero-visual">
               <HeroArt />
-              <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
-                <p className="own-title">{OWN_PANEL_TITLE}</p>
-                <dl className="own-list">
-                  <div className="own-row">
-                    <dt>
-                      <Icon name="globe" />
-                      Domain
-                    </dt>
-                    <dd>{DOMAIN_IF_WE_REGISTER}</dd>
-                  </div>
-                  <div className="own-row">
-                    <dt>
-                      <Icon name="site" />
-                      Site
-                    </dt>
-                    <dd>{PANEL_SITE_ROW}</dd>
-                  </div>
-                  <div className="own-row">
-                    <dt>
-                      <Icon name="pin" />
-                      Google profile
-                    </dt>
-                    <dd>{PANEL_PROFILE_ROW}</dd>
-                  </div>
-                </dl>
-              </aside>
             </div>
+          </div>
+          <div className="np-container">
+            <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
+              <p className="own-title">{OWN_PANEL_TITLE}</p>
+              <dl className="own-list">
+                <div className="own-row">
+                  <dt>
+                    <Icon name="globe" />
+                    Domain
+                  </dt>
+                  <dd>{DOMAIN_IF_WE_REGISTER}</dd>
+                </div>
+                <div className="own-row">
+                  <dt>
+                    <Icon name="site" />
+                    Site
+                  </dt>
+                  <dd>{PANEL_SITE_ROW}</dd>
+                </div>
+                <div className="own-row">
+                  <dt>
+                    <Icon name="pin" />
+                    Google profile
+                  </dt>
+                  <dd>{PANEL_PROFILE_ROW}</dd>
+                </div>
+              </dl>
+            </aside>
           </div>
         </section>
 
@@ -294,10 +289,6 @@ export function Landing({ state }: { state: LandingState }) {
         {/* 13.4, after what you get. */}
         <ListingAndSite />
 
-        {/* 13.3: the five themes, drawn from their own tokens, with the
-            pinned heading, lead and captions (docs/05 section 10.2). */}
-        <ThemeShowcase />
-
         {/* 12.6: 8.5 steps 1 and 2 until version L, the pay step by the live
             gate, then after you pay. */}
         <section className="np-section" id="how-it-works">
@@ -336,7 +327,7 @@ export function Landing({ state }: { state: LandingState }) {
         </section>
 
         {/* 12.8 */}
-        <section className="np-section on-ink" id="will-not">
+        <section className="np-section" id="will-not">
           <div className="np-container">
             <h2 className="np-h1 sec-title">{WILL_NOT_HEADING}</h2>
             <ul className="will-not">
@@ -516,8 +507,6 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
 
 /** 13.2's rows in order, the pack each names. Its icon is the pack's own mark from the trade icon set. */
 const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine", "showroom_retail", "professional_b2b"];
-/** Whether 13.2 carries the bookkeeping row, which Harbor's caption and 13.5 row 5 couple to. */
-const BOOKKEEPING_LISTED = WHO_PACKS.includes("professional_b2b");
 
 function PackIcon({ pack }: { pack: PackId }) {
   // The same inline SVG a tenant site draws: aria-hidden, focusable false, no text.
@@ -576,52 +565,30 @@ function ListingAndSite() {
 }
 
 /**
- * 13.5. Row 2 and row 4 print only from `LANDING_PROOF_RUN` (C1, C2); row 3
- * is computed here from every presentation the design system can render.
- * Row 1 is refused (INV-16); row 5 is off while the bookkeeping row ships.
+ * 13.5. Row 4 prints only from `LANDING_PROOF_RUN` (C2). Row 1 is refused
+ * (INV-16); row 5 is off while the bookkeeping row ships. Rows 2 and 3 left
+ * with the design showcase in sprint ll1 (Brendan: stop revealing the
+ * templates): row 2's caption and medians are per design and row 3 counts the
+ * designs' versions, so neither stands without naming the designs, and no
+ * replacement sentence is written here. `speedRow` still reads the record, so
+ * the run stays checked against its files.
  */
-const PRESENTATIONS = everyPresentation();
-const AA_PASSING = PRESENTATIONS.filter((p) => checkPresentation(p).length === 0).length;
-/** "135 of 135", or null the day one fails: the row never prints a partial count. */
-export const CONTRAST_FIGURE = AA_PASSING === PRESENTATIONS.length ? `${AA_PASSING} of ${PRESENTATIONS.length}` : null;
-
 function CheckedBeforeYouSee() {
-  const speed = speedRow();
   const offHost = offHostRow();
-  const measured = speed !== null || offHost;
   return (
     <section className="np-section on-ink" id="checked">
       <div className="np-container chk-grid">
         <div className="chk-main">
           <h2 className="np-h1 sec-title">{CHECKED_HEADING}</h2>
-          <ul className="chk-rows">
-            {speed ? (
-              <li className="chk-row">
-                <p className="chk-figure">{speedFigure(speed)}</p>
-                <p className="chk-caption">{CHECKED_SPEED}</p>
-                <ul className="chk-designs">
-                  {speed.map((r) => (
-                    <li key={r.theme}>
-                      <span className="chk-design">{THEMES[r.theme].label}</span> <span className="chk-score">{String(r.median)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ) : null}
-            {CONTRAST_FIGURE ? (
-              <li className="chk-row">
-                <p className="chk-figure">{CONTRAST_FIGURE}</p>
-                <p className="chk-caption">{CHECKED_CONTRAST}</p>
-              </li>
-            ) : null}
-            {offHost ? (
+          {offHost ? (
+            <ul className="chk-rows">
               <li className="chk-row">
                 <p className="chk-figure">0</p>
                 <p className="chk-caption">{CHECKED_OFFHOST}</p>
               </li>
-            ) : null}
-          </ul>
-          {measured && LANDING_PROOF_RUN ? (
+            </ul>
+          ) : null}
+          {offHost && LANDING_PROOF_RUN ? (
             <div className="chk-note">
               <p>{CHECKED_NOTE}</p>
               <p>
@@ -706,156 +673,66 @@ function FounderNote() {
 /* -------------------------------------------------------------------------- */
 
 /**
- * A laptop and a phone showing a generated site as a wireframe, in the foundry
- * palette read from `THEMES`. Bars for headings, blocks for buttons, the
- * theme's dot-grid panel and lift shadow, the call bar a phone page carries.
- * No business name, no number, no word, no image file: it is empty elements
+ * One phone showing a generated page scrolled into its content, as a
+ * wireframe in the product palette (docs/design/landing-system.md 3.8): a
+ * header, a section heading bar, four service rows, a tinted panel with a
+ * house drawn in CSS, and the call bar pinned at the thumb. It is the scrolled
+ * state on purpose: docs/05 6.1 holds the bar off a phone's first screen, so a
+ * first screen with the bar on it would show something our sites never do.
+ * Behind it, the signal rings (3.7) spread from the call bar's dot. No
+ * business name, no number, no word, no svg, no image file: empty elements
  * and CSS, and the whole thing is `aria-hidden`. It is not a product shot
- * (FX2), because it shows no site anyone could mistake for a real one.
+ * (FX2), because it shows no site anyone could mistake for a real one, and it
+ * reads no tenant theme.
  */
 function HeroArt() {
   return (
     <div className="hero-art" aria-hidden="true">
-      <div className="hv-laptop">
-        <div className="hv-lid">
-          <div className="hv-screen">
-            <SiteWire />
-          </div>
-        </div>
-        <div className="hv-base" />
-      </div>
+      <i className="hv-rings" />
       <div className="hv-phone">
         <div className="hv-screen">
-          <SiteWire phone />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SiteWire({ phone = false }: { phone?: boolean }) {
-  return (
-    <div className={phone ? "wf wf-phone" : "wf"}>
-      <div className="wf-head">
-        <i className="wf-plate" />
-        <i className="wf-nav" />
-        <i className="wf-nav" />
-        <i className="wf-nav" />
-        <i className="wf-call" />
-      </div>
-      <i className="wf-edge" />
-      <div className="wf-hero">
-        <div className="wf-copy">
-          <i className="wf-h" />
-          <i className="wf-h" />
-          <i className="wf-h" />
-          <i className="wf-l" />
-          <i className="wf-l" />
-          <div className="wf-btns">
-            <i className="wf-btn" />
-            <i className="wf-btn wf-ghost" />
+          <div className="hv-head">
+            <i className="hv-plate" />
+            <i className="hv-name" />
+            <i className="hv-menu" />
+          </div>
+          <div className="hv-sec">
+            <i className="hv-h2" />
+            <i className="hv-l" />
+          </div>
+          <div className="hv-rows">
+            <div className="hv-row">
+              <b />
+              <i />
+            </div>
+            <div className="hv-row">
+              <b />
+              <i />
+              <i />
+            </div>
+            <div className="hv-row">
+              <b />
+              <i />
+            </div>
+            <div className="hv-row">
+              <b />
+              <i />
+              <i />
+            </div>
+          </div>
+          <div className="hv-panel">
+            <i className="hv-house" />
+          </div>
+          <div className="hv-call">
+            <div className="hv-pill">
+              <i className="hv-dot" />
+              <i className="hv-bar" />
+            </div>
           </div>
         </div>
-        <div className="wf-panel">
-          <i className="wf-mark" />
-        </div>
       </div>
-      <div className="wf-cards">
-        <i className="wf-card" />
-        <i className="wf-card" />
-        <i className="wf-card" />
-      </div>
-      {phone ? <i className="wf-callbar" /> : null}
     </div>
   );
-}
-
-/* -------------------------------------------------------------------------- */
-/* The theme showcase                                                          */
-/* -------------------------------------------------------------------------- */
-
-const SHOWCASE: readonly ThemeId[] = ["ironwood", "heritage", "harbor", "dispatch", "foundry"];
-const SWATCHES = ["ink", "accent", "surface-alt", "line"] as const;
-
-/**
- * The five themes as they are: each card is painted from the theme's own
- * tokens (palette, heading face and weight, radius, the default motif's edge
- * and texture) and composed the way that theme composes a first screen:
- * ironwood's hazard bracket and numbered list, heritage's crest header and
- * inverted hero, harbor's split with a ruled sheet, dispatch's rail and
- * framed notice, foundry's glow and lifted panel. The only words are the five
- * names, which are labels. The "Aa" specimen is generated content on an
- * `aria-hidden` element, drawn in the theme's own display face.
- */
-/** ADR-0010's versions per design, counted from the option sets. Null if the designs ever differ. */
-export function versionsPerDesign(): number | null {
-  const counts = THEME_IDS.map((id) => optionsFor("accent", id).length * optionsFor("motif", id).length * optionsFor("rhythm", id).length);
-  return counts.every((n) => n === counts[0]) ? (counts[0] as number) : null;
-}
-
-function ThemeShowcase() {
-  const versions = versionsPerDesign();
-  return (
-    <section className="np-section showcase" id="designs">
-      <div className="np-container">
-        <div className="sec-head">
-          <h2 className="np-h1 sec-title">{DESIGNS_HEADING}</h2>
-          {versions !== null ? <p className="np-lead sec-lead">{designsLead(versions)}</p> : null}
-        </div>
-        <ul className="th-row">
-          {SHOWCASE.map((id) => (
-            <li key={id} className={`th-card th-${id}`}>
-              <div className="th-screen" aria-hidden="true">
-                <div className="th-head">
-                  <i className="th-brand" />
-                  <i className="th-nav" />
-                  <i className="th-nav" />
-                  <i className="th-nav" />
-                </div>
-                <i className="th-edge" />
-                <div className="th-hero">
-                  <div className="th-copy">
-                    <span className="th-aa" />
-                    <i className="th-l" />
-                    <i className="th-l" />
-                    <i className="th-btn" />
-                  </div>
-                  <i className="th-panel" />
-                </div>
-                <div className="th-list">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-              </div>
-              <div className="th-meta">
-                <p className="th-name">{THEMES[id].label}</p>
-                <span className="th-swatches" aria-hidden="true">
-                  {SWATCHES.map((k) => (
-                    <i key={k} className={`sw sw-${k}`} />
-                  ))}
-                </span>
-              </div>
-              <p className="th-caption">{designCaption(id)}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/** 13.3's caption. Harbor names offices only while 13.2 lists bookkeeping (the ruling's coupling). */
-function designCaption(id: ThemeId): string {
-  return id === "harbor" && !BOOKKEEPING_LISTED ? HARBOR_CAPTION_NO_OFFICES : DESIGN_CAPTIONS[id];
-}
-
-/** Each showcase card's custom properties, read from the theme and its default motif, never retyped. */
-function showcaseVars(id: ThemeId): string {
-  const t = THEMES[id];
-  const c = t.color;
-  const motif = MOTIFS[id].options.find((o) => o.id === MOTIFS[id].defaultId) ?? MOTIFS[id].options[0]!;
-  return `.th-${id}{--surface:${c.surface};--surface-alt:${c.surfaceAlt};--ink:${c.ink};--ink-muted:${c.inkMuted};--accent:${c.accent};--accent-ink:${c.accentInk};--line:${c.line};--edge:${motif.edge};--texture:${motif.texture};--texture-size:${motif.textureSize};--edge-h:${Math.max(3, Math.round(motif.edgeHeight * 0.7))}px;--th-font:${t.font.heading};--th-weight:${t.font.headingWeight};--th-radius:${Math.min(t.shape.radius, 8)}px;--th-border:${t.shape.borderWidth}px}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -863,512 +740,319 @@ function showcaseVars(id: ThemeId): string {
 /* -------------------------------------------------------------------------- */
 
 /**
- * The landing page's display face: Archivo 800, the vendored ironwood file,
- * served from `/_fonts` (INV-30, no third-party load) with ironwood's
- * metric-matched local fallbacks, so the swap moves almost nothing. Body copy
- * stays on the system stack: one webfont family for the words, the way a
- * tenant theme carries one. The four other faces are declared for the "Aa"
- * specimens only; the showcase band is `content-visibility:auto`, so a
- * browser does not ask for them until the band is near the screen.
+ * The landing page's one webfont: Archivo 800, vendored, served from
+ * `/_fonts` (INV-30, no third-party load), read from the font manifest by
+ * family and weight rather than through a tenant theme. Its metric-matched
+ * local fallbacks are the measured Archivo metrics under this page's own
+ * family names. Body copy stays on the system stack. Archivo sets three roles
+ * only, display, title and figure (docs/design/landing-system.md 3.2).
  */
-const DISPLAY = THEMES.ironwood;
-const DISPLAY_FACE = primaryFace(DISPLAY);
+const DISPLAY_FILES = FONT_FILES.filter((f) => f.family === "Archivo" && f.weights.includes(800));
+const DISPLAY_FACE = DISPLAY_FILES.find((f) => f.subset === "latin");
+const FALLBACK_LOCAL_FACES = FALLBACK_METRICS["Archivo"]?.faces ?? [];
+const fallbackName = (local: string): string => `landing fallback ${local}`;
+const DISPLAY_STACK = ["Archivo", ...FALLBACK_LOCAL_FACES.map((f) => `"${fallbackName(f.local)}"`), "Arial", "sans-serif"].join(",");
+
 export const LANDING_FONT_CSS = minifyCss(
   [
-    faceRules(DISPLAY, { latinOnly: false }),
-    fallbackFaceCss(DISPLAY),
-    ...SHOWCASE.filter((id) => THEMES[id].font.webfont?.family !== DISPLAY.font.webfont?.family).map((id) =>
-      faceRules(THEMES[id], { latinOnly: true }),
+    ...DISPLAY_FILES.map(
+      (f) =>
+        `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:swap;src:url(${fontHref(f)}) format("woff2");unicode-range:${f.unicodeRange}}`,
     ),
+    ...FALLBACK_LOCAL_FACES.map((f) => {
+      const src = FALLBACK_LOCALS[f.local][f.weight === 400 ? "regular" : "bold"].map((n) => `local("${n}")`).join(",");
+      return `@font-face{font-family:"${fallbackName(f.local)}";font-style:normal;font-weight:${f.weight};src:${src};size-adjust:${f.sizeAdjust}%;ascent-override:${f.ascentOverride}%;descent-override:${f.descentOverride}%;line-gap-override:${f.lineGapOverride}%}`;
+    }),
   ].join("\n"),
 );
 
 /**
- * The `@font-face` rules for the one weight a theme sets its headings in, in
- * the format `fontFaceCss` writes, from the same vendored manifest. A specimen
- * draws two latin letters, so it declares the latin file only.
+ * Layout only: every colour, size, radius and shadow is a token from
+ * `./product-surface`. Band tones, top to bottom: surface hero, ink strip,
+ * surface who, alt what you get, surface listing, alt how it works, ink
+ * checked, alt pricing, surface refusals, alt questions to ask, surface
+ * founder note, alt questions, ink ask. No two neighbours match, three ink
+ * bands. Two card-grid bands (what you get, listing); the pricing ladder is
+ * its own pattern.
  */
-function faceRules(t: Theme, { latinOnly }: { latinOnly: boolean }): string {
-  return themeFontFiles(t)
-    .filter((f: FontFile) => f.weights.includes(t.font.headingWeight) && (!latinOnly || f.subset === "latin"))
-    .map(
-      (f) =>
-        `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:swap;src:url(${fontHref(f)}) format("woff2");unicode-range:${f.unicodeRange}}`,
-    )
-    .join("\n");
-}
-
-const F = THEMES.foundry.color;
-
 export const LANDING_CSS = minifyCss(`
-.lp{--lp-font:${DISPLAY.font.heading};--lp-display:${fluid(40, 62)};--lp-title:${fluid(30, 48)};
-  --lp-band:${fluid(64, 112)};--lp-card:0 1px 2px rgba(18,32,25,.05),0 18px 36px -26px rgba(18,32,25,.32);
-  --lp-tint:rgba(18,104,76,.09)}
-.np-header-row,.np-footer-row{max-width:1200px;padding-left:24px;padding-right:24px}
-.lp .np-container{max-width:1200px;padding:0 24px}
-.lp .np-section{padding:var(--lp-band) 0}
-.lp section[id]{scroll-margin-top:72px}
+.lp{--lp-font:${DISPLAY_STACK}}
+.lp .np-section{padding:var(--np-band) 0}
+.lp section[id]{scroll-margin-top:80px}
 
-/* Type: one display family, set heavy and tight. */
-.lp .np-display,.lp .sec-title,.lp .stat-figure,.lp .np-step-num,#pricing .tier .price{font-family:var(--lp-font);font-weight:800}
-.lp .np-display{font-size:var(--lp-display);line-height:1.03;letter-spacing:-.022em;word-spacing:.04em}
-.lp .sec-title{margin:0 0 clamp(28px,20px + 2vw,48px);font-size:var(--lp-title);line-height:1.08;letter-spacing:-.018em;
-  word-spacing:.03em;text-wrap:balance;max-width:22ch}
-.sec-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 64px;align-items:end;
-  margin-bottom:clamp(28px,20px + 2vw,48px)}
+/* Archivo: display, title, figure. */
+.lp .np-display,.lp .sec-title,.lp .stat-figure,.lp .np-step-num,.lp .chk-figure,#pricing .tier .price,.lp .ask .np-h1,.lp .interest-sent .np-h1{
+  font-family:var(--lp-font);font-weight:800}
+.lp .np-display{font-size:var(--np-display);line-height:1.02;letter-spacing:-.022em;word-spacing:.04em;text-wrap:balance}
+.lp .sec-title,.lp .ask .np-h1,.lp .interest-sent .np-h1{margin:0 0 var(--np-head-gap);font-size:var(--np-title);line-height:1.08;
+  letter-spacing:-.018em;word-spacing:.03em;text-wrap:balance;max-width:22ch}
+/* One head pattern: title, then the lead under it, one left-aligned column. */
+.sec-head{display:grid;gap:16px;max-width:760px;margin-bottom:var(--np-head-gap)}
 .sec-head .sec-title{margin:0}
-.sec-lead{max-width:48ch}
+.sec-lead{max-width:46ch}
 
-/* One icon language: a 24px stroke glyph on a tinted tile, everywhere. */
-.ico{flex:0 0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;
-  stroke-linecap:round;stroke-linejoin:round}
+/* One icon language: a 24px stroke glyph on a 44px tile. */
+.ico{flex:0 0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tile,.get-card .ico,.get-ladder .ico,.ls-card .ico,.ls-note .ico,.own-row .ico,.will-not .ico,.chk-away li .ico{
+  display:inline-grid;place-items:center;flex:0 0 auto;width:44px;height:44px;padding:10px;border-radius:var(--np-radius-m);
+  background:var(--np-accent-tint);color:var(--np-accent)}
+.tile .ico{width:24px;height:24px;padding:0;background:none}
+.chk-away li .ico{background:var(--np-ink-tile);color:var(--np-inverse)}
 
-/* Hero. */
-.lp .hero{position:relative;overflow:hidden;padding:${fluid(36, 88)} 0 ${fluid(56, 112)};
-  background:radial-gradient(900px 560px at 92% 8%,rgba(18,104,76,.13),transparent 62%),
-  radial-gradient(640px 420px at -4% 96%,rgba(18,104,76,.07),transparent 60%),var(--np-surface)}
-.hero::before{content:"";position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(rgba(18,32,25,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(18,32,25,.05) 1px,transparent 1px);
-  background-size:44px 44px;
-  -webkit-mask-image:radial-gradient(ellipse 70% 80% at 78% 30%,#000 10%,transparent 70%);
-  mask-image:radial-gradient(ellipse 70% 80% at 78% 30%,#000 10%,transparent 70%)}
-.hero .np-container{position:relative}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:48px 56px;align-items:center}
-.hero-eyebrow{display:inline-flex;align-items:center;gap:10px;margin-bottom:22px;padding:7px 14px 7px 10px;
-  border:1px solid var(--np-line);border-radius:999px;background:var(--np-surface);line-height:1.35}
-.hero-eyebrow::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--np-accent);
-  box-shadow:0 0 0 4px rgba(18,104,76,.14)}
-.hero-grid h1{margin:0 0 22px;text-wrap:balance}
-.hero-sub{max-width:44ch;margin-bottom:32px;font-size:${fluid(17, 20)};color:var(--np-ink-muted)}
+/* Hero: words 7 of 12, the phone 5 of 12, the ownership ledger under both. */
+.lp .hero{position:relative;overflow:hidden;padding:${fluid(32, 88)} 0 ${fluid(48, 96)}}
+.hero-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px 64px;align-items:center}
+.lp .hero-eyebrow{display:inline-flex;align-items:flex-start;gap:10px;margin-bottom:24px;padding:7px 14px 7px 10px;
+  border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:var(--np-surface);line-height:1.35;letter-spacing:.1em}
+.hero-eyebrow::before{content:"";flex:0 0 auto;width:8px;height:8px;margin:3px 3px 0;border-radius:50%;background:var(--np-accent);
+  box-shadow:0 0 0 3px var(--np-surface),0 0 0 4.5px var(--np-signal)}
+.hero-grid h1{margin:0 0 24px}
+.hero-sub{max-width:46ch;margin-bottom:32px}
 .hero-ask{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
-.hero-cta{min-width:210px;min-height:58px;padding:0 30px;font-size:17px;border-radius:12px;
-  box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 14px 28px -14px rgba(18,104,76,.8)}
-.hero-cta::after{content:"";width:8px;height:8px;margin-left:4px;border-right:2px solid currentColor;border-top:2px solid currentColor;
-  transform:rotate(45deg)}
-.hero-price{margin:0;font-size:15px;line-height:1.45;color:var(--np-ink-muted);max-width:30ch;padding-left:20px;
-  border-left:2px solid var(--np-line)}
-.hero-price-lead{display:block;font-size:19px;font-weight:800;color:var(--np-ink);letter-spacing:-.01em}
-.hero-disclosure{margin-top:22px;max-width:58ch}
+.lp .hero-cta{min-height:56px;padding:0 28px;font-size:17px}
+.hero-cta::after{content:"";width:8px;height:8px;margin-left:2px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
+.hero-price{margin:0;font-size:var(--np-small);line-height:1.45;color:var(--np-ink-muted)}
+.hero-price-lead{display:block;font-size:var(--np-h3);font-weight:700;color:var(--np-ink);letter-spacing:-.005em}
+.hero-disclosure{margin-top:24px;max-width:60ch}
 
-/* The art: container units, so the wireframe scales with its frame. */
-.hero-visual{position:relative;min-width:0}
-.hero-art{position:relative;aspect-ratio:560/420;
-  --f-surface:${F.surface};--f-alt:${F.surfaceAlt};--f-ink:${F.ink};--f-muted:${F.inkMuted};--f-accent:${F.accent};--f-line:${F.line}}
-.hero-art::before{content:"";position:absolute;left:12%;right:4%;top:6%;bottom:2%;border-radius:50%;
-  background:radial-gradient(closest-side,rgba(18,104,76,.22),transparent);filter:blur(8px)}
-.hero-art i{display:block}
-.hv-laptop{position:absolute;left:0;top:0;width:90%}
-.hv-lid{position:relative;background:var(--np-ink);border-radius:18px 18px 6px 6px;padding:3.2% 3.2% 3.6%;
-  box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 44px 70px -40px rgba(18,32,25,.6),0 16px 30px -22px rgba(18,32,25,.45)}
-.hv-lid::before{content:"";position:absolute;top:1.3%;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#2E3B34}
-.hv-screen{position:relative;overflow:hidden;background:var(--f-surface);container-type:inline-size}
-.hv-laptop .hv-screen{aspect-ratio:16/10;border-radius:5px}
-.hv-base{position:relative;height:0;padding-bottom:3.4%;margin:0 -7%;border-radius:0 0 14px 14px;
-  background:linear-gradient(180deg,#DCE2D8,#AEB8B0);box-shadow:0 18px 30px -18px rgba(18,32,25,.5)}
-.hv-base::before{content:"";position:absolute;left:42%;right:42%;top:0;height:40%;border-radius:0 0 8px 8px;background:#BFC8C0}
-.hv-phone{position:absolute;right:0;bottom:0;width:27%;padding:2.2%;border-radius:clamp(18px,4cqw,30px);background:var(--np-ink);
-  box-shadow:0 0 0 1px rgba(255,255,255,.07) inset,0 40px 60px -30px rgba(18,32,25,.65),0 12px 24px -16px rgba(18,32,25,.5)}
-.hv-phone .hv-screen{aspect-ratio:9/19;border-radius:14px}
-.hv-phone::before{content:"";position:absolute;z-index:2;top:3.2%;left:50%;width:30%;height:2.4%;transform:translateX(-50%);
-  border-radius:99px;background:var(--np-ink)}
+/* The phone, sized from one width so the rings can find the call bar's dot. */
+.hero-visual{position:relative;display:grid;place-items:center;min-width:0}
+.hero-art{position:relative;--pw:${fluid(232, 292)};--call-y:calc(10px + (var(--pw) - 20px) * .11)}
+.hero-art i,.hero-art b{display:block}
+.hv-rings{position:absolute;left:50%;top:calc(100% - var(--call-y));width:1100px;height:1100px;transform:translate(-50%,-50%);pointer-events:none;
+  background:repeating-radial-gradient(circle at center,transparent 0 62px,var(--np-signal) 62px 64px);
+  -webkit-mask-image:radial-gradient(circle at center,#000 0 18%,transparent 52%);mask-image:radial-gradient(circle at center,#000 0 18%,transparent 52%)}
+.hv-phone{position:relative;width:var(--pw);aspect-ratio:292/600;padding:10px;border-radius:44px;background:var(--np-ink);box-shadow:var(--np-shadow-lift)}
+.hv-phone::before{content:"";position:absolute;z-index:2;top:20px;left:50%;width:28%;height:20px;transform:translateX(-50%);border-radius:var(--np-radius-pill);background:var(--np-ink)}
+.hv-screen{height:100%;overflow:hidden;border-radius:34px;background:var(--np-surface);display:flex;flex-direction:column;container-type:inline-size}
+.hv-head{flex:0 0 auto;display:flex;align-items:center;gap:3cqw;height:24cqw;padding:10cqw 7cqw 0;border-bottom:1px solid var(--np-line)}
+.hv-plate{width:9cqw;height:9cqw;border-radius:2.4cqw;background:var(--np-ink)}
+.hv-name{width:30cqw;height:3cqw;border-radius:2cqw;background:var(--np-line)}
+.hv-menu{margin-left:auto;width:9cqw;height:7cqw;background:linear-gradient(var(--np-ink),var(--np-ink)) 0 0/100% 1.3cqw no-repeat,
+  linear-gradient(var(--np-ink),var(--np-ink)) 0 50%/100% 1.3cqw no-repeat,linear-gradient(var(--np-ink),var(--np-ink)) 0 100%/100% 1.3cqw no-repeat}
+.hv-sec{flex:0 0 auto;display:flex;flex-direction:column;gap:3cqw;padding:9cqw 7cqw 2cqw}
+.hv-h2{width:62%;height:6cqw;border-radius:1.6cqw;background:var(--np-ink)}
+.hv-l{width:84%;height:2.6cqw;border-radius:2cqw;background:var(--np-line)}
+.hv-rows{flex:0 0 auto;display:grid;gap:4cqw;padding:5cqw 7cqw 7cqw}
+.hv-row{display:flex;align-items:center;gap:4cqw}
+.hv-row b{flex:0 0 auto;width:9cqw;height:9cqw;border-radius:2.4cqw;background:var(--np-accent-tint)}
+.hv-row i{flex:1;height:2.6cqw;border-radius:2cqw;background:var(--np-line)}
+.hv-row i+i{flex:.6}
+.hv-panel{flex:0 0 auto;display:grid;place-items:center;margin:0 7cqw;aspect-ratio:16/10;border-radius:5cqw;background:var(--np-accent-tint)}
+.hv-house{width:22cqw;height:20cqw;background:var(--np-accent);
+  clip-path:polygon(50% 0,100% 46%,86% 46%,86% 100%,58% 100%,58% 66%,42% 66%,42% 100%,14% 100%,14% 46%,0 46%)}
+.hv-call{margin-top:auto;flex:0 0 auto;display:grid;place-items:center;height:22cqw;background:var(--np-accent)}
+.hv-pill{display:flex;align-items:center;gap:3cqw;height:12cqw;padding:0 7cqw 0 5cqw;border-radius:var(--np-radius-pill);background:var(--np-accent-ink)}
+.hv-dot{width:3.4cqw;height:3.4cqw;border-radius:50%;background:var(--np-accent);box-shadow:0 0 0 1.2cqw var(--np-accent-ink),0 0 0 1.8cqw var(--np-signal)}
+.hv-bar{width:22cqw;height:2.6cqw;border-radius:2cqw;background:var(--np-signal)}
 
-/* The wireframe, foundry's first screen: plate header, glow, split hero,
-   dot-grid panel on a lift shadow, a row of cards. */
-.wf{position:absolute;inset:0;display:flex;flex-direction:column}
-.wf-head{flex:0 0 auto;height:7cqw;display:flex;align-items:center;gap:2.6cqw;padding:0 4.5cqw;border-bottom:1px solid var(--f-line)}
-.wf-plate{width:3.8cqw;height:3.8cqw;border-radius:1cqw;background:var(--f-accent)}
-.wf-nav{width:6.5cqw;height:1.1cqw;border-radius:1cqw;background:color-mix(in srgb,var(--f-ink) 22%,var(--f-surface))}
-.wf-nav:nth-child(2){margin-left:auto}
-.wf-call{width:11cqw;height:3.6cqw;border-radius:99px;background:var(--f-accent)}
-.wf-edge{flex:0 0 auto;height:.8cqw;background:linear-gradient(90deg,var(--f-accent),color-mix(in srgb,var(--f-accent) 52%,var(--f-surface)))}
-.wf-hero{flex:0 0 auto;display:grid;grid-template-columns:1.08fr .92fr;gap:4.5cqw;align-items:center;padding:5.2cqw 4.5cqw 4.4cqw;
-  background:radial-gradient(125% 92% at 6% -22%,color-mix(in srgb,var(--f-accent) 11%,var(--f-surface)) 0%,var(--f-surface) 64%)}
-.wf-copy{display:flex;flex-direction:column;gap:1.5cqw}
-.wf-h{height:3.3cqw;border-radius:.7cqw;background:var(--f-ink);transform-origin:left center}
-.wf-h:nth-child(1){width:94%}.wf-h:nth-child(2){width:80%}.wf-h:nth-child(3){width:52%}
-.wf-l{height:1.2cqw;border-radius:1cqw;background:color-mix(in srgb,var(--f-muted) 42%,var(--f-surface))}
-.wf-l:nth-child(4){width:92%;margin-top:1.4cqw}.wf-l:nth-child(5){width:70%}
-.wf-btns{display:flex;gap:1.6cqw;margin-top:2cqw}
-.wf-btn{width:15cqw;height:4.6cqw;border-radius:1.2cqw;background:var(--f-accent);box-shadow:0 1.2cqw 2.4cqw -1.4cqw var(--f-accent)}
-.wf-ghost{width:12cqw;background:transparent;box-shadow:inset 0 0 0 .28cqw color-mix(in srgb,var(--f-ink) 22%,var(--f-surface))}
-.wf-panel{position:relative;aspect-ratio:1/0.86;border-radius:2.4cqw;background-color:var(--f-alt);
-  background-image:radial-gradient(color-mix(in srgb,var(--f-ink) 24%,transparent) 1px,transparent 1px);background-size:2.3cqw 2.3cqw;
-  box-shadow:0 1px 2px rgba(16,24,20,.06),0 3cqw 6cqw -3cqw rgba(16,24,20,.28)}
-.wf-mark{position:absolute;left:50%;top:50%;width:10cqw;height:10cqw;margin:-5cqw 0 0 -5cqw;border-radius:50%;
-  background:var(--f-surface);box-shadow:0 0 0 1.6cqw color-mix(in srgb,var(--f-accent) 14%,transparent)}
-.wf-mark::after{content:"";position:absolute;inset:30%;border-radius:.8cqw;background:var(--f-accent)}
-.wf-cards{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2.6cqw;padding:0 4.5cqw}
-.wf-card{position:relative;height:13cqw;border:1px solid var(--f-line);border-radius:1.8cqw;background:var(--f-surface);
-  box-shadow:0 1.4cqw 2.8cqw -2cqw rgba(16,24,20,.3)}
-.wf-card::before{content:"";position:absolute;left:2.2cqw;top:2.2cqw;width:4cqw;height:4cqw;border-radius:1cqw;
-  background:color-mix(in srgb,var(--f-accent) 16%,var(--f-surface))}
-.wf-card::after{content:"";position:absolute;left:2.2cqw;right:2.2cqw;top:8cqw;height:1.1cqw;border-radius:1cqw;
-  background:color-mix(in srgb,var(--f-muted) 40%,var(--f-surface));box-shadow:0 2.2cqw 0 -.1cqw color-mix(in srgb,var(--f-muted) 26%,var(--f-surface))}
-/* The same site at phone width: stacked, a menu in place of the nav, and the call bar. */
-.wf-phone .wf-head{height:17cqw;padding:0 7cqw}
-.wf-phone .wf-plate{width:8cqw;height:8cqw;border-radius:2.2cqw}
-.wf-phone .wf-nav{display:none}
-.wf-phone .wf-call{margin-left:auto;width:10cqw;height:8cqw;border-radius:2cqw;background:transparent;
-  background-image:linear-gradient(var(--f-ink),var(--f-ink)),linear-gradient(var(--f-ink),var(--f-ink)),linear-gradient(var(--f-ink),var(--f-ink));
-  background-size:70% 1.4cqw;background-repeat:no-repeat;background-position:50% 22%,50% 50%,50% 78%}
-.wf-phone .wf-edge{height:2cqw}
-.wf-phone .wf-hero{grid-template-columns:1fr;gap:7cqw;padding:9cqw 7cqw 7cqw}
-.wf-phone .wf-copy{gap:3.2cqw}
-.wf-phone .wf-h{height:7.4cqw;border-radius:1.4cqw}
-.wf-phone .wf-l{height:2.6cqw}
-.wf-phone .wf-l:nth-child(4){margin-top:2.6cqw}
-.wf-phone .wf-btns{margin-top:4cqw}
-.wf-phone .wf-btn{width:100%;height:11cqw;border-radius:2.6cqw}
-.wf-phone .wf-ghost{display:none}
-.wf-phone .wf-panel{aspect-ratio:16/11;border-radius:4cqw;background-size:5cqw 5cqw}
-.wf-phone .wf-mark{width:20cqw;height:20cqw;margin:-10cqw 0 0 -10cqw}
-.wf-phone .wf-cards{grid-template-columns:1fr;padding:0 7cqw}
-.wf-phone .wf-card{height:30cqw;border-radius:4cqw}
-.wf-callbar{position:absolute;left:0;right:0;bottom:0;height:15cqw;background:var(--f-accent)}
-.wf-callbar::after{content:"";position:absolute;left:30%;right:30%;top:50%;height:2.6cqw;margin-top:-1.3cqw;border-radius:2cqw;
-  background:color-mix(in srgb,#FFFFFF 80%,var(--f-accent))}
-
-/* The ownership panel rides over the art's lower left corner. */
-.own-card{position:relative;z-index:2;width:min(380px,76%);margin:-24% 0 0 -8%;background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:20px;padding:22px 24px 12px;
-  box-shadow:0 36px 64px -36px rgba(18,32,25,.55),0 2px 6px -2px rgba(18,32,25,.1)}
-.own-title{margin:0 0 4px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
-.own-list{margin:0}
+/* The ownership panel (12.1) as a ledger under the hero: three rows, ruled. */
+.own-card{position:relative;z-index:1;margin-top:${fluid(40, 64)};padding:24px 28px 8px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l)}
+.own-title{margin:0;font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
+.own-list{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px}
 /* A dl group may hold only dt and dd, so the icon sits inside the dt and
    hangs in the row's left padding. */
-.own-row{position:relative;padding:14px 0 14px 50px;border-bottom:1px solid var(--np-line)}
-.own-row:last-child{border-bottom:0}
-.own-row .ico{position:absolute;left:0;top:14px;width:36px;height:36px;padding:7px;border-radius:10px;
-  background:var(--lp-tint);color:var(--np-accent)}
-.own-row dt{font-size:16px;font-weight:800}
-.own-row dd{margin:2px 0 0;font-size:14.5px;line-height:1.5;color:var(--np-ink-muted)}
+.own-row{position:relative;padding:16px 0 16px 60px}
+.own-row .ico{position:absolute;left:0;top:16px}
+.own-row dt{font-size:var(--np-body);font-weight:700;padding-top:2px}
+.own-row dd{margin:2px 0 0;font-size:var(--np-small);line-height:1.5;color:var(--np-ink-muted)}
 
-/* Proof strip: the lead cell set large, three cells ruled beside it. */
-.lp .strip{padding:${fluid(40, 64)} 0;background:
-  radial-gradient(700px 300px at 0% 0%,rgba(207,224,214,.08),transparent 70%),var(--np-ink)}
+/* Proof strip: the lead cell at figure size, three cells ruled beside it. */
+.lp .strip{padding:var(--np-band-s) 0}
 .stats{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1.9fr) repeat(3,minmax(0,1fr));align-items:start}
-.stats li{display:flex;flex-direction:column;gap:6px;padding:4px 28px;border-left:1px solid rgba(207,224,214,.2)}
+.stats li{display:flex;flex-direction:column;gap:6px;padding:4px 28px;border-left:1px solid var(--np-ink-line)}
 .stats .stat-lead{padding-left:0;border-left:0}
-.stat-figure{color:var(--np-surface);margin:0;font-size:${fluid(23, 28)};line-height:1.12;letter-spacing:-.012em;text-wrap:balance}
-.stats .stat-lead .stat-figure{font-size:${fluid(34, 48)};letter-spacing:-.02em}
-.stat-caption{color:var(--np-inverse);font-size:14px}
-.stats-disclosure{margin-top:32px;padding-top:20px;border-top:1px solid rgba(207,224,214,.16);color:var(--np-inverse);max-width:none}
+.lp .stat-figure{color:var(--np-surface);margin:0;font-size:var(--np-h2);line-height:1.12;letter-spacing:-.012em;text-wrap:balance}
+.stats .stat-lead .stat-figure{font-size:var(--np-figure);letter-spacing:-.02em}
+.stat-caption{color:var(--np-inverse)}
+.stats-disclosure{margin-top:32px;padding-top:20px;border-top:1px solid var(--np-ink-line)}
 
-/* What you get. */
-.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(196px,1fr))}
-.get-card{background:var(--np-surface);border:1px solid var(--np-line);border-radius:20px;padding:28px 26px 30px;
-  display:flex;flex-direction:column;gap:10px;box-shadow:var(--lp-card)}
-.get-card .ico,.get-ladder .ico{width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
-.get-card .ico{margin-bottom:10px}
-.get-lead{margin:0;font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.005em}
-.get-rest{margin:0;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
-.get-ladder{margin-top:24px;display:flex;gap:18px;align-items:center;background:var(--np-surface-alt);
-  border:1px solid var(--np-line);border-radius:20px;padding:20px 24px}
-.get-ladder-ship{margin:0 0 4px;font-size:16.5px;font-weight:700;line-height:1.5}
+/* Who we build for: a ledger, five ruled rows, not five narrow cards. */
+.who-grid{list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
+.who-card{display:grid;grid-template-columns:44px minmax(0,4fr) minmax(0,7fr);column-gap:24px;align-items:start;padding:20px 0;border-bottom:1px solid var(--np-line)}
+.who-kinds{margin:0;padding-top:9px;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.who-site{margin:0;padding-top:9px;max-width:60ch;color:var(--np-ink-muted)}
 
-/* The theme showcase: a full-bleed band of five cards. Skipped from layout
-   until it is near the screen, which also keeps the four specimen faces off
-   the first load. */
-.lp .showcase{background:var(--np-surface-alt);border-block:1px solid var(--np-line);padding:${fluid(40, 72)} 0;
-  content-visibility:auto;contain-intrinsic-size:auto 640px}
-.th-row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
-.th-card{min-width:0;display:flex;flex-direction:column;gap:12px;padding:10px;background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:20px;box-shadow:var(--lp-card)}
-.th-screen{position:relative;height:208px;overflow:hidden;border-radius:12px;background:var(--surface);color:var(--ink);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 12%,transparent)}
-.th-screen i{display:block}
-.th-head{height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line)}
-.th-brand{width:12px;height:12px;border-radius:var(--th-radius);background:var(--accent)}
-.th-nav{width:16px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink) 34%,transparent)}
-.th-nav:nth-child(2){margin-left:auto}
-.th-edge{height:var(--edge-h);background:var(--edge)}
-.th-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 36%;gap:10px;align-items:center;padding:12px 10px}
-.th-copy{display:flex;flex-direction:column;gap:6px;min-width:0}
-.th-aa{display:block;height:44px;font-family:var(--th-font);font-weight:var(--th-weight);font-size:44px;line-height:1;
-  letter-spacing:-.02em;color:var(--ink);white-space:nowrap}
-.th-aa::before{content:"Aa"}
-.th-l{height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink-muted) 60%,transparent)}
-.th-l:nth-child(2){width:92%}.th-l:nth-child(3){width:64%}
-.th-btn{width:52px;height:13px;margin-top:4px;border-radius:var(--th-radius);background:var(--accent)}
-.th-panel{height:74px;border-radius:var(--th-radius);background-color:var(--surface-alt);background-image:var(--texture);
-  background-size:var(--texture-size);color:var(--ink)}
-.th-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 10px}
-.th-list i{height:30px;border:1px solid var(--line);border-radius:var(--th-radius);background:var(--surface)}
-.th-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 4px}
-.th-name{margin:0;font-size:15px;font-weight:800;letter-spacing:-.005em}
-.th-swatches{display:flex;padding-left:4px}
-.sw{width:18px;height:18px;margin-left:-5px;border-radius:50%;box-shadow:0 0 0 2px var(--np-surface),inset 0 0 0 1px rgba(18,32,25,.2)}
-.sw-ink{background:var(--ink)}.sw-accent{background:var(--accent)}.sw-surface-alt{background:var(--surface-alt)}.sw-line{background:var(--line)}
-${SHOWCASE.map(showcaseVars).join("\n")}
-/* Ironwood: the hazard rule brackets the hero down its left, stacked hero, numbered list. */
-.th-ironwood .th-hero{grid-template-columns:1fr;padding-left:calc(10px + var(--edge-h) + 6px)}
-.th-ironwood .th-hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--edge-h);background:var(--edge)}
-.th-ironwood .th-panel{display:none}
-.th-ironwood .th-list i{border-width:var(--th-border) 0 0;border-color:var(--accent);background:var(--surface-alt)}
-/* Heritage: the crest centred over an inverted, centred hero. */
-.th-heritage .th-head{justify-content:center;height:30px}
-.th-heritage .th-nav{display:none}
-.th-heritage .th-brand{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--accent)}
-.th-heritage .th-hero{grid-template-columns:1fr;background:var(--accent);padding:14px 10px 16px}
-.th-heritage .th-copy{align-items:center}
-.th-heritage .th-aa{color:var(--accent-ink)}
-.th-heritage .th-l{background:color-mix(in srgb,var(--accent-ink) 55%,transparent)}
-.th-heritage .th-btn{background:var(--accent-ink)}
-.th-heritage .th-panel{display:none}
-.th-heritage .th-list{margin-top:10px}
-.th-heritage .th-list i{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--line)}
-/* Harbor: split header and hero, a ruled sheet in the panel, a ruled list. */
-.th-harbor .th-list{grid-template-columns:1fr;gap:0}
-.th-harbor .th-list i{height:11px;border-width:0 0 1px;border-radius:0;background:none}
-/* Dispatch: an ink rail for a header, the hero as a framed notice, a table. */
-.th-dispatch .th-head{background:var(--ink);border-color:var(--ink)}
-.th-dispatch .th-nav{background:color-mix(in srgb,var(--surface) 55%,transparent)}
-.th-dispatch .th-copy{padding:8px;border:var(--th-border) solid var(--ink);background:var(--surface);
-  box-shadow:4px 4px 0 color-mix(in srgb,var(--ink) 16%,transparent)}
-.th-dispatch .th-aa{font-size:38px;height:38px}
-.th-dispatch .th-list{grid-template-columns:1fr;gap:0}
-.th-dispatch .th-list i{height:11px;border-width:1px 0 0;border-radius:0;background:none}
-.th-dispatch .th-list i:nth-child(odd){background:var(--surface-alt)}
-/* Foundry: the corner glow, a lifted dot-grid panel, soft cards. */
-.th-foundry .th-hero{background:radial-gradient(125% 92% at 6% -22%,color-mix(in srgb,var(--accent) 11%,var(--surface)) 0%,var(--surface) 64%)}
-.th-foundry .th-panel{box-shadow:0 1px 2px rgba(16,24,20,.06),0 12px 24px -12px rgba(16,24,20,.3)}
-.th-foundry .th-list i{box-shadow:0 8px 14px -10px rgba(16,24,20,.35)}
+/* What you get: cards, three to a row; five lay out three and two. */
+.get-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(6,minmax(0,1fr))}
+.get-card{grid-column:span 2;display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
+.get-card:first-child:nth-last-child(4),.get-card:first-child:nth-last-child(4)~.get-card,
+.get-card:first-child:nth-last-child(5)~.get-card:nth-child(n+4){grid-column:span 3}
+.get-card .ico{margin-bottom:4px}
+.get-lead{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.get-rest{margin:0;color:var(--np-ink-muted)}
+.get-ladder{margin-top:var(--np-gap);display:flex;gap:16px;align-items:center;padding:20px 24px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:var(--np-radius-l)}
+.get-ladder-ship{margin:0 0 4px;font-weight:700}
 
-/* How it works: a drawn timeline joining four numbered cards. */
-.how-steps{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(4,minmax(0,1fr));position:relative}
-.how-steps::before{content:"";position:absolute;left:48px;right:48px;top:50px;height:2px;
-  background:repeating-linear-gradient(90deg,rgba(18,104,76,.4) 0 8px,transparent 8px 14px)}
-.how-step{position:relative;background:var(--np-surface);border:1px solid var(--np-line);border-radius:20px;padding:26px 24px 28px;
-  display:flex;flex-direction:column;gap:10px;box-shadow:var(--lp-card)}
-.lp .how-step .np-step-num{width:48px;height:48px;font-size:19px;border-radius:14px;box-shadow:0 0 0 6px var(--np-surface)}
-.how-step .np-h3{margin-top:10px;font-size:19px}
-.how-body{margin:0;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
+/* Listing and website: the one pair of cards, then the refusal on a rule. */
+.ls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--np-gap)}
+.ls-card{padding:28px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface)}
+.ls-card .ico{margin-bottom:16px}
+.ls-card .np-h3{margin:0 0 12px}
+.ls-card p{margin:0 0 12px;color:var(--np-ink-muted)}
+.ls-card p:last-child{margin-bottom:0}
+.ls-card .ls-strong{color:var(--np-ink);font-weight:700}
+.ls-note{display:flex;align-items:center;gap:16px;margin-top:24px;padding-top:24px;border-top:1px solid var(--np-line)}
+.ls-note p{margin:0;font-weight:700}
 
-/* Pricing, on the alternate surface so the cards lift off it. The ladder is
-   shared with /claim and /account; everything here is scoped to #pricing. */
-.lp #pricing{background:var(--np-surface-alt);border-top:1px solid var(--np-line)}
-#pricing .ladder-line{max-width:none;margin-bottom:24px;padding:16px 20px;background:var(--np-surface);
-  border:1px solid var(--np-line);border-left:4px solid var(--np-accent);border-radius:14px}
-#pricing .tiers{gap:20px}
-#pricing .tier{padding:28px 26px;border:1px solid var(--np-line);border-radius:22px;background:var(--np-surface);box-shadow:var(--lp-card)}
-#pricing .tier .np-h3{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--np-accent)}
-#pricing .tier .price{font-size:${fluid(38, 50)};line-height:1;letter-spacing:-.025em;padding:6px 0 18px;border-bottom:1px solid var(--np-line)}
-#pricing .tier .terms{padding-top:6px}
-#pricing .tier .summary{font-size:14.5px;line-height:1.55}
-#pricing .tier a.np-btn{margin-top:16px;min-height:52px;border-radius:12px}
-#pricing .footer{margin-top:22px}
+/* How it works: four nodes on one drawn line, no cards. */
+.lp #how-it-works{background:var(--np-surface-alt)}
+.how-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 24px}
+.how-step{position:relative;display:flex;flex-direction:column;gap:12px}
+.how-step:not(:last-child)::after{content:"";position:absolute;top:21px;left:56px;right:-12px;height:2px;border-radius:2px;background:var(--np-edge);opacity:.45}
+.lp .how-step .np-step-num{width:44px;height:44px;margin-bottom:8px;border:2px solid var(--np-accent);background:var(--np-surface);
+  color:var(--np-accent);font-size:18px;box-shadow:0 0 0 6px var(--np-surface-alt)}
+.how-step .np-h3{max-width:20ch}
+.how-body{margin:0;color:var(--np-ink-muted);max-width:34ch}
 
-/* The refusals, on ink. */
-.will-not{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px}
-.will-not li{display:flex;gap:16px;align-items:flex-start;padding:18px 0;border-top:1px solid rgba(207,224,214,.18)}
-.will-not .ico{width:40px;height:40px;padding:9px;border-radius:12px;background:rgba(207,224,214,.1);color:var(--np-inverse)}
-.will-not p{margin:0;padding-top:8px;font-size:16.5px;line-height:1.5;color:var(--np-surface)}
-.lp #will-not .sec-title{color:var(--np-surface)}
+/* Checked, on ink, with what the check turns away as a raised panel. */
+.chk-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px 64px;align-items:start}
+.lp #checked .sec-title{color:var(--np-surface)}
+.chk-rows{list-style:none;margin:0;padding:0}
+.chk-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 28px;align-items:baseline;padding:24px 0;
+  border-top:1px solid var(--np-ink-line);border-bottom:1px solid var(--np-ink-line)}
+.chk-figure{margin:0;font-size:var(--np-figure);line-height:1;letter-spacing:-.02em;color:var(--np-surface)}
+.chk-caption{margin:0;color:var(--np-inverse)}
+.chk-note{margin-top:20px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--np-small);line-height:1.55;color:var(--np-inverse)}
+.chk-note p{margin:0}
+.chk-note time{color:var(--np-surface);font-weight:700}
+.chk-away{padding:28px;border-radius:var(--np-radius-l);background:var(--np-ink-raised);border:1px solid var(--np-ink-line)}
+.chk-away .np-h3{margin:0 0 8px;color:var(--np-surface)}
+.chk-away ul{list-style:none;margin:0;padding:0}
+.chk-away li{display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--np-ink-line)}
+.chk-away li p{margin:0;padding-top:10px;color:var(--np-surface)}
+.chk-close{margin:16px 0 0;font-weight:700;color:var(--np-surface)}
 
-/* Questions: a native accordion. */
-.faq-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);gap:24px 64px;align-items:start}
+/* Pricing, on the alternate surface so the cards are raised off it. The
+   ladder is shared with /claim and /account; this is scoped to #pricing. */
+.lp #pricing{background:var(--np-surface-alt)}
+#pricing .ladder-line{max-width:none;margin-bottom:var(--np-gap);padding:16px 20px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:var(--np-radius-m)}
+#pricing .tiers{gap:var(--np-gap)}
+#pricing .tier{padding:28px 24px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface);box-shadow:var(--np-shadow-raise)}
+#pricing .tier .np-h3{font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
+#pricing .tier .price{font-size:var(--np-figure);line-height:1;letter-spacing:-.025em;padding:6px 0 20px;border-bottom:1px solid var(--np-line)}
+#pricing .tier .terms{padding-top:8px}
+#pricing .footer{margin-top:24px}
+
+/* 12.8, the refusals: a ruled list in two columns. */
+.will-not{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+.will-not li{display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-top:1px solid var(--np-line)}
+.will-not p{margin:0;padding-top:10px}
+
+/* Questions to ask anyone: ruled pairs, no boxes. */
+.lp #ask-anyone{background:var(--np-surface-alt)}
+.ask-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+.ask-item{padding:24px 0;border-top:1px solid var(--np-line)}
+.ask-q{margin:0 0 8px;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.ask-a{margin:0;color:var(--np-ink-muted)}
+
+/* The founder note (12.9): a letter on the page, no box, no photo, no icon. */
+.about-card{max-width:760px}
+.about-title{margin:0 0 16px;font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
+.about-note{margin:0;font-size:var(--np-lead);line-height:1.65;color:var(--np-ink);max-width:56ch;text-wrap:pretty}
+.about-sign{display:flex;align-items:center;gap:16px;margin:24px 0 0;font-size:var(--np-h3);font-weight:700}
+.about-sign::before{content:"";flex:0 0 auto;width:32px;height:2px;border-radius:2px;background:var(--np-accent)}
+
+/* Questions: a native accordion beside a sticky head. */
+.lp #questions{background:var(--np-surface-alt)}
+.faq-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 64px;align-items:start}
 .faq{border-top:1px solid var(--np-line)}
 .faq-grid .sec-title{position:sticky;top:104px}
 .faq-item{border-bottom:1px solid var(--np-line)}
-.faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
-  gap:20px;padding:22px 4px;min-height:44px}
+.faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 4px;min-height:44px}
 .faq-item summary::-webkit-details-marker{display:none}
-.faq-item summary::after{content:"";flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--np-line);
+.faq-item summary::after{content:"";flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--np-edge);
   background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat,
-  linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat;transition:transform .2s ease}
-.faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat;
-  border-color:var(--np-accent)}
-.faq-item summary:hover .faq-q{color:var(--np-accent)}
-.faq-q{font-size:18px;font-weight:700;line-height:1.4}
-.faq-a{padding:0 52px 24px 4px;max-width:70ch;color:var(--np-ink-muted);line-height:1.6}
-.faq-a p{margin:0 0 10px}
+  linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat}
+.faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat;border-color:var(--np-accent)}
+.faq-q{font-size:var(--np-h3);font-weight:700;line-height:1.3}
+.faq-a{padding:0 52px 24px 4px;max-width:70ch;color:var(--np-ink-muted)}
+.faq-a p{margin:0 0 12px}
 .faq-a p:last-child{margin-bottom:0}
-.qa-exit{padding-left:12px;border-left:2px solid var(--np-line)}
+.qa-exit{padding-left:12px;border-left:2px solid var(--np-edge)}
 
-/* The ask, on ink, with the form as a raised panel. */
-.lp #get-started{background:radial-gradient(800px 420px at 100% 0%,rgba(207,224,214,.1),transparent 65%),var(--np-ink)}
-.ask-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:36px 80px;align-items:center}
-.ask .np-h1{margin:10px 0 14px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);
-  line-height:1.08;letter-spacing:-.018em;word-spacing:.03em}
+/* The ask, on ink: the form on a raised panel, the signal rings behind it. */
+.lp #get-started{position:relative;overflow:hidden}
+.lp #get-started::before{content:"";position:absolute;right:0;bottom:0;width:1200px;height:1200px;transform:translate(50%,50%);pointer-events:none;
+  background:repeating-radial-gradient(circle at center,transparent 0 62px,var(--np-ink-line) 62px 64px);
+  -webkit-mask-image:radial-gradient(circle at center,#000 0 20%,transparent 50%);mask-image:radial-gradient(circle at center,#000 0 20%,transparent 50%)}
+.ask-grid{position:relative;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px 64px;align-items:center}
+.lp .ask .np-h1,.lp .interest-sent .np-h1{margin:12px 0 16px;color:var(--np-surface)}
 .ask .np-lead{max-width:40ch}
-.interest-form{background:rgba(251,250,245,.05);border:1px solid rgba(207,224,214,.22);border-radius:24px;padding:30px;
-  box-shadow:0 40px 80px -40px rgba(0,0,0,.6)}
-.interest-form .np-input{min-height:50px;border-radius:10px}
-.interest-form .np-btn{min-height:54px;border-radius:12px;font-size:17px}
-.fine{margin-top:14px}
+.interest-form{background:var(--np-ink-raised);border:1px solid var(--np-ink-line);border-radius:var(--np-radius-l);padding:28px}
+.interest-form .np-btn{min-height:56px;font-size:17px}
+.fine{margin-top:16px}
 .np-section.on-ink .fine a{color:var(--np-surface);font-weight:700;text-decoration:underline}
 .interest-sent{grid-column:1/-1;max-width:52ch}
-.interest-sent .np-h1{margin:10px 0 12px;color:var(--np-surface);font-family:var(--lp-font);font-weight:800;font-size:var(--lp-title);letter-spacing:-.018em}
-
-/* Band tones with section 13 and 12.9 in: surface, ink, surface, alt,
-   surface, alt, surface, ink, alt, ink, surface, alt (about), surface
-   (questions), ink. No two neighbours match. */
-.lp #what-you-get,.lp #about{background:var(--np-surface-alt)}
-.lp #about{border-top:1px solid var(--np-line)}
-
-/* 12.9 the founder note: a letter, not a feature card. One column, the
-   heading set small, the words at reading size, the signature ruled off. */
-.about-card{max-width:720px;margin:0 auto;padding:${fluid(28, 48)} ${fluid(24, 52)};background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:22px;box-shadow:var(--lp-card)}
-.about-title{margin:0 0 18px;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--np-accent)}
-.about-note{margin:0;font-size:${fluid(18, 21)};line-height:1.65;color:var(--np-ink);max-width:56ch;text-wrap:pretty}
-.about-sign{display:flex;align-items:center;gap:14px;margin:26px 0 0;font-family:var(--lp-font);font-weight:800;
-  font-size:${fluid(17, 19)};letter-spacing:-.005em}
-.about-sign::before{content:"";flex:0 0 auto;width:36px;height:2px;border-radius:2px;background:var(--np-accent)}
-#what-you-get .get-ladder{background:var(--np-surface)}
-.tile{display:inline-flex;flex:0 0 auto;width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent)}
-.tile .ico{width:24px;height:24px}
-
-/* 13.2 who we build for: five packs, the pack's own trade mark on each. */
-.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(5,minmax(0,1fr))}
-.who-card{display:flex;flex-direction:column;gap:10px;padding:24px 22px 26px;background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:20px;box-shadow:var(--lp-card)}
-.who-card .tile{margin-bottom:8px}
-.who-kinds{margin:0;font-size:16.5px;line-height:1.4;font-weight:800;letter-spacing:-.005em}
-.who-site{margin:0;font-size:14.5px;line-height:1.55;color:var(--np-ink-muted)}
-
-/* 13.4 listing and website: two things, side by side, then the refusal. */
-.ls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.ls-card{padding:30px 30px 32px;border:1px solid var(--np-line);border-radius:22px;background:var(--np-surface);box-shadow:var(--lp-card)}
-.ls-card .ico{width:48px;height:48px;padding:12px;border-radius:14px;background:var(--lp-tint);color:var(--np-accent);margin-bottom:16px}
-.ls-card .np-h3{margin:0 0 10px;font-size:21px}
-.ls-card p{margin:0 0 10px;font-size:15.5px;line-height:1.6;color:var(--np-ink-muted)}
-.ls-card p:last-child{margin-bottom:0}
-.ls-card .ls-strong{color:var(--np-ink);font-weight:700}
-.ls-note{display:flex;align-items:center;gap:14px;margin-top:20px;padding:16px 20px;border-radius:16px;
-  background:var(--np-surface-alt);border:1px solid var(--np-line)}
-.ls-note .ico{width:40px;height:40px;padding:9px;border-radius:12px;background:var(--np-surface);color:var(--np-accent)}
-.ls-note p{margin:0;font-weight:700;font-size:16px}
-
-/* 13.3 captions under the cards. */
-.th-caption{margin:0;padding:0 6px 6px;font-size:13.5px;line-height:1.5;color:var(--np-ink-muted)}
-
-/* 13.5 checked, on ink, with 13.7 as the panel beside it. */
-.chk-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.95fr);gap:40px 72px;align-items:start}
-.lp #checked .sec-title{color:var(--np-surface)}
-.chk-rows{list-style:none;margin:0;padding:0;display:grid;gap:0}
-.chk-row{display:grid;grid-template-columns:250px minmax(0,1fr);gap:4px 28px;align-items:baseline;padding:22px 0;
-  border-top:1px solid rgba(207,224,214,.18)}
-.chk-row:last-child{border-bottom:1px solid rgba(207,224,214,.18)}
-.chk-figure{margin:0;font-family:var(--lp-font);font-weight:800;font-size:${fluid(34, 46)};line-height:1;letter-spacing:-.02em;color:var(--np-surface);white-space:nowrap}
-.chk-caption{margin:0;font-size:15.5px;line-height:1.5;color:var(--np-inverse)}
-.chk-designs{grid-column:2;list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.chk-designs li{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid rgba(207,224,214,.24);border-radius:999px;font-size:13px}
-.chk-design{color:var(--np-inverse)}
-.chk-score{color:var(--np-surface);font-weight:800}
-.chk-note{margin-top:20px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;line-height:1.55;color:var(--np-inverse)}
-.chk-note p{margin:0}
-.chk-note time{color:var(--np-surface);font-weight:700}
-.chk-away{padding:28px;border-radius:22px;background:rgba(251,250,245,.05);border:1px solid rgba(207,224,214,.2)}
-.chk-away .np-h3{margin:0 0 8px;color:var(--np-surface);font-size:21px}
-.chk-away ul{list-style:none;margin:0;padding:0}
-.chk-away li{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid rgba(207,224,214,.16)}
-.chk-away li .ico{width:36px;height:36px;padding:7px;border-radius:10px;background:rgba(207,224,214,.1);color:var(--np-inverse)}
-.chk-away li p{margin:0;padding-top:6px;font-size:15.5px;line-height:1.5;color:var(--np-surface)}
-.chk-close{margin:16px 0 0;font-weight:700;color:var(--np-surface);font-size:15.5px}
-
-/* 13.6 questions to ask anyone. */
-.ask-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.ask-item{position:relative;padding:26px 28px 28px 28px;border:1px solid var(--np-line);border-radius:20px;background:var(--np-surface);box-shadow:var(--lp-card)}
-.ask-item::before{content:"";position:absolute;left:0;top:26px;bottom:26px;width:4px;border-radius:0 4px 4px 0;background:var(--np-accent)}
-.ask-q{margin:0 0 10px;font-family:var(--lp-font);font-weight:800;font-size:${fluid(19, 22)};line-height:1.25;letter-spacing:-.01em}
-.ask-a{margin:0;font-size:15.5px;line-height:1.6;color:var(--np-ink-muted)}
 
 @media (max-width:1060px){
-  .who-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .who-card{grid-column:span 2}
-  .who-card:nth-child(n+4){grid-column:span 3}
+  .how-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .how-step:nth-child(2)::after{display:none}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:28px}
+  .stats .stat-lead{grid-column:1/-1;padding-bottom:24px;border-bottom:1px solid var(--np-ink-line)}
+  .stats li:nth-child(2){padding-left:0;border-left:0}
   .chk-grid{grid-template-columns:1fr}
 }
+@media (max-width:900px){
+  .hero-grid{grid-template-columns:1fr;gap:32px}
+  .own-list{grid-template-columns:1fr}
+  .own-row{border-bottom:1px solid var(--np-line)}
+  .own-row:last-child{border-bottom:0}
+  .faq-grid,.ask-grid{grid-template-columns:1fr}
+  .faq-grid .sec-title{margin-bottom:4px;position:static}
+  .will-not,.ask-list{grid-template-columns:1fr}
+  .get-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .get-card,.get-card:first-child:nth-last-child(4),.get-card:first-child:nth-last-child(4)~.get-card,
+  .get-card:first-child:nth-last-child(5)~.get-card:nth-child(n+4){grid-column:auto}
+}
 @media (max-width:760px){
-  .ls-grid,.ask-list{grid-template-columns:1fr}
+  .ls-grid{grid-template-columns:1fr}
 }
 @media (max-width:640px){
-  .who-grid{grid-template-columns:1fr;gap:12px}
-  .who-card,.who-card:nth-child(n+4){grid-column:auto;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:18px}
-  .who-card .tile{grid-row:1/span 2;margin:0}
-  .who-kinds,.who-site{grid-column:2}
-  .ls-card{padding:22px 20px}
-  .chk-row{grid-template-columns:1fr;gap:8px;padding:18px 0}
-  .chk-designs{grid-column:1}
+  .hero-ask{flex-direction:column;align-items:stretch}
+  .lp .hero-cta{width:100%}
+  .hv-rings{width:760px;height:760px;background:repeating-radial-gradient(circle at center,transparent 0 46px,var(--np-signal) 46px 48px)}
+  .own-card{padding:20px 20px 4px}
+  .stats{grid-template-columns:1fr;row-gap:0}
+  .stats li,.stats li:nth-child(2){padding:16px 0;border-left:0;border-bottom:1px solid var(--np-ink-line)}
+  .stats li:last-child{border-bottom:0;padding-bottom:0}
+  .stats .stat-lead{padding-top:0}
+  .who-card{grid-template-columns:44px minmax(0,1fr);column-gap:16px;padding:16px 0}
+  .who-site{grid-column:2;padding-top:4px}
+  .get-grid{grid-template-columns:1fr;gap:12px}
+  .get-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:20px}
+  .get-card .ico{grid-row:1/span 2;margin:0}
+  .get-lead,.get-rest{grid-column:2}
+  .get-lead{padding-top:9px}
+  .get-ladder{align-items:flex-start;padding:20px}
+  .ls-card{padding:20px}
+  .how-steps{grid-template-columns:1fr;gap:0}
+  .how-step{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:8px;padding-bottom:32px}
+  .how-step:last-child{padding-bottom:0}
+  .lp .how-step .np-step-num{grid-row:1/span 6;margin:0}
+  .how-step>:not(.np-step-num){grid-column:2}
+  .how-step .np-h3{padding-top:9px}
+  .how-step:not(:last-child)::after,.how-step:nth-child(2)::after{display:block;top:56px;bottom:12px;left:21px;right:auto;width:2px;height:auto}
+  .chk-row{grid-template-columns:1fr;padding:20px 0}
   .chk-away{padding:20px}
-  .ask-item{padding:20px 20px 22px 24px}
-  .ask-item::before{top:20px;bottom:20px}
+  .interest-form{padding:20px}
+  .faq-a{padding-right:4px}
+  #pricing .tier{padding:24px 20px}
 }
 
 /* Motion, transform only, never opacity (docs/05 5.2.6), and only for a
-   reader who has not asked for less. The hero's two floating pieces settle
-   once on load; below the fold, cards rise as they enter on a scroll-driven
-   timeline, so nothing moves while the page is loading. */
+   reader who has not asked for less. The phone settles once on load; below
+   the fold, cards rise on a scroll-driven timeline. The rings never move: a
+   pulse would read as a ringing phone, which is an outcome. */
 @media screen and (prefers-reduced-motion:no-preference){
   .hv-phone{animation:lp-settle .9s cubic-bezier(.2,.7,.2,1) .1s both}
-  .hero-visual .own-card{animation:lp-settle .9s cubic-bezier(.2,.7,.2,1) .22s both}
-  .hv-laptop .wf-h{animation:lp-draw .8s cubic-bezier(.2,.7,.2,1) both}
-  .hv-laptop .wf-h:nth-child(2){animation-delay:.08s}.hv-laptop .wf-h:nth-child(3){animation-delay:.16s}
   @supports (animation-timeline:view()){
-    .get-card,.th-card,.how-step,#pricing .tier,.who-card,.ls-card,.ask-item,.about-card{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+    .get-card,.ls-card,#pricing .tier{animation:lp-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
   }
 }
 @keyframes lp-settle{from{transform:translateY(22px)}to{transform:none}}
-@keyframes lp-draw{from{transform:scaleX(.12)}to{transform:none}}
 @keyframes lp-rise{from{transform:translateY(28px)}to{transform:none}}
-
-@media (max-width:1060px){
-  .th-row{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .th-card{grid-column:span 2}
-  .th-card:nth-child(n+4){grid-column:span 3}
-  .how-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .how-steps::before{display:none}
-  .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:28px}
-  .stats .stat-lead{grid-column:1/-1;padding-bottom:24px;border-bottom:1px solid rgba(207,224,214,.2)}
-  .stats li:nth-child(2){padding-left:0;border-left:0}
-}
-@media (max-width:900px){
-  .hero-grid{grid-template-columns:1fr;gap:40px}
-  .hero-visual{max-width:600px}
-  .sec-head,.faq-grid,.ask-grid{grid-template-columns:1fr}
-  .sec-head{gap:14px}
-  .faq-grid .sec-title{margin-bottom:4px;position:static}
-  .will-not{grid-template-columns:1fr}
-}
-@media (max-width:640px){
-  .np-header-row,.np-footer-row,.lp .np-container{padding-left:20px;padding-right:20px}
-  .hero-eyebrow{border-radius:14px;align-items:flex-start;font-size:10.5px}
-  .hero-eyebrow::before{margin-top:3px}
-  .hero-ask{flex-direction:column;align-items:stretch}
-  .hero-cta{width:100%}
-  .hero-price{max-width:none}
-  .own-card{width:calc(100% - 12px);margin:-14% 0 0 12px;padding:16px 18px 6px}
-  .hv-laptop{width:84%}
-  .hv-phone{width:30%}
-  .hero-art{aspect-ratio:560/400}
-  .stats{grid-template-columns:1fr;row-gap:0}
-  .stats li,.stats li:nth-child(2){padding:16px 0;border-left:0;border-bottom:1px solid rgba(207,224,214,.2)}
-  .stats li:last-child{border-bottom:0;padding-bottom:0}
-  .stats .stat-lead{padding-top:0}
-  .th-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .th-card,.th-card:nth-child(n+4){grid-column:auto}
-  .th-card:last-child{grid-column:1/-1}
-  .th-screen{height:184px}
-  .th-aa{font-size:36px;height:36px}
-  .th-meta{flex-direction:column;align-items:flex-start;gap:8px}
-  .th-card:last-child .th-meta{flex-direction:row;align-items:center}
-  .interest-form{padding:20px}
-  .faq-q{font-size:16.5px}
-  .faq-a{padding-right:4px}
-  /* On a phone the icon and the number sit beside the words, not above
-     them, so a card is as tall as its text. */
-  .get-grid{gap:12px}
-  .get-card{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:18px}
-  .get-card .ico{grid-row:1/span 2;margin:0}
-  .get-lead,.get-rest{grid-column:2}
-  .get-lead{font-size:16.5px}
-  .get-ladder{align-items:flex-start;padding:18px}
-  .how-steps{grid-template-columns:1fr;gap:12px}
-  .how-step{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;row-gap:6px;padding:18px}
-  .how-step .np-step-num{grid-row:1/span 4}
-  .how-step .np-h3{margin-top:12px}
-  .how-step .how-body{grid-column:2}
-  #pricing .tier{padding:22px 20px}
-}
 `);

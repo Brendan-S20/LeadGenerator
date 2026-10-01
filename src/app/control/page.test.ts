@@ -75,15 +75,7 @@ import {
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
 } from "./_components/landing-copy";
-import {
-  CONTRAST_FIGURE,
-  firstSentence,
-  founderNoteSentences,
-  Landing,
-  LANDING_CSS,
-  LANDING_FONT_CSS,
-  versionsPerDesign,
-} from "./_components/landing";
+import { firstSentence, founderNoteSentences, Landing, LANDING_CSS, LANDING_FONT_CSS } from "./_components/landing";
 import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE } from "./_components/launch-flags";
 import {
   checkNetworkLog,
@@ -800,12 +792,9 @@ const LABELS = new Set<string>([
   "Footer",
   "CustomerReady",
   "CustomerReady, home",
-  // The theme showcase's card names (designer, sprint kk landing v3; docs/03
-  // kk5): product labels read from THEMES, never retyped.
-  ...THEME_IDS.map((id) => THEMES[id].label),
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
-  // 13.5's figures and the run's date, computed from the design system and
-  // from LANDING_PROOF_RUN, never typed (kk4 C1, C2 and the 13.3 condition).
+  // 13.5's figure and the run's date, from LANDING_PROOF_RUN, never typed
+  // (kk4 C2). Rows 2 and 3 left with the showcase (ll1).
   ...proofLabels(LANDING_PROOF_RUN),
   "1",
   "2",
@@ -820,17 +809,12 @@ const K4_LINES: string[] = [
   COPY.WHO_HEADING,
   COPY.WHO_LEAD,
   ...COPY.WHO_ROWS.flatMap((r) => [r.kinds, r.site]),
-  COPY.DESIGNS_HEADING,
-  ...Object.values(COPY.DESIGN_CAPTIONS),
-  COPY.HARBOR_CAPTION_NO_OFFICES,
   COPY.LISTING_HEADING,
   COPY.LISTING_PROFILE.label,
   COPY.LISTING_PROFILE.noWork,
   COPY.LISTING_SITE.label,
   COPY.LISTING_SITE.build,
   COPY.CHECKED_HEADING,
-  COPY.CHECKED_SPEED,
-  COPY.CHECKED_CONTRAST,
   COPY.CHECKED_OFFHOST,
   COPY.CHECKED_NOTE,
   COPY.ASK_HEADING,
@@ -859,22 +843,15 @@ const PINNED_KK10 = [...KK10.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] a
 /** K3-H2 "as a statement", which the ruling quotes as the sentence to import, derived from the headline. */
 const FOUNDER_STATEMENT = COPY.asStatement(HERO_HEADLINE);
 
-/** The labels 13.5 prints: the figures, each design's median, the run's date. Empty while the rows are off. */
+/** The labels 13.5 prints: row 4's figure and the run's date. Empty while the row is off. */
 function proofLabels(run: ProofRun | null): string[] {
-  const out: string[] = CONTRAST_FIGURE ? [CONTRAST_FIGURE] : [];
-  const speed = speedRow(run);
-  if (speed) out.push(speedFigure(speed), ...speed.map((r) => String(r.median)));
-  if (offHostRow(run)) out.push("0");
-  if (run && (speed || offHostRow(run))) out.push(proofDateLabel(run.date));
-  return out;
+  return offHostRow(run) && run ? ["0", proofDateLabel(run.date)] : [];
 }
 
 const CORPUS = [
   ...K10_LINES,
   FOUNDER_STATEMENT,
   ...K4_LINES,
-  // 13.3's lead at the count the option sets give today.
-  COPY.designsLead(versionsPerDesign() ?? -1),
   ...K3_LINES,
   ...IMPORTED.flatMap(([, values]) => values),
   ...GG_LINES,
@@ -1351,11 +1328,15 @@ function heroArtViolations(html: string): string[] {
   return out;
 }
 
-/** S1: every non-empty CSS `content:` value, other than exactly "Aa". Not `align-content` or `justify-content`. */
+/**
+ * S1: every non-empty CSS `content:` value. Not `align-content` or
+ * `justify-content`. The "Aa" specimen left with the showcase (ll1), so no
+ * value is allowed any more.
+ */
 function cssContentViolations(css: string): string[] {
   return [...css.matchAll(/(?<![-\w])content\s*:\s*([^;}]*)/g)]
     .map((m) => (m[1] as string).trim())
-    .filter((v) => !['""', "''", '"Aa"', "'Aa'"].includes(v));
+    .filter((v) => !['""', "''"].includes(v));
 }
 
 function styleBlocks(html: string): string[] {
@@ -1382,8 +1363,8 @@ describe("kk5 W1: the hero art is a wireframe, never a product shot", () => {
   });
 });
 
-describe("kk5 S1: CSS generated content in the landing and chrome sheets is only the specimen", () => {
-  it('every non-empty content value is exactly "Aa", in the sheets and as rendered', async () => {
+describe("kk5 S1: CSS generated content in the landing and chrome sheets is empty", () => {
+  it("no content value carries a string, in the sheets and as rendered", async () => {
     for (const css of [LANDING_CSS, LANDING_FONT_CSS, SITE_CHROME_CSS]) expect(cssContentViolations(css)).toEqual([]);
     for (const html of [await landing(), await landing("1")]) {
       const blocks = styleBlocks(html);
@@ -1391,8 +1372,8 @@ describe("kk5 S1: CSS generated content in the landing and chrome sheets is only
       expect(blocks.join("")).toContain(SITE_CHROME_CSS);
       for (const css of blocks) expect(cssContentViolations(css)).toEqual([]);
     }
-    // The specimen is there, so the rule is not passing on an empty sheet.
-    expect(LANDING_CSS).toContain('content:"Aa"');
+    // Generated boxes are there (the arrow, the dot, the rings), so the rule is not passing on a sheet without any.
+    expect(LANDING_CSS).toContain('content:""');
   });
 
   it("the check bites: any other string, a counter or an attr() is caught; align-content and justify-content are not content", () => {
@@ -1401,7 +1382,9 @@ describe("kk5 S1: CSS generated content in the landing and chrome sheets is only
     expect(cssContentViolations(".a::before{content:counter(x)}")).toEqual(["counter(x)"]);
     expect(cssContentViolations(".a::before{content:attr(data-x)}")).toEqual(["attr(data-x)"]);
     expect(cssContentViolations('.a{justify-content:space-between;align-content:start}.b::after{content:""}')).toEqual([]);
-    expect(cssContentViolations(LANDING_CSS.replace('content:"Aa"', 'content:"Aa Roofing"'))).toEqual(['"Aa Roofing"']);
+    expect(cssContentViolations(LANDING_CSS.replace('content:""', 'content:"Aa Roofing"'))).toEqual(['"Aa Roofing"']);
+    // The retired specimen is no longer allowed either.
+    expect(cssContentViolations('.a::before{content:"Aa"}')).toEqual(['"Aa"']);
   });
 });
 
@@ -1416,17 +1399,33 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     for (const line of K4_LINES) expect(PINNED_KK4, line).toContain(line);
   });
 
-  it("13.3's 27 and 13.5's 135 are computed from the option sets, and are the numbers the ruling pinned", () => {
-    const n = versionsPerDesign();
-    expect(n).toBe(27);
-    expect(PINNED_KK4).toContain(COPY.designsLead(n as number));
-    expect(CONTRAST_FIGURE).toBe("135 of 135");
-    expect(KK4).toContain(`"${CONTRAST_FIGURE}"`);
-    // A lead at any other count is not pinned, so a change to the sets fails here and in the page check.
-    expect(PINNED_KK4).not.toContain(COPY.designsLead(36));
+  it("ll1: 13.3 and 13.5 rows 2 and 3 are retired; no design name, caption, count or per-design score renders, in any branch", async () => {
+    const retired = [
+      "Five designs, made by hand",
+      "Each design comes in",
+      "It does not make up colors or layouts.",
+      "A dark page with heavy capitals.",
+      "A warm white page with serif headings.",
+      "A white page with rounded cards.",
+      "Warm paper and a centered crest.",
+      "Tight type and price tables.",
+      "Phone speed score, middle of three runs, for each design.",
+      "Versions of our designs that pass the AA contrast test for readable text.",
+      " of 135",
+    ];
+    for (const html of [text(await landing()), text(await landing("1")), text(view(ALL_ON))]) {
+      for (const line of retired) expect(html, line).not.toContain(line);
+      for (const id of THEME_IDS) expect(html, id).not.toMatch(new RegExp(`\\b${THEMES[id].label}\\b`));
+      expect(html).not.toContain('id="designs"');
+      expect(html).not.toContain('class="chk-designs"');
+    }
+    for (const line of retired.slice(0, -1)) expect(filesContaining(line), line).toEqual([]);
+    // The landing reads no tenant theme: the showcase and the foundry wireframe were its only uses.
+    const source = readFileSync(join(process.cwd(), "src/app/control/_components/landing.tsx"), "utf8");
+    expect(source).not.toMatch(/@\/lib\/design\/(themes|variation|contrast)/);
   });
 
-  it("13.1 order: who after the strip, listing after what you get, designs after listing, checked after how, ask after the refusals", async () => {
+  it("13.1 order: who after the strip, listing after what you get, how after listing (13.3 retired, ll1), checked after how, ask after the refusals", async () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
     const order = [
@@ -1434,7 +1433,6 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
       'id="who-we-build-for"',
       'id="what-you-get"',
       'id="listing"',
-      'id="designs"',
       'id="how-it-works"',
       'id="checked"',
       'id="pricing"',
@@ -1458,11 +1456,9 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(html.slice(html.indexOf('id="ask-anyone"'), html.indexOf('id="questions"'))).not.toContain("tier-ladder");
   });
 
-  it("13.2 carries bookkeeping, so Harbor names offices and row 5 stays off", async () => {
+  it("13.2 carries bookkeeping, so row 5 stays off", async () => {
     const html = text(await landing());
     expect(html).toContain("Bookkeeping.");
-    expect(html).toContain(COPY.DESIGN_CAPTIONS.harbor);
-    expect(html).not.toContain(COPY.HARBOR_CAPTION_NO_OFFICES + "<");
     expect(html).not.toContain("Grade 7");
     expect(html).not.toContain("The reading level we write your home page to");
   });
@@ -1513,7 +1509,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
   });
 
-  it("today's record (KK8-R1 pass on the offer-work build): every design meets the bar, so row 2 prints 99 to 100 with each median; row 4 prints 0; the run's date", async () => {
+  it("today's record (KK8-R1 pass on the offer-work build): every design meets the bar; row 2 stays off since ll1 all the same; row 4 prints 0; the run's date", async () => {
     const speed = speedRow();
     expect(speed?.map((r) => [r.theme, r.median])).toEqual([
       ["ironwood", 100],
@@ -1524,19 +1520,18 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     ]);
     expect(offHostRow()).toBe(true);
     const html = text(await landing());
-    expect(html).toContain(`<p class="chk-figure">99 to 100</p><p class="chk-caption">${COPY.CHECKED_SPEED}</p>`);
+    // Row 2 left with the showcase (ll1): its caption and medians are per design.
+    expect(html).not.toContain("99 to 100");
+    expect(html.match(/<p class="chk-figure">/g)).toHaveLength(1);
     expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
     expect(html).toContain('<time dateTime="2026-09-29">September 29, 2026</time>');
     expect(LANDING_PROOF_RUN?.runDir).toBe("out/kk-landing-v5/proof");
   });
 
-  it("the page renders exactly the record: rows, figures and date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
+  it("the page renders exactly the record: row 4 and the date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
     const html = text(await landing());
-    const speed = speedRow();
-    expect(html.includes(COPY.CHECKED_SPEED)).toBe(speed !== null);
     expect(html.includes(COPY.CHECKED_OFFHOST)).toBe(offHostRow());
-    if (speed) expect(html).toContain(`<p class="chk-figure">${speedFigure(speed)}</p>`);
-    if (LANDING_PROOF_RUN && (speed || offHostRow())) {
+    if (LANDING_PROOF_RUN && offHostRow()) {
       expect(html).toContain(`<time dateTime="${LANDING_PROOF_RUN.date}">${proofDateLabel(LANDING_PROOF_RUN.date)}</time>`);
       expect(html).toContain(COPY.CHECKED_NOTE);
     } else {

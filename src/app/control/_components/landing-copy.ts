@@ -298,25 +298,11 @@ export const WHO_ROWS = [
   { kinds: "Bookkeeping.", site: "The site names who does the work and posts your fees." },
 ] as const;
 
-/** 13.3, heading. */
-export const DESIGNS_HEADING = "Five designs, made by hand";
 /**
- * 13.3 lead. The count is ADR-0010's accents x motifs x rhythms, computed
- * from the option sets by the caller, never typed: when the sets change the
- * sentence changes and the pin test fails until it is ruled.
+ * 13.3, the five designs, and 13.5 rows 2 and 3 are retired (sprint ll1,
+ * Brendan: stop revealing the templates). Their lines are gone from src/ and
+ * `../page.test.ts` holds them gone.
  */
-export function designsLead(versionsPerDesign: number): string {
-  return "The software picks the design that fits your trade. It does not make up colors or layouts. Each design comes in " + String(versionsPerDesign) + " versions.";
-}
-/** 13.3 captions, one per theme. Harbor's names offices only while the bookkeeping row renders. */
-export const DESIGN_CAPTIONS = {
-  ironwood: "A dark page with heavy capitals. For roofing, concrete, auto and marine.",
-  harbor: "A warm white page with serif headings. For showrooms and offices.",
-  foundry: "A white page with rounded cards. It fits almost any business.",
-  heritage: "Warm paper and a centered crest. For family businesses with a long history.",
-  dispatch: "Tight type and price tables. For call-out trades, where your hours decide the call.",
-} as const;
-export const HARBOR_CAPTION_NO_OFFICES = "A warm white page with serif headings. For showrooms.";
 
 /** 13.4. The imported lines (DISCLOSURE_GBP's first sentence, FAQ_RANKINGS.first and .before, RANKINGS_NOTHING_MOVES, K3-N1) are not retyped here. */
 export const LISTING_HEADING = "Your Google listing and your website are two different things";
@@ -324,12 +310,8 @@ export const LISTING_HEADING = "Your Google listing and your website are two dif
 export const LISTING_PROFILE = { label: "Your Google Business Profile.", noWork: "No plan includes work on your profile today." } as const;
 export const LISTING_SITE = { label: "Your website.", build: "We build the site and host it." } as const;
 
-/** 13.5. Row 1 refused (INV-16). Row 5 is off while the bookkeeping row ships. */
+/** 13.5. Row 1 refused (INV-16). Rows 2 and 3 retired with 13.3 (ll1). Row 5 is off while the bookkeeping row ships. */
 export const CHECKED_HEADING = "Checked before you see it";
-/** Row 2, C1: prints only from a fresh run on the shipping build (`./landing-proof`). */
-export const CHECKED_SPEED = "Phone speed score, middle of three runs, for each design.";
-/** Row 3, computed from `everyPresentation` and `checkPresentation`. */
-export const CHECKED_CONTRAST = "Versions of our designs that pass the AA contrast test for readable text.";
 /** Row 4, C2: off in any commit that adds an outside load. */
 export const CHECKED_OFFHOST = "Files your site loads from another company's server.";
 export const CHECKED_NOTE = "We measured these on a test site we built. We have no customer sites to measure yet.";

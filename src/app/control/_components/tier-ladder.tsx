@@ -128,6 +128,8 @@ function TierChooseForm({
 }
 
 const CSS = `
+/* Tokens only (docs/design/landing-system.md): the landing restyles the
+   ladder further under #pricing; /claim and /account draw it from this. */
 /* The ladder sizes itself from its own width, not the viewport: it sits in
    the 680px narrow column on /claim and /account and in the 1080px column on
    the landing page, so a viewport breakpoint cannot know whether three cards
@@ -139,15 +141,15 @@ const CSS = `
 .ladder-line{margin:0 0 18px;max-width:66ch}
 .ladder-line .ladder-ship{margin:0;font-weight:700;color:var(--np-ink)}
 .ladder-line .ladder-coming{margin:4px 0 0;color:var(--np-ink-muted)}
-.tiers{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
-.tier{border:1.5px solid var(--np-line);border-radius:var(--np-radius-l);padding:20px 18px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface);min-width:0}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+.tier{border:1px solid var(--np-line);border-radius:var(--np-radius-l);padding:24px 20px;display:flex;flex-direction:column;gap:8px;background:var(--np-surface);min-width:0}
 .tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
 .tier .badge{align-self:flex-start}
 .tier .badge-spacer{visibility:hidden}
-.tier .price{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.tier .price{margin:0;font-size:var(--np-h2);font-weight:800;letter-spacing:-.01em}
 .tier .terms{flex:1;display:flex;flex-direction:column;gap:10px}
 .tier .summary{margin:0;color:var(--np-ink)}
-.tier .coming{margin:0;padding-top:10px;border-top:1px solid var(--np-line);color:var(--np-ink-muted);font-size:13px;line-height:1.5}
+.tier .coming{margin:0;padding-top:10px;border-top:1px solid var(--np-line);color:var(--np-ink-muted)}
 /* The choose button. "Choose Foundation" is the longest label; in the 680px
    column a card's content box is about 177px, and the shared .np-btn's 22px
    side padding left the label too little room, so it wrapped to two lines

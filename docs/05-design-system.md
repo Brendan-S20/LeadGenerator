@@ -1191,6 +1191,17 @@ separates it from the ladder. The tones still alternate. "135 of 135" is compute
 checked by test against the run files. On 2026-09-29 heritage had a sub-97 run in two consecutive
 sets, so the speed row is off and heritage's speed is reopened as a design problem. [M]
 
+### 10.3 The landing design system (sprint ll1)
+
+Built from `docs/design/landing-system.md`, which is the standard for every control page from
+ll1 on: one token sheet in `product-surface.ts` (solid colours with every pair computed, nine type
+roles, one 1200 container, four radii, two shadows, `--np-edge` on every control edge at 3:1 or
+more), the chrome and the ladder on those tokens, and the landing rebuilt on the section patterns
+with the signal motif. The theme showcase in 10.2 is gone (Brendan: stop revealing the templates),
+and with it the landing's last read of `THEMES`; the hero is one phone wireframe in the product
+palette. Where 10, 10.1 and 10.2 disagree with that document, that document wins. Measured on the
+ll1 build, landing, Lighthouse mobile x3: performance 96, 100, 100; accessibility 100 x3. [M]
+
 ## 11. What is not in the system yet
 
 - Real photography at volume, still the single largest remaining gap in how these sites look.
