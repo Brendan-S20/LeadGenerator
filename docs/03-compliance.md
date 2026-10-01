@@ -12,6 +12,224 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint ll1): landing v5, lead capture, ops sign-in
+
+**What was reviewed:**
+- `docs/copy-funnel-spec.md` section 14 (growth);
+- `docs/design/landing-system.md` sections 3.5, 3.7, 3.8, 6 and 7 (designer);
+- ADR-0028 and ADR-0029 (accepted);
+- the ll1 journal entries;
+- `landing.tsx`, `landing-copy.ts`, `site-chrome.tsx`, `tier-ladder.tsx` and `DISCLOSURE_GBP` in `src/lib/render/html.ts`, all at HEAD d8cd3f5.
+
+**Read against:**
+- the kk3, kk4 and kk5 landing rulings (K3-*, FX1 to FX3, W1 to W3, Q1);
+- PS1 to PS11, PV1 to PV10;
+- INV-4, INV-5, INV-7, INV-8, INV-9, INV-10, INV-12, INV-25, INV-27, INV-28, INV-30;
+- hard rules 10 and 11.
+
+No new primary source was read, except where named.
+
+**Verdict:**
+- **Part 1, landing v5: PASS with re-cuts.** The pins below are the only v5 text approved. The removals in 14.16 are all accepted.
+- **Part 2, ADR-0028: PASS on LF1 to LF10 as conditions of the build.** None of them blocks building it switched off.
+- **Part 3, ADR-0029: PASS.** The INV-28 amendment text below is approved for Deploy B, and lands with it.
+
+---
+
+### Part 1. Landing v5 (section 14)
+
+**Pins.** Each line marked `Approved:` is approved verbatim and becomes one constant, imported and never retyped. `page.test.ts` finds it here. A section 14 line not quoted here is not approved. Every flag named is the 14.0 flag. `LEADS_REACH_OWNER` stays derived, never set by hand.
+
+**14.3, hero.**
+- **Headline A (K3-H2):** stays.
+- **V5-H1, headline B: approved, rendering only under `LEADS_REACH_OWNER`.** Approved: "We build and host your website. Quote requests from it go to your email." It describes a mechanism and promises no volume. Growth's founder-note coupling is a condition of the commit that ships it: `founderNoteSentences` imports the K3-H2 string itself.
+- **V5-H2: refused.** "You answer the phone" tells a buyer the phone will ring. That is the call promise K3-N1 refuses, and growth is right to drop it.
+
+**14.4, what your site does on a customer's phone.**
+- **V5-P1, the heading.** Approved: "What your site does on a customer's phone"
+- **V5-P1b: not needed.** "Built for" reads as a purpose claim.
+- **V5-P2, the lead.** Approved: "Here is what a customer finds when they open your site on a phone." It sits on the same page as `STEP_AFTER.stays` ("Today, your site stays at the private link."), so no reader is told that customers can find the site today.
+- **Row 1:** moved as approved.
+- **V5-P3 and P3b, re-cut.** The bar releases at the end of the content, above the footer, so "stays at the bottom of the screen" overstates it. Approved, under `PHONE_EVERY_PAGE_CONFIRMED`: "When they scroll, a Call button follows them down the page." Fallback, now: Approved: "If you have a phone number, a Call button follows them down the page when they scroll."
+- **V5-P4.** Approved: "If your number takes texts, a Text button sits beside it." It rests on `acceptsTexts === true`, an owner-confirmed fact (KK6-M1). A text button sends nothing from us (INV-7 not engaged).
+- **V5-P5, re-cut.** The figure is a range of medians across five builds. With "for each design" gone, the caption has to say why it is a range without naming designs. It also says the site measured is ours, not the buyer's. Approved: "Phone speed score out of 100 across our test sites, the middle of three runs each." C1 is unchanged, and so is KK8-R1: the commit that ships ADR-0028's render change re-runs C1 and C2, or turns rows 4 and 5 off.
+- **Rows 5 and 6:** moved as approved.
+- **V5-P6, re-cut and moved to `LEADS_REACH_OWNER`.** The form is inert on a private site (ADR-0028 decision 2), so under `LEAD_CAPTURE_LIVE` alone a customer cannot use it. Approved: "A short quote form on your site asks for their name and number, and what they need." The required fields must stay name and phone, and the request field must stay offered. If ADR-0028's fields change, this line is re-cut. Email and the pack's extra field are optional, and leaving them out of the sentence is not misleading.
+- **V5-P7, re-cut.** "Each" is absolute, and a request whose email fails after three retries is not delivered by email. Approved, under `LEADS_REACH_OWNER`: "Requests go to your email."
+- **V5-P8, re-cut.** The count is on the account page. "You see" says he looks. Approved, under `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`: "Your account shows how many requests came in each week."
+- **V5-P9.** Approved, same condition: "It counts form requests, not phone calls." It is withdrawn in the commit that counts calls.
+- **The count's definition is a condition of P8, P9 and V5-Q2.** It counts stored requests minus those the owner marked as not a request. Every stored request is one that was emailed or queued to email, and a bot-trap failure is never stored. It shows weeks with zero. A test pins each of these.
+
+**14.5, sample sites.**
+- **V5-S1.** Approved: "Every business below is made up. The words were written for this gallery. Each site passed the same checks a site must pass before its owner sees it. Tap one to look around." K3-S1's couplings carry over, renumbered: sentence two stays while any sample's words came from outside the production channel, and sentence three holds while no check is skipped for `sample: true`. It renders under `SAMPLES_GALLERY_APPROVED`, whose other conditions stand (KK23-PB1b, the tallypine re-record).
+
+**14.6, how it works.**
+- **V5-W1.** Approved: "You check the facts."
+- **V5-W2.** Approved: "Before you pay, you check each fact your site is built from."
+- **V5-W3.** Approved: "If one is wrong, you tell us."
+- **V5-W4.** Approved: "Plans stay closed while your report is open." Pin it as its own constant. Do not slice it from `FACTS_HELD_LINE`, so that a change to the account line cannot reach the landing.
+- W1 to W4 render while `FACT_CONFIRM_STEP_ENABLED` is true and come off in any commit that turns it off. A pack-held tenant never reaches this step, and also never reaches a plan, so nothing on the page is false for them.
+- **V5-W5.** Approved, under `LEADS_REACH_OWNER`: "It goes live, and requests come to you."
+- **V5-W6: not approved now.** "After you pay, your site goes public on your own domain." depends on who registers the domain and when the site goes public (ADR-0013, INV-26). It comes back with the domain-flow commit, together with the withdrawal of `STEP_AFTER.stays`, `LADDER_LINE.ship` and `RANKINGS_NOTHING_MOVES`.
+
+**14.7 and 14.10, inventory.**
+- **V5-D1, re-cut and moved to `LEADS_REACH_OWNER`.** On a private site the form takes nothing, so as an inventory line under `LEAD_CAPTURE_LIVE` alone it says something the buyer does not get on the day he pays (PS1). Approved: "A quote form on your site sends requests to your email."
+- The same constant joins Foundation's ship line in `TIER_SUMMARIES`, under the same condition, ruled with the commit that ships it.
+
+**14.8.**
+- **V5-B1.** Approved: "Each kind of business has its own must-haves." `WHO_LEAD` is removed, as growth recommends.
+
+**14.11.**
+- **V5-N1, re-cut.** Mail to the owner passes through our named processors (Google Workspace, Supabase, Vercel), so "send them to anyone else" is literally false. Approved, under `LEAD_CAPTURE_LIVE`: "We will not sell your quote requests or share them with another business."
+- It ships only with LF7's structural fence and its proof (Part 2).
+
+**14.12 and 14.13.**
+- **V5-A1 and V5-Q11: not approved.** Growth does not recommend them, and they repeat P7 and N1.
+- **V5-Q2, re-cut to match P8.** Approved, under `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`: "Your account shows how many quote requests your site gets each week. You can judge it by that." K3-Q2's answer stays word for word above it, and "We have no customer results to show you yet." stays until a result exists and comes here.
+- **K3-Q8, growth's question: yes, the report form meets the condition.** K3-Q8's long answer waited on an address someone reads, so that "tell us if a fact is wrong" had a real channel. The confirm step's report form is that channel, and it is a stronger one:
+  - the report is stored (`fact_corrections`);
+  - /ops shows every open report with how long it has held checkout (e1f8aea);
+  - nothing proceeds to payment on a reported fact until an operator resolves it.
+- **V5-Q8: approved, replacing `FAQ_TIME.withoutAddress`.** Approved: "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number."
+- **Q8's coupling.** "You don't have to touch it" is withdrawn in the same commit as anything that makes a recurring owner act necessary to keep the site up. A failed card is not one of those, because it is billing, not the site. Growth's limits stand: it never becomes "we keep it up to date".
+
+**The disclosure placements: only where a price is stated.** `DISCLOSURE_GBP` exists for INV-5, which ties the statement that a Google Business Profile is free to the fee. So it renders wherever a price is stated:
+- the hero, after K3-H4;
+- the proof strip, which prints `$149/mo`;
+- under the ladder.
+
+Q1 keeps its first sentence. The footer has no price, so the disclosure is not required there and may be removed. K3-G1 stays in the footer. Three placements, all with a price, are the requirement. Fewer than that is refused.
+
+**The signal motif and the one-phone wireframe: non-representational, under these conditions.**
+- **The motif.** Concentric rings from the logo's dot, CSS only, `aria-hidden` and static, is a brand mark, not a product shot and not a result. It never appears with:
+  - a number;
+  - a caller, a name, a notification, a toast, a call log, an answer or decline control, or a badge;
+  - any motion.
+
+  Any one of those makes it read as calls arriving, which is an outcome claim against K3-N1.
+- **The wireframe.** kk5's reasoning holds. It has no word, name, number, logo, image file or review shape, so W1 to W3 apply and FX2 does not. Drawing the scrolled state with a call pill whose only content is the signal dot is accepted. A phone glyph inside the pill is acceptable too. A word ("Call") or a number on the screen makes it a product shot, and FX2 applies in full.
+- **The call shape outside the illustration: refused** as a live control. There is no CustomerReady number (Brendan, ll1), and a `tel:` on our own page is a copy and positioning decision K3-N6 couples to. It returns only with a published inbound number and approved words.
+
+**Removals (14.16): accepted.**
+- kk5 S1 becomes "no non-empty `content:` value in the landing and chrome sheets", pinned as the designer built it.
+- `STEP_AFTER.stays` stays until the domain-flow commit, as 14.16 says.
+
+---
+
+### Part 2. ADR-0028, lead capture: LF1 to LF10
+
+Building switched off is approved. Each LF item below is a condition before `LEAD_FORM_ENABLED` is true on any deployment that can serve a real tenant. `LEAD_CAPTURE_LIVE` (14.0) is true only when all ten are met.
+
+**LF1, the tenant-site privacy notice.**
+- **Who must post one.** The tenant site collects personal information from consumers, so the business, as the site's operator, needs a conspicuously posted notice. CalOPPA, Cal. Bus. and Prof. Code 22575, reaches any commercial site that collects from California residents. It is already this office's bar for our own page (PV6).
+- **How it is written.** It is a fixed template: growth drafts, this office pins it character for character, and it renders from the record (name, contact) with no model involved.
+- **Where it appears.** It is linked from the consent line and from the footer of every page that carries a live form, and served noindex at a fixed path on the tenant host.
+- **It states:**
+  - that the business collects the request, and that CustomerReady runs the site for the business;
+  - the fields;
+  - that no IP address is kept by the form, and that the host's logs keep IP addresses for their own period;
+  - the purpose: so the business can reply about this request;
+  - who receives it: the business by email, and the named processors;
+  - that it is never sold or shared with another business;
+  - retention: 180 days, or 30 days after the business's plan ends, whichever is first;
+  - how to ask for deletion, at the business or at the PV1 address, and that an email already delivered to the business cannot be recalled by us;
+  - the Do Not Track statement (PV6);
+  - the effective date;
+  - a line asking people not to include health, financial-account or similar sensitive details.
+- **What the notice cannot promise, and the condition that covers it.** We cannot bind what the business does with a request. The notice promises only what we do. The customer terms (TM list) gain a clause, reviewed here before live billing: the owner uses requests only to reply about that request, and does not make marketing calls or texts to a requester without that person's separate consent.
+
+**LF2, the consent line.**
+- Growth drafts it and this office pins it. Its SHA is `form_version`.
+- **It states:**
+  - that the details go to the business by name, so the business can call, text or email about this request;
+  - that CustomerReady runs the site and uses the details for nothing else;
+  - that it links the notice.
+- **Placement.** Directly above the button. Consent is given by submitting, and no box is needed.
+- **It must not:** carry a pre-ticked box, any marketing consent, any "agree to receive offers", or any statement that the business will reply within a time unless `responsePromise` holds it verbatim (LF9).
+- **The legal footing.** The requester gives the number for a reply about their own request. That covers the business's informational reply. It does not cover marketing, which the TM clause in LF1 governs. Nothing here relies on the vacated FCC one-to-one rule.
+
+**LF3, `lead_received` joins the INV-8 union. It is transactional.**
+- **Recipient.** It goes to the account address of the tenant's owner and to no other address.
+- **Reply-To.** It is the requester's email only when given and syntactically valid, and it is never used to send.
+- **Format.** Plain text. The fields are as entered, escaped. A fixed first line reads, in effect, "This came from the quote form on your website".
+- **Links.** One tokenless account link, and no `/u/`, `?k=` or tokened link (the B2 rule).
+- **Never** a copy to the requester, a BCC, or any send through `providers/outbound`.
+- **Separation.** The separation scan and the closed union test are updated in the same commit. The union count in INV-8's amendments is restated there.
+
+**LF4, medical_dental: off, agreed.**
+- `leadForm: null` stays until an INV-12 ruling on whether a stored request is PHI, and on the BAA chain.
+- A test pins that no medical_dental page renders a form in any state.
+- `professional_b2b` law, insurance and financial advice are already held from sale (PB1). Before their release, this office rules on intake forms for those areas too, because a legal intake can carry confidential matter.
+
+**LF5, inert on previews, samples and every state that is not live and paid: agreed, by test.**
+- `/_lead` 404s before reading the body for a preview, a sample, a claimed but unpaid tenant, `past_due`, `canceled`, a test-mode subscription, and an unpublished tenant.
+- The inert form's fixed line is pinned here: growth drafts it.
+- SG6's sample sentence applies.
+
+**LF6, `form-action 'self'` on live responses only: agreed, by test.**
+- Every other tenant response keeps `form-action 'none'`.
+- The live form posts only to its own origin, so C2's "0 off-host" row can stay true.
+
+**LF7, the fence: agreed, and widened to carry V5-N1.** A compiler scan, like KK22-T1, pins the modules allowed to read `Db.siteLeads` and `site_leads`. Any use under these paths fails the build:
+- `src/lib/providers/outbound`;
+- `src/lib/pipeline`, `src/lib/prompts` and `src/lib/render`;
+- any prospect, interest or suppression module.
+
+A test proves that a request is written only to `site_leads` and sent only to the owner's address. The planted-import proof is required.
+
+**LF8, the product privacy page covers requesters.**
+- **PV2** gains "people who send a quote request through a site we run for a business", with the fields.
+- **PV4** names the same processors.
+- **PV7** gains the 180-day and 30-day rule.
+- The page publishes before the first live form, and before any traffic, as already ruled.
+
+**LF9, nothing outside the record on the form, the sent page or the not-sent page: agreed.**
+- All three are fixed templates, pinned here.
+- The sent page names the business and says the request was sent to it. It states no reply time unless `responsePromise` holds one, quoted verbatim.
+- The not-sent page shows the phone on record.
+- The gate checks the form against its pack (fields, labels, consent line, honeypot, no stored `action`).
+- The pack's button label passes the offer scan (no "free" unless `freeOffers` holds it).
+
+**LF10, the landing.** The v5 pins in Part 1 are the landing's lines. ADR-0028 decision 8's draft line, "Your site has a short request form. Requests come to your email and your account.", is not pinned and is not needed. The landing never says more requests, a rate, a number, or that we answer requests.
+
+**Retention and the owner's view: approved as decided.**
+- Deletion at 180 days, or 30 days after the subscription ends, whichever is first, by the daily cron behind `CRON_SECRET`.
+- The `purge_after` trigger can only move the date earlier.
+- The owner can delete one request or download them all as CSV (INV-27).
+- A requester's deletion goes through the CLI, journaled with counts only.
+- **E5's pattern applies to the cron.** A failed run, or a row past `purge_after`, reaches the operator through `ops_alert` with counts only.
+- **What the owner may be told:** the count as defined in Part 1, and the requests themselves. No benchmark, trend, value, comparison or "your site is converting", until a measured run comes here.
+
+**One-way door, agreed.** The first stored real request starts the retention and deletion duty. The commit that sets `LEAD_FORM_ENABLED` true on a real deployment comes here, with LF1 to LF10 met.
+
+---
+
+### Part 3. ADR-0029, ops sign-in by email and password
+
+**Deploy A, as decided, is within INV-28 as it stands.** Its code (0024, `/ops/enter`, `/ops/account/act`, the CLI verbs) is reviewed here under clause 5 when it is committed. This ruling does not pass the uncommitted tree. The conditions for that review:
+- **`/ops/account/act`.** It checks the session first, then the origin and the session token. It reserves a cap row before comparing. It verifies the current password. It writes only the operator's `secret_scrypt` and `password_changed_at`, revokes that operator's other sessions, and writes one `ops_audit` row `operator.password_changed` with no value. It does nothing else. The clause 5 scan bites on a planted second write.
+- **An unknown or disabled email** reserves its cap row and burns the scrypt like any refusal.
+- **The postgres adapter** for `OpsEmailAccounts` lands before Deploy A is used live. Until then, postgres mode fails closed, as built.
+
+**OE1 to OE6: the INV-28 amendment for Deploy B, approved as text. It lands in docs/03 in the Deploy B commit, not before.**
+- **OE1, clauses 2 to 4 restated without `OPS_TOKEN`.**
+  - **Clause 2.** The session cookie carries a pointer to an `ops_sessions` row, an expiry and an HMAC signature under `OPS_SESSION_SIGNING_SECRET`, which is generated, never chosen, and at least 32 random bytes. It carries no password or derivative of one. It is httpOnly, Secure on https, SameSite lax and path `/ops`, and lasts 12 hours at most. Every request checks that the row is live: not revoked, not expired, operator not disabled. Revocation works per session (sign-out), per operator (password change, disable, rotate) and for all sessions (rotating the signing secret). Because the key is not derived from a password, a stolen cookie is no oracle for one. That replaces the scrypt-derived key, and nothing else in clause 2 is traded away.
+  - **Clause 3.** "An unset credential or one under the 24 character floor" becomes "an unset signing secret, or one under 32 bytes". Every ops surface then 404s and sign-in refuses identically.
+  - **Clause 4.** The cap counts every password comparison: sign-in, password change and, later, join. That includes an unknown email, for which a row is reserved and the scrypt burned. The floor is 15 characters, with the bundled common-password list and the local-part and "customerready" refusals of ADR-0029 decision 2. Recovery from the cap is unchanged.
+- **OE2, the load-bearing rule becomes "No shared credential exists."** The scan gains "no module reads `OPS_TOKEN`". Brendan removes `OPS_TOKEN` from every environment and records that in the journal, without the value.
+- **OE3, the clause 5 allowlist.** It gains the password change, under the conditions above, and later `/ops/join`, which comes here before it is built. The scan bites on a planted handler.
+- **OE4, clause 1 widened.** No ops credential, session value, reset code or invite code appears in any URL, including links in email. A code is typed into a form only.
+- **OE5, PV5.** The staff cookie row reads as one row-backed operator session. The stateless read-only cookie is removed from the page in the Deploy B commit.
+- **OE6, C1** (rotate `OPS_TOKEN`) closes by removal once OE2's journal line exists.
+
+**Files mode (decision 5): accepted, with conditions.**
+- The files-backed `OpsAccounts` loads only under `DATA_BACKEND=files` with `VERCEL` unset, and refuses otherwise.
+- It stores only scrypt hashes under `data/ops/`, which is gitignored.
+- Its seed command uses an email on a reserved domain (`@example.invalid`), and the live CLI refuses that domain, so no files-mode password can ever match a live operator.
+- The seeded password is printed only to the local terminal that ran the seed.
+
+**Recommended, not required:** TOTP before a second operator is added. The console reaches every customer's sign-in links (INV-28, why this office owns a login screen).
+
 ## Ruling 2026-10-01 (sprint kk31): practice-area release
 
 **What was reviewed.**
