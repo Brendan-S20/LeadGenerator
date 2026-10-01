@@ -8,7 +8,9 @@ import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
+import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { FOUNDATION_PHOTO_SENTENCE, LADDER_LINE } from "@/app/_lib/billing/copy";
+import { SAMPLE_CARD_LINK, SAMPLES_HEADING } from "@/app/control/samples/_lib/copy";
 import {
   FAQ_AI,
   FAQ_CALLS,
@@ -92,29 +94,45 @@ import {
   FOUNDER_HEADING,
   FOUNDER_INTRO,
   FOUNDER_SIGNATURE,
+  SAMPLES_INTRO_V5,
+  PHONE_BUTTONS_LABEL,
+  QUOTE_FORM_LABEL,
+  REQUESTS_HEADING,
+  REQUEST_STEPS,
+  OWN_REQUESTS_ROW,
+  LISTING_EYEBROW,
 } from "./landing-copy";
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
+import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
 import { TierLadder } from "./tier-ladder";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
- * The control host's landing page, v2 (docs/copy-funnel-spec.md section 12),
- * built only from the lines pinned in docs/03 "Ruling 2026-09-29 (sprint
- * kk3)" plus the constants and by-reference lines that ruling names. Every
- * word comes from `./landing-copy` or an approved constant; this file adds
- * none. A pure view of `LandingState`, so `../page.test.ts` renders every
- * coupling branch.
+ * The control host's landing page, v6 (docs/copy-funnel-spec.md section 15,
+ * docs/design/landing-v6-visuals.md), built only from lines pinned in docs/03
+ * (kk3, kk4, kk10, ll1 and "Ruling 2026-10-01 (sprint mm1)") plus the
+ * constants those rulings name. Every word comes from `./landing-copy` or an
+ * approved constant; this file adds none. A pure view of `LandingState`, so
+ * `../page.test.ts` renders every coupling branch.
  *
- * Out on purpose, never a placeholder: the sample row and the hero product
- * shot (FX2, `SAMPLES_GALLERY_APPROVED` false), step 4 "You fix what's wrong"
- * (Brendan's email and his correction commitment), FAQ 7 (cancel timing), the
- * tier extras (12.7.1), and the form's "Questions?" line (12.11: its words
- * are not yet quoted as approved, so it has no constant to render even when
- * `CONTACT_INBOX_LIVE` turns on).
+ * The 19 bands of 15.2, in order: header, hero, proof strip, sample sites
+ * (gated), on a phone, who we build for, how it works, what you get, the
+ * request path (gated), what we never own, checked before you see it, the
+ * listing, pricing, what we will not do, who is behind it, questions to ask,
+ * questions, the form, footer. A gated band is code that renders nothing
+ * while its flag is false, never an empty frame or a "Coming" placeholder.
+ *
+ * Every drawing beside a claim sits in one container, `.lp-draw`, which the
+ * office's W1 extension holds to no text node, no image, no svg text, and
+ * `aria-hidden` (mm1, question 3). The hero wireframe keeps its own stricter
+ * kk5 W1 (`.hero-art`: no svg at all). The only images that may ever render
+ * besides the logo are sample shots, under FX2 and MM1-F2, and none exists
+ * yet.
  *
  * Server Component, no client JavaScript: the questions are native
- * `<details>`, and every button is a fragment link or a form post.
+ * `<details>`, the sample row is CSS scroll-snap, and every button is a
+ * fragment link or a form post.
  */
 export function Landing({ state }: { state: LandingState }) {
   // The display face is the largest text on the first screen, so it is the
@@ -126,22 +144,28 @@ export function Landing({ state }: { state: LandingState }) {
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
   const [priceLead, priceRest] = splitFirst(heroPriceLine(foundation.priceUsd));
 
-  // 14.7: the phone line moved to 14.4 and is not printed twice; V5-D1 only where requests reach the owner.
-  const deliverables: { icon: IconName; text: string }[] = [
+  // MM1-F2: shots exist only from the gallery flip on. FX2: the hero shows
+  // one named sample; the row shows every shot, each with its own label.
+  const shots = state.samplesGallery ? state.sampleShots : [];
+  const heroShot = shots.find((s) => s.slug === HERO_SAMPLE_SLUG) ?? null;
+
+  // 14.7: the phone line moved to the phone band and is not printed twice; V5-D1 only where requests reach the owner.
+  const deliverables: { icon: CardDrawingKind; text: string }[] = [
     { icon: "site", text: GET_WEBSITE },
     ...(state.pageSetConfirmed ? [{ icon: "pages" as const, text: GET_PAGES }] : []),
     // K3-D4 while every page is checked; growth's home-page line, true today, in its place until then (kk4).
     { icon: "check" as const, text: state.qaEveryPageConfirmed ? GET_CHECKED : GET_CHECKED_HOME },
     { icon: "lock", text: GET_HOSTING },
     ...(photo ? [{ icon: "camera" as const, text: GET_PHOTO_LINK }] : []),
-    ...(state.leadsReachOwner ? [{ icon: "mail" as const, text: GET_QUOTE_FORM }] : []),
+    ...(state.leadsReachOwner ? [{ icon: "form" as const, text: GET_QUOTE_FORM }] : []),
   ];
 
   // 14.6: step 3 while the confirm step gates checkout; the last step becomes V5-W5's under LEADS_REACH_OWNER.
   // V5-W6 is refused, and STEP_AFTER.stays leaves only with the domain-flow commit, which LEADS_REACH_OWNER needs.
-  const lastStep = state.leadsReachOwner
+  const lastStep: Step = state.leadsReachOwner
     ? {
         title: STEP_LIVE_TITLE,
+        draw: "live",
         body: [
           REQUESTS_TO_EMAIL,
           ...(state.leadCountLive ? [REQUESTS_WEEKLY, REQUESTS_NOT_CALLS] : []),
@@ -149,12 +173,18 @@ export function Landing({ state }: { state: LandingState }) {
           STEP_AFTER.cancel,
         ],
       }
-    : { title: STEP_AFTER.title, body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []), STEP_AFTER.cancel] };
-  const steps: { title: string; body: string[] }[] = [
-    { title: STEP_BUILD.title, body: [STEP_BUILD.body] },
-    { title: STEP_LOOK.title, body: [STEP_LOOK.body] },
-    ...(state.factConfirmStep ? [{ title: STEP_CHECK.title, body: [STEP_CHECK.before, STEP_CHECK.wrong, STEP_CHECK_HELD] }] : []),
-    { title: pay.title, body: [pay.body] },
+    : {
+        title: STEP_AFTER.title,
+        draw: "after",
+        body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []), STEP_AFTER.cancel],
+      };
+  const steps: Step[] = [
+    { title: STEP_BUILD.title, draw: "build", body: [STEP_BUILD.body] },
+    { title: STEP_LOOK.title, draw: "look", body: [STEP_LOOK.body] },
+    ...(state.factConfirmStep
+      ? [{ title: STEP_CHECK.title, draw: "check" as const, body: [STEP_CHECK.before, STEP_CHECK.wrong, STEP_CHECK_HELD] }]
+      : []),
+    { title: pay.title, draw: "pay", body: [pay.body] },
     lastStep,
   ];
 
@@ -218,14 +248,12 @@ export function Landing({ state }: { state: LandingState }) {
       <SiteHeader />
 
       <main className="lp">
-        {/* 12.3 hero: result first, the price beside the button. No product
-            shot until FX2 (a servable, labeled sample): the art beside the
-            words is a text-free phone wireframe in the product palette, no
-            business, no number, no words, hidden from assistive tech, with
-            the signal rings centred on its call bar
-            (docs/design/landing-system.md 3.7 and 3.8). The ownership panel (12.1) is the ledger
-            under the hero, so it never covers the call bar. */}
-        <section className="np-section hero">
+        {/* Band 2, the hero (15.4). Today the art is the text-free wireframe
+            with the signal rings at its call bar (landing-system 3.7, 3.8).
+            Under the gallery flip, FX2's one sample shot takes its place, and
+            the rings go with the wireframe (MM1-F1: never beside a sample).
+            The ownership panel left the hero for band 10 (mm1, question 1). */}
+        <section className={heroShot ? "np-section hero hero-has-shot" : "np-section hero"}>
           <div className="np-container hero-grid">
             <div className="hero-words">
               <p className="np-eyebrow hero-eyebrow">{HERO_EYEBROW}</p>
@@ -241,41 +269,11 @@ export function Landing({ state }: { state: LandingState }) {
               </div>
               <p className="np-disclosure hero-disclosure">{DISCLOSURE_GBP}</p>
             </div>
-            <div className="hero-visual">
-              <HeroArt />
-            </div>
-          </div>
-          <div className="np-container">
-            <aside className="own-card" aria-label={OWN_PANEL_TITLE}>
-              <p className="own-title">{OWN_PANEL_TITLE}</p>
-              <dl className="own-list">
-                <div className="own-row">
-                  <dt>
-                    <Icon name="globe" />
-                    Domain
-                  </dt>
-                  <dd>{DOMAIN_IF_WE_REGISTER}</dd>
-                </div>
-                <div className="own-row">
-                  <dt>
-                    <Icon name="site" />
-                    Site
-                  </dt>
-                  <dd>{PANEL_SITE_ROW}</dd>
-                </div>
-                <div className="own-row">
-                  <dt>
-                    <Icon name="pin" />
-                    Google profile
-                  </dt>
-                  <dd>{PANEL_PROFILE_ROW}</dd>
-                </div>
-              </dl>
-            </aside>
+            <div className="hero-visual">{heroShot ? <HeroShot shot={heroShot} /> : <HeroArt />}</div>
           </div>
         </section>
 
-        {/* 8.3 proof strip, as shipped (12.1). */}
+        {/* Band 3, the proof strip (8.3, kept). */}
         <section className="np-section on-ink tight strip">
           <div className="np-container">
             <ul className="stats">
@@ -300,11 +298,17 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 14.4, in the slot the template band used to take (14.1 place 4). */}
-        <OnAPhone state={state} />
+        {/* Band 4, sample sites (15.6), under SAMPLES_GALLERY_APPROVED and only with shots (MM1-F2). */}
+        {shots.length > 0 ? <SampleRow shots={shots} /> : null}
 
-        {/* 14.6: 8.5 steps 1 and 2, V5-W1 to W4 under the confirm step, the pay
-            step by the live gate, then after you pay. */}
+        {/* Band 5 (15.7). */}
+        <OnAPhone state={state} wireFull={heroShot !== null} />
+
+        {/* Band 6 (15.8). */}
+        <WhoWeBuildFor />
+
+        {/* Band 7: 8.5 steps 1 and 2, V5-W1 to W4 under the confirm step, the
+            pay step by the live gate, then after you pay; a drawing per step. */}
         <section className="np-section" id="how-it-works">
           <div className="np-container">
             <h2 className="np-h1 sec-title">How it works</h2>
@@ -320,15 +324,17 @@ export function Landing({ state }: { state: LandingState }) {
                       {b}
                     </p>
                   ))}
+                  <StepDrawing kind={s.draw} />
                 </li>
               ))}
             </ol>
           </div>
         </section>
 
-        {/* 12.5. The ladder lines render here and again above the cards, on
-            purpose (approved). */}
-        <section className="np-section" id="what-you-get">
+        {/* Band 8 (12.5). The ladder lines render here and again above the
+            cards, on purpose (approved). A drawing per card; none for a Coming
+            item, which never renders here. */}
+        <section className="np-section tone-alt" id="what-you-get">
           <div className="np-container">
             <h2 className="np-h1 sec-title">{WHAT_YOU_GET_HEADING}</h2>
             <ul className="get-grid">
@@ -336,7 +342,7 @@ export function Landing({ state }: { state: LandingState }) {
                 const [lead, rest] = splitFirst(d.text);
                 return (
                   <li key={d.text} className="get-card">
-                    <Icon name={d.icon} />
+                    <CardDrawing kind={d.icon} />
                     <p className="get-lead">{lead}</p>
                     {rest ? <p className="get-rest">{rest}</p> : null}
                   </li>
@@ -353,17 +359,20 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 14.8, after what you get (14.1 place 8). */}
-        <WhoWeBuildFor />
+        {/* Band 9 (15.9), only under LEADS_REACH_OWNER. */}
+        {state.leadsReachOwner ? <RequestPath countLive={state.leadCountLive} /> : null}
 
-        {/* 13.4, kept (14.9). */}
-        <ListingAndSite />
+        {/* Band 10 (15.10): the ownership panel, moved out of the hero. */}
+        <WhatWeNeverOwn requestsRow={state.leadsReachOwner && state.termsPage} alt={state.leadsReachOwner} />
 
-        {/* 14.10: the heading and the turns-away list; its rows moved to 14.4. */}
+        {/* Band 11 (14.10). */}
         <CheckedBeforeYouSee />
 
-        {/* 12.7: the one line above the ladder, then the ladder as approved. */}
-        <section className="np-section" id="pricing">
+        {/* Band 12 (13.4, kept), with V6-L1 over it. */}
+        <ListingAndSite />
+
+        {/* Band 13 (12.7): the one line above the ladder, then the ladder as approved. */}
+        <section className="np-section tone-alt" id="pricing">
           <div className="np-container">
             <div className="sec-head">
               <h2 className="np-h1 sec-title">Pricing</h2>
@@ -373,7 +382,7 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 12.8 */}
+        {/* Band 14 (12.8). */}
         <section className="np-section" id="will-not">
           <div className="np-container">
             <h2 className="np-h1 sec-title">{WILL_NOT_HEADING}</h2>
@@ -388,16 +397,15 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 13.6, after the refusals and never beside the ladder or the cards
-            (8.4): the refusals band sits between them. */}
-        <AskAnyone />
-
-        {/* 12.9, version A, at 12.1's place 8: after the refusals (and 13.6,
-            which 13.1 hangs off them), before the questions. */}
+        {/* Band 15 (12.9, version A), moved before the Ask band (15.2). */}
         <FounderNote />
 
-        {/* 12.10, as an accordion with no script. */}
-        <section className="np-section" id="questions">
+        {/* Band 16 (13.6), never next to the ladder or the cards (8.4): two
+            bands sit between them. */}
+        <AskAnyone />
+
+        {/* Band 17 (12.10), as an accordion with no script. */}
+        <section className="np-section tone-alt" id="questions">
           <div className="np-container faq-grid">
             <h2 className="np-h1 sec-title">Questions</h2>
             <div className="faq">
@@ -413,7 +421,7 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 12.11 version T. `/api/interest` redirects to `/?sent=1#get-started`. */}
+        {/* Band 18 (12.11 version T). `/api/interest` redirects to `/?sent=1#get-started`. */}
         <section className="np-section on-ink" id="get-started">
           <div className="np-container ask-grid">
             {state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}
@@ -429,6 +437,8 @@ export function Landing({ state }: { state: LandingState }) {
     </>
   );
 }
+
+type Step = { title: string; draw: StepDrawingKind; body: string[] };
 
 function InterestForm({ privacyLink }: { privacyLink: boolean }) {
   return (
@@ -491,7 +501,7 @@ function splitFirst(text: string): [string, string] {
   return i < 0 ? [text, ""] : [text.slice(0, i + 1), text.slice(i + 2)];
 }
 
-type IconName = "site" | "pages" | "phone" | "check" | "lock" | "camera" | "globe" | "pin" | "link" | "no" | "follow" | "text" | "form" | "mail" | "count";
+type IconName = "site" | "pages" | "phone" | "check" | "lock" | "camera" | "globe" | "pin" | "link" | "no" | "text" | "form" | "mail" | "download";
 
 /** Decorative line icons, 24px grid, stroke only, hidden from assistive tech. */
 function Icon({ name }: { name: IconName }) {
@@ -545,13 +555,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M5.6 5.6l12.8 12.8" />
     </>
   ),
-  // A bar at the foot of a screen, with the page moving over it.
-  follow: (
-    <>
-      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
-      <path d="M9 7.5h6M9 10.5h6M6 16.5h12" />
-    </>
-  ),
+  // The Text pill's glyph: an empty outline, no dots, no lines inside (mm1, question 2).
   text: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4.5 3.5v-3.5h-1a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" />,
   form: (
     <>
@@ -559,112 +563,353 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M8 8h8M8 12h8M8 16h4" />
     </>
   ),
+  // Closed: no unread dot, no badge, no count (15.9).
   mail: (
     <>
       <rect x="3" y="5.5" width="18" height="13" rx="2" />
       <path d="M3.5 7l8.5 6 8.5-6" />
     </>
   ),
-  count: <path d="M5 19.5V13M10 19.5V8.5M15 19.5V11M20 19.5V5M3.5 19.5h18" />,
+  download: <path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" />,
 };
 
-
 /* -------------------------------------------------------------------------- */
-/* Section 13                                                                  */
+/* The drawings: one container, `.lp-draw`, under W1 to W3 (mm1, question 3)  */
 /* -------------------------------------------------------------------------- */
 
-/** 13.2's rows in order, the pack each names. Its icon is the pack's own mark from the trade icon set. */
-const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine", "showroom_retail", "professional_b2b"];
-
-function PackIcon({ pack }: { pack: PackId }) {
-  // The same inline SVG a tenant site draws: aria-hidden, focusable false, no text.
-  return <span className="tile" dangerouslySetInnerHTML={{ __html: iconSvg(packIcon(pack)) }} />;
-}
-
-function WhoWeBuildFor() {
+/**
+ * Every v6 drawing outside the hero wireframe renders through this one
+ * container: a `div` with the `lp-draw` class, `aria-hidden`. Inside, only
+ * empty elements, CSS and the stroke glyphs above: no text node, no image, no
+ * svg text, no label (`../page.test.ts` holds each, in every branch). The ll1
+ * motif bar applies too: no person, notification, badge, unread dot, time,
+ * number, star, calendar, booked tick or motion. A word, a number or a raster
+ * capture inside one makes it a product shot, and FX2 applies (kk5 W3).
+ */
+function Draw({ kind, children }: { kind: string; children: ReactNode }) {
   return (
-    <section className="np-section" id="who-we-build-for">
-      <div className="np-container">
-        <div className="sec-head">
-          <h2 className="np-h1 sec-title">{WHO_HEADING}</h2>
-          <p className="np-lead sec-lead">{WHO_LEAD_V5}</p>
-        </div>
-        <ul className="who-grid">
-          {WHO_ROWS.map((row, i) => (
-            <li key={row.kinds} className="who-card">
-              <PackIcon pack={WHO_PACKS[i] as PackId} />
-              <p className="who-kinds">{row.kinds}</p>
-              <p className="who-site">{row.site}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <div className={`lp-draw d-${kind}`} aria-hidden="true">
+      {children}
+    </div>
   );
 }
 
-function ListingAndSite() {
+/** Band 5, column 1: the lower part of a phone screen, scrolled, with the Call pill and the empty Text pill at the thumb. */
+function PhoneDrawing({ full }: { full: boolean }) {
   return (
-    <section className="np-section" id="listing">
+    <Draw kind={full ? "phone d-phone-full" : "phone"}>
+      <div className="dp-frame">
+        <div className="dp-screen">
+          <i className="dp-h2" />
+          <i className="dp-l" />
+          <div className="dp-rows">
+            <span>
+              <b />
+              <i />
+            </span>
+            <span>
+              <b />
+              <i />
+            </span>
+            <span>
+              <b />
+              <i />
+            </span>
+          </div>
+          <i className="dp-panel" />
+          <div className="dp-bar">
+            <span className="dp-call">
+              <Icon name="phone" />
+              <i />
+            </span>
+            <span className="dp-text">
+              <Icon name="text" />
+            </span>
+          </div>
+        </div>
+      </div>
+    </Draw>
+  );
+}
+
+/** Band 5, column 2, and band 9, step 1: the form as an outline, three fields and a button bar, no label (C3). */
+function FormDrawing({ small = false }: { small?: boolean }) {
+  return (
+    <Draw kind={small ? "form d-form-s" : "form"}>
+      <div className="df-card">
+        <i />
+        <i />
+        <i className="df-tall" />
+        <b />
+      </div>
+    </Draw>
+  );
+}
+
+/** Band 6: one fragment per pack, the must-have its row names, drawn as an empty piece of a page (15.8). */
+function WhoDrawing({ pack }: { pack: PackId }) {
+  switch (pack) {
+    case "trades_emergency":
+      // A week of day blocks, some filled: when you answer. No hours, no "24/7", no clock.
+      return (
+        <Draw kind="week">
+          {[1, 1, 1, 1, 1, 0, 0].map((on, i) => (on ? <b key={i} /> : <i key={i} />))}
+        </Draw>
+      );
+    case "trades_replacement":
+      // Three empty price rows and the licence line. No digits, no dollar signs.
+      return (
+        <Draw kind="prices">
+          {[0, 1, 2].map((i) => (
+            <span key={i}>
+              <i />
+              <b />
+            </span>
+          ))}
+          <i className="d-lic" />
+        </Draw>
+      );
+    case "auto_marine":
+      // A short receipt for the diagnostic fee and two empty warranty rows. No digits, no shield.
+      return (
+        <Draw kind="receipt">
+          <span className="dr-slip">
+            <i />
+            <i />
+            <b />
+          </span>
+          <span className="dr-rows">
+            <i />
+            <i />
+          </span>
+        </Draw>
+      );
+    case "showroom_retail":
+      // A week grid for hours and four blank tiles for brands. No logos, no letters.
+      return (
+        <Draw kind="hours">
+          <span className="dh-week">
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <i key={i} />
+            ))}
+          </span>
+          <span className="dh-tiles">
+            {[0, 1, 2, 3].map((i) => (
+              <b key={i} />
+            ))}
+          </span>
+        </Draw>
+      );
+    default:
+      // Two circle-free person cards and a fee table. No face, no silhouette, no digits.
+      return (
+        <Draw kind="people">
+          <span className="dpp-cards">
+            {[0, 1].map((i) => (
+              <span key={i}>
+                <b />
+                <i />
+                <i />
+              </span>
+            ))}
+          </span>
+          <span className="dpp-fees">
+            <i />
+            <i />
+            <i />
+          </span>
+        </Draw>
+      );
+  }
+}
+
+type StepDrawingKind = "build" | "look" | "check" | "pay" | "after" | "live";
+
+/** Band 7: a small drawing per step (15.1, 5.5). */
+function StepDrawing({ kind }: { kind: StepDrawingKind }) {
+  switch (kind) {
+    case "build":
+      // A page being laid out.
+      return (
+        <Draw kind="step d-s-build">
+          <span className="ds-page">
+            <b />
+            <i />
+            <i />
+            <i />
+          </span>
+        </Draw>
+      );
+    case "look":
+      // A browser frame with an empty address pill: the private link.
+      return (
+        <Draw kind="step d-s-look">
+          <span className="ds-browser">
+            <span className="ds-addr">
+              <Icon name="lock" />
+              <i />
+            </span>
+            <i />
+            <i />
+          </span>
+        </Draw>
+      );
+    case "check":
+      // A list of facts, each with an empty box beside it.
+      return (
+        <Draw kind="step d-s-check">
+          {[0, 1, 2].map((i) => (
+            <span key={i}>
+              <b />
+              <i />
+            </span>
+          ))}
+        </Draw>
+      );
+    case "pay":
+      // Three plan cards, none raised above the others (PS5).
+      return (
+        <Draw kind="step d-s-pay">
+          {[0, 1, 2].map((i) => (
+            <span key={i}>
+              <i />
+              <b />
+            </span>
+          ))}
+        </Draw>
+      );
+    case "live":
+      // Requests come to you: a closed envelope.
+      return (
+        <Draw kind="step d-s-glyph">
+          <Icon name="mail" />
+        </Draw>
+      );
+    default:
+      // After you pay: the page, and the link.
+      return (
+        <Draw kind="step d-s-glyph">
+          <Icon name="link" />
+        </Draw>
+      );
+  }
+}
+
+type CardDrawingKind = "site" | "pages" | "check" | "lock" | "camera" | "form";
+
+/** Band 8: a drawing per card, built round the card's glyph. Under 640px only the glyph tile shows. */
+function CardDrawing({ kind }: { kind: CardDrawingKind }) {
+  return (
+    <Draw kind={`card d-c-${kind}`}>
+      <span className="dc-art">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="dc-tile">
+        <Icon name={kind} />
+      </span>
+    </Draw>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bands                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * FX2, under the gallery flip: one sample, a laptop frame and a phone frame,
+ * `SAMPLE_LABEL` as the figure's caption directly under them. The bar's host
+ * is the control host's own (MM1-F3). No rings (MM1-F1). C1: the phone sits
+ * over the laptop's lower corner, never its top bar, and nothing covers the
+ * caption.
+ */
+function HeroShot({ shot }: { shot: SampleShot }) {
+  return (
+    <figure className="shot">
+      <div className="shot-laptop">
+        <div className="shot-chrome" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <span className="shot-addr">{sampleAddress(shot.slug)}</span>
+        </div>
+        <img
+          src={shot.laptop.w640}
+          srcSet={`${shot.laptop.w640} 640w, ${shot.laptop.w1280} 1280w`}
+          sizes="(max-width: 900px) calc(100vw - 48px), 560px"
+          width={1280}
+          height={800}
+          alt={heroShotAlt(shot.trade)}
+          fetchPriority="high"
+          decoding="async"
+        />
+      </div>
+      <div className="shot-phone" aria-hidden="true">
+        <img
+          src={shot.phone.w240}
+          srcSet={`${shot.phone.w240} 240w, ${shot.phone.w390} 390w`}
+          sizes="(max-width: 640px) 112px, 168px"
+          width={390}
+          height={844}
+          alt=""
+          decoding="async"
+        />
+      </div>
+      <figcaption className="shot-caption">{SAMPLE_LABEL}</figcaption>
+    </figure>
+  );
+}
+
+/** Band 4: a row of cards, CSS scroll-snap, each with the SG4(c) label and alt. No arrows, no autoplay, no count. */
+function SampleRow({ shots }: { shots: readonly SampleShot[] }) {
+  return (
+    <section className="np-section tone-alt" id="samples">
       <div className="np-container">
-        <h2 className="np-h1 sec-title">{LISTING_HEADING}</h2>
-        <div className="ls-grid">
-          <div className="ls-card">
-            <Icon name="pin" />
-            <h3 className="np-h3">{LISTING_PROFILE.label}</h3>
-            <p>{firstSentence(DISCLOSURE_GBP)}</p>
-            <p>{FAQ_RANKINGS.first}</p>
-            <p className="ls-strong">{LISTING_PROFILE.noWork}</p>
-          </div>
-          <div className="ls-card">
-            <Icon name="site" />
-            <h3 className="np-h3">{LISTING_SITE.label}</h3>
-            <p className="ls-strong">{LISTING_SITE.build}</p>
-            <p>{`${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES}`}</p>
-          </div>
+        <div className="sec-head">
+          <h2 className="np-h1 sec-title">{SAMPLES_HEADING}</h2>
+          <p className="np-lead sec-lead">{SAMPLES_INTRO_V5}</p>
         </div>
-        <div className="ls-note">
-          <Icon name="no" />
-          <p>{WILL_NOT_BEFORE_DOMAIN[0]}</p>
-        </div>
+        <ul className="smp-row">
+          {shots.map((s) => (
+            <li key={s.slug}>
+              <a className="smp-card" href={`/samples/${s.slug}`}>
+                <span className="smp-thumb">
+                  <img src={s.laptop.w640} width={640} height={400} loading="lazy" decoding="async" alt={thumbnailAlt(s.trade)} />
+                </span>
+                <span className="np-eyebrow smp-trade">{s.trade}</span>
+                <span className="smp-name">{s.name}</span>
+                <span className="smp-label">{SAMPLE_LABEL}</span>
+                <span className="smp-go">{SAMPLE_CARD_LINK}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="smp-all">
+          <a href="/samples">{SAMPLES_HEADING}</a>
+        </p>
       </div>
     </section>
   );
 }
 
 /**
- * 14.4, what your site does on a customer's phone. Rows 1 to 3 now; rows 4 to
- * 6 are the measured rows that left 13.5, printed only from
- * `LANDING_PROOF_RUN` exactly as before (C1, C2, KK8-R1) with V5-P5's caption
- * and no per-design list; rows 7 to 9 only under `LEADS_REACH_OWNER` (and
- * `LEAD_COUNT_LIVE` for 9). The DOM keeps 14.4's order; the grid puts the
- * measured rows beside the others.
+ * Band 5 (15.7): columns, each a drawing, a label and its rows. Column 1 now:
+ * V6-C1 with K3-D3 (or its fallback), V5-P3 (or P3b) and V5-P4 directly under
+ * it. Column 2 only under `LEADS_REACH_OWNER`, never empty or "Coming".
+ * Column 3 the measured figures, exactly as before (C1, C2, KK8-R1), with no
+ * label: the figures label themselves. V5-P7 to P9 moved to band 9.
  */
-function OnAPhone({ state }: { state: LandingState }) {
+function OnAPhone({ state, wireFull }: { state: LandingState; wireFull: boolean }) {
   const speed = speedRow();
   const offHost = offHostRow();
-  const now: { icon: IconName; text: string }[] = [
-    { icon: "phone", text: state.phoneEveryPageConfirmed ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY },
-    { icon: "follow", text: state.phoneEveryPageConfirmed ? PHONE_CALL_FOLLOWS : PHONE_CALL_FOLLOWS_IF_ANY },
-    { icon: "text", text: PHONE_TEXT },
+  const callRows = [
+    state.phoneEveryPageConfirmed ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY,
+    state.phoneEveryPageConfirmed ? PHONE_CALL_FOLLOWS : PHONE_CALL_FOLLOWS_IF_ANY,
+    PHONE_TEXT,
   ];
-  const requests: { icon: IconName; text: string }[] = state.leadsReachOwner
-    ? [
-        { icon: "form", text: PHONE_QUOTE_FORM },
-        { icon: "mail", text: REQUESTS_TO_EMAIL },
-        ...(state.leadCountLive ? [{ icon: "count" as const, text: `${REQUESTS_WEEKLY} ${REQUESTS_NOT_CALLS}` }] : []),
-      ]
-    : [];
-  const rowList = (rows: { icon: IconName; text: string }[], cls: string) => (
-    <ul className={cls}>
-      {rows.map((r) => (
-        <li key={r.text}>
-          <Icon name={r.icon} />
-          <p>{r.text}</p>
-        </li>
-      ))}
-    </ul>
-  );
+  const figures = speed !== null || offHost;
+  const cols = 1 + (state.leadsReachOwner ? 1 : 0) + (figures ? 1 : 0);
   return (
     <section className="np-section" id="on-a-phone">
       <div className="np-container">
@@ -672,9 +917,30 @@ function OnAPhone({ state }: { state: LandingState }) {
           <h2 className="np-h1 sec-title">{PHONE_HEADING}</h2>
           <p className="np-lead sec-lead">{PHONE_LEAD}</p>
         </div>
-        <div className="ph-grid">
-          {rowList(now, "ph-list")}
-          {speed || offHost ? (
+        <div className={`ph-cols ph-cols-${cols}`}>
+          <div className="ph-col">
+            <PhoneDrawing full={wireFull} />
+            <p className="np-eyebrow ph-label">{PHONE_BUTTONS_LABEL}</p>
+            <ul className="ph-rows">
+              {callRows.map((t) => (
+                <li key={t}>
+                  <p>{t}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {state.leadsReachOwner ? (
+            <div className="ph-col">
+              <FormDrawing />
+              <p className="np-eyebrow ph-label">{QUOTE_FORM_LABEL}</p>
+              <ul className="ph-rows">
+                <li>
+                  <p>{PHONE_QUOTE_FORM}</p>
+                </li>
+              </ul>
+            </div>
+          ) : null}
+          {figures ? (
             <div className="chk-proof">
               <ul className="chk-rows">
                 {speed ? (
@@ -700,8 +966,152 @@ function OnAPhone({ state }: { state: LandingState }) {
               ) : null}
             </div>
           ) : null}
-          {requests.length > 0 ? rowList(requests, "ph-list ph-later") : null}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** 13.2's rows in order, the pack each names. Its icon is the pack's own mark from the trade icon set. */
+const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine", "showroom_retail", "professional_b2b"];
+
+function PackIcon({ pack }: { pack: PackId }) {
+  // The same inline SVG a tenant site draws: aria-hidden, focusable false, no text. A band 6 drawing like the rest.
+  return <div className="lp-draw tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: iconSvg(packIcon(pack)) }} />;
+}
+
+/** Band 6 (15.8): five cards, three and two at desktop, each with its pack icon and a text-free fragment of its must-have. */
+function WhoWeBuildFor() {
+  return (
+    <section className="np-section tone-alt" id="who-we-build-for">
+      <div className="np-container">
+        <div className="sec-head">
+          <h2 className="np-h1 sec-title">{WHO_HEADING}</h2>
+          <p className="np-lead sec-lead">{WHO_LEAD_V5}</p>
+        </div>
+        <ul className="who-grid">
+          {WHO_ROWS.map((row, i) => {
+            const pack = WHO_PACKS[i] as PackId;
+            return (
+              <li key={row.kinds} className="who-card">
+                <PackIcon pack={pack} />
+                <p className="who-kinds">{row.kinds}</p>
+                <p className="who-site">{row.site}</p>
+                <WhoDrawing pack={pack} />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Band 9 (15.9), only under `LEADS_REACH_OWNER`: a request's path, five steps
+ * on one drawn line, stopping at the owner's inbox and account. Step 4 adds
+ * V5-P8 and P9 only under `LEAD_COUNT_LIVE` too.
+ */
+function RequestPath({ countLive }: { countLive: boolean }) {
+  const steps: { title: string; body: string[]; draw: ReactNode }[] = [
+    { title: REQUEST_STEPS.fill, body: [], draw: <FormDrawing small /> },
+    {
+      title: REQUEST_STEPS.see.title,
+      body: [REQUEST_STEPS.see.landed, REQUEST_STEPS.see.urgent],
+      draw: (
+        <Draw kind="req d-r-page">
+          <i />
+          <i />
+          <span className="dr-pill">
+            <Icon name="phone" />
+          </span>
+        </Draw>
+      ),
+    },
+    {
+      title: REQUESTS_TO_EMAIL,
+      body: [REQUEST_STEPS.reply],
+      draw: (
+        <Draw kind="req d-r-glyph">
+          <Icon name="mail" />
+        </Draw>
+      ),
+    },
+    {
+      title: REQUEST_STEPS.account.title,
+      body: [REQUEST_STEPS.account.list, ...(countLive ? [REQUESTS_WEEKLY, REQUESTS_NOT_CALLS] : [])],
+      draw: (
+        <Draw kind="req d-r-list">
+          <i />
+          <i />
+          <i />
+          <Icon name="download" />
+        </Draw>
+      ),
+    },
+    {
+      title: REQUEST_STEPS.you.title,
+      body: [REQUEST_STEPS.you.never],
+      draw: (
+        <Draw kind="req d-r-glyph">
+          <Icon name="phone" />
+          <Icon name="mail" />
+        </Draw>
+      ),
+    },
+  ];
+  return (
+    <section className="np-section" id="requests">
+      <div className="np-container req-grid">
+        <h2 className="np-h1 sec-title">{REQUESTS_HEADING}</h2>
+        <ol className="req-path">
+          {steps.map((s, i) => (
+            <li key={s.title} className="req-step">
+              <span className="np-step-num" aria-hidden="true">
+                {i + 1}
+              </span>
+              <div className="req-text">
+                <h3 className="np-h3">{s.title}</h3>
+                {s.body.map((b) => (
+                  <p key={b}>{b}</p>
+                ))}
+              </div>
+              {s.draw}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** Band 10 (15.10): the ownership panel as its own band, a ledger. The fourth row under `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`. */
+function WhatWeNeverOwn({ requestsRow, alt }: { requestsRow: boolean; alt: boolean }) {
+  const rows: { label: string; text: string; icons: IconName[] }[] = [
+    { label: "Domain", text: DOMAIN_IF_WE_REGISTER, icons: ["globe"] },
+    { label: "Site", text: PANEL_SITE_ROW, icons: ["site"] },
+    { label: "Google profile", text: PANEL_PROFILE_ROW, icons: ["pin"] },
+    ...(requestsRow ? [{ label: OWN_REQUESTS_ROW.label, text: OWN_REQUESTS_ROW.text, icons: ["form", "download"] as IconName[] }] : []),
+  ];
+  return (
+    <section className={alt ? "np-section tone-alt" : "np-section"} id="own">
+      <div className="np-container">
+        <h2 className="np-h1 sec-title">{OWN_PANEL_TITLE}</h2>
+        <dl className={`own-list own-list-${rows.length}`}>
+          {rows.map((r) => (
+            <div key={r.label} className="own-row">
+              <dt>
+                <Draw kind="own">
+                  {r.icons.map((name) => (
+                    <Icon key={name} name={name} />
+                  ))}
+                </Draw>
+                {r.label}
+              </dt>
+              <dd>{r.text}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   );
@@ -728,6 +1138,39 @@ function CheckedBeforeYouSee() {
             ))}
           </ul>
           <p className="chk-close">{TURNS_AWAY_CLOSE}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Band 12 (13.4, kept) with V6-L1 over it, and only over it. Two halves on a rule. */
+function ListingAndSite() {
+  return (
+    <section className="np-section" id="listing">
+      <div className="np-container">
+        <div className="sec-head">
+          <p className="np-eyebrow">{LISTING_EYEBROW}</p>
+          <h2 className="np-h1 sec-title">{LISTING_HEADING}</h2>
+        </div>
+        <div className="ls-grid">
+          <div className="ls-card">
+            <Icon name="pin" />
+            <h3 className="np-h3">{LISTING_PROFILE.label}</h3>
+            <p>{firstSentence(DISCLOSURE_GBP)}</p>
+            <p>{FAQ_RANKINGS.first}</p>
+            <p className="ls-strong">{LISTING_PROFILE.noWork}</p>
+          </div>
+          <div className="ls-card">
+            <Icon name="site" />
+            <h3 className="np-h3">{LISTING_SITE.label}</h3>
+            <p className="ls-strong">{LISTING_SITE.build}</p>
+            <p>{`${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES}`}</p>
+          </div>
+        </div>
+        <div className="ls-note">
+          <Icon name="no" />
+          <p>{WILL_NOT_BEFORE_DOMAIN[0]}</p>
         </div>
       </div>
     </section>
@@ -776,7 +1219,7 @@ export function founderNoteSentences(): string[] {
 /** 12.9, a quiet personal card: no photo, no icon, one paragraph and a signature. */
 function FounderNote() {
   return (
-    <section className="np-section" id="about">
+    <section className="np-section tone-alt" id="about">
       <div className="np-container">
         <div className="about-card">
           <h2 className="about-title">{FOUNDER_HEADING}</h2>
@@ -888,17 +1331,20 @@ export const LANDING_FONT_CSS = minifyCss(
 
 /**
  * Layout only: every colour, size, radius and shadow is a token from
- * `./product-surface`. Band tones, top to bottom: surface hero, ink strip,
- * surface who, alt what you get, surface listing, alt how it works, ink
- * checked, alt pricing, surface refusals, alt questions to ask, surface
- * founder note, alt questions, ink ask. No two neighbours match, three ink
- * bands. Two card-grid bands (what you get, listing); the pricing ladder is
- * its own pattern.
+ * `./product-surface`. Band tones, top to bottom (15.2): surface hero, ink
+ * strip, [alt samples], surface phone, alt who, surface how it works, alt
+ * what you get, [surface requests], surface own (alt when requests render),
+ * ink checked, surface listing, alt pricing, surface refusals, alt founder
+ * note, surface questions to ask, alt questions, ink ask. No two neighbours
+ * match in any branch, three ink bands. Two card-grid bands (who, what you
+ * get); the sample row is a row, the listing a pair, the ladder its own
+ * pattern.
  */
 export const LANDING_CSS = minifyCss(`
 .lp{--lp-font:${DISPLAY_STACK}}
 .lp .np-section{padding:var(--np-band) 0}
 .lp section[id]{scroll-margin-top:80px}
+.lp .tone-alt{background:var(--np-surface-alt)}
 
 /* Archivo: display, title, figure. */
 .lp .np-display,.lp .sec-title,.lp .stat-figure,.lp .np-step-num,.lp .chk-figure,#pricing .tier .price,.lp .ask .np-h1,.lp .interest-sent .np-h1{
@@ -913,15 +1359,17 @@ export const LANDING_CSS = minifyCss(`
 
 /* One icon language: a 24px stroke glyph on a 44px tile. */
 .ico{flex:0 0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.tile,.get-card .ico,.get-ladder .ico,.ls-card .ico,.ls-note .ico,.own-row .ico,.will-not .ico,.chk-away li .ico{
+.tile,.get-ladder .ico,.ls-card .ico,.ls-note .ico,.will-not .ico,.chk-away li .ico{
   display:inline-grid;place-items:center;flex:0 0 auto;width:44px;height:44px;padding:10px;border-radius:var(--np-radius-m);
   background:var(--np-accent-tint);color:var(--np-accent)}
 .tile .ico{width:24px;height:24px;padding:0;background:none}
 .chk-away li .ico{background:var(--np-ink-tile);color:var(--np-inverse)}
 
-/* Hero: words 7 of 12, the phone 5 of 12, the ownership ledger under both. */
+/* Hero: words 7 of 12, the phone 5 of 12; with the FX2 shot, 6 and 6. */
 .lp .hero{position:relative;overflow:hidden;padding:${fluid(32, 88)} 0 ${fluid(48, 96)}}
 .hero-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px 64px;align-items:center}
+.hero-grid>*{min-width:0}
+.hero-has-shot .hero-grid{grid-template-columns:minmax(0,6fr) minmax(0,6fr)}
 .lp .hero-eyebrow{display:inline-flex;align-items:flex-start;gap:10px;margin-bottom:24px;padding:7px 14px 7px 10px;
   border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:var(--np-surface);line-height:1.35;letter-spacing:.1em}
 .hero-eyebrow::before{content:"";flex:0 0 auto;width:8px;height:8px;margin:3px 3px 0;border-radius:50%;background:var(--np-accent);
@@ -966,17 +1414,6 @@ export const LANDING_CSS = minifyCss(`
 .hv-dot{width:3.4cqw;height:3.4cqw;border-radius:50%;background:var(--np-accent);box-shadow:0 0 0 1.2cqw var(--np-accent-ink),0 0 0 1.8cqw var(--np-signal)}
 .hv-bar{width:22cqw;height:2.6cqw;border-radius:2cqw;background:var(--np-signal)}
 
-/* The ownership panel (12.1) as a ledger under the hero: three rows, ruled. */
-.own-card{position:relative;z-index:1;margin-top:${fluid(40, 64)};padding:24px 28px 8px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l)}
-.own-title{margin:0;font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
-.own-list{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px}
-/* A dl group may hold only dt and dd, so the icon sits inside the dt and
-   hangs in the row's left padding. */
-.own-row{position:relative;padding:16px 0 16px 60px}
-.own-row .ico{position:absolute;left:0;top:16px}
-.own-row dt{font-size:var(--np-body);font-weight:700;padding-top:2px}
-.own-row dd{margin:2px 0 0;font-size:var(--np-small);line-height:1.5;color:var(--np-ink-muted)}
-
 /* Proof strip: the lead cell at figure size, three cells ruled beside it. */
 .lp .strip{padding:var(--np-band-s) 0}
 .stats{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1.9fr) repeat(3,minmax(0,1fr));align-items:start}
@@ -987,19 +1424,12 @@ export const LANDING_CSS = minifyCss(`
 .stat-caption{color:var(--np-inverse)}
 .stats-disclosure{margin-top:32px;padding-top:20px;border-top:1px solid var(--np-ink-line)}
 
-/* Who we build for: a ledger, five ruled rows, not five narrow cards. */
-.who-grid{list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
-.who-card{display:grid;grid-template-columns:44px minmax(0,4fr) minmax(0,7fr);column-gap:24px;align-items:start;padding:20px 0;border-bottom:1px solid var(--np-line)}
-.who-kinds{margin:0;padding-top:9px;font-size:var(--np-h3);line-height:1.3;font-weight:700}
-.who-site{margin:0;padding-top:9px;max-width:60ch;color:var(--np-ink-muted)}
-
 /* What you get: cards, three to a row; five lay out three and two. */
 .get-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(6,minmax(0,1fr))}
 .get-card{grid-column:span 2;display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
 .get-card:first-child:nth-last-child(4),.get-card:first-child:nth-last-child(4)~.get-card,
 .get-card:first-child:nth-last-child(5)~.get-card:nth-child(n+4){grid-column:span 3}
-.get-card .ico{margin-bottom:4px}
 .get-lead{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
 .get-rest{margin:0;color:var(--np-ink-muted)}
 .get-ladder{margin-top:var(--np-gap);display:flex;gap:16px;align-items:center;padding:20px 24px;background:var(--np-surface);
@@ -1018,24 +1448,15 @@ export const LANDING_CSS = minifyCss(`
 .ls-note p{margin:0;font-weight:700}
 
 /* How it works: four nodes on one drawn line, no cards. */
-.lp #how-it-works,.lp #who-we-build-for{background:var(--np-surface-alt)}
 .how-steps{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:32px 24px}
 .how-step{position:relative;display:flex;flex-direction:column;gap:12px}
-.how-step:not(:last-child)::after{content:"";position:absolute;top:21px;left:56px;right:-12px;height:2px;border-radius:2px;background:var(--np-edge);opacity:.45}
+.how-step:not(:last-child)::after{content:"";position:absolute;top:calc(var(--how-art) + 12px + 21px);left:56px;right:-12px;height:2px;border-radius:2px;background:var(--np-edge);opacity:.45}
 .lp .how-step .np-step-num{width:44px;height:44px;margin-bottom:8px;border:2px solid var(--np-accent);background:var(--np-surface);
-  color:var(--np-accent);font-size:18px;box-shadow:0 0 0 6px var(--np-surface-alt)}
+  color:var(--np-accent);font-size:18px;box-shadow:0 0 0 6px var(--np-surface)}
 .how-step .np-h3{max-width:20ch}
 .how-body{margin:0;color:var(--np-ink-muted);max-width:34ch}
 
-/* 14.4, on a phone: the rows ruled on the left, the measured rows in a
-   panel beside them; rows 7 to 9 under the first list when they render. */
-.ph-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-areas:"now proof" "later proof";gap:0 64px;align-items:start}
-.ph-list{grid-area:now;list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
-.ph-later{grid-area:later;border-top:0}
-.ph-list li{display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--np-line)}
-.ph-list .ico{display:inline-grid;place-items:center;width:44px;height:44px;padding:10px;border-radius:var(--np-radius-m);background:var(--np-accent-tint);color:var(--np-accent)}
-.ph-list p{margin:0;padding-top:9px}
-.chk-proof{grid-area:proof;padding:28px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface-alt)}
+.chk-proof{padding:28px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface-alt)}
 .chk-rows{list-style:none;margin:0;padding:0}
 .chk-row{display:grid;gap:8px;padding:20px 0;border-bottom:1px solid var(--np-line)}
 .chk-row:first-child{padding-top:0}
@@ -1056,7 +1477,6 @@ export const LANDING_CSS = minifyCss(`
 
 /* Pricing, on the alternate surface so the cards are raised off it. The
    ladder is shared with /claim and /account; this is scoped to #pricing. */
-.lp #pricing{background:var(--np-surface-alt)}
 #pricing .ladder-line{max-width:none;margin-bottom:var(--np-gap);padding:16px 20px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-m)}
 #pricing .tiers{gap:var(--np-gap)}
@@ -1072,7 +1492,6 @@ export const LANDING_CSS = minifyCss(`
 .will-not p{margin:0;padding-top:10px}
 
 /* Questions to ask anyone: ruled pairs, no boxes. */
-.lp #ask-anyone{background:var(--np-surface-alt)}
 .ask-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
 .ask-item{padding:24px 0;border-top:1px solid var(--np-line)}
 .ask-q{margin:0 0 8px;font-size:var(--np-h3);line-height:1.3;font-weight:700}
@@ -1086,7 +1505,6 @@ export const LANDING_CSS = minifyCss(`
 .about-sign::before{content:"";flex:0 0 auto;width:32px;height:2px;border-radius:2px;background:var(--np-accent)}
 
 /* Questions: a native accordion beside a sticky head. */
-.lp #questions{background:var(--np-surface-alt)}
 .faq-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 64px;align-items:start}
 .faq{border-top:1px solid var(--np-line)}
 .faq-grid .sec-title{position:sticky;top:104px}
@@ -1117,12 +1535,193 @@ export const LANDING_CSS = minifyCss(`
 .np-section.on-ink .fine a{color:var(--np-surface);font-weight:700;text-decoration:underline}
 .interest-sent{grid-column:1/-1;max-width:52ch}
 
+/* FX2, under the gallery flip only: one sample, laptop and phone, the caption
+   under them at body size, nothing over the caption or the laptop's bar (C1).
+   No rings anywhere in this hero (MM1-F1). */
+.shot{position:relative;margin:0;padding:0 ${fluid(56, 96)} ${fluid(40, 56)} 0}
+.shot-laptop{position:relative;border-radius:var(--np-radius-m);overflow:hidden;background:var(--np-ink-raised);border:1px solid var(--np-ink-line);box-shadow:var(--np-shadow-lift)}
+.shot-chrome{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px}
+.shot-chrome i{display:block;flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--np-ink-line)}
+.shot-addr{flex:1;min-width:0;margin-left:6px;padding:4px 10px;border-radius:var(--np-radius-s);background:var(--np-ink);color:var(--np-inverse);
+  font-size:var(--np-micro);font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden}
+.shot-laptop img{display:block;width:100%;height:auto;background:var(--np-ink)}
+.shot-phone{position:absolute;right:0;bottom:0;width:${fluid(116, 168)};padding:6px;border-radius:${fluid(20, 28)};background:var(--np-ink);box-shadow:var(--np-shadow-lift)}
+.shot-phone img{display:block;width:100%;height:auto;border-radius:${fluid(15, 22)};background:var(--np-surface)}
+.shot-caption{margin-top:16px;max-width:calc(100% - ${fluid(72, 120)});font-size:var(--np-body);line-height:1.5;color:var(--np-ink-muted)}
+
+/* Band 4, under the gallery flip only: a scroll-snap row, the next card always peeking. */
+.smp-row{list-style:none;margin:0 calc(-1 * var(--np-gutter));padding:4px var(--np-gutter) 20px;display:grid;grid-auto-flow:column;
+  grid-auto-columns:minmax(260px,calc((100% - 2 * var(--np-gap)) / 3.25));gap:var(--np-gap);overflow-x:auto;scroll-snap-type:x mandatory;
+  scroll-padding-left:var(--np-gutter);overscroll-behavior-x:contain}
+.smp-row>li{scroll-snap-align:start}
+.smp-card{display:flex;flex-direction:column;gap:8px;height:100%;padding:12px 12px 20px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);
+  background:var(--np-surface);box-shadow:var(--np-shadow-raise);text-decoration:none;color:var(--np-ink)}
+.smp-thumb{display:block;margin-bottom:8px;border-radius:var(--np-radius-m);overflow:hidden;border:1px solid var(--np-ink-line);background:var(--np-ink-raised);padding-top:14px}
+.smp-thumb img{display:block;width:100%;height:auto}
+.smp-trade,.smp-name,.smp-label,.smp-go{padding:0 8px}
+.smp-name{font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.smp-label{font-size:var(--np-small);line-height:1.5;color:var(--np-ink-muted)}
+.smp-go{margin-top:auto;padding-top:8px;font-weight:700;color:var(--np-accent)}
+.smp-card:hover .smp-go{text-decoration:underline}
+.smp-all{margin:16px 0 0}.smp-all a{font-weight:700;color:var(--np-accent)}
+
+/* The drawings: one container, .lp-draw (mm1 question 3). Empty elements,
+   CSS and the stroke glyphs only: no text, no image, no svg text. */
+.lp-draw i,.lp-draw b,.lp-draw span{display:block}
+.lp-draw .ico{display:block}
+
+/* Band 5: columns, each a drawing, a label, its rows; the figures beside them. */
+.ph-cols{display:grid;gap:var(--np-head-gap) 48px;align-items:start}
+.ph-cols-2{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.ph-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ph-col{display:grid;gap:12px;align-content:start}
+.ph-label{margin-top:12px}
+.ph-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
+.ph-rows li{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--np-line)}
+.ph-rows li::before{content:"";flex:0 0 auto;width:8px;height:8px;margin-top:.62em;border-radius:50%;background:var(--np-accent)}
+.ph-rows p{margin:0}
+.d-phone,.d-form{display:grid;height:240px;border-radius:var(--np-radius-l);background:var(--np-surface-alt);overflow:hidden}
+.d-phone{position:relative;padding:0}
+.d-form{place-items:center;padding:24px}
+/* Anchored to the stage's foot, so the call bar always shows and the top fades out. */
+.dp-frame{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(calc(100% - 48px),260px);height:calc(100% - 24px);padding:8px 8px 0;border-radius:36px 36px 0 0;background:var(--np-ink);
+  -webkit-mask-image:linear-gradient(transparent,#000 34%);mask-image:linear-gradient(transparent,#000 34%)}
+.d-phone-full{height:452px}
+.d-phone-full .dp-frame{-webkit-mask-image:none;mask-image:none}
+.d-phone-full .dp-screen{justify-content:flex-start;padding-top:28px}
+.lp .d-phone-full .dp-bar{margin-top:auto}
+.dp-screen{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;border-radius:28px 28px 0 0;background:var(--np-surface);overflow:hidden}
+.dp-screen>*{flex:0 0 auto;margin:0 16px}
+.dp-h2{width:58%;height:12px;border-radius:4px;background:var(--np-ink)}
+.dp-l{width:80%;height:6px;border-radius:3px;background:var(--np-line)}
+.dp-rows{display:grid;gap:10px;padding:6px 0}
+.dp-rows span{display:flex;align-items:center;gap:10px}
+.dp-rows b{flex:0 0 auto;width:18px;height:18px;border-radius:5px;background:var(--np-accent-tint)}
+.dp-rows i{flex:1;height:6px;border-radius:3px;background:var(--np-line)}
+.dp-panel{height:52px;border-radius:12px;background:var(--np-accent-tint)}
+.lp .dp-bar{display:flex;align-items:center;justify-content:center;gap:10px;height:56px;margin:4px 0 0;background:var(--np-accent)}
+.dp-call{display:flex!important;align-items:center;gap:8px;height:32px;padding:0 16px 0 12px;border-radius:var(--np-radius-pill);background:var(--np-accent-ink);color:var(--np-accent)}
+.dp-call i{width:52px;height:6px;border-radius:3px;background:var(--np-signal)}
+.dp-text{display:grid!important;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--np-accent-ink);color:var(--np-accent)}
+.dp-call .ico,.dp-text .ico{width:16px;height:16px;stroke-width:2.2}
+.df-card{width:min(100%,240px);display:grid;gap:10px;padding:18px;border-radius:var(--np-radius-m);background:var(--np-surface);border:1px solid var(--np-line);box-shadow:var(--np-shadow-raise)}
+.df-card i{height:22px;border:1.5px solid var(--np-edge);border-radius:6px}
+.df-card .df-tall{height:40px}
+.df-card b{height:26px;margin-top:4px;border-radius:var(--np-radius-s);background:var(--np-accent)}
+
+/* Band 6: five cards, three and two, each closing on its must-have fragment. */
+.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(6,minmax(0,1fr))}
+.who-card{grid-column:span 2;display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
+.who-card:nth-child(n+4){grid-column:span 3}
+.who-card .tile{margin-bottom:4px}
+.who-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.who-site{margin:0;color:var(--np-ink-muted)}
+.who-card>.lp-draw:last-child{margin-top:auto;padding:14px;border-radius:var(--np-radius-m);background:var(--np-surface-alt)}
+.d-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.d-week i,.d-week b{height:28px;border-radius:6px}
+.d-week i{border:1.5px solid var(--np-edge)}
+.d-week b{background:var(--np-accent)}
+.d-prices{display:grid;gap:8px}
+.d-prices span{display:flex;align-items:center;gap:12px}
+.d-prices span i{flex:1;height:6px;border-radius:3px;background:var(--np-line)}
+.d-prices span b{flex:0 0 auto;width:64px;height:14px;border:1.5px solid var(--np-edge);border-radius:4px}
+.d-prices .d-lic{width:44%;height:12px;margin-top:4px;border:1.5px solid var(--np-accent);border-radius:4px}
+.d-receipt{display:flex;gap:16px;align-items:stretch}
+.dr-slip{flex:0 0 auto;width:76px;display:grid!important;gap:6px;padding:10px 8px;background:var(--np-surface);border:1.5px solid var(--np-edge);border-radius:4px}
+.dr-slip i{height:5px;border-radius:3px;background:var(--np-line)}
+.dr-slip b{justify-self:end;width:60%;height:8px;border-radius:3px;background:var(--np-ink)}
+.dr-rows{flex:1;display:grid!important;gap:10px;align-content:center}
+.dr-rows i{height:16px;border:1.5px solid var(--np-edge);border-radius:4px}
+.d-hours{display:flex;gap:16px;align-items:center}
+.dh-week{flex:1;display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dh-week i{height:28px;border-radius:4px;background:var(--np-accent-tint);border:1px solid var(--np-line)}
+.dh-tiles{flex:0 0 auto;display:grid!important;grid-template-columns:repeat(2,22px);gap:6px}
+.dh-tiles b{height:22px;border-radius:5px;border:1.5px solid var(--np-edge)}
+.d-people{display:flex;gap:16px;align-items:center}
+.dpp-cards{flex:1;display:grid!important;gap:8px}
+.dpp-cards>span{display:grid!important;grid-template-columns:22px minmax(0,1fr);grid-template-rows:8px 8px;column-gap:10px;row-gap:6px;align-items:center}
+.dpp-cards b{grid-row:1/span 2;height:22px;border-radius:6px;border:1.5px solid var(--np-edge)}
+.dpp-cards i{height:6px;border-radius:3px;background:var(--np-line)}
+.dpp-cards i+i{width:60%}
+.dpp-fees{flex:0 0 38%;display:grid!important;gap:8px}
+.dpp-fees i{height:8px;border-bottom:1.5px solid var(--np-edge)}
+
+/* Band 7: a drawing over each step at desktop, under its words when the line turns down the left. */
+.how-steps{--how-art:88px}
+.how-step .lp-draw{order:-1;height:var(--how-art);padding:12px;border-radius:var(--np-radius-m);background:var(--np-surface-alt);color:var(--np-accent)}
+.ds-page,.ds-browser{height:100%;display:grid!important;gap:6px;align-content:start;padding:10px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
+.ds-page b{width:55%;height:9px;border-radius:3px;background:var(--np-ink)}
+.ds-page i,.ds-browser>i{height:5px;border-radius:3px;background:var(--np-line)}
+.ds-page i:nth-child(3),.ds-browser>i:last-child{width:72%}
+.ds-addr{display:flex!important;align-items:center;gap:6px;height:16px;padding:0 8px;margin-bottom:4px;border-radius:var(--np-radius-pill);background:var(--np-surface-alt)}
+.ds-addr .ico{width:10px;height:10px;stroke-width:2.4}
+.ds-addr i{flex:1;height:4px;border-radius:2px;background:var(--np-line)}
+.d-s-check{display:grid;gap:8px;align-content:center}
+.d-s-check span{display:flex;align-items:center;gap:10px}
+.d-s-check b{flex:0 0 auto;width:14px;height:14px;border:1.5px solid var(--np-edge);border-radius:3px;background:var(--np-surface)}
+.d-s-check i{flex:1;height:6px;border-radius:3px;background:var(--np-line)}
+.d-s-pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.d-s-pay span{display:grid;align-content:space-between;padding:8px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:6px}
+.d-s-pay i{height:5px;border-radius:3px;background:var(--np-line)}
+.d-s-pay b{height:10px;border-radius:3px;background:var(--np-accent)}
+.d-s-glyph{display:grid;place-items:center}
+.d-s-glyph .ico{width:34px;height:34px;stroke-width:1.5}
+
+/* Band 8: a drawing per card, round the card's glyph. */
+.d-card{display:flex;align-items:center;gap:14px;height:76px;padding:14px;margin-bottom:4px;border-radius:var(--np-radius-m);background:var(--np-surface-alt)}
+.dc-art{position:relative;flex:1;display:grid!important;gap:7px}
+.dc-art i{height:6px;border-radius:3px;background:var(--np-line)}
+.dc-art i:first-child{width:60%;height:9px;background:var(--np-edge)}
+.dc-art i:nth-child(2){width:88%}
+.dc-art i:nth-child(3){width:72%}
+.dc-tile{flex:0 0 auto;display:grid!important;place-items:center;width:44px;height:44px;border-radius:var(--np-radius-m);background:var(--np-accent-tint);color:var(--np-accent)}
+.d-c-pages .dc-art{display:flex!important;gap:6px}
+.d-c-pages .dc-art i{flex:1;width:auto;height:42px;border:1.5px solid var(--np-edge);border-radius:4px;background:var(--np-surface)}
+.d-c-check .dc-art i{max-width:72%}
+.d-c-check .dc-art::after{content:"";position:absolute;top:-6px;bottom:-6px;left:80%;width:2px;border-radius:1px;background:var(--np-accent)}
+.d-c-lock .dc-art i:first-child{width:92%;height:18px;border:1.5px solid var(--np-edge);border-radius:var(--np-radius-pill);background:var(--np-surface)}
+.d-c-camera .dc-art{grid-template-columns:repeat(3,minmax(0,1fr))}
+.d-c-camera .dc-art i{width:auto;height:40px;border-radius:6px;background:var(--np-accent-tint);border:1px solid var(--np-line)}
+.d-c-form .dc-art i{width:100%;height:12px;background:none;border:1.5px solid var(--np-edge)}
+
+/* Band 9, under LEADS_REACH_OWNER only: the request path down one line, a tile per step. */
+.req-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:var(--np-head-gap) 64px;align-items:start}
+.lp .req-grid .sec-title{position:sticky;top:104px;margin:0}
+.req-path{list-style:none;margin:0;padding:0}
+.req-step{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) 152px;column-gap:24px;padding-bottom:var(--np-head-gap)}
+.req-step:last-child{padding-bottom:0}
+.req-step:not(:last-child)::after{content:"";position:absolute;left:21px;top:52px;bottom:8px;width:2px;border-radius:2px;background:var(--np-edge);opacity:.45}
+.lp .req-step .np-step-num{width:44px;height:44px;border:2px solid var(--np-accent);background:var(--np-surface);color:var(--np-accent);font-size:18px}
+.req-text{display:grid;gap:8px;align-content:start;padding-top:9px}
+.req-text p{margin:0;color:var(--np-ink-muted)}
+.req-step .lp-draw{height:auto;aspect-ratio:4/3;display:grid;place-items:center;padding:12px;border-radius:var(--np-radius-m);background:var(--np-surface-alt);color:var(--np-accent)}
+.req-step .df-card{box-shadow:none;padding:12px;gap:6px}
+.req-step .df-card i{height:12px}.req-step .df-card .df-tall{height:18px}.req-step .df-card b{height:14px;margin-top:2px}
+.d-r-glyph{display:flex!important;gap:14px;justify-content:center;align-items:center}
+.d-r-glyph .ico{width:34px;height:34px;stroke-width:1.5}
+.d-r-page{gap:10px;justify-items:center;align-content:center}
+.d-r-page>i{width:76%;height:9px;border-radius:4px;background:var(--np-ink)}
+.d-r-page>i+i{width:56%;background:var(--np-line)}
+.dr-pill{display:grid!important;place-items:center;width:44px;height:24px;border-radius:var(--np-radius-pill);background:var(--np-accent);color:var(--np-accent-ink)}
+.dr-pill .ico{width:14px;height:14px;stroke-width:2.2}
+.req-step .d-r-list{gap:9px;align-content:center;justify-items:stretch;padding:14px 18px}
+.d-r-list>i{height:6px;border-radius:3px;background:var(--np-line)}
+.d-r-list .ico{justify-self:end;width:18px;height:18px}
+
+/* Band 10: what we never own, a ruled ledger of three rows (four under its two flags). */
+.own-list{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;border-top:1px solid var(--np-line)}
+.own-list-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.own-row{padding:24px 0 8px}
+.own-row dt{display:flex;align-items:center;gap:16px;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.own-row dd{margin:12px 0 0;color:var(--np-ink-muted)}
+.d-own{display:flex;align-items:center;justify-content:center;gap:2px;flex:0 0 auto;min-width:44px;height:44px;padding:0 10px;
+  border-radius:var(--np-radius-m);background:var(--np-accent-tint);color:var(--np-accent)}
+
 @media (max-width:1060px){
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:28px}
   .stats .stat-lead{grid-column:1/-1;padding-bottom:24px;border-bottom:1px solid var(--np-ink-line)}
   .stats li:nth-child(2){padding-left:0;border-left:0}
-  .ph-grid{grid-template-columns:1fr;grid-template-areas:"now" "proof" "later";row-gap:24px}
-  .ph-later{border-top:1px solid var(--np-line)}
 }
 /* Five nodes need about 1060px in a row; below that the line runs down the left. */
 @media (max-width:1060px){
@@ -1136,9 +1735,6 @@ export const LANDING_CSS = minifyCss(`
 }
 @media (max-width:900px){
   .hero-grid{grid-template-columns:1fr;gap:32px}
-  .own-list{grid-template-columns:1fr}
-  .own-row{border-bottom:1px solid var(--np-line)}
-  .own-row:last-child{border-bottom:0}
   .faq-grid,.ask-grid{grid-template-columns:1fr}
   .faq-grid .sec-title{margin-bottom:4px;position:static}
   .will-not,.ask-list{grid-template-columns:1fr}
@@ -1153,18 +1749,11 @@ export const LANDING_CSS = minifyCss(`
   .hero-ask{flex-direction:column;align-items:stretch}
   .lp .hero-cta{width:100%}
   .hv-rings{width:760px;height:760px;background:repeating-radial-gradient(circle at center,transparent 0 46px,var(--np-signal) 46px 48px)}
-  .own-card{padding:20px 20px 4px}
   .stats{grid-template-columns:1fr;row-gap:0}
   .stats li,.stats li:nth-child(2){padding:16px 0;border-left:0;border-bottom:1px solid var(--np-ink-line)}
   .stats li:last-child{border-bottom:0;padding-bottom:0}
   .stats .stat-lead{padding-top:0}
-  .who-card{grid-template-columns:44px minmax(0,1fr);column-gap:16px;padding:16px 0}
-  .who-site{grid-column:2;padding-top:4px}
   .get-grid{grid-template-columns:1fr;gap:12px}
-  .get-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:20px}
-  .get-card .ico{grid-row:1/span 2;margin:0}
-  .get-lead,.get-rest{grid-column:2}
-  .get-lead{padding-top:9px}
   .get-ladder{align-items:flex-start;padding:20px}
   .ls-card{padding:20px}
   .chk-away ul{grid-template-columns:1fr}
@@ -1172,6 +1761,52 @@ export const LANDING_CSS = minifyCss(`
   .interest-form{padding:20px}
   .faq-a{padding-right:4px}
   #pricing .tier{padding:24px 20px}
+}
+
+/* v6 at narrower widths. */
+@media (max-width:1060px){
+  .how-step .lp-draw{order:0;width:min(100%,220px);height:72px;margin-top:4px}
+  .ph-cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ph-cols-3 .chk-proof{grid-column:1/-1}
+  .own-list-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+  .ph-cols-2,.ph-cols-3{grid-template-columns:1fr}
+  .who-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .who-card,.who-card:nth-child(n+4){grid-column:auto}
+  .req-grid{grid-template-columns:1fr}
+  .lp .req-grid .sec-title{position:static}
+  .own-list,.own-list-4{grid-template-columns:1fr}
+  .own-row{padding:20px 0;border-bottom:1px solid var(--np-line)}
+  .hero-has-shot .hero-grid{grid-template-columns:1fr}
+  .shot{max-width:640px}
+}
+@media (max-width:640px){
+  .who-grid{grid-template-columns:1fr;gap:12px}
+  .who-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:8px;padding:20px}
+  .who-card .tile{margin:0}
+  .who-kinds{padding-top:9px}
+  .who-site,.who-card>.lp-draw:last-child{grid-column:1/-1}
+  .get-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:20px}
+  .d-card{grid-row:1/span 2;align-self:start;height:auto;padding:0;margin:0;background:none}
+  .d-card .dc-art{display:none!important}
+  .get-lead,.get-rest{grid-column:2}
+  .get-lead{padding-top:9px}
+  .req-step{grid-template-columns:44px minmax(0,1fr)}
+  .req-step .lp-draw{grid-column:2;margin-top:12px;max-width:168px;aspect-ratio:16/9}
+  .d-phone,.d-form{height:208px}
+  /* The full wireframe is the crop again on a phone: the call bar always shows. */
+  .d-phone-full .dp-frame{-webkit-mask-image:linear-gradient(transparent,#000 34%);mask-image:linear-gradient(transparent,#000 34%)}
+  .d-phone-full .dp-screen{justify-content:flex-end;padding-top:0}
+  .lp .d-phone-full .dp-bar{margin-top:4px}
+  .shot{display:grid;padding:0}
+  .shot-laptop,.shot-phone{grid-area:1/1}
+  .shot-chrome{height:30px;padding:0 8px}
+  .shot-chrome i{display:none}
+  .shot-addr{margin-left:0}
+  .shot-phone{position:relative;right:auto;bottom:auto;justify-self:end;align-self:end;width:92px;margin:0 -6px -10px 0;padding:4px;border-radius:16px}
+  .shot-phone img{border-radius:12px}
+  .shot-caption{grid-area:2/1;max-width:none;margin-top:24px}
 }
 
 /* Motion, transform only, never opacity (docs/05 5.2.6), and only for a

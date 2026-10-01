@@ -11,6 +11,7 @@ import {
   SAMPLES_GALLERY_APPROVED,
   TERMS_PAGE_APPROVED,
 } from "./launch-flags";
+import { SAMPLE_SHOTS, type SampleShot } from "./sample-shots";
 
 /**
  * The couplings in docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy".
@@ -82,8 +83,10 @@ export interface LandingState {
   readonly pageSetConfirmed: boolean;
   readonly qaEveryPageConfirmed: boolean;
   readonly phoneEveryPageConfirmed: boolean;
-  /** Only ever read for the landing's sample row and nav; the section itself is out while false (FX2). */
+  /** The sample row (band 4), the hero product shot (FX2) and the nav item. Nothing of them renders while false. */
   readonly samplesGallery: boolean;
+  /** The shots those surfaces may show, read only while `samplesGallery` is true. Empty until the flip (MM1-F2). */
+  readonly sampleShots: readonly SampleShot[];
   /**
    * The contact inbox, or null while `CONTACT_INBOX_LIVE` is off (KK10-C1).
    * The footer renders it, and K3-Q8's full answer renders only when it is
@@ -113,6 +116,7 @@ export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = p
     qaEveryPageConfirmed: QA_EVERY_PAGE_CONFIRMED,
     phoneEveryPageConfirmed: PHONE_EVERY_PAGE_CONFIRMED,
     samplesGallery: SAMPLES_GALLERY_APPROVED,
+    sampleShots: SAMPLE_SHOTS,
     inbox: contactInbox(),
     dbaFiled: ASSUMED_NAME_FILING_RECORDED,
     factConfirmStep: FACT_CONFIRM_STEP_ENABLED,

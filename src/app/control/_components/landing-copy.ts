@@ -451,3 +451,69 @@ export const WILL_NOT_SELL_REQUESTS = "We will not sell your quote requests or s
  * `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`.
  */
 export const FAQ_CALLS_COUNT = "Your account shows how many quote requests your site gets each week. You can judge it by that.";
+
+// ---------------------------------------------------------------------------
+// Landing v6, docs/03 "Ruling 2026-10-01 (sprint mm1): landing v6", growth's
+// docs/copy-funnel-spec.md section 15 as re-cut there (MM1-F4, MM1-F5). Each
+// line is quoted in the ruling as `Approved: "..."` (or `Approved, under ...`),
+// one constant each, never retyped; `../page.test.ts` finds every one. Only
+// V6-C1 and V6-L1 render today.
+// ---------------------------------------------------------------------------
+
+/**
+ * V6-C1, the phone band's first column label. Renders now, and only with
+ * V5-P3 or P3b and V5-P4 directly under it, since they carry the conditions.
+ * Withdrawn in any commit that removes V5-P4.
+ */
+export const PHONE_BUTTONS_LABEL = "Call and Text buttons";
+
+/** V6-C2, the phone band's form column label, under `LEADS_REACH_OWNER`. */
+export const QUOTE_FORM_LABEL = "The quote form";
+
+/** V6-R0, band 9's heading, under `LEADS_REACH_OWNER`, as is every step below. */
+export const REQUESTS_HEADING = "What happens when someone sends a request";
+
+/**
+ * V6-R1 to V6-R9, band 9's five steps. Step 3's title is V5-P7
+ * (`REQUESTS_TO_EMAIL`), imported, not repeated here.
+ * - R3 rests on LC-S2 and is re-cut in any commit that changes LC-S2.
+ * - R4 rests on LC-S3 and its phone condition.
+ * - R5 is withdrawn if `fields.ts` stops refusing a malformed email or
+ *   `requesterReplyTo` stops setting Reply-To from it.
+ * - R7 rests on the ll4 owner list.
+ * - R9, re-cut (MM1-F4): withdrawn in any commit that sends a requester
+ *   anything other than a reply to their own message to us.
+ */
+export const REQUEST_STEPS = {
+  fill: "They fill in the form.",
+  see: {
+    title: "They see where it went.",
+    landed: "The page they land on says their request is on its way to you.",
+    urgent: "If you have a phone number, that page shows it too, for anything urgent.",
+  },
+  reply: "If they gave an email address, you can reply from your inbox.",
+  account: {
+    title: "It waits in your account.",
+    list: "Your account lists your requests. You can delete one, or download them all as a CSV file.",
+  },
+  you: {
+    title: "You reply.",
+    never: "We never call, text or email the person who asked, unless they write to us first.",
+  },
+} as const;
+
+/**
+ * V6-O1 and V6-O2, re-cut (MM1-F5): the ownership band's fourth row, under
+ * `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`. Rests on T1 and the CSV
+ * download; counsel's T1 role split is the reason for the terms flag.
+ */
+export const OWN_REQUESTS_ROW = {
+  label: "Quote requests",
+  text: "You collect them. We store them and send them to you, and your account lets you download them all.",
+} as const;
+
+/**
+ * V6-L1, the listing band's eyebrow. It sits only over the 13.4 listing
+ * band. If that band's content changes, the eyebrow goes back to the office.
+ */
+export const LISTING_EYEBROW = "If you already have a website";

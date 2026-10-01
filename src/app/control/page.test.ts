@@ -100,6 +100,19 @@ import {
   type ProofRun,
 } from "./_components/landing-proof";
 import { SITE_CHROME_CSS } from "./_components/site-chrome";
+import {
+  HERO_SAMPLE_SLUG,
+  heroShotAlt,
+  SAMPLE_SHOT_ROOT,
+  SAMPLE_SHOTS,
+  sampleAddress,
+  thumbnailAlt,
+  type SampleShot,
+} from "./_components/sample-shots";
+import { SAMPLE_LABEL } from "@/lib/schemas/sample";
+import { SAMPLE_CARD_LINK } from "./samples/_lib/copy";
+import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
+import { defaultControlUrl } from "@/lib/render/html";
 import { THEME_IDS, THEMES } from "@/lib/design/themes";
 import {
   landingStateFromEnv,
@@ -163,6 +176,8 @@ const KK10 = DOC.slice(DOC.indexOf("## Ruling 2026-09-30 (sprint kk10)"), DOC.in
 const KK4 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk4)"), DOC.indexOf("**Status 2026-09-29 (sprint kk5"));
 /** docs/03 "Ruling 2026-10-01 (sprint ll1)", Part 1: landing v5. */
 const LL1 = DOC.slice(DOC.indexOf("## Ruling 2026-10-01 (sprint ll1)"), DOC.indexOf("### Part 2. ADR-0028"));
+/** docs/03 "Ruling 2026-10-01 (sprint mm1): landing v6", to the ruling under it. */
+const MM1 = DOC.slice(DOC.indexOf("## Ruling 2026-10-01 (sprint mm1): landing v6"), DOC.indexOf("## Ruling 2026-10-01 (sprint ll5)"));
 
 /** The line is quoted in the sprint gg ruling, word for word. */
 function approved(text: string): void {
@@ -390,9 +405,9 @@ describe("item 8: hero, hero panel, claim pitch (the owner block is pinned in ht
     const html = await landing();
     expect(html).not.toContain(headline);
     expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
-    // Landing v2: each dt carries its decorative icon first, then the label.
-    expect(html).toMatch(new RegExp(`<dt><svg [^>]*aria-hidden="true"[^>]*>.*?</svg>Domain</dt><dd>${DOMAIN_IF_WE_REGISTER}</dd>`));
-    expect(html).toMatch(/<dt><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg>Google profile<\/dt><dd>Stays yours. We never ask to own it.<\/dd>/);
+    // Each dt carries its decorative icon first, in the band 10 drawing container (mm1 question 3), then the label.
+    expect(html).toMatch(new RegExp(`<dt><div class="lp-draw d-own" aria-hidden="true"><svg [^>]*>.*?</svg></div>Domain</dt><dd>${DOMAIN_IF_WE_REGISTER}</dd>`));
+    expect(html).toMatch(/<dt><div class="lp-draw d-own" aria-hidden="true"><svg [^>]*>.*?<\/svg><\/div>Google profile<\/dt><dd>Stays yours. We never ask to own it.<\/dd>/);
   });
 
   it("the claim pitch's first paragraph is the approved line, rendered", async () => {
@@ -426,12 +441,13 @@ const GG_STATUS = DOC.slice(
 );
 
 describe("8.2 and 8.3, approved verbatim, option A each, in one change", () => {
-  it("the panel title and aria-label are the approved words", async () => {
+  it("the panel title is the approved words, now band 10's heading, which names the band as the aria-label did (mm1, question 1)", async () => {
     expect(GG_STATUS.length).toBeGreaterThan(1000);
     expect(OWN_PANEL_TITLE).toBe("What we never own");
     expect(GG_STATUS).toContain(`Panel title and aria-label: "${OWN_PANEL_TITLE}"`);
     const html = await landing();
-    expect(html).toContain(`<aside class="own-card" aria-label="${OWN_PANEL_TITLE}"><p class="own-title">${OWN_PANEL_TITLE}</p>`);
+    expect(html).toContain(`<section class="np-section" id="own"><div class="np-container"><h2 class="np-h1 sec-title">${OWN_PANEL_TITLE}</h2>`);
+    expect(html.split(OWN_PANEL_TITLE)).toHaveLength(2);
   });
 
   it("proof strip cell one is the approved figure over the approved caption", async () => {
@@ -632,8 +648,8 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
 describe("sprint kk: header nav, footer, anchors", () => {
   it("the header nav's anchors exist on the page", async () => {
     const html = await landing();
-    expect(html).toContain('<section class="np-section" id="pricing">');
-    expect(html).toContain('<section class="np-section" id="questions">');
+    expect(html).toContain('<section class="np-section tone-alt" id="pricing">');
+    expect(html).toContain('<section class="np-section tone-alt" id="questions">');
     expect(html).toContain('id="get-started"');
     expect(html).toContain('href="/#pricing"');
     expect(html).toContain('href="/#questions"');
@@ -664,11 +680,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
     // none of its own. The photo sentence is FOUNDATION_PHOTO_SENTENCE, on the
     // card and in step 4.
     expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
-      // v5 order (14.1): How it works now comes before what you get and the
-      // kk4 bands; the sentences are the same approved ones.
+      // v6 order (15.2): who, then how it works, then what you get and the
+      // later bands; the sentences are the same approved ones.
+      "Who we build for",
       "We build it first",
       "We send you a link so you can add photos from your phone",
-      "Who we build for",
       "We build the site and host it",
       "We don't change anything on your current site, and the site we build for you stays at a private link",
       "We send you a link so you can add photos from your phone",
@@ -902,7 +918,31 @@ function proofLabels(run: ProofRun | null): string[] {
   return out;
 }
 
+/** v6 (mm1): the two lines that render today, then the gated ones, each one constant, each quoted in the mm1 ruling as Approved. */
+const V6_NOW: string[] = [COPY.PHONE_BUTTONS_LABEL, COPY.LISTING_EYEBROW];
+const V6_GATED: string[] = [
+  COPY.QUOTE_FORM_LABEL,
+  COPY.REQUESTS_HEADING,
+  COPY.REQUEST_STEPS.fill,
+  COPY.REQUEST_STEPS.see.title,
+  COPY.REQUEST_STEPS.see.landed,
+  COPY.REQUEST_STEPS.see.urgent,
+  COPY.REQUEST_STEPS.reply,
+  COPY.REQUEST_STEPS.account.title,
+  COPY.REQUEST_STEPS.account.list,
+  COPY.REQUEST_STEPS.you.title,
+  COPY.REQUEST_STEPS.you.never,
+  COPY.OWN_REQUESTS_ROW.label,
+  COPY.OWN_REQUESTS_ROW.text,
+];
+const V6_LINES = [...V6_NOW, ...V6_GATED];
+const PINNED_MM1 = [...MM1.matchAll(/Approved(?:, [^:"]*)?: "([^"]+)"/g)].map((m) => m[1] as string);
+/** The sample surfaces' lines, approved elsewhere and imported: SG4(a)'s label and K3-S2. */
+const SAMPLE_LINES: string[] = [SAMPLE_LABEL, SAMPLE_CARD_LINK];
+
 const CORPUS = [
+  ...V6_LINES,
+  ...SAMPLE_LINES,
   ...V5_LINES,
   ...K10_LINES,
   FOUNDER_STATEMENT,
@@ -929,6 +969,7 @@ const ALL_ON: LandingState = {
   qaEveryPageConfirmed: true,
   phoneEveryPageConfirmed: true,
   samplesGallery: true,
+  sampleShots: [],
   inbox: CONTACT_INBOX,
   dbaFiled: true,
   factConfirmStep: true,
@@ -1099,11 +1140,15 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<p class="hero-price"><span class="hero-price-lead">${lead}</span> <span>${rest}</span></p>`);
     expect(at(HERO_BUTTON)).toBeLessThan(at(lead));
     expect(at(lead)).toBeLessThan(at(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`));
-    expect(at(`<p class="np-disclosure hero-disclosure">`)).toBeLessThan(at('<aside class="own-card"'));
-    // A dl group holds only dt then dd (axe definition-list, Lighthouse a11y 100).
-    const panel = html.slice(at('<dl class="own-list">'), at("</dl>"));
+    // The ownership panel left the hero for band 10 (mm1, question 1).
+    const hero = html.slice(at('<section class="np-section hero">'), at('class="np-section on-ink tight strip"'));
+    expect(hero).not.toContain(OWN_PANEL_TITLE);
+    expect(hero).not.toContain("own-");
+    // A dl group holds only dt then dd (axe definition-list, Lighthouse a11y 100); the dt holds the icon's drawing container.
+    const panel = html.slice(at('<dl class="own-list own-list-3">'), at("</dl>"));
     expect(panel.match(/<div class="own-row"><dt>/g)).toHaveLength(3);
-    expect(panel.match(/<div/g)).toHaveLength(3);
+    expect(panel.match(/<div class="own-row">/g)).toHaveLength(3);
+    expect(panel.match(/<\/dt><dd>/g)).toHaveLength(3);
   });
 
   it("FX2: no sample row and no product shot while the gallery is closed; the only image is the logo", async () => {
@@ -1326,9 +1371,9 @@ describe("kk3: the page, section by section", () => {
   });
 
   it("each pinned string lives in landing-copy.ts only; the view and the chrome import it", () => {
-    for (const file of ["_components/landing.tsx", "page.tsx", "_components/site-chrome.tsx", "_components/landing-conditions.ts"]) {
+    for (const file of ["_components/landing.tsx", "page.tsx", "_components/site-chrome.tsx", "_components/landing-conditions.ts", "_components/sample-shots.ts"]) {
       const body = readFileSync(join(process.cwd(), "src/app/control", file), "utf8").replace(/&apos;/g, "'").replace(/\s+/g, " ");
-      for (const line of [...K3_LINES, ...K10_LINES]) expect(body.includes(line), `${file}: ${line}`).toBe(false);
+      for (const line of [...K3_LINES, ...K10_LINES, ...V6_LINES]) expect(body.includes(line), `${file}: ${line}`).toBe(false);
     }
   });
 });
@@ -1497,23 +1542,23 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(source).not.toMatch(/@\/lib\/design\/(themes|variation|contrast)/);
   });
 
-  it("13.1 and 14.1 order: the strip, 14.4, how it works, what you get, who, listing, checked, pricing, the refusals, ask, about, questions, the form", async () => {
+  it("15.2 order, today: the strip, on a phone, who, how it works, what you get, own, checked, listing, pricing, the refusals, about, ask, questions, the form", async () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
     const order = [
       'class="stats"',
-      // v5 (14.1): 14.4 in the template band's slot, then how it works, what you get, who, listing.
       'id="on-a-phone"',
+      'id="who-we-build-for"',
       'id="how-it-works"',
       'id="what-you-get"',
-      'id="who-we-build-for"',
-      'id="listing"',
+      'id="own"',
       'id="checked"',
+      'id="listing"',
       'id="pricing"',
       'id="will-not"',
-      'id="ask-anyone"',
-      // 12.1 place 8, "Who is behind it", before the questions (kk10).
+      // 15.2: "Who is behind it" moved before the Ask band.
       'id="about"',
+      'id="ask-anyone"',
       'id="questions"',
       'id="get-started"',
     ].map(at);
@@ -1709,7 +1754,7 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(SPEC).toContain(`${sentences.slice(0, 3).join(" ")} [OFFER_EXPORT_SITE] ${COPY.FOUNDER_SIGNATURE}`);
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain(
-        `<section class="np-section" id="about"><div class="np-container"><div class="about-card"><h2 class="about-title">${COPY.FOUNDER_HEADING}</h2><p class="about-note">${sentences.join(" ")}</p><p class="about-sign">${COPY.FOUNDER_SIGNATURE}</p></div></div></section>`,
+        `<section class="np-section tone-alt" id="about"><div class="np-container"><div class="about-card"><h2 class="about-title">${COPY.FOUNDER_HEADING}</h2><p class="about-note">${sentences.join(" ")}</p><p class="about-sign">${COPY.FOUNDER_SIGNATURE}</p></div></div></section>`,
       );
     }
   });
@@ -1870,14 +1915,18 @@ describe("ll1 ruling: landing v5", () => {
     expect(on).toContain(`<h1 class="np-display">${COPY.HERO_HEADLINE_LEADS}</h1>`);
     expect(on).not.toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
     expect(on).toContain(COPY.asStatement(HERO_HEADLINE));
-    expect(on).toContain(`<li><svg class="ico ico-form"`);
-    expect(on).toContain(`<p>${COPY.PHONE_QUOTE_FORM}</p>`);
+    expect(on).toContain(`<p class="np-eyebrow ph-label">${COPY.QUOTE_FORM_LABEL}</p><ul class="ph-rows"><li><p>${COPY.PHONE_QUOTE_FORM}</p></li></ul>`);
     expect(on).toContain(`<p class="get-lead">${COPY.GET_QUOTE_FORM}</p>`);
     expect(on).toContain(`<h3 class="np-h3">${COPY.STEP_LIVE_TITLE}</h3><p class="how-body">${COPY.REQUESTS_TO_EMAIL}</p>`);
     expect(on).not.toContain(STEP_AFTER.title);
     for (const line of [COPY.REQUESTS_WEEKLY, COPY.REQUESTS_NOT_CALLS, COPY.FAQ_CALLS_COUNT]) expect(on, line).not.toContain(line);
     const counted = text(view({ leadsReachOwner: true, leadCountLive: true, leadCaptureLive: true }));
-    expect(counted).toContain(`<p>${COPY.REQUESTS_WEEKLY} ${COPY.REQUESTS_NOT_CALLS}</p>`);
+    // 15.7: P7 to P9 left the phone band for band 9; How it works keeps them in the last step.
+    const phone = counted.slice(counted.indexOf('id="on-a-phone"'), counted.indexOf('id="who-we-build-for"'));
+    for (const line of [COPY.REQUESTS_TO_EMAIL, COPY.REQUESTS_WEEKLY, COPY.REQUESTS_NOT_CALLS]) expect(phone, line).not.toContain(line);
+    const path = counted.slice(counted.indexOf('id="requests"'), counted.indexOf('id="own"'));
+    expect(path).toContain(`<p>${COPY.REQUESTS_WEEKLY}</p><p>${COPY.REQUESTS_NOT_CALLS}</p>`);
+    expect(counted).toContain(`<p class="how-body">${COPY.REQUESTS_WEEKLY}</p><p class="how-body">${COPY.REQUESTS_NOT_CALLS}</p>`);
     expect(counted).toContain(`<div class="faq-a"><p>${FAQ_CALLS.a}</p><p>${COPY.FAQ_CALLS_COUNT}</p></div>`);
   });
 
@@ -1895,7 +1944,7 @@ describe("ll1 ruling: landing v5", () => {
     const on = text(view({ phoneEveryPageConfirmed: true }));
     expect(on).toContain(`<p>${COPY.PHONE_CALL_FOLLOWS}</p>`);
     expect(on).not.toContain(COPY.PHONE_CALL_FOLLOWS_IF_ANY);
-    const phone = off.slice(off.indexOf('id="on-a-phone"'), off.indexOf('id="how-it-works"'));
+    const phone = off.slice(off.indexOf('id="on-a-phone"'), off.indexOf('id="who-we-build-for"'));
     for (const line of [GET_PHONE_IF_ANY, COPY.PHONE_CALL_FOLLOWS_IF_ANY, COPY.PHONE_TEXT]) expect(phone, line).toContain(line);
   });
 
@@ -1924,5 +1973,347 @@ describe("ll1 ruling: landing v5", () => {
     const animated = [...LANDING_CSS.matchAll(/([^{}]+)\{[^{}]*animation[^{}]*\}/g)].map((m) => m[1] as string);
     expect(animated.length).toBeGreaterThan(0);
     for (const selector of animated) expect(selector).not.toMatch(/hv-rings|get-started|hv-pill|hv-dot/);
+  });
+});
+
+/**
+ * docs/03 "Ruling 2026-10-01 (sprint mm1): landing v6", built to spec 15 and
+ * docs/design/landing-v6-visuals.md. Only V6-C1 and V6-L1 render today; every
+ * other v6 line, band 4, band 9 and the fourth ownership row are code that
+ * renders nothing while its flag is false. Every drawing is in one container
+ * under W1 to W3; the rings never share a band with a sample image (MM1-F1);
+ * no sample image is in a served path (MM1-F2); the address bar's host is read,
+ * never typed (MM1-F3).
+ */
+const shotOf = (slug: string, name: string): SampleShot => {
+  const fixture = SAMPLE_FIXTURES.find((f) => f.slug === slug);
+  if (!fixture) throw new Error(`no sample ${slug}`);
+  return {
+    slug,
+    trade: fixture.trade,
+    name,
+    laptop: { w640: `${SAMPLE_SHOT_ROOT}${slug}-laptop-640.webp`, w1280: `${SAMPLE_SHOT_ROOT}${slug}-laptop.webp` },
+    phone: { w240: `${SAMPLE_SHOT_ROOT}${slug}-phone-240.webp`, w390: `${SAMPLE_SHOT_ROOT}${slug}-phone.webp` },
+  };
+};
+/** Planted shots, the way the flip commit will list them. Test data only: none exists, and none is served (MM1-F2). */
+const PLANTED: SampleShot[] = [shotOf(HERO_SAMPLE_SLUG, "Thornquay Auto Repair"), shotOf("wendlecote-plumbing", "Wendlecote Plumbing")];
+const WITH_SHOTS: Partial<LandingState> = { samplesGallery: true, sampleShots: PLANTED };
+/** Names, not sentences, that a shot puts on the page: the trade, the made-up name, the alt texts and the address. */
+const SHOT_LABELS = PLANTED.flatMap((s) => [s.trade, s.name, heroShotAlt(s.trade), thumbnailAlt(s.trade), sampleAddress(s.slug)]);
+
+/** Each `<section>` of the main element, its class and its markup, in order. */
+function bands(html: string): { cls: string; id: string; body: string }[] {
+  const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+  return main
+    .split(/(?=<section )/)
+    .filter((part) => part.startsWith("<section "))
+    .map((body) => ({ cls: /^<section class="([^"]*)"/.exec(body)?.[1] ?? "", id: /^<section [^>]*id="([^"]+)"/.exec(body)?.[1] ?? "", body }));
+}
+
+function tone(cls: string): "ink" | "alt" | "surface" {
+  return /\bon-ink\b/.test(cls) ? "ink" : /\btone-alt\b/.test(cls) ? "alt" : "surface";
+}
+
+const DRAW_OPEN = /<([a-z]+)\b[^>]*\bclass="lp-draw\b[^"]*"[^>]*>/g;
+
+/** W1 to W3 over every `.lp-draw` container (mm1, question 3). Empty when each is a text-free, image-free, aria-hidden div. */
+function drawViolations(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(DRAW_OPEN)) {
+    const open = m[0];
+    if (m[1] !== "div") out.push(`not a div: ${open}`);
+    if (!/\saria-hidden="true"/.test(open)) out.push(`not aria-hidden: ${open}`);
+    const art = divAt(html.slice(m.index), open);
+    if (art === null) {
+      out.push(`unclosed: ${open}`);
+      continue;
+    }
+    const words = art.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "").trim();
+    if (words !== "") out.push(`text node: ${words}`);
+    for (const e of art.matchAll(/<(img|picture|text|tspan|foreignObject|source|canvas|video|iframe|object|title|desc|label|input|button)\b/gi)) out.push(`element: ${e[1]}`);
+    for (const a of art.matchAll(/\s(alt|title|aria-label|aria-labelledby|aria-describedby|role|src|srcset|href)="/gi)) out.push(`attribute: ${a[1]}`);
+    if (/aria-hidden="false"/.test(art)) out.push("aria-hidden undone inside");
+  }
+  return out;
+}
+
+const V6_BRANCHES: Partial<LandingState>[] = [
+  {},
+  { sent: true },
+  { leadsReachOwner: true, leadCaptureLive: true },
+  { leadsReachOwner: true, leadCaptureLive: true, leadCountLive: true, termsPage: true },
+  { phoneEveryPageConfirmed: true },
+  WITH_SHOTS,
+  ALL_ON,
+  { ...ALL_ON, ...WITH_SHOTS },
+  { ...ALL_ON, ...WITH_SHOTS, sent: true },
+];
+
+describe("mm1 ruling: landing v6", () => {
+  it("the ruling is where the test reads it, and every v6 line is quoted there as Approved, verbatim", () => {
+    expect(MM1.length).toBeGreaterThan(3000);
+    for (const line of V6_LINES) expect(PINNED_MM1, line).toContain(line);
+    // The two re-cuts, as the office wrote them (MM1-F4, MM1-F5).
+    expect(COPY.REQUEST_STEPS.you.never).toBe("We never call, text or email the person who asked, unless they write to us first.");
+    expect(COPY.OWN_REQUESTS_ROW.text).toBe("You collect them. We store them and send them to you, and your account lets you download them all.");
+  });
+
+  it("the drafts the office re-cut are in no source file", () => {
+    for (const line of ["We never call, text or email the person who asked.", "You collect them, not us."]) {
+      expect(filesContaining(line), line).toEqual([]);
+    }
+  });
+
+  it("today: V6-C1 and V6-L1 render, and nothing gated does, in either form state", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      for (const line of V6_NOW) expect(html, line).toContain(line);
+      for (const line of V6_GATED) expect(html, line).not.toContain(line);
+      expect(html).not.toContain('id="samples"');
+      expect(html).not.toContain('id="requests"');
+      expect(html).not.toContain('<figure class="shot"');
+      expect(html.match(/<div class="own-row">/g)).toHaveLength(3);
+    }
+  });
+
+  it("every rendered sentence is approved with the gated bands on, the shots planted included", () => {
+    for (const branch of V6_BRANCHES) {
+      expect(strayText(view(branch), [CONTACT_INBOX, ...SHOT_LABELS]), JSON.stringify(Object.keys(branch))).toEqual([]);
+    }
+  });
+
+  it("V6-C1 renders with K3-D3 or its fallback, V5-P3 or P3b, and V5-P4 directly under it, once", () => {
+    for (const [state, d3, p3] of [
+      [{}, GET_PHONE_IF_ANY, COPY.PHONE_CALL_FOLLOWS_IF_ANY],
+      [{ phoneEveryPageConfirmed: true }, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
+      [ALL_ON, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
+    ] as [Partial<LandingState>, string, string][]) {
+      const html = text(view(state));
+      expect(html).toContain(
+        `<p class="np-eyebrow ph-label">${COPY.PHONE_BUTTONS_LABEL}</p><ul class="ph-rows"><li><p>${d3}</p></li><li><p>${p3}</p></li><li><p>${COPY.PHONE_TEXT}</p></li></ul>`,
+      );
+      expect(html.split(COPY.PHONE_BUTTONS_LABEL)).toHaveLength(2);
+    }
+  });
+
+  it("V6-L1 sits only over the listing band, directly above its heading", async () => {
+    for (const html of [await landing(), view(ALL_ON)]) {
+      expect(html.split(COPY.LISTING_EYEBROW)).toHaveLength(2);
+      const listing = html.slice(html.indexOf('id="listing"'), html.indexOf('id="pricing"'));
+      expect(listing).toContain(`<div class="sec-head"><p class="np-eyebrow">${COPY.LISTING_EYEBROW}</p><h2 class="np-h1 sec-title">${COPY.LISTING_HEADING}</h2></div>`);
+    }
+  });
+
+  it("15.2: the 19 bands in order with every flag on, header first and footer last", () => {
+    const html = view({ ...ALL_ON, ...WITH_SHOTS });
+    expect(bands(html).map((b) => b.id || (b.cls.includes("hero") ? "hero" : b.cls.includes("strip") ? "strip" : b.cls))).toEqual([
+      "hero",
+      "strip",
+      "samples",
+      "on-a-phone",
+      "who-we-build-for",
+      "how-it-works",
+      "what-you-get",
+      "requests",
+      "own",
+      "checked",
+      "listing",
+      "pricing",
+      "will-not",
+      "about",
+      "ask-anyone",
+      "questions",
+      "get-started",
+    ]);
+    expect(html.indexOf('<header class="np-header"')).toBeLessThan(html.indexOf('<main class="lp">'));
+    expect(html.indexOf("</main>")).toBeLessThan(html.indexOf('<footer class="np-footer">'));
+  });
+
+  it("band tones: no two neighbours match and at most three ink bands, in every branch", () => {
+    for (const branch of V6_BRANCHES) {
+      const tones = bands(view(branch)).map((b) => tone(b.cls));
+      for (let i = 1; i < tones.length; i++) expect(tones[i], `${JSON.stringify(Object.keys(branch))} band ${i}`).not.toBe(tones[i - 1]);
+      expect(tones.filter((t) => t === "ink").length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("band 10: the ownership panel as its own band, three rows; V6-O1 and V6-O2 only under LEADS_REACH_OWNER and TERMS_PAGE_APPROVED", () => {
+    const rows = (state: Partial<LandingState>) => {
+      const html = text(view(state));
+      return html.slice(html.indexOf('id="own"'), html.indexOf('id="checked"'));
+    };
+    for (const state of [{}, { leadsReachOwner: true }, { termsPage: true }, { ...ALL_ON, leadsReachOwner: false }, { ...ALL_ON, termsPage: false }]) {
+      const own = rows(state);
+      expect(own.match(/<div class="own-row">/g), JSON.stringify(state)).toHaveLength(3);
+      expect(own).not.toContain(COPY.OWN_REQUESTS_ROW.label);
+    }
+    const four = rows({ leadsReachOwner: true, termsPage: true });
+    expect(four.match(/<div class="own-row">/g)).toHaveLength(4);
+    expect(four).toMatch(new RegExp(`<\\/div>${COPY.OWN_REQUESTS_ROW.label}</dt><dd>${COPY.OWN_REQUESTS_ROW.text}</dd>`));
+    expect(four).toContain('class="ico ico-download"');
+  });
+
+  it("DISCLOSURE_GBP keeps its three placements, hero, strip and ladder, with the panel moved and every flag on", () => {
+    for (const branch of V6_BRANCHES) {
+      const html = text(view(branch));
+      expect(html.split(DISCLOSURE_GBP), JSON.stringify(Object.keys(branch))).toHaveLength(4);
+      expect(html).toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html.slice(html.indexOf('<div class="tier-ladder">'), html.indexOf('id="will-not"'))).toContain(DISCLOSURE_GBP);
+    }
+  });
+
+  it("band 9 only under LEADS_REACH_OWNER: R0, then the five steps with R1 to R9; P8 and P9 in step 4 only with the count", () => {
+    expect(view({ leadCaptureLive: true, termsPage: true })).not.toContain('id="requests"');
+    const path = (state: Partial<LandingState>) => {
+      const html = text(view(state));
+      return html.slice(html.indexOf('id="requests"'), html.indexOf('id="own"'));
+    };
+    const on = path({ leadsReachOwner: true, leadCaptureLive: true });
+    const S = COPY.REQUEST_STEPS;
+    const ordered = [COPY.REQUESTS_HEADING, S.fill, S.see.title, S.see.landed, S.see.urgent, COPY.REQUESTS_TO_EMAIL, S.reply, S.account.title, S.account.list, S.you.title, S.you.never];
+    const at = ordered.map((l) => on.indexOf(l));
+    for (const [i, a] of at.entries()) expect(a, ordered[i]).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(on.match(/<li class="req-step">/g)).toHaveLength(5);
+    for (const line of [COPY.REQUESTS_WEEKLY, COPY.REQUESTS_NOT_CALLS]) expect(on, line).not.toContain(line);
+    const counted = path({ leadsReachOwner: true, leadCaptureLive: true, leadCountLive: true });
+    expect(counted).toContain(`<p>${S.account.list}</p><p>${COPY.REQUESTS_WEEKLY}</p><p>${COPY.REQUESTS_NOT_CALLS}</p>`);
+  });
+
+  it("W1 to W3: every drawing is one .lp-draw container with no text, image, svg text or label, aria-hidden, in every branch", async () => {
+    for (const html of [await landing(), await landing("1"), ...V6_BRANCHES.map((b) => view(b))]) {
+      expect(drawViolations(html)).toEqual([]);
+    }
+    // There are drawings to check: band 5's phone, the five pack icons and
+    // fragments, a drawing per step and per card, and band 10's three icons.
+    expect((view().match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 10 + 5 + 3 + 3);
+    // With the gates on: band 5's form, band 9's five tiles, band 10's fourth icon.
+    const gated = view({ leadsReachOwner: true, leadCaptureLive: true, termsPage: true });
+    expect((gated.match(DRAW_OPEN) ?? []).length - (view().match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 5 + 1);
+  });
+
+  it("the drawing check bites: a word, a digit, an image, svg text, a label, a link or a dropped aria-hidden is caught", () => {
+    const html = view();
+    const open = '<div class="lp-draw d-phone" aria-hidden="true">';
+    expect(html).toContain(open);
+    const inside = (s: string) => html.replace(open, open + s);
+    expect(drawViolations(inside("<i>Call</i>"))).toEqual(["text node: Call"]);
+    expect(drawViolations(inside("<b>23</b>"))).toEqual(["text node: 23"]);
+    expect(drawViolations(inside('<img src="/x.webp" alt=""/>'))).toEqual(["element: img", "attribute: src", "attribute: alt"]);
+    expect(drawViolations(inside("<svg><text></text></svg>"))).toEqual(["element: text"]);
+    expect(drawViolations(inside('<i aria-label="Dan"></i>'))).toEqual(["attribute: aria-label"]);
+    expect(drawViolations(inside('<a href="tel:+1"></a>'))).toEqual(["attribute: href"]);
+    expect(drawViolations(html.replace(open, '<div class="lp-draw d-phone">')).length).toBeGreaterThan(0);
+    expect(drawViolations(html.replace(open, '<span class="lp-draw d-phone" aria-hidden="true">')).length).toBeGreaterThan(0);
+  });
+
+  it("the Text pill is the empty speech bubble, only in the column that states V5-P4", () => {
+    const html = view();
+    const phone = html.slice(html.indexOf('id="on-a-phone"'), html.indexOf('id="who-we-build-for"'));
+    const column = phone.slice(phone.indexOf('<div class="ph-col">'), phone.indexOf('<div class="chk-proof">'));
+    expect(column).toContain(COPY.PHONE_TEXT);
+    const pill = /<span class="dp-text">(<svg [^>]*>(.*?)<\/svg>)<\/span>/.exec(column);
+    expect(pill).not.toBeNull();
+    // One outline path: no dots, no lines inside, no badge.
+    expect(pill?.[2]).toMatch(/^<path d="[^"]+"><\/path>$|^<path d="[^"]+"\/>$/);
+    expect(html.match(/class="dp-text"/g)).toHaveLength(1);
+  });
+
+  it("C3: the form drawing is the text-free outline in band 5 and band 9; no label, value, cursor or button word", () => {
+    const html = view({ leadsReachOwner: true, leadCaptureLive: true });
+    const forms = [...html.matchAll(/<div class="lp-draw d-form[^"]*" aria-hidden="true">/g)].map((m) => divAt(html.slice(m.index), m[0]) as string);
+    expect(forms).toHaveLength(2);
+    for (const f of forms) {
+      expect(f.replace(/<[^>]+>/g, "")).toBe("");
+      expect(f).not.toMatch(/Send Request|Name|Phone/);
+    }
+  });
+
+  it("MM1-F1: today's hero keeps the wireframe and its rings; with the sample shot the hero has no rings, and no band pairs rings with a sample image", async () => {
+    const today = await landing();
+    const hero = bands(today)[0]?.body ?? "";
+    expect(hero).toContain(HERO_ART_OPEN);
+    expect(hero).toContain('<i class="hv-rings">');
+    for (const branch of V6_BRANCHES) {
+      for (const band of bands(view(branch))) {
+        if (/<img /.test(band.body)) expect(band.body, `${JSON.stringify(Object.keys(branch))} ${band.id || band.cls}`).not.toMatch(/rings/);
+      }
+    }
+    const shotHero = bands(view(WITH_SHOTS))[0]?.body ?? "";
+    expect(shotHero).toContain('<figure class="shot">');
+    expect(shotHero).not.toContain("hero-art");
+    expect(shotHero).not.toMatch(/rings/);
+    // The check bites: rings planted beside the shot are caught.
+    const planted = shotHero.replace('<figure class="shot">', '<i class="hv-rings"></i><figure class="shot">');
+    expect(/<img /.test(planted) && /rings/.test(planted)).toBe(true);
+  });
+
+  it("MM1-F2: no sample image is in a served path, and nothing under src/app/control imports one", () => {
+    expect(SAMPLE_SHOTS).toEqual([]);
+    expect(BASE.sampleShots).toEqual([]);
+    expect(existsSync(join(process.cwd(), "public", SAMPLE_SHOT_ROOT))).toBe(false);
+    const publicFiles = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? publicFiles(join(dir, n)) : [join(dir, n)]));
+    for (const file of publicFiles(join(process.cwd(), "public"))) {
+      for (const f of SAMPLE_FIXTURES) expect(file, f.slug).not.toContain(f.slug);
+    }
+    const imports = sourceFiles(join(process.cwd(), "src/app/control"))
+      .filter((f) => !/\.test\.tsx?$/.test(f))
+      .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']([^"']+\.(?:webp|png|jpe?g|avif|gif|svg))["']/g)].map((m) => m[1] as string));
+    expect(imports).toEqual(["../../../../public/brand/customerready-lockup.webp"]);
+  });
+
+  it("MM1-F3: the address bar's host is the control host's own, read, never typed", () => {
+    expect(sampleAddress("thornquay-auto-repair", "https://example.test")).toBe("example.test/samples/thornquay-auto-repair");
+    expect(sampleAddress("thornquay-auto-repair")).toBe(`${new URL(defaultControlUrl()).host}/samples/thornquay-auto-repair`);
+    for (const file of ["_components/landing.tsx", "_components/sample-shots.ts"]) {
+      expect(readFileSync(join(process.cwd(), "src/app/control", file), "utf8"), file).not.toContain("customerready.app");
+    }
+    expect(text(view(WITH_SHOTS))).toContain(`<span class="shot-addr">${sampleAddress(HERO_SAMPLE_SLUG)}</span>`);
+  });
+
+  it("FX2 under the flip: one sample, laptop and phone, the label as the figure's caption, FX2's alt with the trade; never with the flag off", () => {
+    expect(DOC).toContain('"A sample CustomerReady site for a made-up roofing business, on a laptop"');
+    expect(heroShotAlt("roofing")).toBe("A sample CustomerReady site for a made-up roofing business, on a laptop");
+    const html = text(view(WITH_SHOTS));
+    expect(html.match(/<figure class="shot">/g)).toHaveLength(1);
+    const figure = html.slice(html.indexOf('<figure class="shot">'), html.indexOf("</figure>") + "</figure>".length);
+    expect(figure.endsWith(`<figcaption class="shot-caption">${SAMPLE_LABEL}</figcaption></figure>`)).toBe(true);
+    const hero = PLANTED[0] as SampleShot;
+    expect(figure).toContain(`alt="${heroShotAlt(hero.trade)}"`);
+    // React writes srcSet and fetchPriority in camel case; HTML attribute names are case-insensitive.
+    expect(figure).toContain(`srcSet="${hero.laptop.w640} 640w, ${hero.laptop.w1280} 1280w"`);
+    expect(figure).toMatch(/<div class="shot-phone" aria-hidden="true"><img [^>]*alt=""/);
+    // In main, the laptop shot is the one high-priority image (the header's logo keeps its own).
+    const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+    expect(main.match(/fetchpriority="high"/gi)).toHaveLength(1);
+    expect(figure).toMatch(/<div class="shot-laptop">.*fetchPriority="high"/);
+    for (const m of html.matchAll(/<img [^>]*src="([^"]+)"/g)) if (!(m[1] as string).startsWith("/_next/")) expect(m[1]).toMatch(new RegExp(`^${SAMPLE_SHOT_ROOT}`));
+    // Only the named hero sample: without it, the wireframe stays and its rings with it.
+    const other = text(view({ samplesGallery: true, sampleShots: [PLANTED[1] as SampleShot] }));
+    expect(other).not.toContain('<figure class="shot">');
+    expect(other).toContain(HERO_ART_OPEN);
+    // Flag off: nothing of the shots renders, whatever is planted.
+    const off = text(view({ samplesGallery: false, sampleShots: PLANTED }));
+    expect(off).not.toContain('<figure class="shot">');
+    expect(off).not.toContain('id="samples"');
+    expect(off.match(/<img /g)).toHaveLength(1);
+  });
+
+  it("band 4 under the flip: every card carries the SG4(a) label, SG4(c)'s alt and K3-S2, lazy; no count anywhere", () => {
+    expect(DOC).toContain('"Sample site for a made-up {trade} business"');
+    expect(thumbnailAlt("plumbing")).toBe("Sample site for a made-up plumbing business");
+    const html = text(view(WITH_SHOTS));
+    const row = html.slice(html.indexOf('id="samples"'), html.indexOf('id="on-a-phone"'));
+    expect(row).toContain(`<p class="np-lead sec-lead">${COPY.SAMPLES_INTRO_V5}</p>`);
+    expect(row.match(/<li><a class="smp-card"/g)).toHaveLength(PLANTED.length);
+    for (const s of PLANTED) {
+      expect(row).toContain(
+        `<img src="${s.laptop.w640}" width="640" height="400" loading="lazy" decoding="async" alt="${thumbnailAlt(s.trade)}"/></span><span class="np-eyebrow smp-trade">${s.trade}</span><span class="smp-name">${s.name}</span><span class="smp-label">${SAMPLE_LABEL}</span><span class="smp-go">${SAMPLE_CARD_LINK}</span>`,
+      );
+    }
+    expect(row).toContain('<p class="smp-all"><a href="/samples">Sample sites</a></p>');
+    expect(row.replace(/<[^>]+>/g, " ")).not.toMatch(/\d/);
   });
 });
