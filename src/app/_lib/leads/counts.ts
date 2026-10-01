@@ -10,12 +10,14 @@ import { leadStore, type LeadStore } from "./store";
  *   - every stored request is one that was emailed or queued to email (a
  *     form is live only with a sender configured), and a bot-trap failure is
  *     never stored (`handler.ts`);
- *   - by week, Monday 00:00 UTC, newest first, weeks with zero shown.
+ *   - by week, cut at Monday 00:00 US Eastern time (ll3b LC-K2:
+ *     LEAD_WEEK_TIME_ZONE, daylight saving included), newest first, weeks
+ *     with zero shown.
  * No benchmark, trend, value or comparison. /ops gets counts only.
  */
 
 export interface WeekCount {
-  /** The Monday the week starts, `YYYY-MM-DD`, UTC. */
+  /** The Monday the week starts, `YYYY-MM-DD`, in US Eastern time. */
   readonly weekStart: string;
   readonly count: number;
 }
@@ -23,15 +25,61 @@ export interface WeekCount {
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const OWNER_WEEKS_SHOWN = 8;
 
-export function weekStartUtc(d: Date): Date {
-  const day = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const sinceMonday = (day.getUTCDay() + 6) % 7;
-  return new Date(day.getTime() - sinceMonday * DAY_MS);
+/** The zone the owner's weeks are cut in (ll3b LC-K2: "Weeks are cut on Monday in US Eastern time, and the code states that zone"). */
+export const LEAD_WEEK_TIME_ZONE = "America/New_York";
+
+const ZONE = new Intl.DateTimeFormat("en-US", {
+  timeZone: LEAD_WEEK_TIME_ZONE,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+  weekday: "short",
+  hourCycle: "h23",
+});
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function zoned(at: Date): { y: number; m: number; d: number; h: number; mi: number; s: number; weekday: number } {
+  const parts = Object.fromEntries(ZONE.formatToParts(at).map((p) => [p.type, p.value]));
+  return {
+    y: Number(parts.year),
+    m: Number(parts.month),
+    d: Number(parts.day),
+    h: Number(parts.hour),
+    mi: Number(parts.minute),
+    s: Number(parts.second),
+    weekday: WEEKDAYS.indexOf(parts.weekday ?? ""),
+  };
 }
 
-/** Shown on /account only with the switch on and a published site. */
-export function ownerLeadCountVisible(sub: Pick<SubscriptionRecord, "publishedAt">, env: LeadEnv = process.env): boolean {
-  return leadFormConfig(env).enabled && sub.publishedAt !== null;
+/** The zone's offset from UTC at an instant, in ms (negative west of Greenwich). */
+function offsetMs(at: Date): number {
+  const z = zoned(at);
+  return Date.UTC(z.y, z.m - 1, z.d, z.h, z.mi, z.s) - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** The instant the US Eastern week containing `at` began: Monday 00:00 in LEAD_WEEK_TIME_ZONE. */
+export function weekStartEastern(at: Date): Date {
+  const z = zoned(at);
+  const sinceMonday = (z.weekday + 6) % 7;
+  const localMidnight = Date.UTC(z.y, z.m - 1, z.d - sinceMonday);
+  let guess = localMidnight - offsetMs(new Date(localMidnight));
+  guess = localMidnight - offsetMs(new Date(guess));
+  return new Date(guess);
+}
+
+/** The US Eastern calendar date of an instant, `YYYY-MM-DD`. */
+function easternDate(at: Date): string {
+  const z = zoned(at);
+  return `${z.y}-${String(z.m).padStart(2, "0")}-${String(z.d).padStart(2, "0")}`;
+}
+
+/** Shown on /account only with the switch on (the code constant included, LL2-S1) and a published site. */
+export function ownerLeadCountVisible(sub: Pick<SubscriptionRecord, "publishedAt">, env: LeadEnv = process.env, captureLive?: boolean): boolean {
+  const config = captureLive === undefined ? leadFormConfig(env) : leadFormConfig(env, captureLive);
+  return config.enabled && sub.publishedAt !== null;
 }
 
 /**
@@ -46,12 +94,14 @@ export async function ownerWeeklyCounts(
   if (store === null) return null;
   if (opts.publishedAt === null) return [];
   const published = new Date(opts.publishedAt);
-  const firstWeek = weekStartUtc(published).getTime();
+  const firstWeek = weekStartEastern(published).getTime();
   const out: WeekCount[] = [];
-  for (let start = weekStartUtc(opts.now).getTime(); start >= firstWeek && out.length < (opts.weeks ?? OWNER_WEEKS_SHOWN); start -= 7 * DAY_MS) {
-    const from = new Date(Math.max(start, published.getTime()));
-    const to = new Date(start + 7 * DAY_MS);
-    out.push({ weekStart: new Date(start).toISOString().slice(0, 10), count: await store.countForTenant(slug, { from, to }) });
+  let to = weekStartEastern(new Date(weekStartEastern(opts.now).getTime() + 7.5 * DAY_MS));
+  for (let start = weekStartEastern(opts.now); start.getTime() >= firstWeek && out.length < (opts.weeks ?? OWNER_WEEKS_SHOWN); ) {
+    const from = new Date(Math.max(start.getTime(), published.getTime()));
+    out.push({ weekStart: easternDate(start), count: await store.countForTenant(slug, { from, to }) });
+    to = start;
+    start = weekStartEastern(new Date(start.getTime() - 12 * 60 * 60 * 1000));
   }
   return out;
 }

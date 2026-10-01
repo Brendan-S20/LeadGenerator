@@ -2,15 +2,16 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { middleware } from "@/middleware";
+import { config as middlewareConfig, middleware } from "@/middleware";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { PACK_IDS } from "@/lib/industry/packs";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { POST as leadRoutePost, GET as leadRouteGet } from "@/app/site/%5Flead/route";
+import { GET as noticeRouteGet } from "@/app/site/%5Flead/privacy/route";
 import { LEAD_FORM_INERT_OPEN, LEAD_PATH, SURFACE_HEADER } from "./contract";
 import { leadFieldsFor } from "./fields";
-import { defaultEligibilityDeps, leadFormState, type LeadEligibilityDeps, type LeadSurface } from "./eligibility";
+import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadEligibilityDeps, type LeadSurface } from "./eligibility";
 import { handleLeadPost } from "./handler";
 import { serveWithLeadForm } from "./live-form";
 import { inMemoryLeadStore } from "./store";
@@ -79,6 +80,10 @@ const STATES: readonly State[] = [
 function deps(state: State, surface: LeadSurface): LeadEligibilityDeps {
   return {
     env: LIVE_TEST_ENV,
+    // The worst case: the code constant on too (LL2-S1), so only the surface
+    // and the other conditions hold the line.
+    captureLive: true,
+    noticeReady: () => true,
     surface,
     subscription: async (s) => paid(s),
     tenant: async () => ({ status: "live", publishedAt: "2026-09-30T00:00:00.000Z" }),
@@ -144,10 +149,12 @@ describe("2. the packs declare forms; the surface and the store are what keep th
     }
   });
 
-  it("with the production defaults today there is no lead store, so even a public request would be inert", async () => {
-    const d = { ...defaultEligibilityDeps("public", LIVE_TEST_ENV), subscription: async (s: string) => paid(s) };
-    const state = await leadFormState(SLUG, d);
-    expect(state).toEqual({ live: false, reason: "no_store" });
+  it("with the production defaults, even a public request is inert: the constant is off, and files mode has no store", async () => {
+    // With the production defaults the code constant is off (LL2-S1).
+    expect(await leadFormState(SLUG, defaultEligibilityDeps("public", LIVE_TEST_ENV))).toEqual({ live: false, reason: "disabled" });
+    // With it forced on, files mode still has no lead store.
+    const d = { ...defaultEligibilityDeps("public", LIVE_TEST_ENV), captureLive: true, subscription: async (s: string) => paid(s) };
+    expect(await leadFormState(SLUG, d)).toEqual({ live: false, reason: "no_store" });
   });
 });
 
@@ -171,6 +178,7 @@ describe("3. every tenant state, every switch on, on a preview surface: inert", 
         throttle: async () => ({ ok: true }),
         business: async () => ({ name: "Vandenberg Roofing", phone: "6165550100" }),
         log: () => undefined,
+        noticeVersion: () => "n".repeat(64),
       });
       expect(res.status).toBe(404);
       expect(req.bodyUsed).toBe(false);
@@ -205,6 +213,14 @@ describe("4. the real /_lead route, switch fully on, today", () => {
     expect(res.status).toBe(404);
     expect((await leadRouteGet()).status).toBe(404);
   });
+
+  it("the privacy notice route 404s too, even with a client-claimed public surface", async () => {
+    Object.assign(process.env, LIVE_TEST_ENV);
+    for (const surface of ["preview", "public"]) {
+      const req = new NextRequest(new URL(`http://${HOST}/site${LEAD_PATH}/privacy`), { headers: { host: HOST, "x-northlight-slug": SLUG, [SURFACE_HEADER]: surface } });
+      expect((await noticeRouteGet(req)).status, surface).toBe(404);
+    }
+  });
 });
 
 describe("5. LF4 at the endpoint: even on a public surface, a held or area-less professional_b2b firm and medical_dental are refused", () => {
@@ -230,6 +246,7 @@ describe("5. LF4 at the endpoint: even on a public surface, a held or area-less 
         throttle: async () => ({ ok: true }),
         business: async () => ({ name: "Firm", phone: "6165550100" }),
         log: () => undefined,
+        noticeVersion: () => "n".repeat(64),
       });
       expect(res.status).toBe(404);
       expect(req.bodyUsed).toBe(false);
@@ -242,5 +259,56 @@ describe("5. LF4 at the endpoint: even on a public surface, a held or area-less 
   it("an accounting firm on the same public surface would go live: the cases are not vacuous", async () => {
     const d = deps({ name: "accounting", deps: { servedPack: async () => "professional_b2b", practiceArea: async () => "accounting" } }, "public");
     expect((await leadFormState(SLUG, d)).live).toBe(true);
+  });
+});
+
+describe("LL2-S2 groundwork: the surface header is the middleware's alone", () => {
+  const matcher = () => new RegExp(`^${middlewareConfig.matcher[0]}$`);
+
+  it("the middleware runs on every path a visitor could use to reach the renderer or /_lead, /site/* included", () => {
+    const m = matcher();
+    for (const path of ["/", "/contact", LEAD_PATH, `${LEAD_PATH}/privacy`, "/site", "/site/_lead", "/site/contact", "/site/%5Flead"]) {
+      expect(m.test(path), path).toBe(true);
+    }
+  });
+
+  it("a client-sent surface=public never survives, on any path, either host", async () => {
+    const token = await mintPreviewToken(SLUG);
+    const paths = ["/", LEAD_PATH, `${LEAD_PATH}/privacy`, "/site/_lead", "/site/contact"];
+    for (const path of paths) {
+      for (const [host, cookie] of [[HOST, `${PREVIEW_COOKIE}=${token}`], [HOST, ""], ["localhost", ""]] as const) {
+        const headers = new Headers({ host, [SURFACE_HEADER]: "public" });
+        if (cookie) headers.set("cookie", cookie);
+        for (const method of ["GET", "POST"] as const) {
+          const res = await middleware(new NextRequest(new URL(`http://${host}${path}`), { method, headers }));
+          const forwarded = res.headers.get(`x-middleware-request-${SURFACE_HEADER}`);
+          const where = `${method} ${host}${path}`;
+          // Either refused outright, or rewritten with the header replaced by "preview".
+          if (res.status === 404) continue;
+          expect(forwarded, where).not.toBe("public");
+          if (host === HOST) expect(forwarded, where).toBe("preview");
+        }
+      }
+    }
+  });
+
+  it("a direct /site/* request never lands on the /_lead route or the bare renderer", async () => {
+    const token = await mintPreviewToken(SLUG);
+    const tenant = await middleware(
+      new NextRequest(new URL(`http://${HOST}/site/_lead`), { method: "POST", headers: { host: HOST, cookie: `${PREVIEW_COOKIE}=${token}` } }),
+    );
+    // On a tenant host /site/_lead is just a page path: rewritten under /site again, never to /site/_lead.
+    expect(tenant.headers.get("x-middleware-rewrite")).toContain("/site/site/_lead");
+    const control = await middleware(new NextRequest(new URL("http://localhost/site/_lead"), { method: "POST", headers: { host: "localhost" } }));
+    // On the control host it is a control path, under /control.
+    expect(control.headers.get("x-middleware-rewrite")).toContain("/control/site/_lead");
+  });
+
+  it("the routes read the surface only through surfaceOf, which says public only for the exact middleware value", () => {
+    const h = (v: string | null) => new Headers(v === null ? {} : { [SURFACE_HEADER]: v });
+    expect(surfaceOf(h(null))).toBe("preview");
+    // (Headers trims surrounding whitespace itself, so "public " is "public" by the platform's own rule.)
+    for (const v of ["Public", "PUBLIC", "public,preview", "1", ""]) expect(surfaceOf(h(v)), v).toBe("preview");
+    expect(surfaceOf(h("public"))).toBe("public");
   });
 });

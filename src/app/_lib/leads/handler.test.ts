@@ -9,13 +9,15 @@ import { handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handle
 import type { LeadFormState } from "./eligibility";
 import { inMemoryLeadStore, type LeadStore } from "./store";
 import { issueLeadToken } from "./token";
-import { NOT_SENT_MARKER, SENT_MARKER } from "./copy";
+import { readFileSync } from "node:fs";
+import { LEAD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
 
 /**
  * `POST /_lead`, ADR-0028 decision 3, in the order the ADR fixes:
  * 404 before the body unless live; same Origin; urlencoded; 8 KB; honeypot;
- * time trap; throttles; zod. A bot failure gets the "sent" page and stores
- * nothing; a validation failure gets "not sent" with the phone on record.
+ * time trap; throttles; zod. LL2-H1 (compliance ll2): "sent" renders only
+ * after a row is stored; every path that stores nothing, bot traps included,
+ * answers the not-sent page with the phone on record.
  */
 
 const SECRET = "k".repeat(40);
@@ -47,6 +49,7 @@ function harness(opts: { state?: (store: LeadStore) => LeadFormState; now?: Date
     throttle: (rules) => takeSlots(rules, { now: opts.now ?? LATER, store: throttle }),
     business: async () => ({ name: "Vandenberg Roofing", phone: "(616) 555-0100" }),
     log: () => undefined,
+    noticeVersion: () => "n".repeat(64),
   };
   return { store, deps, reads: () => stateReads };
 }
@@ -80,8 +83,12 @@ describe("POST /_lead", () => {
     const res = await handleLeadPost(post(good()), h.deps);
     expect(res.status).toBe(200);
     const body = await res.text();
+    const text = body.replace(/<[^>]+>/g, "");
     expect(body).toContain(SENT_MARKER);
-    expect(body).toContain("Vandenberg Roofing");
+    expect(body).toContain('href="tel:6165550100"');
+    expect(text).toContain("Your request is on its way to Vandenberg Roofing.");
+    expect(text).toContain("If it&#39;s urgent, call Vandenberg Roofing at (616) 555-0100.");
+    expect(body).toContain(LEAD_COPY.BACK_LINK);
     const rows = h.store.rows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -137,20 +144,49 @@ describe("POST /_lead", () => {
     expect(h.store.rows()).toEqual([]);
   });
 
-  it("a filled honeypot, a missing or forged token, or a 2 second fill: the sent page, nothing stored", async () => {
+  it("LL2-H1: a filled honeypot, a missing or forged token: the not-sent page with the phone, nothing stored", async () => {
     const h = harness();
     const cases = [
       { ...good(), [LEAD_HONEYPOT_FIELD]: "http://spam.example" },
       { ...good(), [LEAD_TOKEN_FIELD]: "" },
       { ...good(), [LEAD_TOKEN_FIELD]: issueLeadToken("other-slug", SECRET, T0) },
-      { ...good(), [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, new Date(LATER.getTime() - 2_000)) },
     ];
     for (const fields of cases) {
       const res = await handleLeadPost(post(fields), h.deps);
-      expect(res.status).toBe(200);
-      expect(await res.text()).toContain(SENT_MARKER);
+      expect(res.status).toBe(400);
+      const body = await res.text();
+      expect(body).toContain(NOT_SENT_MARKER);
+      expect(body).not.toContain(SENT_MARKER);
+      expect(body).toContain("(616) 555-0100");
     }
     expect(h.store.rows()).toEqual([]);
+  });
+
+  it("LL2-H1, planted: a phone autofill that submits 1.5 seconds after the page loaded is told not sent, never sent", async () => {
+    const h = harness();
+    const autofill = { ...good(), [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, new Date(LATER.getTime() - 1_500)), email: "ana@example.com" };
+    const res = await handleLeadPost(post(autofill), h.deps);
+    const body = await res.text();
+    expect(body).toContain(NOT_SENT_MARKER);
+    expect(body).toContain(LEAD_COPY.NOT_SENT_BODY);
+    expect(body.replace(/<[^>]+>/g, "")).toContain("Please call Vandenberg Roofing at (616) 555-0100.");
+    expect(body).not.toContain(LEAD_COPY.SENT_TITLE);
+    expect(h.store.rows()).toEqual([]);
+  });
+
+  it("LL2-H1: the sent page is built in exactly one place, after the insert returns", () => {
+    const source = readFileSync(new URL("./handler.ts", import.meta.url), "utf8");
+    const calls = source.split("sentPageHtml(").length - 1;
+    expect(calls).toBe(1);
+    expect(source.indexOf("sentPageHtml(")).toBeGreaterThan(source.indexOf("await state.store.insert("));
+  });
+
+  it("with no phone on record, not sent says to go back and try later", async () => {
+    const h = harness();
+    const res = await handleLeadPost(post({ ...good(), phone: "nope" }), { ...h.deps, business: async () => ({ name: "Vandenberg Roofing", phone: null }) });
+    const body = await res.text();
+    expect(body).toContain(LEAD_COPY.NOT_SENT_LATER);
+    expect(body).not.toContain("Please call");
   });
 
   it("a token older than 24 hours is not sent, honestly: a real visitor with an old tab is told to call", async () => {

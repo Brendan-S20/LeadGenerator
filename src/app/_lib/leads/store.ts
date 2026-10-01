@@ -52,6 +52,49 @@ export interface LeadStore {
   deleteExpired(now: Date): Promise<number>;
 }
 
+/** One request as its own owner sees it (INV-27): everything the visitor gave, and the owner's mark. */
+export interface OwnerLead {
+  readonly id: string;
+  readonly receivedAt: string;
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string | null;
+  readonly message: string | null;
+  readonly extra: Readonly<Record<string, string>>;
+  readonly notRequest: boolean;
+}
+
+/**
+ * The owner's and the operator's tenant-keyed methods (compliance ll2
+ * condition 5, INV-27; ll3b P9, P12 and P14 rest on them). Separate from
+ * `LeadStore`, so a store without them is still a valid `LeadStore` and the
+ * owner's list is cleanly unavailable rather than half there.
+ *
+ *   JOIN POINT (OPEN, sprint ll4): `Db.siteLeads` gains these four,
+ *   tenant-keyed, over 0025's select, delete and not_request_at grants
+ *   (integrations-engineer). `inMemoryLeadStore` is the reference and
+ *   `owner.test.ts` the spec. `deleteForRequester` matches a phone by its
+ *   digits and an email case-folded, within the one tenant.
+ */
+export interface LeadOwnerStore {
+  /** This tenant's requests, newest first. */
+  listForTenant(slug: string): Promise<OwnerLead[]>;
+  /** Deletes one of this tenant's requests. False when the id is not this tenant's. */
+  deleteForTenant(slug: string, id: string): Promise<boolean>;
+  /** Marks one of this tenant's requests not a request, or clears the mark. False when the id is not this tenant's. */
+  setNotRequest(slug: string, id: string, notRequest: boolean): Promise<boolean>;
+  /** Deletes every request on this tenant from the requester matched by phone digits or email. Returns how many. */
+  deleteForRequester(slug: string, match: { phone?: string; email?: string }): Promise<number>;
+}
+
+const OWNER_METHODS = ["listForTenant", "deleteForTenant", "setNotRequest", "deleteForRequester"] as const;
+
+/** True when a store carries the owner's methods. */
+export function hasOwnerMethods(store: LeadStore): store is LeadStore & LeadOwnerStore {
+  const probe = store as unknown as Record<string, unknown>;
+  return OWNER_METHODS.every((m) => typeof probe[m] === "function");
+}
+
 /** A row as the reference keeps it. */
 export interface StoredLead {
   readonly id: string;
@@ -70,9 +113,48 @@ export interface StoredLead {
 }
 
 /** The reference behavior, and the test backing. Process-local; never internet-facing. */
-export function inMemoryLeadStore(): LeadStore & { rows(): readonly StoredLead[]; markNotRequest(id: string): void } {
+export function inMemoryLeadStore(): LeadStore & LeadOwnerStore & { rows(): readonly StoredLead[]; markNotRequest(id: string): void } {
   let rows: StoredLead[] = [];
+  const digits = (s: string) => s.replace(/\D/g, "");
   return {
+    async listForTenant(slug) {
+      return rows
+        .filter((r) => r.slug === slug)
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+        .map((r) => ({
+          id: r.id,
+          receivedAt: r.receivedAt,
+          name: r.name,
+          phone: r.phone,
+          email: r.email,
+          message: r.message,
+          extra: { ...r.extra },
+          notRequest: r.notRequestAt !== null,
+        }));
+    },
+    async deleteForTenant(slug, id) {
+      const before = rows.length;
+      rows = rows.filter((r) => !(r.slug === slug && r.id === id));
+      return rows.length < before;
+    },
+    async setNotRequest(slug, id, notRequest) {
+      let hit = false;
+      rows = rows.map((r) => {
+        if (r.slug !== slug || r.id !== id) return r;
+        hit = true;
+        return { ...r, notRequestAt: notRequest ? new Date().toISOString() : null };
+      });
+      return hit;
+    },
+    async deleteForRequester(slug, match) {
+      const phone = match.phone ? digits(match.phone) : null;
+      const email = match.email ? match.email.trim().toLowerCase() : null;
+      const before = rows.length;
+      rows = rows.filter(
+        (r) => !(r.slug === slug && ((phone !== null && digits(r.phone) === phone) || (email !== null && r.email !== null && r.email.trim().toLowerCase() === email))),
+      );
+      return before - rows.length;
+    },
     async insert(slug, lead) {
       rows.push({
         id: randomUUID(),

@@ -3517,3 +3517,28 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 
 ### 2026-10-01, sprint ll3, queen: 0025 applied live
 - Applied 0025_site_leads to north-leads (standing allowance) after scratch-pg 31 files, 260 passed. Verified: RLS on, anon refused, service_role insert, guard trigger, 0 rows. Then pushed Db.siteLeads, the lead-purge alert kind and the lead_received template (sending refused until LEAD_RECEIVED_APPROVED). Compliance ll3 PASS, ll3b pins recorded. Lead capture stays switched off.
+
+### 2026-10-01, sprint ll4, platform-engineer: lead switch-on items, everything still off (uncommitted)
+- Built:
+  - LL2-H1 ("sent" only after the insert returns; every other path, a planted 1.5 s autofill included, gets not-sent with the phone);
+  - LL2-S1 (`leadFormConfig` also needs `LEAD_CAPTURE_LIVE`);
+  - LL2-S2 groundwork tests;
+  - `buildLeadPurgeAlert` wired in the cron handler;
+  - the owner's request list with delete, not-a-request and CSV, plus `npm run leads -- delete`;
+  - the throttle sweep (`{days}` = 2, pinned);
+  - `form_version` v2;
+  - every ll2, ll3 and ll3b lead line verbatim in `copy.ts`, each test-checked against docs/03;
+  - the noindex notice at `/_lead/privacy`;
+  - owner weeks cut on Monday, US Eastern.
+
+  Proof: tsc 0; `vitest run src/app src/lib` 325 files, 5133 passed, 0 failed; scratch-pg 31 files, 260 passed; mutations bite.
+- Open join points (integrations-engineer):
+  - the `Db.siteLeads` owner methods (`listForTenant`, `deleteForTenant`, `setNotRequest`, `deleteForRequester`);
+  - for the postgres throttle sweep, a migration granting delete on magic_link_uses, plus `Db.magicLinkUses.deleteExpired`.
+
+  The request-control labels in `lead-requests-copy.ts` still need a ruling. `LEAD_NOTICE_EFFECTIVE_DATE` stays null until the notice publishes.
+- ll3 condition, integrations-engineer: `lead_received` defangs every requester-typed field in the body (`defang`: hxxps://, hxxp://, a domain's dots to [.], decimals untouched; Reply-To header unchanged), its words are `LEAD_RECEIVED_LINES`, held equal to docs/03 ll3's Approved lines by a test that reads the ruling, and the request-list line plus link render only when `LEAD_RECEIVED_REQUEST_LIST_LIVE` (false, platform flips) is true. Both plants in every field found nowhere intact; tsc clean; providers 1075 passed. LEAD_RECEIVED_APPROVED stays false.
+
+### 2026-10-01, sprint ll4, designer: quote form drawn on generated sites (uncommitted)
+- New src/lib/render/lead-form.ts draws the pack's form via leadFormFor: on /contact and on a home close that is last. Stored inert (exact sentinel, LC-I1 leading, LC-I2 with a phone), LC-C1 plus notice link above "Send Request"; samples get SG6's sentence there. Theme tokens only, edge ink-muted (AA in every presentation); CSS only on pages with a form. Render suite 156 passed; the gate's ADR-0028 rules pass every fixture page in 5 themes; screens in scratchpad/ll4-form/shots/.
+- Blocked outside src/lib/render: 80 fails in src/lib, src/app/site and samples. The M1 scanner never ends foreign content at </svg>, so every textarea after an icon fails. Gate tests pass no pack; samples document.ts and the /site CSP test refuse any <form>. Indicative Lighthouse on the new home renders: 99 to 100, a11y 100; rows 4 and 5 need the official re-run on the build that ships, or come off. bare-listing (trades_emergency, one page) gets no form.

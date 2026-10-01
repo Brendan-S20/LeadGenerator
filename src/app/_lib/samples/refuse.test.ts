@@ -145,7 +145,8 @@ describe("transactional_email", () => {
    * Every transactional send in src/app is preceded, in the same function,
    * by the refusal. A new send without one fails here, and so does deleting
    * one. Excluded, with the reason: the operator's own `ops_alert` (counts
-   * only, to OPS_ALERT_TO, about no tenant), the INV-25 proof suite (a test
+   * only, to OPS_ALERT_TO, about no tenant; the unnotified check and the leads
+   * purge cron), the INV-25 proof suite (a test
    * harness), and `stock-takedown.ts`, whose `deps.sender.send` is the
    * notice-sender port whose real implementation, `stock-takedown-wiring.ts`,
    * refuses before its own transactional send.
@@ -155,6 +156,9 @@ describe("transactional_email", () => {
       "src/app/_lib/ops/unnotified-alert.ts",
       "src/app/_lib/suppression/inv25-proof.suite.ts",
       "src/app/_lib/media/stock-takedown.ts",
+      // ll4: the leads purge cron's ops_alert (lead_purge_unfinished), counts
+      // only, to OPS_ALERT_TO, about no tenant: the same reason as the first.
+      "src/app/api/cron/leads-purge/handler.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {

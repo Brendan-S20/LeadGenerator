@@ -40,6 +40,7 @@ export const LEAD_NAMES = [
   "inMemoryLeadStore",
   "LeadInsert",
   "StoredLead",
+  "LeadOwnerStore",
 ] as const;
 const NAMES: ReadonlySet<string> = new Set(LEAD_NAMES);
 const TABLE = "site_leads";
@@ -54,6 +55,9 @@ const READERS: ReadonlySet<string> = new Set([
   `${LEADS_DIR}/handler.ts`,
   `${LEADS_DIR}/counts.ts`,
   `${LEADS_DIR}/purge.ts`,
+  // ll4: the owner's own requests (INV-27) and the operator's requester deletion.
+  `${LEADS_DIR}/owner.ts`,
+  `${LEADS_DIR}/requester-cli.ts`,
 ]);
 const READER_DIRS = ["src/lib/providers/db"];
 

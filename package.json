@@ -18,6 +18,7 @@
     "preview:link": "tsx scripts/preview-link.ts",
     "photo-link": "tsx scripts/photo-link.ts",
     "ops-account": "tsx scripts/ops-account.ts",
+    "leads": "tsx scripts/leads.ts",
     "facts:corrections": "tsx scripts/fact-corrections.ts",
     "footprint": "tsx scripts/footprint-audit.ts",
     "served-gate:audit": "tsx scripts/served-gate-audit.ts",

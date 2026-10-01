@@ -6,7 +6,9 @@ import type { PackId } from "@/lib/industry/packs";
 import type { TenantStatus } from "@/lib/providers/db/types";
 import type { PracticeArea } from "@/lib/schemas/site";
 import { readSmtpConfig } from "@/lib/providers/email/smtp";
+import { contactInbox } from "@/app/control/_components/launch-flags";
 import { leadFormConfig, type LeadEnv } from "./config";
+import { LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
 import { SURFACE_HEADER, type LeadFieldKey } from "./contract";
 import { leadFieldsFor } from "./fields";
 import { leadStore, type LeadStore } from "./store";
@@ -18,14 +20,17 @@ import { leadStore, type LeadStore } from "./store";
  * checked cheapest first, so with the switch off or on a preview nothing at
  * all is read:
  *
- *   1. the switch: LEAD_FORM_ENABLED and LEAD_FORM_SECRET (`config.ts`);
+ *   1. the switch: the code constant LEAD_CAPTURE_LIVE (LL2-S1), then
+ *      LEAD_FORM_ENABLED and LEAD_FORM_SECRET (`config.ts`);
  *   2. the surface is `public` (a preview never collects, INV-10). Today the
  *      middleware marks every tenant request `preview`, so this alone keeps
  *      every form inert until public serving ships;
  *   3. the tenant is not a sample (SG6);
  *   4. a live transactional sender is configured (SMTP complete): storage is
  *      not delivery, so no live form without email;
- *   5. a lead store exists (`Db.siteLeads`, the open join point);
+ *   5. a lead store exists (`Db.siteLeads`), and the privacy notice can
+ *      render (a proven PV1 inbox and an effective date; the consent line
+ *      links it, ll3b);
  *   6. an active, live-mode subscription with `published_at` set;
  *   7. the tenant row is `live` with `published_at` set;
  *   8. the served site's pack has a form for this record (`fields.ts`, read
@@ -44,6 +49,7 @@ export type LeadInertReason =
   | "sample"
   | "no_sender"
   | "no_store"
+  | "no_notice"
   | "not_paid"
   | "test_mode"
   | "unpublished"
@@ -64,6 +70,10 @@ export type LeadFormState =
 
 export interface LeadEligibilityDeps {
   readonly env: LeadEnv;
+  /** LL2-S1: the code constant. Omitted, `LEAD_CAPTURE_LIVE` itself; only a test passes true. */
+  readonly captureLive?: boolean;
+  /** Whether the tenant privacy notice can render (PV1 inbox proven, effective date set). Omitted, the production answer. */
+  readonly noticeReady?: () => boolean;
   readonly surface: LeadSurface;
   subscription(slug: string): Promise<SubscriptionRecord>;
   tenant(slug: string): Promise<{ status: TenantStatus; publishedAt: string | null } | null>;
@@ -74,6 +84,11 @@ export interface LeadEligibilityDeps {
   store(): LeadStore | null;
 }
 
+/** The production answer: the notice needs the proven contact inbox (PV1) and its effective date (P17). */
+export function noticeReadyNow(): boolean {
+  return contactInbox() !== null && LEAD_NOTICE_EFFECTIVE_DATE !== null;
+}
+
 /** The surface a request arrived on: `public` only when the middleware said exactly that. */
 export function surfaceOf(headers: Headers): LeadSurface {
   return headers.get(SURFACE_HEADER) === "public" ? "public" : "preview";
@@ -82,7 +97,7 @@ export function surfaceOf(headers: Headers): LeadSurface {
 const inert = (reason: LeadInertReason): LeadFormState => ({ live: false, reason });
 
 export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Promise<LeadFormState> {
-  const config = leadFormConfig(deps.env);
+  const config = deps.captureLive === undefined ? leadFormConfig(deps.env) : leadFormConfig(deps.env, deps.captureLive);
   if (!config.enabled) return inert("disabled");
   if (deps.surface !== "public") return inert("preview");
   if (isSampleSlug(slug)) return inert("sample");
@@ -90,6 +105,7 @@ export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Pr
   try {
     const store = deps.store();
     if (store === null) return inert("no_store");
+    if (!(deps.noticeReady ?? noticeReadyNow)()) return inert("no_notice");
 
     const sub = await deps.subscription(slug);
     if (sub.state !== "active") return inert("not_paid");

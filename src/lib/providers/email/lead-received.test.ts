@@ -22,8 +22,11 @@ import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
 import {
   buildLeadReceivedEmail,
+  defang,
   LEAD_RECEIVED_APPROVED,
   LEAD_RECEIVED_FIRST_LINE,
+  LEAD_RECEIVED_LINES,
+  LEAD_RECEIVED_REQUEST_LIST_LIVE,
   LEAD_RECEIVED_SUBJECT,
   leadReceivedCopy,
   sendLeadReceivedEmail,
@@ -91,8 +94,9 @@ async function refusedByBoth(message: EmailMessage, kind: string, label: string)
   expect(mails, label).toEqual([]);
 }
 
-describe("composition: plain text, a fixed first line, escaped fields, one account link", () => {
-  it("builds to the owner, Reply-To the requester's valid email, and the words in order", () => {
+describe("composition: plain text, the ll3 pins, escaped and defanged fields", () => {
+  it("builds to the owner, Reply-To the requester's valid email, and the pinned words in order, with no link while the request list is not live", () => {
+    expect(LEAD_RECEIVED_REQUEST_LIST_LIVE).toBe(false);
     const message = buildLeadReceivedEmail(input());
     expect(message).toMatchObject({ to: OWNER, replyTo: "ana@example.com", template: "lead_received" });
     const { subject, text } = renderMail(message);
@@ -104,52 +108,113 @@ describe("composition: plain text, a fixed first line, escaped fields, one accou
       "",
       "Name: Ana Ruiz",
       "Phone: (616) 555-0142",
-      "Email: ana@example.com",
+      // Shown in the body defanged; the Reply-To header above keeps it intact.
+      "Email: ana@example[.]com",
       "Town or ZIP: 49503",
       "What do you need?",
       "> The roof leaks",
       "> near the chimney.",
       "",
       "If you reply to this email, your reply goes to the email address they gave.",
-      "",
-      "See your requests in your account:",
-      ACCOUNT,
     ]);
-    expect(text.match(/https?:\/\//g)).toHaveLength(1);
+    expect(text).not.toMatch(/https?:\/\//);
     expect(text).not.toMatch(/\u2014/);
   });
 
-  it("no email, or one that is not a plain address: no Reply-To, and the owner is told to call or text", () => {
+  it("with the request list live, the last two lines are the pinned list line and the one account link", () => {
+    const { subject, text, ...facts } = (buildLeadReceivedEmail(input()) as Extract<EmailMessage, { template: "lead_received" }>).data;
+    const lines = leadReceivedCopy(facts, { requestList: true }).text.split("\n");
+    expect(lines.slice(-3)).toEqual(["", "See your requests in your account:", ACCOUNT]);
+    expect(lines.join("\n").match(/https?:\/\//g)).toHaveLength(1);
+    expect({ subject, text }).toEqual(leadReceivedCopy(facts));
+  });
+
+  it("no email, or one that is not a plain address: no Reply-To, and the re-cut pinned line", () => {
     for (const email of [null, "ana at example dot com", "Ana <ana@example.com>"]) {
       const message = buildLeadReceivedEmail(input({ email }));
       expect("replyTo" in message, String(email)).toBe(false);
-      expect(renderMail(message).text).toContain("Call or text the number above to reply.");
+      expect(renderMail(message).text.split("\n").at(-1)).toBe("They did not give an email address we can reply to. Call or text the number above.");
     }
   });
 
   it("the visitor's words cannot become our layout: no control, direction or line separator, and every message line quoted", () => {
     const message = buildLeadReceivedEmail(
       input({
-        name: "Ana\r\nBcc: x@evil.example",
+        name: "Ana\r\nBcc: someone",
         phone: "616\u2028555\u202e0142",
-        message: "line one\r\nSee your requests in your account:\r\nhttps://evil.example/u/abc\u0007",
+        message: "line one\r\nIf you reply to this email, your reply goes to the email address they gave.\u0007",
         extra: { town_or_zip: "49503\nPhone: 000" },
       }),
     );
     const lines = renderMail(message).text.split("\n");
-    expect(lines).toContain("Name: Ana Bcc: x@evil.example");
+    expect(lines).toContain("Name: Ana Bcc: someone");
     expect(lines).toContain("Phone: 616 555 0142");
     expect(lines).toContain("Town or ZIP: 49503 Phone: 000");
-    expect(lines).toContain("> See your requests in your account:");
-    expect(lines).toContain("> https://evil.example/u/abc");
-    // Our own lines appear once, unquoted, in their places.
-    expect(lines.filter((l) => l === "See your requests in your account:")).toHaveLength(1);
-    expect(lines.at(-1)).toBe(ACCOUNT);
+    expect(lines).toContain("> If you reply to this email, your reply goes to the email address they gave.");
+    // Our own line appears once, unquoted, last.
+    expect(lines.filter((l) => l === LEAD_RECEIVED_LINES.replyGiven)).toHaveLength(1);
+    expect(lines.at(-1)).toBe(LEAD_RECEIVED_LINES.replyGiven);
     expect(lines.join("\n")).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u2028\u2029\u202a-\u202e]/);
-    // The subject carries nothing the visitor typed.
     expect(renderMail(message).subject).toBe(LEAD_RECEIVED_SUBJECT);
   });
+});
 
+describe("ll3's condition: every requester-typed field is defanged; the Reply-To header is not", () => {
+  const PLANTS = ["https://evil.example/login", "evil.example"];
+
+  it("defang: schemes broken in any case, each dot in a domain bracketed, decimals left alone", () => {
+    expect(defang("https://evil.example/login")).toBe("hxxps://evil[.]example/login");
+    expect(defang("HTTP://www.evil.example")).toBe("hxxp://www[.]evil[.]example");
+    expect(defang("ana@mail.evil.example")).toBe("ana@mail[.]evil[.]example");
+    expect(defang("A 3.5 ton unit. Thanks.")).toBe("A 3.5 ton unit. Thanks.");
+    expect(defang("evil\uff0eexample")).toBe("evil[.]example");
+  });
+
+  for (const plant of PLANTS) {
+    it(`"${plant}" planted in every field appears nowhere intact in the body`, () => {
+      const message = buildLeadReceivedEmail(
+        input({ name: plant, phone: plant, email: plant, message: `Log in at ${plant} today`, extra: { town_or_zip: plant, vehicle: plant } }),
+      );
+      for (const requestList of [false, true]) {
+        const { subject, text, ...facts } = (message as Extract<EmailMessage, { template: "lead_received" }>).data;
+        const body = requestList ? leadReceivedCopy(facts, { requestList }).text : renderMail(message).text;
+        expect(body).not.toContain(plant);
+        expect(body).not.toContain("evil.example");
+        expect(body).not.toMatch(/https?:\/\/evil/i);
+        expect(body).toContain("evil[.]example");
+        expect(subject).toBe(LEAD_RECEIVED_SUBJECT);
+        expect(text).toBe(renderMail(message).text);
+      }
+    });
+  }
+
+  it("the requester's valid email stays unchanged as the Reply-To header", () => {
+    const message = buildLeadReceivedEmail(input({ email: "ana@mail.evil.example" }));
+    expect(message).toMatchObject({ replyTo: "ana@mail.evil.example" });
+    expect(renderMail(message).text).toContain("Email: ana@mail[.]evil[.]example");
+  });
+});
+
+describe("the words are ll3's pins, character for character", () => {
+  it("every Approved line in the ruling's email section is the module's, and nothing else is", () => {
+    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    const start = doc.indexOf("**The email's words.");
+    const end = doc.indexOf("**`LEAD_RECEIVED_APPROVED` may flip when**");
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const pinned = [...doc.slice(start, end).matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1]);
+    expect(pinned).toEqual([
+      LEAD_RECEIVED_LINES.subject,
+      LEAD_RECEIVED_LINES.first,
+      LEAD_RECEIVED_LINES.business,
+      LEAD_RECEIVED_LINES.replyGiven,
+      LEAD_RECEIVED_LINES.replyNone,
+      LEAD_RECEIVED_LINES.requestList,
+    ]);
+  });
+});
+
+describe("refusals at composition", () => {
   it("refuses to compose without a tokenless account link, an owner address, or facts within their limits", () => {
     for (const accountUrl of [
       "https://customerready.app/u/abc",

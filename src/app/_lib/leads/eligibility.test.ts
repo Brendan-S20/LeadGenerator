@@ -33,6 +33,8 @@ function paid(slug: string, patch: Partial<SubscriptionRecord> = {}): Subscripti
 function deps(patch: Partial<LeadEligibilityDeps> = {}): LeadEligibilityDeps {
   return {
     env: ON,
+    captureLive: true,
+    noticeReady: () => true,
     surface: "public",
     subscription: async (slug) => paid(slug),
     tenant: async () => ({ status: "live", publishedAt: "2026-09-30T00:00:00.000Z" }),
@@ -54,6 +56,12 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
     expect(await reason(deps())).toBe("live");
   });
 
+  it("LL2-S1: without the code constant, every environment value set is still disabled", async () => {
+    const { captureLive: _c, ...noConstant } = deps();
+    expect(await reason(noConstant)).toBe("disabled");
+    expect(await reason(deps({ captureLive: false }))).toBe("disabled");
+  });
+
   it("the switch: LEAD_FORM_ENABLED exactly true, and a secret of 32 or more characters", async () => {
     expect(await reason(deps({ env: { ...ON, LEAD_FORM_ENABLED: undefined } }))).toBe("disabled");
     expect(await reason(deps({ env: { ...ON, LEAD_FORM_ENABLED: "1" } }))).toBe("disabled");
@@ -71,6 +79,12 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
 
   it("no live transactional sender means no live form: storage is not delivery", async () => {
     expect(await reason(deps({ env: { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: SECRET } }))).toBe("no_sender");
+  });
+
+  it("a privacy notice that cannot render (no proven PV1 inbox, no effective date) means no live form", async () => {
+    expect(await reason(deps({ noticeReady: () => false }))).toBe("no_notice");
+    const { noticeReady: _n, ...production } = deps();
+    expect(await reason(production)).toBe("no_notice");
   });
 
   it("no lead store (the Db.siteLeads join point) means no live form", async () => {

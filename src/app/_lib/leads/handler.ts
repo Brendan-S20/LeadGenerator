@@ -5,7 +5,8 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
 import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadFormState } from "./eligibility";
-import { formVersionFor, notSentPageHtml, sentPageHtml } from "./copy";
+import { contactInbox } from "@/app/control/_components/launch-flags";
+import { formVersionFor, LEAD_NOTICE_EFFECTIVE_DATE, noticeEntityLines, notSentPageHtml, privacyNotice, sentPageHtml } from "./copy";
 import { parseLead } from "./fields";
 import type { LeadStore } from "./store";
 import { checkLeadToken } from "./token";
@@ -27,8 +28,12 @@ import { checkLeadToken } from "./token";
  *      per tenant. Over any is "not sent";
  *   7. zod against the pack's fields; a failure is "not sent".
  *
- * A bot gets the normal "sent" page and NOTHING is stored. A stored request
- * gets the same page. "Not sent" always shows the phone on record (LF9).
+ * LL2-H1 (compliance ll2): "sent" renders only after `insert` returns. Every
+ * path that stores nothing (honeypot, forged, missing, too fast or expired
+ * token, throttled, invalid, a store failure) answers the not-sent page with
+ * the phone on record. A phone autofill can beat the 3 second trap and a
+ * password manager can fill the honeypot; that person is told to call, never
+ * told their request went through.
  *
  * WRITES: one `site_leads` row through the lead store, and the throttle's
  * opaque slot keys. Nothing else: no prospect, interest or suppression store,
@@ -43,6 +48,8 @@ export const LEAD_TENANT_LIMIT_PER_DAY = 30;
 export const LEAD_DEPLOYMENT_LIMIT_PER_DAY = 3000;
 const DAY_S = 24 * 60 * 60;
 const HOUR_S = 60 * 60;
+/** The visitor throttle's window; the throttle sweep's period rests on it (`throttle-sweep.test.ts`). */
+export const LEAD_VISITOR_WINDOW_SECONDS = HOUR_S;
 
 export interface LeadPostDeps {
   state(slug: string): Promise<LeadFormState>;
@@ -52,6 +59,24 @@ export interface LeadPostDeps {
   business(slug: string): Promise<{ name: string; phone: string | null } | null>;
   /** Kinds and counts only, never a submitted value. */
   log(line: string): void;
+  /** The version of the privacy notice this form links (ll3b), or null when it cannot render. */
+  noticeVersion(business: { name: string; phone: string | null }, fields: LeadFormStateLive["fields"]): string | null;
+}
+
+type LeadFormStateLive = Extract<LeadFormState, { live: true }>;
+
+/** The notice's version for a business, from the production inputs. */
+export function defaultNoticeVersion(business: { name: string; phone: string | null }, fields: LeadFormStateLive["fields"]): string | null {
+  return (
+    privacyNotice({
+      business: business.name,
+      phone: business.phone,
+      fields,
+      inbox: contactInbox(),
+      effectiveDate: LEAD_NOTICE_EFFECTIVE_DATE,
+      entityLines: noticeEntityLines(),
+    })?.version ?? null
+  );
 }
 
 export function defaultLeadPostDeps(req: Request): LeadPostDeps {
@@ -64,6 +89,7 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
       return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
     },
     log: (line) => console.warn(line),
+    noticeVersion: defaultNoticeVersion,
   };
 }
 
@@ -130,16 +156,14 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
 
   const business = (await safe(() => deps.business(slug))) ?? { name: "this business", phone: null };
   const notSent = (status: number) => html(notSentPageHtml(business), status);
-  const sent = () => html(sentPageHtml(business), 200);
 
   const form = await readForm(req);
   if (form === null) return notSent(400);
 
   const now = deps.now();
-  if ((form.get(LEAD_HONEYPOT_FIELD) ?? "") !== "") return bot(deps, "honeypot", sent);
+  if ((form.get(LEAD_HONEYPOT_FIELD) ?? "") !== "") return bot(deps, "honeypot", notSent);
   const verdict = checkLeadToken(form.get(LEAD_TOKEN_FIELD), slug, state.secret, now);
-  if (verdict === "forged" || verdict === "too_fast") return bot(deps, verdict, sent);
-  if (verdict === "expired") return notSent(400);
+  if (verdict !== "ok") return bot(deps, verdict, notSent);
 
   const visitor = await deps.throttle([{ key: `lead:visitor:${visitorKey(req, state.secret)}`, limit: LEAD_VISITOR_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);
   if (!visitor.ok) return capped(deps, "visitor", notSent);
@@ -150,10 +174,13 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   const parsed = parseLead(form, state.fields);
   if (!parsed.ok) return notSent(422);
 
+  const noticeVersion = deps.noticeVersion(business, state.fields);
+  if (noticeVersion === null) return notSent(503);
+
   try {
     await state.store.insert(slug, {
       pack: state.pack,
-      formVersion: formVersionFor(state.pack, state.fields),
+      formVersion: formVersionFor({ pack: state.pack, fields: state.fields, business: business.name, noticeVersion }),
       ...parsed.lead,
       receivedAt: now,
     });
@@ -161,7 +188,8 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
     deps.log(`[leads] request not stored: ${error instanceof Error ? error.name : "unknown"}`);
     return notSent(503);
   }
-  return sent();
+  // LL2-H1: the one place "sent" is built, after the row is stored.
+  return html(sentPageHtml(business), 200);
 }
 
 async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean> {
@@ -172,9 +200,9 @@ async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean>
   }
 }
 
-function bot(deps: LeadPostDeps, kind: string, sent: () => Response): Response {
+function bot(deps: LeadPostDeps, kind: string, notSent: (status: number) => Response): Response {
   deps.log(`[leads] bot check failed (${kind}); nothing stored`);
-  return sent();
+  return notSent(400);
 }
 
 function capped(deps: LeadPostDeps, which: string, notSent: (status: number) => Response): Response {

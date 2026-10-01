@@ -3,13 +3,26 @@
  * 2026-10-01, sprint ll1, Part 2). A visitor sent a quote request through the
  * owner's live site form; this tells the owner, at his account address only.
  *
- * THE WORDS ARE A DRAFT. LF3 fixes the shape (plain text, a fixed first line,
- * the fields as entered and escaped, one tokenless account link) and growth
- * writes the lines, which compliance pins. Until a pin exists,
- * `LEAD_RECEIVED_APPROVED` is false and every send refuses with
- * `notice_unapproved` (`./validate.ts`), in the fake and over SMTP alike.
- * Building is allowed, so the platform can compose and test it. The form is
- * switched off today, so nothing calls this yet.
+ * THE WORDS ARE PINNED (docs/03, ruling 2026-10-01, sprint ll3, "The email's
+ * words"). `LEAD_RECEIVED_LINES` holds them, and `lead-received.test.ts`
+ * reads the ruling and holds the two equal, character for character.
+ * `LEAD_RECEIVED_APPROVED` stays false until the ruling's three conditions
+ * hold (the defanging below, the owner's request list, this text), and while
+ * false every send refuses with `notice_unapproved` (`./validate.ts`), in the
+ * fake and over SMTP alike. Building is allowed, so the platform can compose
+ * and test it. The form is switched off today, so nothing calls this yet.
+ *
+ * THE REQUEST LIST LINE. "See your requests in your account:" and the link are
+ * true only once the owner's account page lists the requests (ll2 condition
+ * 5). Until `LEAD_RECEIVED_REQUEST_LIST_LIVE` flips, those last two lines
+ * come off and the email carries no link at all.
+ *
+ * DEFANGING (ll3's condition). Mail clients turn plain-text URLs into links,
+ * and the owner trusts our sender. In every field the requester typed (name,
+ * phone, the email as shown in the body, the extras, the message),
+ * `https://` becomes `hxxps://`, `http://` becomes `hxxp://`, and each dot in
+ * a domain becomes `[.]`. The requester's email stays unchanged as the
+ * Reply-To header, which no client renders as a link.
  *
  * ESCAPING. The visitor's words are data, never layout. A one-line field loses
  * every control, line or paragraph separator and bidirectional override, and
@@ -18,9 +31,9 @@
  * one of ours (the first line, a label, the account link). The subject is
  * fixed and carries nothing the visitor typed.
  *
- * THE LINK. One: the owner's account page, `LEAD_RECEIVED_ACCOUNT_PATH`, with
- * no query, fragment or credentials, so no `/u/`, `?k=` or tokened link can be
- * built (the B2 rule).
+ * THE LINK. At most one, and only with the request list line: the owner's
+ * account page, `LEAD_RECEIVED_ACCOUNT_PATH`, with no query, fragment or
+ * credentials, so no `/u/`, `?k=` or tokened link can be built (the B2 rule).
  *
  * REPLY-TO. The requester's email, trimmed, only when it is one plain address.
  * Otherwise none. The message never goes to it: `to` is the owner's account
@@ -33,16 +46,37 @@ import { isSingleAddress, type EmailMessage, type LeadReceivedEmailData } from "
 
 export const LEAD_RECEIVED_VERSION = 1 as const;
 
-/** Compliance's approval to send. False until growth's lines are pinned under LF3 and the form may go live (LF1 to LF10). */
+/**
+ * Compliance's approval to send. False until the ll3 conditions hold
+ * (defanging, the owner's request list, the pinned text) and the form may go
+ * live (LF1 to LF10).
+ */
 export const LEAD_RECEIVED_APPROVED = false;
+
+/**
+ * Whether the owner's account page lists the requests (ll2 condition 5).
+ * The platform flips it when that list ships; until then the email's last two
+ * lines ("See your requests in your account:" and the link) come off.
+ */
+export const LEAD_RECEIVED_REQUEST_LIST_LIVE = false;
 
 /** The one link the email carries: the owner's account page. */
 export const LEAD_RECEIVED_ACCOUNT_PATH = "/account";
 
-/** LF3's fixed first line. */
-export const LEAD_RECEIVED_FIRST_LINE = "This came from the quote form on your website.";
+/** The ll3 pins, verbatim. `{business}` is the business name on record. */
+export const LEAD_RECEIVED_LINES = Object.freeze({
+  subject: "New quote request from your website",
+  first: "This came from the quote form on your website.",
+  business: "{business} got this request.",
+  replyGiven: "If you reply to this email, your reply goes to the email address they gave.",
+  replyNone: "They did not give an email address we can reply to. Call or text the number above.",
+  requestList: "See your requests in your account:",
+});
 
-export const LEAD_RECEIVED_SUBJECT = "New quote request from your website";
+/** LF3's fixed first line. */
+export const LEAD_RECEIVED_FIRST_LINE = LEAD_RECEIVED_LINES.first;
+
+export const LEAD_RECEIVED_SUBJECT = LEAD_RECEIVED_LINES.subject;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
 
@@ -52,6 +86,18 @@ const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e
 /** One line of visitor text: no control or direction character, whitespace runs collapsed, trimmed. */
 export function oneLine(value: string): string {
   return value.replace(UNSAFE, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Any dot (or full-width or ideographic dot) between a letter or digit and a label that has a letter: a dot in a domain. */
+const DOMAIN_DOT = /(?<=[\p{L}\p{N}-])[.\u3002\uff0e\uff61](?=[\p{L}\p{N}-]*\p{L})/gu;
+
+/**
+ * ll3's defanging, for text the requester typed: `https://` to `hxxps://`,
+ * `http://` to `hxxp://` (any case), and each dot in a domain to `[.]`. A
+ * decimal such as "3.5" is not a domain and is left alone.
+ */
+export function defang(value: string): string {
+  return value.replace(/https:\/\//gi, "hxxps://").replace(/http:\/\//gi, "hxxp://").replace(DOMAIN_DOT, "[.]");
 }
 
 /** A visitor's block of text: line breaks kept, every other unsafe character a space, each line quoted. */
@@ -107,35 +153,38 @@ export function requesterReplyTo(email: string | null): string | null {
   return isSingleAddress(trimmed) ? trimmed : null;
 }
 
-/** The subject and plain text for these facts. Throws, and nothing is built, on facts that cannot compose. */
-export function leadReceivedCopy(f: LeadReceivedFacts): { subject: string; text: string } {
+/** One requester-typed field for the body: escaped to one line, then defanged. */
+const typed = (value: string) => defang(oneLine(value));
+
+/**
+ * The subject and plain text for these facts. Throws, and nothing is built, on
+ * facts that cannot compose. `requestList` defaults to
+ * `LEAD_RECEIVED_REQUEST_LIST_LIVE`; the send gate re-composes with the default.
+ */
+export function leadReceivedCopy(
+  f: LeadReceivedFacts,
+  opts: { requestList?: boolean } = {},
+): { subject: string; text: string } {
   const problem = leadReceivedFactsProblem(f);
   if (problem) throw new Error(`lead_received ${problem}.`);
   const replyTo = requesterReplyTo(f.email);
   const lines = [
-    LEAD_RECEIVED_FIRST_LINE,
+    LEAD_RECEIVED_LINES.first,
     "",
-    `${oneLine(f.businessName)} got this request.`,
+    LEAD_RECEIVED_LINES.business.replace("{business}", oneLine(f.businessName)),
     "",
-    `${LEAD_FIELD_SPECS.name.labelStem}: ${oneLine(f.name)}`,
-    `${LEAD_FIELD_SPECS.phone.labelStem}: ${oneLine(f.phone)}`,
+    `${LEAD_FIELD_SPECS.name.labelStem}: ${typed(f.name)}`,
+    `${LEAD_FIELD_SPECS.phone.labelStem}: ${typed(f.phone)}`,
   ];
-  if (f.email !== null && oneLine(f.email) !== "") lines.push(`${LEAD_FIELD_SPECS.email.labelStem}: ${oneLine(f.email)}`);
+  if (f.email !== null && oneLine(f.email) !== "") lines.push(`${LEAD_FIELD_SPECS.email.labelStem}: ${typed(f.email)}`);
   for (const key of LEAD_EXTRA_FIELDS) {
     const value = f.extra[key];
-    if (value !== undefined && oneLine(value) !== "") lines.push(`${LEAD_FIELD_SPECS[key].labelStem}: ${oneLine(value)}`);
+    if (value !== undefined && oneLine(value) !== "") lines.push(`${LEAD_FIELD_SPECS[key].labelStem}: ${typed(value)}`);
   }
-  if (f.message !== null && f.message.trim() !== "") lines.push(LEAD_FIELD_SPECS.message.labelStem, ...quotedBlock(f.message));
-  lines.push(
-    "",
-    replyTo
-      ? "If you reply to this email, your reply goes to the email address they gave."
-      : "They did not give an email address that works. Call or text the number above to reply.",
-    "",
-    "See your requests in your account:",
-    f.accountUrl,
-  );
-  return { subject: LEAD_RECEIVED_SUBJECT, text: lines.join("\n") };
+  if (f.message !== null && f.message.trim() !== "") lines.push(LEAD_FIELD_SPECS.message.labelStem, ...quotedBlock(f.message).map(defang));
+  lines.push("", replyTo ? LEAD_RECEIVED_LINES.replyGiven : LEAD_RECEIVED_LINES.replyNone);
+  if (opts.requestList ?? LEAD_RECEIVED_REQUEST_LIST_LIVE) lines.push("", LEAD_RECEIVED_LINES.requestList, f.accountUrl);
+  return { subject: LEAD_RECEIVED_LINES.subject, text: lines.join("\n") };
 }
 
 export interface LeadReceivedInput extends LeadReceivedFacts {
