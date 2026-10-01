@@ -132,6 +132,45 @@ times the traffic of desktop. **[M]** That gap is a measurable opportunity, not 
 
 ---
 
+## The quote request form (ADR-0028, ruling ll1 LF1 to LF10)
+
+Each pack fixes its form in `leadForm` in `packs.ts`. No model chooses any part of it (ADR-0007).
+The shared contract is `src/lib/schemas/lead.ts`.
+
+**Fields.** Every form has the four base fields:
+- name, required;
+- phone, required;
+- email, optional;
+- message, "What do you need?", optional, 1000 characters.
+
+A pack adds at most one extra from a closed list: `town_or_zip` for both trades packs, `vehicle`
+("Year, make and model") for auto_marine. No rating, satisfaction, feedback or review key may ever
+join the list (INV-4). A test pins that.
+
+**Where it goes.** On the contact page for every pack with a form. On the home page's closing `cta`
+band for every pack except trades_emergency, which keeps the call primary.
+
+**Who gets one.**
+- medical_dental has none in any state (LF4).
+- professional_b2b draws one only for a practice area outside `LEAD_INTAKE_HELD_AREAS` (law,
+  insurance, financial advice), and none when no area is recorded.
+- `leadFormFor(pack, { practiceArea })` is the one reader for the renderer and the gate.
+
+**The button** is "Send Request" on every pack, a draft until LF9 pins it.
+
+**The rendered gate** (`gateRenderedSite`, rules `ADR-0028 form-*`) runs only when a page draws a
+`<form>`:
+- it refuses any form that is not the lead form, any form the pack or area does not allow, and any
+  form gated without a pack;
+- it holds the form to its placement, one per page;
+- a stored form must open with the exact inert sentinel and carry no token; a live response must
+  post to `/_lead` on its own host and carry one hidden token;
+- the fields must be exactly the pack's, each with its control, `maxlength`, required flag and a
+  label beginning with its stem;
+- it requires the honeypot and the consent line element directly above the one button reading the
+  pack's label.
+
+No fixture draws a form.
 ## Offers and capability claims (INV-9, audit 2026-09-29)
 
 **Implementation: `src/lib/industry/offers.ts`** (`unsupportedOffers`, `unsupportedAction`,

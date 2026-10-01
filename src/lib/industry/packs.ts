@@ -11,7 +11,8 @@
  * docs/03-compliance.md.
  */
 
-import type { BusinessFacts, SectionKind } from "@/lib/schemas/site";
+import type { BusinessFacts, PracticeArea, SectionKind } from "@/lib/schemas/site";
+import { LEAD_BASE_FIELDS, LEAD_INTAKE_HELD_AREAS, resolveLeadForm, type LeadForm, type LeadFormDecl } from "@/lib/schemas/lead";
 import type { ThemeId } from "@/lib/design/themes";
 import type { FactsForOffers, FreeOfferKind, OfferFacts } from "./offers";
 
@@ -74,9 +75,25 @@ export interface IndustryPack {
    * the gate requires the data rather than the section.
    */
   requiredData: Array<{ field: string; why: string }>;
+  /**
+   * The quote request form (ADR-0028 decision 1): the one extra field, where it
+   * is drawn, and the button. Null means no form in any state. Never chosen by
+   * a model (ADR-0007). Read it through `leadFormFor`, which also holds the
+   * professional practice areas compliance has not ruled on (LF4).
+   */
+  leadForm: LeadFormDecl | null;
 }
 
 const UNIVERSAL_BANNED_CTA = ["Submit", "Contact Us", "Learn More", "Get Started", "Inquire"];
+
+/**
+ * The lead form's button on every pack: true of every business, offers
+ * nothing, never "Submit". A draft until compliance pins it (LF9).
+ */
+const LEAD_BUTTON = "Send Request";
+
+/** Name, phone, email and "What do you need?": every form's fields, before the pack's one extra. */
+const LEAD_BASE = LEAD_BASE_FIELDS;
 
 export const PACKS: Record<PackId, IndustryPack> = {
   /* ------------------------------------------------------------------ */
@@ -107,6 +124,8 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Response time claims come from the record, never invented",
     ],
     bannedCopy: ["fast, friendly service", "your satisfaction is our priority"],
+    // The call stays primary (ADR-0028): the form is on the contact page only.
+    leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact"], button: LEAD_BUTTON },
     requiredData: [
       { field: "responsePromise", why: "Availability is the whole pitch in a breakdown. An implied 24/7 that is not true is worse than a stated window." },
     ],
@@ -166,6 +185,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "thousands of satisfied customers",
       "we'll pay your deductible",
     ],
+    leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "priceRanges", why: "Published ranges are the biggest separator between the leaders and the rest, and no Metro Detroit roofer in the teardown publishes one." },
       { field: "licenses", why: "Mich. Admin. Code R 338.1532(1) requires the licence number in all advertising." },
@@ -199,6 +219,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Brand names carried appear prominently. These are the one logo type with a measured effect, because the buyer already recognizes them",
     ],
     bannedCopy: ["wide selection", "something for everyone", "unbeatable prices"],
+    leadForm: { fields: LEAD_BASE, placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "brands", why: "Authorized dealer status is the strongest credential this category has, and the buyer's shortlist is often brand first." },
       { field: "hours", why: "The conversion action is a physical visit. Hours and address belong above the fold, and five of six leaders fail this." },
@@ -245,6 +266,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "Advertised repair prices must reflect what will actually be charged",
     ],
     bannedCopy: ["honest mechanic", "we treat you like family", "guaranteed repair"],
+    leadForm: { fields: [...LEAD_BASE, "vehicle"], placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "diagnosticFee", why: "Zero of six leaders publish it. It is the biggest unclaimed advantage in the category and the first thing callers ask." },
       { field: "specialties", why: "Do you work on my vehicle is a qualification gate, and it has to be answerable in the first viewport." },
@@ -292,6 +314,8 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "we fight for you",
       "no case too big",
     ],
+    // Law, insurance and financial advice draw none until ruled (LF4): `leadFormFor`.
+    leadForm: { fields: LEAD_BASE, placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "people", why: "The individual practitioner is the product. Nobody hires a firm, they hire a person." },
       { field: "priceRanges", why: "Not knowing whether they can afford it is the biggest reason people do not call a lawyer or an accountant." },
@@ -344,6 +368,8 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "No cure, guarantee, or unjustified expectation of beneficial treatment. MCL 333.16221",
     ],
     bannedCopy: ["pain-free guaranteed", "results guaranteed", "cure", "painless", "best dentist", "state-of-the-art"],
+    // LF4: no form until an INV-12 ruling on whether a stored request is PHI and on the BAA chain.
+    leadForm: null,
     requiredData: [
       { field: "insuranceAccepted", why: "A hard qualification gate. Five of six leaders fail to answer it on the homepage and a patient whose plan is not taken is not a lead at any price." },
       { field: "people", why: "This category is chosen on comfort, and the comfort decision is made on the doctor's face and credentials." },
@@ -353,6 +379,27 @@ export const PACKS: Record<PackId, IndustryPack> = {
 
 export function pack(id: PackId): IndustryPack {
   return PACKS[id];
+}
+
+/**
+ * The quote request form a site of this pack draws, resolved, or null for
+ * none (ADR-0028 decision 1). The renderer and the rendered gate both read
+ * this, so they cannot disagree.
+ *
+ * `professional_b2b` draws a form only for a practice area outside
+ * LEAD_INTAKE_HELD_AREAS: law, insurance and financial advice wait for
+ * compliance's intake ruling (LF4), which is separate from the sale hold, and
+ * a record with no practice area draws none, failing closed. The area
+ * routes here and is never stated (ROUTING_ONLY_FACT_KEYS).
+ */
+export function leadFormFor(id: PackId, options: { practiceArea?: PracticeArea } = {}): LeadForm | null {
+  const decl = PACKS[id].leadForm;
+  if (decl === null) return null;
+  if (id === "professional_b2b") {
+    const area = options.practiceArea;
+    if (area === undefined || (LEAD_INTAKE_HELD_AREAS as readonly string[]).includes(area)) return null;
+  }
+  return resolveLeadForm(decl);
 }
 
 export interface ResolvedCta {

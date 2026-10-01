@@ -2,7 +2,17 @@ import { drawnFreeOffer, sameActionLabel, type Finding } from "./qa";
 import { freeOfferKind, unsupportedOffers } from "@/lib/industry/offers";
 import { OWNER_POSITIONS } from "@/lib/design/owner-positions";
 import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
-import type { PackId } from "@/lib/industry/packs";
+import { leadFormFor, type PackId } from "@/lib/industry/packs";
+import {
+  LEAD_CONSENT_ATTR,
+  LEAD_CONTACT_PATH,
+  LEAD_FORM_ATTR,
+  LEAD_FORM_INERT_OPEN,
+  LEAD_HONEYPOT_FIELD,
+  LEAD_PATH,
+  LEAD_TOKEN_FIELD,
+  type LeadForm,
+} from "@/lib/schemas/lead";
 import { OWNER_VARIANT_FORMATS, ownerPhotoProblem, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
 import { STOCK_VARIANT_WIDTHS, isStockSafeNeighbor, type StockImage } from "@/lib/photos/stock";
@@ -120,6 +130,13 @@ export interface RenderedGateContext {
    * checked against a record the gate was not given.
    */
   readonly facts?: BusinessFacts;
+  /**
+   * ADR-0028 decision 2. "stored" (the default) is every page as stored and
+   * gated at generation and promote: the lead form is inert, with no `action`
+   * and a disabled fieldset. "live" is the one response the serve route turns
+   * on, whose form posts to `/_lead` on its own host.
+   */
+  readonly leadFormState?: "stored" | "live";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1069,6 +1086,166 @@ function offerTermsFindings(
 }
 
 /* -------------------------------------------------------------------------- */
+/* ADR-0028: the lead form                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** The control a field spec draws, as the tag and type the markup must carry. */
+function controlMatches(tag: Tag, control: LeadForm["fields"][number]["control"]): boolean {
+  if (control === "textarea") return tag.name === "textarea";
+  return tag.name === "input" && (tag.attrs.get("type") ?? "text").toLowerCase() === control;
+}
+
+/**
+ * ADR-0028 and compliance ruling ll1 (LF4, LF5, LF9), active only when a page
+ * draws a `<form>`:
+ * - `form-not-allowed`: a form that is not the lead form, a form on a pack or
+ *   practice area with none (medical_dental, held professional intake), or a
+ *   form when the gate was given no pack, so it cannot check one;
+ * - `form-placement`: the contact page, or the last section of the home page
+ *   when it is a `cta` band and the pack places one there, and nowhere else;
+ *   `form-count`: one per page;
+ * - `form-action`: stored, the exact sentinel opening (no `action`, the
+ *   fieldset disabled); live, a POST to `/_lead` on the page's own host;
+ * - `form-fields`: exactly the pack's fields, each its own control, length,
+ *   required flag and a label naming it, and no other control;
+ * - `form-honeypot`: the off-screen trap; `form-token`: none stored, exactly
+ *   one hidden token live;
+ * - `form-consent`: the consent line's element directly above the button;
+ *   `form-button`: one button reading the pack's label.
+ */
+function leadFormFindings(
+  page: RenderedPage,
+  tags: readonly Tag[],
+  els: readonly Element[],
+  ctx: RenderedGateContext,
+  ownOrigin: string | null,
+  block: (rule: string, where: string, detail: string) => void,
+): void {
+  const forms = els.filter((e) => e.tag.name === "form");
+  if (forms.length === 0) return;
+  const expected = ctx.pack ? leadFormFor(ctx.pack, ctx.facts?.practiceArea ? { practiceArea: ctx.facts.practiceArea } : {}) : null;
+  const live = ctx.leadFormState === "live";
+  const sections = els.filter((e) => e.tag.name === "section").sort((a, b) => a.tag.start - b.tag.start);
+  const leadForms = forms.filter((f) => f.tag.attrs.has(LEAD_FORM_ATTR));
+  if (leadForms.length > 1) block("ADR-0028 form-count", page.path, `${leadForms.length} lead forms on one page. One at most.`);
+  for (const form of forms) {
+    const where = `${page.path} <form>`;
+    if (!form.tag.attrs.has(LEAD_FORM_ATTR) || expected === null) {
+      block(
+        "ADR-0028 form-not-allowed",
+        where,
+        !form.tag.attrs.has(LEAD_FORM_ATTR)
+          ? "A form that is not the site's lead form. A generated page carries no other form."
+          : ctx.pack
+            ? "This pack, or this practice area, draws no lead form (LF4). It renders none in any state."
+            : "A lead form renders, but the gate was given no pack to check it against. It fails closed.",
+      );
+      continue;
+    }
+
+    // Placement.
+    const inside = (outer: Element, at: number) => outer.tag.end <= at && at < outer.closeStart;
+    const section = sections.filter((s) => inside(s, form.tag.start)).pop();
+    const lastSection = sections.filter((s) => !sections.some((o) => o !== s && inside(o, s.tag.start))).pop();
+    const onContact = page.path === LEAD_CONTACT_PATH && expected.placements.includes("contact");
+    const onHomeClose =
+      page.path === "/" &&
+      expected.placements.includes("home_close") &&
+      section !== undefined &&
+      sectionKindOf(section.tag) === "cta" &&
+      lastSection !== undefined &&
+      inside(lastSection, form.tag.start);
+    if (!onContact && !onHomeClose) {
+      block("ADR-0028 form-placement", where, `The lead form renders where this pack places none. It goes on ${expected.placements.map((p) => (p === "contact" ? "the contact page" : "the home page's closing band")).join(" and ")}.`);
+    }
+
+    const within = tags.filter((t) => !t.closing && inside(form, t.start));
+    const withinEls = els.filter((e) => inside(form, e.tag.start));
+
+    // Action and state. Stored: the exact sentinel opening (no action, the
+    // fieldset disabled, no token), so the serve switch can find it. Live:
+    // a POST to /_lead on this host, carrying one hidden token.
+    const action = form.tag.attrs.get("action");
+    const fieldset = withinEls.find((e) => e.tag.name === "fieldset");
+    const named = (n: string) => within.filter((t) => (t.name === "input" || t.name === "textarea" || t.name === "select") && t.attrs.get("name") === n);
+    const tokens = named(LEAD_TOKEN_FIELD);
+    if (live) {
+      const method = (form.tag.attrs.get("method") ?? "get").toLowerCase();
+      const resolved = action === undefined ? null : action.startsWith("/") && !action.startsWith("//") ? action : ownOrigin && originOf(action) === ownOrigin ? action.slice(ownOrigin.length) : null;
+      if (resolved !== LEAD_PATH || method !== "post" || form.tag.attrs.get(LEAD_FORM_ATTR) !== "live") {
+        block("ADR-0028 form-action", where, `A live lead form posts to ${LEAD_PATH} on its own host with method post. This one has action ${JSON.stringify(action ?? null)} and method ${method}.`);
+      }
+      if (tokens.length !== 1 || (tokens[0]!.attrs.get("type") ?? "").toLowerCase() !== "hidden") {
+        block("ADR-0028 form-token", where, `A live lead form carries one hidden input named ${LEAD_TOKEN_FIELD}, this response's token.`);
+      }
+    } else {
+      const opening = fieldset ? page.html.slice(form.tag.start, fieldset.tag.end) : "";
+      if (action !== undefined || !fieldset || !fieldset.tag.attrs.has("disabled") || opening !== LEAD_FORM_INERT_OPEN) {
+        block("ADR-0028 form-action", where, "A stored lead form is inert and opens with the exact sentinel: no action, its fields in a disabled fieldset. Only the live response turns it on (ADR-0028 decision 2).");
+      }
+      if (tokens.length !== 0) {
+        block("ADR-0028 form-token", where, `A stored lead form carries no ${LEAD_TOKEN_FIELD}: the token is per response, added only by the live opening.`);
+      }
+    }
+
+    // Honeypot.
+    const hidden = (t: Tag) =>
+      t.attrs.get("aria-hidden") === "true" || withinEls.some((e) => e.tag.attrs.get("aria-hidden") === "true" && inside(e, t.start));
+    const traps = named(LEAD_HONEYPOT_FIELD);
+    if (traps.length !== 1 || traps[0]!.attrs.get("tabindex") !== "-1" || !hidden(traps[0]!) || traps[0]!.attrs.get("autocomplete") !== "off") {
+      block("ADR-0028 form-honeypot", where, `One honeypot input named ${LEAD_HONEYPOT_FIELD}, with tabindex -1, autocomplete off, and aria-hidden on it or a wrapper.`);
+    }
+
+    // Fields: exactly the pack's, nothing else.
+    const controls = within.filter(
+      (t) =>
+        (t.name === "input" || t.name === "textarea" || t.name === "select") &&
+        t.attrs.get("name") !== LEAD_HONEYPOT_FIELD &&
+        t.attrs.get("name") !== LEAD_TOKEN_FIELD,
+    );
+    const labels = withinEls.filter((e) => e.tag.name === "label");
+    const problems: string[] = [];
+    if (controls.length !== expected.fields.length) problems.push(`${controls.length} controls where the pack has ${expected.fields.length}`);
+    for (const spec of expected.fields) {
+      const found = controls.filter((t) => t.attrs.get("name") === spec.key);
+      if (found.length !== 1) {
+        problems.push(`${spec.key} appears ${found.length} times`);
+        continue;
+      }
+      const t = found[0]!;
+      if (!controlMatches(t, spec.control)) problems.push(`${spec.key} is not a ${spec.control} control`);
+      if (t.attrs.has("required") !== spec.required) problems.push(`${spec.key} is ${spec.required ? "not " : ""}required`);
+      if (t.attrs.get("maxlength") !== String(spec.maxLength)) problems.push(`${spec.key} maxlength is not ${spec.maxLength}`);
+      const id = t.attrs.get("id");
+      const label = id ? labels.find((l) => l.tag.attrs.get("for") === id) : undefined;
+      if (!label || !visibleText(page.html, label).startsWith(spec.labelStem)) problems.push(`${spec.key} has no label beginning "${spec.labelStem}"`);
+    }
+    for (const t of controls) {
+      const n = t.attrs.get("name") ?? "";
+      if (!expected.fields.some((f) => f.key === n)) problems.push(`a control named ${JSON.stringify(n)} is not on the pack's form`);
+    }
+    if (problems.length > 0) {
+      block("ADR-0028 form-fields", where, `The lead form is not exactly the pack's fields: ${problems.join("; ")}. The pack sets them; nothing else is drawn (ADR-0028 decision 1, ADR-0007, INV-4).`);
+    }
+
+    // Button and consent line.
+    const buttons = withinEls.filter((e) => e.tag.name === "button" || (e.tag.name === "input" && (e.tag.attrs.get("type") ?? "") === "submit"));
+    const inputSubmits = within.filter((t) => t.name === "input" && (t.attrs.get("type") ?? "").toLowerCase() === "submit");
+    const button = buttons.length === 1 && inputSubmits.length === 0 ? buttons[0]! : undefined;
+    if (!button || visibleText(page.html, button) !== expected.button || (button.tag.attrs.get("type") ?? "submit").toLowerCase() !== "submit") {
+      block("ADR-0028 form-button", where, `One submit button reading "${expected.button}", the pack's label.`);
+    }
+    const consents = withinEls.filter((e) => e.tag.attrs.has(LEAD_CONSENT_ATTR));
+    const consent = consents.length === 1 ? consents[0]! : undefined;
+    const next = consent ? tags.find((t) => t.start >= consent.closeEnd) : undefined;
+    const adjacent = consent !== undefined && button !== undefined && next === button.tag && page.html.slice(consent.closeEnd, next.start).trim() === "";
+    if (!adjacent) {
+      block("ADR-0028 form-consent", where, `One consent line element (${LEAD_CONSENT_ATTR}) directly above the button (LF2).`);
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* The gate                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -1112,6 +1289,9 @@ export function gateRenderedSite(pages: readonly RenderedPage[], ctx: RenderedGa
 
     // KK7-F1: a free offer's terms directly beside every free action.
     offerTermsFindings(page, tags, els, ctx, block);
+
+    // ADR-0028: the lead form, only when a page draws a form.
+    leadFormFindings(page, tags, els, ctx, ownOrigin, block);
 
     // ADR-0019 decision 6: every media reference is placed stock or an approved owner photo at its own position.
     mediaFindings(page, tags, raw, els, refs, stockIds, owners, ctx.pack, block);
