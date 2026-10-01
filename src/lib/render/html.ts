@@ -19,7 +19,9 @@ import {
   type Presentation,
   type PresentationRecord,
 } from "@/lib/design/variation";
-import { ctaFor, pack } from "@/lib/industry/packs";
+import { ctaFor, leadFormFor, pack } from "@/lib/industry/packs";
+import { LEAD_CONTACT_PATH, type LeadForm } from "@/lib/schemas/lead";
+import { leadFormCss, leadFormHtml } from "./lead-form";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
@@ -596,6 +598,36 @@ interface Ctx {
   offer?: { label: string; terms: string };
   /** Set when an action drew the offer plate, so its rules are emitted. */
   termsDrawn?: boolean;
+  /**
+   * The pack's quote form (ADR-0028), resolved by `leadFormFor` with the
+   * record's practice area, or null where the pack or area draws none. The
+   * renderer chooses nothing here: the pack does.
+   */
+  leadForm: LeadForm | null;
+  /** The kind of this page's last section, so the home close can tell it is last (the gate's placement rule). */
+  lastKind?: string;
+  /** Set once the form is drawn, so a page never carries two, and so its rules are emitted. */
+  leadDrawn?: boolean;
+}
+
+/**
+ * The quote form, where the pack places it and only there (ADR-0028
+ * decision 1, the rendered gate's form-placement rule): in the first
+ * contact, showroom or office band of the contact page, and in the home
+ * page's closing band when that band is the page's last section. One per
+ * page. Empty everywhere else, so those pages are byte for byte unchanged.
+ */
+function leadFormAt(ctx: Ctx, section: Section): string {
+  const form = ctx.leadForm;
+  if (!form || ctx.leadDrawn) return "";
+  const onContact =
+    ctx.path === LEAD_CONTACT_PATH &&
+    form.placements.includes("contact") &&
+    (section.kind === "contact" || section.kind === "showroom" || section.kind === "office");
+  const onHomeClose = ctx.path === "/" && form.placements.includes("home_close") && section.kind === "cta" && ctx.lastKind === "cta";
+  if (!onContact && !onHomeClose) return "";
+  ctx.leadDrawn = true;
+  return leadFormHtml(form, ctx.facts, telHref);
 }
 
 /**
@@ -1251,7 +1283,7 @@ function band(
       }
   }
 
-  const tail = `${inner}${actionsHtml(ctx, section)}`;
+  const tail = `${inner}${actionsHtml(ctx, section)}${leadFormAt(ctx, section)}`;
   const side = SIDE_HEAD.has(section.kind) && tail.trim() ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
@@ -2593,6 +2625,8 @@ export function renderSite(input: RenderInput): string {
     proof,
     path: page.path,
     grains: 0,
+    leadForm: leadFormFor(industry.id, facts.practiceArea ? { practiceArea: facts.practiceArea } : {}),
+    lastKind: page.sections[page.sections.length - 1]?.kind,
     ...offerFor(industry.id, facts),
     ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };
@@ -2651,7 +2685,7 @@ ${stickyBar(facts, industry, page, pages)}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">

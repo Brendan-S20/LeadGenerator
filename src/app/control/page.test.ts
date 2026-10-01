@@ -1583,7 +1583,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
   });
 
-  it("today's record (KK8-R1 pass on the offer-work build): every build meets the bar, so 14.4 prints 99 to 100 over V5-P5's caption, with no per-design list; 0; the run's date", async () => {
+  it("today's record (ll4 pass on the quote-form build): every build meets the bar, so 14.4 prints 99 to 100 over V5-P5's caption, with no per-design list; 0; the run's date", async () => {
     const speed = speedRow();
     expect(speed?.map((r) => [r.theme, r.median])).toEqual([
       ["ironwood", 100],
@@ -1598,8 +1598,8 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(html.match(/<p class="chk-figure">/g)).toHaveLength(2);
     expect(html).not.toContain("chk-designs");
     expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
-    expect(html).toContain('<time dateTime="2026-09-29">September 29, 2026</time>');
-    expect(LANDING_PROOF_RUN?.runDir).toBe("out/kk-landing-v5/proof");
+    expect(html).toContain('<time dateTime="2026-10-01">October 1, 2026</time>');
+    expect(LANDING_PROOF_RUN?.runDir).toBe("out/ll4-landing-proof/proof");
   });
 
   it("the page renders exactly the record: the speed row, row 4 and the date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {

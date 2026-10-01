@@ -17,7 +17,10 @@ import { generateSite } from "@/lib/pipeline/run";
 import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { THEME_IDS } from "@/lib/design/themes";
 import { derivePresentation } from "@/lib/design/derive";
+import { leadFormFor } from "@/lib/industry/packs";
+import { theme as getTheme } from "@/lib/design/themes";
 import { renderSite } from "./html";
+import { leadFormCss } from "./lead-form";
 
 /**
  * ADR-0027: the facts digest leaves out routing-only keys because no page
@@ -26,6 +29,13 @@ import { renderSite } from "./html";
  * without each routing-only key at each of its values, must give the same
  * bytes on every page, in all five themes, banner on and off, under both
  * claims contracts (contract 2 reads more of the record, ADR-0026).
+ *
+ * One routed difference is allowed, and only one: for `professional_b2b`
+ * the practice area decides whether the quote form is drawn at all (LF4,
+ * ADR-0028, through `leadFormFor`), because law, insurance and financial
+ * advice take no intake yet. There, the page must be the same bytes once the
+ * form and its rules are taken out, and the form must be present exactly when
+ * the pack resolves one for that area. The area itself is never stated.
  *
  * The full cross product, not a sample: it is a few thousand string renders
  * and runs in seconds. A key added to ROUTING_ONLY_FACT_KEYS without values
@@ -67,6 +77,11 @@ beforeAll(async () => {
   }
 }, 60_000);
 
+/** The page with the quote form and its rules taken out: what may differ when an area routes the form. */
+function withoutLeadForm(html: string, theme: (typeof THEME_IDS)[number]): string {
+  return html.replace(/<form class="nl-lead"[\s\S]*?<\/form>/, "").replace(leadFormCss(getTheme(theme)), "");
+}
+
 function renderAll(fixture: string, g: Generated, facts: BusinessFacts, theme: (typeof THEME_IDS)[number], previewBanner: boolean, claimsContract: ClaimsContract): string[] {
   const plan = { ...g.plan, theme };
   const presentation = derivePresentation(fixture, theme, plan.pack);
@@ -107,10 +122,16 @@ describe("routing-only facts never reach a page (ADR-0027)", () => {
               const withKey = BusinessFacts.parse({ ...without, [key]: value });
               expect(withKey[key]).toBe(value);
               const html = renderAll(fixture, g, withKey, theme, banner, contract);
+              const routed = g.plan.pack === "professional_b2b" && key === "practiceArea";
+              const formExpected = leadFormFor(g.plan.pack, { practiceArea: value }) !== null;
               for (let i = 0; i < html.length; i++) {
+                const page = `${fixture} ${g.pages[i]!.path} ${theme} banner=${banner} contract=${contract}: ${key}=${value}`;
                 if (html[i] !== base[i]) {
-                  throw new Error(`${fixture} ${g.pages[i]!.path} ${theme} banner=${banner} contract=${contract}: ${key}=${value} changed the HTML`);
+                  if (!routed || withoutLeadForm(html[i]!, theme) !== withoutLeadForm(base[i]!, theme)) {
+                    throw new Error(`${page} changed the HTML`);
+                  }
                 }
+                if (routed && !formExpected && html[i]!.includes('<form class="nl-lead"')) throw new Error(`${page} drew a form the area holds`);
                 compared += 1;
               }
             }

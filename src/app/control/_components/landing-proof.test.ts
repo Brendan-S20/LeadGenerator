@@ -99,12 +99,13 @@ describe("C2-R: the network log schema", () => {
     expect(bad(withLoad(0, (l) => (l.offHost = ["https://fonts.example.com/a.woff2"])))).toEqual(["1 outside requests logged, the record says 0"]);
   });
 
-  it("row 4 needs a stamped log, except on the one pre-C2-R pass, which is today's record", () => {
+  it("row 4 needs a stamped log, except on the one pre-C2-R pass; today's record (ll4) is stamped", () => {
     expect(offHostRow(RUN)).toBe(true);
     expect(offHostRow({ ...RUN, networkLogStamped: false })).toBe(false);
     expect(offHostRow({ ...RUN, networkLogStamped: false, runDir: PRE_C2R_RUN_DIR })).toBe(true);
-    expect(LANDING_PROOF_RUN?.runDir).toBe(PRE_C2R_RUN_DIR);
-    expect(LANDING_PROOF_RUN?.networkLogStamped).toBe(false);
+    expect(LANDING_PROOF_RUN?.runDir).toBe("out/ll4-landing-proof/proof");
+    expect(LANDING_PROOF_RUN?.runDir).not.toBe(PRE_C2R_RUN_DIR);
+    expect(LANDING_PROOF_RUN?.networkLogStamped).toBe(true);
   });
 
   it("the tracked harness writes origin and both times on every load", () => {

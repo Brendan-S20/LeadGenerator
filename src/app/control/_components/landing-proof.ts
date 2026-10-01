@@ -116,31 +116,31 @@ export function checkNetworkLog(run: ProofRun, raw: unknown): { ok: true; loads:
 }
 
 /**
- * The KK8-R1 pass, 2026-09-29, on the build that ships the INV-9 offer work:
- * the whole working tree exported with no env file (out/kk-landing-v5/proof,
- * build-fingerprint.txt). It replaces the kk4 pass (out/kk-landing-v3/proof,
- * where heritage ran 98, 95, 97 after 98, 96, 98 and row 2 stayed off).
- * Under the rule every design meets the bar here: no run under 97, so the
- * consecutive-set clause (ironwood, harbor and heritage had one in the kk4
- * set) does not bite, and row 2 prints. Row 4 prints: 75 loads, 258
- * requests, none off the page's own host, no CSP entry. Compliance reads the
- * run files before this ships (C1).
+ * The ll4 pass, 2026-10-01, on the build that ships the ADR-0028 quote form:
+ * the whole working tree exported with no env file
+ * (out/ll4-landing-proof/proof, build-fingerprint.txt). It replaces the
+ * KK8-R1 pass (out/kk-landing-v5/proof), whose network log predates C2-R.
+ * Every design meets the bar: no run under 97 here or in the KK8-R1 set, so
+ * the consecutive-set clause does not bite, and row 2 prints. Row 4 prints:
+ * 75 loads, 258 requests, none off the page's own host, no CSP entry, and the
+ * network log stamps origin, start and finish on every load (C2-R).
+ * Compliance reads the run files before this ships (C1).
  */
 export const LANDING_PROOF_RUN: ProofRun | null = {
-  date: "2026-09-29",
-  build: "The working tree on HEAD fe814b0 with the INV-9 offer work uncommitted; see build-fingerprint.txt",
-  runDir: "out/kk-landing-v5/proof",
+  date: "2026-10-01",
+  build: "The working tree on HEAD d72663a with the ADR-0028 quote form uncommitted; see build-fingerprint.txt",
+  runDir: "out/ll4-landing-proof/proof",
   speed: {
     ironwood: [100, 100, 100],
     harbor: [99, 99, 99],
-    foundry: [100, 99, 100],
-    heritage: [99, 100, 100],
-    dispatch: [100, 100, 99],
+    foundry: [100, 100, 100],
+    heritage: [100, 100, 100],
+    dispatch: [100, 100, 100],
   },
-  priorSubBar: ["ironwood", "harbor", "heritage"],
+  priorSubBar: [],
   loads: 75,
   offHostRequests: 0,
-  networkLogStamped: false,
+  networkLogStamped: true,
 };
 
 export function median(xs: readonly number[]): number {

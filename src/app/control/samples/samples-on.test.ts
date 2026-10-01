@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
-import { SAMPLE_BAR_HTML } from "./_lib/document";
+import { SAMPLE_BAR_HTML, sampleFormProblems } from "./_lib/document";
 
 /**
  * The routes as they will serve once the office turns the flag on (SG9). The
@@ -50,7 +50,8 @@ describe("/samples/<slug>, SG5 and SG9", () => {
     expect(html).toMatch(/<title>Sample: /);
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).not.toMatch(/ld\+json/);
-    expect(html).not.toMatch(/<form\b/);
+    // SG6 with ADR-0028: no form but the inert sample form (no action, disabled, SG6's sentence).
+    expect(sampleFormProblems(html)).toEqual([]);
     expect(html).not.toMatch(/\/claim\b/);
   });
 

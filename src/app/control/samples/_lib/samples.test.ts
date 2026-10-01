@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { buildSample, readySamples, samplePage, type BuiltSample } from "./build";
-import { SAMPLE_BAR_HTML, sampleDocument, sampleDocumentProblems } from "./document";
+import { SAMPLE_BAR_HTML, sampleDocument, sampleDocumentProblems, sampleFormProblems } from "./document";
+import { LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { sampleRegistry } from "./registry";
 import { syntheticSample, vandenbergAsIs } from "./testing";
@@ -60,8 +61,9 @@ describe("SG9: every sample page", () => {
     expect(html).not.toMatch(/rel="canonical"/);
   });
 
-  it.each(docs)("%s: SG6 no form, no claim link, no owner block, no preview banner, no link out", (_path, html) => {
-    expect(html).not.toMatch(/<form\b/i);
+  it.each(docs)("%s: SG6 no form but the inert sample form, no claim link, no owner block, no preview banner, no link out", (_path, html) => {
+    expect(sampleFormProblems(html)).toEqual([]);
+    expect(html.replace(/<style\b[\s\S]*?<\/style>/gi, "")).not.toMatch(/\saction=|\/_lead\b|data-nl-lead="live"/);
     expect(html).not.toMatch(/\/claim\b/);
     expect(html).not.toContain("Claim This Site");
     expect(html).not.toContain("CustomerReady Preview");
@@ -155,6 +157,7 @@ describe("the document checks fail closed", () => {
   const slug = built.slug;
   it.each([
     ["a form", html.replace("</main>", '<form action="/x"><button>Send</button></form></main>')],
+    ["a second, ordinary form beside the inert one", html.replace("</main>", '<form method="post"><button>Send</button></form></main>')],
     ["a claim link", html.replace("</main>", '<a href="https://customerready.app/claim/x">Claim</a></main>')],
     ["a third-party link", html.replace("</main>", '<a href="https://www.google.com/maps">Map</a></main>')],
     ["a phone link outside the fictional block", html.replace("</main>", '<a href="tel:+13135550200">Call</a></main>')],
@@ -219,5 +222,31 @@ describe("the registry matches the recorded sample fixtures", () => {
     const b = buildSample({ slug: "wendlecote-plumbing", trade: "plumbing", facts: null, plan: null, pages: [], loadError: "boom" }, CONTROL);
     expect(b.status).toBe("refused");
     if (b.status === "refused") expect(b.reasons.join("")).toContain("boom");
+  });
+});
+
+describe("SG6 with ADR-0028: the inert sample form, and nothing else", () => {
+  const SENTENCE = "This is a sample. Nothing you type here is sent.";
+  const form = (inner: string, open = LEAD_FORM_INERT_OPEN) =>
+    `${open}<div class="nl-hp" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div><div class="nl-field"><label for="f">Name</label><input id="f" name="name"></div>${inner}<button type="submit" class="nl-send">Send Request</button></fieldset></form>`;
+  const consent = `<p class="nl-consent" data-nl-lead-consent>${SENTENCE}</p>`;
+
+  it("accepts exactly the inert sample form, whatever the stylesheet names", () => {
+    expect(sampleFormProblems(`<main>${form(consent)}</main>`)).toEqual([]);
+    expect(sampleFormProblems(`<style>.nl-lead[data-nl-lead="live"] .nl-inert{display:none}</style><main>${form(consent)}</main>`)).toEqual([]);
+    expect(sampleFormProblems("<main>no form</main>")).toEqual([]);
+  });
+
+  it.each([
+    ["a live opening", form(consent, LEAD_FORM_INERT_OPEN.replace('data-nl-lead="inert"><fieldset disabled>', 'action="/_lead" data-nl-lead="live"><fieldset>'))],
+    ["an enabled fieldset", form(consent, LEAD_FORM_INERT_OPEN.replace("<fieldset disabled>", "<fieldset>"))],
+    ["the customer consent line and notice link instead of SG6", form('<p class="nl-consent" data-nl-lead-consent>By sending this, you let X call you. <a href="/_lead/privacy">Privacy notice</a></p>')],
+    ["no SG6 sentence", form("")],
+    ["a formaction on the button", form(consent).replace('<button type="submit"', '<button type="submit" formaction="/x"')],
+    ["a link inside the form", form(`${consent}<a href="/samples/x">x</a>`)],
+    ["an unclosed form", form(consent).replace("</fieldset></form>", "")],
+    ["a script inside the form", form(`${consent}<script>1</script>`)],
+  ])("refuses %s", (_what, f) => {
+    expect(sampleFormProblems(`<main>${f}</main>`).length).toBeGreaterThan(0);
   });
 });

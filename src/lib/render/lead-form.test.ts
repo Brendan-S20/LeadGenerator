@@ -1,0 +1,194 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { BusinessFacts, type ProofFeed, type SitePage, type SitePlan } from "@/lib/schemas/site";
+import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN, LEAD_HONEYPOT_FIELD, liveLeadFormOpen } from "@/lib/schemas/lead";
+import { leadFormFor } from "@/lib/industry/packs";
+import { setProviders } from "@/lib/providers";
+import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { generateSite } from "@/lib/pipeline/run";
+import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { gateRenderedSite } from "@/lib/pipeline/qa-rendered";
+import { contrastRatio } from "@/lib/pipeline/qa";
+import { THEME_IDS, theme as getTheme } from "@/lib/design/themes";
+import { derivePresentation } from "@/lib/design/derive";
+import { everyPresentation, presentationColor } from "@/lib/design/variation";
+import { LEAD_COPY } from "@/app/_lib/leads/copy";
+import { renderSite } from "./html";
+import { LEAD_FORM_COPY, LEAD_NOTICE_PATH, leadFormCss } from "./lead-form";
+
+/**
+ * The quote form as the renderer draws it (ADR-0028; docs/03 rulings ll1 to
+ * ll3b, SG6). Test files sit outside the LF7 fence, so this one may read the
+ * platform's pinned copy and hold the renderer's strings to it.
+ */
+
+const FIXTURE_DIR = join(process.cwd(), "src", "lib", "pipeline", "__fixtures__");
+const FIXTURES = readdirSync(FIXTURE_DIR).filter((f) => statSync(join(FIXTURE_DIR, f)).isDirectory()).sort();
+const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");
+
+interface Generated {
+  facts: BusinessFacts;
+  plan: SitePlan;
+  pages: SitePage[];
+  proof?: ProofFeed;
+}
+const generated = new Map<string, Generated>();
+
+beforeAll(async () => {
+  for (const fixture of FIXTURES) {
+    const dir = join(FIXTURE_DIR, fixture);
+    setProviders({
+      models: fakeModelProvider(dir),
+      places: null as never,
+      gbp: null as never,
+      domains: null as never,
+      email: null as never,
+      outbound: null as never,
+    });
+    const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")) as unknown);
+    const proof = existsSync(join(dir, "proof.json")) ? loadFixtureProof(dir) : undefined;
+    const result = await generateSite(facts, { ...(proof ? { proof } : {}), surface: "preview" });
+    generated.set(fixture, { facts, plan: result.plan, pages: result.pages, ...(proof ? { proof } : {}) });
+  }
+}, 60_000);
+
+const SITE = (fixture: string) => `https://${fixture}.customerready.app`;
+
+function render(fixture: string, theme: (typeof THEME_IDS)[number], previewBanner: boolean): { path: string; html: string }[] {
+  const g = generated.get(fixture)!;
+  const plan = { ...g.plan, theme };
+  return g.pages.map((page) => ({
+    path: page.path,
+    html: renderSite({
+      facts: g.facts,
+      plan,
+      pages: g.pages,
+      activePath: page.path,
+      siteUrl: SITE(fixture),
+      controlUrl: "https://control.example",
+      previewBanner,
+      presentation: derivePresentation(fixture, theme, plan.pack),
+      ...(g.proof ? { proof: g.proof } : {}),
+    }),
+  }));
+}
+
+const formOf = (html: string) => html.match(/<form class="nl-lead"[\s\S]*?<\/form>/)?.[0] ?? null;
+
+describe("the quote form's words", () => {
+  it("are the platform's pinned constants, character for character", () => {
+    expect(LEAD_FORM_COPY.labels).toEqual({
+      name: LEAD_COPY.LABEL_NAME,
+      phone: LEAD_COPY.LABEL_PHONE,
+      email: LEAD_COPY.LABEL_EMAIL,
+      message: LEAD_COPY.LABEL_MESSAGE,
+      town_or_zip: LEAD_COPY.LABEL_TOWN_OR_ZIP,
+      vehicle: LEAD_COPY.LABEL_VEHICLE,
+    });
+    expect(LEAD_FORM_COPY.consent).toBe(LEAD_COPY.CONSENT_LINE);
+    expect(LEAD_FORM_COPY.noticeLink).toBe(LEAD_COPY.NOTICE_LINK);
+    expect(LEAD_FORM_COPY.inert).toBe(LEAD_COPY.INERT_LINE);
+    expect(LEAD_FORM_COPY.inertCall).toBe(LEAD_COPY.INERT_CALL_LINE);
+  });
+
+  it("are each quoted in docs/03 as Approved, and SG6's sentence is SG6's", () => {
+    for (const line of [
+      ...Object.values(LEAD_FORM_COPY.labels),
+      LEAD_FORM_COPY.consent,
+      LEAD_FORM_COPY.noticeLink,
+      LEAD_FORM_COPY.inert,
+      LEAD_FORM_COPY.inertCall,
+      LEAD_COPY.LEAD_BUTTON,
+    ]) {
+      expect(DOC, line).toContain(`Approved: "${line}"`);
+    }
+    expect(DOC).toContain(`says "${LEAD_FORM_COPY.sample}" beside its button`);
+  });
+
+  it("links the notice at the path the platform serves it from", () => {
+    expect(existsSync(join(process.cwd(), "src/app/site/%5Flead", LEAD_NOTICE_PATH.replace("/_lead/", ""), "route.ts"))).toBe(true);
+  });
+});
+
+describe("the quote form on every fixture page, in all five themes (ADR-0028)", () => {
+  it.each(FIXTURES)("%s: drawn exactly where the pack places it, inert, and the gate's ADR-0028 rules pass", (fixture) => {
+    const g = generated.get(fixture)!;
+    const expected = leadFormFor(g.plan.pack, g.facts.practiceArea ? { practiceArea: g.facts.practiceArea } : {});
+    let drawn = 0;
+    for (const theme of THEME_IDS) {
+      for (const banner of [true, false]) {
+        const pages = render(fixture, theme, banner);
+        const findings = gateRenderedSite(pages, { siteUrl: SITE(fixture), pack: g.plan.pack, facts: g.facts });
+        expect(findings.filter((f) => f.rule.startsWith("ADR-0028")), `${fixture} ${theme}`).toEqual([]);
+        for (const { path, html } of pages) {
+          const form = formOf(html);
+          const page = g.pages.find((p) => p.path === path)!;
+          const homeClose = path === "/" && page.sections.at(-1)?.kind === "cta" && expected?.placements.includes("home_close");
+          const contact = path === "/contact" && expected?.placements.includes("contact") && page.sections.some((s) => ["contact", "showroom", "office"].includes(s.kind));
+          expect(form !== null, `${fixture} ${theme} ${path}`).toBe(Boolean(expected && (homeClose || contact)));
+          // The rules ship only with the form, so every other page is unchanged.
+          expect(html.includes(".nl-lead{"), `${fixture} ${theme} ${path}`).toBe(form !== null);
+          if (!form) continue;
+          drawn += 1;
+          expect(form.startsWith(LEAD_FORM_INERT_OPEN)).toBe(true);
+          expect(form.split("<form").length).toBe(2);
+          expect(form).toContain(`name="${LEAD_HONEYPOT_FIELD}" tabindex="-1" autocomplete="off"`);
+          if (g.facts.sample) {
+            // SG6: its sentence above the button, no inert line, no consent line, no link off the sample.
+            expect(form).toContain(`<p class="nl-consent" ${LEAD_CONSENT_ATTR}>${LEAD_FORM_COPY.sample}</p><button type="submit"`);
+            expect(form).not.toContain(LEAD_FORM_COPY.inert);
+            expect(form).not.toContain(LEAD_NOTICE_PATH);
+            expect(form).not.toContain("By sending this");
+          } else {
+            const name = g.facts.displayName.replace(/&/g, "&amp;");
+            expect(form).toContain(LEAD_FORM_COPY.consent.replace(/\{business\}/g, name));
+            expect(form).toContain(`<a href="${LEAD_NOTICE_PATH}">${LEAD_FORM_COPY.noticeLink}</a></p><button type="submit" class="nl-send">Send Request</button>`);
+            expect(form).toContain(`<p class="nl-inert">${LEAD_FORM_COPY.inert}`);
+            expect(form.includes("To reach ")).toBe(Boolean(g.facts.phone));
+          }
+        }
+      }
+    }
+    // A site with no page the pack places a form on draws none: bare-listing is one page, and trades_emergency places it on /contact only.
+    if (fixture === "vandenberg-roofing") expect(drawn).toBe(THEME_IDS.length * 2 * 2);
+  });
+
+  it("the live opening, as the serve switch writes it, passes the gate as live, and the inert line hides itself in CSS", () => {
+    const g = generated.get("vandenberg-roofing")!;
+    const token = `${"1".repeat(13)}.${"a".repeat(43)}`;
+    const pages = render("vandenberg-roofing", "ironwood", false).map((p) => ({ ...p, html: p.html.split(LEAD_FORM_INERT_OPEN).join(liveLeadFormOpen(token)) }));
+    expect(pages.some((p) => p.html.includes('data-nl-lead="live"'))).toBe(true);
+    const findings = gateRenderedSite(pages, { siteUrl: SITE("vandenberg-roofing"), pack: g.plan.pack, facts: g.facts, leadFormState: "live" });
+    expect(findings.filter((f) => f.rule.startsWith("ADR-0028"))).toEqual([]);
+    expect(leadFormCss(getTheme("ironwood"))).toContain('.nl-lead[data-nl-lead="live"] .nl-inert{display:none}');
+  });
+
+  it("no form where the pack draws none: a held practice area", () => {
+    const g = generated.get("tallypine-bookkeeping")!;
+    expect(g.plan.pack).toBe("professional_b2b");
+    for (const area of ["law", "insurance", "financial_advice"] as const) {
+      const facts = BusinessFacts.parse({ ...g.facts, practiceArea: area });
+      for (const page of g.pages) {
+        const html = renderSite({ facts, plan: g.plan, pages: g.pages, activePath: page.path, siteUrl: SITE("tallypine-bookkeeping") });
+        expect(html).not.toContain("<form");
+      }
+    }
+  });
+});
+
+describe("the quote form's colours: theme tokens only, AA in every presentation", () => {
+  it("every pair the form draws passes 4.5:1, and the field edge clears 3:1, in every theme and accent", () => {
+    for (const p of everyPresentation()) {
+      const c = presentationColor(p);
+      const id = `${p.theme.id}/${p.ids.accent}`;
+      expect(contrastRatio(c.ink, c.surface), `${id} label and value`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.inkMuted, c.surface), `${id} consent line`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.accentInk, c.accent), `${id} button`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.inkMuted, c.surface), `${id} field edge`).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(c.accent, c.surface), `${id} focus ring`).toBeGreaterThanOrEqual(3);
+    }
+    // No colour literal in the form's rules: tokens only.
+    expect(leadFormCss(getTheme("foundry"))).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+});

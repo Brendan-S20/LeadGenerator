@@ -668,7 +668,8 @@ describe("cross-page consistency", () => {
        plate corners cannot land on it on some pages and not others. */
     for (const path of ["/", "/about"]) {
       const html = at(path);
-      expect(html).toMatch(/class="band k-cta final"/);
+      // " side" when the close also carries the quote form beside its heading (ADR-0028).
+      expect(html).toMatch(/class="band k-cta final( side)?"/);
       expect(html).not.toMatch(/class="band k-cta alt/);
     }
   });

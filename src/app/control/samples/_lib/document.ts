@@ -1,4 +1,5 @@
-import { SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
+import { SAMPLE_FORM_NOTE, SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
+import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 
 /**
  * A rendered tenant document, made into a sample page. docs/03, INV-10, ruling
@@ -23,9 +24,9 @@ import { SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
  *     served on the control host, where `/about` is not the sample's page.
  *
  * `sampleDocumentProblems` then checks the result, and a sample with any
- * problem is not served (SG6: no form, no claim link, no link to a third
- * party). The renderer emits no form today; if it ever does, a sample
- * refuses to serve until SG6's inert form is built, rather than serving one
+ * problem is not served (SG6: no form but the inert sample form, no claim
+ * link, no link to a third party; `sampleFormProblems`). A form that is not
+ * exactly the inert sample form refuses the page, rather than serving one
  * that might send.
  *
  * Interface wanted from the designer, stated so this can move: a
@@ -150,7 +151,7 @@ export function sampleDocumentProblems(html: string, slug: string): string[] {
   if (/application\/ld\+json/i.test(html)) out.push("SG5: structured data present");
   if (/<link[^>]+rel="canonical"/i.test(html)) out.push("SG5: canonical link present");
 
-  if (/<form\b/i.test(html)) out.push("SG6: a form is present; the inert sample form is not built, so none may render");
+  out.push(...sampleFormProblems(html));
   if (/\/claim\b|Claim This Site/i.test(html)) out.push("SG6: a claim link is present");
 
   for (const m of html.matchAll(/\s(?:href|src|action|formaction|srcset)=["']([^"']*)["']/gi)) {
@@ -168,6 +169,47 @@ export function sampleDocumentProblems(html: string, slug: string): string[] {
     // Fonts and the favicon serve on every host from the path alone (INV-30 B3, BACKLOG 10c).
     if (v.startsWith(`${SAMPLE_BASE}/${slug}`) || v.startsWith("/_fonts/") || v.startsWith("/_icon/v1/")) continue;
     out.push(`SG6: a link or load outside the sample: ${v}`);
+  }
+  return out;
+}
+
+/** The end of the inert lead form, as the renderer writes it. */
+const LEAD_FORM_CLOSE = "</fieldset></form>";
+/** SG6's sentence, in the consent element, in place of the consent line and the notice link. */
+const SAMPLE_CONSENT = `<p class="nl-consent" ${LEAD_CONSENT_ATTR}>${SAMPLE_FORM_NOTE}</p>`;
+/** The elements the inert form is made of; anything else inside it is refused. */
+const SAMPLE_FORM_TAGS: ReadonlySet<string> = new Set(["p", "div", "label", "input", "textarea", "button", "span"]);
+
+/**
+ * SG6 (docs/03, ruling 2026-09-29) with ADR-0028: a sample may carry exactly
+ * the inert sample form and no other. Each form must open with the stored
+ * sentinel (`LEAD_FORM_INERT_OPEN`: no action, a disabled fieldset), close
+ * with `</fieldset></form>`, carry SG6's sentence as its consent element, and
+ * hold nothing but fields and the button: no action or formaction, no
+ * `/_lead` reference, no link at all (so no notice link and no consent line's
+ * link), no live marker, no nested form or fieldset. Any other form refuses.
+ */
+export function sampleFormProblems(page: string): string[] {
+  const out: string[] = [];
+  // The stylesheet names the live state in a selector (`[data-nl-lead="live"]`); only markup counts.
+  const html = page.replace(/<style\b[\s\S]*?<\/style>/gi, "");
+  const forms = (html.match(/<form\b/gi) ?? []).length;
+  const parts = html.split(LEAD_FORM_INERT_OPEN);
+  if (forms !== parts.length - 1) out.push("SG6: a form other than the inert sample form is present");
+  if (/data-nl-lead="live"|\/_lead\b|\sformaction\s*=/i.test(html)) out.push("SG6: a live form, a /_lead reference or a formaction is present");
+  for (const part of parts.slice(1)) {
+    const end = part.indexOf(LEAD_FORM_CLOSE);
+    if (end < 0) {
+      out.push("SG6: the inert sample form is not closed as rendered");
+      continue;
+    }
+    const inner = part.slice(0, end);
+    if (!inner.includes(SAMPLE_CONSENT)) out.push("SG6: the sample form does not carry SG6's sentence as its consent element");
+    if (/<form\b|<\/form>|<fieldset\b|\saction\s*=|<a\b/i.test(inner)) out.push("SG6: the sample form holds an action, a link or a nested form");
+    for (const m of inner.matchAll(/<([a-z][a-z0-9]*)\b/gi)) {
+      const tag = (m[1] ?? "").toLowerCase();
+      if (!SAMPLE_FORM_TAGS.has(tag)) out.push(`SG6: the sample form holds a <${tag}>`);
+    }
   }
   return out;
 }

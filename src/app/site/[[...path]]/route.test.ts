@@ -8,6 +8,7 @@ import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { saveProspect } from "@/app/_lib/sites/store";
+import { LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { mintPreviewToken, PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { GET } from "./route";
@@ -212,7 +213,15 @@ describe("/site, content security policy (M1)", () => {
       expect(scripts.length).toBeGreaterThan(0);
       for (const attrs of scripts) expect(attrs).toMatch(/type="application\/ld\+json"/);
       expect(html).not.toMatch(/\son[a-z]+\s*=/i);
-      expect(html).not.toMatch(/<(?:form|iframe|object|embed)\b/i);
+      expect(html).not.toMatch(/<(?:iframe|object|embed)\b/i);
+      // ADR-0028: the one form a served page may carry is the stored inert lead
+      // form (the sentinel opening: no action, a disabled fieldset), and on
+      // this non-live response the policy keeps form-action 'none'.
+      const markup = html.replace(/<style\b[\s\S]*?<\/style>/gi, "");
+      const forms = (markup.match(/<form\b/gi) ?? []).length;
+      expect(markup.split(LEAD_FORM_INERT_OPEN).length - 1).toBe(forms);
+      expect(markup).not.toMatch(/\s(?:action|formaction)\s*=/i);
+      expect(markup).not.toContain('data-nl-lead="live"');
       expect(html).not.toMatch(/<link\b[^>]*rel="stylesheet"/i);
       // Every load position is root relative: /_fonts for fonts, /_media for images.
       // A bare fragment such as url(#grain-1) names an element in this document
