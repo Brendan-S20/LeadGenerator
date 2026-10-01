@@ -3436,6 +3436,582 @@ For ADR-0028 (the architect's), the questions this copy depends on:
 
 ---
 
+# 15. Landing v6: modeled on a lead-generation agency page
+
+**[DRAFT, PENDING COMPLIANCE. Written by growth, sprint mm1, 2026-10-01. Nothing new here is approved,
+pinned or wired.]** Brendan, in writing: "I want a marketing site similar to
+https://designbox.co.uk/lead-generating-websites/. I feel like it includes the visuals and information
+necessary." The page was fetched and read on 2026-10-01. This section takes its structure and visual
+rhythm and fills it only with what is true for us today, or true once a named flag flips. It is words
+and drawing briefs only. The designer owns layout, and the office owns every pin.
+
+Rules that bind this section, on top of sections 12 to 14:
+
+- Every approved line is reused by its constant or pin name, never retyped. A line marked **NEW,
+  needs a pin** renders nowhere until the office quotes it as `Approved:`.
+- The word "lead" never appears in customer copy (14.0). Designbox says "enquiry". We say "request" or
+  "quote request".
+- No competitor is named, and that includes designbox. The Hibu twelve-month claim stays banned,
+  named or unnamed.
+- No number, name, rating, notification or result is drawn unless it is a labeled sample under SG1 to
+  SG9 and FX2. The signal motif never shows a count or a caller (ll1, Part 1).
+- The brief's "five trade layouts" is **not** used as a phrase or a count. Brendan's ll1 decision
+  stands: the page does not reveal a fixed set of designs (14.16). The trades appear only as the five
+  `WHO_ROWS`, which name kinds of business and their must-haves.
+- Word budget stays near 900 with every answer open. Today v6 adds about 10 rendered words. With every
+  flag on, it adds about 110.
+
+## 15.0 Flags used
+
+Every flag below already exists, except one, which is marked proposed.
+
+| Flag | What it gates here | Today |
+|---|---|---|
+| `LEADS_REACH_OWNER` | Derived: `LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW`. The quote form column, the request timeline band, the requests row in the ownership band, V5-H1 | false |
+| `LEAD_CAPTURE_LIVE` | V5-N1 in the refusals | false |
+| `LEAD_COUNT_LIVE` | The weekly count lines (V5-P8, V5-P9, V5-Q2), always together with `LEADS_REACH_OWNER` | false |
+| `SAMPLES_GALLERY_APPROVED` | The sample row, the hero product shot (FX2), the nav and footer sample links | false (G1 to G5, KK23-PB1b, the tallypine re-record) |
+| `TERMS_PAGE_APPROVED` | The requests ownership row, because it rests on T1's role split, which counsel confirms | false |
+| `PHONE_EVERY_PAGE_CONFIRMED`, `PAGE_SET_RULE_CONFIRMED`, `QA_EVERY_PAGE_CONFIRMED` | As in 14 | false |
+| `FACT_CONFIRM_STEP_ENABLED` | Step 3 of How it works | true |
+| `photoLinkShips` (L10-gg2), the live checkout gate | As in 14 | as in 14 |
+| `CONTACT_INBOX_LIVE`, `PRIVACY_PAGE_APPROVED`, `ASSUMED_NAME_FILING_RECORDED` | Footer, as in 14.15 | false |
+| `FOUNDER_PHOTO_APPROVED` (**proposed**, new) | One photo of Brendan in the founder note. True only when Brendan says yes in writing and picks the photo, and the office rules on it | does not exist |
+
+## 15.1 The mapping: every designbox element, and what we do with it
+
+**ADOPT** means it is true for us, in our approved wording. **ADAPT** means we keep the device and
+fill it with our real facts. **GATE** means it is true once the named flag flips. **REFUSE** gives the
+reason.
+
+### Header and chrome
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| H1 | Logo | ADOPT | Our logo, linked to `/` |
+| H2 | Nav: Strategy, Web design, Marketing, Work, About us, Blog | ADAPT | Samples (under `SAMPLES_GALLERY_APPROVED`), Pricing, Questions, Sign in (14.2). We have no blog and no about page |
+| H3 | "Request a quote" button in the header | REFUSE | 12.2: a second ask in the header reads as a pitch to this buyer. The hero button is one scroll away |
+| H4 | Phone number in the header | REFUSE | There is no CustomerReady number (Brendan, ll1). A call control on our own page is refused outside the illustration (ll1), and it couples to K3-N6 |
+| H5 | Phone and quote bar stuck to the bottom on mobile | REFUSE | Same two reasons as H3 and H4 |
+| H6 | Cookie banner | REFUSE, not needed | We load no analytics or ad tag and make 0 off-host requests. The page says nothing about it: a statement about our own tracking belongs on the privacy page (PV) |
+
+### Hero
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 1.1 | Headline "Lead generation websites for service businesses" | ADAPT | K3-H2 now. V5-H1 under `LEADS_REACH_OWNER`. "Lead" is barred (14.0) |
+| 1.2 | Subhead: "making the phone ring and the enquiry form fill" | REFUSE | That is a call and volume promise (K3-N1). Ours is K3-H3 |
+| 1.3 | Button "Tell us about your project" | ADAPT | K3-H5 "Ask for Yours", then K3-H4 and `DISCLOSURE_GBP` |
+| 1.4 | "5.0", "Read our 52 reviews on Google" | REFUSE | We have no reviews of our own on Google. A rating beside the word Google is also an association risk (K3-N2). The price line sits in this slot |
+| 1.5 | Eight website mockups | GATE `SAMPLES_GALLERY_APPROVED` + FX2 | One sample, laptop and phone, the SG4(a) bar in frame, `SAMPLE_LABEL` as the caption. Eight is refused: FX2 rules one shot with one caption, and a wall of made-up businesses reads as a client list (SG8). Today: the text-free phone wireframe (W1 to W3) |
+
+### Portfolio carousel
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 2.1 | "Our work" carousel | GATE `SAMPLES_GALLERY_APPROVED` | The sample cards (12.4, V5-S1) |
+| 2.2 | An outcome figure on each card ("+66.67% increase in qualified leads") | REFUSE | We have no customers and no measured outcomes (K3-Q2). SG8 bars calling a sample a result or a case study |
+| 2.3 | Story lines ("A ten-year partnership") | REFUSE | SG8, and we claim no tenure |
+| 2.4 | Tags (industry, services bought) | ADAPT | The trade in plain words, nothing else (12.4). We sell one thing, so there are no service tags |
+| 2.5 | "See all our work" | ADAPT | A link labeled "Sample sites" (the footer's existing label) to `/samples`, under the flag |
+
+### Attract, Convert, Respond
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 3.1 | Heading "Turn visitors into enquiries" | REFUSE | A conversion outcome. Ours: V5-P1 and V5-P2 |
+| 3.2 | Attract: "Found by the right people", a drawn search result with five stars, "5.0 (47)" | REFUSE | It implies ranking (K3-N1), draws a fake rating and count, puts us beside Google (K3-N2), and no plan includes profile work today (`LISTING_PROFILE.noWork`). The honest "found" answer is the listing band (15.12) |
+| 3.3 | Convert: a drawn form (Name, Phone, "What do you need?"), "Send my enquiry", "Thanks Dan, we'll call you within the hour" | GATE `LEADS_REACH_OWNER` | V5-P6, with a text-free form drawing. Refused inside it: a name, a reply time (LF9: the sent page states none), and a confirmation toast |
+| 3.4 | Respond: "Every lead answered, instantly", "Instant reply sent to Dan", "Added to your CRM", "Reminder set" | REFUSE | We never message the person who asked (ADR-0028: no autoresponder; LF3: never a copy to the requester). We have no CRM link and no reminders. "Instantly" is false: delivery runs after the request is stored, with retries (ll3, S2's "on its way") |
+| 3.5 | "Leads this month 2324" | GATE `LEAD_COUNT_LIVE` + `LEADS_REACH_OWNER`, words only | V5-P8 and V5-P9. A figure is refused in any drawing: an invented count is the outcome claim, and ll1 Part 2 bars a benchmark, trend or value |
+| 3.6 | The three-column device | ADAPT | Call and Text buttons (now), the quote form (gated), the measured figures 99 to 100 and 0 (now). Designbox's "Respond" becomes its own band (15.9), because what happens to a request is a sequence, not a column |
+
+### Industries
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 4.1 | Heading "Built around what you do" and its lead | ADAPT | `WHO_HEADING` and V5-B1 |
+| 4.2 | Fifteen industry cards | ADAPT | The five `WHO_ROWS`, each with its pack icon. Refused: restaurants, hotels, leisure, venues, recruitment, manufacturing, cleaning, landscaping (no pack, or not named on the landing); clinics and dental (`medical_dental` stays off the landing, and LF4 gives it no form); legal (PB1, the counsel hold); accountants and finance ("Accounting" refused in kk4, "Bookkeeping." only) |
+| 4.3 | A photo on each card | REFUSE | No photograph on our own page (landing-system 3.9). Stock is never representational (INV-29). A customer's photo never appears in our marketing (U6) |
+| 4.4 | Outcome lines ("nervous searches into appointments") | REFUSE | Ours is each pack's must-have, and each one is a gate blocker |
+
+### Process
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 5.1 | Heading and "you'll always know what's happening" lead | ADAPT | "How it works", kept. No lead line |
+| 5.2 | Five stages | ADOPT the device | Our five steps, which are five while `FACT_CONFIRM_STEP_ENABLED` is true |
+| 5.3 | Stage bullets: kick-off call; two revisions; staging walkthrough; CMS training and videos; 30 days of support; redirects and SEO migration | REFUSE | No sales call (K3-N6). We offer no revision count, no owner editing tool, no training and no support term, and no inbox is proven read (`CONTACT_INBOX_LIVE` false). Nothing moves and nothing is redirected (`RANKINGS_NOTHING_MOVES`) |
+| 5.4 | "You'll see and approve everything before we write a single line of code" | ADAPT | `STEP_LOOK` and V5-W1 to W4: he sees the finished site and checks its facts before he pays |
+| 5.5 | An illustration per stage | ADAPT | One text-free drawing per step (15.7) |
+
+### What you get
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 6.1 | Heading "Everything you need to win more work" | REFUSE | An outcome. Ours: `WHAT_YOU_GET_HEADING` |
+| 6.2 | Lead: "your hardest-working salesperson", "capture, track and follow up every enquiry" | REFUSE | Tracking and follow-up do not exist, and the line is an outcome |
+| 6.3 | Enquiry forms that convert | GATE `LEADS_REACH_OWNER` | V5-D1, `GET_QUOTE_FORM` |
+| 6.4 | Click-to-call everywhere | ADOPT | K3-D3 or its fallback, in the phone band. 14.7: not printed twice |
+| 6.5 | Live chat and WhatsApp | REFUSE | None. A chat widget is a third-party load (INV-30, C2), and we never message a requester |
+| 6.6 | Online booking | REFUSE | None |
+| 6.7 | Automatic follow-ups | REFUSE | We never message a requester. A text to one would also engage INV-7 |
+| 6.8 | Lead alerts, instantly | GATE `LEADS_REACH_OWNER` | V5-P7 `REQUESTS_TO_EMAIL`. "Instantly" refused (3.4) |
+| 6.9 | CRM integration | REFUSE, ADAPT the owner side | No CRM. What is true is the owner's request list with delete and a CSV download (ll4), under `LEADS_REACH_OWNER` (15.9, 15.10) |
+| 6.10 | Reviews front and centre, pulled from Google, "5.0 on Google" | REFUSE | Places is identity-only (INV-21, INV-22). SG7 bars a review shape. Review requests are Coming |
+| 6.11 | Local SEO built in | REFUSE | A search claim on the page that says K3-N1. It is not in our material list, and it would need the seo-engineer's proof and a pin |
+| 6.12 | Service area pages | REFUSE | No pipeline stage writes town pages. INV-15's gate, 12.7.1 candidate 1 only |
+| 6.13 | Ad landing pages, A/B tested | REFUSE | None |
+| 6.14 | Instant quote tools | REFUSE | None. A calculator states prices that are not in `business_facts` (INV-9) |
+| 6.15 | Case studies | REFUSE | None |
+| 6.16 | Accreditation badges | REFUSE badges, ADAPT the license | Third-party marks, and INV-9 bars a certification not in `business_facts`. The license line is already in the roofing row of `WHO_ROWS` (INV-11) |
+| 6.17 | Offers and seasonal promotions ("SPRING20") | REFUSE | No promotions feature. `freeOffers` waits on KK7-F1 |
+| 6.18 | Conversion tracking ("+24%") | REFUSE | None. It would add an outside load (the C2 row comes off) and draw an invented result |
+| 6.19 | Repeat work automation | REFUSE | It messages customers. Review requests are Coming, and reminders are nothing |
+| 6.20 | Fast and secure, "98" | ADOPT | The speed figure "99 to 100" with V5-P5, in the phone band. `GET_HOSTING` in the grid |
+| 6.21 | (ours, no designbox match) | ADOPT | `GET_WEBSITE`, `GET_PAGES` (flag), `GET_CHECKED_HOME`, `GET_PHOTO_LINK` (L10-gg2), `LADDER_LINE.ship` and `.coming` |
+
+### From first click to booked job
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 7.1 | Heading "From first click to booked job", and the "slow replies and lost voicemails" lead | REFUSE wording, GATE the device | "Booked job" is an outcome. Ours, under `LEADS_REACH_OWNER`, is a request's path (15.9) |
+| 7.2 | "New enquiry, Dan, boiler service, just now" on a phone notification | ADAPT | Step 1, the form, drawn with no text. Refused: a name, a notification, a time |
+| 7.3 | "Auto-reply sent to Dan, we'll call you within the hour" | REFUSE, ADAPT | We never message a requester. What he does see is our sent page (ll3b, LC-S2), described in NEW words |
+| 7.4 | "Dan booked, Tuesday 9am, added to your calendar" | REFUSE, ADAPT | No booking or calendar. Ours: the email to the owner and the account list |
+| 7.5 | "New 5-star Google review" | REFUSE | No review requests yet, a star shape, and INV-4 discipline |
+| 7.6 | "Job done. Next lead incoming." | REFUSE | A volume promise |
+| 7.7 | A mid-page "Tell us about your project" button | REFUSE | One ask per page outside the ladder's own buttons, the 12.2 reasoning |
+
+### Owned and marketed
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 8.1 | Heading "Built to be owned, built to be marketed" | ADAPT | `OWN_PANEL_TITLE` "What we never own" becomes the band heading |
+| 8.2 | "WordPress, owned by you", with the WordPress logo | ADAPT the claim, REFUSE the logo | The three ledger rows: domain, site, Google profile. A vendor logo implies a partnership, and the owner has no editing tool |
+| 8.3 | Hosting named as Google Cloud | REFUSE | Naming a host on the landing reads as a partner mark. The processors are named where the law asks (P10, PV4). `GET_HOSTING` carries hosting |
+| 8.4 | "Ready for marketing from day one": tracking, analytics | REFUSE | None built. Our fact is the opposite: 0 files from another company's server (C2), in the phone band |
+| 8.5 | "Ownership from day one" | ADAPT | `DOMAIN_IF_WE_REGISTER` (conditional, never "your domain"), `PANEL_SITE_ROW`, `PANEL_PROFILE_ROW`. The export pair stays in FAQ 5 and the Ask band: two sentences, profile first, never merged, no time on the site sentence |
+| 8.6 | (ours) the owner's requests | GATE `LEADS_REACH_OWNER` + `TERMS_PAGE_APPROVED` | One NEW row (15.10) |
+
+### Case studies
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 9.1 | "Real websites, real results", before and after screenshots, outcome percentages | REFUSE | No customers and no measured outcomes. "We have no customer results to show you yet." (K3-Q2) stays until a result exists and comes to the office first. SG8 |
+| 9.2 | The slot | ADAPT | "Checked before you see it" with "What our check turns away": the one proof we hold that is not a customer's |
+
+### Integrations
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 10.1 | Twenty-four partner logos | REFUSE | Partnerships and integrations we do not have. INV-30 |
+
+### Already have a website
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 11.1 | "Rebuild without losing your rankings" | REFUSE the promise, ADAPT the slot | We have no migration service, and our own approved answer says anybody who promises that is guessing (`FAQ_RANKINGS.before`). The slot takes the listing band with a NEW eyebrow |
+| 11.2 | "We rebuild from" Wix, Squarespace, GoDaddy and others | REFUSE | No competitor is named, and we migrate from nothing |
+| 11.3 | "What stays protected" checklist | REFUSE | None of it is built |
+| 11.4 | "Your current site stays live" | ADAPT | `RANKINGS_NOTHING_MOVES`: "We don't change anything on your current site", approved, already in the band |
+
+### Why us
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 12.1 | Projects, websites launched, clients who stay year on year | REFUSE | No client counts and no retention. ADAPT: the proof strip's four cells are our stat row |
+| 12.2 | "Bread and butter", ten years | REFUSE | Tenure. The founder note claims none |
+| 12.3 | "You talk to the people doing the work, no account managers" | REFUSE as a staff fact | Not recorded in the repo (12.9, left out). ADAPT: KK10-N1 and K3-N6 |
+| 12.4 | "We think beyond the build: SEO, speed, conversion" | ADAPT | The speed figure only |
+| 12.5 | "In it for the long haul", retention | REFUSE, ADAPT inverted | K3-N7 "We will not charge you to leave." and the strip's cancel cell |
+| 12.6 | Three team photos | REFUSE, one GATE | No team, and no photograph on our page. One photo of Brendan only, under `FOUNDER_PHOTO_APPROVED` (proposed), on his written yes and his pick (12.9). U6 still bars any customer's photo |
+
+### Ask the AI
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 13.1 | "See what AI has to say about us", buttons to four AI products with a pre-filled question | REFUSE | An answer we cannot see becomes a claim made from our page. A model can invent customers, ratings or a Google tie, and one button puts "Google" beside our name. Four outbound links to third parties. ADAPT: "Questions to ask anyone selling you a website" (kk4 13.6), where the buyer checks his own contract, and `FAQ_DOMAIN.rest`'s "You can check that at the registrar yourself." |
+
+### Beyond the build
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 14.1 | Six services: SEO, AI search, Google Ads "managed by a Google Partner", website care, Meta ads, email marketing | REFUSE | We sell none of them, and a Google Partner line is what K3-N2 refuses |
+| 14.2 | The device | ADAPT | The pricing ladder, each card with its Coming line verbatim from `TIER_SUMMARIES` (Google profile kept current and posted to, review requests, a report of calls and clicks, new service pages, drafted review replies, directory listings, articles, more locations). No separate band of Coming services with pictures: SG7 and PS6 bar a Coming item shown as working, and a mini visual is exactly that |
+| 14.3 | (ours) published prices | ADOPT | `PRICING_LINE`, `TierLadder`, the footer line, `DISCLOSURE_GBP`. Designbox publishes no prices. This is our largest difference from it |
+
+### Questions
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 15.1 | "Questions we're asked most" | ADAPT | "Questions", kept |
+| 15.2 | "Ask us anything on a quick call, no obligation" | REFUSE | K3-N6 |
+| 15.3 | How much does it cost? | ADAPT, no new question | `ASK_PRICE` and the ladder answer it. A priced answer would also need `DISCLOSURE_GBP` beside it |
+| 15.4 | How long does it take to build? | REFUSE | Unmeasured: no live model run yet |
+| 15.5 | Will it actually generate leads? | ADOPT | K3-Q2, then V5-Q2 under its two flags |
+| 15.6 | What types of businesses? | ADAPT | The who band answers it. No question added |
+| 15.7 | What features can I expect? | REFUSE | Its list is mostly things we do not have |
+| 15.8 | Will I own my website? | ADOPT | Q4 and Q5, kept |
+| 15.9 | Can I update it myself? | REFUSE | No owner editing tool, and no post-purchase channel today. Raised in 15.15 |
+| 15.10 | What happens after it goes live? | ADAPT | How it works, the last step |
+| 15.11 | Why choose us? | ADAPT | The founder note |
+| 15.12 | How should we compare agencies? | ADOPT the device | The Ask band |
+
+### The rest
+
+| # | Designbox element | Verdict | Ours, or why not |
+|---|---|---|---|
+| 16.1 | A 200-word agency description (tenure, certification, host) | REFUSE | Word budget, tenure, certification |
+| 17.1 | "Ready for a website that wins you work?" | REFUSE | An outcome, in a rhetorical question. Ours: K3-F1 "Want to see yours?" with `INTEREST_BEFORE_SUBMIT` and K3-F2 |
+| 17.2 | "Honest advice and a realistic figure, usually within one working day" | REFUSE | No reply time (U2, PV1), and the form builds nothing yet (F1) |
+| 17.3 | "Call" and a phone number beside the final button | REFUSE | No number |
+| 17.4 | Rings behind the final ask | ADOPT | landing-system 3.7, the second large use of the signal |
+| 18.1 | Footer: "Let's start a conversation." | REFUSE | A conversation is a call (K3-N6) |
+| 18.2 | Email | GATE `CONTACT_INBOX_LIVE` | KK10-C1 |
+| 18.3 | Phone | REFUSE | No number |
+| 18.4 | Social icons | REFUSE | None exist |
+| 18.5 | Partner badges, including Google Partner | REFUSE | K3-N2, and partnerships we do not have. ADOPT K3-G1 "CustomerReady is not affiliated with Google." |
+| 18.6 | Office address | REFUSE today | No address item (kk10). PV1 waits on Brendan |
+| 18.7 | Company and VAT numbers | ADAPT | KK10-E1 now. KK10-E2 and `FOOTER_SERVICE_LINE` under `ASSUMED_NAME_FILING_RECORDED` |
+| 18.8 | Privacy, cookie policy, terms | GATE, one REFUSE | Privacy and Terms under their flags. No cookie policy: there is nothing for one to cover |
+
+## 15.2 Page order
+
+Designbox's order, with our bands in its slots. Two departures, both forced: pricing exists (designbox
+has none), and the Ask band may not sit next to the ladder (8.4), so the refusals and the founder note
+sit between them.
+
+| # | Section | Designbox slot | Anchor | Renders | Change from v5 |
+|---|---|---|---|---|---|
+| 1 | Header and nav | Header | | now | kept |
+| 2 | Hero | Hero | | now | the ownership panel moves to 10 |
+| 3 | Proof strip | Hero rating and why-us stats | | now | kept |
+| 4 | Sample sites | Portfolio carousel | `#samples` | `SAMPLES_GALLERY_APPROVED` | kept, a row of cards |
+| 5 | What your site does on a customer's phone | Attract, Convert, Respond | `#on-a-phone` | now as two columns, three under `LEADS_REACH_OWNER` | columns; rows 8 and 9 move to 9 |
+| 6 | Who we build for | Built around what you do | `#who-we-build-for` | now | moved up, cards |
+| 7 | How it works | Five-stage process | `#how-it-works` | now | a drawing per step |
+| 8 | What you get the day you pay | Feature grid | `#what-you-get` | now | a drawing per card |
+| 9 | What happens when someone sends a request | First click to booked job | `#requests` | `LEADS_REACH_OWNER` | NEW band |
+| 10 | What we never own | Built to be owned | `#own` | now | the hero panel, moved, as a band |
+| 11 | Checked before you see it | Case studies | `#checked` | now | moved before the listing band |
+| 12 | Your Google listing and your website | Already have a website | `#listing` | now | NEW eyebrow |
+| 13 | Pricing | Beyond the build | `#pricing` | now | kept |
+| 14 | What we will not do | Why us, reasons | `#will-not` | now | kept |
+| 15 | Who is behind it | Why us, team | `#about` | now | moved before the Ask band |
+| 16 | Questions to ask anyone selling you a website | Ask the AI | `#ask-anyone` | now | kept |
+| 17 | Questions | FAQ | `#questions` | now | kept |
+| 18 | The form | Final CTA | `#get-started` | now | kept |
+| 19 | Footer | Footer | | now | kept |
+
+For the designer, not a copy decision: three ink bands at most (the strip, 11, the form). The two
+card-grid bands are 6 and 8. Band 5's columns, band 10's ledger and band 12's two halves are ruled
+lists, not boxed cards, to stay inside landing-system 3.6's cap of two card grids.
+
+## 15.3 Header and nav
+
+**Kept (14.2).** Samples (flag), Pricing, Questions, Sign in. No header button and no phone.
+
+## 15.4 Hero
+
+**Kept:** K3-H1, K3-H2 (V5-H1 in its place under `LEADS_REACH_OWNER`, with the 14.3 founder-note
+coupling), K3-H3, K3-H5, K3-H4, then `DISCLOSURE_GBP`.
+
+**Moved:** the ownership panel (`OWN_PANEL_TITLE`, its three rows) leaves the hero for band 10. The
+strip's lead cell, `PROOF_OWNERSHIP_CELL`, keeps ownership on the first scroll.
+
+**Visual, today.** The phone wireframe as built (`HeroArt`, landing-system 3.8), with the signal rings
+behind its call pill. Unchanged.
+
+**Visual, under `SAMPLES_GALLERY_APPROVED`.** FX2 exactly: one sample, a laptop frame and a phone
+frame, the SG4(a) bar visible in both at 390 and 1280, the address bar reading
+`customerready.app/samples/<slug>`, `SAMPLE_LABEL` as a visible caption directly under the frame, and
+FX2's alt text with that sample's trade. The rings stay behind it. The wireframe moves to band 5.
+
+May not show: more than one sample (eight mockups is refused, 1.5), a rating, a review, a "live" or
+"launched" tag, a cursor clicking a call button, or any word of ours inside the frame.
+
+## 15.5 Proof strip
+
+**Kept (8.3).** `PROOF_OWNERSHIP_CELL`, `STRIP_CELLS.noCall`, `STRIP_CELLS.cancel`, the price cell
+from `tierById("foundation")` with `STRIP_CELLS.priceCaption`, then `DISCLOSURE_GBP`. This is the slot
+designbox fills with a Google rating and client counts. Ours are four terms the buyer can hold us to.
+
+No visual. Figures only, set as now.
+
+## 15.6 Sample sites
+
+**Kept, under `SAMPLES_GALLERY_APPROVED`.** Heading "Sample sites", V5-S1, and per card: the trade in
+plain words, the made-up name, `SAMPLE_LABEL`, K3-S2 "Look at this sample". Below the row, a link
+labeled "Sample sites" to `/samples`. That is the footer's existing label, not a new line.
+
+**Visual.** A horizontal row of thumbnails, CSS scroll-snap, no script, no autoplay, no arrows that
+advance on a timer. Each thumbnail is a screenshot of that sample's home page taken with the SG4(a) bar
+in frame (SG4(d)), alt text per SG4(c).
+
+May not show: an outcome figure, a tag other than the trade, a town or street, the words customer,
+client, launched, live, result or case study (SG8), a before and after pair, or a count of samples.
+
+## 15.7 What your site does on a customer's phone
+
+**Kept:** V5-P1 heading, V5-P2 lead.
+
+Three columns. Each has a short label over its rows.
+
+**Column 1, now.**
+- Label, **NEW, needs a pin:** "Call and Text buttons"
+- Rows, kept: K3-D3 or its fallback by `PHONE_EVERY_PAGE_CONFIRMED`; V5-P3 or V5-P3b; V5-P4.
+
+**Column 2, under `LEADS_REACH_OWNER` only.**
+- Label, **NEW, needs a pin:** "The quote form"
+- Row, kept: V5-P6 `PHONE_QUOTE_FORM`.
+
+**Column 3, now.** The measured figures, kept exactly as 14.4 rows 4 to 6: the speed figure with
+V5-P5, the "0" with `CHECKED_OFFHOST`, `CHECKED_NOTE` and the run date. C1, C2 and KK8-R1 unchanged.
+No label: the figures label themselves.
+
+**Moved out:** V5-P7, V5-P8 and V5-P9 leave this band for band 9. They describe what happens after a
+customer sends the form, which the band's lead ("what a customer finds when they open your site")
+does not cover. Each still renders once on the page outside How it works, as in v5.
+
+Today the band is columns 1 and 3. Column 2 never renders as an empty or "Coming" column.
+
+**Visuals.**
+- Column 1, today: a small phone wireframe in the scrolled state, the call pill at the thumb with the
+  signal dot or a phone glyph, and, beside it, a second smaller pill with a speech-bubble glyph for
+  Text. While the hero carries the wireframe, this is a cropped detail of the same drawing (the lower
+  third of the screen and the bar). Under `SAMPLES_GALLERY_APPROVED`, the full wireframe moves here.
+- Column 2, gated: a text-free form. Three field outlines (name, number, what they need, matching
+  V5-P6), one wide button bar. No label, no typed value, no cursor.
+- Column 3: the figures as set today. No gauge, no dial, no progress ring.
+
+May not show: the signal rings (they stay at the hero and the final ask, 3.7), a word or digit inside
+any drawing, a name, a notification, a toast, a tick that reads as "sent", a person, or the Text
+bubble with any content in it. The speech-bubble glyph inside the pill is new to the illustration:
+the office has accepted a phone glyph there (ll1) and should say whether a second glyph is the same
+case.
+
+## 15.8 Who we build for
+
+**Kept:** `WHO_HEADING`, V5-B1, the five `WHO_ROWS` in `WHO_PACKS` order.
+
+**Visual.** Five cards. Each carries its pack icon tile (the trade icon set, as now) and, under the
+words, one text-free fragment that shows the must-have the row names, drawn as an empty section of a
+page:
+- Emergency: a row of seven short day-blocks, some filled, for "when you answer calls". No hours, no
+  "24/7", no clock hands.
+- Roofing and remodeling: a three-row table of empty price bars, and a small rectangle for the license
+  line. No digits, no dollar signs.
+- Auto and marine: a short receipt shape for the diagnostic fee and two empty rows for warranty. No
+  digits, no shield (it reads as a certification badge).
+- Showroom: a week grid for hours and four blank tiles for brands. No logos, no letters.
+- Bookkeeping: two rows of a circle-free person card (a rounded rectangle and two lines) and a fee
+  table. No face, no silhouette, no digits.
+
+May not show: a photo, stock or otherwise (4.3), any trade mark or brand logo, a star, a review, a
+town, or a drawing for a business kind the rows do not name.
+
+## 15.9 What happens when someone sends a request
+
+**NEW band. Renders only under `LEADS_REACH_OWNER`.** It is the honest version of designbox's "from
+first click to booked job". It stops where our part stops: at the owner's inbox and account. It says
+nothing about jobs, bookings, reviews or speed of reply.
+
+Heading, **NEW, needs a pin:** "What happens when someone sends a request"
+
+Five steps on one drawn line, in the steps pattern (landing-system 3.6):
+
+> **1. They fill in the form.** (title only, NEW, needs a pin)
+>
+> **2. They see where it went.** (title, NEW, needs a pin) The page they land on says their request is
+> on its way to you. (NEW, needs a pin) If you have a phone number, that page shows it too, for
+> anything urgent. (NEW, needs a pin)
+>
+> **3.** `REQUESTS_TO_EMAIL` as the title, "Requests go to your email." (V5-P7, kept). If they gave an
+> email address, you can reply from your inbox. (NEW, needs a pin)
+>
+> **4. It waits in your account.** (title, NEW, needs a pin) Your account lists your requests. You can
+> delete one, or download them all as a CSV file. (NEW, needs a pin) Under `LEAD_COUNT_LIVE` as well:
+> V5-P8 `REQUESTS_WEEKLY`, then V5-P9 `REQUESTS_NOT_CALLS` (moved from band 5).
+>
+> **5. You reply.** (title, NEW, needs a pin) We never call, text or email the person who asked. (NEW,
+> needs a pin)
+
+What each NEW line rests on:
+- **Step 1, title only.** V5-P6 already says what the form asks for, in band 5. It is not printed
+  twice.
+- **Step 2.** LC-S2 "Your request is on its way to {business}." renders on every sent page (ll3, ll3b).
+  LC-S3 "If it's urgent, call {business} at {phone}." renders only when a phone is on record, so the
+  sentence opens "If you have a phone number". Neither line promises a reply time (LF9), and these do
+  not either.
+- **Step 3.** `lead_received` sets Reply-To to the requester's address only when one was given and is
+  valid (LF3, ll3). "If they gave an email address" carries that condition.
+- **Step 4.** The owner request list with Delete and "Download all as CSV" is built and its labels are
+  pinned (ll4, question 1). "Lists your requests", not "every request": requests are deleted at 180
+  days (LF1, P12).
+- **Step 5.** ADR-0028 has no autoresponder, LF3 bars any copy to the requester, and LF7's fence bars
+  `site_leads` from the outbound tree. Coupling: withdrawn in any commit that sends anything to a
+  requester. "You reply" is the owner's own act, which T2 describes. It names no channel, so it says
+  nothing about the phone ringing.
+
+V5-N1 is **not** repeated here. It stays in band 14, under `LEAD_CAPTURE_LIVE`.
+
+**Visual.** One text-free drawing per step, joined by the steps line:
+1. The form outline from band 5 column 2, smaller.
+2. A blank page shape with one wide bar and, under it, a small pill with the phone glyph (only the
+   glyph; the pill is drawn only when the step 2 phone sentence renders).
+3. An envelope. Closed, no unread dot, no badge, no count, no subject line.
+4. A ruled list of three empty rows in a page frame, with a small download-arrow glyph at its foot.
+   No digits, no dates, no chart.
+5. A phone glyph and an envelope glyph side by side, both in outline, neither active.
+
+May not show: a person, face, avatar or name; a notification, toast, banner, badge or unread dot; a
+time, date or "just now"; any number; a tick that reads as a booked job; a calendar; a star; the
+signal rings; motion. The office ruled that the motif may not show a caller or a notification (ll1,
+Part 1). This band is not the motif, but it is the place a reader looks for exactly those things, so
+the same bar applies here by this spec.
+
+**Before V5-P8 renders, anywhere:** the landing's existing `count` glyph is four bars that rise left
+to right. That reads as a trend, which ll1 Part 2 bars ("no benchmark, trend or value"). The designer
+redraws it as equal bars or a week grid in the same commit that turns `LEAD_COUNT_LIVE` on.
+
+## 15.10 What we never own
+
+**Moved, approved:** `OWN_PANEL_TITLE` "What we never own", now the band heading, and the three rows
+as shipped: Domain, `DOMAIN_IF_WE_REGISTER`; Site, `PANEL_SITE_ROW`; Google profile,
+`PANEL_PROFILE_ROW`. Moving the panel from the hero to its own band changes its place, not its words.
+The office confirms the placement. The title's coupling (the four facts in `landing-copy.ts`) travels
+with it.
+
+**Fourth row, under `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`:**
+- Row label, **NEW, needs a pin:** "Quote requests"
+- Row text, **NEW, needs a pin:** "You collect them, not us. Your account lets you download them all."
+
+It rests on T1 ("You collect those requests. We run the form and deliver them to you.", approved as
+plain-language terms, ll3b), which counsel still has to confirm, so it waits on the terms page as well
+as on the gate. It rests too on the CSV download in the owner list (ll4). It adds the one ownership
+fact a buyer of lead services has never been told: the requests his site collects are his.
+
+The export pair is **not** repeated here. `OFFER_EXPORT_SITE` already renders in the founder note, the
+Ask band and FAQ 5, and `EXPORT_PROFILE` in FAQ 5. A fourth print adds words and a fourth place where
+the two sentences could be merged by accident.
+
+**Visual.** A three-row ledger (four under the gate), each row with its icon tile: globe, site, pin,
+and, gated, the form glyph with a small download arrow. No vendor logos, no padlock with a brand, no
+key-handover picture, no certificate shape.
+
+## 15.11 Checked before you see it
+
+**Kept (14.10).** `CHECKED_HEADING`, `TURNS_AWAY_HEADING`, the four `TURNS_AWAY` lines,
+`TURNS_AWAY_CLOSE`. In designbox's case-study slot, this is the evidence we have: what our own check
+refuses, not what a customer earned.
+
+**Visual.** The ruled list with the "no" glyph, as now. No before and after pair, no screenshot of a
+refused site, no score.
+
+## 15.12 Your Google listing and your website
+
+**Kept (13.4, 14.9),** with one addition.
+
+Eyebrow, **NEW, needs a pin:** "If you already have a website"
+
+Designbox uses this slot to promise a rebuild that keeps rankings. We cannot. The eyebrow points the
+same reader at the honest answer, which the band already gives: the profile keeps its reviews when the
+manager changes (Google's rule), moving a site can cost search position, and signing up moves nothing
+(`RANKINGS_NOTHING_MOVES`). It is a label, not a question, so it is not a rhetorical opener.
+
+**Visual.** Two halves on a rule, no card boxes: the pin glyph over the profile half, the site glyph
+over the website half. No map, no Google colors, no search result, no rank number, no arrow going up.
+
+## 15.13 Pricing, What we will not do, Who is behind it, Questions to ask
+
+**Pricing: kept (14.10).** It sits where designbox puts "Beyond the build". Each card's Coming line is
+our honest "beyond the build", already labeled "Coming, not included yet". No mini visual on any Coming
+item.
+
+**What we will not do: kept (14.11),** V5-N1 under `LEAD_CAPTURE_LIVE`. In designbox's "why us"
+slot, these are our reasons.
+
+**Who is behind it: kept (kk10).** Under `FOUNDER_PHOTO_APPROVED` (proposed): one photo of Brendan,
+chosen by him, square, beside the note. Alt text is his to approve. It is never a team picture, never
+a stock photo of anyone, and never a photo a customer sent us (U6). Until then, the note stays a quiet
+text card with no picture and no placeholder silhouette.
+
+**Questions to ask anyone selling you a website: kept (13.6).** It takes designbox's "ask the AI" slot
+with the opposite move: the buyer checks his own contract, not a chatbot. It sits two bands away from
+the ladder (8.4).
+
+## 15.14 Questions, the form, and the footer
+
+**Questions: kept (14.13).** No question is added from designbox's list (15.1 rows 15.3 to 15.12).
+
+**The form: kept, version T (14.14).** `FORM_HEADING`, `INTEREST_BEFORE_SUBMIT`, `FORM_BUTTON`,
+`FORM_FINE_PRINT`, the Privacy link under its flag; after submit, `FORM_SENT_HEADING` and
+`INTEREST_AFTER_SUBMIT`. The signal rings sit behind it (3.7). No phone beside the button, and no reply
+time.
+
+**Footer: kept (14.15).**
+
+## 15.15 What this mapping turned up, for the queen
+
+1. **A paying owner has no channel to ask for a change after he pays.** Designbox answers "Can I update
+   it myself?" with a CMS and training. We have no owner editing tool, no customer-side rebuild request
+   (12.7.1 candidate 4), and no proven inbox (`CONTACT_INBOX_LIVE` false). V5-Q8 is careful never to
+   say "we keep it up to date", and that care holds. But the first customer whose hours change has
+   nowhere to say so. It is a product gap before live billing, not a copy one.
+2. **Most of designbox's persuasion is things we refuse on principle**: ratings, client counts, case
+   studies, partner badges, auto-replies, booking, follow-ups. Today, v6 can match its shape only where
+   a flag is already true. With every flag off, about half of the bands designbox runs do not render.
+   That is correct. The bands that grow when flags flip are 4 (samples), 5 (the form column), 9 (the
+   request path) and 10 (the requests row). `SAMPLES_GALLERY_APPROVED` and `LEADS_REACH_OWNER` are the
+   two flips that change how the page looks.
+3. **The `count` glyph** rises left to right and must be redrawn before any count line renders (15.9).
+4. **A proposed flag,** `FOUNDER_PHOTO_APPROVED`, for the only photograph v6 allows.
+5. **For the office,** three placement or drawing questions with no new words: the ownership panel
+   moving from the hero to its own band (15.10); a speech-bubble glyph inside the illustration's Text
+   pill (15.7); and whether the text-free request-path drawings (15.9) fall under W1 to W3 as the hero
+   wireframe does.
+
+## 15.16 Every NEW sentence, verbatim, for compliance
+
+Ids are growth's working labels. The office assigns its own.
+
+| Id | Text | Where | Renders |
+|---|---|---|---|
+| V6-C1 | "Call and Text buttons" | 15.7, column 1 label | Now |
+| V6-C2 | "The quote form" | 15.7, column 2 label | `LEADS_REACH_OWNER` |
+| V6-R0 | "What happens when someone sends a request" | 15.9, heading | `LEADS_REACH_OWNER` |
+| V6-R1 | "They fill in the form." | 15.9, step 1 title | `LEADS_REACH_OWNER` |
+| V6-R2 | "They see where it went." | 15.9, step 2 title | `LEADS_REACH_OWNER` |
+| V6-R3 | "The page they land on says their request is on its way to you." | 15.9, step 2 | `LEADS_REACH_OWNER`. Rests on LC-S2 |
+| V6-R4 | "If you have a phone number, that page shows it too, for anything urgent." | 15.9, step 2 | `LEADS_REACH_OWNER`. Rests on LC-S3 and its phone condition |
+| V6-R5 | "If they gave an email address, you can reply from your inbox." | 15.9, step 3 | `LEADS_REACH_OWNER`. Rests on LF3's Reply-To rule |
+| V6-R6 | "It waits in your account." | 15.9, step 4 title | `LEADS_REACH_OWNER` |
+| V6-R7 | "Your account lists your requests. You can delete one, or download them all as a CSV file." | 15.9, step 4 | `LEADS_REACH_OWNER`. Rests on the owner list (ll4) |
+| V6-R8 | "You reply." | 15.9, step 5 title | `LEADS_REACH_OWNER` |
+| V6-R9 | "We never call, text or email the person who asked." | 15.9, step 5 | `LEADS_REACH_OWNER`. Withdrawn in any commit that sends anything to a requester |
+| V6-O1 | "Quote requests" | 15.10, row label | `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED` |
+| V6-O2 | "You collect them, not us. Your account lets you download them all." | 15.10, row text | `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`. Rests on T1 and the CSV download |
+| V6-L1 | "If you already have a website" | 15.12, eyebrow | Now |
+
+Rendering today: V6-C1 and V6-L1, 10 words. With every flag on, about 110 words more, inside the 900
+budget once FAQ answers 8 to 10 move to `/faq` as 12.10 allows.
+
+Approved lines reused by name, not new: K3-H1 to H5, V5-H1, `DISCLOSURE_GBP`, `PROOF_OWNERSHIP_CELL`,
+`STRIP_CELLS`, V5-S1, `SAMPLE_LABEL`, K3-S2, V5-P1 to P9, K3-D1 to D6, `GET_CHECKED_HOME`, V5-D1,
+`WHO_HEADING`, V5-B1, `WHO_ROWS`, `STEP_BUILD`, `STEP_LOOK`, V5-W1 to W5, K3-W1 to W3,
+`OWN_PANEL_TITLE`, `DOMAIN_IF_WE_REGISTER`, `PANEL_SITE_ROW`, `PANEL_PROFILE_ROW`, `CHECKED_HEADING`,
+`TURNS_AWAY` and its heading and close, the 13.4 listing lines, K3-P1, the ladder, K3-N1 to N7, V5-N1,
+KK10-N1 and N2, the 13.6 Ask lines, the FAQ answers, K3-F1 to F4, the interim pair, K3-G1 and KK10-E1.
+
+Checked against the rules: no em or en dash; no Hibu claim, named or unnamed; no competitor named; no
+"lead" in customer copy; no ranking, call, volume or reply-time promise; no Google association; no
+template, design count or layout count revealed; the two export sentences untouched and unmerged; no
+bracket; no rhetorical question opener; and no drawing that carries a word, a number, a name, a rating
+or a notification.
+
+---
+
 ## Out of scope for this document
 
 Cold outbound copy (subject lines, openers, the preview link email) is **not** in this spec and must
