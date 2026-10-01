@@ -12,6 +12,48 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-10-01 (sprint mm2): landing v6 build
+
+**Reviewed:** bc3c5b6 (`landing.tsx`, `landing-copy.ts`, `landing-conditions.ts`, the new `sample-shots.ts`, `page.test.ts`). Also reviewed: the screenshots in the scratchpad `mm2-landing/shots/` and `mm2-landing/gated/`, at 390 and 1280, and `report.json`.
+
+**Run:** files mode, 2026-10-01, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY unset and DATA_BACKEND=files.
+- The control suite: 48 files, 559 passed, 8 skipped.
+- This office rendered the landing at bc3c5b6 and at its parent 7374286 from detached worktrees, in both form states, and compared every text node and every alt, aria-label, title and placeholder value.
+
+**Verdict: PASS.** There are no findings.
+
+**(1) Text today.** Against v5, the page today adds exactly two strings and removes none: V6-C1 "Call and Text buttons" and V6-L1 "If you already have a website". The sent state adds the same two.
+- **The constants.** Every v6 constant matches its mm1 pin character for character, with V6-R9 and V6-O2 as re-cut. The drafts the office re-cut are in no source file, by test.
+- **The approved-sentence test** runs over nine branches, every gate and the planted shots included, and finds nothing unapproved.
+
+**(2) Gates.** Every flag the landing reads is a code constant, so no deployment environment can turn a band on: `SAMPLES_GALLERY_APPROVED`, `LEAD_CAPTURE_LIVE`, `LEAD_COUNT_LIVE` and `TERMS_PAGE_APPROVED` are false, and `LEADS_REACH_OWNER` is still derived. Today the following are absent, and `page.test.ts` proves each of them on the real page in both form states:
+- band 4 and the hero shot;
+- the Samples nav item;
+- band 9;
+- the form column;
+- the fourth ownership row;
+- every gated line.
+
+Further:
+- `LEAD_CAPTURE_LIVE` alone renders no band 9.
+- The count lines need `LEAD_COUNT_LIVE` together with `LEADS_REACH_OWNER`.
+- The rising count glyph is no longer used, which meets C6's condition.
+- **MM1-F2 is met:** `SAMPLE_SHOTS` is empty, `public/marketing/samples/` is absent, and the only image import is the logo, all by test.
+
+**(3) Drawings.**
+- Every v6 drawing sits in one `.lp-draw` container. The W1 test refuses a text node, an `img`, svg `text`, a label, a link or a missing `aria-hidden`, and the planted cases show it bites.
+- In the screenshots: the day blocks, the price bars, the receipt, the hours and brand tiles, the person card, the step tiles, the card fragments and the ownership icons carry no word, digit, logo, star, name or result.
+- The Text pill is one empty outline.
+- The form drawing is the outline with no labels (C3).
+- In the gated shots, the hero carries no rings with the sample shot (MM1-F1). The caption sits clear under the frame, and the phone does not cover the laptop's bar (C1).
+- The address bar reads from `defaultControlUrl` (MM1-F3).
+
+**(4) Claims.** No new sentence states an outcome, a number of requests, a review or a ranking. The only figures are the measured ones and the price, as in v5. The three `DISCLOSURE_GBP` placements hold in every branch, by test.
+
+**Carried, unchanged:** the gallery flip comes here with the capture script, the manifest, the C8 drift test and the first shot set, under G1 to G5 and the tallypine re-record.
+
+**Not checked:** this office did not fetch the deployed URL. The review covers the code at bc3c5b6 and the screenshots supplied. With every flag a code constant, the deploy cannot render a gated band that this code does not.
+
 ## Ruling 2026-10-01 (sprint mm1): landing v6
 
 **Reviewed (702ae8b, docs only):**

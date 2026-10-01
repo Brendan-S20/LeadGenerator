@@ -3582,3 +3582,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 ### 2026-10-01, sprint mm2, designer: landing v6 built (uncommitted: landing.tsx, landing-copy.ts, landing-conditions.ts, new sample-shots.ts, page.test.ts)
 - The 19-band order. V6-C1 and V6-L1 render today with their couplings. The ownership panel is band 10. Who we build for is cards with drawings. Every v6 drawing sits in one `.lp-draw` container under the W1 test. The Text pill holds the empty bubble. Band 4, band 9, the form column (C3, an outline) and V6-O1/O2 (with R9 and O2 re-cut verbatim) are gated code. MM1-F1: with the shot, the hero has no rings. MM1-F2: `SAMPLE_SHOTS` is empty and nothing is in public/. MM1-F3: the host comes from `defaultControlUrl`.
 - Proof: control suite 559 passed; tsc 0; scratch-export next start shows exact scrollWidth at 390/1280 and 0 off-host. Lighthouse mobile 100/99/99, a11y 100 x3, CLS 0. Screens in scratchpad/mm2-landing/shots/. The gated states are in gated/ (the C1 geometry was fixed and measured). The flip commit owes the capture script and the manifest.
+
+### 2026-10-01 queen: mm2 closed
+- Landing v6 committed as bc3c5b6. Verified: tsc clean, control suite 559 passed, fence and separation suites 45 passed, screenshots viewed at 390 and 1280.
+- Compliance mm2 ruling: PASS, no blocking findings, filed in docs/03-compliance.md.
+- Still owed for the gallery flip: capture script, manifest, C8 stale-shot test, first shots, G1 to G5, tallypine re-record. Blocked on Brendan's LARA six-name search and the "Quarrenby" Google check.
