@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BusinessFacts, type ProofFeed, type SitePage, type SitePlan } from "@/lib/schemas/site";
-import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN, LEAD_HONEYPOT_FIELD, liveLeadFormOpen } from "@/lib/schemas/lead";
+import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN, LEAD_HONEYPOT_FIELD, leadFormGoesHere, liveLeadFormOpen } from "@/lib/schemas/lead";
 import { leadFormFor } from "@/lib/industry/packs";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
@@ -124,9 +124,12 @@ describe("the quote form on every fixture page, in all five themes (ADR-0028)", 
         for (const { path, html } of pages) {
           const form = formOf(html);
           const page = g.pages.find((p) => p.path === path)!;
-          const homeClose = path === "/" && page.sections.at(-1)?.kind === "cta" && expected?.placements.includes("home_close");
-          const contact = path === "/contact" && expected?.placements.includes("contact") && page.sections.some((s) => ["contact", "showroom", "office"].includes(s.kind));
-          expect(form !== null, `${fixture} ${theme} ${path}`).toBe(Boolean(expected && (homeClose || contact)));
+          // The one placement rule the gate also reads: the first band on the page where it says yes.
+          const sitePaths = g.pages.map((p) => p.path);
+          const here = expected
+            ? page.sections.some((s, i) => leadFormGoesHere(expected, sitePaths, { path, sectionKind: s.kind, isLastSection: i === page.sections.length - 1 }))
+            : false;
+          expect(form !== null, `${fixture} ${theme} ${path}`).toBe(here);
           // The rules ship only with the form, so every other page is unchanged.
           expect(html.includes(".nl-lead{"), `${fixture} ${theme} ${path}`).toBe(form !== null);
           if (!form) continue;
@@ -150,8 +153,9 @@ describe("the quote form on every fixture page, in all five themes (ADR-0028)", 
         }
       }
     }
-    // A site with no page the pack places a form on draws none: bare-listing is one page, and trades_emergency places it on /contact only.
+    // Every site of a pack with a form carries it (ll4 item 4): vandenberg on its home close and /contact, bare-listing on its one page.
     if (fixture === "vandenberg-roofing") expect(drawn).toBe(THEME_IDS.length * 2 * 2);
+    if (fixture === "bare-listing") expect(drawn).toBe(THEME_IDS.length * 2);
   });
 
   it("the live opening, as the serve switch writes it, passes the gate as live, and the inert line hides itself in CSS", () => {
@@ -190,5 +194,32 @@ describe("the quote form's colours: theme tokens only, AA in every presentation"
     }
     // No colour literal in the form's rules: tokens only.
     expect(leadFormCss(getTheme("foundry"))).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+});
+
+describe("the call stays primary on a close that carries the form", () => {
+  it("adds the hero's own call fallback above the form only when the close names no call and a phone is on record", () => {
+    const g = generated.get("vandenberg-roofing")!;
+    const home = g.pages.find((p) => p.path === "/")!;
+    const cta = home.sections.at(-1)!;
+    expect(cta.kind).toBe("cta");
+    const tel = 'href="tel:+13138840142"';
+    const draw = (sections: typeof home.sections, facts: BusinessFacts) => {
+      const pages = g.pages.map((p) => (p.path === "/" ? { ...p, sections } : p));
+      return renderSite({ facts, plan: g.plan, pages, activePath: "/", siteUrl: SITE("vandenberg-roofing") });
+    };
+    const close = (html: string) => html.slice(html.indexOf('class="band k-cta'));
+    // As written, with its own call: unchanged, one call.
+    const written = close(draw(home.sections, g.facts));
+    expect(written.split(tel).length - 1).toBeGreaterThan(0);
+    // Its call taken out: the fallback, "Call {phone}", comes back above the form.
+    const noCall = [...home.sections.slice(0, -1), { ...cta, actions: cta.actions.filter((a) => a.kind !== "call" && !a.href.startsWith("tel:")) }];
+    const fallback = close(draw(noCall, g.facts));
+    expect(fallback).toContain(`<a class="btn ghost act-call" ${tel}><span>Call ${g.facts.phone}</span></a>`);
+    expect(fallback.indexOf(tel)).toBeLessThan(fallback.indexOf(LEAD_FORM_INERT_OPEN));
+    // No phone on record: no fallback.
+    const { phone: _phone, ...rest } = g.facts;
+    void _phone;
+    expect(close(draw(noCall, BusinessFacts.parse(rest)))).not.toContain("act-call");
   });
 });

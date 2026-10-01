@@ -20,7 +20,7 @@ import {
   type PresentationRecord,
 } from "@/lib/design/variation";
 import { ctaFor, leadFormFor, pack } from "@/lib/industry/packs";
-import { LEAD_CONTACT_PATH, type LeadForm } from "@/lib/schemas/lead";
+import { leadFormGoesHere, type LeadForm } from "@/lib/schemas/lead";
 import { leadFormCss, leadFormHtml } from "./lead-form";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import { slotsFor } from "@/lib/photos/slots";
@@ -604,30 +604,46 @@ interface Ctx {
    * renderer chooses nothing here: the pack does.
    */
   leadForm: LeadForm | null;
-  /** The kind of this page's last section, so the home close can tell it is last (the gate's placement rule). */
-  lastKind?: string;
+  /** This page's last section, so a band can tell it is last (`leadFormGoesHere`'s home close). */
+  lastSection?: Section;
+  /** Every page path the site has: a site with no /contact draws the contact placement on its home page. */
+  sitePaths: readonly string[];
   /** Set once the form is drawn, so a page never carries two, and so its rules are emitted. */
   leadDrawn?: boolean;
 }
 
 /**
- * The quote form, where the pack places it and only there (ADR-0028
- * decision 1, the rendered gate's form-placement rule): in the first
- * contact, showroom or office band of the contact page, and in the home
- * page's closing band when that band is the page's last section. One per
- * page. Empty everywhere else, so those pages are byte for byte unchanged.
+ * Whether this band is where the quote form goes on this page: the pack's
+ * placement as `leadFormGoesHere` resolves it (ADR-0028 decision 1, the one
+ * rule the rendered gate also reads), and only the first such band, so a page
+ * never carries two. Pure: `leadFormAt` draws and marks it drawn.
  */
-function leadFormAt(ctx: Ctx, section: Section): string {
+function leadFormHere(ctx: Ctx, section: Section): boolean {
   const form = ctx.leadForm;
-  if (!form || ctx.leadDrawn) return "";
-  const onContact =
-    ctx.path === LEAD_CONTACT_PATH &&
-    form.placements.includes("contact") &&
-    (section.kind === "contact" || section.kind === "showroom" || section.kind === "office");
-  const onHomeClose = ctx.path === "/" && form.placements.includes("home_close") && section.kind === "cta" && ctx.lastKind === "cta";
-  if (!onContact && !onHomeClose) return "";
+  if (!form || ctx.leadDrawn) return false;
+  return leadFormGoesHere(form, ctx.sitePaths, { path: ctx.path, sectionKind: section.kind, isLastSection: section === ctx.lastSection });
+}
+
+/** The quote form, drawn in this band if it goes here, else nothing, so every other page is byte for byte unchanged. */
+function leadFormAt(ctx: Ctx, section: Section): string {
+  if (!leadFormHere(ctx, section) || !ctx.leadForm) return "";
   ctx.leadDrawn = true;
-  return leadFormHtml(form, ctx.facts, telHref);
+  return leadFormHtml(ctx.leadForm, ctx.facts, telHref);
+}
+
+/**
+ * The call stays the primary action on a close that carries the form
+ * (`leadFormGoesHere`: "the form sits below that band's actions"). When the
+ * written actions name no call and a phone is on record, the hero's own
+ * fallback, "Call {phone}" to the number on record, joins them, so it is
+ * drawn above the form. Any other band, or a close without the form, is as
+ * written.
+ */
+function closeActions(ctx: Ctx, section: Section): Section {
+  const phone = ctx.facts.phone;
+  if (section.kind !== "cta" || !phone || !leadFormHere(ctx, section)) return section;
+  if (section.actions.some((a) => a.kind === "call" || a.href.startsWith("tel:"))) return section;
+  return { ...section, actions: [...section.actions, { label: `Call ${phone}`, href: telHref(phone), kind: "call" }] };
 }
 
 /**
@@ -1283,7 +1299,7 @@ function band(
       }
   }
 
-  const tail = `${inner}${actionsHtml(ctx, section)}${leadFormAt(ctx, section)}`;
+  const tail = `${inner}${actionsHtml(ctx, closeActions(ctx, section))}${leadFormAt(ctx, section)}`;
   const side = SIDE_HEAD.has(section.kind) && tail.trim() ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
@@ -2626,7 +2642,8 @@ export function renderSite(input: RenderInput): string {
     path: page.path,
     grains: 0,
     leadForm: leadFormFor(industry.id, facts.practiceArea ? { practiceArea: facts.practiceArea } : {}),
-    lastKind: page.sections[page.sections.length - 1]?.kind,
+    ...(page.sections.length > 0 ? { lastSection: page.sections[page.sections.length - 1]! } : {}),
+    sitePaths: pages.map((p) => p.path),
     ...offerFor(industry.id, facts),
     ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };

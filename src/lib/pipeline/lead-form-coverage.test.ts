@@ -82,22 +82,7 @@ describe("every site of every pack with a form carries it on a page it has (ll4 
     SHAPES.map((shape) => ({ pack, shape, area: pack === "professional_b2b" ? ("bookkeeping" as const) : undefined })),
   );
 
-  /*
-   * PENDING the designer: the renderer's `leadFormAt` (src/lib/render/html.ts)
-   * still draws the contact placement only on /contact. Once it draws where
-   * `leadFormGoesHere` says, a one-page site closing on its contact band
-   * carries the form, these cases pass, and `it.fails` turns them red: move
-   * them into `ready` in that commit. Until then that shape carries no form.
-   */
-  const pending = (c: (typeof cases)[number]) => c.shape === SHAPES[2] && leadFormFor(c.pack, c.area ? { practiceArea: c.area } : {}) !== null;
-  const ready = cases.filter((c) => !pending(c));
-
-  it.fails.each(cases.filter(pending).map((c) => [c.pack, c.shape.name, c] as const))("PENDING designer: %s, %s", (_pack, _shape, { pack, shape, area }) => {
-    const rendered = renderShape(pack, shape, facts(area));
-    expect(rendered.map((p) => formsOn(p.html)).some((n) => n === 1)).toBe(true);
-  });
-
-  it.each(ready.map((c) => [c.pack, c.shape.name, c] as const))("%s, %s", (_pack, _shape, { pack, shape, area }) => {
+  it.each(cases.map((c) => [c.pack, c.shape.name, c] as const))("%s, %s", (_pack, _shape, { pack, shape, area }) => {
     const f = facts(area);
     const rendered = renderShape(pack, shape, f);
     const counts = rendered.map((p) => formsOn(p.html));
