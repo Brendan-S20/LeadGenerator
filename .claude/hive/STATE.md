@@ -26,7 +26,24 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 ## Current sprint
 
-**Sprint 2026-09-29-kk, open.** Brendan: "more consumer/B2B ready; the home site is lacking a lot;
+**No sprint open (2026-10-01).** Sprints kk through mm2 are closed and pushed; the last is mm2,
+landing v6 (bc3c5b6, compliance PASS f5551ff). Code is ahead of the backlog: the kk31 /ops
+practice-area view and import warning, and `gateSample` at the fixture contract, are built.
+Brendan asked to keep usage low: the queen works directly and spawns an agent only when a review
+or a bounded build needs one. Every open item waits on Brendan:
+
+| Item | Unblocks |
+|---|---|
+| Set OPS_SESSION_SIGNING_SECRET in Vercel, run `npm run ops-account -- create` (docs/12 step 2); live DB has 0 operators | ADR-0029 Deploy B, retiring OPS_TOKEN |
+| LARA six-name search and a Google check of "Quarrenby" | sample gallery: capture script, manifest, C8 test, shots, tallypine re-record, then compliance |
+| Regenerate the stored vandenberg version from /ops, then rerun the served-gate audit | the "$189 a month" line leaves storage |
+| Mailing address | product privacy page, then LEAD_CAPTURE_LIVE with terms T0 to T6, CONTACT_INBOX_LIVE, L10 |
+| Growth and Command pricing; founder photo decision (FOUNDER_PHOTO_APPROVED false) | tier copy; founder band |
+| Google Workspace, Stripe, Anthropic (last, by Brendan's order) | contact inbox, live billing, the measured live run |
+
+The after-purchase change channel (copy-funnel-spec 15.15 item 1) returns with Phase 3 (docs/03).
+
+Was: **Sprint 2026-09-29-kk, closed.** Brendan: "more consumer/B2B ready; the home site is lacking a lot;
 the test website feels very bland and the images are still not populating." Audits: out/audit-kk/
 (designer), docs/research/landing-audit-2026-09-29.md (growth). Brendan's decisions 2026-09-29, in
 writing: keep three prices; yes to a gallery of labeled sample sites; his name and a short founder
