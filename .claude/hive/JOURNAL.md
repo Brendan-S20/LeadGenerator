@@ -3483,3 +3483,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Proposed one system in new docs/design/landing-system.md: solid tokens with every AA pair computed, 8 type roles (Archivo 800 for display, title and figure only), band padding by role, 4 radii, 2 shadows, buttons (primary, secondary, on-ink, call pill), and 7 section patterns with a cap of two card-grid bands. The motif is "the signal", rings drawn from the logo's dot, never a count or a caller (flagged for compliance with Q1 and FX2).
 - Mock (hero plus how it works, and a component sheet): scratchpad/ll1-landing/mock/, screens in shots/. At 390, scrollWidth is exact, the CTA and price sit inside the first 844px, and there are 0 off-host requests. The hero phone first drew the tenant call bar on a first screen, which docs/05 6.1 forbids; it now draws the scrolled state.
 - Next: on acceptance, migrate in this order: product-surface.ts, site-chrome, landing.tsx (the showcase and its THEMES import go), tier-ladder. Shoot claim, checkout and account too. Growth's section 14 slots land on these patterns.
+
+### 2026-10-01, sprint ll1, queen: Brendan's decisions (AskUserQuestion, in writing)
+- Sign-in: email + password for /ops, shared OPS key retired (ADR-0029 accepted); bootstrap by one ops-account command in his own terminal, no web setup page.
+- Landing: stop revealing the templates and adopt the landing design system (docs/design/landing-system.md), build it; copy v5 (docs/copy-funnel-spec.md section 14) goes to compliance.
+- Lead capture on every generated site (ADR-0028 accepted): build now, switched off until email, billing and public sites are live. No CustomerReady phone number for now.

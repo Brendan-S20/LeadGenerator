@@ -1,6 +1,6 @@
 # ADR-0029: Operators sign in with email and password, and the shared OPS key is retired
 
-- Status: proposed, for Brendan, who chose email and password. On its second deploy it supersedes
+- Status: **Accepted** by Brendan on 2026-10-01, in this session's chat. Bootstrap by one ops-account command in his own terminal; no web setup page.
   ADR-0018's remaining text and ADR-0022 decision 3's two sign-in modes. It needs an INV-28 amendment
   before that deploy merges.
 - Date: 2026-10-01

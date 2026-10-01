@@ -1,6 +1,6 @@
 # ADR-0028: A published site takes quote requests through one pack-defined form, inert everywhere else
 
-- Status: proposed, for Brendan. Nothing builds until he accepts it, and nothing goes live until
+- Status: **Accepted** by Brendan on 2026-10-01, in this session's chat. Build the form now, switched off until email, billing and public sites are live.
   compliance rules LF1 to LF10 (rule 6: outbound email and third-party personal data).
 - Date: 2026-10-01
 - Related: ADR-0003, ADR-0005, ADR-0007, ADR-0008, ADR-0012, ADR-0017, ADR-0022; INV-4, INV-7,
