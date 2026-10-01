@@ -194,12 +194,20 @@ export const FAQ_AI = {
   q: "Who writes the site? Is it AI?",
   a: "Yes. AI software writes it from what is public about your business. Every page is checked before you see it: plain words, short pages, and nothing made up.",
 } as const;
-/** K3-Q8. `withAddress` only while a confirmed-read address renders on the page; else `withoutAddress`. */
+/**
+ * K3-Q8. `withAddress` only while a confirmed-read address renders on the
+ * page; else V5-Q8, `checkFacts`, which replaced K3-Q8's short answer (docs/03
+ * ruling ll1: the confirm step's report form is the channel K3-Q8 waited on).
+ * "You don't have to touch it" is withdrawn in the commit that makes any
+ * recurring owner act necessary to keep the site up, and never becomes "we
+ * keep it up to date".
+ */
 export const FAQ_TIME = {
   q: "How much of my time does it take?",
   withAddress:
     "You look at your site, and you tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
-  withoutAddress: "You look at your site. We haven't timed that with a real owner yet, so we won't give you a number.",
+  checkFacts:
+    "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
 } as const;
 /** K3-Q9. */
 export const FAQ_LOCATIONS = {
@@ -281,7 +289,8 @@ export const FAQ_RANKINGS = {
 
 /** 13.2, heading and lead. */
 export const WHO_HEADING = "Who we build for";
-export const WHO_LEAD = "Each kind of business gets its own page order and its own must-haves.";
+/** V5-B1 (ll1), in place of the kk4 lead, which named a page order per trade. */
+export const WHO_LEAD_V5 = "Each kind of business has its own must-haves.";
 /**
  * 13.2 rows, in the order of `WHO_PACKS` in ./landing.tsx, the pack each
  * names. The second line of each is a
@@ -375,3 +384,70 @@ export const FOOTER_ENTITY_LINE = "CustomerReady is a service of The North Consu
  */
 export const FOOTER_DBA_LINE = "The North Consulting LLC, doing business as CustomerReady";
 export const FOOTER_SERVICE_LINE = "CustomerReady is a service of The North Consulting.";
+
+// ---------------------------------------------------------------------------
+// Landing v5, docs/03 "Ruling 2026-10-01 (sprint ll1)", growth's
+// docs/copy-funnel-spec.md section 14 as re-cut there. Each line is quoted in
+// the ruling as `Approved: "..."`, one constant each, never retyped, and
+// `../page.test.ts` finds every one. Refused and not added: V5-H2, V5-W6,
+// V5-P1b, V5-A1, V5-Q11. The word "lead" never appears in customer copy.
+// ---------------------------------------------------------------------------
+
+/** V5-H1, headline B. Renders only under `LEADS_REACH_OWNER`, in K3-H2's place; the founder note keeps K3-H2. */
+export const HERO_HEADLINE_LEADS = "We build and host your website. Quote requests from it go to your email.";
+
+/** 14.4, V5-P1 and V5-P2. */
+export const PHONE_HEADING = "What your site does on a customer's phone";
+export const PHONE_LEAD = "Here is what a customer finds when they open your site on a phone.";
+/** V5-P3 under `PHONE_EVERY_PAGE_CONFIRMED`; V5-P3b, its fallback, now. */
+export const PHONE_CALL_FOLLOWS = "When they scroll, a Call button follows them down the page.";
+export const PHONE_CALL_FOLLOWS_IF_ANY = "If you have a phone number, a Call button follows them down the page when they scroll.";
+/** V5-P4. Rests on `acceptsTexts === true`, an owner-confirmed fact (KK6-M1). */
+export const PHONE_TEXT = "If your number takes texts, a Text button sits beside it.";
+/** V5-P5, the speed row's caption, under C1 exactly as before (`./landing-proof`). */
+export const PHONE_SPEED = "Phone speed score out of 100 across our test sites, the middle of three runs each.";
+/**
+ * V5-P6 and V5-P7, under `LEADS_REACH_OWNER`. P6's fields must stay ADR-0028's
+ * required name and phone with the request field offered; a change re-cuts it.
+ */
+export const PHONE_QUOTE_FORM = "A short quote form on your site asks for their name and number, and what they need.";
+export const REQUESTS_TO_EMAIL = "Requests go to your email.";
+/** V5-P8 and V5-P9, under `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`. P9 is withdrawn in the commit that counts calls. */
+export const REQUESTS_WEEKLY = "Your account shows how many requests came in each week.";
+export const REQUESTS_NOT_CALLS = "It counts form requests, not phone calls.";
+
+/**
+ * V5-S1, the sample gallery's intro, under `SAMPLES_GALLERY_APPROVED`. K3-S1's
+ * couplings carry over: sentence two while any sample's words came from
+ * outside the production channel, sentence three while no check is skipped
+ * for `sample: true`. Not rendered on the landing while FX2 holds the sample
+ * row out.
+ */
+export const SAMPLES_INTRO_V5 =
+  "Every business below is made up. The words were written for this gallery. Each site passed the same checks a site must pass before its owner sees it. Tap one to look around.";
+
+/**
+ * V5-W1 to V5-W3, step 3, while `FACT_CONFIRM_STEP_ENABLED` is true; off in any
+ * commit that turns it off.
+ */
+export const STEP_CHECK = {
+  title: "You check the facts.",
+  before: "Before you pay, you check each fact your site is built from.",
+  wrong: "If one is wrong, you tell us.",
+} as const;
+/** V5-W4, its own constant, never sliced from the account page's held line, so a change there cannot reach the landing. */
+export const STEP_CHECK_HELD = "Plans stay closed while your report is open.";
+/** V5-W5, the last step's title under `LEADS_REACH_OWNER`. */
+export const STEP_LIVE_TITLE = "It goes live, and requests come to you.";
+
+/** V5-D1, under `LEADS_REACH_OWNER`. Joins Foundation's ship line only in the commit that ships the form. */
+export const GET_QUOTE_FORM = "A quote form on your site sends requests to your email.";
+
+/** V5-N1, under `LEAD_CAPTURE_LIVE`, and only with ADR-0028 LF7's fence and its proof. */
+export const WILL_NOT_SELL_REQUESTS = "We will not sell your quote requests or share them with another business.";
+
+/**
+ * V5-Q2, after K3-Q2's answer, which stays word for word, under
+ * `LEAD_COUNT_LIVE` and `LEADS_REACH_OWNER`.
+ */
+export const FAQ_CALLS_COUNT = "Your account shows how many quote requests your site gets each week. You can judge it by that.";

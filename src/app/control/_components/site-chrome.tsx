@@ -1,4 +1,3 @@
-import { DISCLOSURE_GBP } from "@/lib/render/html";
 import { FOOTER_DBA_LINE, FOOTER_ENTITY_LINE, FOOTER_NOT_GOOGLE, FOOTER_SERVICE_LINE } from "./landing-copy";
 import {
   ASSUMED_NAME_FILING_RECORDED,
@@ -153,7 +152,6 @@ export function SiteFooter({
           </ul>
         </nav>
         <p className="np-footer-google">{FOOTER_NOT_GOOGLE}</p>
-        <p className="np-footer-disclosure">{DISCLOSURE_GBP}</p>
       </div>
     </footer>
   );
@@ -215,12 +213,14 @@ export const SITE_CHROME_CSS = minifyCss(`
   .np-signin{padding:0 10px}
 }
 
-/* The footer: the name and the links on one row at desktop, the two
-   Google lines under a rule, full width. */
+/* The footer: the name and the links on one row at desktop, K3-G1 under a
+   rule. No DISCLOSURE_GBP here: it renders wherever a price is stated (the
+   hero, the proof strip, under the ladder), and the footer states none
+   (docs/03 ruling ll1). */
 .np-footer{text-align:left;padding:var(--np-band-s) 0;font-size:var(--np-small)}
 .np-footer-row{max-width:var(--np-wrap);margin:0 auto;padding:0 var(--np-gutter);display:grid;gap:12px 48px;
   grid-template-columns:minmax(0,1fr) auto;
-  grid-template-areas:"line nav" "contact nav" "google google" "disclosure disclosure"}
+  grid-template-areas:"line nav" "contact nav" "google google"}
 .np-footer p{margin:0}
 .np-footer-line{grid-area:line;color:var(--np-surface);font-weight:700;font-size:16px}
 .np-footer-contact{grid-area:contact;display:grid;gap:2px;line-height:1.7}
@@ -230,9 +230,8 @@ export const SITE_CHROME_CSS = minifyCss(`
 .np-footer a{color:var(--np-surface);font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;
   align-items:center;min-height:44px}
 .np-footer-google{grid-area:google;margin-top:16px!important;padding-top:24px;border-top:1px solid var(--np-ink-line);color:var(--np-surface)}
-.np-footer-disclosure{grid-area:disclosure;max-width:78ch;line-height:1.6}
 @media (max-width:640px){
-  .np-footer-row{grid-template-columns:1fr;grid-template-areas:"line" "contact" "nav" "google" "disclosure"}
+  .np-footer-row{grid-template-columns:1fr;grid-template-areas:"line" "contact" "nav" "google"}
   .np-footer-links{margin:0}
 }
 `);

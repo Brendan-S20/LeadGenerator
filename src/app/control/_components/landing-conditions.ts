@@ -1,8 +1,12 @@
 import { billingGateOf, type BillingEnv, type BillingGate } from "@/lib/providers/billing";
 import { FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import {
   ASSUMED_NAME_FILING_RECORDED,
   contactInbox,
+  LEAD_CAPTURE_LIVE,
+  LEAD_COUNT_LIVE,
+  LEADS_REACH_OWNER,
   PRIVACY_PAGE_APPROVED,
   SAMPLES_GALLERY_APPROVED,
   TERMS_PAGE_APPROVED,
@@ -88,6 +92,14 @@ export interface LandingState {
   readonly inbox: string | null;
   /** KK10-E2 and its brand line in place of E1, only once the filing is recorded. */
   readonly dbaFiled: boolean;
+  /** V5-W1 to V5-W4 (ll1): the confirm step gates checkout. */
+  readonly factConfirmStep: boolean;
+  /** V5-N1 (ll1). */
+  readonly leadCaptureLive: boolean;
+  /** V5-P8, V5-P9 and V5-Q2 need this and `leadsReachOwner` both. */
+  readonly leadCountLive: boolean;
+  /** 14.0's derived condition: V5-H1, P6, P7, W5, D1. */
+  readonly leadsReachOwner: boolean;
 }
 
 export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = process.env): LandingState {
@@ -103,5 +115,9 @@ export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = p
     samplesGallery: SAMPLES_GALLERY_APPROVED,
     inbox: contactInbox(),
     dbaFiled: ASSUMED_NAME_FILING_RECORDED,
+    factConfirmStep: FACT_CONFIRM_STEP_ENABLED,
+    leadCaptureLive: LEAD_CAPTURE_LIVE,
+    leadCountLive: LEAD_COUNT_LIVE,
+    leadsReachOwner: LEADS_REACH_OWNER,
   };
 }

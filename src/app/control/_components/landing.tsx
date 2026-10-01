@@ -69,14 +69,31 @@ import {
   TURNS_AWAY_CLOSE,
   TURNS_AWAY_HEADING,
   WHO_HEADING,
-  WHO_LEAD,
+  WHO_LEAD_V5,
   WHO_ROWS,
+  FAQ_CALLS_COUNT,
+  GET_QUOTE_FORM,
+  HERO_HEADLINE_LEADS,
+  PHONE_CALL_FOLLOWS,
+  PHONE_CALL_FOLLOWS_IF_ANY,
+  PHONE_HEADING,
+  PHONE_LEAD,
+  PHONE_QUOTE_FORM,
+  PHONE_SPEED,
+  PHONE_TEXT,
+  REQUESTS_NOT_CALLS,
+  REQUESTS_TO_EMAIL,
+  REQUESTS_WEEKLY,
+  STEP_CHECK,
+  STEP_CHECK_HELD,
+  STEP_LIVE_TITLE,
+  WILL_NOT_SELL_REQUESTS,
   asStatement,
   FOUNDER_HEADING,
   FOUNDER_INTRO,
   FOUNDER_SIGNATURE,
 } from "./landing-copy";
-import { LANDING_PROOF_RUN, offHostRow, proofDateLabel } from "./landing-proof";
+import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { TierLadder } from "./tier-ladder";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -109,31 +126,58 @@ export function Landing({ state }: { state: LandingState }) {
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
   const [priceLead, priceRest] = splitFirst(heroPriceLine(foundation.priceUsd));
 
+  // 14.7: the phone line moved to 14.4 and is not printed twice; V5-D1 only where requests reach the owner.
   const deliverables: { icon: IconName; text: string }[] = [
     { icon: "site", text: GET_WEBSITE },
     ...(state.pageSetConfirmed ? [{ icon: "pages" as const, text: GET_PAGES }] : []),
-    { icon: "phone", text: state.phoneEveryPageConfirmed ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY },
     // K3-D4 while every page is checked; growth's home-page line, true today, in its place until then (kk4).
     { icon: "check" as const, text: state.qaEveryPageConfirmed ? GET_CHECKED : GET_CHECKED_HOME },
     { icon: "lock", text: GET_HOSTING },
     ...(photo ? [{ icon: "camera" as const, text: GET_PHOTO_LINK }] : []),
+    ...(state.leadsReachOwner ? [{ icon: "mail" as const, text: GET_QUOTE_FORM }] : []),
   ];
 
+  // 14.6: step 3 while the confirm step gates checkout; the last step becomes V5-W5's under LEADS_REACH_OWNER.
+  // V5-W6 is refused, and STEP_AFTER.stays leaves only with the domain-flow commit, which LEADS_REACH_OWNER needs.
+  const lastStep = state.leadsReachOwner
+    ? {
+        title: STEP_LIVE_TITLE,
+        body: [
+          REQUESTS_TO_EMAIL,
+          ...(state.leadCountLive ? [REQUESTS_WEEKLY, REQUESTS_NOT_CALLS] : []),
+          ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []),
+          STEP_AFTER.cancel,
+        ],
+      }
+    : { title: STEP_AFTER.title, body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []), STEP_AFTER.cancel] };
   const steps: { title: string; body: string[] }[] = [
     { title: STEP_BUILD.title, body: [STEP_BUILD.body] },
     { title: STEP_LOOK.title, body: [STEP_LOOK.body] },
+    ...(state.factConfirmStep ? [{ title: STEP_CHECK.title, body: [STEP_CHECK.before, STEP_CHECK.wrong, STEP_CHECK_HELD] }] : []),
     { title: pay.title, body: [pay.body] },
-    {
-      title: STEP_AFTER.title,
-      body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []), STEP_AFTER.cancel],
-    },
+    lastStep,
   ];
 
-  const willNot = [...WILL_NOT_BEFORE_DOMAIN, DOMAIN_IF_WE_REGISTER, ...WILL_NOT_AFTER_DOMAIN];
+  // V5-N1 only under LEAD_CAPTURE_LIVE, which needs ADR-0028 LF7's fence and its proof.
+  const willNot = [
+    ...WILL_NOT_BEFORE_DOMAIN,
+    DOMAIN_IF_WE_REGISTER,
+    ...WILL_NOT_AFTER_DOMAIN,
+    ...(state.leadCaptureLive ? [WILL_NOT_SELL_REQUESTS] : []),
+  ];
 
   const questions: { q: string; a: ReactNode }[] = [
     { q: FAQ_GOOGLE.q, a: <p>{`${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}`}</p> },
-    { q: FAQ_CALLS.q, a: <p>{FAQ_CALLS.a}</p> },
+    {
+      q: FAQ_CALLS.q,
+      // K3-Q2 word for word; V5-Q2 after it only where the count is real and reaches the owner.
+      a: (
+        <>
+          <p>{FAQ_CALLS.a}</p>
+          {state.leadCountLive && state.leadsReachOwner ? <p>{FAQ_CALLS_COUNT}</p> : null}
+        </>
+      ),
+    },
     ...(state.qaEveryPageConfirmed ? [{ q: FAQ_AI.q, a: <p>{FAQ_AI.a}</p> }] : []),
     { q: FAQ_DOMAIN.q, a: <p>{`${DOMAIN_IF_WE_REGISTER} ${FAQ_DOMAIN.rest}`}</p> },
     {
@@ -156,7 +200,7 @@ export function Landing({ state }: { state: LandingState }) {
         </>
       ),
     },
-    { q: FAQ_TIME.q, a: <p>{state.inbox ? FAQ_TIME.withAddress : FAQ_TIME.withoutAddress}</p> },
+    { q: FAQ_TIME.q, a: <p>{state.inbox ? FAQ_TIME.withAddress : FAQ_TIME.checkFacts}</p> },
     { q: FAQ_LOCATIONS.q, a: <p>{FAQ_LOCATIONS.a}</p> },
     ...(state.privacyPage && state.termsPage ? [{ q: FAQ_TERMS.q, a: <p>{FAQ_TERMS.a}</p> }] : []),
   ];
@@ -185,7 +229,7 @@ export function Landing({ state }: { state: LandingState }) {
           <div className="np-container hero-grid">
             <div className="hero-words">
               <p className="np-eyebrow hero-eyebrow">{HERO_EYEBROW}</p>
-              <h1 className="np-display">{HERO_HEADLINE}</h1>
+              <h1 className="np-display">{state.leadsReachOwner ? HERO_HEADLINE_LEADS : HERO_HEADLINE}</h1>
               <p className="np-lead hero-sub">{HERO_SUBHEAD}</p>
               <div className="hero-ask">
                 <a className="np-btn np-btn-primary hero-cta" href="#get-started">
@@ -256,8 +300,31 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 13.2, after the strip (spec 13.1). */}
-        <WhoWeBuildFor />
+        {/* 14.4, in the slot the template band used to take (14.1 place 4). */}
+        <OnAPhone state={state} />
+
+        {/* 14.6: 8.5 steps 1 and 2, V5-W1 to W4 under the confirm step, the pay
+            step by the live gate, then after you pay. */}
+        <section className="np-section" id="how-it-works">
+          <div className="np-container">
+            <h2 className="np-h1 sec-title">How it works</h2>
+            <ol className="how-steps">
+              {steps.map((s, i) => (
+                <li key={s.title} className="how-step">
+                  <span className="np-step-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <h3 className="np-h3">{s.title}</h3>
+                  {s.body.map((b) => (
+                    <p key={b} className="how-body">
+                      {b}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
         {/* 12.5. The ladder lines render here and again above the cards, on
             purpose (approved). */}
@@ -286,33 +353,13 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* 13.4, after what you get. */}
+        {/* 14.8, after what you get (14.1 place 8). */}
+        <WhoWeBuildFor />
+
+        {/* 13.4, kept (14.9). */}
         <ListingAndSite />
 
-        {/* 12.6: 8.5 steps 1 and 2 until version L, the pay step by the live
-            gate, then after you pay. */}
-        <section className="np-section" id="how-it-works">
-          <div className="np-container">
-            <h2 className="np-h1 sec-title">How it works</h2>
-            <ol className="how-steps">
-              {steps.map((s, i) => (
-                <li key={s.title} className="how-step">
-                  <span className="np-step-num" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <h3 className="np-h3">{s.title}</h3>
-                  {s.body.map((b) => (
-                    <p key={b} className="how-body">
-                      {b}
-                    </p>
-                  ))}
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        {/* 13.5 with 13.7 merged in, after how it works. */}
+        {/* 14.10: the heading and the turns-away list; its rows moved to 14.4. */}
         <CheckedBeforeYouSee />
 
         {/* 12.7: the one line above the ladder, then the ladder as approved. */}
@@ -444,7 +491,7 @@ function splitFirst(text: string): [string, string] {
   return i < 0 ? [text, ""] : [text.slice(0, i + 1), text.slice(i + 2)];
 }
 
-type IconName = "site" | "pages" | "phone" | "check" | "lock" | "camera" | "globe" | "pin" | "link" | "no";
+type IconName = "site" | "pages" | "phone" | "check" | "lock" | "camera" | "globe" | "pin" | "link" | "no" | "follow" | "text" | "form" | "mail" | "count";
 
 /** Decorative line icons, 24px grid, stroke only, hidden from assistive tech. */
 function Icon({ name }: { name: IconName }) {
@@ -498,6 +545,27 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M5.6 5.6l12.8 12.8" />
     </>
   ),
+  // A bar at the foot of a screen, with the page moving over it.
+  follow: (
+    <>
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M9 7.5h6M9 10.5h6M6 16.5h12" />
+    </>
+  ),
+  text: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4.5 3.5v-3.5h-1a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" />,
+  form: (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h4" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M3.5 7l8.5 6 8.5-6" />
+    </>
+  ),
+  count: <path d="M5 19.5V13M10 19.5V8.5M15 19.5V11M20 19.5V5M3.5 19.5h18" />,
 };
 
 
@@ -519,7 +587,7 @@ function WhoWeBuildFor() {
       <div className="np-container">
         <div className="sec-head">
           <h2 className="np-h1 sec-title">{WHO_HEADING}</h2>
-          <p className="np-lead sec-lead">{WHO_LEAD}</p>
+          <p className="np-lead sec-lead">{WHO_LEAD_V5}</p>
         </div>
         <ul className="who-grid">
           {WHO_ROWS.map((row, i) => (
@@ -565,38 +633,90 @@ function ListingAndSite() {
 }
 
 /**
- * 13.5. Row 4 prints only from `LANDING_PROOF_RUN` (C2). Row 1 is refused
- * (INV-16); row 5 is off while the bookkeeping row ships. Rows 2 and 3 left
- * with the design showcase in sprint ll1 (Brendan: stop revealing the
- * templates): row 2's caption and medians are per design and row 3 counts the
- * designs' versions, so neither stands without naming the designs, and no
- * replacement sentence is written here. `speedRow` still reads the record, so
- * the run stays checked against its files.
+ * 14.4, what your site does on a customer's phone. Rows 1 to 3 now; rows 4 to
+ * 6 are the measured rows that left 13.5, printed only from
+ * `LANDING_PROOF_RUN` exactly as before (C1, C2, KK8-R1) with V5-P5's caption
+ * and no per-design list; rows 7 to 9 only under `LEADS_REACH_OWNER` (and
+ * `LEAD_COUNT_LIVE` for 9). The DOM keeps 14.4's order; the grid puts the
+ * measured rows beside the others.
  */
-function CheckedBeforeYouSee() {
+function OnAPhone({ state }: { state: LandingState }) {
+  const speed = speedRow();
   const offHost = offHostRow();
+  const now: { icon: IconName; text: string }[] = [
+    { icon: "phone", text: state.phoneEveryPageConfirmed ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY },
+    { icon: "follow", text: state.phoneEveryPageConfirmed ? PHONE_CALL_FOLLOWS : PHONE_CALL_FOLLOWS_IF_ANY },
+    { icon: "text", text: PHONE_TEXT },
+  ];
+  const requests: { icon: IconName; text: string }[] = state.leadsReachOwner
+    ? [
+        { icon: "form", text: PHONE_QUOTE_FORM },
+        { icon: "mail", text: REQUESTS_TO_EMAIL },
+        ...(state.leadCountLive ? [{ icon: "count" as const, text: `${REQUESTS_WEEKLY} ${REQUESTS_NOT_CALLS}` }] : []),
+      ]
+    : [];
+  const rowList = (rows: { icon: IconName; text: string }[], cls: string) => (
+    <ul className={cls}>
+      {rows.map((r) => (
+        <li key={r.text}>
+          <Icon name={r.icon} />
+          <p>{r.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <section className="np-section on-ink" id="checked">
-      <div className="np-container chk-grid">
-        <div className="chk-main">
-          <h2 className="np-h1 sec-title">{CHECKED_HEADING}</h2>
-          {offHost ? (
-            <ul className="chk-rows">
-              <li className="chk-row">
-                <p className="chk-figure">0</p>
-                <p className="chk-caption">{CHECKED_OFFHOST}</p>
-              </li>
-            </ul>
-          ) : null}
-          {offHost && LANDING_PROOF_RUN ? (
-            <div className="chk-note">
-              <p>{CHECKED_NOTE}</p>
-              <p>
-                <time dateTime={LANDING_PROOF_RUN.date}>{proofDateLabel(LANDING_PROOF_RUN.date)}</time>
-              </p>
+    <section className="np-section" id="on-a-phone">
+      <div className="np-container">
+        <div className="sec-head">
+          <h2 className="np-h1 sec-title">{PHONE_HEADING}</h2>
+          <p className="np-lead sec-lead">{PHONE_LEAD}</p>
+        </div>
+        <div className="ph-grid">
+          {rowList(now, "ph-list")}
+          {speed || offHost ? (
+            <div className="chk-proof">
+              <ul className="chk-rows">
+                {speed ? (
+                  <li className="chk-row">
+                    <p className="chk-figure">{speedFigure(speed)}</p>
+                    <p className="chk-caption">{PHONE_SPEED}</p>
+                  </li>
+                ) : null}
+                {offHost ? (
+                  <li className="chk-row">
+                    <p className="chk-figure">0</p>
+                    <p className="chk-caption">{CHECKED_OFFHOST}</p>
+                  </li>
+                ) : null}
+              </ul>
+              {LANDING_PROOF_RUN ? (
+                <div className="chk-note">
+                  <p>{CHECKED_NOTE}</p>
+                  <p>
+                    <time dateTime={LANDING_PROOF_RUN.date}>{proofDateLabel(LANDING_PROOF_RUN.date)}</time>
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : null}
+          {requests.length > 0 ? rowList(requests, "ph-list ph-later") : null}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 14.10. The heading and 13.7's turns-away list. Rows 2, 4 and the note moved
+ * to 14.4; row 3 is removed (it counted the design versions); row 1 stays
+ * refused (INV-16).
+ */
+function CheckedBeforeYouSee() {
+  return (
+    <section className="np-section on-ink" id="checked">
+      <div className="np-container">
+        <h2 className="np-h1 sec-title">{CHECKED_HEADING}</h2>
         <div className="chk-away">
           <h3 className="np-h3">{TURNS_AWAY_HEADING}</h3>
           <ul>
@@ -898,8 +1018,8 @@ export const LANDING_CSS = minifyCss(`
 .ls-note p{margin:0;font-weight:700}
 
 /* How it works: four nodes on one drawn line, no cards. */
-.lp #how-it-works{background:var(--np-surface-alt)}
-.how-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 24px}
+.lp #how-it-works,.lp #who-we-build-for{background:var(--np-surface-alt)}
+.how-steps{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:32px 24px}
 .how-step{position:relative;display:flex;flex-direction:column;gap:12px}
 .how-step:not(:last-child)::after{content:"";position:absolute;top:21px;left:56px;right:-12px;height:2px;border-radius:2px;background:var(--np-edge);opacity:.45}
 .lp .how-step .np-step-num{width:44px;height:44px;margin-bottom:8px;border:2px solid var(--np-accent);background:var(--np-surface);
@@ -907,20 +1027,29 @@ export const LANDING_CSS = minifyCss(`
 .how-step .np-h3{max-width:20ch}
 .how-body{margin:0;color:var(--np-ink-muted);max-width:34ch}
 
-/* Checked, on ink, with what the check turns away as a raised panel. */
-.chk-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px 64px;align-items:start}
-.lp #checked .sec-title{color:var(--np-surface)}
+/* 14.4, on a phone: the rows ruled on the left, the measured rows in a
+   panel beside them; rows 7 to 9 under the first list when they render. */
+.ph-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-areas:"now proof" "later proof";gap:0 64px;align-items:start}
+.ph-list{grid-area:now;list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
+.ph-later{grid-area:later;border-top:0}
+.ph-list li{display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--np-line)}
+.ph-list .ico{display:inline-grid;place-items:center;width:44px;height:44px;padding:10px;border-radius:var(--np-radius-m);background:var(--np-accent-tint);color:var(--np-accent)}
+.ph-list p{margin:0;padding-top:9px}
+.chk-proof{grid-area:proof;padding:28px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface-alt)}
 .chk-rows{list-style:none;margin:0;padding:0}
-.chk-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 28px;align-items:baseline;padding:24px 0;
-  border-top:1px solid var(--np-ink-line);border-bottom:1px solid var(--np-ink-line)}
-.chk-figure{margin:0;font-size:var(--np-figure);line-height:1;letter-spacing:-.02em;color:var(--np-surface)}
-.chk-caption{margin:0;color:var(--np-inverse)}
-.chk-note{margin-top:20px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--np-small);line-height:1.55;color:var(--np-inverse)}
+.chk-row{display:grid;gap:8px;padding:20px 0;border-bottom:1px solid var(--np-line)}
+.chk-row:first-child{padding-top:0}
+.chk-figure{margin:0;font-size:var(--np-figure);line-height:1;letter-spacing:-.02em;color:var(--np-ink)}
+.chk-caption{margin:0;color:var(--np-ink-muted)}
+.chk-note{margin-top:16px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--np-small);line-height:1.55;color:var(--np-ink-muted)}
 .chk-note p{margin:0}
-.chk-note time{color:var(--np-surface);font-weight:700}
+.chk-note time{color:var(--np-ink);font-weight:700}
+
+/* 14.10, on ink: the heading, then what the check turns away as a raised panel. */
+.lp #checked .sec-title{color:var(--np-surface)}
 .chk-away{padding:28px;border-radius:var(--np-radius-l);background:var(--np-ink-raised);border:1px solid var(--np-ink-line)}
 .chk-away .np-h3{margin:0 0 8px;color:var(--np-surface)}
-.chk-away ul{list-style:none;margin:0;padding:0}
+.chk-away ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
 .chk-away li{display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--np-ink-line)}
 .chk-away li p{margin:0;padding-top:10px;color:var(--np-surface)}
 .chk-close{margin:16px 0 0;font-weight:700;color:var(--np-surface)}
@@ -989,12 +1118,21 @@ export const LANDING_CSS = minifyCss(`
 .interest-sent{grid-column:1/-1;max-width:52ch}
 
 @media (max-width:1060px){
-  .how-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .how-step:nth-child(2)::after{display:none}
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:28px}
   .stats .stat-lead{grid-column:1/-1;padding-bottom:24px;border-bottom:1px solid var(--np-ink-line)}
   .stats li:nth-child(2){padding-left:0;border-left:0}
-  .chk-grid{grid-template-columns:1fr}
+  .ph-grid{grid-template-columns:1fr;grid-template-areas:"now" "proof" "later";row-gap:24px}
+  .ph-later{border-top:1px solid var(--np-line)}
+}
+/* Five nodes need about 1060px in a row; below that the line runs down the left. */
+@media (max-width:1060px){
+  .how-steps{grid-auto-flow:row;grid-template-columns:1fr;gap:0}
+  .how-step{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:8px;padding-bottom:32px}
+  .how-step:last-child{padding-bottom:0}
+  .lp .how-step .np-step-num{grid-row:1/span 6;margin:0}
+  .how-step>:not(.np-step-num){grid-column:2}
+  .how-step .np-h3{padding-top:9px}
+  .how-step:not(:last-child)::after{display:block;top:56px;bottom:12px;left:21px;right:auto;width:2px;height:auto}
 }
 @media (max-width:900px){
   .hero-grid{grid-template-columns:1fr;gap:32px}
@@ -1029,14 +1167,7 @@ export const LANDING_CSS = minifyCss(`
   .get-lead{padding-top:9px}
   .get-ladder{align-items:flex-start;padding:20px}
   .ls-card{padding:20px}
-  .how-steps{grid-template-columns:1fr;gap:0}
-  .how-step{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:8px;padding-bottom:32px}
-  .how-step:last-child{padding-bottom:0}
-  .lp .how-step .np-step-num{grid-row:1/span 6;margin:0}
-  .how-step>:not(.np-step-num){grid-column:2}
-  .how-step .np-h3{padding-top:9px}
-  .how-step:not(:last-child)::after,.how-step:nth-child(2)::after{display:block;top:56px;bottom:12px;left:21px;right:auto;width:2px;height:auto}
-  .chk-row{grid-template-columns:1fr;padding:20px 0}
+  .chk-away ul{grid-template-columns:1fr}
   .chk-away{padding:20px}
   .interest-form{padding:20px}
   .faq-a{padding-right:4px}

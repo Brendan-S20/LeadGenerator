@@ -1,3 +1,5 @@
+import { PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
+
 /**
  * Control-host surfaces that are built but may not serve yet. Each flag is a
  * code constant, not an env var, so turning one on is a reviewed commit with
@@ -82,3 +84,21 @@ export const CONTACT_INBOX_LIVE = false as boolean;
 export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null {
   return live ? CONTACT_INBOX : null;
 }
+
+/**
+ * docs/copy-funnel-spec.md 14.0 and docs/03 "Ruling 2026-10-01 (sprint ll1)",
+ * Part 2. `LEAD_CAPTURE_LIVE` is true only when ADR-0028's LF1 to LF10 are all
+ * met on a deployment that can serve a real tenant; `LEAD_COUNT_LIVE` when the
+ * owner's weekly count is built as Part 1 defines it (stored requests minus
+ * those marked not a request, weeks with zero shown). Both false: the form is
+ * not built. Turning either on is a reviewed commit that cites the ruling.
+ */
+export const LEAD_CAPTURE_LIVE = false as boolean;
+export const LEAD_COUNT_LIVE = false as boolean;
+
+/**
+ * 14.0: lead capture is live and a paid site is public at purchase. Derived,
+ * never set by hand (the ruling's words). Every line that tells a buyer
+ * requests reach him renders only under this.
+ */
+export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW;

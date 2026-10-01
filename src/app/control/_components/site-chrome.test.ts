@@ -49,7 +49,7 @@ describe("footer", () => {
     ]);
   });
 
-  it("renders KK10-E1, the links, K3-G1 and DISCLOSURE_GBP, and no bracket, address or inbox while the flags are off", () => {
+  it("renders KK10-E1, the links and K3-G1, no DISCLOSURE_GBP (the footer states no price, ruling ll1), and no bracket, address or inbox while the flags are off", () => {
     expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
     expect(CONTACT_INBOX_LIVE).toBe(false);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
@@ -59,7 +59,8 @@ describe("footer", () => {
     expect(html).not.toContain(FOOTER_SERVICE_LINE);
     expect(html).not.toContain(CONTACT_INBOX);
     expect(html).not.toContain("mailto:");
-    expect(html).toContain(`<p class="np-footer-disclosure">${DISCLOSURE_GBP}</p>`);
+    expect(html).not.toContain(DISCLOSURE_GBP);
+    expect(html).not.toContain("np-footer-disclosure");
     expect(html).not.toContain("np-footer-contact");
     expect(html).not.toMatch(/\[[A-Z][A-Z ,]+\]/);
     expect(html).not.toContain('href="/privacy"');

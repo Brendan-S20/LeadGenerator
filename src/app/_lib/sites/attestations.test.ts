@@ -320,6 +320,10 @@ describe("no page is built from this store", () => {
     // kk31: the ops tenant detail reads one copy constant (PRACTICE_AREA_LABELS)
     // to show the practice area by its approved label; no store, no page built.
     "app/_lib/ops/tenant-detail.ts",
+    // ll2, landing v5: the landing reads one flag constant
+    // (FACT_CONFIRM_STEP_ENABLED from fact-confirm-flag) to choose its step
+    // count; it builds no page from the store and reads no row.
+    "app/control/_components/landing-conditions.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {

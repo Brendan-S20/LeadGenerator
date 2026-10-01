@@ -13,6 +13,7 @@ import {
   OFFER_EXPORT_SITE,
   PREVIEW_BANNER_LINE,
   PRIVATE_LINK_ONLY,
+  PURCHASE_INCLUDES_DOMAIN_FLOW,
 } from "@/lib/render/html";
 import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
 import { RECEIPT_NOTICE } from "@/app/_lib/accounts/notices";
@@ -76,7 +77,16 @@ import {
   WILL_NOT_HEADING,
 } from "./_components/landing-copy";
 import { firstSentence, founderNoteSentences, Landing, LANDING_CSS, LANDING_FONT_CSS } from "./_components/landing";
-import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE } from "./_components/launch-flags";
+import {
+  ASSUMED_NAME_FILING_RECORDED,
+  CONTACT_INBOX,
+  CONTACT_INBOX_LIVE,
+  LEAD_CAPTURE_LIVE,
+  LEAD_COUNT_LIVE,
+  LEADS_REACH_OWNER,
+} from "./_components/launch-flags";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
+import { FACTS_HELD_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
 import {
   checkNetworkLog,
   LANDING_PROOF_RUN,
@@ -151,6 +161,8 @@ const KK3 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk3): landing v2
 const KK10 = DOC.slice(DOC.indexOf("## Ruling 2026-09-30 (sprint kk10)"), DOC.indexOf("## Pre-launch checklist"));
 /** docs/03 "Ruling 2026-09-29 (sprint kk4)": landing v3 additions, section 13, to the kk5 status. */
 const KK4 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk4)"), DOC.indexOf("**Status 2026-09-29 (sprint kk5"));
+/** docs/03 "Ruling 2026-10-01 (sprint ll1)", Part 1: landing v5. */
+const LL1 = DOC.slice(DOC.indexOf("## Ruling 2026-10-01 (sprint ll1)"), DOC.indexOf("### Part 2. ADR-0028"));
 
 /** The line is quoted in the sprint gg ruling, word for word. */
 function approved(text: string): void {
@@ -627,12 +639,12 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html).toContain('href="/#questions"');
   });
 
-  it("one footer, with KK10-E1 as its first line and DISCLOSURE_GBP", async () => {
+  it("one footer, with KK10-E1 as its first line; DISCLOSURE_GBP left the footer, which states no price (ruling ll1)", async () => {
     const html = await landing();
     expect(html.match(/<footer class="np-footer">/g)).toHaveLength(1);
     expect(html).toContain(`<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`);
     expect(html).not.toContain("CustomerReady, a product of The North.");
-    expect(html).toContain(`<p class="np-footer-disclosure">${DISCLOSURE_GBP}</p>`);
+    expect(html.slice(html.indexOf('<footer class="np-footer">'))).not.toContain(DISCLOSURE_GBP);
   });
 
   it("while the privacy, terms and samples flags are off, nothing links to them, the form included", async () => {
@@ -652,13 +664,13 @@ describe("sprint kk: header nav, footer, anchors", () => {
     // none of its own. The photo sentence is FOUNDATION_PHOTO_SENTENCE, on the
     // card and in step 4.
     expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
-      // kk4, pinned: 13.2's heading, then 13.4's build line and its imported
-      // RANKINGS_NOTHING_MOVES, both above How it works.
+      // v5 order (14.1): How it works now comes before what you get and the
+      // kk4 bands; the sentences are the same approved ones.
+      "We build it first",
+      "We send you a link so you can add photos from your phone",
       "Who we build for",
       "We build the site and host it",
       "We don't change anything on your current site, and the site we build for you stays at a private link",
-      "We build it first",
-      "We send you a link so you can add photos from your phone",
       "We send you a link so you can add photos from your phone",
       "We don't change anything on your current site, and the site we build for you stays at a private link",
     ]);
@@ -713,7 +725,6 @@ const K3_LINES: string[] = [
   FAQ_AI.a,
   FAQ_TIME.q,
   FAQ_TIME.withAddress,
-  FAQ_TIME.withoutAddress,
   FAQ_LOCATIONS.q,
   FAQ_LOCATIONS.a,
   FAQ_TERMS.q,
@@ -793,8 +804,8 @@ const LABELS = new Set<string>([
   "CustomerReady",
   "CustomerReady, home",
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
-  // 13.5's figure and the run's date, from LANDING_PROOF_RUN, never typed
-  // (kk4 C2). Rows 2 and 3 left with the showcase (ll1).
+  // 14.4's figures and the run's date, from LANDING_PROOF_RUN, never typed
+  // (kk4 C1 and C2, ruling ll1 V5-P5).
   ...proofLabels(LANDING_PROOF_RUN),
   "1",
   "2",
@@ -807,7 +818,6 @@ const LABELS = new Set<string>([
 /** Every kk4 line the page renders or may render, each a constant in landing-copy.ts. */
 const K4_LINES: string[] = [
   COPY.WHO_HEADING,
-  COPY.WHO_LEAD,
   ...COPY.WHO_ROWS.flatMap((r) => [r.kinds, r.site]),
   COPY.LISTING_HEADING,
   COPY.LISTING_PROFILE.label,
@@ -830,6 +840,41 @@ const K4_LINES: string[] = [
 ];
 const PINNED_KK4 = [...KK4.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string).filter((l) => l !== "...");
 
+/** Every v5 line, each one constant in landing-copy.ts, each quoted in the ll1 ruling as Approved. */
+const V5_NOW: string[] = [
+  COPY.PHONE_HEADING,
+  COPY.PHONE_LEAD,
+  COPY.PHONE_CALL_FOLLOWS_IF_ANY,
+  COPY.PHONE_TEXT,
+  COPY.PHONE_SPEED,
+  COPY.STEP_CHECK.title,
+  COPY.STEP_CHECK.before,
+  COPY.STEP_CHECK.wrong,
+  COPY.STEP_CHECK_HELD,
+  COPY.WHO_LEAD_V5,
+  COPY.FAQ_TIME.checkFacts,
+];
+/** Approved, behind a flag that is false today: none renders now. */
+const V5_GATED: string[] = [
+  COPY.PHONE_CALL_FOLLOWS,
+  COPY.SAMPLES_INTRO_V5,
+  COPY.WILL_NOT_SELL_REQUESTS,
+];
+/** Approved, under `LEADS_REACH_OWNER` (and `LEAD_COUNT_LIVE` where the ruling says): none renders now. */
+const V5_LEADS: string[] = [
+  COPY.HERO_HEADLINE_LEADS,
+  COPY.PHONE_QUOTE_FORM,
+  COPY.REQUESTS_TO_EMAIL,
+  COPY.REQUESTS_WEEKLY,
+  COPY.REQUESTS_NOT_CALLS,
+  COPY.STEP_LIVE_TITLE,
+  COPY.GET_QUOTE_FORM,
+  COPY.FAQ_CALLS_COUNT,
+];
+const V5_LINES = [...V5_NOW, ...V5_GATED, ...V5_LEADS];
+/** `Approved: "..."`, and the gated form `Approved, under \`FLAG\`: "..."` the ll1 ruling also uses. */
+const PINNED_LL1 = [...LL1.matchAll(/Approved(?:, [^:"]*)?: "([^"]+)"/g)].map((m) => m[1] as string);
+
 /** Every kk10 line the page or its footer renders or may render, each a constant in landing-copy.ts. */
 const K10_LINES: string[] = [
   COPY.FOUNDER_HEADING,
@@ -843,12 +888,22 @@ const PINNED_KK10 = [...KK10.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] a
 /** K3-H2 "as a statement", which the ruling quotes as the sentence to import, derived from the headline. */
 const FOUNDER_STATEMENT = COPY.asStatement(HERO_HEADLINE);
 
-/** The labels 13.5 prints: row 4's figure and the run's date. Empty while the row is off. */
+/**
+ * The labels 14.4 prints from the record: the speed range (V5-P5's figure,
+ * with no per-design medians since ll1), "0" and the run's date. Empty while
+ * both rows are off.
+ */
 function proofLabels(run: ProofRun | null): string[] {
-  return offHostRow(run) && run ? ["0", proofDateLabel(run.date)] : [];
+  const out: string[] = [];
+  const speed = speedRow(run);
+  if (speed) out.push(speedFigure(speed));
+  if (offHostRow(run)) out.push("0");
+  if (run && (speed || offHostRow(run))) out.push(proofDateLabel(run.date));
+  return out;
 }
 
 const CORPUS = [
+  ...V5_LINES,
   ...K10_LINES,
   FOUNDER_STATEMENT,
   ...K4_LINES,
@@ -876,6 +931,10 @@ const ALL_ON: LandingState = {
   samplesGallery: true,
   inbox: CONTACT_INBOX,
   dbaFiled: true,
+  factConfirmStep: true,
+  leadCaptureLive: true,
+  leadCountLive: true,
+  leadsReachOwner: true,
 };
 
 function view(state: Partial<LandingState> = {}): string {
@@ -1059,13 +1118,17 @@ describe("kk3: the page, section by section", () => {
 
   it("12.5: D1, D3's fallback, D5, D6; D2 and D4 wait on the pipeline's confirmations", async () => {
     const html = await landing();
-    for (const line of [GET_WEBSITE, GET_PHONE_IF_ANY, GET_HOSTING, GET_PHOTO_LINK]) {
+    for (const line of [GET_WEBSITE, GET_HOSTING, GET_PHOTO_LINK]) {
       const cut = line.indexOf(". ");
       const lead = cut < 0 ? line : line.slice(0, cut + 1);
       expect(html, line).toContain(`<p class="get-lead">${lead}</p>`);
       if (cut >= 0) expect(html, line).toContain(`<p class="get-rest">${line.slice(cut + 2)}</p>`);
     }
     for (const off of [GET_PAGES, GET_PHONE_EVERY_PAGE, GET_CHECKED.split(". ")[0] as string]) expect(html, off).not.toContain(off);
+    // 14.7: the phone line moved to 14.4 and is printed once, there.
+    expect(html.split(GET_PHONE_IF_ANY)).toHaveLength(2);
+    expect(html).toContain(`<p>${GET_PHONE_IF_ANY}</p>`);
+    expect(html.indexOf(GET_PHONE_IF_ANY)).toBeLessThan(html.indexOf('id="what-you-get"'));
     const on = text(view({ pageSetConfirmed: true, qaEveryPageConfirmed: true }));
     expect(on).toContain(GET_PAGES);
     expect(on).toContain(GET_CHECKED.split(". ")[1]);
@@ -1082,12 +1145,21 @@ describe("kk3: the page, section by section", () => {
     expect(text(view(BASE))).toContain(GET_PHONE_IF_ANY);
   });
 
-  it("12.6: 8.5 steps 1 and 2, then the pay step, then after you pay; no step 4 on corrections", async () => {
+  it("12.6 and 14.6: 8.5 steps 1 and 2, V5-W1 to W4 while the confirm step gates checkout, the pay step, then after you pay; no step on corrections", async () => {
     const html = await landing();
-    const order = [STEP_BUILD.title, STEP_LOOK.title, STEP_PAY_TEST.title, STEP_AFTER.title].map((t) => html.indexOf(`<h3 class="np-h3">${t}</h3>`));
+    const order = [STEP_BUILD.title, STEP_LOOK.title, COPY.STEP_CHECK.title, STEP_PAY_TEST.title, STEP_AFTER.title].map((t) =>
+      html.indexOf(`<h3 class="np-h3">${t}</h3>`),
+    );
     for (const i of order) expect(i).toBeGreaterThan(0);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html.match(/<li class="how-step">/g)).toHaveLength(4);
+    expect(html.match(/<li class="how-step">/g)).toHaveLength(5);
+    expect(html).toContain(
+      `<h3 class="np-h3">${COPY.STEP_CHECK.title}</h3><p class="how-body">${COPY.STEP_CHECK.before}</p><p class="how-body">${COPY.STEP_CHECK.wrong}</p><p class="how-body">${COPY.STEP_CHECK_HELD}</p>`,
+    );
+    // Off with the flag: four steps, and none of V5-W1 to W4.
+    const off = text(view({ factConfirmStep: false }));
+    expect(off.match(/<li class="how-step">/g)).toHaveLength(4);
+    for (const line of [COPY.STEP_CHECK.title, COPY.STEP_CHECK.before, COPY.STEP_CHECK.wrong, COPY.STEP_CHECK_HELD]) expect(off).not.toContain(line);
     expect(html).toContain(
       `<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p><p class="how-body">${STEP_AFTER.cancel}</p>`,
     );
@@ -1156,7 +1228,7 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<p class="np-small fine">${FORM_FINE_PRINT}</p>`);
   });
 
-  it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8's fallback and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {
+  it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8 (V5-Q8 since ll1) and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {
     const html = await landing();
     expect(html).not.toMatch(/<script|onclick|onClick/);
     const qs = [...html.matchAll(/<summary><span class="faq-q">([^<]*)<\/span><\/summary>/g)].map((m) => m[1]);
@@ -1165,7 +1237,7 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}</p></div>`);
     expect(DISCLOSURE_GBP.startsWith(`${firstSentence(DISCLOSURE_GBP)} `)).toBe(true);
     expect(firstSentence(DISCLOSURE_GBP)).toMatch(/free to create and manage yourself\.$/);
-    expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.withoutAddress}</p></div>`);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.checkFacts}</p></div>`);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_LOCATIONS.a}</p></div>`);
     expect(html).not.toContain(FAQ_AI.q);
     expect(html).not.toContain(FAQ_TERMS.q);
@@ -1180,7 +1252,7 @@ describe("kk3: the page, section by section", () => {
 
   it("K3-Q8's full answer only while the inbox renders on the page, and the footer renders it (KK10-C1)", () => {
     const without = text(view({ inbox: null }));
-    expect(without).toContain(FAQ_TIME.withoutAddress);
+    expect(without).toContain(FAQ_TIME.checkFacts);
     expect(without).not.toContain("you tell us if a fact is wrong");
     expect(without).not.toContain('class="np-footer-contact"');
     for (const inbox of [CONTACT_INBOX, FAKE_INBOX]) {
@@ -1425,15 +1497,17 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(source).not.toMatch(/@\/lib\/design\/(themes|variation|contrast)/);
   });
 
-  it("13.1 order: who after the strip, listing after what you get, how after listing (13.3 retired, ll1), checked after how, ask after the refusals", async () => {
+  it("13.1 and 14.1 order: the strip, 14.4, how it works, what you get, who, listing, checked, pricing, the refusals, ask, about, questions, the form", async () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
     const order = [
       'class="stats"',
-      'id="who-we-build-for"',
-      'id="what-you-get"',
-      'id="listing"',
+      // v5 (14.1): 14.4 in the template band's slot, then how it works, what you get, who, listing.
+      'id="on-a-phone"',
       'id="how-it-works"',
+      'id="what-you-get"',
+      'id="who-we-build-for"',
+      'id="listing"',
       'id="checked"',
       'id="pricing"',
       'id="will-not"',
@@ -1509,7 +1583,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
   });
 
-  it("today's record (KK8-R1 pass on the offer-work build): every design meets the bar; row 2 stays off since ll1 all the same; row 4 prints 0; the run's date", async () => {
+  it("today's record (KK8-R1 pass on the offer-work build): every build meets the bar, so 14.4 prints 99 to 100 over V5-P5's caption, with no per-design list; 0; the run's date", async () => {
     const speed = speedRow();
     expect(speed?.map((r) => [r.theme, r.median])).toEqual([
       ["ironwood", 100],
@@ -1520,18 +1594,21 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     ]);
     expect(offHostRow()).toBe(true);
     const html = text(await landing());
-    // Row 2 left with the showcase (ll1): its caption and medians are per design.
-    expect(html).not.toContain("99 to 100");
-    expect(html.match(/<p class="chk-figure">/g)).toHaveLength(1);
+    expect(html).toContain(`<p class="chk-figure">99 to 100</p><p class="chk-caption">${COPY.PHONE_SPEED}</p>`);
+    expect(html.match(/<p class="chk-figure">/g)).toHaveLength(2);
+    expect(html).not.toContain("chk-designs");
     expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
     expect(html).toContain('<time dateTime="2026-09-29">September 29, 2026</time>');
     expect(LANDING_PROOF_RUN?.runDir).toBe("out/kk-landing-v5/proof");
   });
 
-  it("the page renders exactly the record: row 4 and the date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
+  it("the page renders exactly the record: the speed row, row 4 and the date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
     const html = text(await landing());
+    const speed = speedRow();
+    expect(html.includes(COPY.PHONE_SPEED)).toBe(speed !== null);
+    if (speed) expect(html).toContain(`<p class="chk-figure">${speedFigure(speed)}</p>`);
     expect(html.includes(COPY.CHECKED_OFFHOST)).toBe(offHostRow());
-    if (LANDING_PROOF_RUN && offHostRow()) {
+    if (LANDING_PROOF_RUN && (speed || offHostRow())) {
       expect(html).toContain(`<time dateTime="${LANDING_PROOF_RUN.date}">${proofDateLabel(LANDING_PROOF_RUN.date)}</time>`);
       expect(html).toContain(COPY.CHECKED_NOTE);
     } else {
@@ -1715,5 +1792,137 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
       "src/app/_lib/photos/copy.ts",
       "src/lib/providers/outbound/templates.ts",
     ]);
+  });
+});
+
+/**
+ * docs/03 "Ruling 2026-10-01 (sprint ll1)", Part 1: landing v5. Every v5 line
+ * is one constant quoted there as Approved; the refused lines and growth's
+ * un-recut drafts are in no source file; every line the ruling puts behind
+ * `LEADS_REACH_OWNER` (and `LEAD_COUNT_LIVE`) or `LEAD_CAPTURE_LIVE` is
+ * absent while those are false, and lands where 14 puts it when they are on.
+ */
+describe("ll1 ruling: landing v5", () => {
+  it("the ruling is where the test reads it, and every v5 line is quoted there as Approved, verbatim", () => {
+    expect(LL1.length).toBeGreaterThan(3000);
+    for (const line of V5_LINES) expect(PINNED_LL1, line).toContain(line);
+  });
+
+  it("the refused lines and the drafts the office re-cut are in no source file", () => {
+    for (const line of [
+      "We build your website. You answer the phone.",
+      "After you pay, your site goes public on your own domain.",
+      "Built for the phone call",
+      "Who else gets my quote requests?",
+      "Where do quote requests go?",
+      "a Call button stays at the bottom of the screen",
+      "Phone speed score out of 100, the middle of three runs.",
+      "asks for their name, their number and what they need",
+      "Each request goes to your email.",
+      "Each week you see how many requests came in.",
+      "A quote form on your site sends each request to your email.",
+      "We will not sell your quote requests or send them to anyone else.",
+      "Your site counts its quote requests, and you see the number each week.",
+      // 14.16, removed: the kk4 lead, K3-Q8's short answer, K3-S1's second sentence.
+      "Each kind of business gets its own page order and its own must-haves.",
+      "You look at your site. We haven't timed that with a real owner yet, so we won't give you a number.",
+      "Each site uses the designs and page order we use for that trade.",
+    ]) {
+      expect(filesContaining(line), line).toEqual([]);
+    }
+  });
+
+  it("the flags: both lead flags false, LEADS_REACH_OWNER derived and never set by hand, the page reads all four", () => {
+    expect(LEAD_CAPTURE_LIVE).toBe(false);
+    expect(LEAD_COUNT_LIVE).toBe(false);
+    expect(LEADS_REACH_OWNER).toBe(LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW);
+    expect(LEADS_REACH_OWNER).toBe(false);
+    const flags = readFileSync(join(process.cwd(), "src/app/control/_components/launch-flags.ts"), "utf8");
+    expect(flags).toContain("export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW;");
+    expect(BASE.leadCaptureLive).toBe(LEAD_CAPTURE_LIVE);
+    expect(BASE.leadCountLive).toBe(LEAD_COUNT_LIVE);
+    expect(BASE.leadsReachOwner).toBe(LEADS_REACH_OWNER);
+    expect(BASE.factConfirmStep).toBe(FACT_CONFIRM_STEP_ENABLED);
+  });
+
+  it("today: the v5 lines that may render do, and no gated line renders, in either form state", async () => {
+    for (const html of [text(await landing()), text(await landing("1"))]) {
+      for (const line of V5_NOW) expect(html, line).toContain(line);
+      for (const line of [...V5_GATED, ...V5_LEADS]) expect(html, line).not.toContain(line);
+      expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
+    }
+  });
+
+  it("LEADS_REACH_OWNER lines stay off whenever it is false, whatever else is on", () => {
+    for (const state of [
+      { ...ALL_ON, leadsReachOwner: false },
+      { ...ALL_ON, leadsReachOwner: false, leadCountLive: true, leadCaptureLive: true },
+      { leadCaptureLive: true },
+      { leadCountLive: true },
+    ]) {
+      const html = text(view(state));
+      for (const line of V5_LEADS) expect(html, `${JSON.stringify(state)} ${line}`).not.toContain(line);
+    }
+  });
+
+  it("under LEADS_REACH_OWNER: V5-H1 in K3-H2's place with the founder note on K3-H2, P6 and P7 in 14.4, D1 in what you get, W5 with P7; P8, P9 and Q2 only with the count", () => {
+    const on = text(view({ leadsReachOwner: true, leadCountLive: false, leadCaptureLive: true }));
+    expect(on).toContain(`<h1 class="np-display">${COPY.HERO_HEADLINE_LEADS}</h1>`);
+    expect(on).not.toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
+    expect(on).toContain(COPY.asStatement(HERO_HEADLINE));
+    expect(on).toContain(`<li><svg class="ico ico-form"`);
+    expect(on).toContain(`<p>${COPY.PHONE_QUOTE_FORM}</p>`);
+    expect(on).toContain(`<p class="get-lead">${COPY.GET_QUOTE_FORM}</p>`);
+    expect(on).toContain(`<h3 class="np-h3">${COPY.STEP_LIVE_TITLE}</h3><p class="how-body">${COPY.REQUESTS_TO_EMAIL}</p>`);
+    expect(on).not.toContain(STEP_AFTER.title);
+    for (const line of [COPY.REQUESTS_WEEKLY, COPY.REQUESTS_NOT_CALLS, COPY.FAQ_CALLS_COUNT]) expect(on, line).not.toContain(line);
+    const counted = text(view({ leadsReachOwner: true, leadCountLive: true, leadCaptureLive: true }));
+    expect(counted).toContain(`<p>${COPY.REQUESTS_WEEKLY} ${COPY.REQUESTS_NOT_CALLS}</p>`);
+    expect(counted).toContain(`<div class="faq-a"><p>${FAQ_CALLS.a}</p><p>${COPY.FAQ_CALLS_COUNT}</p></div>`);
+  });
+
+  it("V5-N1 only under LEAD_CAPTURE_LIVE, after K3-N7", () => {
+    expect(text(view())).not.toContain(COPY.WILL_NOT_SELL_REQUESTS);
+    const html = view({ leadCaptureLive: true });
+    const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="ask-anyone"'));
+    expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1]).at(-1)).toBe(COPY.WILL_NOT_SELL_REQUESTS);
+  });
+
+  it("V5-P3 under PHONE_EVERY_PAGE_CONFIRMED, V5-P3b otherwise; the phone line and P4 in 14.4", () => {
+    const off = text(view({ phoneEveryPageConfirmed: false }));
+    expect(off).toContain(`<p>${COPY.PHONE_CALL_FOLLOWS_IF_ANY}</p>`);
+    expect(off).not.toContain(COPY.PHONE_CALL_FOLLOWS);
+    const on = text(view({ phoneEveryPageConfirmed: true }));
+    expect(on).toContain(`<p>${COPY.PHONE_CALL_FOLLOWS}</p>`);
+    expect(on).not.toContain(COPY.PHONE_CALL_FOLLOWS_IF_ANY);
+    const phone = off.slice(off.indexOf('id="on-a-phone"'), off.indexOf('id="how-it-works"'));
+    for (const line of [GET_PHONE_IF_ANY, COPY.PHONE_CALL_FOLLOWS_IF_ANY, COPY.PHONE_TEXT]) expect(phone, line).toContain(line);
+  });
+
+  it("V5-W4 is its own constant, never sliced from the account's FACTS_HELD_LINE", () => {
+    expect(FACTS_HELD_LINE).toContain(COPY.STEP_CHECK_HELD);
+    const copy = readFileSync(join(process.cwd(), "src/app/control/_components/landing-copy.ts"), "utf8");
+    expect(copy).toContain(`export const STEP_CHECK_HELD = "${COPY.STEP_CHECK_HELD}";`);
+    for (const file of ["_components/landing.tsx", "_components/landing-copy.ts"]) {
+      expect(readFileSync(join(process.cwd(), "src/app/control", file), "utf8"), file).not.toContain("FACTS_HELD_LINE");
+    }
+  });
+
+  it("DISCLOSURE_GBP renders wherever a price is stated, the hero, the proof strip and under the ladder, and not in the footer", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html.split(DISCLOSURE_GBP)).toHaveLength(4);
+      expect(html).toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+      const ladder = html.slice(html.indexOf('<div class="tier-ladder">'), html.indexOf('id="will-not"'));
+      expect(ladder).toContain(`<p class="np-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html.slice(html.indexOf('<footer class="np-footer">'))).not.toContain(DISCLOSURE_GBP);
+    }
+  });
+
+  it("the motif and the wireframe: no live call control, and the rings never move", async () => {
+    for (const html of [await landing(), await landing("1"), view(ALL_ON)]) expect(html).not.toMatch(/href="(tel|sms):/);
+    const animated = [...LANDING_CSS.matchAll(/([^{}]+)\{[^{}]*animation[^{}]*\}/g)].map((m) => m[1] as string);
+    expect(animated.length).toBeGreaterThan(0);
+    for (const selector of animated) expect(selector).not.toMatch(/hv-rings|get-started|hv-pill|hv-dot/);
   });
 });
