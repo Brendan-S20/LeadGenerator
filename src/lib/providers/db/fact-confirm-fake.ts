@@ -14,6 +14,7 @@ import {
   byAttestationOrder,
   byCorrectionOrder,
   LOWER_UUID,
+  refuseSourceOffArea,
   sameResolveAct,
   validConfirmation,
   validCorrection,
@@ -111,11 +112,19 @@ export function fakeFactConfirmTables(ctx: FakeFactConfirmContext): FakeFactConf
         const tenant = ctx.tenantOrThrow(op, slug);
         const current = corrections.get(id);
         if (!current || current.tenantId !== tenant.id) throw new DbError("not_found", op, {}, "No such correction for this tenant.");
+        refuseSourceOffArea(op, correctionRow(current), act);
         if (current.resolvedAt !== null) {
           if (sameResolveAct(correctionRow(current), act)) return correctionRow(current);
           throw new DbError("conflict", op, {}, "This correction is already resolved.");
         }
-        const resolved: CorrectionRecord = { ...current, resolvedAt: act.resolvedAt, resolvedBy: act.resolvedBy, resolution: act.resolution };
+        // The source lands in the resolving write and in no other (0023's trigger).
+        const resolved: CorrectionRecord = {
+          ...current,
+          resolvedAt: act.resolvedAt,
+          resolvedBy: act.resolvedBy,
+          resolution: act.resolution,
+          ...(act.verifiedSource === undefined ? {} : { verifiedSource: act.verifiedSource }),
+        };
         corrections.set(id, resolved);
         return correctionRow(resolved);
       },

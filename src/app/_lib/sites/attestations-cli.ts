@@ -22,11 +22,12 @@ import { PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sour
  * confirms the same version. Either way the owner confirms again: resolving
  * never confirms on anyone's behalf. No free text is taken from the operator.
  *
- * A report naming `practiceArea` (docs/03 ruling kk27, item 2) resolves only
- * with `--verified-source "<name>"`, one of the ruling's sources, recorded
- * with the resolution. 0021's resolution columns (resolved_at, resolved_by,
- * resolution) cannot hold it, so until a migration adds a column for it such
- * a report is refused with the source named, never resolved without it.
+ * A report naming `practiceArea` (docs/03 rulings kk27 item 2, kk28) resolves
+ * only with `--verified-source "<name>"`, one of the ruling's sources, and the
+ * source is recorded with the resolution (0023's `verified_source`; the files
+ * store's resolved line). In postgres mode the provider reads that column, so
+ * until 0023 is applied the read fails and nothing resolves, the failure the
+ * ruling asks for.
  *
  * The wrapper is `scripts/fact-corrections.ts` (`npm run facts:corrections`);
  * it calls `runFactCorrectionsCli(process.argv.slice(2), io, { store:
@@ -125,20 +126,16 @@ export async function runFactCorrectionsCli(argv: readonly string[], io: FactCor
     io.err(USAGE);
     return 2;
   }
-  if (namesArea) {
-    io.err(
-      `fact-corrections: refused. This report names the practice area, and its resolution must record the source checked (${source}); 0021's resolution columns cannot record the source yet. Nothing was changed; a migration adding the source comes first.`,
-    );
-    return 1;
-  }
 
   try {
     const resolved = await deps.store.corrections.resolve(slug, id, {
       resolvedBy: operator.trim(),
       resolvedAt: (deps.now ?? (() => new Date()))().toISOString(),
       resolution: outcome,
+      ...(namesArea && source !== null ? { verifiedSource: source } : {}),
     });
-    io.out(`${slug}: report ${resolved.id} resolved ${resolved.resolution} by ${resolved.resolvedBy}. The owner confirms the facts again before a plan opens.`);
+    const verified = resolved.verifiedSource ? `, verified against ${resolved.verifiedSource}` : "";
+    io.out(`${slug}: report ${resolved.id} resolved ${resolved.resolution} by ${resolved.resolvedBy}${verified}. The owner confirms the facts again before a plan opens.`);
     return 0;
   } catch (err) {
     if (err instanceof AttestationStoreError && (err.code === "not_found" || err.code === "already_resolved")) {

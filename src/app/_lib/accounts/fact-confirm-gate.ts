@@ -15,7 +15,15 @@ export interface FactRow {
   readonly lines: readonly string[];
 }
 
-export type FactsUnavailableReason = "no_facts" | "store_unavailable" | "read_failed" | "no_site" | "site_without_inputs" | "site_out_of_date";
+export type FactsUnavailableReason =
+  | "no_facts"
+  | "store_unavailable"
+  | "read_failed"
+  | "no_site"
+  | "site_without_inputs"
+  | "site_out_of_date"
+  /** KK28-N1: the recorded name carries a licensed title (CPA, enrolled agent, ...) no licence on record names. */
+  | "licensed_title_in_name";
 
 export type FactsGate =
   | { readonly kind: "off" }

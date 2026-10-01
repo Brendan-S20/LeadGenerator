@@ -1,4 +1,5 @@
 import { BusinessFacts } from "@/lib/schemas/site";
+import { licensedTitleInNameUnsupported } from "@/lib/industry/offers";
 import { formatHours, hoursInWeekOrder } from "@/lib/render/html";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { factsDigest } from "@/app/_lib/sites/inputs";
@@ -115,6 +116,10 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
   if (!prospect) return unavailable("no_facts");
   const facts = BusinessFacts.parse(prospect.facts);
   if (statedFactKeys(facts).length === 0) return unavailable("no_facts");
+  // KK28-N1 (MCL 339.723): a licensed title in the name with no matching
+  // licence is refused at the record, so the owner is never asked to confirm
+  // it and no plan opens on it. The operator adds the licence, or fixes the name.
+  if (licensedTitleInNameUnsupported(facts)) return unavailable("licensed_title_in_name");
   const factsVersion = factsDigest(facts);
 
   try {

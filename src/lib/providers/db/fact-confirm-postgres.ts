@@ -31,6 +31,7 @@ import {
   FACT_ATTESTATIONS_TABLE,
   FACT_CORRECTIONS_TABLE,
   LOWER_UUID,
+  refuseSourceOffArea,
   sameResolveAct,
   validConfirmation,
   validCorrection,
@@ -41,6 +42,7 @@ import { SHA256_HEX } from "./rules";
 import {
   FACT_CONFIRM_FIELDS,
   FACT_CORRECTION_RESOLUTIONS,
+  FACT_CORRECTION_VERIFIED_SOURCES,
   type FactAttestationRow,
   type FactAttestationsTable,
   type FactCorrectionRow,
@@ -92,7 +94,8 @@ function toAttestation(raw: z.infer<typeof AttestationRaw>): FactAttestationRow 
   };
 }
 
-const CORRECTION_COLS = "id, facts_version, fields, note, reported_by, reported_at, resolved_at, resolved_by, resolution";
+/** `verified_source` is 0023's: this adapter needs 0023 applied before it serves a read. */
+const CORRECTION_COLS = "id, facts_version, fields, note, reported_by, reported_at, resolved_at, resolved_by, resolution, verified_source";
 
 const CorrectionRaw = z.object({
   id: z.string().regex(LOWER_UUID),
@@ -104,6 +107,7 @@ const CorrectionRaw = z.object({
   resolved_at: Timestamp.nullable(),
   resolved_by: z.string().nullable(),
   resolution: z.enum(FACT_CORRECTION_RESOLUTIONS).nullable(),
+  verified_source: z.enum(FACT_CORRECTION_VERIFIED_SOURCES).nullable(),
 });
 
 function toCorrection(raw: z.infer<typeof CorrectionRaw>): FactCorrectionRow {
@@ -117,6 +121,7 @@ function toCorrection(raw: z.infer<typeof CorrectionRaw>): FactCorrectionRow {
     resolvedAt: isoOrNull(raw.resolved_at),
     resolvedBy: raw.resolved_by,
     resolution: raw.resolution,
+    ...(raw.verified_source === null ? {} : { verifiedSource: raw.verified_source }),
   };
 }
 
@@ -244,15 +249,31 @@ export function postgresFactConfirmTables(h: PgHelpers): {
           const act = validResolveAct(op, input);
           if (typeof id !== "string" || !LOWER_UUID.test(id)) throw new DbError("not_found", op, {}, "No such correction for this tenant.");
           const tenantId = await tenantIdFor(op, slug);
+          // An act with a source reads the report first: 0023 records a source
+          // only on a report naming practiceArea, refused here before any
+          // write. Fields never change after insert (0021's trigger), so the
+          // read cannot go stale before the update. No extra request otherwise.
+          if (act.verifiedSource !== undefined) {
+            const before = await correctionById(op, tenantId, id);
+            if (!before) throw new DbError("not_found", op, {}, "No such correction for this tenant.");
+            refuseSourceOffArea(op, before, act);
+          }
           // One conditional update: this id, this tenant, still open. 0021
-          // grants update of exactly these three columns, and its trigger
-          // refuses a second resolution even if this filter were wrong.
+          // grants update of exactly the three resolution columns, 0023 adds
+          // verified_source, written here only when the act carries one, and
+          // the trigger refuses a second resolution even if this filter were
+          // wrong.
           const updated = await rows(
             op,
             CorrectionRaw,
             client
               .from(FACT_CORRECTIONS_TABLE)
-              .update({ resolved_at: act.resolvedAt, resolved_by: act.resolvedBy, resolution: act.resolution })
+              .update({
+                resolved_at: act.resolvedAt,
+                resolved_by: act.resolvedBy,
+                resolution: act.resolution,
+                ...(act.verifiedSource === undefined ? {} : { verified_source: act.verifiedSource }),
+              })
               .eq("id", id)
               .eq("tenant_id", tenantId)
               .is("resolved_at", null)

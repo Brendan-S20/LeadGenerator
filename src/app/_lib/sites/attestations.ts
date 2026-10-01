@@ -6,6 +6,7 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { isDbError } from "@/lib/providers/db";
 import { canonicalJson } from "./inputs";
+import { PRACTICE_AREA_SOURCES, type PracticeAreaSource } from "./practice-area-sources";
 
 /**
  * The owner's confirm step, stored: `fact_attestations` rows for a
@@ -150,6 +151,11 @@ export interface FactCorrectionResolutionAct {
   readonly resolvedBy: string;
   readonly resolvedAt: string;
   readonly resolution: CorrectionResolution;
+  /**
+   * 0023 (docs/03 rulings kk27 item 2, kk28): the source the operator checked,
+   * by name, only on a report naming practiceArea, set only by the resolution.
+   */
+  readonly verifiedSource?: PracticeAreaSource;
 }
 
 export interface FactCorrectionRecord extends FactCorrectionInsert {
@@ -157,6 +163,8 @@ export interface FactCorrectionRecord extends FactCorrectionInsert {
   readonly resolvedAt: string | null;
   readonly resolvedBy: string | null;
   readonly resolution: CorrectionResolution | null;
+  /** Present only on a report resolved with a source (0023). */
+  readonly verifiedSource?: PracticeAreaSource;
 }
 
 /**
@@ -287,6 +295,9 @@ function assertResolution(act: FactCorrectionResolutionAct): void {
   }
   if (act.resolvedBy.trim() === "") throw new AttestationStoreError("invalid", "a resolution names its operator");
   assertIso(act.resolvedAt, "resolvedAt");
+  if (act.verifiedSource !== undefined && !(PRACTICE_AREA_SOURCES as readonly string[]).includes(act.verifiedSource)) {
+    throw new AttestationStoreError("invalid", "not a verified source from the closed list");
+  }
 }
 
 /**
@@ -372,6 +383,7 @@ const CorrectionResolved = z
     resolvedBy: z.string().min(1),
     resolvedAt: z.string().datetime(),
     resolution: z.enum(CORRECTION_RESOLUTIONS),
+    verifiedSource: z.enum(PRACTICE_AREA_SOURCES).optional(),
   })
   .strict();
 
@@ -416,7 +428,13 @@ function foldCorrections(lines: readonly z.infer<typeof CorrectionLine>[]): Fact
     } else {
       const open = byId.get(line.id);
       if (!open || open.resolvedAt !== null) throw new AttestationStoreError("corrupt", "a resolution names no open correction");
-      byId.set(line.id, { ...open, resolvedAt: line.resolvedAt, resolvedBy: line.resolvedBy, resolution: line.resolution });
+      byId.set(line.id, {
+        ...open,
+        resolvedAt: line.resolvedAt,
+        resolvedBy: line.resolvedBy,
+        resolution: line.resolution,
+        ...(line.verifiedSource === undefined ? {} : { verifiedSource: line.verifiedSource }),
+      });
     }
   }
   return [...byId.values()];
@@ -462,8 +480,18 @@ export function filesAttestationStore(root: string = defaultAttestationsRoot()):
         const current = foldCorrections(readLines(correctionsFile(slug), CorrectionLine)).find((c) => c.id === id);
         if (!current) throw new AttestationStoreError("not_found", "no such correction for this tenant");
         if (current.resolvedAt !== null) throw new AttestationStoreError("already_resolved", "this correction is already resolved");
+        // 0023's rule, held here too: a source only on a report naming practiceArea.
+        if (act.verifiedSource !== undefined && !(current.fields as readonly string[]).includes("practiceArea")) {
+          throw new AttestationStoreError("invalid", "a verified source belongs only to a report naming practiceArea");
+        }
         append(correctionsFile(slug), [CorrectionResolved.parse({ kind: "resolved", id, ...act })]);
-        return { ...current, resolvedAt: act.resolvedAt, resolvedBy: act.resolvedBy, resolution: act.resolution };
+        return {
+          ...current,
+          resolvedAt: act.resolvedAt,
+          resolvedBy: act.resolvedBy,
+          resolution: act.resolution,
+          ...(act.verifiedSource === undefined ? {} : { verifiedSource: act.verifiedSource }),
+        };
       },
     },
   };

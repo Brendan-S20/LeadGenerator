@@ -220,9 +220,9 @@ Sources by name: "own website", "State Bar of Michigan directory", "DIFS licence
   area is released; without the flag it is refused. A held area or none needs no source. The line
   printed names the area and the source.
 - **Owner reports.** `npm run facts:corrections -- resolve ... --verified-source "<name>"` is required
-  for a report that names the practice area. Until a migration gives the resolution a column for
-  the source (0021's resolution columns cannot hold it), such a report is refused rather than
-  resolved without its source. Reports that do not name the area resolve as before.
+  for a report that names the practice area, and the source is recorded with the resolution
+  (0023's `verified_source`). In postgres mode nothing resolves until 0023 is applied. Reports that
+  do not name the area resolve as before and take no source.
 
 ### Clearing a qa_failed generation (operator runbook)
 

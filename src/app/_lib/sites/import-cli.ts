@@ -1,4 +1,6 @@
 import type { Db } from "@/lib/providers/db/types";
+import { licensedTitlesInNameUnsupported } from "@/lib/industry/offers";
+import { opsAccounts, type OpsAccounts } from "@/app/_lib/ops/accounts-db";
 import * as files from "./files";
 import * as postgres from "./postgres";
 import { isReleasedArea, PRACTICE_AREA_RULE_LINES, verifiedSourceOf } from "./practice-area-sources";
@@ -35,7 +37,16 @@ import type { StoreRoots } from "./store";
  * business's own website or a public registry, never the owner's note. A
  * held area (law, insurance, financial advice) or none needs no source,
  * because holding is the safe direction. The line names the area and the
- * source.
+ * source. Setting a released area also needs `--operator "First Last"`, a
+ * live ops operator, and writes one append-only ops_audit row
+ * (`prospect.practice_area`: slug, field, value, source) BEFORE the record:
+ * no operator, no audit backing, or a failed audit write, and the slug is
+ * refused with nothing written (docs/03 ruling kk28, part 3).
+ *
+ * KK28-N1: a record whose `displayName` or `legalName` carries a licensed
+ * title (CPA, enrolled agent, ...) with no `licenses` or `certifications`
+ * entry naming it is refused, naming the title and asking for the licence
+ * from the LARA lookup (MCL 339.723).
  *
  * Prints the slug and an outcome per line, never a fact value other than the
  * practice area (a closed enum, never copy). Exit codes: 0 all imported; 1
@@ -51,15 +62,26 @@ export interface ImportIo {
 export interface ImportDeps {
   db: () => Db;
   roots: StoreRoots;
+  /** The ops_audit backing and operator lookup. Defaults to `opsAccounts()`; null refuses a released area. */
+  accounts?: () => OpsAccounts | null;
 }
 
-const USAGE = ['usage: import-prospect [--no-proof] [--verified-source "<name>"] <slug> [<slug> ...]', ...PRACTICE_AREA_RULE_LINES].join("\n");
+/** The ops_audit action for a practice area set by import. */
+export const PRACTICE_AREA_AUDIT_ACTION = "prospect.practice_area";
+
+const USAGE = [
+  'usage: import-prospect [--no-proof] [--verified-source "<name>" --operator "First Last"] <slug> [<slug> ...]',
+  ...PRACTICE_AREA_RULE_LINES,
+  "A released area also needs --operator, a named ops operator; the area, the source and the operator are recorded in ops_audit before the record is written.",
+].join("\n");
 const NO_PROOF_FLAG = "--no-proof";
 const SOURCE_FLAG = "--verified-source";
+const OPERATOR_FLAG = "--operator";
 
 export async function runImportCli(argv: readonly string[], io: ImportIo, deps: ImportDeps): Promise<number> {
   let allowNoProof = false;
   let sourceArg: string | undefined;
+  let operatorArg: string | undefined;
   const slugs: string[] = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
@@ -68,13 +90,17 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       sourceArg = argv[i + 1];
       i += 1;
     } else if (arg.startsWith(`${SOURCE_FLAG}=`) && sourceArg === undefined) sourceArg = arg.slice(SOURCE_FLAG.length + 1);
+    else if (arg === OPERATOR_FLAG && operatorArg === undefined && argv[i + 1] !== undefined) {
+      operatorArg = argv[i + 1];
+      i += 1;
+    }
     else if (arg.startsWith("-")) {
       io.err(USAGE);
       return 2;
     } else slugs.push(arg);
   }
   const source = sourceArg === undefined ? null : verifiedSourceOf(sourceArg);
-  if (slugs.length === 0 || (sourceArg !== undefined && source === null)) {
+  if (slugs.length === 0 || (sourceArg !== undefined && source === null) || (operatorArg !== undefined && operatorArg.trim() === "")) {
     io.err(USAGE);
     return 2;
   }
@@ -102,6 +128,14 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       failures += 1;
       continue;
     }
+    // KK28-N1: a licensed title in the name needs the licence on the record.
+    const titles = licensedTitlesInNameUnsupported(record.facts);
+    if (titles.length > 0) {
+      const named = [...new Set(titles.map((t) => (t.title === "cpa" ? "CPA" : t.title)))].join(", ");
+      io.out(`refused         ${slug}  (the name carries the licensed title ${named} with no matching licence; add the licence from the LARA lookup to licenses, then import; MCL 339.723)`);
+      failures += 1;
+      continue;
+    }
     if (record.proof === undefined) {
       warnNoProof(io, slug);
       if (!allowNoProof) {
@@ -116,7 +150,17 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       failures += 1;
       continue;
     }
-    const areaNote = area === undefined ? "" : isReleasedArea(area) ? `  practice area ${area}, verified against ${source}` : `  practice area ${area} (held)`;
+    let areaNote = area === undefined ? "" : `  practice area ${area} (held)`;
+    if (isReleasedArea(area) && source !== null) {
+      // Ruling kk28 part 3: the audit row first, naming a live operator; any miss refuses with nothing written.
+      const audited = await auditArea(slug, area!, source, operatorArg, deps);
+      if (!audited.ok) {
+        io.out(`refused         ${slug}  (practice area ${area}: ${audited.why}; nothing was written)`);
+        failures += 1;
+        continue;
+      }
+      areaNote = `  practice area ${area}, verified against ${source}, by ${audited.operator}`;
+    }
     try {
       const existed = (await db.tenants.getBySlug(slug)) !== null;
       await postgres.saveProspect(db, record);
@@ -127,6 +171,36 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
     }
   }
   return failures > 0 ? 1 : 0;
+}
+
+async function auditArea(
+  slug: string,
+  area: string,
+  source: string,
+  operatorArg: string | undefined,
+  deps: ImportDeps,
+): Promise<{ ok: true; operator: string } | { ok: false; why: string }> {
+  if (operatorArg === undefined) return { ok: false, why: `a released area needs ${OPERATOR_FLAG} "First Last"` };
+  let accounts: OpsAccounts | null;
+  try {
+    accounts = (deps.accounts ?? opsAccounts)();
+  } catch {
+    accounts = null;
+  }
+  if (!accounts) return { ok: false, why: "no ops_audit backing to record it in" };
+  try {
+    const op = await accounts.findOperatorByDisplayName(operatorArg);
+    if (!op || op.disabledAt !== null) return { ok: false, why: `${OPERATOR_FLAG} names no live ops operator` };
+    await accounts.appendAudit({
+      operatorId: op.id,
+      action: PRACTICE_AREA_AUDIT_ACTION,
+      target: slug,
+      detail: { field: "practiceArea", value: area, source },
+    });
+    return { ok: true, operator: op.displayName };
+  } catch (err) {
+    return { ok: false, why: `the ops_audit write failed (${nameOf(err)})` };
+  }
 }
 
 /** Loud on purpose: the cutover's preview detour was this, silently. */

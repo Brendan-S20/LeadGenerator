@@ -1478,6 +1478,22 @@ export const FACT_CORRECTION_NOTE_MAX = 1000;
 export const FACT_CORRECTION_RESOLUTIONS = ["facts_updated", "no_change_needed"] as const;
 export type FactCorrectionResolution = (typeof FACT_CORRECTION_RESOLUTIONS)[number];
 
+/**
+ * 0023's closed CHECK on `fact_corrections.verified_source` (docs/03 rulings
+ * kk27 item 2 and kk28): the one source an operator checked before setting a
+ * practice area, by name, never page content or free text. The same list as
+ * the app's `PRACTICE_AREA_SOURCES`, pinned by `fact-confirm-fake.test.ts`.
+ */
+export const FACT_CORRECTION_VERIFIED_SOURCES = [
+  "own website",
+  "State Bar of Michigan directory",
+  "DIFS licence lookup",
+  "FINRA BrokerCheck",
+  "SEC adviser search",
+  "LARA",
+] as const;
+export type FactCorrectionVerifiedSource = (typeof FACT_CORRECTION_VERIFIED_SOURCES)[number];
+
 /** One `fact_attestations` row of a confirmation, as written. */
 export interface FactAttestationInsert {
   /** A lowercase uuid shared by every row of one confirmation. */
@@ -1540,6 +1556,12 @@ export interface FactCorrectionResolveAct {
   readonly resolvedBy: string;
   readonly resolvedAt: string;
   readonly resolution: FactCorrectionResolution;
+  /**
+   * 0023: the source the operator checked, from the closed list. Recorded
+   * only by the update that resolves the report; a report already resolved
+   * takes no source afterwards (a different act, so `conflict`).
+   */
+  readonly verifiedSource?: FactCorrectionVerifiedSource;
 }
 
 export interface FactCorrectionRow extends FactCorrectionInsert {
@@ -1547,6 +1569,8 @@ export interface FactCorrectionRow extends FactCorrectionInsert {
   readonly resolvedAt: string | null;
   readonly resolvedBy: string | null;
   readonly resolution: FactCorrectionResolution | null;
+  /** Present only on a report resolved with a source (0023); absent otherwise, so a row without one reads as it did before 0023. */
+  readonly verifiedSource?: FactCorrectionVerifiedSource;
 }
 
 export interface FactCorrectionsTable {
@@ -1565,8 +1589,10 @@ export interface FactCorrectionsTable {
    * id, or another tenant's id: the three are indistinguishable on purpose.
    * `conflict` for a correction already resolved by a different act. The
    * same act replayed (a retried request whose first attempt landed) returns
-   * the stored row: it is one resolution, not a second. `invalid_request`
-   * for a bad act, before any request.
+   * the stored row: it is one resolution, not a second. The act's
+   * `verifiedSource` is part of the act, so a source offered for a report
+   * already resolved without that source is a `conflict`. `invalid_request`
+   * for a bad act (a source outside 0023's list included), before any request.
    */
   resolve(slug: string, id: string, act: FactCorrectionResolveAct): Promise<FactCorrectionRow>;
 }

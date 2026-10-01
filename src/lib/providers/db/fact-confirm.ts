@@ -16,6 +16,7 @@ import {
   FACT_CONFIRM_FIELDS,
   FACT_CORRECTION_NOTE_MAX,
   FACT_CORRECTION_RESOLUTIONS,
+  FACT_CORRECTION_VERIFIED_SOURCES,
   type FactAttestationInsert,
   type FactAttestationRow,
   type FactCorrectionInsert,
@@ -95,6 +96,7 @@ const ResolveAct = z
     resolvedBy: NonBlank,
     resolvedAt: Instant,
     resolution: z.enum(FACT_CORRECTION_RESOLUTIONS),
+    verifiedSource: z.enum(FACT_CORRECTION_VERIFIED_SOURCES).optional(),
   })
   .strict();
 
@@ -117,16 +119,37 @@ export function validCorrection(op: string, input: FactCorrectionInsert): FactCo
   return { ...parsed.data, fields: [...parsed.data.fields], reportedAt: new Date(parsed.data.reportedAt).toISOString() };
 }
 
-/** A resolution act, validated, with `resolvedAt` normalized; throws `invalid_request`. */
+/**
+ * A resolution act, validated, with `resolvedAt` normalized and
+ * `verifiedSource` present only when given; throws `invalid_request`.
+ */
 export function validResolveAct(op: string, act: FactCorrectionResolveAct): FactCorrectionResolveAct {
   const parsed = ResolveAct.safeParse(act);
   if (!parsed.success) refuse(op, "resolution", parsed.error);
-  return { ...parsed.data, resolvedAt: new Date(parsed.data.resolvedAt).toISOString() };
+  const { verifiedSource, ...rest } = parsed.data;
+  return { ...rest, resolvedAt: new Date(rest.resolvedAt).toISOString(), ...(verifiedSource === undefined ? {} : { verifiedSource }) };
 }
 
-/** Whether a stored resolution is this act (a replay), not a second one. */
+/**
+ * 0023's `fact_corrections_source_for_area` (compliance kk28): a source is
+ * recorded only on a report that names practiceArea. Refused here, as
+ * `invalid_request`, before any write, open or resolved alike: no state of
+ * such a report could ever hold the source.
+ */
+export function refuseSourceOffArea(op: string, row: FactCorrectionRow, act: FactCorrectionResolveAct): void {
+  if (act.verifiedSource !== undefined && !(row.fields as readonly string[]).includes("practiceArea")) {
+    throw new DbError("invalid_request", op, {}, "A verified source is recorded only on a report that names the practice area.");
+  }
+}
+
+/** Whether a stored resolution is this act (a replay), not a second one. The source is part of the act. */
 export function sameResolveAct(row: FactCorrectionRow, act: FactCorrectionResolveAct): boolean {
-  return row.resolvedBy === act.resolvedBy && row.resolution === act.resolution && row.resolvedAt === act.resolvedAt;
+  return (
+    row.resolvedBy === act.resolvedBy &&
+    row.resolution === act.resolution &&
+    row.resolvedAt === act.resolvedAt &&
+    (row.verifiedSource ?? null) === (act.verifiedSource ?? null)
+  );
 }
 
 const FIELD_INDEX = new Map<string, number>(FACT_CONFIRM_FIELDS.map((key, i) => [key, i]));

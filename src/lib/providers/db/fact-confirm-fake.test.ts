@@ -22,12 +22,14 @@ import {
   type FactAttestationsTable as AppFactAttestationsTable,
   type FactCorrectionsTable as AppFactCorrectionsTable,
 } from "@/app/_lib/sites/attestations";
+import { PRACTICE_AREA_SOURCES } from "@/app/_lib/sites/practice-area-sources";
 import { A, confirmation, factConfirmContract, report, V1 } from "./fact-confirm-contract";
 import { fakeDb, FAKE_NORTH_ORG_ID } from "./fake";
 import {
   FACT_CONFIRM_FIELDS,
   FACT_CORRECTION_NOTE_MAX,
   FACT_CORRECTION_RESOLUTIONS,
+  FACT_CORRECTION_VERIFIED_SOURCES,
   type FactAttestationsTable,
   type FactCorrectionsTable,
 } from "./types";
@@ -51,6 +53,16 @@ describe("the provider's fact confirmation surface is the app's", () => {
     expect([...FACT_CONFIRM_FIELDS]).toEqual([...CONFIRMABLE_FACT_KEYS]);
     expect(FACT_CORRECTION_NOTE_MAX).toBe(CORRECTION_NOTE_MAX);
     expect([...FACT_CORRECTION_RESOLUTIONS]).toEqual([...CORRECTION_RESOLUTIONS]);
+  });
+
+  it("the verified sources are the app's practice-area sources and 0023's closed CHECK, in order (ruling kk28)", () => {
+    expect([...FACT_CORRECTION_VERIFIED_SOURCES]).toEqual([...PRACTICE_AREA_SOURCES]);
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/0023_fact_correction_verified_source.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+    const check = /fact_corrections_verified_source_check check \(verified_source is null or verified_source in \(([^)]*)\)\)/.exec(sql);
+    expect(check, "0023's verified_source CHECK").not.toBeNull();
+    expect([...check![1]!.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...FACT_CORRECTION_VERIFIED_SOURCES]);
+    // And the rule the provider mirrors before writing: a source only on a practice-area report.
+    expect(sql).toContain("check (verified_source is null or 'practiceArea' = any(fields))");
   });
 
   it("the field list is exactly both of 0021's CHECK lists, and the cap and resolutions are 0021's", () => {
