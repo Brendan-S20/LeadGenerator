@@ -36,7 +36,7 @@ or a bounded build needs one. Every open item waits on Brendan:
 |---|---|
 | Set OPS_SESSION_SIGNING_SECRET in Vercel, run `npm run ops-account -- create` (docs/12 step 2); live DB has 0 operators | ADR-0029 Deploy B, retiring OPS_TOKEN |
 | LARA six-name search and a Google check of "Quarrenby" | sample gallery: capture script, manifest, C8 test, shots, tallypine re-record, then compliance |
-| Regenerate the stored vandenberg version from /ops, then rerun the served-gate audit | the "$189 a month" line leaves storage |
+| Vandenberg regenerate: tried 2026-10-10 at Brendan's request, refused `no_email_sender`, nothing written. The tenant holds the cutover test claim (fake .invalid owner) and 0019's guard refuses demoting it. Proceeds only with a sender and Brendan's OK to send the notice to that address | the "$189 a month" line leaves storage |
 | Mailing address | product privacy page, then LEAD_CAPTURE_LIVE with terms T0 to T6, CONTACT_INBOX_LIVE, L10 |
 | Growth and Command pricing; founder photo decision (FOUNDER_PHOTO_APPROVED false) | tier copy; founder band |
 | Google Workspace, Stripe, Anthropic (last, by Brendan's order) | contact inbox, live billing, the measured live run |
