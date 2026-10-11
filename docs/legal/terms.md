@@ -52,6 +52,20 @@ add it to your plan only when it is built, and we tell you when that happens.
 > consent, and how a future feature that acts on a customer's Google profile is added to these
 > terms (it needs its own consent under INV-1 in any case).
 
+### Quote requests from your site
+
+When your site is live, people can send you a request through its form. You collect those requests. We run the form and deliver them to you.
+
+You use each request only to reply to that person about what they asked.
+
+You do not call, text or email them to sell or market anything else unless they agree to it separately.
+
+You do not sell a request or share it with another business.
+
+When you reply by phone or text, you follow the laws that cover calls and texts.
+
+We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you.
+
 ## 2. Price and billing
 
 | Plan | Price |

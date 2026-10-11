@@ -450,6 +450,8 @@ The text is approved. It publishes only under the switch-on conditions, and the 
 
 These lines are approved as plain-language terms. The terms page as a whole still waits on counsel (TM list and `TERMS_PAGE_APPROVED`). T1's allocation, that the business collects and we run and deliver, is the role split counsel should confirm.
 
+`docs/legal/terms.md` is the source of truth for the approved LC-T0 and T1 to T6 wording.
+
 ### What this adds to the lead switch-on list (ll2)
 
 - the throttle-row sweep and its pinned period (P7b);
