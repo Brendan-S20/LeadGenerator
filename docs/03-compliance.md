@@ -440,15 +440,7 @@ The text is approved. It publishes only under the switch-on conditions, and the 
 
 ### The customer-terms clause (`docs/legal/terms.md`)
 
-- **LC-T0.** Approved: "Quote requests from your site"
-- **T1.** Approved: "When your site is live, people can send you a request through its form. You collect those requests. We run the form and deliver them to you."
-- **T2.** Approved: "You use each request only to reply to that person about what they asked."
-- **T3.** Approved: "You do not call, text or email them to sell or market anything else unless they agree to it separately."
-- **T4.** Approved: "You do not sell a request or share it with another business."
-- **T5.** Approved: "When you reply by phone or text, you follow the laws that cover calls and texts."
-- **T6.** Approved: "We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you."
-
-These lines are approved as plain-language terms. The terms page as a whole still waits on counsel (TM list and `TERMS_PAGE_APPROVED`). T1's allocation, that the business collects and we run and deliver, is the role split counsel should confirm.
+`docs/legal/terms.md` is the source of truth for the approved LC-T0 and T1 to T6 wording. The terms page as a whole still waits on counsel (TM list and `TERMS_PAGE_APPROVED`). T1's allocation, that the business collects and we run and deliver, is the role split counsel should confirm.
 
 ### What this adds to the lead switch-on list (ll2)
 
