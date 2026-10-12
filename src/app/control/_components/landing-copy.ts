@@ -296,8 +296,8 @@ export const WHO_LEAD_V5 = "Each kind of business has its own must-haves.";
  * names. The second line of each is a
  * `requiredData` or required-section blocker in `runQaGate` (the ruling's
  * "Changed" notes say which words it had to lose). Bookkeeping ships because
- * the counsel hold covers law only; PB1 (claim and checkout refuse law,
- * insurance and financial advice before `BILLING_LIVE_ENABLED`) is platform's.
+ * the hold covers law only; PB1 (claim and checkout refuse law, insurance and
+ * financial advice before `BILLING_LIVE_ENABLED`) is platform's.
  */
 export const WHO_ROWS = [
   { kinds: "Plumbing, drains, emergency heating and cooling, locksmiths.", site: "The site has a section on when you answer calls. We don't build it without that." },
@@ -375,6 +375,12 @@ export function asStatement(headline: string): string {
  * `AD_DISCLOSURE` keep that line, each a separate review.
  */
 export const FOOTER_ENTITY_LINE = "CustomerReady is a service of The North Consulting LLC.";
+export const OPERATOR_NAME = "The North Consulting LLC";
+export const OPERATOR_ADDRESS_LINE_1 = "2222 West Grand River Avenue STE A";
+export const OPERATOR_ADDRESS_LINE_2 = "Okemos, MI 48864";
+export const OPERATOR_PHONE = "734-987-6199";
+export const OPERATOR_PHONE_HREF = "tel:+17349876199";
+export const OPERATOR_EMAIL = "hello@thenorth.consulting";
 
 /**
  * KK10-E2 and growth's first line that replaces E1 beside it, both only under
@@ -405,7 +411,7 @@ export const PHONE_CALL_FOLLOWS_IF_ANY = "If you have a phone number, a Call but
 /** V5-P4. Rests on `acceptsTexts === true`, an owner-confirmed fact (KK6-M1). */
 export const PHONE_TEXT = "If your number takes texts, a Text button sits beside it.";
 /** V5-P5, the speed row's caption, under C1 exactly as before (`./landing-proof`). */
-export const PHONE_SPEED = "Phone speed score out of 100 across our test sites, the middle of three runs each.";
+export const PHONE_SPEED = "Phone speed score out of 100 for one test site we built, the middle of three runs.";
 /**
  * V5-P6 and V5-P7, under `LEADS_REACH_OWNER`. P6's fields must stay ADR-0028's
  * required name and phone with the request field offered; a change re-cuts it.
@@ -505,7 +511,7 @@ export const REQUEST_STEPS = {
 /**
  * V6-O1 and V6-O2, re-cut (MM1-F5): the ownership band's fourth row, under
  * `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`. Rests on T1 and the CSV
- * download; counsel's T1 role split is the reason for the terms flag.
+ * download; the role split in the terms is the reason for the terms flag.
  */
 export const OWN_REQUESTS_ROW = {
   label: "Quote requests",

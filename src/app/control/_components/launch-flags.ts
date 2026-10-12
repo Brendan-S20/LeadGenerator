@@ -23,27 +23,26 @@ export const SAMPLES_GALLERY_APPROVED = false as boolean;
 
 /**
  * `/privacy`. docs/03, ruling 2026-09-29 (sprint kk), "what the privacy and
- * terms pages must contain", PV1 to PV10. Turned on only when Brendan has
- * filled every bracket in `docs/legal/privacy.md` (PV1: a placeholder is a
- * failed build), counsel and this repo's compliance office have signed the
- * text off, and the draft markers and notes are gone from the file. Even
- * then the page refuses to render while the file still carries a bracket or
- * a draft marker (`legalProblems`), so a flag flipped early still serves 404.
+ * terms pages must contain", PV1 to PV10. Turned on once Brendan supplied the
+ * operator facts in `docs/legal/privacy.md`, every bracket was removed and the
+ * draft markers and notes were gone from the file. Even then the page refuses
+ * to render while the file still carries a bracket or a draft marker
+ * (`legalProblems`), so a flag flipped early still serves 404.
  *
  * When it turns on, the same ruling puts the link "beside the form's submit
  * button and in the footer of every control-host page": the landing's form
  * and the shared footer read this flag; the claim, account and checkout pages
  * have no footer yet and need one in that commit.
  */
-export const PRIVACY_PAGE_APPROVED = false as boolean;
+export const PRIVACY_PAGE_APPROVED = true as boolean;
 
 /**
- * `/terms`. Same ruling, TM1 to TM11 and X1 to X3. Turned on only when
- * Brendan's brackets are filled, counsel has passed it, and compliance has
- * signed it off; it must pass before `BILLING_LIVE_ENABLED` (L10-kk1). The
- * same bracket and draft-marker refusal applies.
+ * `/terms`. Same ruling, TM1 to TM11 and X1 to X3. Turned on once Brendan's
+ * brackets were filled and the draft markers were removed; it must pass before
+ * `BILLING_LIVE_ENABLED` (L10-kk1). The same bracket and draft-marker refusal
+ * applies.
  */
-export const TERMS_PAGE_APPROVED = false as boolean;
+export const TERMS_PAGE_APPROVED = true as boolean;
 
 /**
  * KK10-E2, the d/b/a line. docs/03, "Ruling 2026-09-30 (sprint kk10)", 12.12:

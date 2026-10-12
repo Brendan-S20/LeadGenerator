@@ -2,7 +2,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_GBP } from "@/lib/render/html";
-import { FOOTER_DBA_LINE, FOOTER_ENTITY_LINE, FOOTER_NOT_GOOGLE, FOOTER_SERVICE_LINE } from "./landing-copy";
+import {
+  FOOTER_DBA_LINE,
+  FOOTER_ENTITY_LINE,
+  FOOTER_NOT_GOOGLE,
+  FOOTER_SERVICE_LINE,
+  OPERATOR_ADDRESS_LINE_1,
+  OPERATOR_ADDRESS_LINE_2,
+  OPERATOR_EMAIL,
+  OPERATOR_PHONE,
+  OPERATOR_PHONE_HREF,
+} from "./landing-copy";
 import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE, contactInbox } from "./launch-flags";
 import { footerEntityLines, footerLinks, headerNavItems, SiteFooter, SiteHeader } from "./site-chrome";
 
@@ -49,7 +59,7 @@ describe("footer", () => {
     ]);
   });
 
-  it("renders KK10-E1, the links and K3-G1, no DISCLOSURE_GBP (the footer states no price, ruling ll1), and no bracket, address or inbox while the flags are off", () => {
+  it("renders KK10-E1, the links, Brendan's company contact and K3-G1, with no DISCLOSURE_GBP or gated inbox", () => {
     expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
     expect(CONTACT_INBOX_LIVE).toBe(false);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
@@ -58,13 +68,15 @@ describe("footer", () => {
     expect(html).not.toContain("doing business as");
     expect(html).not.toContain(FOOTER_SERVICE_LINE);
     expect(html).not.toContain(CONTACT_INBOX);
-    expect(html).not.toContain("mailto:");
+    expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
+    expect(html).toContain(OPERATOR_ADDRESS_LINE_2);
+    expect(html).toContain(`<a href="${OPERATOR_PHONE_HREF}">${OPERATOR_PHONE}</a>`);
+    expect(html).toContain(`<a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a>`);
     expect(html).not.toContain(DISCLOSURE_GBP);
     expect(html).not.toContain("np-footer-disclosure");
-    expect(html).not.toContain("np-footer-contact");
     expect(html).not.toMatch(/\[[A-Z][A-Z ,]+\]/);
-    expect(html).not.toContain('href="/privacy"');
-    expect(html).not.toContain('href="/terms"');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/terms"');
     expect(html).not.toContain('href="/samples"');
     // K3-G1 (docs/03, ruling kk3): "It may render now, with the first line and the links."
     expect(html).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
@@ -90,7 +102,8 @@ describe("footer", () => {
     const on = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(true) }));
     expect(on).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
     const off = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(false) }));
-    expect(off).not.toContain("@");
-    expect(off).not.toContain("np-footer-contact");
+    expect(off).not.toContain(CONTACT_INBOX);
+    expect(off).toContain(OPERATOR_EMAIL);
+    expect(off).toContain("np-footer-contact");
   });
 });

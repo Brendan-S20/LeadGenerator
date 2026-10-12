@@ -103,6 +103,8 @@ export interface LandingState {
   readonly leadCountLive: boolean;
   /** 14.0's derived condition: V5-H1, P6, P7, W5, D1. */
   readonly leadsReachOwner: boolean;
+  /** Whether profile management is active enough to render the 7 business day handback line. */
+  readonly profileManagement: boolean;
 }
 
 export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = process.env): LandingState {
@@ -123,5 +125,6 @@ export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = p
     leadCaptureLive: LEAD_CAPTURE_LIVE,
     leadCountLive: LEAD_COUNT_LIVE,
     leadsReachOwner: LEADS_REACH_OWNER,
+    profileManagement: false,
   };
 }

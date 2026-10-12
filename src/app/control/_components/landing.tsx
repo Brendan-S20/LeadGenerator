@@ -9,7 +9,7 @@ import type { PackId } from "@/lib/industry/packs";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
-import { FOUNDATION_PHOTO_SENTENCE, LADDER_LINE } from "@/app/_lib/billing/copy";
+import { FOUNDATION_PHOTO_SENTENCE } from "@/app/_lib/billing/copy";
 import { SAMPLE_CARD_LINK, SAMPLES_HEADING } from "@/app/control/samples/_lib/copy";
 import {
   FAQ_AI,
@@ -55,7 +55,6 @@ import {
   WILL_NOT_AFTER_DOMAIN,
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
-  ASK_DOMAIN,
   ASK_HEADING,
   ASK_NOTICE,
   ASK_PRICE,
@@ -189,15 +188,10 @@ export function Landing({ state }: { state: LandingState }) {
   ];
 
   // V5-N1 only under LEAD_CAPTURE_LIVE, which needs ADR-0028 LF7's fence and its proof.
-  const willNot = [
-    ...WILL_NOT_BEFORE_DOMAIN,
-    DOMAIN_IF_WE_REGISTER,
-    ...WILL_NOT_AFTER_DOMAIN,
-    ...(state.leadCaptureLive ? [WILL_NOT_SELL_REQUESTS] : []),
-  ];
+  const willNot = [...WILL_NOT_BEFORE_DOMAIN, ...WILL_NOT_AFTER_DOMAIN, ...(state.leadCaptureLive ? [WILL_NOT_SELL_REQUESTS] : [])];
 
   const questions: { q: string; a: ReactNode }[] = [
-    { q: FAQ_GOOGLE.q, a: <p>{`${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}`}</p> },
+    { q: FAQ_GOOGLE.q, a: <p>{FAQ_GOOGLE.a}</p> },
     {
       q: FAQ_CALLS.q,
       // K3-Q2 word for word; V5-Q2 after it only where the count is real and reaches the owner.
@@ -216,7 +210,7 @@ export function Landing({ state }: { state: LandingState }) {
       a: (
         <>
           <p>{FAQ_CANCEL.a}</p>
-          <p className="qa-exit">{EXPORT_PROFILE}</p>
+          {state.profileManagement ? <p className="qa-exit">{EXPORT_PROFILE}</p> : null}
           <p className="qa-exit">{OFFER_EXPORT_SITE}</p>
         </>
       ),
@@ -225,7 +219,6 @@ export function Landing({ state }: { state: LandingState }) {
       q: FAQ_RANKINGS.q,
       a: (
         <>
-          <p>{FAQ_RANKINGS.first}</p>
           <p>{`${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES} ${FAQ_RANKINGS.after}`}</p>
         </>
       ),
@@ -258,7 +251,7 @@ export function Landing({ state }: { state: LandingState }) {
             <div className="hero-words">
               <p className="np-eyebrow hero-eyebrow">{HERO_EYEBROW}</p>
               <h1 className="np-display">{state.leadsReachOwner ? HERO_HEADLINE_LEADS : HERO_HEADLINE}</h1>
-              <p className="np-lead hero-sub">{HERO_SUBHEAD}</p>
+              <p className="np-lead hero-sub">{firstSentence(HERO_SUBHEAD)}</p>
               <div className="hero-ask">
                 <a className="np-btn np-btn-primary hero-cta" href="#get-started">
                   {HERO_BUTTON}
@@ -267,7 +260,6 @@ export function Landing({ state }: { state: LandingState }) {
                   <span className="hero-price-lead">{priceLead}</span> <span>{priceRest}</span>
                 </p>
               </div>
-              <p className="np-disclosure hero-disclosure">{DISCLOSURE_GBP}</p>
             </div>
             <div className="hero-visual">{heroShot ? <HeroShot shot={heroShot} /> : <HeroArt />}</div>
           </div>
@@ -294,7 +286,6 @@ export function Landing({ state }: { state: LandingState }) {
                 <p className="np-small stat-caption">{STRIP_CELLS.priceCaption}</p>
               </li>
             </ul>
-            <p className="np-disclosure stats-disclosure">{DISCLOSURE_GBP}</p>
           </div>
         </section>
 
@@ -349,13 +340,6 @@ export function Landing({ state }: { state: LandingState }) {
                 );
               })}
             </ul>
-            <div className="get-ladder">
-              <Icon name="link" />
-              <div>
-                <p className="get-ladder-ship">{LADDER_LINE.ship}</p>
-                <p className="np-small">{LADDER_LINE.coming}</p>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -1179,7 +1163,6 @@ function ListingAndSite() {
 
 function AskAnyone() {
   const rows: { q: string; a: string }[] = [
-    { q: ASK_DOMAIN, a: DOMAIN_IF_WE_REGISTER },
     { q: ASK_NOTICE, a: FAQ_CANCEL.a },
     { q: ASK_WRITING, a: OFFER_EXPORT_SITE },
     // "Only on a page that shows the price": this page renders the ladder.
