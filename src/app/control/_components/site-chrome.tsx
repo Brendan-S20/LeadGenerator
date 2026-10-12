@@ -1,4 +1,15 @@
-import { FOOTER_DBA_LINE, FOOTER_ENTITY_LINE, FOOTER_NOT_GOOGLE, FOOTER_SERVICE_LINE } from "./landing-copy";
+import {
+  FOOTER_DBA_LINE,
+  FOOTER_ENTITY_LINE,
+  FOOTER_NOT_GOOGLE,
+  FOOTER_SERVICE_LINE,
+  OPERATOR_ADDRESS_LINE_1,
+  OPERATOR_ADDRESS_LINE_2,
+  OPERATOR_EMAIL,
+  OPERATOR_NAME,
+  OPERATOR_PHONE,
+  OPERATOR_PHONE_HREF,
+} from "./landing-copy";
 import {
   ASSUMED_NAME_FILING_RECORDED,
   contactInbox,
@@ -89,8 +100,7 @@ export function SiteHeader() {
  * 12.12: "exactly one line on the footer carries the suffix, and it is always
  * present." While no assumed-name filing is recorded that line is KK10-E1.
  * Once it is, growth's brand line leads and KK10-E2 carries the suffix; the
- * brand line never renders without E2 beside it. No address item renders
- * (Brendan chose no town, and nothing ships with a bracket).
+ * brand line never renders without E2 beside it.
  */
 export function footerEntityLines(dbaFiled: boolean = ASSUMED_NAME_FILING_RECORDED): readonly string[] {
   return dbaFiled ? [FOOTER_SERVICE_LINE, FOOTER_DBA_LINE] : [FOOTER_ENTITY_LINE];
@@ -111,8 +121,8 @@ export function footerLinks(
  * `inbox`, `dbaFiled` and `flags` default to the module's own values; the
  * landing page passes the ones it already decided from, so one render reads
  * one state. K3-G1, `FOOTER_NOT_GOOGLE`, renders on every control page from
- * 2026-09-29. The inbox renders only while `CONTACT_INBOX_LIVE` is on
- * (KK10-C1), as the address alone: no sentence rides with it.
+ * 2026-09-29. Brendan's company contact renders directly; `CONTACT_INBOX_LIVE`
+ * stays reserved for the separate CustomerReady inbox.
  */
 export function SiteFooter({
   inbox = contactInbox(),
@@ -128,20 +138,27 @@ export function SiteFooter({
     <footer className="np-footer">
       <div className="np-footer-row">
         <p className="np-footer-line">{first}</p>
-        {rest.length > 0 || inbox ? (
-          <div className="np-footer-contact">
-            {rest.map((line) => (
-              <p key={line} className="np-footer-entity">
-                {line}
-              </p>
-            ))}
-            {inbox ? (
-              <p className="np-footer-inbox">
-                <a href={`mailto:${inbox}`}>{inbox}</a>
-              </p>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="np-footer-contact">
+          {rest.map((line) => (
+            <p key={line} className="np-footer-entity">
+              {line}
+            </p>
+          ))}
+          <p className="np-footer-entity">{OPERATOR_NAME}</p>
+          <p className="np-footer-entity">{OPERATOR_ADDRESS_LINE_1}</p>
+          <p className="np-footer-entity">{OPERATOR_ADDRESS_LINE_2}</p>
+          <p className="np-footer-entity">
+            <a href={OPERATOR_PHONE_HREF}>{OPERATOR_PHONE}</a>
+          </p>
+          <p className="np-footer-entity">
+            <a href={`mailto:${OPERATOR_EMAIL}`}>{OPERATOR_EMAIL}</a>
+          </p>
+          {inbox ? (
+            <p className="np-footer-inbox">
+              <a href={`mailto:${inbox}`}>{inbox}</a>
+            </p>
+          ) : null}
+        </div>
         <nav aria-label="Footer">
           <ul className="np-footer-links">
             {footerLinks(flags).map((item) => (

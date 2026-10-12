@@ -7,6 +7,7 @@ import {
   INTEREST_PER_CLIENT_PER_HOUR,
   INTEREST_PER_EMAIL_PER_HOUR,
 } from "./limits";
+import { canStoreInterestEmail } from "./privacy-gate";
 import { writeInterestRecord } from "./store";
 
 /**
@@ -111,6 +112,8 @@ function throttleRules(client: string, email: string): readonly ThrottleRule[] {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  if (!canStoreInterestEmail()) return NextResponse.json({ ok: false, error: "privacy_page_not_live" }, { status: 404 });
+
   const contentType = (req.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
   if (contentType !== "application/x-www-form-urlencoded") {
     return NextResponse.json({ ok: false, error: "unsupported_media_type" }, { status: 415 });

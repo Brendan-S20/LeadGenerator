@@ -8,8 +8,7 @@ import { contactInbox } from "./launch-flags";
  * docs/03, ruling 2026-09-29 (sprint kk), PV1 to PV10, TM1 to TM11, X1 to X3.
  *
  * The file is the single source: the page carries no words of its own beyond
- * what the file says, so the text counsel and compliance sign off is the text
- * that serves. Two locks keep a draft off the host:
+ * what the file says. Two locks keep a draft off the host:
  *
  *   1. the route's flag in `./launch-flags`, off until the sign-off exists;
  *   2. `legalProblems`, which refuses the file while it still holds a
@@ -23,8 +22,8 @@ import { contactInbox } from "./launch-flags";
  * bracket, so the page 404s rather than serve without an address or with a
  * fallback one.
  *
- * Blockquotes that begin `**Note` are the drafts' notes for Brendan and
- * counsel, "never published": they are dropped here, whatever they say.
+ * Blockquotes that begin `**Note` are draft notes and never published: they
+ * are dropped here, whatever they say.
  *
  * The parser handles exactly what the drafts use: `#` to `###` headings,
  * paragraphs, `-` lists with indented continuation lines, pipe tables, `---`,
@@ -110,7 +109,7 @@ export function parseLegal(md: string): LegalBlock[] {
       }
       i -= 1;
       const text = quote.join(" ").replace(/\s+/g, " ").trim();
-      // The drafts' notes for Brendan and counsel are never published.
+      // Draft notes are never published.
       if (!text.startsWith("**Note")) blocks.push({ kind: "quote", text });
       continue;
     }

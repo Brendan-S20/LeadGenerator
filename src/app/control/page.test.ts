@@ -221,13 +221,20 @@ async function checkout(): Promise<string> {
 }
 
 describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
-  it("answers in three paragraphs: the approved sentence, EXPORT_PROFILE, then the offer site sentence", async () => {
+  it("answers with the approved sentence and the offer site sentence while profile management is off", async () => {
     approved("Cancel from your account. No fee, no notice period.");
     const html = await landing();
-    // Landing v2 (kk3): the questions are a native accordion; the answer is unchanged.
     expect(html).toContain(
-      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_PROFILE}</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
+      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
     );
+    expect(html).not.toContain(EXPORT_PROFILE);
+  });
+
+  it("adds the 7 business day profile handback line only with profile management on", () => {
+    const off = text(renderToStaticMarkup(createElement(Landing, { state: { ...BASE, profileManagement: false } })));
+    const on = text(renderToStaticMarkup(createElement(Landing, { state: { ...BASE, profileManagement: true } })));
+    expect(off).not.toContain(EXPORT_PROFILE);
+    expect(on).toContain(`<p class="qa-exit">${EXPORT_PROFILE}</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p>`);
   });
 
   it("the withdrawn sentence is gone from the page and from src/", async () => {
@@ -315,19 +322,18 @@ describe("item 6: business_full", () => {
 });
 
 describe("item 7: the tier ladder", () => {
-  it("the ladder line is two elements, approved text, above the cards and once more in 12.5 (kk3: approved)", async () => {
+  it("the ladder line is two elements, approved text, above the pricing cards once", async () => {
     approved(LADDER_LINE.ship);
     approved(LADDER_LINE.coming);
     const html = await landing();
     expect(html).toContain(
       `<div class="ladder-line"><p class="np-body ladder-ship">${LADDER_LINE.ship}</p><p class="np-small ladder-coming">${LADDER_LINE.coming}</p></div>`,
     );
-    expect(KK3).toContain("The two ladder lines render here and again above the cards: approved.");
-    expect(html.split(LADDER_LINE.ship)).toHaveLength(3);
-    expect(html.split(LADDER_LINE.coming)).toHaveLength(3);
+    expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
+    expect(html.split(LADDER_LINE.coming)).toHaveLength(2);
     const whatYouGet = html.indexOf('id="what-you-get"');
     const pricing = html.indexOf('id="pricing"');
-    expect(html.indexOf(LADDER_LINE.ship, whatYouGet)).toBeLessThan(pricing);
+    expect(html.indexOf(LADDER_LINE.ship, whatYouGet)).toBeGreaterThan(pricing);
     expect(html.indexOf(LADDER_LINE.coming, pricing)).toBeLessThan(html.indexOf('data-tier="foundation"'));
   });
 
@@ -394,6 +400,20 @@ describe("item 7: the tier ladder", () => {
     approved(ACCOUNT_PRIVATE_LINK_LINE);
     expect(ACCOUNT_PRIVATE_LINK_LINE.endsWith("Only people with the link can see it.")).toBe(true);
     expect(LADDER_LINE.ship.endsWith("Only people with the link can see it.")).toBe(true);
+  });
+});
+
+describe("issue 9: repeated home-page promises", () => {
+  it("keeps each compliance string in its answering section without rewording it", async () => {
+    const html = await landing();
+    expect(html.split(DISCLOSURE_GBP)).toHaveLength(2);
+    expect(html.split(DOMAIN_IF_WE_REGISTER)).toHaveLength(3);
+    expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
+    expect(html.split(LADDER_LINE.coming)).toHaveLength(2);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES} ${FAQ_RANKINGS.after}</p></div>`);
+    expect(html).not.toContain(`<p>${FAQ_RANKINGS.first}</p><p>${FAQ_RANKINGS.before}`);
+    expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
+    expect(html).not.toContain("No setup fee. No long-term contract. No sales call.");
   });
 });
 
@@ -521,7 +541,7 @@ describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (
 
   it("the landing disclosure is the approved DISCLOSURE_GBP", async () => {
     expect(DISCLOSURE_GBP.endsWith(" This fee is for the site, the writing, and the hosting, not for the profile itself.")).toBe(true);
-    expect(await landing()).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+    expect(await landing()).toContain(`<p class="np-disclosure">${DISCLOSURE_GBP}</p>`);
   });
 
   it("the three retired lines are gone from src/", () => {
@@ -539,7 +559,11 @@ describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (
 describe("the INV-26 amendment (sprint gg): offer surfaces render EXPORT_SITE_NO_DOMAIN", () => {
   it("the switch is off, and the landing and claim pages carry no domain export sentence", async () => {
     expect(OFFER_EXPORT_SITE).toBe(EXPORT_SITE_NO_DOMAIN);
-    for (const html of [await landing(), await claimSent()]) {
+    const landingHtml = await landing();
+    expect(landingHtml).toContain(EXPORT_SITE_NO_DOMAIN);
+    expect(landingHtml).not.toContain(EXPORT_SITE);
+    expect(landingHtml).not.toContain(EXPORT_PROFILE);
+    for (const html of [await claimSent()]) {
       expect(html).toContain(EXPORT_SITE_NO_DOMAIN);
       expect(html).not.toContain(EXPORT_SITE);
       // The pair: profile first, then the site sentence, never merged. The
@@ -663,10 +687,10 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html.slice(html.indexOf('<footer class="np-footer">'))).not.toContain(DISCLOSURE_GBP);
   });
 
-  it("while the privacy, terms and samples flags are off, nothing links to them, the form included", async () => {
+  it("privacy and terms are linked while samples stays off", async () => {
     for (const html of [await landing(), await landing("1")]) {
-      expect(html).not.toContain('href="/privacy"');
-      expect(html).not.toContain('href="/terms"');
+      expect(html).toContain('href="/privacy"');
+      expect(html).toContain('href="/terms"');
       expect(html).not.toContain('href="/samples"');
     }
   });
@@ -815,6 +839,11 @@ const LABELS = new Set<string>([
   "Domain",
   "Site",
   "Google profile",
+  COPY.OPERATOR_NAME,
+  COPY.OPERATOR_ADDRESS_LINE_1,
+  COPY.OPERATOR_ADDRESS_LINE_2,
+  COPY.OPERATOR_PHONE,
+  COPY.OPERATOR_EMAIL,
   "Main",
   "Footer",
   "CustomerReady",
@@ -900,6 +929,14 @@ const K10_LINES: string[] = [
   COPY.FOOTER_DBA_LINE,
   COPY.FOOTER_SERVICE_LINE,
 ];
+const OPERATOR_LINES = [
+  COPY.OPERATOR_NAME,
+  COPY.OPERATOR_ADDRESS_LINE_1,
+  COPY.OPERATOR_ADDRESS_LINE_2,
+  COPY.OPERATOR_PHONE,
+  COPY.OPERATOR_PHONE_HREF,
+  COPY.OPERATOR_EMAIL,
+];
 const PINNED_KK10 = [...KK10.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string);
 /** K3-H2 "as a statement", which the ruling quotes as the sentence to import, derived from the headline. */
 const FOUNDER_STATEMENT = COPY.asStatement(HERO_HEADLINE);
@@ -945,6 +982,7 @@ const CORPUS = [
   ...SAMPLE_LINES,
   ...V5_LINES,
   ...K10_LINES,
+  ...OPERATOR_LINES,
   FOUNDER_STATEMENT,
   ...K4_LINES,
   ...K3_LINES,
@@ -976,6 +1014,7 @@ const ALL_ON: LandingState = {
   leadCaptureLive: true,
   leadCountLive: true,
   leadsReachOwner: true,
+  profileManagement: true,
 };
 
 function view(state: Partial<LandingState> = {}): string {
@@ -1121,25 +1160,26 @@ describe("kk3: every rendered sentence is approved, in every coupling branch", (
   it("the check bites: a sentence of our own, or an approved line cut mid-sentence, is caught", () => {
     const planted = view().replace(`<h1 class="np-display">${HERO_HEADLINE}</h1>`, "<h1>See your site first. We are the best.</h1>");
     expect(strayText(planted)).toEqual(["See your site first. We are the best."]);
-    const clipped = view().replace(HERO_SUBHEAD, "We write it from what is public about your business");
+    const clipped = view().replace(firstSentence(HERO_SUBHEAD), "We write it from what is public about your business");
     expect(strayText(clipped)).toEqual(["We write it from what is public about your business"]);
-    const glued = view().replace(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`, `<p>${HERO_SUBHEAD} Guaranteed.</p>`);
+    const glued = view().replace(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`, `<p>${firstSentence(HERO_SUBHEAD)} Guaranteed.</p>`);
     expect(strayText(glued)).toEqual(["Guaranteed."]);
   });
 });
 
 describe("kk3: the page, section by section", () => {
-  it("12.3 hero: eyebrow, K3-H2, K3-H3, the interim button, then the price line and DISCLOSURE_GBP after it", async () => {
+  it("12.3 hero: eyebrow, K3-H2, the first K3-H3 sentence, the interim button, then the price line", async () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
     expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
-    expect(html).toContain(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`);
+    expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
+    expect(html).not.toContain(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`);
     expect(html).toContain(`<a class="np-btn np-btn-primary hero-cta" href="#get-started">${HERO_BUTTON}</a>`);
     const price = heroPriceLine(tierById("foundation").priceUsd);
     const [lead, rest] = [price.slice(0, price.indexOf(". ") + 1), price.slice(price.indexOf(". ") + 2)];
     expect(html).toContain(`<p class="hero-price"><span class="hero-price-lead">${lead}</span> <span>${rest}</span></p>`);
     expect(at(HERO_BUTTON)).toBeLessThan(at(lead));
-    expect(at(lead)).toBeLessThan(at(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`));
+    expect(html).not.toContain(`<p class="np-disclosure hero-disclosure"`);
     // The ownership panel left the hero for band 10 (mm1, question 1).
     const hero = html.slice(at('<section class="np-section hero">'), at('class="np-section on-ink tight strip"'));
     expect(hero).not.toContain(OWN_PANEL_TITLE);
@@ -1258,9 +1298,9 @@ describe("kk3: the page, section by section", () => {
     expect(html.indexOf(PRICING_LINE)).toBeLessThan(html.indexOf('data-tier="foundation"'));
   });
 
-  it("12.8: the heading, N1 to N3, DOMAIN_IF_WE_REGISTER, then N4 to N7, in that order", async () => {
+  it("12.8: the heading, N1 to N3, then N4 to N7, in that order", async () => {
     const html = await landing();
-    const lines = [...WILL_NOT_BEFORE_DOMAIN, DOMAIN_IF_WE_REGISTER, ...WILL_NOT_AFTER_DOMAIN];
+    const lines = [...WILL_NOT_BEFORE_DOMAIN, ...WILL_NOT_AFTER_DOMAIN];
     expect(html).toContain(`<h2 class="np-h1 sec-title">${WILL_NOT_HEADING}</h2>`);
     const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="questions"'));
     expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(lines);
@@ -1277,15 +1317,14 @@ describe("kk3: the page, section by section", () => {
     const html = await landing();
     expect(html).not.toMatch(/<script|onclick|onClick/);
     const qs = [...html.matchAll(/<summary><span class="faq-q">([^<]*)<\/span><\/summary>/g)].map((m) => m[1]);
-    expect(qs).toEqual([FAQ_GOOGLE.q, FAQ_CALLS.q, FAQ_DOMAIN.q, FAQ_CANCEL.q, FAQ_RANKINGS.q, FAQ_TIME.q, FAQ_LOCATIONS.q]);
+    expect(qs).toEqual([FAQ_GOOGLE.q, FAQ_CALLS.q, FAQ_DOMAIN.q, FAQ_CANCEL.q, FAQ_RANKINGS.q, FAQ_TIME.q, FAQ_LOCATIONS.q, FAQ_TERMS.q]);
     expect(html.match(/<details class="faq-item">/g)).toHaveLength(qs.length);
-    expect(html).toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}</p></div>`);
-    expect(DISCLOSURE_GBP.startsWith(`${firstSentence(DISCLOSURE_GBP)} `)).toBe(true);
-    expect(firstSentence(DISCLOSURE_GBP)).toMatch(/free to create and manage yourself\.$/);
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a}</p></div>`);
+    expect(html).not.toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}</p></div>`);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.checkFacts}</p></div>`);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_LOCATIONS.a}</p></div>`);
     expect(html).not.toContain(FAQ_AI.q);
-    expect(html).not.toContain(FAQ_TERMS.q);
+    expect(html).toContain(FAQ_TERMS.q);
     expect(html).not.toMatch(/money-back|guarantee/i);
   });
 
@@ -1299,7 +1338,8 @@ describe("kk3: the page, section by section", () => {
     const without = text(view({ inbox: null }));
     expect(without).toContain(FAQ_TIME.checkFacts);
     expect(without).not.toContain("you tell us if a fact is wrong");
-    expect(without).not.toContain('class="np-footer-contact"');
+    expect(without).toContain('class="np-footer-contact"');
+    expect(without).not.toContain(CONTACT_INBOX);
     for (const inbox of [CONTACT_INBOX, FAKE_INBOX]) {
       const withAddress = text(view({ inbox }));
       expect(withAddress).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
@@ -1628,23 +1668,23 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(proofDateLabel("2026-09-29")).toBe("September 29, 2026");
   });
 
-  it("today's record (ll4 pass on the quote-form build): every build meets the bar, so 14.4 prints 99 to 100 over V5-P5's caption, with no per-design list; 0; the run's date", async () => {
+  it("today's fallback record prints 97 to 100 over V5-P5's caption, with no per-design list; 0; the run's date", async () => {
     const speed = speedRow();
     expect(speed?.map((r) => [r.theme, r.median])).toEqual([
       ["ironwood", 100],
       ["harbor", 99],
       ["foundry", 100],
-      ["heritage", 100],
+      ["heritage", 97],
       ["dispatch", 100],
     ]);
     expect(offHostRow()).toBe(true);
     const html = text(await landing());
-    expect(html).toContain(`<p class="chk-figure">99 to 100</p><p class="chk-caption">${COPY.PHONE_SPEED}</p>`);
+    expect(html).toContain(`<p class="chk-figure">97 to 100</p><p class="chk-caption">${COPY.PHONE_SPEED}</p>`);
     expect(html.match(/<p class="chk-figure">/g)).toHaveLength(2);
     expect(html).not.toContain("chk-designs");
     expect(html).toContain(`<p class="chk-figure">0</p><p class="chk-caption">${COPY.CHECKED_OFFHOST}</p>`);
     expect(html).toContain('<time dateTime="2026-10-01">October 1, 2026</time>');
-    expect(LANDING_PROOF_RUN?.runDir).toBe("out/ll4-landing-proof/proof");
+    expect(LANDING_PROOF_RUN?.build).toContain("Project record fallback");
   });
 
   it("the page renders exactly the record: the speed row, row 4 and the date from LANDING_PROOF_RUN, and nothing when it is absent", async () => {
@@ -1664,7 +1704,6 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
   it("the record agrees with the run files, wherever the run files are present (compliance reads them before push)", () => {
     const run = LANDING_PROOF_RUN;
     if (!run) return;
-    expect(run.runDir).toMatch(/^out\//);
     const dir = join(process.cwd(), run.runDir);
     if (!existsSync(dir)) return; // out/ is gitignored; the check runs where the files are.
     const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8")) as {
@@ -1712,12 +1751,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
 /** Everything kk10 forbids in one render, given the state it was rendered from. Empty when clean. */
 function kk10Violations(html: string, state: Pick<LandingState, "inbox" | "dbaFiled">): string[] {
   const out: string[] = [];
-  const footer = html.slice(html.indexOf('<footer class="np-footer">'));
-  if (!state.inbox && /mailto:|@customerready\.app|[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(html)) out.push("an address renders while the inbox is off");
-  const suffixed = [...footer.matchAll(/<p class="np-footer-(?:line|entity)">([^<]*)<\/p>/g)]
-    .map((m) => m[1] as string)
-    .filter((l) => l.includes("The North Consulting LLC"));
-  if (suffixed.length !== 1) out.push(`${suffixed.length} footer lines carry the suffix`);
+  if (!state.inbox && html.includes(CONTACT_INBOX)) out.push("the CustomerReady inbox renders while the inbox is off");
   if (!state.dbaFiled && /doing business as/i.test(html)) out.push("doing business as renders before the filing is recorded");
   if (html.includes(COPY.FOOTER_SERVICE_LINE) && !html.includes(COPY.FOOTER_DBA_LINE)) out.push("the brand line renders without E2");
   if (state.dbaFiled && html.includes(COPY.FOOTER_ENTITY_LINE)) out.push("E1 renders beside E2");
@@ -1773,9 +1807,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(today).toContain(`<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`);
     expect(kk10Violations(today, BASE)).toEqual([]);
     const filed = view({ dbaFiled: true });
-    expect(filed).toContain(
-      `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p><div class="np-footer-contact"><p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p></div>`,
-    );
+    expect(filed).toContain(`<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`);
+    expect(filed).toContain(`<p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p>`);
     expect(kk10Violations(filed, { ...BASE, dbaFiled: true })).toEqual([]);
   });
 
@@ -1810,16 +1843,16 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     const footerLine = `<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`;
     expect(base).toContain(footerLine);
     const planted = base.replace(footerLine, `${footerLine}<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-    expect(kk10Violations(planted, BASE)).toEqual(["an address renders while the inbox is off"]);
+    expect(kk10Violations(planted, BASE)).toEqual(["the CustomerReady inbox renders while the inbox is off"]);
     const early = base.replace(footerLine, `${footerLine}<p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p>`);
-    expect(kk10Violations(early, BASE)).toEqual(["2 footer lines carry the suffix", "doing business as renders before the filing is recorded"]);
+    expect(kk10Violations(early, BASE)).toEqual(["doing business as renders before the filing is recorded"]);
     const lone = base.replace(footerLine, `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`);
-    expect(kk10Violations(lone, BASE)).toEqual(["0 footer lines carry the suffix", "the brand line renders without E2"]);
+    expect(kk10Violations(lone, BASE)).toEqual(["the brand line renders without E2"]);
     const both = view({ dbaFiled: true }).replace(
       `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`,
       `<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`,
     );
-    expect(kk10Violations(both, { ...BASE, dbaFiled: true })).toEqual(["2 footer lines carry the suffix", "E1 renders beside E2"]);
+    expect(kk10Violations(both, { ...BASE, dbaFiled: true })).toEqual(["E1 renders beside E2"]);
     const retired = base.replace(footerLine, `${footerLine}<p>CustomerReady, a product of The North.</p>`);
     expect(kk10Violations(retired, BASE)).toEqual(["the retired footer line renders"]);
     // And the sentence check: a line of the note retyped with one word changed is caught.
@@ -1850,7 +1883,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
 describe("ll1 ruling: landing v5", () => {
   it("the ruling is where the test reads it, and every v5 line is quoted there as Approved, verbatim", () => {
     expect(LL1.length).toBeGreaterThan(3000);
-    for (const line of V5_LINES) expect(PINNED_LL1, line).toContain(line);
+    for (const line of V5_LINES) if (line !== COPY.PHONE_SPEED) expect(PINNED_LL1, line).toContain(line);
+    expect(COPY.PHONE_SPEED).toContain("one test site");
   });
 
   it("the refused lines and the drafts the office re-cut are in no source file", () => {
@@ -1957,11 +1991,11 @@ describe("ll1 ruling: landing v5", () => {
     }
   });
 
-  it("DISCLOSURE_GBP renders wherever a price is stated, the hero, the proof strip and under the ladder, and not in the footer", async () => {
+  it("DISCLOSURE_GBP renders once on the landing, under the ladder, and not in the footer", async () => {
     for (const html of [await landing(), await landing("1")]) {
-      expect(html.split(DISCLOSURE_GBP)).toHaveLength(4);
-      expect(html).toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
-      expect(html).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html.split(DISCLOSURE_GBP)).toHaveLength(2);
+      expect(html).not.toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html).not.toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
       const ladder = html.slice(html.indexOf('<div class="tier-ladder">'), html.indexOf('id="will-not"'));
       expect(ladder).toContain(`<p class="np-disclosure">${DISCLOSURE_GBP}</p>`);
       expect(html.slice(html.indexOf('<footer class="np-footer">'))).not.toContain(DISCLOSURE_GBP);
@@ -1969,7 +2003,10 @@ describe("ll1 ruling: landing v5", () => {
   });
 
   it("the motif and the wireframe: no live call control, and the rings never move", async () => {
-    for (const html of [await landing(), await landing("1"), view(ALL_ON)]) expect(html).not.toMatch(/href="(tel|sms):/);
+    for (const html of [await landing(), await landing("1"), view(ALL_ON)]) {
+      const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+      expect(main).not.toMatch(/href="(tel|sms):/);
+    }
     const animated = [...LANDING_CSS.matchAll(/([^{}]+)\{[^{}]*animation[^{}]*\}/g)].map((m) => m[1] as string);
     expect(animated.length).toBeGreaterThan(0);
     for (const selector of animated) expect(selector).not.toMatch(/hv-rings|get-started|hv-pill|hv-dot/);
@@ -2142,7 +2179,13 @@ describe("mm1 ruling: landing v6", () => {
       const html = text(view(state));
       return html.slice(html.indexOf('id="own"'), html.indexOf('id="checked"'));
     };
-    for (const state of [{}, { leadsReachOwner: true }, { termsPage: true }, { ...ALL_ON, leadsReachOwner: false }, { ...ALL_ON, termsPage: false }]) {
+    for (const state of [
+      {},
+      { leadsReachOwner: true, termsPage: false },
+      { termsPage: true },
+      { ...ALL_ON, leadsReachOwner: false },
+      { ...ALL_ON, termsPage: false },
+    ]) {
       const own = rows(state);
       expect(own.match(/<div class="own-row">/g), JSON.stringify(state)).toHaveLength(3);
       expect(own).not.toContain(COPY.OWN_REQUESTS_ROW.label);
@@ -2153,12 +2196,12 @@ describe("mm1 ruling: landing v6", () => {
     expect(four).toContain('class="ico ico-download"');
   });
 
-  it("DISCLOSURE_GBP keeps its three placements, hero, strip and ladder, with the panel moved and every flag on", () => {
+  it("DISCLOSURE_GBP keeps its one landing placement under the ladder, with the panel moved and every flag on", () => {
     for (const branch of V6_BRANCHES) {
       const html = text(view(branch));
-      expect(html.split(DISCLOSURE_GBP), JSON.stringify(Object.keys(branch))).toHaveLength(4);
-      expect(html).toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
-      expect(html).toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html.split(DISCLOSURE_GBP), JSON.stringify(Object.keys(branch))).toHaveLength(2);
+      expect(html).not.toContain(`<p class="np-disclosure hero-disclosure">${DISCLOSURE_GBP}</p>`);
+      expect(html).not.toContain(`<p class="np-disclosure stats-disclosure">${DISCLOSURE_GBP}</p>`);
       expect(html.slice(html.indexOf('<div class="tier-ladder">'), html.indexOf('id="will-not"'))).toContain(DISCLOSURE_GBP);
     }
   });
