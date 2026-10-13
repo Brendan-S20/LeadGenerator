@@ -7,6 +7,7 @@ import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_li
 import { defaultEligibilityDeps, surfaceOf } from "@/app/_lib/leads/eligibility";
 import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
 import { TENANT_SITE_CSP } from "../csp";
+import { INDEXABLE_HEADER } from "@/middleware";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -57,6 +58,7 @@ function htmlResponse(
   body: string,
   status: number,
   policy: { csp: string; cacheControl: string } = { csp: TENANT_SITE_CSP, cacheControl: "no-store, private" },
+  indexable = false,
 ): NextResponse {
   return new NextResponse(body, {
     status,
@@ -68,7 +70,7 @@ function htmlResponse(
       // is true. INV-10. Unconditional here because nothing served by this
       // route is published; the day a real `published_at` exists, this
       // becomes conditional on it and on nothing else.
-      "x-robots-tag": "noindex, nofollow",
+      "x-robots-tag": indexable ? "index, follow" : "noindex, nofollow",
       // Security review M1: a site document runs no script, so none may run.
       // On every answer, the pending, retry and 404 pages included. `../csp.ts`.
       // ADR-0028 LF6: `form-action 'self'` only on a response whose quote
@@ -119,5 +121,9 @@ export async function GET(
   // surface with the switch on. Today every request is a preview, so this
   // returns the page unchanged with form-action 'none'.
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl });
+  // ADR-0030: the middleware sets this on a resolved custom domain only, and
+  // replaces or removes any value a visitor sent. Error and pending pages above
+  // stay noindex.
+  const indexable = req.headers.get(INDEXABLE_HEADER) === "1";
+  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }

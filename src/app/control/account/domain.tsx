@@ -1,0 +1,172 @@
+import type { ReactElement } from "react";
+import type { OwnerDomainView } from "@/app/_lib/domains/owner";
+import type { TenantDomainStatus } from "@/lib/providers/db";
+
+/**
+ * The owner's Domain section (ADR-0030). Short, like Durable's Website >
+ * Domain screen: one field, then a records table like Squarespace's, a plain
+ * status, Check again and Remove. "Connected" and the SSL line appear only
+ * when Vercel reports the domain verified and configured.
+ */
+
+const STATUS: Readonly<Record<TenantDomainStatus, { label: string; line: string }>> = {
+  pending: { label: "Waiting for DNS", line: "Add the records below at the company where you bought the domain." },
+  verifying: { label: "Checking", line: "We are waiting for the records below to show up. This can take up to 48 hours." },
+  misconfigured: { label: "Needs a fix", line: "The domain is verified, but its records do not point here yet. Match the records below and remove any other A, AAAA or CNAME records for @ and www." },
+  verified: { label: "Connected", line: "Your site is live on this domain, with SSL." },
+};
+
+type Action = (formData: FormData) => Promise<void>;
+
+export function DomainSection({
+  view,
+  connectAction,
+  checkAction,
+  removeAction,
+  message,
+}: {
+  view: OwnerDomainView;
+  connectAction: Action;
+  checkAction: Action;
+  removeAction: Action;
+  message?: string;
+}): ReactElement | null {
+  if (view.kind === "unsupported") return null;
+  return (
+    <section className="domain np-card" aria-labelledby="domain-h">
+      <p className="np-eyebrow">Domain</p>
+      <h2 className="np-h2" id="domain-h">
+        Your own domain
+      </h2>
+      {message ? (
+        <p className="np-error" role="alert">
+          {message}
+        </p>
+      ) : null}
+
+      {view.kind === "not_yet" ? <p className="np-body">You can connect a domain you own once your site is live.</p> : null}
+
+      {view.kind === "none" ? (
+        <form action={connectAction} className="domain-form">
+          <label>
+            <span>Domain you own</span>
+            <input name="domain" required maxLength={253} placeholder="yourbusiness.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" />
+          </label>
+          <button type="submit" className="np-btn np-btn-primary">
+            Connect domain
+          </button>
+          <p className="np-small domain-note">We will show you the records to add at the company where you bought it. Your domain stays yours.</p>
+        </form>
+      ) : null}
+
+      {view.kind === "connected" ? (
+        <div className="domain-state">
+          <div className="domain-head">
+            <p className="domain-name">{view.row.domain}</p>
+            <span className={`domain-status domain-status-${view.row.status}`}>{STATUS[view.row.status].label}</span>
+          </div>
+          <p className="np-body">{STATUS[view.row.status].line}</p>
+          {view.row.status !== "verified" ? (
+            <>
+              <div className="domain-records" role="region" aria-label="DNS records to add" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Type</th>
+                      <th scope="col">Name or host</th>
+                      <th scope="col">Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.row.records.map((r) => (
+                      <tr key={`${r.type}-${r.name}-${r.value}`}>
+                        <td data-label="Type">{r.type}</td>
+                        <td data-label="Name or host">
+                          <code>{r.name}</code>
+                        </td>
+                        <td data-label="Value">
+                          <code>{r.value}</code>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="np-small">Use only one A record for @. Changes can take up to 48 hours to reach everyone.</p>
+            </>
+          ) : null}
+          <div className="domain-actions">
+            {view.row.status !== "verified" ? (
+              <form action={checkAction}>
+                <button type="submit" className="np-btn np-btn-primary">
+                  Check again
+                </button>
+              </form>
+            ) : null}
+            <form action={removeAction}>
+              <button type="submit" className="np-btn np-btn-ghost">
+                Remove domain
+              </button>
+            </form>
+          </div>
+          {view.row.lastCheckedAt ? (
+            <p className="np-small domain-note">Last checked {new Date(view.row.lastCheckedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Detroit" })} ET.</p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function domainMessage(value: string | undefined): string | undefined {
+  switch (value) {
+    case "invalid":
+      return "That does not look like a domain name. Type it like yourbusiness.com.";
+    case "unavailable":
+      return "That domain can't be connected to this site. If you own it and think this is wrong, reply to any email from us.";
+    case "has_domain":
+      return "This site already has a domain. Remove it first to connect another.";
+    case "rate_limited":
+      return "Too many tries in the last hour. Please try again later.";
+    case "provider":
+      return "We could not reach our hosting provider. Nothing changed; please try again in a few minutes.";
+    case "not_yet":
+      return "You can connect a domain once your site is live.";
+    case "removed":
+      return "Domain removed.";
+    default:
+      return undefined;
+  }
+}
+
+export const DOMAIN_CSS = `
+.domain{margin:24px 0}
+.domain .np-eyebrow{margin:0 0 4px;color:var(--np-accent)}
+.domain .np-h2{margin:0 0 12px}
+.domain-form{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+.domain-form label{display:grid;gap:6px;font-weight:800;font-size:14px}
+.domain-form input{width:100%;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);padding:10px 12px;font:inherit;background:var(--np-surface)}
+.domain-note{grid-column:1 / -1;margin:0;color:var(--np-ink-muted)}
+.domain-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.domain-name{margin:0;font-weight:800;font-size:18px;overflow-wrap:anywhere}
+.domain-status{white-space:nowrap;border:1px solid var(--np-line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
+.domain-status-pending,.domain-status-verifying{color:var(--np-ink-muted)}
+.domain-status-misconfigured{border-color:var(--np-danger);color:var(--np-danger)}
+.domain-status-verified{background:var(--np-accent);border-color:var(--np-accent);color:#fff}
+.domain-records{margin:14px 0 8px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow-x:auto}
+.domain-records table{width:100%;border-collapse:collapse;font-size:14px}
+.domain-records th,.domain-records td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--np-line);vertical-align:top}
+.domain-records th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--np-ink-muted);background:var(--np-surface-alt)}
+.domain-records tr:last-child td{border-bottom:none}
+.domain-records code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-all}
+.domain-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+@media (max-width:640px){
+  .domain-form{grid-template-columns:1fr}
+  .domain-form button{justify-self:start}
+  .domain-records thead{display:none}
+  .domain-records tr{display:block;padding:10px 12px;border-bottom:1px solid var(--np-line)}
+  .domain-records tr:last-child{border-bottom:none}
+  .domain-records td{display:grid;grid-template-columns:92px 1fr;gap:8px;padding:4px 0;border:none}
+  .domain-records td::before{content:attr(data-label);font-size:12px;font-weight:800;color:var(--np-ink-muted)}
+}
+`;

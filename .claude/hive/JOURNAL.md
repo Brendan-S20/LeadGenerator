@@ -3587,3 +3587,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Landing v6 committed as bc3c5b6. Verified: tsc clean, control suite 559 passed, fence and separation suites 45 passed, screenshots viewed at 390 and 1280.
 - Compliance mm2 ruling: PASS, no blocking findings, filed in docs/03-compliance.md.
 - Still owed for the gallery flip: capture script, manifest, C8 stale-shot test, first shots, G1 to G5, tallypine re-record. Blocked on Brendan's LARA six-name search and the "Quarrenby" Google check.
+
+### 2026-10-13, Helm: custom domain serving (ADR-0030), branch helm/foundation-custom-domains
+- Built by hand (Codex at its usage limit). Middleware resolves custom domains through `resolve_custom_domain` (0027, NOT applied) and fails closed; www 308s to the stored apex; only a resolved domain is indexable; lead surface stays preview.
+- New: `src/lib/domains/` (host rules, edge resolver), `src/lib/providers/domains/` (Vercel REST adapter and fake), `Db.tenantDomains`, owner Domain section on /account, `/ops/domains` (read only; operator remove waits on an INV-28 amendment), ADR-0030.
+- Verified: typecheck, style, new suites (host, resolver, middleware custom domain, Vercel adapter, owner flow, media gate) pass; full vitest has no failures beyond the base 109.
+- Next: Brendan reviews; then scratch-pg run of 0027, apply, set VERCEL_API_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID. Purge guard and `tenantDomainOf` still read `tenants.custom_domain`.
