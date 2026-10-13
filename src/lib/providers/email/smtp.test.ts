@@ -1,5 +1,6 @@
 import { createTransport } from "nodemailer";
 import { describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { isEmailError } from "./errors";
 import { silentEmailLogger, type EmailLogRecord } from "./log";
 import type { EmailMessage } from "./templates";
@@ -124,7 +125,7 @@ describe("renderMail", () => {
       data: {
         tenantSlug: "alpha",
         tierName: "Growth",
-        amountUsd: 299,
+        amountUsd: tierById("growth").priceUsd,
         paidAt: new Date("2026-09-01T00:00:00.000Z"),
         nextChargeAt: null,
         subject: "Your CustomerReady receipt",

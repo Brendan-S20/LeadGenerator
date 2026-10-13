@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { isEmailTemplateName, isSingleAddress, requiresReplyTo, type EmailMessage } from "./templates";
 
 describe("EmailMessage template union", () => {
@@ -20,7 +21,7 @@ describe("EmailMessage template union", () => {
       data: {
         tenantSlug: "woodward-plumbing",
         tierName: "Growth",
-        amountUsd: 299,
+        amountUsd: tierById("growth").priceUsd,
         paidAt: new Date(),
         nextChargeAt: null,
         subject: "Your CustomerReady receipt",

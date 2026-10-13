@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { createDbClient } from "./client";
 import { DbError } from "./errors";
 import type { DbLogRecord } from "./log";
@@ -288,8 +289,8 @@ describe("postgresDb: subscriptions ledger append", () => {
   });
 
   it("sprint hh: an invoice.paid receipt appends as parsed (extra keys dropped) and reads back with its own live flag", async () => {
-    const invoice = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: "growth", live: true } as const;
-    const checkout = { key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z", type: "checkout.completed", at: "2026-09-21T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true, live: false } as const;
+    const invoice = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: "growth", live: true } as const;
+    const checkout = { key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z", type: "checkout.completed", at: "2026-09-21T12:00:00.000Z", tier: "growth", priceUsd: tierById("growth").priceUsd, test: true, live: false } as const;
     const { db, requests } = harness((req) =>
       req.method === "GET" ? json({ tenant_id: TENANT_ID, processed_event_keys: [], receipts: [checkout], updated_at: T, tenants: { slug: "acme-roofing" } }) : json([{ tenant_id: TENANT_ID }]),
     );
@@ -301,11 +302,11 @@ describe("postgresDb: subscriptions ledger append", () => {
   });
 
   it("sprint hh: a receipt the read could not parse back is refused before any request", async () => {
-    const good = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: null, live: null } as const;
+    const good = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: null, live: null } as const;
     const bad: unknown[] = [
-      { key: "k", type: "checkout.completed", at: T, tier: "growth", priceUsd: 299, test: true, live: true },
+      { key: "k", type: "checkout.completed", at: T, tier: "growth", priceUsd: tierById("growth").priceUsd, test: true, live: true },
       { ...good, live: undefined },
-      { ...good, amountPaidCents: 299.5 },
+      { ...good, amountPaidCents: tierById("growth").priceUsd + 0.5 },
       { ...good, amountPaidCents: -1 },
       { ...good, currency: "USD" },
       { ...good, invoiceId: "inv-1" },

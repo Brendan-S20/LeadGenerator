@@ -377,7 +377,7 @@ describe("the fake portal", () => {
   async function completed() {
     const fake = fakeBillingProvider({ logger: () => {}, controlDomain: "customerready.app" });
     fake.onEvent(() => {});
-    const { sessionId } = await fake.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "growth" });
+    const { sessionId } = await fake.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "foundation" });
     return { fake, sessionId };
   }
 

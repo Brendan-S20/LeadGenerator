@@ -35,7 +35,7 @@ describe("checkoutLines, three ways", () => {
 describe("the session's own flag", () => {
   it("the session's own reported flag is read as is (the fake reports false); a result missing it is unknown", async () => {
     const fake = fakeBillingProvider({ logger: () => undefined });
-    const result = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
+    const result = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "foundation" });
     expect(checkoutSessionLive(result)).toBe(false);
     expect(checkoutSessionLive({ sessionId: "cs_live_1", redirectPath: "https://checkout.stripe.com/c/pay/cs_live_1", live: true })).toBe(true);
     expect(checkoutSessionLive({ sessionId: "cs_live_1", redirectPath: "/x", live: false })).toBe(false);
@@ -45,7 +45,7 @@ describe("the session's own flag", () => {
   });
 
   it("a context without the flag, or with a non-boolean, is unknown", () => {
-    const ctx = { sessionId: "s", tenantSlug: "t", tier: "growth" as const, createdAt: "2026-09-27T00:00:00.000Z" };
+    const ctx = { sessionId: "s", tenantSlug: "t", tier: "foundation" as const, createdAt: "2026-09-27T00:00:00.000Z" };
     expect(contextLive(ctx)).toBeNull();
     expect(contextLive({ ...ctx, live: "true" as unknown as boolean })).toBeNull();
     expect(contextLive({ ...ctx, live: false })).toBe(false);
@@ -86,9 +86,9 @@ describe("backWithoutPayingLine", () => {
     fake.onEvent(() => undefined);
     const reader = statusReaderOf(fake);
     expect(reader).not.toBeNull();
-    const left = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
+    const left = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "foundation" });
     expect(await backWithoutPayingLine(left.sessionId, true, reader)).toBe(CHECKOUT_LEFT_LINE);
-    const paid = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "growth" });
+    const paid = await fake.createCheckoutSession({ tenantSlug: "acme-hvac", tier: "foundation" });
     await fake.completeCheckout(paid.sessionId);
     expect(await backWithoutPayingLine(paid.sessionId, true, reader)).toBeNull();
     expect(await backWithoutPayingLine("cs_test_fake_unknown", true, reader)).toBeNull();

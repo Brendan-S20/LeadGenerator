@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { countByState, listSubscriptions } from "./subscriptions";
+import { tierById } from "@/lib/providers/billing";
 import { TEST_BACKEND } from "@/app/_lib/testing/store-backend";
+import { countByState, listSubscriptions } from "./subscriptions";
 import { makeOpsFixture, writeSubscription, type OpsFixture } from "./testing";
 
 let fixture: OpsFixture;
@@ -38,7 +39,7 @@ describe("listSubscriptions", () => {
     expect(row?.state).toBe("active");
     expect(row?.tier).toBe("growth");
     expect(row?.tierName).toBe("Growth");
-    expect(row?.priceUsd).toBe(299);
+    expect(row?.priceUsd).toBe(tierById("growth").priceUsd);
     expect(row?.ownerEmail).toBe("owner@testbed.example");
     expect(row?.currentPeriodEnd).toBe("2026-10-21T00:00:00.000Z");
   });
@@ -54,7 +55,7 @@ describe("listSubscriptions", () => {
           type: "checkout.completed",
           at: "2026-09-21T18:46:24.983Z",
           tier: "growth",
-          priceUsd: 299,
+          priceUsd: tierById("growth").priceUsd,
           test: true,
         },
       ],

@@ -5,7 +5,7 @@
  * `PlacesProvider`.
  */
 
-export { TIERS, isTierId, tierById, type Tier, type TierId } from "./tiers";
+export { TIERS, isAvailableTierId, isTierId, tierById, type Tier, type TierId } from "./tiers";
 
 export {
   type BillingEvent,

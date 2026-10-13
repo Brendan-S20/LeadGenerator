@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { DbError } from "./errors";
 import { FAKE_NORTH_ORG_ID, NORTH_ORG_NAME, fakeDb, type FakeDb } from "./fake";
 import type { GenerationOutput, ReceiptRow, SubscriptionFields } from "./types";
@@ -255,7 +256,7 @@ describe("fakeDb: subscriptions", () => {
     const first = await db.subscriptions.upsert("acme-roofing", FIELDS);
     expect(await db.subscriptions.appendProcessedEventKey("acme-roofing", "k1")).toEqual({ appended: true });
     expect(await db.subscriptions.appendProcessedEventKey("acme-roofing", "k1")).toEqual({ appended: false });
-    const receipt: ReceiptRow = { key: "r1", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: 299, test: true };
+    const receipt: ReceiptRow = { key: "r1", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: tierById("growth").priceUsd, test: true };
     expect(await db.subscriptions.appendReceipt("acme-roofing", receipt)).toEqual({ appended: true });
     expect(await db.subscriptions.appendReceipt("acme-roofing", { ...receipt, priceUsd: 1 })).toEqual({ appended: false });
     const row = await db.subscriptions.getBySlug("acme-roofing");
@@ -301,8 +302,8 @@ describe("fakeDb: subscriptions", () => {
   it("sprint hh: invoice.paid receipts append with their own flag; rows the postgres read would refuse are refused here too", async () => {
     const db = withTenants("acme-roofing");
     await db.subscriptions.upsert("acme-roofing", FIELDS);
-    const invoice: ReceiptRow = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: null, live: true };
-    const legacy: ReceiptRow = { key: "r0", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: 299, test: true };
+    const invoice: ReceiptRow = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: null, live: true };
+    const legacy: ReceiptRow = { key: "r0", type: "checkout.completed", at: T0.toISOString(), tier: "growth", priceUsd: tierById("growth").priceUsd, test: true };
     expect(await db.subscriptions.appendReceipt("acme-roofing", legacy)).toEqual({ appended: true });
     expect(await db.subscriptions.appendReceipt("acme-roofing", { ...invoice, extra: "dropped" } as ReceiptRow)).toEqual({ appended: true });
     expect((await db.subscriptions.getBySlug("acme-roofing"))?.receipts).toEqual([legacy, invoice]);

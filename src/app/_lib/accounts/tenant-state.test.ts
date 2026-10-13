@@ -28,7 +28,7 @@ function deps(over: Partial<PauseDeps> = {}): PauseDeps {
 beforeEach(async () => {
   billing = fakeBillingProvider({ now: () => T0, logger: () => undefined });
   billing.onEvent(() => undefined);
-  const { sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" });
+  const { sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" });
   await billing.completeCheckout(sessionId);
   record = { ...emptySubscription(SLUG), state: "active", activeSessionId: sessionId };
 });

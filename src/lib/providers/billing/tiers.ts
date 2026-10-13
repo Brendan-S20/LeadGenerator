@@ -16,6 +16,10 @@ export interface Tier {
   readonly id: TierId;
   readonly name: string;
   readonly priceUsd: number;
+  /** Whether a new customer can choose this tier today. */
+  readonly available: boolean;
+  /** A planned future price that may be shown in copy. */
+  readonly futurePriceUsd?: number;
   readonly cadence: "month_to_month";
   readonly setupFeeUsd: 0;
   /** Shown as the recommended tier on the ladder. Exactly one is true. */
@@ -27,6 +31,7 @@ export const TIERS: readonly Tier[] = Object.freeze([
     id: "foundation",
     name: "Foundation",
     priceUsd: 149,
+    available: true,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: false,
@@ -34,7 +39,9 @@ export const TIERS: readonly Tier[] = Object.freeze([
   Object.freeze({
     id: "growth",
     name: "Growth",
-    priceUsd: 299,
+    priceUsd: 249,
+    available: false,
+    futurePriceUsd: 299,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: true,
@@ -42,7 +49,8 @@ export const TIERS: readonly Tier[] = Object.freeze([
   Object.freeze({
     id: "command",
     name: "Command",
-    priceUsd: 549,
+    priceUsd: 399,
+    available: false,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: false,
@@ -54,6 +62,11 @@ const BY_ID: ReadonlyMap<TierId, Tier> = new Map(TIERS.map((t) => [t.id, t]));
 /** Runtime guard for a tier id read from an untyped boundary: a form post, a query string, a stored record. */
 export function isTierId(value: string): value is TierId {
   return BY_ID.has(value as TierId);
+}
+
+/** Runtime guard for a tier id that can start checkout today. */
+export function isAvailableTierId(value: string): value is TierId {
+  return isTierId(value) && tierById(value).available;
 }
 
 /** Throws rather than returning `undefined`: a `TierId` that has no row here is a defect in this file, not a caller mistake. */

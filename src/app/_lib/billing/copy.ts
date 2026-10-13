@@ -1,4 +1,4 @@
-import type { Tier, TierId } from "@/lib/providers/billing";
+import { tierById, type Tier, type TierId } from "@/lib/providers/billing";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
 
@@ -23,9 +23,6 @@ import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
  * or turns its blocker into a refusal.
  */
 export const COMING_PREFIX = "Coming, not included yet:";
-
-/** PS4, verbatim: a tier whose ship line adds nothing to a cheaper tier's says so. */
-export const NOTHING_MORE_YET = "Everything in Foundation. Nothing more is included yet.";
 
 /**
  * Shared by the ladder line, the account page's private-link line (item 3)
@@ -66,12 +63,12 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
     coming: `${COMING_PREFIX} your Google Business Profile kept current and posted to, review requests to your customers, and a report of your calls and clicks.`,
   },
   growth: {
-    ship: NOTHING_MORE_YET,
-    coming: `${COMING_PREFIX} new service pages, drafted replies to your Google reviews, your business listed the same way on other directories, and articles for your site.`,
+    ship: "Everything in Foundation.",
+    coming: null,
   },
   command: {
-    ship: NOTHING_MORE_YET,
-    coming: `${COMING_PREFIX} sites for more than one location, and more articles.`,
+    ship: "Everything in Growth.",
+    coming: `${COMING_PREFIX} sites for more than one location.`,
   },
 };
 
@@ -82,6 +79,13 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
  */
 export function tierSummary(id: TierId, opts: { readonly billingLive: boolean }): TierSummary {
   const summary = TIER_SUMMARIES[id];
+  if (id === "growth") {
+    const growth = tierById("growth");
+    return {
+      ship: summary.ship,
+      coming: `${COMING_PREFIX} Google Business Profile management. The price moves to $${growth.futurePriceUsd}/mo when it ships.`,
+    };
+  }
   if (id === "foundation" && opts.billingLive && !realOwnerConditionsMet()) {
     return { ...summary, ship: summary.ship.replace(` ${FOUNDATION_PHOTO_SENTENCE}`, "") };
   }
@@ -94,7 +98,7 @@ export function tierSummary(id: TierId, opts: { readonly billingLive: boolean })
  * this decides whether any surface may act on it.
  */
 export function mayRecommend(tier: Pick<Tier, "id" | "highlighted">): boolean {
-  return tier.highlighted && TIER_SUMMARIES[tier.id].ship !== NOTHING_MORE_YET;
+  return tier.highlighted && tierById(tier.id).available;
 }
 
 /** Verbatim, section 4. */

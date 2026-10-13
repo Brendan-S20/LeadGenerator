@@ -59,7 +59,7 @@ import {
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
-import { isTierId, tierById, type TierId } from "./tiers";
+import { isAvailableTierId, isTierId, tierById, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
 interface StoredSubscription {
@@ -385,6 +385,10 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       if (!isTierId(tier)) {
         log({ event: "billing.error", op: "createCheckoutSession", attempt: 1, ms: Date.now() - started, errorKind: "unknown_tier" });
         throw new BillingError("unknown_tier", `Unknown tier: ${String(tier)}`);
+      }
+      if (!isAvailableTierId(tier)) {
+        log({ event: "billing.error", op: "createCheckoutSession", attempt: 1, ms: Date.now() - started, errorKind: "invalid_request" });
+        throw new BillingError("invalid_request", `Tier ${tier} is not available for checkout`);
       }
       const sessionId = nextId();
       sessions.set(sessionId, { sessionId, tenantSlug: trimmedSlug, tier, status: "open", completedAt: null, subscription: null });

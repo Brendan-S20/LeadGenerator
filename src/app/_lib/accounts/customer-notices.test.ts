@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
@@ -22,7 +23,7 @@ function active(): SubscriptionRecord {
     startedAt: "2026-09-27T15:00:00.000Z",
     currentPeriodEnd: "2026-10-27T15:00:00.000Z",
     activeSessionId: "cs_test_fake_1",
-    receipts: [{ key: "k1", type: "checkout.completed", at: "2026-09-27T15:00:00.000Z", tier: "growth", priceUsd: 299, test: true }],
+    receipts: [{ key: "k1", type: "checkout.completed", at: "2026-09-27T15:00:00.000Z", tier: "growth", priceUsd: tierById("growth").priceUsd, test: true }],
   };
 }
 
@@ -39,9 +40,9 @@ describe("buildReceiptMessage", () => {
     expect(message.to).toBe("owner@example.com");
     expect("replyTo" in message).toBe(false);
     expect(message.data.test).toBe(true);
-    expect(message.data.amountUsd).toBe(299);
+    expect(message.data.amountUsd).toBe(tierById("growth").priceUsd);
     const expected = composeReceiptEmail({
-      tier: { id: "growth", name: message.data.tierName, priceUsd: 299 } as never,
+      tier: { id: "growth", name: message.data.tierName, priceUsd: tierById("growth").priceUsd } as never,
       payment: { mode: "test", paidAt: new Date("2026-09-27T15:00:00.000Z") },
       nextChargeAt: new Date("2026-10-27T15:00:00.000Z"),
       accountUrl: "http://localhost:3000/account",

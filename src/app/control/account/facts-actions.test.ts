@@ -66,6 +66,12 @@ function tierForm(): FormData {
   return form;
 }
 
+function unavailableTierForm(): FormData {
+  const form = new FormData();
+  form.set("tier", "growth");
+  return form;
+}
+
 beforeEach(() => {
   state.confirmCalls = [];
   state.reportCalls = [];
@@ -75,6 +81,12 @@ beforeEach(() => {
 });
 
 describe("chooseTierAction with the step on", () => {
+  it("refuses an unavailable tier before the facts gate, subscription or billing is touched", async () => {
+    expect(await redirectOf(() => chooseTierAction(unavailableTierForm()))).toBe("/account?error=cannot_choose_tier");
+    expect(loadSubscription).not.toHaveBeenCalled();
+    expect(ensureBillingProvider).not.toHaveBeenCalled();
+  });
+
   const refusals: Array<[FactsGate, string]> = [
     [{ kind: "needs_confirmation", factsVersion: "a".repeat(64), rows: [] }, "facts_unconfirmed"],
     [{ kind: "held", factsVersion: "a".repeat(64), reportedAt: "2026-09-29T12:00:00.000Z" }, "facts_held"],

@@ -4,7 +4,7 @@ import ts from "typescript";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
-import { BillingError, fakeBillingProvider, type FakeBillingProvider, type SubscriptionControls, type SubscriptionInspection } from "@/lib/providers/billing";
+import { BillingError, fakeBillingProvider, tierById, type FakeBillingProvider, type SubscriptionControls, type SubscriptionInspection } from "@/lib/providers/billing";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
@@ -83,7 +83,7 @@ function activeRecord(sessionId: string): SubscriptionRecord {
     tier: "growth",
     startedAt: "2026-09-01T12:00:00.000Z",
     activeSessionId: sessionId,
-    receipts: [{ key: "k", type: "checkout.completed", at: "2026-09-01T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true }],
+    receipts: [{ key: "k", type: "checkout.completed", at: "2026-09-01T12:00:00.000Z", tier: "growth", priceUsd: tierById("growth").priceUsd, test: true }],
   };
 }
 
@@ -181,7 +181,7 @@ beforeEach(async () => {
   // The events the fake delivers (checkout, cancel, payment failed) land nowhere
   // here: the subscription record is the test's own `record`.
   billing.onEvent(() => undefined);
-  const { sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" });
+  const { sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" });
   await billing.completeCheckout(sessionId);
   record = activeRecord(sessionId);
 });
@@ -444,9 +444,9 @@ describe("L4: pause preconditions; the site keeps serving", () => {
     await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
     const later = new Date(T0.getTime() + 40 * 86_400_000);
     clock = later;
-    const again = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" });
+    const again = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" });
     await billing.completeCheckout(again.sessionId);
-    record = { ...activeRecord(again.sessionId), receipts: [...record.receipts, { key: "k2", type: "checkout.completed", at: later.toISOString(), tier: "growth", priceUsd: 299, test: true }] };
+    record = { ...activeRecord(again.sessionId), receipts: [...record.receipts, { key: "k2", type: "checkout.completed", at: later.toISOString(), tier: "growth", priceUsd: tierById("growth").priceUsd, test: true }] };
     clock = new Date(later.getTime() + 60_000);
     const res = await applyCustomerWrite(req(pause()), gate, deps());
     expect(location(res)).toContain("life=paused");

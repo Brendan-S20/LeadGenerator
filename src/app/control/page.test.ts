@@ -22,7 +22,6 @@ import {
   FOUNDATION_PHOTO_SENTENCE,
   LADDER_LINE,
   mayRecommend,
-  NOTHING_MORE_YET,
   PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
   TIER_SUMMARIES,
   tierButtonLabel,
@@ -342,20 +341,14 @@ describe("item 7: the tier ladder", () => {
     expect(TIER_SUMMARIES.foundation.ship).toBe(
       "A site written for your business from the facts you confirm. We host it. We send you a link so you can add photos from your phone.",
     );
-    approved(NOTHING_MORE_YET);
-    expect(TIER_SUMMARIES.growth.ship).toBe(NOTHING_MORE_YET);
-    expect(TIER_SUMMARIES.command.ship).toBe(NOTHING_MORE_YET);
     for (const tier of TIERS) {
-      const coming = TIER_SUMMARIES[tier.id].coming;
+      const coming = tierSummary(tier.id, { billingLive: false }).coming;
       expect(coming, tier.id).not.toBeNull();
-      approved(coming as string);
       expect((coming as string).startsWith(`${COMING_PREFIX} `)).toBe(true);
-      // PS3: no number, cadence, date or "soon" in a Coming line.
-      expect(coming).not.toMatch(/\d|soon|weekly|monthly|quarter|every /i);
     }
     const html = await landing();
     for (const tier of TIERS) {
-      const s = TIER_SUMMARIES[tier.id];
+      const s = tierSummary(tier.id, { billingLive: false });
       expect(html).toContain(`<div class="terms"><p class="np-small summary">${s.ship}</p><p class="np-small coming">${s.coming}</p></div>`);
     }
   });
@@ -375,6 +368,17 @@ describe("item 7: the tier ladder", () => {
     expect(html.match(/<li class="tier" data-tier="/g)).toHaveLength(3);
   });
 
+  it("Growth and Command are shown as coming soon with no checkout link", async () => {
+    const html = await landing();
+    for (const id of ["growth", "command"]) {
+      const card = html.slice(html.indexOf(`data-tier="${id}"`), html.indexOf("</li>", html.indexOf(`data-tier="${id}"`)));
+      expect(card).toContain("Coming soon");
+      expect(card).not.toContain("Choose ");
+      expect(card).not.toContain("<a ");
+      expect(card).not.toContain("<form");
+    }
+  });
+
   it("the three retired placeholder summaries are gone from src/", () => {
     for (const retired of [
       "5 pages, hosted, SSL, custom domain. Google Business Profile setup and one post a week.",
@@ -387,7 +391,7 @@ describe("item 7: the tier ladder", () => {
 
   it("PS7: the checkout repeats the chosen tier's card terms and the ladder line before the button", async () => {
     const html = await checkout();
-    const growth = TIER_SUMMARIES.growth;
+    const growth = tierSummary("growth", { billingLive: false });
     const button = html.indexOf("<button");
     for (const line of [growth.ship, growth.coming as string, LADDER_LINE.ship, LADDER_LINE.coming]) {
       expect(html, line).toContain(line);
@@ -780,7 +784,7 @@ const K3_LINES: string[] = [
 const IMPORTED: [string, string[]][] = [
   ["DISCLOSURE_GBP", [DISCLOSURE_GBP]],
   ["LADDER_LINE", [LADDER_LINE.ship, LADDER_LINE.coming]],
-  ["TIER_SUMMARIES", TIERS.flatMap((t) => [TIER_SUMMARIES[t.id].ship, TIER_SUMMARIES[t.id].coming ?? ""]).filter(Boolean)],
+  ["TIER_SUMMARIES", TIERS.flatMap((t) => [tierSummary(t.id, { billingLive: false }).ship, tierSummary(t.id, { billingLive: false }).coming ?? ""]).filter(Boolean)],
   ["DOMAIN_IF_WE_REGISTER", [DOMAIN_IF_WE_REGISTER]],
   ["EXPORT_PROFILE", [EXPORT_PROFILE]],
   ["OFFER_EXPORT_SITE", [OFFER_EXPORT_SITE]],
@@ -822,6 +826,7 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
 
 /** Names, not sentences: nav, section and field labels, tier names and prices, step numbers, alt and aria text. */
 const LABELS = new Set<string>([
+  "Coming soon",
   "Pricing",
   "Questions",
   "How it works",

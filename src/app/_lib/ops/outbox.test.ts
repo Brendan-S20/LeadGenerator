@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { listOutbox } from "./outbox";
 import { makeOpsFixture, writeOutboxMessage, type OpsFixture } from "./testing";
 
@@ -38,7 +39,7 @@ describe("listOutbox", () => {
         data: {
           tenantSlug: "testbed-roofing",
           tierName: "Growth",
-          amountUsd: 299,
+          amountUsd: tierById("growth").priceUsd,
           paidAt: new Date("2026-09-22T10:00:01.000Z"),
           nextChargeAt: null,
           subject: "Your CustomerReady receipt",

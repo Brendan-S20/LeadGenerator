@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { tierById } from "./tiers";
 import { isBillingError, type BillingError } from "./errors";
 import type { BillingLogRecord } from "./log";
 import { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
@@ -21,6 +22,7 @@ const SUB = "sub_1TESTsubscription";
 const INVOICE = "in_1TESTinvoice";
 const PAID_AT = Math.floor(new Date("2026-10-27T12:00:04.000Z").getTime() / 1000);
 const PRICES = { STRIPE_PRICE_FOUNDATION: "price_F", STRIPE_PRICE_GROWTH: "price_G", STRIPE_PRICE_COMMAND: "price_C" };
+const GROWTH_CENTS = tierById("growth").priceUsd * 100;
 
 interface Req {
   method: string;
@@ -34,10 +36,10 @@ function subscriptionLine(price: string, overrides: Record<string, unknown> = {}
   return {
     id: "il_1",
     object: "line_item",
-    amount: 29900,
-    description: "1 x Growth (at $299.00 / month)",
+    amount: GROWTH_CENTS,
+    description: `1 x Growth (at $${tierById("growth").priceUsd}.00 / month)`,
     parent: { type: "subscription_item_details", subscription_item_details: { subscription: SUB, subscription_item: "si_1", proration: false } },
-    pricing: { type: "price_details", price_details: { price, product: "prod_1" }, unit_amount_decimal: "29900" },
+    pricing: { type: "price_details", price_details: { price, product: "prod_1" }, unit_amount_decimal: String(GROWTH_CENTS) },
     ...overrides,
   };
 }
@@ -48,8 +50,8 @@ function invoice(overrides: Record<string, unknown> = {}) {
     object: "invoice",
     livemode: false,
     status: "paid",
-    amount_paid: 29900,
-    amount_due: 29900,
+    amount_paid: GROWTH_CENTS,
+    amount_due: GROWTH_CENTS,
     currency: "usd",
     billing_reason: "subscription_cycle",
     customer: "cus_PRIVATE",
@@ -170,7 +172,7 @@ describe("invoicePaidEvent: Stripe's invoice.paid mapped to ours", () => {
       sessionId: SESSION,
       tenantSlug: "acme-hvac",
       invoiceId: INVOICE,
-      amountPaidCents: 29900,
+      amountPaidCents: GROWTH_CENTS,
       currency: "usd",
       tier: "growth",
       billingReason: "subscription_cycle",
@@ -276,9 +278,10 @@ describe("invoicePaidEvent: Stripe's invoice.paid mapped to ours", () => {
     let calls = 0;
     const world = stripeWorld();
     const { billing, logs } = harness((req) => (req.path === `/v1/invoices/${INVOICE}` && (calls += 1) === 1 ? json({ error: { code: "api_error", message: "owner@private.example" } }, 500) : world(req)));
-    expect((await billing.invoicePaidEvent(webhook())).amountPaidCents).toBe(29900);
+    expect((await billing.invoicePaidEvent(webhook())).amountPaidCents).toBe(GROWTH_CENTS);
     expect(logs.map((l) => `${l.event}:${l.op}`)).toEqual(["billing.retry:retrieveInvoice", "billing.ok:retrieveInvoice", "billing.ok:findCheckoutSession"]);
-    expect(JSON.stringify(logs)).not.toMatch(/sk_test|private|Owner|cus_|29900/);
+    expect(JSON.stringify(logs)).not.toMatch(/sk_test|private|Owner|cus_/);
+    expect(JSON.stringify(logs)).not.toContain(String(GROWTH_CENTS));
   });
 });
 
@@ -292,7 +295,7 @@ describe("the pure pieces", () => {
   });
 
   it("subscriptionPriceOf accepts an expanded price object; billingReasonOf and tenantSlugOf are strict", () => {
-    const parsed = StripeInvoiceBody.parse(invoice({ lines: { data: [subscriptionLine("price_G", { pricing: { price_details: { price: { id: "price_G", unit_amount: 29900 } } } })], has_more: false } }));
+    const parsed = StripeInvoiceBody.parse(invoice({ lines: { data: [subscriptionLine("price_G", { pricing: { price_details: { price: { id: "price_G", unit_amount: GROWTH_CENTS } } } })], has_more: false } }));
     expect(subscriptionPriceOf(parsed)).toBe("price_G");
     expect(billingReasonOf(undefined)).toBe("other");
     expect(tenantSlugOf("acme-hvac")).toBe("acme-hvac");

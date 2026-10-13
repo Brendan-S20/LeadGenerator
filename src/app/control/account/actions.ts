@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
-import { billingPortalFromEnv, isTierId } from "@/lib/providers/billing";
+import { billingPortalFromEnv, isAvailableTierId, isTierId } from "@/lib/providers/billing";
 import { accountReturnUrl, openCardUpdate } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
@@ -39,6 +39,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   refuseSampleTenant(session.slug, "checkout");
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
+  if (!isAvailableTierId(tier)) redirect(publicPath("/account?error=cannot_choose_tier"));
 
   // PB1: no checkout for a held tenant (every professional_b2b tenant, or one
   // whose pack cannot be shown), before the facts step, the subscription or

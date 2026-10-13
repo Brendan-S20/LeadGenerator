@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
@@ -119,7 +120,7 @@ const receipt = (subject: string): EmailMessage => ({
   data: {
     tenantSlug: "alpha",
     tierName: "Growth",
-    amountUsd: 299,
+    amountUsd: tierById("growth").priceUsd,
     paidAt: new Date(),
     nextChargeAt: null,
     subject,

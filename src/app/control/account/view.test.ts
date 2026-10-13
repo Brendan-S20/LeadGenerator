@@ -31,15 +31,17 @@ const NOW = new Date("2026-09-27T15:00:00.000Z");
 const NEXT_CHARGE = new Date("2026-10-27T16:00:00.000Z");
 const RETRY = new Date("2026-09-30T16:00:00.000Z");
 const LINK = "https://vandenberg-roofing.customerready.app/?k=token";
+const GROWTH_PRICE = tierById("growth").priceUsd;
+const GROWTH_CENTS = GROWTH_PRICE * 100;
 
-const testReceipt: ReceiptLine = { key: "k1", type: "checkout.completed", at: "2026-09-01T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true, live: false };
-const legacyReceipt: ReceiptLine = { key: "k0", type: "checkout.completed", at: "2026-08-01T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true };
+const testReceipt: ReceiptLine = { key: "k1", type: "checkout.completed", at: "2026-09-01T12:00:00.000Z", tier: "growth", priceUsd: GROWTH_PRICE, test: true, live: false };
+const legacyReceipt: ReceiptLine = { key: "k0", type: "checkout.completed", at: "2026-08-01T12:00:00.000Z", tier: "growth", priceUsd: GROWTH_PRICE, test: true };
 const liveInvoice = (over: Partial<Extract<ReceiptLine, { type: "invoice.paid" }>> = {}): ReceiptLine => ({
   key: "invoice.paid:in_1",
   type: "invoice.paid",
   at: "2026-09-27T14:00:00.000Z",
   invoiceId: "in_1",
-  amountPaidCents: 29900,
+  amountPaidCents: GROWTH_CENTS,
   currency: "usd",
   tier: "growth",
   live: true,
@@ -221,14 +223,14 @@ describe("L10-gg4: receipt rows, each keyed on its own receipt's flag", () => {
 
   it("live, a price that maps to no tier: the receipt's paid_line.live alone", () => {
     const html = render(record(true, { receipts: [liveInvoice({ tier: null })] }), inspection({ live: true }));
-    expect(html).toContain("<li>Paid $299.00 on Sunday, September 27.</li>");
+    expect(html).toContain(`<li>Paid $${GROWTH_PRICE}.00 on Sunday, September 27.</li>`);
   });
 
   it("mixed history: the test row keeps its TEST marker, the live row has none, and a row with no flag is left out", () => {
     const html = render(record(true, { receipts: [legacyReceipt, testReceipt, liveInvoice()] }), inspection({ live: true }));
     expect(html).toContain('<span class="test-marker">TEST</span>');
     expect(html.match(/<li>/g)).toHaveLength(2);
-    expect(html).toContain("Paid $299.00 on Sunday, September 27, Growth plan.");
+    expect(html).toContain(`Paid $${GROWTH_PRICE}.00 on Sunday, September 27, Growth plan.`);
     expect(html).not.toContain(new Date(legacyReceipt.at).toLocaleDateString());
   });
 

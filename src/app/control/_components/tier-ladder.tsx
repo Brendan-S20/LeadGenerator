@@ -21,8 +21,7 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * each card carries its ship line and, as a separate and visibly secondary
  * element, its "Coming, not included yet:" line, never merged. No tier is
  * singled out (badge, accent border, or phone-first reordering) unless
- * `mayRecommend` allows it (PS5), and it allows none while Growth's ship line
- * is PS4's "Nothing more is included yet." The highlighted card's phone-first
+ * `mayRecommend` allows it (PS5). The highlighted card's phone-first
  * reordering by CSS `order` rides on the same class, so it goes with it.
  *
  * Three ways a card's button can end up on the page, never more than one at
@@ -59,7 +58,8 @@ export function TierLadder({
   // price, terms, and the optional button row. Every card in one render has
   // the same count, so the CSS can span that many subgrid rows and put each
   // card's button on one shared row (see CSS below).
-  const rows = 3 + (anyRecommended ? 1 : 0) + (anchorTo || onAction ? 1 : 0);
+  const hasActionRow = Boolean(anchorTo || onAction || TIERS.some((tier) => !tier.available));
+  const rows = 3 + (anyRecommended ? 1 : 0) + (hasActionRow ? 1 : 0);
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
@@ -89,7 +89,11 @@ export function TierLadder({
                 <p className="np-small summary">{summary.ship}</p>
                 {summary.coming ? <p className="np-small coming">{summary.coming}</p> : null}
               </div>
-              {anchorTo ? (
+              {!tier.available ? (
+                <p className="tier-unavailable">
+                  Coming soon
+                </p>
+              ) : anchorTo ? (
                 <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
                   {tierButtonLabel(tier.name)}
                 </a>
@@ -150,14 +154,14 @@ const CSS = `
 .tier .terms{flex:1;display:flex;flex-direction:column;gap:10px}
 .tier .summary{margin:0;color:var(--np-ink)}
 .tier .coming{margin:0;padding-top:10px;border-top:1px solid var(--np-line);color:var(--np-ink-muted)}
-/* The choose button. "Choose Foundation" is the longest label; in the 680px
+/* The choose button. "Choose Foundation" is the longest label now rendered; in the 680px
    column a card's content box is about 177px, and the shared .np-btn's 22px
    side padding left the label too little room, so it wrapped to two lines
-   while "Choose Growth" did not, and Growth's button sat out of line
-   (sprint gg). A full-width button centers its label, so the side padding
+   in earlier ladders (sprint gg). A full-width button centers its label, so the side padding
    only has to keep the label off the edge: 8px does that. The min-height
    (48px, tap target) is the shared .np-btn's and stays. */
 .tier a.np-btn,.tier form{margin-top:10px}
+.tier .tier-unavailable{margin:10px 0 0;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--np-line);border-radius:var(--np-radius-m);font-weight:800;color:var(--np-ink-muted)}
 .tier .np-btn{padding-left:8px;padding-right:8px}
 .tier form{display:flex}
 .tier form .np-btn{flex:1}
