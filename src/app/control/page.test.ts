@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
+import { TIER_PAGE_CAPS, TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
   DOMAIN_IF_WE_REGISTER,
@@ -352,6 +352,12 @@ describe("item 7: the tier ladder", () => {
     for (const label of labels) expect(table).toContain(label);
     expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation, plus");
     expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth, plus");
+    for (const tier of TIERS) {
+      const caps = TIER_PAGE_CAPS[tier.id];
+      expect(TIER_LINEUPS[tier.id].features.map((feature) => feature.text)).toContain(`Up to ${caps.servicePages} service pages and ${caps.townPages} town pages`);
+      expect(PRICING_PAGE.groups[0]!.rows[0]!.cells[tier.id]).toBe(`Up to ${caps.servicePages}`);
+      expect(PRICING_PAGE.groups[0]!.rows[1]!.cells[tier.id]).toBe(`Up to ${caps.townPages}`);
+    }
     expect(html).not.toMatch(/monthly report|analytics|call clicks|tracked calls in report|service area map/i);
   });
 

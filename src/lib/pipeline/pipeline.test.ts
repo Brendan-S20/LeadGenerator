@@ -1,6 +1,8 @@
 import { describe, expect, it, beforeEach } from "vitest";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BusinessFacts, SitePage } from "@/lib/schemas/site";
+import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { generateSite } from "./run";
@@ -9,7 +11,7 @@ import { checkTheme, runQaGate } from "./qa";
 import { renderSite } from "@/lib/render/html";
 import { THEME_IDS } from "@/lib/design/themes";
 import { PACKS } from "@/lib/industry/packs";
-import { canPublishCityPage, cityPageCap, localBusinessType } from "@/lib/seo";
+import { canPublishCityPage, capSitePlan, cityPageCap, localBusinessType, pageCapViolations } from "@/lib/seo";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const ROOFING = join(FIXTURES, "vandenberg-roofing");
@@ -220,7 +222,86 @@ describe("SEO rules", () => {
 
   it("bounds city pages to the territory actually served", () => {
     expect(cityPageCap(["a", "b", "c"])).toBe(3);
-    expect(cityPageCap(new Array(40).fill("x"))).toBe(15);
+    expect(cityPageCap(new Array(40).fill("x"))).toBe(3);
+    expect(cityPageCap(new Array(40).fill("x"), "command")).toBe(15);
+  });
+
+  it("keeps service and town pages in owner-confirmed order for the tier", () => {
+    const facts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000099",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: [
+        { name: "Service One" },
+        { name: "Service Two" },
+        { name: "Service Three" },
+        { name: "Service Four" },
+        { name: "Service Five" },
+        { name: "Service Six" },
+      ],
+      serviceArea: ["Town One", "Town Two", "Town Three", "Town Four"],
+    });
+    const plan = {
+      tone: "plainspoken",
+      theme: "ironwood",
+      pack: "trades_replacement",
+      pages: [
+        { path: "/", title: "Cap Test", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+        { path: "/service-one", title: "Service One", navLabel: "One", purpose: "Service One", sections: ["hero"] },
+        { path: "/service-six", title: "Service Six", navLabel: "Six", purpose: "Service Six", sections: ["hero"] },
+        { path: "/town-one", title: "Town One", navLabel: "Town One", purpose: "Town One", sections: ["hero"] },
+        { path: "/town-four", title: "Town Four", navLabel: "Town Four", purpose: "Town Four", sections: ["hero"] },
+      ],
+    } as const;
+    const capped = capSitePlan(SitePlan.parse(plan), facts, "foundation");
+    expect(capped.pages.map((p) => p.path)).toEqual(["/", "/service-one", "/town-one"]);
+    expect(pageCapViolations(SitePlan.parse(plan).pages, facts, "foundation").map((v) => [v.kind, v.path])).toEqual([
+      ["service", "/service-six"],
+      ["town", "/town-four"],
+    ]);
+  });
+
+  it("trims the generated plan before WRITE for the tenant tier", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cr-cap-fixture-"));
+    mkdirSync(join(dir, "pages"));
+    const services = Array.from({ length: 6 }, (_, i) => ({ name: `Service ${i + 1}` }));
+    const plan = {
+      tone: "plainspoken",
+      theme: "ironwood",
+      pack: "trades_replacement",
+      pages: [
+        { path: "/", title: "Cap Test", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+        ...services.map((service) => ({
+          path: `/${service.name.toLowerCase().replace(/\s+/g, "-")}`,
+          title: service.name,
+          navLabel: service.name,
+          purpose: service.name,
+          sections: ["hero"],
+        })),
+      ],
+    };
+    writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+    const page = (path: string, title: string) => ({
+      path,
+      title,
+      metaDescription: "A plain local service page written from confirmed facts for this cap test.",
+      sections: [{ kind: "hero", heading: title, body: "Call (313) 884-0142.", claims: [] }],
+    });
+    for (const spec of plan.pages) writeFileSync(join(dir, "pages", `${spec.path === "/" ? "home" : spec.path.slice(1)}.json`), JSON.stringify(page(spec.path, spec.title)));
+    configure(dir);
+    const result = await generateSite(
+      BusinessFacts.parse({
+        tenantId: "00000000-0000-0000-0000-000000000098",
+        legalName: "Cap Test LLC",
+        displayName: "Cap Test",
+        phone: "(313) 884-0142",
+        services,
+        serviceArea: [],
+      }),
+      { tier: "foundation" },
+    );
+    expect(result.plan.pages.map((p) => p.path)).toEqual(["/", "/service-1", "/service-2", "/service-3", "/service-4", "/service-5"]);
+    expect(result.pages.map((p) => p.path)).toEqual(["/", "/service-1", "/service-2", "/service-3", "/service-4", "/service-5"]);
   });
 
   it("picks the schema subtype from the service, not the pack alone", () => {

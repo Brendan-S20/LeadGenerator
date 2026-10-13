@@ -10,7 +10,16 @@
  * no onboarding charge to wire into Checkout.
  */
 
-export type TierId = "foundation" | "growth" | "command";
+import {
+  DEFAULT_TIER_ID,
+  TIER_PAGE_CAPS,
+  pageCapsForTier,
+  tierIdOrDefault,
+  type TierId,
+  type TierPageCaps,
+} from "@/lib/billing/tier-caps";
+
+export { DEFAULT_TIER_ID, TIER_PAGE_CAPS, pageCapsForTier, tierIdOrDefault, type TierId, type TierPageCaps };
 
 export interface Tier {
   readonly id: TierId;
