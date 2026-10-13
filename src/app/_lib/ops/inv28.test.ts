@@ -93,12 +93,14 @@ const UPLOADS_ACT_ROUTE = join(OPS_ROUTES, "uploads/act/route.ts");
 const GENERATION_ACT_ROUTE = join(OPS_ROUTES, "generation/act/route.ts");
 const SUBSCRIPTIONS_ACT_ROUTE = join(OPS_ROUTES, "subscriptions/act/route.ts");
 const ACCOUNT_ACT_ROUTE = join(OPS_ROUTES, "account/act/route.ts");
+const CHANGE_REQUESTS_ACT_ROUTE = join(OPS_ROUTES, "change-requests/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
   GENERATION_ACT_ROUTE,
   SUBSCRIPTIONS_ACT_ROUTE,
   ACCOUNT_ACT_ROUTE,
+  CHANGE_REQUESTS_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -133,6 +135,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/generation/act",
   "/ops/subscriptions/act",
   "/ops/account/act",
+  "/ops/change-requests/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);

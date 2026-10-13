@@ -39,6 +39,7 @@ import { previewPurgeArgs } from "./preview-purge";
 import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
+import { fakeChangeRequests } from "./change-requests-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -184,7 +185,8 @@ export interface FakeDb extends Db {
     | "magicLinkUses"
     | "factAttestations"
     | "factCorrections"
-    | "siteLeads",
+    | "siteLeads"
+    | "changeRequests",
     number
   >;
   /**
@@ -886,6 +888,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
 
   const facts = fakeFactConfirmTables({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const leads = fakeSiteLeads({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) }, now);
+  const changeRequests = fakeChangeRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf }, now);
 
   // ------------------------------------------------------------- seeding
 
@@ -980,6 +983,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       magicLinkUses: magicLinkUses.size,
       ...facts.counts(),
       siteLeads: leads.count(),
+      changeRequests: changeRequests.count(),
     }),
 
     organizations: {
@@ -1352,6 +1356,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
     siteLeads: leads.siteLeads,
+    changeRequests: changeRequests.changeRequests,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }

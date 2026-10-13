@@ -39,6 +39,9 @@ export default async function OpsOverviewPage() {
         <SourceText line={source.overviewCounts} /> A prospect record is operator input, not a lead. A subscription
         marked TEST is not revenue. {source.overviewScope}
       </p>
+      <p className="ops-note">
+        <a href="/ops/change-requests">Open owner change requests</a>
+      </p>
 
       <KpiTiles view={view} />
       <NeedsAttention view={view} />

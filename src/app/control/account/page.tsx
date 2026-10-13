@@ -17,6 +17,9 @@ import { ownerControlsAvailable, ownerRequests } from "@/app/_lib/leads/owner";
 import { LeadCountSection } from "./lead-counts";
 import { LeadRequestsSection } from "./lead-requests";
 import { deleteLeadAction, notRequestLeadAction } from "./lead-actions";
+import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE } from "@/app/_lib/change-requests/store";
+import { ChangeRequestsSection } from "./change-requests";
+import { submitChangeRequestAction } from "./change-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -31,7 +34,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -81,6 +84,7 @@ export default async function AccountPage({
     : null;
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
+  const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
 
   return (
     <AccountView
@@ -106,8 +110,22 @@ export default async function AccountPage({
           <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} />
         </>
       }
+      changeRequests={
+        <ChangeRequestsSection
+          view={changeView}
+          submitAction={submitChangeRequestAction}
+          message={changeRequestMessage(q.change)}
+        />
+      }
     />
   );
+}
+
+function changeRequestMessage(value: string | undefined): string | undefined {
+  if (value === "limit") return CHANGE_REQUEST_LIMIT_MESSAGE;
+  if (value === "unavailable") return "Change requests are available after purchase.";
+  if (value === "sent") return "Request received.";
+  return undefined;
 }
 
 /**
