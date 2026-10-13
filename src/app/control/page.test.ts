@@ -194,6 +194,10 @@ function text(html: string): string {
     .replace(/\s+/g, " ");
 }
 
+function occurrences(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
+}
+
 async function landing(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
   return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
@@ -410,8 +414,15 @@ describe("item 7: the tier ladder", () => {
 describe("issue 9: repeated home-page promises", () => {
   it("keeps each compliance string in its answering section without rewording it", async () => {
     const html = await landing();
-    expect(html.split(DISCLOSURE_GBP)).toHaveLength(2);
-    expect(html.split(DOMAIN_IF_WE_REGISTER)).toHaveLength(3);
+    expect(occurrences(html, "A Google Business Profile is free to create and manage yourself.")).toBe(1);
+    expect(occurrences(html, "We will not promise you a ranking or a number of calls.")).toBe(1);
+    expect(occurrences(html, "No made-up reviews, awards or licenses.")).toBe(1);
+    expect(occurrences(html, EXPORT_SITE_NO_DOMAIN)).toBe(1);
+    expect(occurrences(html, DOMAIN_IF_WE_REGISTER)).toBe(1);
+    expect(occurrences(html, FAQ_RANKINGS.before)).toBe(1);
+    expect(occurrences(html, "Cancel anytime")).toBe(1);
+    expect(occurrences(html, "no notice period")).toBe(1);
+    expect(occurrences(html, "ask to own your Google profile")).toBe(1);
     expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
     expect(html.split(LADDER_LINE.coming)).toHaveLength(2);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES} ${FAQ_RANKINGS.after}</p></div>`);
@@ -429,8 +440,9 @@ describe("item 8: hero, hero panel, claim pitch (the owner block is pinned in ht
     const html = await landing();
     expect(html).not.toContain(headline);
     expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
+    const own = html.slice(html.indexOf('id="own"'), html.indexOf('id="checked"'));
+    expect(own).not.toContain(DOMAIN_IF_WE_REGISTER);
     // Each dt carries its decorative icon first, in the band 10 drawing container (mm1 question 3), then the label.
-    expect(html).toMatch(new RegExp(`<dt><div class="lp-draw d-own" aria-hidden="true"><svg [^>]*>.*?</svg></div>Domain</dt><dd>${DOMAIN_IF_WE_REGISTER}</dd>`));
     expect(html).toMatch(/<dt><div class="lp-draw d-own" aria-hidden="true"><svg [^>]*>.*?<\/svg><\/div>Google profile<\/dt><dd>Stays yours. We never ask to own it.<\/dd>/);
   });
 
@@ -571,8 +583,7 @@ describe("the INV-26 amendment (sprint gg): offer surfaces render EXPORT_SITE_NO
       expect(html).toContain(EXPORT_SITE_NO_DOMAIN);
       expect(html).not.toContain(EXPORT_SITE);
       // The pair: profile first, then the site sentence, never merged. The
-      // profile sentence never runs alone (INV-26); the site sentence may, as
-      // kk4's 13.6 answer ("OFFER_EXPORT_SITE, alone"), so the order is read
+      // profile sentence never runs alone (INV-26); the site sentence may, so the order is read
       // at every profile sentence, not at the first site sentence on the page.
       const profiles = [...html.matchAll(new RegExp(EXPORT_PROFILE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))].map((m) => m.index as number);
       expect(profiles.length).toBeGreaterThan(0);
@@ -714,7 +725,6 @@ describe("sprint kk: header nav, footer, anchors", () => {
       "We build it first",
       "We send you a link so you can add photos from your phone",
       "We build the site and host it",
-      "We don't change anything on your current site, and the site we build for you stays at a private link",
       "We send you a link so you can add photos from your phone",
       "We don't change anything on your current site, and the site we build for you stays at a private link",
     ]);
@@ -1190,10 +1200,10 @@ describe("kk3: the page, section by section", () => {
     expect(hero).not.toContain(OWN_PANEL_TITLE);
     expect(hero).not.toContain("own-");
     // A dl group holds only dt then dd (axe definition-list, Lighthouse a11y 100); the dt holds the icon's drawing container.
-    const panel = html.slice(at('<dl class="own-list own-list-3">'), at("</dl>"));
-    expect(panel.match(/<div class="own-row"><dt>/g)).toHaveLength(3);
-    expect(panel.match(/<div class="own-row">/g)).toHaveLength(3);
-    expect(panel.match(/<\/dt><dd>/g)).toHaveLength(3);
+    const panel = html.slice(at('<dl class="own-list own-list-2">'), at("</dl>"));
+    expect(panel.match(/<div class="own-row"><dt>/g)).toHaveLength(2);
+    expect(panel.match(/<div class="own-row">/g)).toHaveLength(2);
+    expect(panel.match(/<\/dt><dd>/g)).toHaveLength(2);
   });
 
   it("FX2: no sample row and no product shot while the gallery is closed; the only image is the logo", async () => {
@@ -1251,7 +1261,7 @@ describe("kk3: the page, section by section", () => {
     expect(off.match(/<li class="how-step">/g)).toHaveLength(4);
     for (const line of [COPY.STEP_CHECK.title, COPY.STEP_CHECK.before, COPY.STEP_CHECK.wrong, COPY.STEP_CHECK_HELD]) expect(off).not.toContain(line);
     expect(html).toContain(
-      `<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p><p class="how-body">${STEP_AFTER.cancel}</p>`,
+      `<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`,
     );
     for (const gone of ["You fix what's wrong", "Tell us before you pay", "You ask.", "We build it.</h3>", "for now", "For now"]) {
       expect(html, gone).not.toContain(gone);
@@ -1303,9 +1313,9 @@ describe("kk3: the page, section by section", () => {
     expect(html.indexOf(PRICING_LINE)).toBeLessThan(html.indexOf('data-tier="foundation"'));
   });
 
-  it("12.8: the heading, N1 to N3, then N4 to N7, in that order", async () => {
+  it("12.8: the heading, without duplicated issue 9 lines, in order", async () => {
     const html = await landing();
-    const lines = [...WILL_NOT_BEFORE_DOMAIN, ...WILL_NOT_AFTER_DOMAIN];
+    const lines = [WILL_NOT_BEFORE_DOMAIN[0], WILL_NOT_BEFORE_DOMAIN[1], ...WILL_NOT_AFTER_DOMAIN.slice(1)];
     expect(html).toContain(`<h2 class="np-h1 sec-title">${WILL_NOT_HEADING}</h2>`);
     const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="questions"'));
     expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(lines);
@@ -1781,16 +1791,13 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`);
   });
 
-  it("12.9 version A: heading, KK10-N1, the three imported sentences in the spec's order, then KK10-N2", async () => {
+  it("12.9 version A: heading, KK10-N1, the two imported sentences in the spec's order, then KK10-N2", async () => {
     const sentences = founderNoteSentences();
-    expect(sentences).toEqual([COPY.FOUNDER_INTRO, FOUNDER_STATEMENT, "We will not make up a fact about your business.", OFFER_EXPORT_SITE]);
-    // Imported, never retyped: K3-H2 as a statement, K3-N4's first sentence, OFFER_EXPORT_SITE by name.
+    expect(sentences).toEqual([COPY.FOUNDER_INTRO, FOUNDER_STATEMENT, "We will not make up a fact about your business."]);
+    // Imported, never retyped: K3-H2 as a statement and K3-N4's first sentence.
     expect(FOUNDER_STATEMENT).toBe("You see your finished website before you pay for it.");
     expect(KK10).toContain(`K3-H2's sentence "${FOUNDER_STATEMENT}" as a statement`);
     expect(sentences[2]).toBe(firstSentence(WILL_NOT_AFTER_DOMAIN[0]));
-    expect(KK10).toContain("K3-N4's first sentence, and `OFFER_EXPORT_SITE`");
-    // The spec's version A, in order, with the offer constant where its name stands.
-    expect(SPEC).toContain(`${sentences.slice(0, 3).join(" ")} [OFFER_EXPORT_SITE] ${COPY.FOUNDER_SIGNATURE}`);
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain(
         `<section class="np-section tone-alt" id="about"><div class="np-container"><div class="about-card"><h2 class="about-title">${COPY.FOUNDER_HEADING}</h2><p class="about-note">${sentences.join(" ")}</p><p class="about-sign">${COPY.FOUNDER_SIGNATURE}</p></div></div></section>`,
@@ -2114,7 +2121,7 @@ describe("mm1 ruling: landing v6", () => {
       expect(html).not.toContain('id="samples"');
       expect(html).not.toContain('id="requests"');
       expect(html).not.toContain('<figure class="shot"');
-      expect(html.match(/<div class="own-row">/g)).toHaveLength(3);
+      expect(html.match(/<div class="own-row">/g)).toHaveLength(2);
     }
   });
 
@@ -2179,7 +2186,7 @@ describe("mm1 ruling: landing v6", () => {
     }
   });
 
-  it("band 10: the ownership panel as its own band, three rows; V6-O1 and V6-O2 only under LEADS_REACH_OWNER and TERMS_PAGE_APPROVED", () => {
+  it("band 10: the ownership panel as its own band, two rows; V6-O1 and V6-O2 only under LEADS_REACH_OWNER and TERMS_PAGE_APPROVED", () => {
     const rows = (state: Partial<LandingState>) => {
       const html = text(view(state));
       return html.slice(html.indexOf('id="own"'), html.indexOf('id="checked"'));
@@ -2192,11 +2199,11 @@ describe("mm1 ruling: landing v6", () => {
       { ...ALL_ON, termsPage: false },
     ]) {
       const own = rows(state);
-      expect(own.match(/<div class="own-row">/g), JSON.stringify(state)).toHaveLength(3);
+      expect(own.match(/<div class="own-row">/g), JSON.stringify(state)).toHaveLength(2);
       expect(own).not.toContain(COPY.OWN_REQUESTS_ROW.label);
     }
     const four = rows({ leadsReachOwner: true, termsPage: true });
-    expect(four.match(/<div class="own-row">/g)).toHaveLength(4);
+    expect(four.match(/<div class="own-row">/g)).toHaveLength(3);
     expect(four).toMatch(new RegExp(`<\\/div>${COPY.OWN_REQUESTS_ROW.label}</dt><dd>${COPY.OWN_REQUESTS_ROW.text}</dd>`));
     expect(four).toContain('class="ico ico-download"');
   });
