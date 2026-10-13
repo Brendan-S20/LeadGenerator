@@ -1797,4 +1797,52 @@ export interface Db {
   readonly siteLeads: SiteLeadsTable;
   /** `change_requests` (0026): after-purchase owner site changes. Tenant-keyed. */
   readonly changeRequests: ChangeRequestsTable;
+  /** `tenant_domains` and `tenant_domain_events` (0027): the owner's own domain. Tenant-keyed; listForOps is fenced. */
+  readonly tenantDomains: TenantDomainsTable;
+}
+
+// ------------------------------------------------------------ tenant domains (0027)
+
+export type TenantDomainStatus = "pending" | "verifying" | "misconfigured" | "verified";
+
+export interface TenantDomainRecord {
+  readonly type: "A" | "CNAME" | "TXT";
+  readonly name: string;
+  readonly value: string;
+}
+
+export interface TenantDomainRow {
+  readonly slug: string;
+  readonly domain: string;
+  readonly status: TenantDomainStatus;
+  readonly records: readonly TenantDomainRecord[];
+  readonly lastCheckedAt: string | null;
+  readonly verifiedAt: string | null;
+  readonly createdAt: string;
+}
+
+export type TenantDomainAction = "attach" | "check" | "remove" | "operator_remove";
+
+export interface TenantDomainEvent {
+  readonly domain: string;
+  readonly action: TenantDomainAction;
+  readonly actor: string;
+  readonly result: string;
+  readonly at: Date;
+}
+
+export interface TenantDomainsTable {
+  getForTenant(slug: string): Promise<TenantDomainRow | null>;
+  /** Inserts the tenant's one domain. A domain held by any tenant, or a tenant that already has one, is DbError "conflict". */
+  insert(slug: string, domain: string, at: Date): Promise<TenantDomainRow>;
+  /** Writes what the provider last reported. False when the tenant has no such domain. */
+  updateState(slug: string, domain: string, patch: { status: TenantDomainStatus; records: readonly TenantDomainRecord[]; at: Date }): Promise<boolean>;
+  /** Deletes the tenant's domain row. False when there was none. */
+  remove(slug: string, domain: string): Promise<boolean>;
+  /** Appends to tenant_domain_events. */
+  logEvent(slug: string, event: TenantDomainEvent): Promise<void>;
+  /** Events of one action for this tenant at or after `since`, for the per-tenant rate limit. */
+  countEventsSince(slug: string, action: TenantDomainAction, since: Date): Promise<number>;
+  /** Cross-tenant read for /ops only (fence). */
+  listForOps(): Promise<TenantDomainRow[]>;
 }

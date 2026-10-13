@@ -496,8 +496,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly five deletes: three expired-row sweeps and two tenant-keyed quote request deletions", () => {
-  it("no namespace has a delete-shaped method other than the five named", () => {
+describe("the interface exposes exactly six deletes: three expired-row sweeps, two tenant-keyed quote request deletions and one tenant-keyed domain removal", () => {
+  it("no namespace has a delete-shaped method other than the six named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -515,6 +515,8 @@ describe("the interface exposes exactly five deletes: three expired-row sweeps a
       // requester's requests on one tenant (ll1 retention); both tenant-keyed.
       "siteLeads.deleteForRequester",
       "siteLeads.deleteForTenant",
+      // The tenant's own domain row, keyed by slug and domain, after Vercel detaches it (ADR-0030).
+      "tenantDomains.remove",
     ]);
   });
 
@@ -552,6 +554,7 @@ describe("the interface exposes exactly five deletes: three expired-row sweeps a
       "stockPhotos.listAll",
       "stockPhotos.listApproved",
       "subscriptions.listForOps",
+      "tenantDomains.listForOps",
       "tenants.listForOps",
     ]);
     // The tenant-data lists not named listForOps take the slug first.

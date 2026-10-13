@@ -20,6 +20,9 @@ import { deleteLeadAction, notRequestLeadAction } from "./lead-actions";
 import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE } from "@/app/_lib/change-requests/store";
 import { ChangeRequestsSection } from "./change-requests";
 import { submitChangeRequestAction } from "./change-actions";
+import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
+import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
+import { ownerDomainView } from "@/app/_lib/domains/owner";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -34,7 +37,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -85,6 +88,7 @@ export default async function AccountPage({
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
+  const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
 
   return (
     <AccountView
@@ -111,11 +115,21 @@ export default async function AccountPage({
         </>
       }
       changeRequests={
-        <ChangeRequestsSection
-          view={changeView}
-          submitAction={submitChangeRequestAction}
-          message={changeRequestMessage(q.change)}
-        />
+        <>
+          <style>{DOMAIN_CSS}</style>
+          <DomainSection
+            view={domainView}
+            connectAction={connectDomainAction}
+            checkAction={checkDomainAction}
+            removeAction={removeDomainAction}
+            message={domainMessage(q.domain)}
+          />
+          <ChangeRequestsSection
+            view={changeView}
+            submitAction={submitChangeRequestAction}
+            message={changeRequestMessage(q.change)}
+          />
+        </>
       }
     />
   );

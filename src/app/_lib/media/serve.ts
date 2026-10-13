@@ -4,6 +4,8 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { PREVIEW_COOKIE, verifyPreviewToken, type PreviewEnv } from "@/app/_lib/preview-token";
 import { tenantSlugFromHost } from "@/middleware";
+import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
+import { resolveCustomDomain } from "@/lib/domains/resolve";
 import { ownerVariantPath, parseOwnerMasterPath, parseStockStoragePath, stockVariantPath } from "@/lib/providers/storage/paths";
 import type {
   OwnerBytesStore,
@@ -281,16 +283,28 @@ async function defaultDeps(): Promise<MediaServeDeps | null> {
 export async function serveMedia(
   req: NextRequest,
   segments: { mediaId?: unknown; file?: unknown },
-  opts: { env?: PreviewEnv; now?: Date } = {},
+  opts: { env?: PreviewEnv; now?: Date; resolveDomain?: (apex: string) => Promise<string | null> } = {},
 ): Promise<NextResponse> {
   const headerSlug = req.headers.get("x-northlight-slug");
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
-  const hostSlug = tenantSlugFromHost(host);
-  if (!headerSlug || !hostSlug || hostSlug !== headerSlug) return mediaRefusal();
-
-  const cookie = req.cookies.get(PREVIEW_COOKIE)?.value ?? "";
-  const verdict = await verifyPreviewToken(hostSlug, cookie, { ...(opts.env ? { env: opts.env } : {}), ...(opts.now ? { now: opts.now } : {}) });
-  if (!verdict.ok) return mediaRefusal();
+  const previewSlug = tenantSlugFromHost(host);
+  let hostSlug: string | null;
+  if (previewSlug !== null) {
+    if (!headerSlug || !previewSlug || previewSlug !== headerSlug) return mediaRefusal();
+    const cookie = req.cookies.get(PREVIEW_COOKIE)?.value ?? "";
+    const verdict = await verifyPreviewToken(previewSlug, cookie, { ...(opts.env ? { env: opts.env } : {}), ...(opts.now ? { now: opts.now } : {}) });
+    if (!verdict.ok) return mediaRefusal();
+    hostSlug = previewSlug;
+  } else {
+    // ADR-0030: a custom domain is resolved again here, through the same SQL
+    // rule the middleware used, and must name the same tenant. A published
+    // site's images need no preview cookie; an unresolved host gets nothing.
+    const normalized = normalizeRequestHost(host);
+    if (!headerSlug || normalized === null || isOwnDomain(normalized)) return mediaRefusal();
+    const resolved = await (opts.resolveDomain ?? resolveCustomDomain)(splitWww(normalized).apex);
+    if (resolved === null || resolved !== headerSlug) return mediaRefusal();
+    hostSlug = resolved;
+  }
 
   const parsed = MediaPath.safeParse({ mediaId: segments.mediaId, file: segments.file });
   if (!parsed.success) return mediaRefusal();

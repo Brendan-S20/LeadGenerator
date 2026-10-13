@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
 import { LEAD_PATH, SURFACE_HEADER } from "@/app/_lib/leads/contract";
+import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
+import { resolveCustomDomain } from "@/lib/domains/resolve";
 
 /**
  * Host-based multi-tenant routing. ADR-0001.
@@ -54,6 +56,9 @@ export const config = {
 };
 
 /** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
+/** Set by the middleware on a resolved custom domain only (ADR-0030). */
+export const INDEXABLE_HEADER = "x-northlight-indexable";
+
 export const MEDIA_PATH_PREFIX = "/_media";
 
 /**
@@ -258,18 +263,31 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return gatedPreview(req, url, slug);
   }
 
-  // Custom domain. Resolution will happen against the tenants table; the
-  // middleware never wildcard-trusts an unknown host.
-  //
-  // That table does not exist yet (ADR-0001's stated Phase 1 gap), so there is
-  // no such thing as a resolved, published tenant here, and an unknown host is
-  // refused with the same 404, noindex and no-store the preview gate uses.
-  // Failing closed is the point: any host pointed at this deployment would
-  // otherwise get a 200 we did not publish. When the lookup ships, this is
-  // where a resolved, published tenant becomes servable and indexable, and the
-  // indexable decision moves to the one place that can know the tenant is
-  // live. An unresolved host stays 404.
-  return refuse(false);
+  // Custom domain (ADR-0030). The host is normalized, our own domains are
+  // refused, and the one SQL function `resolve_custom_domain` decides whether
+  // a verified, live, published and paid tenant owns it. Any other answer,
+  // and any lookup error or timeout, is the same 404, noindex and no-store the
+  // preview gate uses: an unknown host pointed at this deployment never gets
+  // a 200 we did not publish.
+  return customDomain(req, url, host);
+}
+
+async function customDomain(req: NextRequest, url: URL, rawHost: string): Promise<NextResponse> {
+  const host = normalizeRequestHost(rawHost);
+  if (host === null || isOwnDomain(host)) return refuse(false);
+  const { apex, www } = splitWww(host);
+  const slug = await resolveCustomDomain(apex);
+  if (slug === null) return refuse(false);
+  if (www) {
+    // Apex is canonical. The target host is the apex that just resolved from
+    // the stored domain, never the Host header as sent, and the path is
+    // assigned to a URL built on it, so `//evil` stays a path.
+    const target = new URL(`https://${apex}`);
+    target.pathname = url.pathname;
+    target.search = url.search;
+    return NextResponse.redirect(target, 308);
+  }
+  return renderTenant(req, url, slug, { indexable: true });
 }
 
 /**
@@ -457,6 +475,10 @@ function renderTenant(
   // reviewed with LF1 to LF10 (`src/app/_lib/leads/inert-today.test.ts` pins
   // that nothing does today).
   forwarded.set(SURFACE_HEADER, "preview");
+  // ADR-0030: only a resolved custom domain is indexable. `set` and `delete`
+  // replace any value a visitor sent.
+  if (opts.indexable) forwarded.set(INDEXABLE_HEADER, "1");
+  else forwarded.delete(INDEXABLE_HEADER);
 
   const res = NextResponse.rewrite(target, { request: { headers: forwarded } });
   res.headers.set("x-northlight-host", host);

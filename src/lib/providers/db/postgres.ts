@@ -36,6 +36,7 @@ import { postgresPhotoTables } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
+import { postgresTenantDomains } from "./tenant-domains-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1150,6 +1151,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   // ---- owner change requests (0026), in their own module
 
   const changeRequests = postgresChangeRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -1900,6 +1902,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     factCorrections: facts.factCorrections,
     siteLeads,
     changeRequests,
+    tenantDomains,
   };
 }
 
