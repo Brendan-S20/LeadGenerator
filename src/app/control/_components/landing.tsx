@@ -103,6 +103,7 @@ import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } 
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
 import { TierLadder } from "./tier-ladder";
+import { PricingCompare } from "./pricing-compare";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
@@ -359,7 +360,8 @@ export function Landing({ state }: { state: LandingState }) {
               <h2 className="np-h1 sec-title">Pricing</h2>
               <p className="np-lead sec-lead">{PRICING_LINE}</p>
             </div>
-            <TierLadder anchorTo="#get-started" gate={state.gate} />
+            <TierLadder anchorTo="#get-started" gate={state.gate} compact />
+            <PricingCompare />
           </div>
         </section>
 
@@ -1449,12 +1451,9 @@ export const LANDING_CSS = minifyCss(`
    ladder is shared with /claim and /account; this is scoped to #pricing. */
 #pricing .ladder-line{max-width:none;margin-bottom:var(--np-gap);padding:16px 20px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-m)}
-#pricing .tiers{box-shadow:var(--np-shadow-raise)}
-#pricing .tier{padding:28px 24px;background:var(--np-surface)}
-#pricing .tier .np-h3{font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
-#pricing .tier .price{font-size:var(--np-figure);line-height:1;letter-spacing:-.025em;padding:6px 0 20px;border-bottom:1px solid var(--np-line)}
-#pricing .tier .terms{padding-top:8px}
-#pricing .footer{margin-top:24px}
+#pricing .tier .price{font-size:var(--np-figure);line-height:1;letter-spacing:-.025em}
+#pricing .sec-head{text-align:center;margin-left:auto;margin-right:auto}
+#pricing .sec-lead{margin-left:auto;margin-right:auto}
 
 /* 12.8, the refusals: a ruled list in two columns. */
 .will-not{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
@@ -1731,6 +1730,7 @@ export const LANDING_CSS = minifyCss(`
   .interest-form{padding:20px}
   .faq-a{padding-right:4px}
   #pricing .tier{padding:24px 20px}
+  #pricing .sec-head{text-align:left}
 }
 
 /* v6 at narrower widths. */

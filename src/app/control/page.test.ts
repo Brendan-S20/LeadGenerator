@@ -23,6 +23,8 @@ import {
   mayRecommend,
   PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
   TIER_LINEUPS,
+  PRICING_PAGE,
+  pricingPageLines,
   tierButtonLabel,
   tierSummary,
 } from "@/app/_lib/billing/copy";
@@ -334,24 +336,34 @@ describe("item 7: the tier ladder", () => {
     expect(pricing).not.toContain(LADDER_LINE.coming);
   });
 
-  it("the three cards render the planned lineup copy without report or map items", async () => {
+  it("the three cards render their key items and the table carries every lineup item", async () => {
     const html = await landing();
     for (const tier of TIERS) {
       const lineup = TIER_LINEUPS[tier.id];
       expect(html).toContain(`<p class="np-small promise">${lineup.promise}</p>`);
       if (lineup.leadIn) expect(html).toContain(`<p class="np-small lead-in">${lineup.leadIn}</p>`);
-      for (const feature of lineup.features) expect(html).toContain(`<span class="feature-text">${feature.text}${feature.planned ? '<span class="planned-tag">Planned</span>' : ""}</span>`);
+      const keys = lineup.features.filter((feature) => feature.key);
+      expect(keys.length, tier.id).toBeGreaterThanOrEqual(5);
+      expect(keys.length, tier.id).toBeLessThanOrEqual(6);
+      for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${feature.planned ? '<span class="planned-tag">Planned</span>' : ""}</span>`);
     }
-    expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation");
-    expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth");
+    const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
+    const labels = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
+    for (const label of labels) expect(table).toContain(label);
+    expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation, plus");
+    expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth, plus");
     expect(html).not.toMatch(/monthly report|analytics|call clicks|tracked calls in report|service area map/i);
   });
 
-  it("the texting items carry the Planned tag without making a separate list", async () => {
+  it("the comparison table keeps Planned items Planned and the pricing questions render", async () => {
     const html = await landing();
-    expect(html).toContain('<span class="feature-text">A text to you for each new request<span class="planned-tag">Planned</span></span>');
-    expect(html).toContain('<span class="feature-text">A text back to callers you miss<span class="planned-tag">Planned</span></span>');
-    expect(html).toContain('<span class="feature-text">Two-way texting from your business number<span class="planned-tag">Planned</span></span>');
+    const planned = PRICING_PAGE.groups.flatMap((g) => g.rows).filter((r) => Object.values(r.cells).includes("planned"));
+    for (const row of planned) {
+      const feature = Object.values(TIER_LINEUPS).flatMap((l) => l.features).find((f) => f.text === row.label);
+      expect(feature?.planned, row.label).toBe(true);
+    }
+    for (const item of PRICING_PAGE.faq) expect(html).toContain(item.q);
+    for (const item of PRICING_PAGE.trust) expect(html).toContain(item);
   });
 
   it("PS5: no recommendation, no highlight, on a tier whose ship line is PS4's", async () => {
@@ -359,9 +371,9 @@ describe("item 7: the tier ladder", () => {
     const html = await landing();
     expect(html).not.toContain("Our recommendation");
     // Class attributes, not the ladder's CSS text, which still defines the classes.
-    expect(html).not.toContain('class="tier tier-highlight"');
+    expect(html).not.toMatch(/class="tier[^"]*tier-highlight/);
     expect(html).not.toContain('class="np-badge');
-    expect(html.match(/<li class="tier" data-tier="/g)).toHaveLength(3);
+    expect(html.match(/<li class="tier tier-(open|soon)" data-tier="/g)).toHaveLength(3);
   });
 
   it("Growth and Command are shown as coming soon with no checkout link", async () => {
@@ -795,6 +807,7 @@ const IMPORTED: [string, string[]][] = [
       ...TIER_LINEUPS[t.id].features.map((feature) => feature.text),
     ]).filter(Boolean),
   ],
+  ["PRICING_PAGE", pricingPageLines()],
   ["DOMAIN_IF_WE_REGISTER", [DOMAIN_IF_WE_REGISTER]],
   ["EXPORT_PROFILE", [EXPORT_PROFILE]],
   ["OFFER_EXPORT_SITE", [OFFER_EXPORT_SITE]],
