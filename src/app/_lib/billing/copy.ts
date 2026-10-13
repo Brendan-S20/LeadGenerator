@@ -56,6 +56,17 @@ export interface TierSummary {
   readonly coming: string | null;
 }
 
+export interface TierFeature {
+  readonly text: string;
+  readonly planned?: boolean;
+}
+
+export interface TierLineup {
+  readonly promise: string;
+  readonly leadIn: string | null;
+  readonly features: readonly TierFeature[];
+}
+
 /** Section 10.3's three cards, as approved (INV-28 ruling, sprint gg, item 7). */
 export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   foundation: {
@@ -69,6 +80,57 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   command: {
     ship: "Everything in Growth.",
     coming: `${COMING_PREFIX} sites for more than one location.`,
+  },
+};
+
+export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
+  foundation: {
+    promise: "A site written from your facts that sends you every request.",
+    leadIn: null,
+    features: [
+      { text: "Preview of your finished site before you pay" },
+      { text: "Written only from facts you confirm" },
+      { text: "Up to 5 service pages and 3 town pages" },
+      { text: "Your own domain, hosting and SSL" },
+      { text: "Fast on phones, with a tap-to-call bar" },
+      { text: "Quote request form with an email for each request" },
+      { text: "Request list with CSV export" },
+      { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
+      { text: "Pricing ranges and FAQ sections" },
+      { text: "Photos from your phone, checked before they go up" },
+      { text: "Search-ready schema and sitemap" },
+      { text: "One change a quarter, done by us within 5 business days" },
+      { text: "Month to month, no setup fee, the domain is yours" },
+    ],
+  },
+  growth: {
+    promise: "More jobs from the customers and searches you already have.",
+    leadIn: "Everything in Foundation",
+    features: [
+      { text: "Up to 10 service pages and 8 town pages" },
+      { text: "Before and after gallery from your real jobs" },
+      { text: "Two changes a month within 3 business days" },
+      { text: "A text to you for each new request", planned: true },
+      { text: "An instant reply to each customer who asks for a quote" },
+      { text: "Review request emails to your past customers" },
+      { text: "Seasonal offer or coupon banner" },
+      { text: "Google Business Profile kept current, once Google grants API access" },
+    ],
+  },
+  command: {
+    promise: "Every call caught and counted.",
+    leadIn: "Everything in Growth",
+    features: [
+      { text: "Up to 15 service pages and 15 town pages" },
+      { text: "Four changes a month within 2 business days" },
+      { text: "Local tracking number with a log of every call" },
+      { text: "A text back to callers you miss", planned: true },
+      { text: "Two-way texting from your business number", planned: true },
+      { text: "Drafted replies to your Google reviews" },
+      { text: "Seasonal refresh of your pages each quarter" },
+      { text: "Landing pages for your ad campaigns" },
+      { text: "A quarterly call with your named contact" },
+    ],
   },
 };
 
