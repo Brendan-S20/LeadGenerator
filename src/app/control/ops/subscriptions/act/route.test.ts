@@ -137,7 +137,7 @@ beforeEach(async () => {
   await saveProspect({ slug: SLUG, facts, proof }, { prospectsRoot: join(dir, "prospects"), sitesRoot: join(dir, "sites") });
   await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, accountId: "acct-1", claimedAt: "2026-09-20T00:00:00.000Z" });
   const billing = currentFakeBilling();
-  ({ sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" }));
+  ({ sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" }));
   await billing.completeCheckout(sessionId);
 
   const base = inMemoryOpsAccounts();
@@ -223,7 +223,7 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
     const [message] = outboxMessages();
     expect(message).toMatchObject({ to: OWNER, template: "subscription_paused_by_operator" });
     expect(message?.data.subject).toBe("Your CustomerReady plan is paused");
-    expect(String(message?.data.text)).toContain("We paused Vandenberg Roofing's Growth plan on");
+    expect(String(message?.data.text)).toContain("We paused Vandenberg Roofing's Foundation plan on");
     expect(String(message?.data.text)).toContain("This is a test. No real card was ever charged.");
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
+import { tierById } from "@/lib/providers/billing";
 import { receiptRowProblem } from "@/lib/providers/db/rules";
 import { parseBillingEvent } from "./event-schema";
 
@@ -13,7 +14,7 @@ const PAID = {
   sessionId: "cs_test_1",
   tenantSlug: "acme-hvac",
   invoiceId: "in_1",
-  amountPaidCents: 29900,
+  amountPaidCents: tierById("growth").priceUsd * 100,
   currency: "usd",
   tier: "growth",
   billingReason: "subscription_cycle",
@@ -26,7 +27,7 @@ const receiptFor = (invoiceId: string) => ({
   type: "invoice.paid",
   at: "2026-10-21T12:00:00.000Z",
   invoiceId,
-  amountPaidCents: 29900,
+  amountPaidCents: tierById("growth").priceUsd * 100,
   currency: "usd",
   tier: "growth",
   live: false,

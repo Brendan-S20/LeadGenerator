@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
+import { tierById, type BillingEvent, type InvoicePaidEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
@@ -54,7 +54,7 @@ describe("handleBillingEvent, checkout.completed", () => {
     expect(result.record.publishedAt).toBe("2026-09-21T12:00:00.000Z");
     expect(result.record.currentPeriodEnd).toBe(new Date(Date.UTC(2026, 9, 21)).toISOString());
     expect(result.record.receipts).toHaveLength(1);
-    expect(result.record.receipts[0]).toMatchObject({ type: "checkout.completed", tier: "growth", priceUsd: 299, test: true });
+    expect(result.record.receipts[0]).toMatchObject({ type: "checkout.completed", tier: "growth", priceUsd: tierById("growth").priceUsd, test: true });
   });
 
   it("refuses from state none: claiming is a real step, not implied by a webhook", async () => {
@@ -168,12 +168,13 @@ describe("handleBillingEvent, payment.failed", () => {
  * proves they read back from a real database).
  */
 describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () => {
+  const GROWTH_CENTS = tierById("growth").priceUsd * 100;
   const invoicePaid = (over: Partial<InvoicePaidEvent> = {}): InvoicePaidEvent => ({
     type: "invoice.paid",
     sessionId: "cs_live_1",
     tenantSlug: "acme-hvac",
     invoiceId: "in_1",
-    amountPaidCents: 29900,
+    amountPaidCents: GROWTH_CENTS,
     currency: "usd",
     tier: "growth",
     billingReason: "subscription_cycle",

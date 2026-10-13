@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
@@ -56,7 +57,7 @@ describe("subscription store, postgres", () => {
           type: "checkout.completed",
           at: "2026-09-21T12:00:00.000Z",
           tier: "growth",
-          priceUsd: 299,
+          priceUsd: tierById("growth").priceUsd,
           test: true,
         },
       ],
@@ -119,7 +120,7 @@ describe("subscription store, postgres", () => {
       type: "checkout.completed" as const,
       at: "2026-09-21T12:00:00.000Z",
       tier: "growth" as const,
-      priceUsd: 299,
+      priceUsd: tierById("growth").priceUsd,
       test: true as const,
       live: false,
     };
@@ -128,7 +129,7 @@ describe("subscription store, postgres", () => {
       type: "invoice.paid" as const,
       at: "2026-10-21T12:00:00.000Z",
       invoiceId: "in_1",
-      amountPaidCents: 29900,
+      amountPaidCents: tierById("growth").priceUsd * 100,
       currency: "usd",
       tier: "growth" as const,
       live: true,

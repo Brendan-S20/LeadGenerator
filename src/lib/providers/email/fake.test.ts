@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { isEmailError } from "./errors";
 import type { EmailMessage } from "./templates";
@@ -29,7 +30,7 @@ describe("fakeTransactionalEmailProvider", () => {
       data: {
         tenantSlug: "woodward-plumbing",
         tierName: "Growth",
-        amountUsd: 299,
+        amountUsd: tierById("growth").priceUsd,
         paidAt: new Date("2026-09-01T00:00:00.000Z"),
         nextChargeAt: null,
         subject: "Your CustomerReady receipt",

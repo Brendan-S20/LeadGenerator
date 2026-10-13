@@ -7,7 +7,7 @@ import { iconSvg, packIcon } from "@/lib/design/icons";
 import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
 import { tierById } from "@/lib/providers/billing";
-import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
+import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { FOUNDATION_PHOTO_SENTENCE } from "@/app/_lib/billing/copy";
 import { SAMPLE_CARD_LINK, SAMPLES_HEADING } from "@/app/control/samples/_lib/copy";
@@ -56,9 +56,7 @@ import {
   WILL_NOT_BEFORE_DOMAIN,
   WILL_NOT_HEADING,
   ASK_HEADING,
-  ASK_NOTICE,
   ASK_PRICE,
-  ASK_WRITING,
   CHECKED_HEADING,
   CHECKED_NOTE,
   CHECKED_OFFHOST,
@@ -169,13 +167,12 @@ export function Landing({ state }: { state: LandingState }) {
           REQUESTS_TO_EMAIL,
           ...(state.leadCountLive ? [REQUESTS_WEEKLY, REQUESTS_NOT_CALLS] : []),
           ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []),
-          STEP_AFTER.cancel,
         ],
       }
     : {
         title: STEP_AFTER.title,
         draw: "after",
-        body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : []), STEP_AFTER.cancel],
+        body: [STEP_AFTER.stays, ...(photo ? [FOUNDATION_PHOTO_SENTENCE] : [])],
       };
   const steps: Step[] = [
     { title: STEP_BUILD.title, draw: "build", body: [STEP_BUILD.body] },
@@ -188,7 +185,11 @@ export function Landing({ state }: { state: LandingState }) {
   ];
 
   // V5-N1 only under LEAD_CAPTURE_LIVE, which needs ADR-0028 LF7's fence and its proof.
-  const willNot = [...WILL_NOT_BEFORE_DOMAIN, ...WILL_NOT_AFTER_DOMAIN, ...(state.leadCaptureLive ? [WILL_NOT_SELL_REQUESTS] : [])];
+  const willNot = [
+    ...WILL_NOT_BEFORE_DOMAIN.filter((line) => line !== WILL_NOT_BEFORE_DOMAIN[2]),
+    ...WILL_NOT_AFTER_DOMAIN.filter((line) => line !== WILL_NOT_AFTER_DOMAIN[0]),
+    ...(state.leadCaptureLive ? [WILL_NOT_SELL_REQUESTS] : []),
+  ];
 
   const questions: { q: string; a: ReactNode }[] = [
     { q: FAQ_GOOGLE.q, a: <p>{FAQ_GOOGLE.a}</p> },
@@ -276,10 +277,6 @@ export function Landing({ state }: { state: LandingState }) {
               <li>
                 <p className="np-h2 stat-figure">{STRIP_CELLS.noCall.figure}</p>
                 <p className="np-small stat-caption">{STRIP_CELLS.noCall.caption}</p>
-              </li>
-              <li>
-                <p className="np-h2 stat-figure">{STRIP_CELLS.cancel.figure}</p>
-                <p className="np-small stat-caption">{STRIP_CELLS.cancel.caption}</p>
               </li>
               <li>
                 <p className="np-h2 stat-figure">${foundation.priceUsd}/mo</p>
@@ -1072,7 +1069,6 @@ function RequestPath({ countLive }: { countLive: boolean }) {
 /** Band 10 (15.10): the ownership panel as its own band, a ledger. The fourth row under `LEADS_REACH_OWNER` and `TERMS_PAGE_APPROVED`. */
 function WhatWeNeverOwn({ requestsRow, alt }: { requestsRow: boolean; alt: boolean }) {
   const rows: { label: string; text: string; icons: IconName[] }[] = [
-    { label: "Domain", text: DOMAIN_IF_WE_REGISTER, icons: ["globe"] },
     { label: "Site", text: PANEL_SITE_ROW, icons: ["site"] },
     { label: "Google profile", text: PANEL_PROFILE_ROW, icons: ["pin"] },
     ...(requestsRow ? [{ label: OWN_REQUESTS_ROW.label, text: OWN_REQUESTS_ROW.text, icons: ["form", "download"] as IconName[] }] : []),
@@ -1141,7 +1137,6 @@ function ListingAndSite() {
           <div className="ls-card">
             <Icon name="pin" />
             <h3 className="np-h3">{LISTING_PROFILE.label}</h3>
-            <p>{firstSentence(DISCLOSURE_GBP)}</p>
             <p>{FAQ_RANKINGS.first}</p>
             <p className="ls-strong">{LISTING_PROFILE.noWork}</p>
           </div>
@@ -1149,12 +1144,7 @@ function ListingAndSite() {
             <Icon name="site" />
             <h3 className="np-h3">{LISTING_SITE.label}</h3>
             <p className="ls-strong">{LISTING_SITE.build}</p>
-            <p>{`${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES}`}</p>
           </div>
-        </div>
-        <div className="ls-note">
-          <Icon name="no" />
-          <p>{WILL_NOT_BEFORE_DOMAIN[0]}</p>
         </div>
       </div>
     </section>
@@ -1163,8 +1153,6 @@ function ListingAndSite() {
 
 function AskAnyone() {
   const rows: { q: string; a: string }[] = [
-    { q: ASK_NOTICE, a: FAQ_CANCEL.a },
-    { q: ASK_WRITING, a: OFFER_EXPORT_SITE },
     // "Only on a page that shows the price": this page renders the ladder.
     { q: ASK_PRICE.q, a: ASK_PRICE.a },
   ];
@@ -1187,15 +1175,14 @@ function AskAnyone() {
 
 /**
  * 12.9's note body, in version A's order: KK10-N1, K3-H2 as a statement,
- * K3-N4's first sentence, `OFFER_EXPORT_SITE`. The last three are imported
- * and derived, never retyped (docs/03 kk10).
+ * then K3-N4's first sentence. The last two are imported and derived, never
+ * retyped (docs/03 kk10).
  */
 export function founderNoteSentences(): string[] {
   return [
     FOUNDER_INTRO,
     asStatement(HERO_HEADLINE),
     firstSentence(WILL_NOT_AFTER_DOMAIN[0]),
-    OFFER_EXPORT_SITE,
   ];
 }
 

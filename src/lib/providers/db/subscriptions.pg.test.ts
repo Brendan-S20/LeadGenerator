@@ -12,6 +12,7 @@
  */
 
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { tierById } from "@/lib/providers/billing";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
@@ -46,8 +47,8 @@ const FIELDS: SubscriptionFields = {
   live: null,
 };
 
-const CHECKOUT: ReceiptRow = { key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z", type: "checkout.completed", at: "2026-09-21T12:00:00.000Z", tier: "growth", priceUsd: 299, test: true, live: false };
-const INVOICE: ReceiptRow = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:04.000Z", invoiceId: "in_1", amountPaidCents: 29900, currency: "usd", tier: "growth", live: false };
+const CHECKOUT: ReceiptRow = { key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z", type: "checkout.completed", at: "2026-09-21T12:00:00.000Z", tier: "growth", priceUsd: tierById("growth").priceUsd, test: true, live: false };
+const INVOICE: ReceiptRow = { key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-10-21T12:00:04.000Z", invoiceId: "in_1", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: "growth", live: false };
 
 describe.skipIf(!config)("subscriptions.live and the receipts ledger on scratch Postgres with 0018", () => {
   const stack = useScratchStack(config);

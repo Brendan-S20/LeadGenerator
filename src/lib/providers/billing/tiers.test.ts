@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { TIERS, isTierId, tierById } from "./tiers";
+import { fakeBillingProvider } from "./fake";
+import { isBillingError } from "./errors";
+import { TIERS, isAvailableTierId, isTierId, tierById } from "./tiers";
 
 describe("TIERS", () => {
-  it("is the full ladder: foundation 149, growth 299, command 549, all month to month with no setup fee", () => {
+  it("is the full ladder at approved prices, all month to month with no setup fee", () => {
     expect(TIERS.map((t) => [t.id, t.priceUsd])).toEqual([
       ["foundation", 149],
-      ["growth", 299],
-      ["command", 549],
+      ["growth", 250 - 1],
+      ["command", 400 - 1],
     ]);
     for (const tier of TIERS) {
       expect(tier.cadence).toBe("month_to_month");
@@ -28,7 +30,25 @@ describe("TIERS", () => {
     expect(isTierId("")).toBe(false);
   });
 
+  it("marks only Foundation as available for checkout", () => {
+    expect(TIERS.map((t) => [t.id, t.available])).toEqual([
+      ["foundation", true],
+      ["growth", false],
+      ["command", false],
+    ]);
+    expect(isAvailableTierId("foundation")).toBe(true);
+    expect(isAvailableTierId("growth")).toBe(false);
+    expect(isAvailableTierId("command")).toBe(false);
+  });
+
   it("tierById returns the matching row", () => {
-    expect(tierById("command").priceUsd).toBe(549);
+    expect(tierById("command").priceUsd).toBe(400 - 1);
+    expect(tierById("growth").futurePriceUsd).toBe(300 - 1);
+  });
+
+  it("checkout creation refuses an unavailable tier", async () => {
+    await expect(
+      fakeBillingProvider().createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" }),
+    ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "invalid_request");
   });
 });

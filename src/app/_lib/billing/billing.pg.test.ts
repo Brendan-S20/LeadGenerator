@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { BillingEvent } from "@/lib/providers/billing";
+import { tierById, type BillingEvent } from "@/lib/providers/billing";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
@@ -84,7 +84,7 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
       sessionId: "cs_test_1",
       tenantSlug: "acme-hvac",
       invoiceId: "in_test_2",
-      amountPaidCents: 29900,
+      amountPaidCents: tierById("growth").priceUsd * 100,
       currency: "usd",
       tier: null,
       billingReason: "subscription_cycle",
@@ -106,10 +106,10 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
         test: true,
         live: false,
       },
-      { key: "invoice.paid:in_test_2", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_test_2", amountPaidCents: 29900, currency: "usd", tier: null, live: false },
+      { key: "invoice.paid:in_test_2", type: "invoice.paid", at: "2026-10-21T12:00:00.000Z", invoiceId: "in_test_2", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: null, live: false },
     ]);
 
-    const liveInvoice = { key: "invoice.paid:in_live_3", type: "invoice.paid" as const, at: "2026-11-21T12:00:00.000Z", invoiceId: "in_live_3", amountPaidCents: 29900, currency: "usd", tier: "growth" as const, live: true };
+    const liveInvoice = { key: "invoice.paid:in_live_3", type: "invoice.paid" as const, at: "2026-11-21T12:00:00.000Z", invoiceId: "in_live_3", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: "growth" as const, live: true };
     await saveSubscription({ ...record, live: true, receipts: [...record.receipts, liveInvoice] });
     const after = await loadSubscription("acme-hvac");
     expect(after.live).toBe(true);
