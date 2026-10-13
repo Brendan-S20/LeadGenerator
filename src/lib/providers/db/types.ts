@@ -1709,6 +1709,49 @@ export interface SiteLeadForDelivery extends SiteLeadOwnerRow {
   readonly notifyAttempts: number;
 }
 
+// --------------------------------------------------------- change requests
+//
+// A signed-in owner asking CustomerReady to change their site after purchase.
+// Tenant keyed throughout: the owner page lists only its own rows, and the
+// ops queue updates one row only through its tenant slug and id.
+
+export type ChangeRequestStatus = "received" | "in_progress" | "done";
+
+export interface ChangeRequestInsert {
+  /** The signed-in account id. */
+  readonly requestedBy: string;
+  readonly summary: string;
+  readonly pagePath: string;
+  readonly detail: string | null;
+  readonly requestedAt: Date;
+}
+
+export interface ChangeRequestRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly requestedBy: string;
+  readonly summary: string;
+  readonly pagePath: string;
+  readonly detail: string | null;
+  readonly status: ChangeRequestStatus;
+  readonly requestedAt: string;
+  readonly statusChangedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface ChangeRequestsTable {
+  /** Stores one owner request for this tenant. `not_found` for an unknown slug. */
+  insert(slug: string, input: ChangeRequestInsert): Promise<ChangeRequestRow>;
+  /** This tenant's requests in [from, to), by requested_at. An unknown slug counts as 0. */
+  countForTenant(slug: string, range: { from: Date; to: Date }): Promise<number>;
+  /** This tenant's requests, newest first. An unknown slug is an empty list. */
+  listForTenant(slug: string): Promise<ChangeRequestRow[]>;
+  /** Ops queue: every received or in-progress request, oldest first, across tenants. */
+  listForOpsOpen(): Promise<ChangeRequestRow[]>;
+  /** Changes one row's status by tenant slug and id. False when the row is not this tenant's. */
+  updateStatus(slug: string, id: string, status: ChangeRequestStatus, at: Date): Promise<boolean>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1752,4 +1795,6 @@ export interface Db {
   readonly factCorrections: FactCorrectionsTable;
   /** `site_leads` (0025): quote requests from a tenant's live form. Tenant-keyed; the cross-tenant reads are counts only (LF7). */
   readonly siteLeads: SiteLeadsTable;
+  /** `change_requests` (0026): after-purchase owner site changes. Tenant-keyed. */
+  readonly changeRequests: ChangeRequestsTable;
 }

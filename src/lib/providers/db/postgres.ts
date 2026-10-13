@@ -35,6 +35,7 @@ import { defaultDbLogger, type DbLogger } from "./log";
 import { postgresPhotoTables } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
+import { postgresChangeRequests } from "./change-requests-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1146,6 +1147,10 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   const siteLeads = postgresSiteLeads({ client, run, exec, rows, one, pageAll, tenantIdFor }, now);
 
+  // ---- owner change requests (0026), in their own module
+
+  const changeRequests = postgresChangeRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
+
   // ---- the interface
 
   return {
@@ -1894,6 +1899,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
     siteLeads,
+    changeRequests,
   };
 }
 

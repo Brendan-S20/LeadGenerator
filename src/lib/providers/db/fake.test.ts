@@ -526,6 +526,9 @@ describe("the interface exposes exactly five deletes: three expired-row sweeps a
       for (const method of Object.keys(table)) if (/^list/.test(method)) lists.push(`${namespace}.${method}`);
     }
     expect(lists.sort()).toEqual([
+      // Owner site change requests: one tenant's history, and the ops queue with request text.
+      "changeRequests.listForOpsOpen",
+      "changeRequests.listForTenant",
       // One tenant's confirmations and reports, slug first (0021).
       "factAttestations.listBySlug",
       "factCorrections.listBySlug",
@@ -560,6 +563,7 @@ describe("the interface exposes exactly five deletes: three expired-row sweeps a
     expect(db.sitePhotoActions.listBySlug.length).toBe(1);
     expect(db.siteLeads.listUndelivered.length).toBe(2);
     expect(db.siteLeads.listForTenant.length).toBe(1);
+    expect(db.changeRequests.listForTenant.length).toBe(1);
   });
 
   it("the stock tables add no delete: reject and withdraw are status moves", () => {

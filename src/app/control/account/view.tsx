@@ -67,6 +67,8 @@ export interface AccountViewProps {
    * `ownerLeadCountVisible`, so with the switch off this is always empty.
    */
   readonly leadCounts?: ReactNode;
+  /** After-purchase site change request form and status list. */
+  readonly changeRequests?: ReactNode;
 }
 
 export function AccountView({
@@ -87,6 +89,7 @@ export function AccountView({
   reportFactsAction,
   heldLine,
   leadCounts,
+  changeRequests,
 }: AccountViewProps) {
   const choosable = subscription.state === "claimed" || subscription.state === "canceled";
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -190,6 +193,7 @@ export function AccountView({
       )}
 
       {leadCounts ?? null}
+      {changeRequests ?? null}
 
       {/* One row per paid charge, each chosen by its own receipt's flag; a
           row without one is left out. DISCLOSURE_GBP never waits on a flag. */}
@@ -313,4 +317,37 @@ export const ACCOUNT_CSS = `
 .receipts>.np-disclosure:first-child{margin-top:28px}
 .receipts li{padding:8px 0;border-bottom:1px solid var(--np-line);font-size:14px}
 .test-marker{font-weight:800;color:var(--np-danger);font-size:12px;letter-spacing:.04em}
+.change-requests{margin:24px 0}
+.change-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:12px}
+.change-head .np-eyebrow{margin:0 0 4px;color:var(--np-accent)}
+.change-head .np-h2{margin:0}
+.change-allowance{margin:0;padding:8px 10px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);
+  font-size:13px;font-weight:800;text-align:right;min-width:160px}
+.change-promise{margin:0 0 14px}
+.change-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.change-form label{display:grid;gap:6px;font-weight:800;font-size:14px}
+.change-form input,.change-form textarea{width:100%;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);
+  padding:10px 12px;font:inherit;background:var(--np-surface)}
+.change-form textarea{resize:vertical}
+.change-form .change-detail{grid-column:1 / -1}
+.change-form button{justify-self:start}
+.change-history{margin-top:22px}
+.change-history h3{margin:0 0 10px}
+.change-history ul{list-style:none;margin:0;padding:0;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden}
+.change-history li{display:grid;grid-template-columns:1fr auto;gap:12px;padding:12px 14px;border-bottom:1px solid var(--np-line)}
+.change-history li:last-child{border-bottom:none}
+.change-summary{margin:0 0 4px;font-weight:800}
+.change-detail-text{margin:6px 0 0;white-space:pre-wrap}
+.change-status{align-self:start;white-space:nowrap;border:1px solid var(--np-line);border-radius:999px;padding:4px 8px;
+  font-size:12px;font-weight:800}
+.change-status-received{color:var(--np-ink-muted)}
+.change-status-in_progress{border-color:var(--np-accent);color:var(--np-accent)}
+.change-status-done{background:var(--np-ink);color:var(--np-surface);border-color:var(--np-ink)}
+@media (max-width:640px){
+  .change-head{display:grid}
+  .change-allowance{text-align:left;min-width:0}
+  .change-form{grid-template-columns:1fr}
+  .change-history li{grid-template-columns:1fr}
+  .change-status{justify-self:start}
+}
 `;

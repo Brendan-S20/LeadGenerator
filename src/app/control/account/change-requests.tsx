@@ -1,0 +1,95 @@
+import type { ReactElement } from "react";
+import type { ChangeRequestRow } from "@/lib/providers/db";
+import type { OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
+
+const STATUS_LABEL: Readonly<Record<ChangeRequestRow["status"], string>> = {
+  received: "Received",
+  in_progress: "In progress",
+  done: "Done",
+};
+
+const PERIOD_LABEL: Readonly<Record<OwnerChangeRequestView["allowance"]["period"], string>> = {
+  quarter: "calendar quarter",
+  month: "month",
+};
+
+const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+type Action = (formData: FormData) => Promise<void>;
+
+export function ChangeRequestsSection({
+  view,
+  submitAction,
+  message,
+}: {
+  view: OwnerChangeRequestView | null;
+  submitAction: Action;
+  message?: string;
+}): ReactElement | null {
+  if (view === null) return null;
+  const left = Math.max(0, view.allowance.limit - view.used);
+  return (
+    <section className="change-requests np-card" aria-labelledby="change-requests-h">
+      <div className="change-head">
+        <div>
+          <p className="np-eyebrow">Site changes</p>
+          <h2 className="np-h2" id="change-requests-h">
+            Request a change
+          </h2>
+        </div>
+        <p className="change-allowance">
+          {view.used} of {view.allowance.limit} used this {PERIOD_LABEL[view.allowance.period]}
+        </p>
+      </div>
+
+      <p className="np-body change-promise">
+        Included turnaround: {view.allowance.turnaroundBusinessDays} business days. {left} left in {view.periodLabel}.
+      </p>
+      {message ? (
+        <p className="np-error" role="alert">
+          {message}
+        </p>
+      ) : null}
+
+      <form action={submitAction} className="change-form">
+        <label>
+          <span>What should change?</span>
+          <input name="summary" required maxLength={200} />
+        </label>
+        <label>
+          <span>Which page?</span>
+          <input name="pagePath" required maxLength={120} placeholder="/about" />
+        </label>
+        <label className="change-detail">
+          <span>Optional detail</span>
+          <textarea name="detail" maxLength={1000} rows={3} />
+        </label>
+        <button type="submit" className="np-btn np-btn-primary">
+          Send request
+        </button>
+      </form>
+
+      <div className="change-history">
+        <h3 className="np-h3">Past requests</h3>
+        {view.rows.length === 0 ? (
+          <p className="np-body">No change requests yet.</p>
+        ) : (
+          <ul>
+            {view.rows.map((row) => (
+              <li key={row.id}>
+                <div>
+                  <p className="change-summary">{row.summary}</p>
+                  <p className="np-small">
+                    {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
+                  </p>
+                  {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
+                </div>
+                <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
