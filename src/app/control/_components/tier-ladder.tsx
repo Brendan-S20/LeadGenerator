@@ -4,6 +4,7 @@ import {
   DISCLOSURE_GBP,
   GROWTH_RECOMMENDATION_LABEL,
   mayRecommend,
+  PRICING_PAGE,
   TIER_LINEUPS,
   tierButtonLabel,
 } from "@/app/_lib/billing/copy";
@@ -45,20 +46,21 @@ export function TierLadder({
   onAction,
   anchorTo,
   gate,
+  compact = false,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
   /** The billing gate the caller already read, so one render decides from one reading. Defaults to the env's. */
   gate?: BillingGate;
+  /** The landing band: cards list only their key items; the comparison table below carries the rest. */
+  compact?: boolean;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
   void gate;
-  // How many direct children each card has: the optional badge row, header,
-  // price block, promise, rule, feature list, and the action row. Every card in one render has
-  // the same count, so the CSS can span that many subgrid rows and put each
-  // card's button on one shared row (see CSS below).
-  const hasActionRow = Boolean(anchorTo || onAction || TIERS.some((tier) => !tier.available));
-  const rows = 5 + (anyRecommended ? 1 : 0) + (hasActionRow ? 1 : 0);
+  // Badge row (when any), heading, price, pitch, action, items: every card
+  // spans the same subgrid rows so prices, buttons and lists line up across
+  // cards even when one carries a future price line.
+  const rows = 5 + (anyRecommended ? 1 : 0);
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
@@ -66,11 +68,10 @@ export function TierLadder({
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
           const lineup = TIER_LINEUPS[tier.id];
+          const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
+          const classes = ["tier", recommended ? "tier-highlight" : "", tier.available ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
           return (
-            <li key={tier.id} className={recommended ? "tier tier-highlight" : "tier"} data-tier={tier.id}>
-              {/* When a tier may be recommended, the other cards carry the
-                  same badge, hidden, so the rows line up. When none may, no
-                  badge renders at all, visible or hidden. */}
+            <li key={tier.id} className={classes} data-tier={tier.id}>
               {recommended ? (
                 <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p>
               ) : anyRecommended ? (
@@ -80,7 +81,11 @@ export function TierLadder({
               ) : null}
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
-                {!tier.available ? <span className="soon-pill">Coming soon</span> : null}
+                {tier.available ? (
+                  <span className="status-pill status-open">{PRICING_PAGE.statusOpen}</span>
+                ) : (
+                  <span className="status-pill soon-pill">Coming soon</span>
+                )}
               </div>
               <div className="price-row">
                 <p className="price">
@@ -90,21 +95,6 @@ export function TierLadder({
                 {tier.futurePriceUsd ? <p className="future-price">moving to ${tier.futurePriceUsd}</p> : null}
               </div>
               <p className="np-small promise">{lineup.promise}</p>
-              <div className="tier-rule" aria-hidden="true" />
-              <div className="feature-block">
-                {lineup.leadIn ? <p className="np-small lead-in">{lineup.leadIn}</p> : null}
-                <ul className="feature-list">
-                  {lineup.features.map((feature) => (
-                    <li key={feature.text}>
-                      <span className="feature-icon" aria-hidden="true" />
-                      <span className="feature-text">
-                        {feature.text}
-                        {feature.planned ? <span className="planned-tag">Planned</span> : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
               {!tier.available ? (
                 <button type="button" className="np-btn np-btn-ghost np-btn-block tier-unavailable" disabled>
                   Coming soon
@@ -115,12 +105,39 @@ export function TierLadder({
                 </a>
               ) : onAction ? (
                 <TierChooseForm tier={tier} onAction={onAction} />
-              ) : null}
+              ) : (
+                <span className="tier-no-action" aria-hidden="true" />
+              )}
+              <div className="feature-block">
+                {lineup.leadIn ? <p className="np-small lead-in">{lineup.leadIn}</p> : null}
+                <ul className="feature-list">
+                  {features.map((feature) => (
+                    <li key={feature.text}>
+                      <span className="feature-icon" aria-hidden="true" />
+                      <span className="feature-text">
+                        {feature.text}
+                        {feature.planned ? <span className="planned-tag">Planned</span> : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </li>
           );
         })}
       </ul>
-      <p className="np-small footer">{LADDER_FOOTER}</p>
+      {compact ? (
+        <ul className="trust-row" data-compact="">
+          {PRICING_PAGE.trust.map((item) => (
+            <li key={item}>
+              <span className="feature-icon" aria-hidden="true" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="np-small footer">{LADDER_FOOTER}</p>
+      )}
       {/* Each card itemizes its own fee (the "$X/mo" line above). The
           binding DISCLOSURE_FEE string is tier-specific and appears once a
           tier is actually in context: the checkout page and the account
@@ -148,74 +165,65 @@ function TierChooseForm({
 }
 
 const CSS = `
-/* Tokens only (docs/design/landing-system.md): the landing restyles the
-   ladder further under #pricing; /claim and /account draw it from this. */
-/* The ladder sizes itself from its own width, not the viewport: it sits in
-   the 680px narrow column on /claim and /account and in the 1080px column on
-   the landing page, so a viewport breakpoint cannot know whether three cards
-   fit. */
+/* Tokens only (docs/design/landing-system.md). Three separate cards, the
+   pattern the competitor review settled on (.helm/refs-redesign/analysis.md):
+   name and status, price, one-line pitch, the button, then the items. The
+   open plan carries the only filled button; Coming soon plans are muted.
+   The ladder sizes itself from its own width (container query), since it
+   sits in the 680px column on /claim and /account and 1080px on the landing. */
 .tier-ladder{margin:8px 0;container:tier-ladder / inline-size}
-.tiers{list-style:none;margin:0;padding:0;display:grid;gap:0;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface);overflow:hidden}
-.tier{padding:28px 24px;display:flex;flex-direction:column;gap:14px;background:var(--np-surface);min-width:0}
-.tier+.tier{border-left:1px solid var(--np-line)}
-.tier-highlight{border-color:var(--np-accent);border-width:2px;box-shadow:0 0 0 1px var(--np-accent) inset}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.tier{position:relative;padding:28px 24px;display:flex;flex-direction:column;gap:16px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:0 1px 2px rgba(20,32,26,.05),0 8px 24px -12px rgba(20,32,26,.12);min-width:0}
+.tier-open{border-color:var(--np-accent);box-shadow:0 0 0 1px var(--np-accent),0 12px 32px -14px rgba(20,32,26,.28)}
+.tier-highlight{border-color:var(--np-accent)}
 .tier .badge{align-self:flex-start}
 .tier .badge-spacer{visibility:hidden}
 .tier-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
-.tier-heading .np-h3{font-size:20px;letter-spacing:0}
-.soon-pill{flex:0 0 auto;display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border:1px solid var(--np-line);border-radius:var(--np-radius-pill);font-size:12px;font-weight:700;color:var(--np-ink-muted);background:var(--np-surface-alt)}
-.price-row{display:grid;gap:2px;align-content:start}
-.tier .price{margin:0;display:flex;align-items:baseline;gap:6px;font-size:48px;line-height:1;font-weight:800;letter-spacing:0}
-.price-cadence{font-size:14px;line-height:1.2;font-weight:700;color:var(--np-ink-muted)}
+.tier-heading .np-h3{margin:0;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:0}
+.status-pill{flex:0 0 auto;display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--np-radius-pill);font-size:12px;font-weight:700;line-height:1;white-space:nowrap}
+.status-open{background:var(--np-accent);color:#fff}
+.soon-pill{border:1px solid var(--np-line);color:var(--np-ink-muted);background:var(--np-surface-alt)}
+.price-row{display:grid;gap:4px;align-content:start;min-height:66px}
+.tier .price{margin:0;display:flex;align-items:baseline;gap:4px;font-size:46px;line-height:1;font-weight:800;letter-spacing:-.02em}
+.tier-soon .price{color:var(--np-ink-muted)}
+.price-cadence{font-size:15px;line-height:1.2;font-weight:600;color:var(--np-ink-muted);letter-spacing:0}
 .future-price{margin:0;font-size:13px;line-height:1.4;color:var(--np-ink-muted)}
-.promise{min-height:42px;color:var(--np-ink)}
-.tier-rule{height:1px;background:var(--np-line)}
-.feature-block{display:flex;flex-direction:column;gap:12px;flex:1}
-.lead-in{font-weight:700;color:var(--np-ink-muted)}
-.feature-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.feature-list li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;align-items:start;font-size:14px;line-height:1.45;color:var(--np-ink)}
-.feature-icon{position:relative;width:16px;height:16px;margin-top:2px;border-radius:50%;background:var(--np-accent-tint);border:1px solid var(--np-line)}
-.feature-icon::after{content:"";position:absolute;left:4px;top:3px;width:6px;height:9px;border:solid var(--np-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.promise{margin:0;min-height:44px;font-size:15px;line-height:1.45;color:var(--np-ink)}
+.feature-block{display:flex;flex-direction:column;gap:12px;flex:1;padding-top:18px;border-top:1px solid var(--np-line)}
+.lead-in{margin:0;font-size:13px;font-weight:700;color:var(--np-ink)}
+.feature-list{list-style:none;margin:0;padding:0;display:grid;gap:11px}
+.feature-list li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;font-size:14px;line-height:1.45;color:var(--np-ink)}
+.feature-icon{position:relative;display:inline-block;flex:0 0 auto;width:18px;height:18px;margin-top:1px;border-radius:50%;background:var(--np-accent-tint)}
+.feature-icon::after{content:"";position:absolute;left:6px;top:3px;width:5px;height:9px;border:solid var(--np-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .feature-text{min-width:0}
-.planned-tag{display:inline-block;margin-left:6px;vertical-align:1px;padding:0 7px;border-radius:var(--np-radius-pill);background:var(--np-surface-alt);color:var(--np-ink-muted);font-size:12px;font-weight:700;line-height:1.35}
-/* The choose button. "Choose Foundation" is the longest label now rendered; in the 680px
-   column a card's content box is about 177px, and the shared .np-btn's 22px
-   side padding left the label too little room, so it wrapped to two lines
-   in earlier ladders (sprint gg). A full-width button centers its label, so the side padding
-   only has to keep the label off the edge: 8px does that. The min-height
-   (48px, tap target) is the shared .np-btn's and stays. */
-.tier a.np-btn,.tier form{margin-top:10px}
-.tier .tier-unavailable{margin:10px 0 0;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--np-line);border-radius:var(--np-radius-m);font-weight:800;color:var(--np-ink-muted)}
-.tier .np-btn{padding-left:8px;padding-right:8px}
-.tier form{display:flex}
+.planned-tag{display:inline-block;margin-left:6px;vertical-align:1px;padding:1px 7px;border:1px dashed var(--np-ink-muted);border-radius:var(--np-radius-pill);color:var(--np-ink-muted);font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.02em;white-space:nowrap}
+.tier form{display:flex;margin:0}
 .tier form .np-btn{flex:1}
-/* Alignment that does not depend on the label fitting: each card becomes a
-   subgrid spanning the ladder's shared rows (badge, heading, price, promise,
-   rule, features, button), so every card's button sits on the same row and, stretched, at
-   the same height, whatever font a visitor's system substitutes. The row
-   count comes from the component as --tier-rows. Browsers without subgrid
-   keep the flex column above, where terms{flex:1} pushes buttons to the
-   card bottom. */
-@supports (grid-template-rows:subgrid){
-  .tier{display:grid;grid-row:span var(--tier-rows,6);grid-template-rows:subgrid;row-gap:14px;align-content:start}
-}
+.tier .np-btn{padding-left:8px;padding-right:8px}
+.tier .tier-unavailable{margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:transparent;font-weight:700;color:var(--np-ink-muted);cursor:not-allowed}
+.tier-no-action{display:none}
 .footer{margin:16px 0 0;font-weight:700;color:var(--np-ink)}
-.tier-ladder .np-disclosure{margin:6px 0 0}
-/* Stacked, one card per row, when three cards cannot hold the longest
-   label on one line (under 660px of ladder), and on any phone as the
-   fallback for browsers without container queries. */
-@container tier-ladder (max-width:659px){
-  .tiers{grid-template-columns:1fr}
-  .tier+.tier{border-left:0;border-top:1px solid var(--np-line)}
+.trust-row{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px}
+.trust-row li{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--np-ink)}
+.tier-ladder .np-disclosure{margin:10px 0 0}
+.trust-row[data-compact]+.np-disclosure{text-align:center}
+@supports (grid-template-rows:subgrid){
+  .tier{display:grid;grid-row:span var(--tier-rows,5);grid-template-rows:subgrid;row-gap:16px;align-content:start}
+}
+@container tier-ladder (max-width:719px){
   .tier{display:flex;grid-row:auto}
-  .tier-highlight{order:-1}
+  .tiers{grid-template-columns:1fr;gap:16px}
   .tier .badge-spacer{display:none}
+  .tier-highlight{order:-1}
+  .price-row,.promise{min-height:0}
 }
 @media (max-width:640px){
-  .tiers{grid-template-columns:1fr}
-  .tier+.tier{border-left:0;border-top:1px solid var(--np-line)}
   .tier{display:flex;grid-row:auto}
-  .tier-highlight{order:-1}
+  .tiers{grid-template-columns:1fr;gap:16px}
+  .tier{padding:24px 20px}
   .tier .badge-spacer{display:none}
+  .tier-highlight{order:-1}
+  .price-row,.promise{min-height:0}
+  .trust-row{justify-content:flex-start;flex-direction:column;gap:10px}
 }
 `;

@@ -59,6 +59,8 @@ export interface TierSummary {
 export interface TierFeature {
   readonly text: string;
   readonly planned?: boolean;
+  /** Shown on the card; every item shows in the comparison table. */
+  readonly key?: boolean;
 }
 
 export interface TierLineup {
@@ -88,45 +90,45 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "A site written from your facts that sends you every request.",
     leadIn: null,
     features: [
-      { text: "Preview of your finished site before you pay" },
-      { text: "Written only from facts you confirm" },
-      { text: "Up to 5 service pages and 3 town pages" },
-      { text: "Your own domain, hosting and SSL" },
+      { text: "Preview of your finished site before you pay", key: true },
+      { text: "Written only from facts you confirm", key: true },
+      { text: "Up to 5 service pages and 3 town pages", key: true },
+      { text: "Your own domain, hosting and SSL", key: true },
       { text: "Fast on phones, with a tap-to-call bar" },
-      { text: "Quote request form with an email for each request" },
+      { text: "Quote request form with an email for each request", key: true },
       { text: "Request list with CSV export" },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
       { text: "Photos from your phone, checked before they go up" },
       { text: "Search-ready schema and sitemap" },
-      { text: "One change a quarter, done by us within 5 business days" },
+      { text: "One change a quarter, done by us within 5 business days", key: true },
       { text: "Month to month, no setup fee, the domain is yours" },
     ],
   },
   growth: {
     promise: "More jobs from the customers and searches you already have.",
-    leadIn: "Everything in Foundation",
+    leadIn: "Everything in Foundation, plus",
     features: [
-      { text: "Up to 10 service pages and 8 town pages" },
-      { text: "Before and after gallery from your real jobs" },
-      { text: "Two changes a month within 3 business days" },
-      { text: "A text to you for each new request", planned: true },
-      { text: "An instant reply to each customer who asks for a quote" },
-      { text: "Review request emails to your past customers" },
+      { text: "Up to 10 service pages and 8 town pages", key: true },
+      { text: "Before and after gallery from your real jobs", key: true },
+      { text: "Two changes a month within 3 business days", key: true },
+      { text: "A text to you for each new request", key: true, planned: true },
+      { text: "An instant reply to each customer who asks for a quote", key: true },
+      { text: "Review request emails to your past customers", key: true },
       { text: "Seasonal offer or coupon banner" },
       { text: "Google Business Profile kept current, once Google grants API access" },
     ],
   },
   command: {
     promise: "Every call caught and counted.",
-    leadIn: "Everything in Growth",
+    leadIn: "Everything in Growth, plus",
     features: [
-      { text: "Up to 15 service pages and 15 town pages" },
-      { text: "Four changes a month within 2 business days" },
-      { text: "Local tracking number with a log of every call" },
-      { text: "A text back to callers you miss", planned: true },
-      { text: "Two-way texting from your business number", planned: true },
-      { text: "Drafted replies to your Google reviews" },
+      { text: "Up to 15 service pages and 15 town pages", key: true },
+      { text: "Four changes a month within 2 business days", key: true },
+      { text: "Local tracking number with a log of every call", key: true },
+      { text: "A text back to callers you miss", key: true, planned: true },
+      { text: "Two-way texting from your business number", key: true, planned: true },
+      { text: "Drafted replies to your Google reviews", key: true },
       { text: "Seasonal refresh of your pages each quarter" },
       { text: "Landing pages for your ad campaigns" },
       { text: "A quarterly call with your named contact" },
@@ -209,3 +211,130 @@ export function disclosureFee(tier: Tier): string {
  * everywhere money is shown. Single source: the renderer's export, so the
  * owner block and every money surface can never drift apart. */
 export { DISCLOSURE_GBP } from "@/lib/render/html";
+
+// ------------------------------------------------ the landing pricing band
+
+/** A comparison cell: included, not included, a value, or Planned. */
+export type CompareCell = true | false | "planned" | string;
+
+export interface CompareRow {
+  readonly label: string;
+  readonly cells: Readonly<Record<TierId, CompareCell>>;
+}
+
+export interface CompareGroup {
+  readonly title: string;
+  readonly rows: readonly CompareRow[];
+}
+
+const all = { foundation: true, growth: true, command: true } as const;
+const fromGrowth = { foundation: false, growth: true, command: true } as const;
+const commandOnly = { foundation: false, growth: false, command: true } as const;
+
+/**
+ * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
+ * K3-P5). Every comparison row restates a TIER_LINEUPS item; nothing here is
+ * a new claim. Planned items stay Planned.
+ */
+export const PRICING_PAGE = {
+  compareHeading: "Compare every feature",
+  compareFirstColumn: "Feature",
+  statusOpen: "Open now",
+  included: "Included",
+  notIncluded: "Not included",
+  trust: ["Month to month", "No setup fee", "Your domain is yours"],
+  faqHeading: "Pricing questions",
+  faq: [
+    {
+      q: "What does Coming soon mean?",
+      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work.",
+    },
+    {
+      q: "What does Planned mean?",
+      a: "A Planned item is one we are still building. It is not included until it works.",
+    },
+    {
+      q: "Do I see the site before I pay?",
+      a: "Yes. You see a preview of your finished site before you pay.",
+    },
+    {
+      q: "Is there a setup fee or a contract?",
+      a: "No setup fee and no contract. Plans are month to month.",
+    },
+  ],
+  groups: [
+    {
+      title: "Your site",
+      rows: [
+        { label: "Service pages", cells: { foundation: "Up to 5", growth: "Up to 10", command: "Up to 15" } },
+        { label: "Town pages", cells: { foundation: "Up to 3", growth: "Up to 8", command: "Up to 15" } },
+        { label: "Preview of your finished site before you pay", cells: all },
+        { label: "Written only from facts you confirm", cells: all },
+        { label: "Your own domain, hosting and SSL", cells: all },
+        { label: "Fast on phones, with a tap-to-call bar", cells: all },
+        { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
+        { label: "Pricing ranges and FAQ sections", cells: all },
+        { label: "Photos from your phone, checked before they go up", cells: all },
+        { label: "Search-ready schema and sitemap", cells: all },
+        { label: "Before and after gallery from your real jobs", cells: fromGrowth },
+        { label: "Seasonal offer or coupon banner", cells: fromGrowth },
+        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly },
+        { label: "Landing pages for your ad campaigns", cells: commandOnly },
+      ],
+    },
+    {
+      title: "Requests and calls",
+      rows: [
+        { label: "Quote request form with an email for each request", cells: all },
+        { label: "Request list with CSV export", cells: all },
+        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth },
+        { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
+        { label: "Local tracking number with a log of every call", cells: commandOnly },
+        { label: "A text back to callers you miss", cells: { foundation: false, growth: false, command: "planned" } },
+        { label: "Two-way texting from your business number", cells: { foundation: false, growth: false, command: "planned" } },
+      ],
+    },
+    {
+      title: "Reviews and Google",
+      rows: [
+        { label: "Review request emails to your past customers", cells: fromGrowth },
+        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth },
+        { label: "Drafted replies to your Google reviews", cells: commandOnly },
+      ],
+    },
+    {
+      title: "Changes and support",
+      rows: [
+        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
+        { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
+        { label: "A quarterly call with your named contact", cells: commandOnly },
+      ],
+    },
+    {
+      title: "Billing",
+      rows: [{ label: "Month to month, no setup fee, the domain is yours", cells: all }],
+    },
+  ] as readonly CompareGroup[],
+} as const;
+
+/** Every visible string PRICING_PAGE can render, for the approved-copy test. */
+export function pricingPageLines(): string[] {
+  const out: string[] = [
+    PRICING_PAGE.compareHeading,
+    PRICING_PAGE.compareFirstColumn,
+    PRICING_PAGE.statusOpen,
+    PRICING_PAGE.included,
+    PRICING_PAGE.notIncluded,
+    ...PRICING_PAGE.trust,
+    PRICING_PAGE.faqHeading,
+  ];
+  for (const item of PRICING_PAGE.faq) out.push(item.q, item.a);
+  for (const group of PRICING_PAGE.groups) {
+    out.push(group.title);
+    for (const row of group.rows) {
+      out.push(row.label);
+      for (const cell of Object.values(row.cells)) if (typeof cell === "string" && cell !== "planned") out.push(cell);
+    }
+  }
+  return [...new Set(out)];
+}

@@ -1,0 +1,128 @@
+import { TIERS } from "@/lib/providers/billing";
+import { PRICING_PAGE, type CompareCell } from "@/app/_lib/billing/copy";
+
+/**
+ * The landing band's full comparison table and pricing questions, under the
+ * three cards (.helm/refs-redesign/analysis.md: Durable, Jobber, Linear and
+ * Vercel all bridge from cards to a grouped table). Rows restate
+ * TIER_LINEUPS items; Planned items stay tagged Planned.
+ */
+export function PricingCompare() {
+  return (
+    <div className="pc">
+      <style>{CSS}</style>
+      <h3 className="np-h2 pc-heading">{PRICING_PAGE.compareHeading}</h3>
+      <div className="pc-scroll">
+        <table className="pc-table">
+          <thead>
+            <tr>
+              <th scope="col" className="pc-first">
+                <span className="pc-sr">{PRICING_PAGE.compareFirstColumn}</span>
+              </th>
+              {TIERS.map((tier) => (
+                <th key={tier.id} scope="col" className={tier.available ? "pc-plan pc-open" : "pc-plan"}>
+                  <span className="pc-plan-name">{tier.name}</span>
+                  <span className="pc-plan-price">${tier.priceUsd}/mo</span>
+                  <span className={tier.available ? "pc-status pc-status-open" : "pc-status"}>
+                    {tier.available ? PRICING_PAGE.statusOpen : "Coming soon"}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {PRICING_PAGE.groups.map((group) => (
+            <tbody key={group.title}>
+              <tr className="pc-group">
+                <th scope="colgroup" colSpan={TIERS.length + 1}>
+                  {group.title}
+                </th>
+              </tr>
+              {group.rows.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row" className="pc-first">
+                    {row.label}
+                  </th>
+                  {TIERS.map((tier) => (
+                    <td key={tier.id} className={tier.available ? "pc-open" : undefined}>
+                      <Cell cell={row.cells[tier.id]} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <div className="pc-faq">
+        <h3 className="np-h2 pc-heading">{PRICING_PAGE.faqHeading}</h3>
+        <div className="pc-faq-list">
+          {PRICING_PAGE.faq.map((item) => (
+            <details key={item.q} className="pc-faq-item">
+              <summary>
+                <span className="pc-faq-q">{item.q}</span>
+              </summary>
+              <div className="pc-faq-a">{item.a}</div>
+            </details>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Cell({ cell }: { cell: CompareCell }) {
+  if (cell === true) return <span className="pc-check" role="img" aria-label={PRICING_PAGE.included} />;
+  if (cell === false)
+    return <span className="pc-dash" role="img" aria-label={PRICING_PAGE.notIncluded} />;
+  if (cell === "planned") return <span className="planned-tag pc-planned">Planned</span>;
+  return <span className="pc-value">{cell}</span>;
+}
+
+const CSS = `
+.pc{margin-top:64px}
+.pc-heading{margin:0 0 20px;font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
+.pc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface)}
+.pc-table{width:100%;min-width:640px;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.4;color:var(--np-ink)}
+.pc-table th,.pc-table td{padding:12px 16px;border-bottom:1px solid var(--np-line);text-align:center;vertical-align:middle}
+.pc-table .pc-first{text-align:left;font-weight:500;width:40%;position:sticky;left:0;background:var(--np-surface);z-index:1}
+.pc-table thead th{position:sticky;top:0;background:var(--np-surface);z-index:2;padding:18px 16px;border-bottom:1px solid var(--np-line)}
+.pc-table thead .pc-first{z-index:3}
+.pc-plan-name{display:block;font-size:16px;font-weight:800}
+.pc-plan-price{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--np-ink-muted)}
+.pc-status{display:inline-block;margin-top:8px;padding:2px 9px;border:1px solid var(--np-line);border-radius:var(--np-radius-pill);font-size:11px;font-weight:700;color:var(--np-ink-muted);background:var(--np-surface-alt);white-space:nowrap}
+.pc-status-open{border-color:var(--np-accent);background:var(--np-accent);color:#fff}
+.pc-table td.pc-open,.pc-table th.pc-open{background:var(--np-accent-tint)}
+.pc-group th{padding:22px 16px 8px;text-align:left;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--np-ink-muted);background:var(--np-surface-alt)}
+.pc-table tbody tr:last-child th,.pc-table tbody tr:last-child td{border-bottom:1px solid var(--np-line)}
+.pc-check{display:inline-block;position:relative;width:18px;height:18px;border-radius:50%;background:var(--np-accent-tint);vertical-align:middle}
+.pc-open .pc-check{background:var(--np-surface)}
+.pc-check::after{content:"";position:absolute;left:6px;top:3px;width:5px;height:9px;border:solid var(--np-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pc-dash{display:inline-block;width:12px;height:2px;border-radius:1px;background:var(--np-ink-muted);opacity:.45;vertical-align:middle}
+.pc-value{font-weight:600}
+.pc .pc-planned{margin-left:0}
+.pc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pc-faq{margin:64px auto 0;max-width:760px}
+.pc-faq-list{border-top:1px solid var(--np-line)}
+.pc-faq-item{border-bottom:1px solid var(--np-line)}
+.pc-faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 4px;min-height:44px}
+.pc-faq-item summary::-webkit-details-marker{display:none}
+.pc-faq-item summary::after{content:"";flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--np-line);background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat,linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat}
+.pc-faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat}
+.pc-faq-q{font-size:17px;font-weight:700;line-height:1.35;color:var(--np-ink)}
+.pc-faq-a{margin:0;padding:0 44px 18px 4px;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
+@media (max-width:640px){
+  .pc{margin-top:48px}
+  .pc-heading{font-size:22px;text-align:left}
+  .pc-table{min-width:0;table-layout:fixed;font-size:13px}
+  .pc-table th,.pc-table td{padding:10px 6px}
+  .pc-table .pc-first{width:38%;padding-left:12px;position:static}
+  .pc-table thead th{padding:14px 2px;vertical-align:top}
+  .pc-plan-name{font-size:12.5px;letter-spacing:-.01em}
+  .pc-plan-price{font-size:11.5px}
+  .pc-status{padding:2px 5px;font-size:10px;line-height:1.2;white-space:normal}
+  .pc-value{font-size:12px}
+  .pc-group th{padding:18px 12px 8px}
+  .pc .planned-tag{padding:1px 5px;font-size:10px}
+  .pc-faq{margin-top:48px}
+}
+`;
