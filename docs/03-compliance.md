@@ -3506,7 +3506,7 @@ branch. Every GP item is now met.** Read `git diff` of `src/app/_lib/sites/gener
 
 **Implementation:** `canPublishCityPage` requires a real local job, a local review or photo, a
 service detail true of that city, and a link from navigation. `cityPageCap` bounds page count to the
-confirmed service area, maximum fifteen. Shared subdomains stay `noindex` until a custom domain is
+confirmed service area and the tenant's tier cap from `TIER_PAGE_CAPS`. Shared subdomains stay `noindex` until a custom domain is
 connected, because tens of thousands of template-derived pages under one registrable domain is a
 machine-detectable fingerprint and enforcement precedent is domain-wide.
 

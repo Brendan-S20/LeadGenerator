@@ -15,6 +15,7 @@ import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
 import type { SlotKind } from "@/lib/photos/slots";
 import type { OwnerImage } from "@/lib/photos/stock";
 import { refuseSample } from "@/lib/schemas/sample";
+import { capSitePlan } from "@/lib/seo";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -267,6 +268,8 @@ export interface GenerateSiteOptions {
    * is refused before any model call (ADR-0026 migration).
    */
   channel?: string;
+  /** Tenant subscription tier. Unknown values use Foundation caps. */
+  tier?: string | null;
 }
 
 /**
@@ -320,7 +323,7 @@ export async function generateSite(
   // the pinned theme against the pack, so a pin the pack does not allow fails
   // the gate rather than being quietly swapped for one it does.
   const themed = pinned ? { ...modelPlan.value, theme: pinned.theme } : modelPlan.value;
-  const planned = { ...modelPlan, value: backedPlan(themed, facts) };
+  const planned = { ...modelPlan, value: capSitePlan(backedPlan(themed, facts), facts, options.tier) };
 
   // Pages share a cached prompt prefix. That caching is the difference between
   // roughly eighteen cents and sixty cents per site.
@@ -411,7 +414,7 @@ export async function generateSite(
   }));
   const ownerCount = owners.length;
 
-  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface, undefined, claimsContract);
+  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface, undefined, claimsContract, options.tier);
   qa.findings.push(...checkPlanFit(planned.value));
   qa.findings.push(...checkPlacedStock([...placement.images, ...owners], pages, facts, planned.value.pack));
   if (unstable) {

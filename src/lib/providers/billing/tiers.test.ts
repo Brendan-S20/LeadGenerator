@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeBillingProvider } from "./fake";
 import { isBillingError } from "./errors";
-import { TIERS, isAvailableTierId, isTierId, tierById } from "./tiers";
+import { TIER_PAGE_CAPS, TIERS, isAvailableTierId, isTierId, pageCapsForTier, tierById, tierIdOrDefault } from "./tiers";
 
 describe("TIERS", () => {
   it("is the full ladder at approved prices, all month to month with no setup fee", () => {
@@ -44,6 +44,16 @@ describe("TIERS", () => {
   it("tierById returns the matching row", () => {
     expect(tierById("command").priceUsd).toBe(400 - 1);
     expect(tierById("growth").futurePriceUsd).toBe(300 - 1);
+  });
+
+  it("keeps page caps beside the tier definitions", () => {
+    expect(TIER_PAGE_CAPS).toEqual({
+      foundation: { servicePages: 5, townPages: 3 },
+      growth: { servicePages: 10, townPages: 8 },
+      command: { servicePages: 15, townPages: 15 },
+    });
+    expect(pageCapsForTier("enterprise")).toEqual(TIER_PAGE_CAPS.foundation);
+    expect(tierIdOrDefault("enterprise")).toBe("foundation");
   });
 
   it("checkout creation refuses an unavailable tier", async () => {

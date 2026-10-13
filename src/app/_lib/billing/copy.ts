@@ -1,4 +1,4 @@
-import { tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
 
@@ -69,6 +69,15 @@ export interface TierLineup {
   readonly features: readonly TierFeature[];
 }
 
+function pageCapFeature(tier: TierId): string {
+  const caps = pageCapsForTier(tier);
+  return `Up to ${caps.servicePages} service pages and ${caps.townPages} town pages`;
+}
+
+function pageCapCell(tier: TierId, kind: "servicePages" | "townPages"): string {
+  return `Up to ${pageCapsForTier(tier)[kind]}`;
+}
+
 /** Section 10.3's three cards, as approved (INV-28 ruling, sprint gg, item 7). */
 export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   foundation: {
@@ -92,7 +101,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     features: [
       { text: "Preview of your finished site before you pay", key: true },
       { text: "Written only from facts you confirm", key: true },
-      { text: "Up to 5 service pages and 3 town pages", key: true },
+      { text: pageCapFeature("foundation"), key: true },
       { text: "Your own domain, hosting and SSL", key: true },
       { text: "Fast on phones, with a tap-to-call bar" },
       { text: "Quote request form with an email for each request", key: true },
@@ -109,7 +118,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "More jobs from the customers and searches you already have.",
     leadIn: "Everything in Foundation, plus",
     features: [
-      { text: "Up to 10 service pages and 8 town pages", key: true },
+      { text: pageCapFeature("growth"), key: true },
       { text: "Before and after gallery from your real jobs", key: true },
       { text: "Two changes a month within 3 business days", key: true },
       { text: "A text to you for each new request", key: true, planned: true },
@@ -123,7 +132,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "Every call caught and counted.",
     leadIn: "Everything in Growth, plus",
     features: [
-      { text: "Up to 15 service pages and 15 town pages", key: true },
+      { text: pageCapFeature("command"), key: true },
       { text: "Four changes a month within 2 business days", key: true },
       { text: "Local tracking number with a log of every call", key: true },
       { text: "A text back to callers you miss", key: true, planned: true },
@@ -266,8 +275,14 @@ export const PRICING_PAGE = {
     {
       title: "Your site",
       rows: [
-        { label: "Service pages", cells: { foundation: "Up to 5", growth: "Up to 10", command: "Up to 15" } },
-        { label: "Town pages", cells: { foundation: "Up to 3", growth: "Up to 8", command: "Up to 15" } },
+        {
+          label: "Service pages",
+          cells: { foundation: pageCapCell("foundation", "servicePages"), growth: pageCapCell("growth", "servicePages"), command: pageCapCell("command", "servicePages") },
+        },
+        {
+          label: "Town pages",
+          cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
+        },
         { label: "Preview of your finished site before you pay", cells: all },
         { label: "Written only from facts you confirm", cells: all },
         { label: "Your own domain, hosting and SSL", cells: all },

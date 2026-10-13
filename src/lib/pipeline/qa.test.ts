@@ -97,6 +97,52 @@ describe("QA gate", () => {
     const report = runQaGate([page({ body: "Call us at (313) 555-0000 today." })], facts);
     expect(report.findings.some((f) => f.rule === "contact-mismatch")).toBe(true);
   });
+
+  it("blocks service and town pages beyond the tier cap", () => {
+    const cappedFacts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000097",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: [
+        { name: "Service One" },
+        { name: "Service Two" },
+        { name: "Service Three" },
+        { name: "Service Four" },
+        { name: "Service Five" },
+        { name: "Service Six" },
+      ],
+      serviceArea: ["Town One", "Town Two", "Town Three", "Town Four"],
+    });
+    const capPage = (path: string, title: string): SitePage =>
+      SitePage.parse({
+        path,
+        title,
+        metaDescription: "A plain local service page written from confirmed facts for this cap test.",
+        sections: [{ kind: "hero", heading: title, body: "We do the work.", claims: [] }],
+      });
+    const pages = [
+      capPage("/", "Cap Test"),
+      capPage("/service-one", "Service One"),
+      capPage("/service-two", "Service Two"),
+      capPage("/service-three", "Service Three"),
+      capPage("/service-four", "Service Four"),
+      capPage("/service-five", "Service Five"),
+      capPage("/service-six", "Service Six"),
+      capPage("/town-one", "Town One"),
+      capPage("/town-two", "Town Two"),
+      capPage("/town-three", "Town Three"),
+      capPage("/town-four", "Town Four"),
+    ];
+    const foundation = runQaGate(pages, cappedFacts).findings.filter((f) => f.rule.startsWith("tier "));
+    expect(foundation.map((f) => [f.rule, f.where])).toEqual([
+      ["tier service-page-cap", "/service-six"],
+      ["tier town-page-cap", "/town-four"],
+      ["tier service-page-cap", "*"],
+      ["tier town-page-cap", "*"],
+    ]);
+    const growth = runQaGate(pages, cappedFacts, undefined, undefined, "preview", undefined, 1, "growth").findings.filter((f) => f.rule.startsWith("tier "));
+    expect(growth).toEqual([]);
+  });
 });
 
 /**

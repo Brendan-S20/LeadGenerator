@@ -8,6 +8,7 @@ import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { derivePresentation } from "@/lib/design/derive";
 import type { PresentationRecord } from "@/lib/design/variation";
 import type { ClaimsContract, SitePlan } from "@/lib/schemas/site";
+import { tierIdOrDefault, type TierId } from "@/lib/billing/tier-caps";
 import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "./inputs";
 import { claimsContractForChannel } from "./provider-bootstrap";
 import { renderFromInputs } from "./render";
@@ -90,6 +91,8 @@ export interface CandidateRequest {
   readonly ownerPhotos?: OwnerPhotoSource;
   /** Omitted, `claimsContractForChannel(channel)`. The pipeline refuses 1 on the "api" channel. */
   readonly claimsContract?: ClaimsContract;
+  /** Tenant subscription tier. Unknown or omitted means Foundation. */
+  readonly tier?: string | null;
   readonly now?: () => Date;
 }
 
@@ -121,12 +124,14 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
   // or an empty library, generateSite places nothing and makes no place
   // call, and the pages below render byte for byte as before stock.
   const claimsContract = req.claimsContract ?? claimsContractForChannel(req.channel);
+  const tier: TierId = tierIdOrDefault(req.tier);
   const result = await generateSite(record.facts, {
     proof: record.proof,
     surface: "preview",
     siteUrl,
     channel: req.channel,
     claimsContract,
+    tier,
     ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
     ...(req.pin ? { pin: { presentation: req.pin } } : {}),
     ...(req.ownerPhotos ? { ownerPhotos: req.ownerPhotos } : {}),
@@ -188,6 +193,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     factsSha256: factsDigest(record.facts),
     proofSha256: proofDigest(record.proof),
     seed,
+    tier,
     ownerPhotos: ownerIds.length > 0 ? ownerMap : {},
     ...(ownerIds.length > 0 ? { ownerChange: { added: ownerIds, removed: [] } } : {}),
     // The pipeline echoes 2 only on a contract 2 run; absent is 1.
