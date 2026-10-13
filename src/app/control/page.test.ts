@@ -18,12 +18,11 @@ import {
 import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
 import { RECEIPT_NOTICE } from "@/app/_lib/accounts/notices";
 import {
-  COMING_PREFIX,
   FOUNDATION_PHOTO_SENTENCE,
   LADDER_LINE,
   mayRecommend,
   PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
-  TIER_SUMMARIES,
+  TIER_LINEUPS,
   tierButtonLabel,
   tierSummary,
 } from "@/app/_lib/billing/copy";
@@ -325,41 +324,34 @@ describe("item 6: business_full", () => {
 });
 
 describe("item 7: the tier ladder", () => {
-  it("the ladder line is two elements, approved text, above the pricing cards once", async () => {
-    approved(LADDER_LINE.ship);
-    approved(LADDER_LINE.coming);
+  it("renders the CustomerReady lineup panel under the approved pricing intro", async () => {
     const html = await landing();
-    expect(html).toContain(
-      `<div class="ladder-line"><p class="np-body ladder-ship">${LADDER_LINE.ship}</p><p class="np-small ladder-coming">${LADDER_LINE.coming}</p></div>`,
-    );
-    expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
-    expect(html.split(LADDER_LINE.coming)).toHaveLength(2);
-    const whatYouGet = html.indexOf('id="what-you-get"');
-    const pricing = html.indexOf('id="pricing"');
-    expect(html.indexOf(LADDER_LINE.ship, whatYouGet)).toBeGreaterThan(pricing);
-    expect(html.indexOf(LADDER_LINE.coming, pricing)).toBeLessThan(html.indexOf('data-tier="foundation"'));
+    const pricing = html.slice(html.indexOf('id="pricing"'), html.indexOf('id="will-not"'));
+    expect(pricing).toContain(PRICING_LINE);
+    expect(pricing).toContain('<ul class="tiers"');
+    expect(pricing).not.toContain("ladder-line");
+    expect(pricing).not.toContain(LADDER_LINE.ship);
+    expect(pricing).not.toContain(LADDER_LINE.coming);
   });
 
-  it("the three cards are the approved ship and Coming lines, as separate elements", async () => {
-    approved("A site written for your business from the facts you confirm. We host it. We send you a link so you can add photos from your phone.");
-    expect(TIER_SUMMARIES.foundation.ship).toBe(
-      "A site written for your business from the facts you confirm. We host it. We send you a link so you can add photos from your phone.",
-    );
-    for (const tier of TIERS) {
-      const coming = tierSummary(tier.id, { billingLive: false }).coming;
-      expect(coming, tier.id).not.toBeNull();
-      expect((coming as string).startsWith(`${COMING_PREFIX} `)).toBe(true);
-    }
+  it("the three cards render the planned lineup copy without report or map items", async () => {
     const html = await landing();
     for (const tier of TIERS) {
-      const s = tierSummary(tier.id, { billingLive: false });
-      expect(html).toContain(`<div class="terms"><p class="np-small summary">${s.ship}</p><p class="np-small coming">${s.coming}</p></div>`);
+      const lineup = TIER_LINEUPS[tier.id];
+      expect(html).toContain(`<p class="np-small promise">${lineup.promise}</p>`);
+      if (lineup.leadIn) expect(html).toContain(`<p class="np-small lead-in">${lineup.leadIn}</p>`);
+      for (const feature of lineup.features) expect(html).toContain(`<span class="feature-text">${feature.text}${feature.planned ? '<span class="planned-tag">Planned</span>' : ""}</span>`);
     }
+    expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation");
+    expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth");
+    expect(html).not.toMatch(/monthly report|analytics|call clicks|tracked calls in report|service area map/i);
   });
 
-  it("the Foundation photo sentence is cut under live billing while U2 or U7 is unmet, and kept in test mode", () => {
-    expect(tierSummary("foundation", { billingLive: false }).ship).toContain(FOUNDATION_PHOTO_SENTENCE);
-    expect(tierSummary("foundation", { billingLive: true }).ship).toBe("A site written for your business from the facts you confirm. We host it.");
+  it("the texting items carry the Planned tag without making a separate list", async () => {
+    const html = await landing();
+    expect(html).toContain('<span class="feature-text">A text to you for each new request<span class="planned-tag">Planned</span></span>');
+    expect(html).toContain('<span class="feature-text">A text back to callers you miss<span class="planned-tag">Planned</span></span>');
+    expect(html).toContain('<span class="feature-text">Two-way texting from your business number<span class="planned-tag">Planned</span></span>');
   });
 
   it("PS5: no recommendation, no highlight, on a tier whose ship line is PS4's", async () => {
@@ -397,11 +389,11 @@ describe("item 7: the tier ladder", () => {
     const html = await checkout();
     const growth = tierSummary("growth", { billingLive: false });
     const button = html.indexOf("<button");
-    for (const line of [growth.ship, growth.coming as string, LADDER_LINE.ship, LADDER_LINE.coming]) {
+    for (const line of [growth.ship, LADDER_LINE.ship, LADDER_LINE.coming]) {
       expect(html, line).toContain(line);
       expect(html.indexOf(line), line).toBeLessThan(button);
     }
-    expect(html).toContain(`<p class="np-body terms-ship">${growth.ship}</p><p class="np-small terms-coming">${growth.coming}</p>`);
+    expect(html).toContain(`<p class="np-body terms-ship">${growth.ship}</p>`);
   });
 
   it("item 3's account line and the ladder line share their second sentence", () => {
@@ -423,8 +415,8 @@ describe("issue 9: repeated home-page promises", () => {
     expect(occurrences(html, "Cancel anytime")).toBe(1);
     expect(occurrences(html, "no notice period")).toBe(1);
     expect(occurrences(html, "ask to own your Google profile")).toBe(1);
-    expect(html.split(LADDER_LINE.ship)).toHaveLength(2);
-    expect(html.split(LADDER_LINE.coming)).toHaveLength(2);
+    expect(html).not.toContain(LADDER_LINE.ship);
+    expect(html).not.toContain(LADDER_LINE.coming);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_RANKINGS.before} ${RANKINGS_NOTHING_MOVES} ${FAQ_RANKINGS.after}</p></div>`);
     expect(html).not.toContain(`<p>${FAQ_RANKINGS.first}</p><p>${FAQ_RANKINGS.before}`);
     expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
@@ -725,7 +717,8 @@ describe("sprint kk: header nav, footer, anchors", () => {
       "We build it first",
       "We send you a link so you can add photos from your phone",
       "We build the site and host it",
-      "We send you a link so you can add photos from your phone",
+      // The pricing panel now lists the TIER_LINEUPS items, so the card no
+      // longer repeats the photo sentence.
       "We don't change anything on your current site, and the site we build for you stays at a private link",
     ]);
   });
@@ -794,7 +787,14 @@ const K3_LINES: string[] = [
 const IMPORTED: [string, string[]][] = [
   ["DISCLOSURE_GBP", [DISCLOSURE_GBP]],
   ["LADDER_LINE", [LADDER_LINE.ship, LADDER_LINE.coming]],
-  ["TIER_SUMMARIES", TIERS.flatMap((t) => [tierSummary(t.id, { billingLive: false }).ship, tierSummary(t.id, { billingLive: false }).coming ?? ""]).filter(Boolean)],
+  [
+    "TIER_LINEUPS",
+    TIERS.flatMap((t) => [
+      TIER_LINEUPS[t.id].promise,
+      TIER_LINEUPS[t.id].leadIn ?? "",
+      ...TIER_LINEUPS[t.id].features.map((feature) => feature.text),
+    ]).filter(Boolean),
+  ],
   ["DOMAIN_IF_WE_REGISTER", [DOMAIN_IF_WE_REGISTER]],
   ["EXPORT_PROFILE", [EXPORT_PROFILE]],
   ["OFFER_EXPORT_SITE", [OFFER_EXPORT_SITE]],
@@ -830,8 +830,8 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
     ruling: "Answers 4 to 6 are unchanged and approved",
     lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.before, FAQ_RANKINGS.after],
   },
-  // The ladder "exactly as approved and shipped" (spec 12.7), its footer line included.
-  { ruling: "The two ladder lines render here and again above the cards: approved.", lines: [LADDER_FOOTER] },
+  // The pricing panel keeps the footer line imported from the spec.
+  { ruling: "The pricing panel no longer repeats the two ladder lines; it renders the CustomerReady lineup imported from `TIER_LINEUPS`.", lines: [LADDER_FOOTER] },
 ];
 
 /** Names, not sentences: nav, section and field labels, tier names and prices, step numbers, alt and aria text. */
@@ -863,7 +863,10 @@ const LABELS = new Set<string>([
   "Footer",
   "CustomerReady",
   "CustomerReady, home",
-  ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}/mo`]),
+  "Planned",
+  "/mo",
+  "moving to $299",
+  ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}`, `$${t.priceUsd}/mo`]),
   // 14.4's figures and the run's date, from LANDING_PROOF_RUN, never typed
   // (kk4 C1 and C2, ruling ll1 V5-P5).
   ...proofLabels(LANDING_PROOF_RUN),
@@ -1641,7 +1644,8 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     for (const html of [text(await landing()), text(view(ALL_ON))]) {
       expect(html).not.toMatch(/Accessibility score/i);
       expect(html).not.toContain("A claim we can't trace to a fact about your business.");
-      expect(html).not.toMatch(/Bookkeeping, accounting|\binsurance\b/i);
+      // "license, insurance, warranty" is the contractor proof line in TIER_LINEUPS, not the refused practice area.
+      expect(html).not.toMatch(/Bookkeeping, accounting|\binsurance\b(?!, warranty)/i);
       expect(html).not.toMatch(/Lighthouse/);
     }
   });

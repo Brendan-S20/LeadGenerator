@@ -1449,8 +1449,8 @@ export const LANDING_CSS = minifyCss(`
    ladder is shared with /claim and /account; this is scoped to #pricing. */
 #pricing .ladder-line{max-width:none;margin-bottom:var(--np-gap);padding:16px 20px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-m)}
-#pricing .tiers{gap:var(--np-gap)}
-#pricing .tier{padding:28px 24px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface);box-shadow:var(--np-shadow-raise)}
+#pricing .tiers{box-shadow:var(--np-shadow-raise)}
+#pricing .tier{padding:28px 24px;background:var(--np-surface)}
 #pricing .tier .np-h3{font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
 #pricing .tier .price{font-size:var(--np-figure);line-height:1;letter-spacing:-.025em;padding:6px 0 20px;border-bottom:1px solid var(--np-line)}
 #pricing .tier .terms{padding-top:8px}

@@ -7158,7 +7158,7 @@ registries and operator research (PV3); nothing stops one email from owning two 
 these strings. Each is one constant, imported and never retyped, and a test in
 `src/app/control/page.test.ts` finds it here in the form `Approved: "..."` (whitespace collapsed). A
 section 12 line not quoted here is not approved. Constants approved elsewhere (`DISCLOSURE_GBP`,
-`LADDER_LINE`, `TIER_SUMMARIES`, `DOMAIN_IF_WE_REGISTER`, `EXPORT_PROFILE`, `OFFER_EXPORT_SITE`,
+`LADDER_LINE`, `TIER_SUMMARIES`, `TIER_LINEUPS`, `DOMAIN_IF_WE_REGISTER`, `EXPORT_PROFILE`, `OFFER_EXPORT_SITE`,
 `FOUNDATION_PHOTO_SENTENCE`, `SAMPLE_LABEL`, `INTEREST_BEFORE_SUBMIT`, `INTEREST_AFTER_SUBMIT`) are
 imported and not pinned again.
 
@@ -7183,7 +7183,7 @@ imported and not pinned again.
 - K3-D4. Approved: "Short pages in plain words. Every page is checked for reading level and length before you see it." Ships after the pipeline-engineer confirms the gate runs on every page of every site.
 - K3-D5. Approved: "Hosting, with a secure connection. You never touch a server."
 - K3-D6. Approved: "A link to add photos from your phone." Under `FOUNDATION_PHOTO_SENTENCE`'s condition (L10-gg2): cut, not softened.
-- The two ladder lines render here and again above the cards: approved.
+- The pricing panel no longer repeats the two ladder lines; it renders the CustomerReady lineup imported from `TIER_LINEUPS`.
 
 **12.6, how it works.**
 - Growth's steps 1 and 2 are version L copy and are not ruled here. Until version L, the page runs 8.5 step 1, approved. The next step is 8.5 step 2 verbatim.
@@ -7192,7 +7192,7 @@ imported and not pinned again.
 - K3-W3, changed. Approved: "After you pay." Approved: "Today, your site stays at the private link." "For now" implied a change the step does not name; "Today" is the ladder line's word, and the Coming line beside it names the change. Then `FOUNDATION_PHOTO_SENTENCE`, imported, in place of growth's retyped photo sentence, under L10-gg2. Then: Approved: "You can cancel from your account any time, with no fee and no notice period." It rests on L10-gg6. The timing sentence waits on Brendan.
 - Dropping 8.5 step 3 is accepted.
 
-**12.7, pricing.** K3-P1. Approved: "Today all three plans include the same thing. Each card also says what is coming to it and not included yet." Withdrawn in any T3 commit.
+**12.7, pricing.** K3-P1. Approved: "CustomerReady is being built now. This is the plan lineup we are building toward, and each plan opens for sale when its items work." Approved by Brendan for the CustomerReady three-tier lineup. The lineup is imported from `TIER_LINEUPS`; Foundation is the only plan open for sale, and Growth and Command remain coming soon until their items work.
 
 **12.8, what we will not do.** Approved: "What we will not do"
 - K3-N1. Approved: "We will not promise you a ranking or a number of calls."

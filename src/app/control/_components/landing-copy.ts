@@ -157,7 +157,7 @@ export const STEP_AFTER = {
 
 /** K3-P1. Withdrawn in any T3 commit. */
 export const PRICING_LINE =
-  "Today all three plans include the same thing. Each card also says what is coming to it and not included yet.";
+  "CustomerReady is being built now. This is the plan lineup we are building toward, and each plan opens for sale when its items work.";
 
 /** 12.8 heading. */
 export const WILL_NOT_HEADING = "What we will not do";
