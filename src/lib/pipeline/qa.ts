@@ -21,6 +21,7 @@ import {
   type UnsupportedOffer,
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
+import { pageCapViolations } from "@/lib/seo";
 import { bannedPhrasePattern } from "./banned-phrase";
 
 /** Re-exported: the gate's matcher is the one DISCOVER uses too. */
@@ -730,6 +731,7 @@ export function runQaGate(
    * are the renderer's: see `contract2Findings` and the offer scan.
    */
   claimsContract: ClaimsContract = 1,
+  tier?: string | null,
 ): QaReport {
   const contract2 = claimsContract === 2;
   // Contract 2: P1's support drops every template-owned field (ADR-0026
@@ -1033,6 +1035,18 @@ export function runQaGate(
         });
       }
     }
+  }
+
+  for (const violation of pageCapViolations(pages, facts, tier)) {
+    findings.push({
+      severity: "blocker",
+      rule: violation.kind === "service" ? "tier service-page-cap" : "tier town-page-cap",
+      where: violation.path,
+      detail:
+        violation.path === "*"
+          ? `${violation.matched.length} ${violation.kind} pages exceed this tier's cap of ${violation.cap}. Keep the owner-confirmed order and remove the extras.`
+          : `${violation.path} matches ${violation.matched.join(", ")}, outside this tier's first ${violation.cap} owner-confirmed ${violation.kind === "service" ? "services" : "towns"}.`,
+    });
   }
 
   /* ---------------------------------------------------------------------- */

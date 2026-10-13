@@ -5,7 +5,19 @@
  * `PlacesProvider`.
  */
 
-export { TIERS, isAvailableTierId, isTierId, tierById, type Tier, type TierId } from "./tiers";
+export {
+  DEFAULT_TIER_ID,
+  TIERS,
+  TIER_PAGE_CAPS,
+  isAvailableTierId,
+  isTierId,
+  pageCapsForTier,
+  tierById,
+  tierIdOrDefault,
+  type Tier,
+  type TierId,
+  type TierPageCaps,
+} from "./tiers";
 
 export {
   type BillingEvent,

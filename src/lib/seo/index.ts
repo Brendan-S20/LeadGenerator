@@ -1,5 +1,6 @@
 import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
+import { pageCapsForTier } from "@/lib/billing/tier-caps";
 
 /**
  * SEO. docs/08-seo-standard.md.
@@ -142,17 +143,121 @@ export function canPublishCityPage(inputs: CityPageInputs): CityPageVerdict {
   return { publishable: missing.length === 0, missing };
 }
 
-/** Bound page count to the territory actually served, not to the keyword list. */
-export function cityPageCap(serviceArea: string[]): number {
-  return Math.min(serviceArea.length, 15);
+export interface PageIdentity {
+  readonly path: string;
+  readonly title?: string;
+  readonly navLabel?: string;
+  readonly purpose?: string;
 }
 
-export function planSeoSummary(plan: SitePlan, facts: BusinessFacts) {
+export type PageCapKind = "service" | "town";
+
+export interface PageCapViolation {
+  readonly kind: PageCapKind;
+  readonly path: string;
+  readonly cap: number;
+  readonly matched: readonly string[];
+}
+
+function slugOf(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function searchablePageText(page: PageIdentity): string {
+  return slugOf([page.path, page.title ?? "", page.navLabel ?? "", page.purpose ?? ""].join(" "));
+}
+
+function matchingIndexes(page: PageIdentity, names: readonly string[]): number[] {
+  const haystack = searchablePageText(page);
+  const out: number[] = [];
+  names.forEach((name, index) => {
+    const slug = slugOf(name);
+    if (slug === "") return;
+    if (new RegExp(`(^|-)${escapeRegExp(slug)}($|-)`).test(haystack)) out.push(index);
+  });
+  return out;
+}
+
+function matchedNames(indexes: readonly number[], names: readonly string[]): string[] {
+  return indexes.map((i) => names[i]).filter((name): name is string => Boolean(name));
+}
+
+function isCorePage(path: string): boolean {
+  return path === "/" || /^\/(about|contact|privacy|terms)(?:\/|$)/.test(path);
+}
+
+function allowedByOwnerOrder(indexes: readonly number[], cap: number): boolean {
+  return indexes.length === 0 || indexes.some((index) => index < cap);
+}
+
+/** Bound town page count to the territory actually served and the tenant tier. */
+export function cityPageCap(serviceArea: string[], tier?: string | null): number {
+  return Math.min(serviceArea.length, pageCapsForTier(tier).townPages);
+}
+
+/** Drop capped service and town pages before WRITE spends tokens on them. */
+export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string | null): SitePlan {
+  const caps = pageCapsForTier(tier);
+  const services = facts.services.map((service) => service.name);
+  const towns = facts.serviceArea;
+  const pages = plan.pages.filter((page) => {
+    if (isCorePage(page.path)) return true;
+    const serviceMatches = matchingIndexes(page, services);
+    if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
+    const townMatches = matchingIndexes(page, towns);
+    if (!allowedByOwnerOrder(townMatches, caps.townPages)) return false;
+    return true;
+  });
+  return pages.length > 0 ? { ...plan, pages } : plan;
+}
+
+export function pageCapViolations(pages: readonly PageIdentity[], facts: BusinessFacts, tier?: string | null): PageCapViolation[] {
+  const caps = pageCapsForTier(tier);
+  const services = facts.services.map((service) => service.name);
+  const towns = facts.serviceArea;
+  const violations: PageCapViolation[] = [];
+  const servicePages: PageIdentity[] = [];
+  const townPages: PageIdentity[] = [];
+  for (const page of pages) {
+    if (isCorePage(page.path)) continue;
+    const serviceMatches = matchingIndexes(page, services);
+    if (serviceMatches.length > 0) {
+      servicePages.push(page);
+      if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) {
+        violations.push({ kind: "service", path: page.path, cap: caps.servicePages, matched: matchedNames(serviceMatches, services) });
+      }
+    }
+    const townMatches = matchingIndexes(page, towns);
+    if (townMatches.length > 0) {
+      townPages.push(page);
+      if (!allowedByOwnerOrder(townMatches, caps.townPages)) {
+        violations.push({ kind: "town", path: page.path, cap: caps.townPages, matched: matchedNames(townMatches, towns) });
+      }
+    }
+  }
+  if (servicePages.length > caps.servicePages) {
+    violations.push({ kind: "service", path: "*", cap: caps.servicePages, matched: servicePages.map((page) => page.path) });
+  }
+  if (townPages.length > caps.townPages) {
+    violations.push({ kind: "town", path: "*", cap: caps.townPages, matched: townPages.map((page) => page.path) });
+  }
+  return violations;
+}
+
+export function planSeoSummary(plan: SitePlan, facts: BusinessFacts, tier?: string | null) {
   const servicePages = plan.pages.filter((p) => p.path !== "/" && !/contact|about/.test(p.path)).length;
   return {
     servicePages,
     serviceCount: facts.services.length,
-    cityPageCap: cityPageCap(facts.serviceArea),
+    cityPageCap: cityPageCap(facts.serviceArea, tier),
     note:
       servicePages < facts.services.length
         ? "A dedicated page per service is the best supported on-site factor. Some services have no page."

@@ -89,6 +89,7 @@ export const StoredSiteInputs = z
     factsSha256: Sha256,
     proofSha256: Sha256.nullable(),
     seed: z.string().min(1),
+    tier: z.enum(["foundation", "growth", "command"]).optional(),
     ownerPhotos: OwnerPhotoMapSchema,
     /**
      * The claims contract the version's pages were written and gated under

@@ -86,8 +86,8 @@ without all four:**
 4. A link from site navigation. Sitemap-only pages read as doorways.
 
 **Page count is bounded by territory actually served, not by the keyword list.** `cityPageCap` caps
-at the confirmed service area, maximum fifteen. A single-crew operator with sixty city pages is a
-doorway matrix no matter how well written each page is.
+at the confirmed service area and the tenant's tier cap from `TIER_PAGE_CAPS`. A single-crew
+operator with sixty city pages is a doorway matrix no matter how well written each page is.
 
 **What never ships:** "About {City}" encyclopedia boilerplate, which is scraped content with no
 relevance to the service; fabricated local testimonials; spun synonym variants, which Google names
