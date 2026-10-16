@@ -1,6 +1,7 @@
 import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
-import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
+import { LEADS_REACH_OWNER } from "@/app/control/_components/launch-flags";
+import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 
 /**
  * Funnel copy for billing and checkout. Canonical source:
@@ -56,17 +57,61 @@ export interface TierSummary {
   readonly coming: string | null;
 }
 
+/**
+ * The real condition a lineup item waits on (PS1, PS6). Each reads a code
+ * constant, so the card turns complete in the commit that flips the flag,
+ * with no copy edit:
+ *   - `leads_reach_owner`: `LEADS_REACH_OWNER` in launch-flags.ts, lead
+ *     capture live and a paid site public. That file rules that every line
+ *     telling a buyer requests reach him renders only under it.
+ *   - `domain_flow`: `PURCHASE_INCLUDES_DOMAIN_FLOW` in the renderer. Until it
+ *     is on, a paid site stays at a private link.
+ */
+export type FeatureCondition = "leads_reach_owner" | "domain_flow";
+export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
+
+/** Today's values. Tests pass their own to `tierLineup` and `compareGroups`. */
+export const FEATURE_CONDITIONS: FeatureConditions = {
+  leads_reach_owner: LEADS_REACH_OWNER,
+  domain_flow: PURCHASE_INCLUDES_DOMAIN_FLOW,
+};
+
+/** The tag beside an item that is not included today. Same place, same visibly secondary style. */
+export type FeatureTag = "planned" | "coming_soon";
+export const FEATURE_TAG_LABELS: Readonly<Record<FeatureTag, string>> = {
+  planned: "Planned",
+  coming_soon: "Coming soon",
+};
+
 export interface TierFeature {
   readonly text: string;
   readonly planned?: boolean;
   /** Shown on the card; every item shows in the comparison table. */
   readonly key?: boolean;
+  /** Included only while this condition holds; tagged Coming soon otherwise. */
+  readonly liveWhen?: FeatureCondition;
 }
 
 export interface TierLineup {
+  /** The promise once `promiseUntil`'s condition holds (or always, without one). */
   readonly promise: string;
+  /** While `liveWhen` is unmet, `text` renders in the promise's place (PS1). */
+  readonly promiseUntil?: { readonly liveWhen: FeatureCondition; readonly text: string };
   readonly leadIn: string | null;
   readonly features: readonly TierFeature[];
+}
+
+/** A lineup item as a surface renders it: its tag, or null when included today. */
+export interface LineupItem {
+  readonly text: string;
+  readonly key: boolean;
+  readonly tag: FeatureTag | null;
+}
+
+export interface ResolvedLineup {
+  readonly promise: string;
+  readonly leadIn: string | null;
+  readonly features: readonly LineupItem[];
 }
 
 function pageCapFeature(tier: TierId): string {
@@ -97,15 +142,17 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
 export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
   foundation: {
     promise: "A site written from your facts that sends you every request.",
+    promiseUntil: { liveWhen: "leads_reach_owner", text: "A site written from the facts you confirm, hosted by us." },
     leadIn: null,
     features: [
       { text: "Preview of your finished site before you pay", key: true },
       { text: "Written only from facts you confirm", key: true },
       { text: pageCapFeature("foundation"), key: true },
-      { text: "Your own domain, hosting and SSL", key: true },
+      { text: "Your own domain", key: true, liveWhen: "domain_flow" },
+      { text: "Hosting and SSL" },
       { text: "Fast on phones, with a tap-to-call bar" },
-      { text: "Quote request form with an email for each request", key: true },
-      { text: "Request list with CSV export" },
+      { text: "Quote request form with an email for each request", key: true, liveWhen: "leads_reach_owner" },
+      { text: "Request list with CSV export", liveWhen: "leads_reach_owner" },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
       { text: "Photos from your phone, checked before they go up" },
@@ -144,6 +191,25 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     ],
   },
 };
+
+/**
+ * The lineup a surface renders for a tier (PS1, PS6). An item whose condition
+ * is unmet is tagged Coming soon, and the promise falls back to `promiseUntil`
+ * while its condition is unmet. Planned stays Planned whatever the conditions.
+ */
+export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): ResolvedLineup {
+  const lineup = TIER_LINEUPS[id];
+  const until = lineup.promiseUntil;
+  return {
+    promise: until && !conditions[until.liveWhen] ? until.text : lineup.promise,
+    leadIn: lineup.leadIn,
+    features: lineup.features.map((feature): LineupItem => ({
+      text: feature.text,
+      key: feature.key === true,
+      tag: feature.planned ? "planned" : feature.liveWhen && !conditions[feature.liveWhen] ? "coming_soon" : null,
+    })),
+  };
+}
 
 /**
  * The card terms a surface renders for a tier. With live billing and the
@@ -223,12 +289,14 @@ export { DISCLOSURE_GBP } from "@/lib/render/html";
 
 // ------------------------------------------------ the landing pricing band
 
-/** A comparison cell: included, not included, a value, or Planned. */
-export type CompareCell = true | false | "planned" | string;
+/** A comparison cell: included, not included, a value, Planned, or Coming soon. */
+export type CompareCell = true | false | "planned" | "coming_soon" | string;
 
 export interface CompareRow {
   readonly label: string;
   readonly cells: Readonly<Record<TierId, CompareCell>>;
+  /** As `TierFeature.liveWhen`: while unmet, every included cell renders Coming soon. */
+  readonly liveWhen?: FeatureCondition;
 }
 
 export interface CompareGroup {
@@ -243,7 +311,9 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 /**
  * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
  * K3-P5). Every comparison row restates a TIER_LINEUPS item; nothing here is
- * a new claim. Planned items stay Planned.
+ * a new claim. Planned items stay Planned. A row carries its item's
+ * `liveWhen`, and surfaces read rows through `compareGroups`, so the table
+ * never marks included what the card tags Coming soon (PS6).
  */
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
@@ -256,7 +326,7 @@ export const PRICING_PAGE = {
   faq: [
     {
       q: "What does Coming soon mean?",
-      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work.",
+      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work. An item tagged Coming soon is not included in your plan today.",
     },
     {
       q: "What does Planned mean?",
@@ -285,7 +355,8 @@ export const PRICING_PAGE = {
         },
         { label: "Preview of your finished site before you pay", cells: all },
         { label: "Written only from facts you confirm", cells: all },
-        { label: "Your own domain, hosting and SSL", cells: all },
+        { label: "Your own domain", cells: all, liveWhen: "domain_flow" },
+        { label: "Hosting and SSL", cells: all },
         { label: "Fast on phones, with a tap-to-call bar", cells: all },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
@@ -300,8 +371,8 @@ export const PRICING_PAGE = {
     {
       title: "Requests and calls",
       rows: [
-        { label: "Quote request form with an email for each request", cells: all },
-        { label: "Request list with CSV export", cells: all },
+        { label: "Quote request form with an email for each request", cells: all, liveWhen: "leads_reach_owner" },
+        { label: "Request list with CSV export", cells: all, liveWhen: "leads_reach_owner" },
         { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth },
         { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
         { label: "Local tracking number with a log of every call", cells: commandOnly },
@@ -332,6 +403,22 @@ export const PRICING_PAGE = {
   ] as readonly CompareGroup[],
 } as const;
 
+/**
+ * The comparison groups a surface renders: a row whose condition is unmet
+ * shows Coming soon in every cell that would say included.
+ */
+export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly CompareGroup[] {
+  return PRICING_PAGE.groups.map((group) => ({
+    title: group.title,
+    rows: group.rows.map((row): CompareRow => {
+      if (!row.liveWhen || conditions[row.liveWhen]) return row;
+      const cells: Record<TierId, CompareCell> = { ...row.cells };
+      for (const id of Object.keys(cells) as TierId[]) if (cells[id] === true) cells[id] = "coming_soon";
+      return { label: row.label, cells, liveWhen: row.liveWhen };
+    }),
+  }));
+}
+
 /** Every visible string PRICING_PAGE can render, for the approved-copy test. */
 export function pricingPageLines(): string[] {
   const out: string[] = [
@@ -348,7 +435,7 @@ export function pricingPageLines(): string[] {
     out.push(group.title);
     for (const row of group.rows) {
       out.push(row.label);
-      for (const cell of Object.values(row.cells)) if (typeof cell === "string" && cell !== "planned") out.push(cell);
+      for (const cell of Object.values(row.cells)) if (typeof cell === "string" && cell !== "planned" && cell !== "coming_soon") out.push(cell);
     }
   }
   return [...new Set(out)];

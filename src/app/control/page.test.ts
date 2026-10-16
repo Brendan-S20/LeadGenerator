@@ -18,6 +18,8 @@ import {
 import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
 import { RECEIPT_NOTICE } from "@/app/_lib/accounts/notices";
 import {
+  compareGroups,
+  FEATURE_CONDITIONS,
   FOUNDATION_PHOTO_SENTENCE,
   LADDER_LINE,
   mayRecommend,
@@ -26,8 +28,12 @@ import {
   PRICING_PAGE,
   pricingPageLines,
   tierButtonLabel,
+  tierLineup,
   tierSummary,
+  type FeatureConditions,
 } from "@/app/_lib/billing/copy";
+import { PricingCompare } from "./_components/pricing-compare";
+import { TierLadder } from "./_components/tier-ladder";
 import { AccountStatusLine, stateLine } from "./account/status";
 import * as COPY from "./_components/landing-copy";
 import {
@@ -199,6 +205,13 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
+/** The tag the ladder renders after an item's text, or nothing when the item is included today. */
+function tagMarkup(tag: "planned" | "coming_soon" | null): string {
+  if (tag === "planned") return '<span class="planned-tag">Planned</span>';
+  if (tag === "coming_soon") return '<span class="planned-tag coming-tag">Coming soon</span>';
+  return "";
+}
+
 async function landing(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
   return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
@@ -339,13 +352,13 @@ describe("item 7: the tier ladder", () => {
   it("the three cards render their key items and the table carries every lineup item", async () => {
     const html = await landing();
     for (const tier of TIERS) {
-      const lineup = TIER_LINEUPS[tier.id];
+      const lineup = tierLineup(tier.id);
       expect(html).toContain(`<p class="np-small promise">${lineup.promise}</p>`);
       if (lineup.leadIn) expect(html).toContain(`<p class="np-small lead-in">${lineup.leadIn}</p>`);
       const keys = lineup.features.filter((feature) => feature.key);
       expect(keys.length, tier.id).toBeGreaterThanOrEqual(5);
       expect(keys.length, tier.id).toBeLessThanOrEqual(6);
-      for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${feature.planned ? '<span class="planned-tag">Planned</span>' : ""}</span>`);
+      for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${tagMarkup(feature.tag)}</span>`);
     }
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
     const labels = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
@@ -418,6 +431,144 @@ describe("item 7: the tier ladder", () => {
     approved(ACCOUNT_PRIVATE_LINK_LINE);
     expect(ACCOUNT_PRIVATE_LINK_LINE.endsWith("Only people with the link can see it.")).toBe(true);
     expect(LADDER_LINE.ship.endsWith("Only people with the link can see it.")).toBe(true);
+  });
+});
+
+/**
+ * PS1 and PS6 (docs/copy-funnel-spec.md 10.1): the Foundation card and the
+ * comparison table state as included only what a buyer has the day he pays.
+ * Each item that waits on a flag carries the condition that makes it true and
+ * is tagged Coming soon until it holds, so the card completes itself when the
+ * flag flips.
+ */
+const CONDITION_SETS: FeatureConditions[] = [
+  { leads_reach_owner: false, domain_flow: false },
+  { leads_reach_owner: true, domain_flow: false },
+  { leads_reach_owner: false, domain_flow: true },
+  { leads_reach_owner: true, domain_flow: true },
+];
+const ALL_CONDITIONS_MET: FeatureConditions = { leads_reach_owner: true, domain_flow: true };
+const WAITING_ITEMS = ["Your own domain", "Quote request form with an email for each request", "Request list with CSV export"];
+
+function ladderHtml(conditions: FeatureConditions): string {
+  return text(renderToStaticMarkup(createElement(TierLadder, { compact: false, conditions })));
+}
+function compareHtml(conditions: FeatureConditions): string {
+  return text(renderToStaticMarkup(createElement(PricingCompare, { conditions })));
+}
+function foundationCard(html: string): string {
+  return html.slice(html.indexOf('data-tier="foundation"'), html.indexOf('data-tier="growth"'));
+}
+/** A comparison row's markup, from its row header to the end of the row. */
+function compareRow(html: string, label: string): string {
+  const at = html.indexOf(`<th scope="row" class="pc-first">${label}</th>`);
+  expect(at, label).toBeGreaterThan(-1);
+  return html.slice(at, html.indexOf("</tr>", at));
+}
+const FOUNDATION_COMING_CELL = '<td class="pc-open"><span class="planned-tag pc-planned pc-coming">Coming soon</span></td>';
+const FOUNDATION_INCLUDED_CELL = '<td class="pc-open"><span class="pc-check" role="img" aria-label="Included"></span></td>';
+
+describe("PS1 and PS6: the Foundation card and table tag what is not true today", () => {
+  it("today's conditions are the flags themselves, and both are off", () => {
+    expect(FEATURE_CONDITIONS).toEqual({ leads_reach_owner: LEADS_REACH_OWNER, domain_flow: PURCHASE_INCLUDES_DOMAIN_FLOW });
+    expect(FEATURE_CONDITIONS).toEqual({ leads_reach_owner: false, domain_flow: false });
+  });
+
+  it("with today's flags the domain, the quote form and the request list are tagged Coming soon; hosting and SSL stay included", () => {
+    const lineup = tierLineup("foundation");
+    for (const label of WAITING_ITEMS) expect(lineup.features.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
+    expect(lineup.features.find((f) => f.text === "Hosting and SSL")?.tag).toBeNull();
+    expect(lineup.features.map((f) => f.text)).not.toContain("Your own domain, hosting and SSL");
+    expect(PRICING_PAGE.groups.flatMap((g) => g.rows).map((r) => r.label)).not.toContain("Your own domain, hosting and SSL");
+  });
+
+  it("with today's flags the promise line makes no claim about requests", async () => {
+    const promise = tierLineup("foundation").promise;
+    expect(promise).toBe("A site written from the facts you confirm, hosted by us.");
+    expect(promise).not.toMatch(/request/i);
+    const card = foundationCard(await landing());
+    expect(card).toContain(`<p class="np-small promise">${promise}</p>`);
+    expect(card).not.toContain(TIER_LINEUPS.foundation.promise);
+    expect(card).not.toMatch(/sends you every request/);
+  });
+
+  it("today's landing card renders the Coming soon tag on its key waiting items, and today's table on all three", async () => {
+    const html = await landing();
+    const card = foundationCard(html);
+    expect(card).toContain('<span class="feature-text">Your own domain<span class="planned-tag coming-tag">Coming soon</span></span>');
+    expect(card).toContain(
+      '<span class="feature-text">Quote request form with an email for each request<span class="planned-tag coming-tag">Coming soon</span></span>',
+    );
+    const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
+    for (const label of WAITING_ITEMS) {
+      const row = compareRow(table, label);
+      expect(row, label).toContain(FOUNDATION_COMING_CELL);
+      expect(row, label).not.toContain('aria-label="Included"');
+    }
+    expect(compareRow(table, "Hosting and SSL")).toContain(FOUNDATION_INCLUDED_CELL);
+  });
+
+  it("with every condition met, everything renders as included and the request promise returns", () => {
+    const lineup = tierLineup("foundation", ALL_CONDITIONS_MET);
+    expect(lineup.promise).toBe(TIER_LINEUPS.foundation.promise);
+    for (const feature of lineup.features) expect(feature.tag, feature.text).toBeNull();
+    const card = foundationCard(ladderHtml(ALL_CONDITIONS_MET));
+    expect(card).toContain(`<p class="np-small promise">${TIER_LINEUPS.foundation.promise}</p>`);
+    expect(card).not.toContain("coming-tag");
+    for (const label of WAITING_ITEMS) expect(card).toContain(`<span class="feature-text">${label}</span>`);
+    const table = compareHtml(ALL_CONDITIONS_MET);
+    expect(table).not.toContain("pc-planned pc-coming");
+    for (const label of WAITING_ITEMS) expect(compareRow(table, label), label).toContain(FOUNDATION_INCLUDED_CELL);
+  });
+
+  it("in every combination, no Foundation item is untagged while its condition is false, and the table agrees with the card", () => {
+    for (const conditions of CONDITION_SETS) {
+      const lineup = tierLineup("foundation", conditions);
+      const card = foundationCard(ladderHtml(conditions));
+      const table = compareHtml(conditions);
+      const rows = compareGroups(conditions).flatMap((g) => g.rows);
+      TIER_LINEUPS.foundation.features.forEach((source, i) => {
+        const item = lineup.features[i]!;
+        const waiting = source.liveWhen !== undefined && !conditions[source.liveWhen];
+        expect(item.tag === "coming_soon", `${source.text} ${JSON.stringify(conditions)}`).toBe(waiting);
+        expect(card).toContain(`<span class="feature-text">${item.text}${tagMarkup(item.tag)}</span>`);
+        const row = rows.find((r) => r.label === source.text);
+        if (row) {
+          expect(row.cells.foundation === "coming_soon", source.text).toBe(waiting);
+          if (waiting) expect(compareRow(table, source.text)).toContain(FOUNDATION_COMING_CELL);
+        }
+      });
+      // Every row that waits on a condition restates a Foundation item with the same condition.
+      for (const row of PRICING_PAGE.groups.flatMap((g) => g.rows).filter((r) => r.liveWhen)) {
+        const feature = TIER_LINEUPS.foundation.features.find((f) => f.text === row.label);
+        expect(feature?.liveWhen, row.label).toBe(row.liveWhen);
+      }
+      expect(/request/i.test(lineup.promise), JSON.stringify(conditions)).toBe(conditions.leads_reach_owner);
+    }
+  });
+
+  it("every Foundation item that mentions requests waits on requests reaching the owner", () => {
+    for (const feature of TIER_LINEUPS.foundation.features.filter((f) => /request/i.test(f.text))) {
+      expect(feature.liveWhen, feature.text).toBe("leads_reach_owner");
+    }
+    expect(TIER_LINEUPS.foundation.features.find((f) => f.text === "Your own domain")?.liveWhen).toBe("domain_flow");
+  });
+
+  it("Growth and Command are unchanged by the conditions", () => {
+    for (const id of ["growth", "command"] as const) {
+      expect(tierLineup(id, ALL_CONDITIONS_MET), id).toEqual(tierLineup(id, { leads_reach_owner: false, domain_flow: false }));
+      expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
+      expect(tierLineup(id).features.some((f) => f.tag === "coming_soon"), id).toBe(false);
+    }
+  });
+
+  it("the pricing questions explain every tag the page renders", async () => {
+    const html = await landing();
+    const tags = [...html.matchAll(/<span class="planned-tag[^"]*">([^<]+)<\/span>/g)].map((m) => m[1] as string);
+    expect(new Set(tags)).toEqual(new Set(["Planned", "Coming soon"]));
+    for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
+    const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
+    expect(comingSoon.a).toContain("An item tagged Coming soon is not included in your plan today.");
   });
 });
 
@@ -809,6 +960,7 @@ const IMPORTED: [string, string[]][] = [
     "TIER_LINEUPS",
     TIERS.flatMap((t) => [
       TIER_LINEUPS[t.id].promise,
+      TIER_LINEUPS[t.id].promiseUntil?.text ?? "",
       TIER_LINEUPS[t.id].leadIn ?? "",
       ...TIER_LINEUPS[t.id].features.map((feature) => feature.text),
     ]).filter(Boolean),

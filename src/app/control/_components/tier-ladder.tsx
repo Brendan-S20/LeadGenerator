@@ -2,11 +2,14 @@ import type { CSSProperties } from "react";
 import { TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
+  FEATURE_CONDITIONS,
+  FEATURE_TAG_LABELS,
   GROWTH_RECOMMENDATION_LABEL,
   mayRecommend,
   PRICING_PAGE,
-  TIER_LINEUPS,
   tierButtonLabel,
+  tierLineup,
+  type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
@@ -41,12 +44,17 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * No strikethrough pricing anywhere, per growth: this ladder has never
  * displayed a discounted price next to a crossed out one and does not start
  * here.
+ *
+ * Items and the promise come from `tierLineup`, which tags an item Coming
+ * soon while the condition that makes it true is unmet (PS1, PS6), in the
+ * place and style of the Planned tag.
  */
 export function TierLadder({
   onAction,
   anchorTo,
   gate,
   compact = false,
+  conditions = FEATURE_CONDITIONS,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
@@ -54,6 +62,8 @@ export function TierLadder({
   gate?: BillingGate;
   /** The landing band: cards list only their key items; the comparison table below carries the rest. */
   compact?: boolean;
+  /** Today's flags by default; tests pass their own. */
+  conditions?: FeatureConditions;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
   void gate;
@@ -67,7 +77,7 @@ export function TierLadder({
       <ul className="tiers" style={{ "--tier-rows": rows } as CSSProperties}>
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
-          const lineup = TIER_LINEUPS[tier.id];
+          const lineup = tierLineup(tier.id, conditions);
           const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
           const classes = ["tier", recommended ? "tier-highlight" : "", tier.available ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
           return (
@@ -116,7 +126,11 @@ export function TierLadder({
                       <span className="feature-icon" aria-hidden="true" />
                       <span className="feature-text">
                         {feature.text}
-                        {feature.planned ? <span className="planned-tag">Planned</span> : null}
+                        {feature.tag === "planned" ? (
+                          <span className="planned-tag">{FEATURE_TAG_LABELS.planned}</span>
+                        ) : feature.tag === "coming_soon" ? (
+                          <span className="planned-tag coming-tag">{FEATURE_TAG_LABELS.coming_soon}</span>
+                        ) : null}
                       </span>
                     </li>
                   ))}
