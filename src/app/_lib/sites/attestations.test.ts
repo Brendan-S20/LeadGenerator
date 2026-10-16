@@ -324,6 +324,9 @@ describe("no page is built from this store", () => {
     // (FACT_CONFIRM_STEP_ENABLED from fact-confirm-flag) to choose its step
     // count; it builds no page from the store and reads no row.
     "app/control/_components/landing-conditions.ts",
+    // The pricing lineup reads the same flag constant as its `fact_confirm`
+    // condition, to tag "Written only from facts you confirm"; no store, no row.
+    "app/_lib/billing/copy.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {

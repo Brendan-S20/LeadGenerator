@@ -18,6 +18,8 @@ import {
 import { ACCOUNT_PRIVATE_LINK_LINE, ACCOUNT_STATE_COPY, CLAIM_PITCH, claimSentLine } from "@/app/_lib/accounts/copy";
 import { RECEIPT_NOTICE } from "@/app/_lib/accounts/notices";
 import {
+  compareGroups,
+  FEATURE_CONDITIONS,
   FOUNDATION_PHOTO_SENTENCE,
   LADDER_LINE,
   mayRecommend,
@@ -26,8 +28,14 @@ import {
   PRICING_PAGE,
   pricingPageLines,
   tierButtonLabel,
+  tierLineup,
   tierSummary,
+  trustItems,
+  type FeatureCondition,
+  type FeatureConditions,
 } from "@/app/_lib/billing/copy";
+import { PricingCompare } from "./_components/pricing-compare";
+import { TierLadder } from "./_components/tier-ladder";
 import { AccountStatusLine, stateLine } from "./account/status";
 import * as COPY from "./_components/landing-copy";
 import {
@@ -199,6 +207,13 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
+/** The tag the ladder renders after an item's text, or nothing when the item is included today. */
+function tagMarkup(tag: "planned" | "coming_soon" | null): string {
+  if (tag === "planned") return '<span class="planned-tag">Planned</span>';
+  if (tag === "coming_soon") return '<span class="planned-tag coming-tag">Coming soon</span>';
+  return "";
+}
+
 async function landing(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
   return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
@@ -339,13 +354,13 @@ describe("item 7: the tier ladder", () => {
   it("the three cards render their key items and the table carries every lineup item", async () => {
     const html = await landing();
     for (const tier of TIERS) {
-      const lineup = TIER_LINEUPS[tier.id];
+      const lineup = tierLineup(tier.id);
       expect(html).toContain(`<p class="np-small promise">${lineup.promise}</p>`);
       if (lineup.leadIn) expect(html).toContain(`<p class="np-small lead-in">${lineup.leadIn}</p>`);
       const keys = lineup.features.filter((feature) => feature.key);
       expect(keys.length, tier.id).toBeGreaterThanOrEqual(5);
       expect(keys.length, tier.id).toBeLessThanOrEqual(6);
-      for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${feature.planned ? '<span class="planned-tag">Planned</span>' : ""}</span>`);
+      for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${tagMarkup(feature.tag)}</span>`);
     }
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
     const labels = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
@@ -369,7 +384,7 @@ describe("item 7: the tier ladder", () => {
       expect(feature?.planned, row.label).toBe(true);
     }
     for (const item of PRICING_PAGE.faq) expect(html).toContain(item.q);
-    for (const item of PRICING_PAGE.trust) expect(html).toContain(item);
+    for (const item of trustItems()) expect(html).toContain(item);
   });
 
   it("PS5: no recommendation, no highlight, on a tier whose ship line is PS4's", async () => {
@@ -405,7 +420,7 @@ describe("item 7: the tier ladder", () => {
 
   it("PS7: the checkout repeats the chosen tier's card terms and the ladder line before the button", async () => {
     const html = await checkout();
-    const growth = tierSummary("growth", { billingLive: false });
+    const growth = tierSummary("growth");
     const button = html.indexOf("<button");
     for (const line of [growth.ship, LADDER_LINE.ship, LADDER_LINE.coming]) {
       expect(html, line).toContain(line);
@@ -418,6 +433,255 @@ describe("item 7: the tier ladder", () => {
     approved(ACCOUNT_PRIVATE_LINK_LINE);
     expect(ACCOUNT_PRIVATE_LINK_LINE.endsWith("Only people with the link can see it.")).toBe(true);
     expect(LADDER_LINE.ship.endsWith("Only people with the link can see it.")).toBe(true);
+  });
+});
+
+/**
+ * PS1 and PS6 (docs/copy-funnel-spec.md 10.1): the Foundation card and the
+ * comparison table state as included only what a buyer has the day he pays.
+ * Each item that waits on a flag carries the condition that makes it true and
+ * is tagged Coming soon until it holds, so the card completes itself when the
+ * flag flips.
+ */
+const CONDITION_NAMES = ["leads_reach_owner", "domain_flow", "photo_links", "fact_confirm", "phone_every_page"] as const;
+/** Every combination of the five conditions. */
+const CONDITION_SETS: FeatureConditions[] = Array.from({ length: 1 << CONDITION_NAMES.length }, (_, mask) =>
+  Object.fromEntries(CONDITION_NAMES.map((name, bit) => [name, (mask & (1 << bit)) !== 0])) as unknown as FeatureConditions,
+);
+const ALL_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, true])) as unknown as FeatureConditions;
+const NO_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, false])) as unknown as FeatureConditions;
+/** Each Foundation line that waits on a switch, and the switch. */
+const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [
+  ["Your own domain", "domain_flow"],
+  ["Quote request form with an email for each request", "leads_reach_owner"],
+  ["Request list with CSV export", "leads_reach_owner"],
+  ["Photos from your phone, checked before they go up", "photo_links"],
+  ["Written only from facts you confirm", "fact_confirm"],
+  ["Fast on phones, with a tap-to-call bar", "phone_every_page"],
+];
+/** Foundation lines that are not built and have no switch yet. */
+const NOT_BUILT_ITEMS = ["Search-ready schema and sitemap"];
+/** Waiting today with the flags as they are. */
+const WAITING_ITEMS = CONDITIONAL_ITEMS.filter(([, c]) => !FEATURE_CONDITIONS[c]).map(([label]) => label);
+
+function ladderHtml(conditions: FeatureConditions): string {
+  return text(renderToStaticMarkup(createElement(TierLadder, { compact: false, conditions })));
+}
+function compareHtml(conditions: FeatureConditions): string {
+  return text(renderToStaticMarkup(createElement(PricingCompare, { conditions })));
+}
+function foundationCard(html: string): string {
+  return html.slice(html.indexOf('data-tier="foundation"'), html.indexOf('data-tier="growth"'));
+}
+/** A comparison row's markup, from its row header to the end of the row. */
+function compareRow(html: string, label: string): string {
+  const at = html.indexOf(`<th scope="row" class="pc-first">${label}</th>`);
+  expect(at, label).toBeGreaterThan(-1);
+  return html.slice(at, html.indexOf("</tr>", at));
+}
+const FOUNDATION_COMING_CELL = '<td class="pc-open"><span class="planned-tag pc-planned pc-coming">Coming soon</span></td>';
+const FOUNDATION_INCLUDED_CELL = '<td class="pc-open"><span class="pc-check" role="img" aria-label="Included"></span></td>';
+
+describe("PS1 and PS6: the Foundation card and table tag what is not true today", () => {
+  it("today's conditions are the flags themselves; only the confirm step is on", () => {
+    expect(FEATURE_CONDITIONS).toEqual({
+      leads_reach_owner: LEADS_REACH_OWNER,
+      domain_flow: PURCHASE_INCLUDES_DOMAIN_FLOW,
+      photo_links: realOwnerConditionsMet(),
+      fact_confirm: FACT_CONFIRM_STEP_ENABLED,
+      phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
+    });
+    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true });
+  });
+
+  it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {
+    const lineup = tierLineup("foundation");
+    const tag = (label: string) => lineup.features.find((f) => f.text === label)?.tag;
+    expect(WAITING_ITEMS).toEqual([
+      "Your own domain",
+      "Quote request form with an email for each request",
+      "Request list with CSV export",
+      "Photos from your phone, checked before they go up",
+      "Fast on phones, with a tap-to-call bar",
+    ]);
+    for (const label of [...WAITING_ITEMS, ...NOT_BUILT_ITEMS]) expect(tag(label), label).toBe("coming_soon");
+    for (const label of [
+      "Preview of your finished site before you pay",
+      "Written only from facts you confirm",
+      "Up to 5 service pages and 3 town pages",
+      "Hosting and SSL",
+      "Reviews, license, insurance, warranty and financing shown from your facts",
+      "Pricing ranges and FAQ sections",
+      "One change a quarter, done by us within 5 business days",
+      "Month to month, no setup fee",
+    ]) {
+      expect(tag(label), label).toBeNull();
+    }
+    expect(lineup.features.map((f) => f.text)).not.toContain("Your own domain, hosting and SSL");
+    expect(PRICING_PAGE.groups.flatMap((g) => g.rows).map((r) => r.label)).not.toContain("Your own domain, hosting and SSL");
+  });
+
+  it("no line or trust item claims domain ownership while there is no domain", async () => {
+    const retired = "Month to month, no setup fee, the domain is yours";
+    expect(TIER_LINEUPS.foundation.features.map((f) => f.text)).not.toContain(retired);
+    expect(PRICING_PAGE.groups.flatMap((g) => g.rows).map((r) => r.label)).not.toContain(retired);
+    expect(trustItems(NO_CONDITIONS_MET)).toEqual(["Month to month", "No setup fee"]);
+    expect(trustItems({ ...ALL_CONDITIONS_MET, domain_flow: false })).toEqual(["Month to month", "No setup fee"]);
+    expect(trustItems({ ...NO_CONDITIONS_MET, domain_flow: true })).toEqual(["Month to month", "No setup fee", "Your domain is yours"]);
+    expect(trustItems()).toEqual(trustItems(FEATURE_CONDITIONS));
+    const html = await landing();
+    const trust = html.slice(html.indexOf('<ul class="trust-row"'), html.indexOf("</ul>", html.indexOf('<ul class="trust-row"')));
+    for (const item of trustItems()) expect(trust).toContain(item);
+    if (!PURCHASE_INCLUDES_DOMAIN_FLOW) {
+      expect(trust).not.toContain("Your domain is yours");
+      expect(html).not.toContain(retired);
+    }
+    const compact = (conditions: FeatureConditions) =>
+      text(renderToStaticMarkup(createElement(TierLadder, { compact: true, conditions })));
+    expect(compact({ ...NO_CONDITIONS_MET, domain_flow: true })).toContain("Your domain is yours");
+    expect(compact(NO_CONDITIONS_MET)).not.toContain("Your domain is yours");
+  });
+
+  it("the sitemap line stays Coming soon under every condition: nothing serves a sitemap", () => {
+    const sources = filesContaining("sitemapXml(").filter((f) => !f.endsWith(".test.ts"));
+    expect(sources, "a caller of sitemapXml exists: the line may come off notBuilt in that commit").toEqual([
+      join(process.cwd(), "src/lib/seo/index.ts"),
+    ]);
+    for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
+      for (const label of NOT_BUILT_ITEMS) {
+        expect(tierLineup("foundation", conditions).features.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
+        expect(compareRow(compareHtml(conditions), label), label).toContain(FOUNDATION_COMING_CELL);
+      }
+    }
+  });
+
+  it("the ship line carries the photo sentence only while photo links reach real owners, in every billing mode", () => {
+    const off = tierSummary("foundation", NO_CONDITIONS_MET).ship;
+    const on = tierSummary("foundation", { ...NO_CONDITIONS_MET, photo_links: true }).ship;
+    expect(off).toBe("A site written for your business from the facts you confirm. We host it.");
+    expect(on).toBe(`${off} ${FOUNDATION_PHOTO_SENTENCE}`);
+    expect(tierSummary("foundation").ship.includes(FOUNDATION_PHOTO_SENTENCE)).toBe(realOwnerConditionsMet());
+    expect(tierSummary("foundation", ALL_CONDITIONS_MET).ship).toBe(on);
+  });
+
+  it("the ship line and the promise claim nothing the lineup tags Coming soon", () => {
+    for (const conditions of CONDITION_SETS) {
+      const lineup = tierLineup("foundation", conditions);
+      const ship = tierSummary("foundation", conditions).ship;
+      const tagged = (label: string) => lineup.features.find((f) => f.text === label)?.tag === "coming_soon";
+      if (tagged("Photos from your phone, checked before they go up")) expect(ship).not.toMatch(/photo/i);
+      if (tagged("Quote request form with an email for each request")) expect(lineup.promise).not.toMatch(/request/i);
+      for (const line of [ship, lineup.promise]) expect(line).not.toMatch(/domain|sitemap|schema|tap-to-call/i);
+    }
+  });
+
+  it("with today's flags the promise line makes no claim about requests", async () => {
+    const promise = tierLineup("foundation").promise;
+    expect(promise).toBe("A site written from the facts you confirm, hosted by us.");
+    expect(promise).not.toMatch(/request/i);
+    const card = foundationCard(await landing());
+    expect(card).toContain(`<p class="np-small promise">${promise}</p>`);
+    expect(card).not.toContain(TIER_LINEUPS.foundation.promise);
+    expect(card).not.toMatch(/sends you every request/);
+  });
+
+  it("today's landing card renders the Coming soon tag on its key waiting items, and today's table on all three", async () => {
+    const html = await landing();
+    const card = foundationCard(html);
+    expect(card).toContain('<span class="feature-text">Your own domain<span class="planned-tag coming-tag">Coming soon</span></span>');
+    expect(card).toContain(
+      '<span class="feature-text">Quote request form with an email for each request<span class="planned-tag coming-tag">Coming soon</span></span>',
+    );
+    const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
+    for (const label of WAITING_ITEMS) {
+      const row = compareRow(table, label);
+      expect(row, label).toContain(FOUNDATION_COMING_CELL);
+      expect(row, label).not.toContain('aria-label="Included"');
+    }
+    expect(compareRow(table, "Hosting and SSL")).toContain(FOUNDATION_INCLUDED_CELL);
+  });
+
+  it("with every condition met, everything but the unbuilt line renders as included and the request promise returns", () => {
+    const lineup = tierLineup("foundation", ALL_CONDITIONS_MET);
+    expect(lineup.promise).toBe(TIER_LINEUPS.foundation.promise);
+    for (const feature of lineup.features) expect(feature.tag, feature.text).toBe(NOT_BUILT_ITEMS.includes(feature.text) ? "coming_soon" : null);
+    const card = foundationCard(ladderHtml(ALL_CONDITIONS_MET));
+    expect(card).toContain(`<p class="np-small promise">${TIER_LINEUPS.foundation.promise}</p>`);
+    expect(card.match(/coming-tag/g)).toHaveLength(NOT_BUILT_ITEMS.length);
+    for (const [label] of CONDITIONAL_ITEMS) expect(card).toContain(`<span class="feature-text">${label}</span>`);
+    const table = compareHtml(ALL_CONDITIONS_MET);
+    expect(table.split(FOUNDATION_COMING_CELL)).toHaveLength(NOT_BUILT_ITEMS.length + 1);
+    for (const [label] of CONDITIONAL_ITEMS) expect(compareRow(table, label), label).toContain(FOUNDATION_INCLUDED_CELL);
+  });
+
+  it("each conditional line is tagged while its own condition is unmet and included when it alone is met", () => {
+    for (const [label, condition] of CONDITIONAL_ITEMS) {
+      const feature = TIER_LINEUPS.foundation.features.find((f) => f.text === label);
+      expect(feature?.liveWhen, label).toBe(condition);
+      const unmet = { ...ALL_CONDITIONS_MET, [condition]: false };
+      const met = { ...NO_CONDITIONS_MET, [condition]: true };
+      expect(tierLineup("foundation", unmet).features.find((f) => f.text === label)?.tag, `${label} unmet`).toBe("coming_soon");
+      expect(tierLineup("foundation", met).features.find((f) => f.text === label)?.tag, `${label} met`).toBeNull();
+      expect(compareRow(compareHtml(unmet), label), `${label} unmet`).toContain(FOUNDATION_COMING_CELL);
+      expect(compareRow(compareHtml(met), label), `${label} met`).toContain(FOUNDATION_INCLUDED_CELL);
+    }
+  });
+
+  it("in every combination, no Foundation item is untagged while its condition is false, and the table agrees with the card", () => {
+    for (const conditions of CONDITION_SETS) {
+      const lineup = tierLineup("foundation", conditions);
+      const card = foundationCard(ladderHtml(conditions));
+      const table = compareHtml(conditions);
+      const rows = compareGroups(conditions).flatMap((g) => g.rows);
+      TIER_LINEUPS.foundation.features.forEach((source, i) => {
+        const item = lineup.features[i]!;
+        const waiting = source.notBuilt === true || (source.liveWhen !== undefined && !conditions[source.liveWhen]);
+        expect(item.tag === "coming_soon", `${source.text} ${JSON.stringify(conditions)}`).toBe(waiting);
+        expect(card).toContain(`<span class="feature-text">${item.text}${tagMarkup(item.tag)}</span>`);
+        const row = rows.find((r) => r.label === source.text);
+        if (row) {
+          expect(row.cells.foundation === "coming_soon", source.text).toBe(waiting);
+          if (waiting) expect(compareRow(table, source.text)).toContain(FOUNDATION_COMING_CELL);
+        }
+      });
+      // Every row that waits restates a Foundation item that waits the same way.
+      for (const row of PRICING_PAGE.groups.flatMap((g) => g.rows).filter((r) => r.liveWhen || r.notBuilt)) {
+        const feature = TIER_LINEUPS.foundation.features.find((f) => f.text === row.label);
+        expect(feature?.liveWhen, row.label).toBe(row.liveWhen);
+        expect(feature?.notBuilt, row.label).toBe(row.notBuilt);
+      }
+      // And every Foundation item that waits has a row that waits the same way.
+      for (const feature of TIER_LINEUPS.foundation.features.filter((f) => f.liveWhen || f.notBuilt)) {
+        const row = PRICING_PAGE.groups.flatMap((g) => g.rows).find((r) => r.label === feature.text);
+        expect(row?.liveWhen, feature.text).toBe(feature.liveWhen);
+        expect(row?.notBuilt, feature.text).toBe(feature.notBuilt);
+      }
+      expect(/request/i.test(lineup.promise), JSON.stringify(conditions)).toBe(conditions.leads_reach_owner);
+    }
+  });
+
+  it("every Foundation item that mentions requests waits on requests reaching the owner", () => {
+    for (const feature of TIER_LINEUPS.foundation.features.filter((f) => /request/i.test(f.text))) {
+      expect(feature.liveWhen, feature.text).toBe("leads_reach_owner");
+    }
+    expect(TIER_LINEUPS.foundation.features.find((f) => f.text === "Your own domain")?.liveWhen).toBe("domain_flow");
+  });
+
+  it("Growth and Command are unchanged by the conditions", () => {
+    for (const id of ["growth", "command"] as const) {
+      expect(tierLineup(id, ALL_CONDITIONS_MET), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
+      expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
+      expect(tierLineup(id).features.some((f) => f.tag === "coming_soon"), id).toBe(false);
+    }
+  });
+
+  it("the pricing questions explain every tag the page renders", async () => {
+    const html = await landing();
+    const tags = [...html.matchAll(/<span class="planned-tag[^"]*">([^<]+)<\/span>/g)].map((m) => m[1] as string);
+    expect(new Set(tags)).toEqual(new Set(["Planned", "Coming soon"]));
+    for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
+    const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
+    expect(comingSoon.a).toContain("An item tagged Coming soon is not included in your plan today.");
   });
 });
 
@@ -726,14 +990,14 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html).not.toContain("See Yours First");
     expect(html).toContain('<h3 class="np-h3">We build it first.</h3>');
     // Every build or send sentence on the page is an approved one; v2 adds
-    // none of its own. The photo sentence is FOUNDATION_PHOTO_SENTENCE, on the
-    // card and in step 4.
+    // none of its own. The photo sentence, FOUNDATION_PHOTO_SENTENCE, is cut
+    // while photo links are refused to real owners (photo_links).
     expect(html.match(/[^.>]*(We build|build your site|send you)[^.<]*/gi)?.map((m) => m.trim())).toEqual([
       // v6 order (15.2): who, then how it works, then what you get and the
       // later bands; the sentences are the same approved ones.
       "Who we build for",
       "We build it first",
-      "We send you a link so you can add photos from your phone",
+      ...(realOwnerConditionsMet() ? ["We send you a link so you can add photos from your phone"] : []),
       "We build the site and host it",
       // The pricing panel now lists the TIER_LINEUPS items, so the card no
       // longer repeats the photo sentence.
@@ -809,6 +1073,7 @@ const IMPORTED: [string, string[]][] = [
     "TIER_LINEUPS",
     TIERS.flatMap((t) => [
       TIER_LINEUPS[t.id].promise,
+      TIER_LINEUPS[t.id].promiseUntil?.text ?? "",
       TIER_LINEUPS[t.id].leadIn ?? "",
       ...TIER_LINEUPS[t.id].features.map((feature) => feature.text),
     ]).filter(Boolean),
@@ -1052,6 +1317,7 @@ const ALL_ON: LandingState = {
   leadCountLive: true,
   leadsReachOwner: true,
   profileManagement: true,
+  photoLinks: true,
 };
 
 function view(state: Partial<LandingState> = {}): string {
@@ -1238,9 +1504,10 @@ describe("kk3: the page, section by section", () => {
     }
   });
 
-  it("12.5: D1, D3's fallback, D5, D6; D2 and D4 wait on the pipeline's confirmations", async () => {
+  it("12.5: D1, D3's fallback, D5, D6 under photo_links; D2 and D4 wait on the pipeline's confirmations", async () => {
     const html = await landing();
-    for (const line of [GET_WEBSITE, GET_HOSTING, GET_PHOTO_LINK]) {
+    expect(html.includes(GET_PHOTO_LINK)).toBe(realOwnerConditionsMet());
+    for (const line of [GET_WEBSITE, GET_HOSTING, ...(realOwnerConditionsMet() ? [GET_PHOTO_LINK] : [])]) {
       const cut = line.indexOf(". ");
       const lead = cut < 0 ? line : line.slice(0, cut + 1);
       expect(html, line).toContain(`<p class="get-lead">${lead}</p>`);
@@ -1282,8 +1549,9 @@ describe("kk3: the page, section by section", () => {
     const off = text(view({ factConfirmStep: false }));
     expect(off.match(/<li class="how-step">/g)).toHaveLength(4);
     for (const line of [COPY.STEP_CHECK.title, COPY.STEP_CHECK.before, COPY.STEP_CHECK.wrong, COPY.STEP_CHECK_HELD]) expect(off).not.toContain(line);
-    expect(html).toContain(
-      `<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`,
+    expect(html).toContain(`<h3 class="np-h3">${STEP_AFTER.title}</h3><p class="how-body">${STEP_AFTER.stays}</p>`);
+    expect(html.includes(`<p class="how-body">${STEP_AFTER.stays}</p><p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`)).toBe(
+      realOwnerConditionsMet(),
     );
     for (const gone of ["You fix what's wrong", "Tell us before you pay", "You ask.", "We build it.</h3>", "for now", "For now"]) {
       expect(html, gone).not.toContain(gone);
@@ -1314,14 +1582,15 @@ describe("kk3: the page, section by section", () => {
     expect(conditions).toContain("billingGateOf(env)");
   });
 
-  it("FOUNDATION_PHOTO_SENTENCE and K3-D6 ride the L10-gg2 condition, and the sentence is imported, never retyped", () => {
-    const test = text(view({ gate: "test" }));
-    expect(test).toContain(`<p class="get-lead">${GET_PHOTO_LINK}</p>`);
-    expect(test).toContain(`<p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`);
-    const live = text(view({ gate: "live", stripeCheckoutBuilt: true }));
-    if (!realOwnerConditionsMet()) {
-      expect(live).not.toContain(GET_PHOTO_LINK);
-      expect(live).not.toContain(FOUNDATION_PHOTO_SENTENCE);
+  it("FOUNDATION_PHOTO_SENTENCE and K3-D6 ride photo_links (L10-gg2) in every billing mode, and the sentence is imported, never retyped", () => {
+    expect(BASE.photoLinks).toBe(realOwnerConditionsMet());
+    for (const gate of GATES) {
+      const on = text(view({ gate, photoLinks: true }));
+      expect(on, gate).toContain(`<p class="get-lead">${GET_PHOTO_LINK}</p>`);
+      expect(on, gate).toContain(`<p class="how-body">${FOUNDATION_PHOTO_SENTENCE}</p>`);
+      const off = text(view({ gate, photoLinks: false }));
+      expect(off, gate).not.toContain(GET_PHOTO_LINK);
+      expect(off, gate).not.toContain(FOUNDATION_PHOTO_SENTENCE);
     }
     for (const file of ["_components/landing.tsx", "_components/landing-copy.ts", "_components/landing-conditions.ts", "page.tsx"]) {
       const body = readFileSync(join(process.cwd(), "src/app/control", file), "utf8");
@@ -2265,7 +2534,9 @@ describe("mm1 ruling: landing v6", () => {
     }
     // There are drawings to check: band 5's phone, the five pack icons and
     // fragments, a drawing per step and per card, and band 10's three icons.
-    expect((view().match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 10 + 5 + 3 + 3);
+    // The photo card counts here, so the count is taken with photo links on.
+    expect((view({ photoLinks: true }).match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 10 + 5 + 3 + 3);
+    expect((view({ photoLinks: true }).match(DRAW_OPEN) ?? []).length - (view({ photoLinks: false }).match(DRAW_OPEN) ?? []).length).toBe(1);
     // With the gates on: band 5's form, band 9's five tiles, band 10's fourth icon.
     const gated = view({ leadsReachOwner: true, leadCaptureLive: true, termsPage: true });
     expect((gated.match(DRAW_OPEN) ?? []).length - (view().match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 5 + 1);

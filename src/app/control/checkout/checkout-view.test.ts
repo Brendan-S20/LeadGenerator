@@ -24,7 +24,7 @@ function render(live: boolean | null, extra: { leftLine?: string | null; failed?
   return renderToStaticMarkup(
     createElement(CheckoutView, {
       tier,
-      summary: tierSummary("growth", { billingLive: false }),
+      summary: tierSummary("growth"),
       live,
       failed: extra.failed ?? false,
       leftLine: extra.leftLine ?? null,

@@ -138,7 +138,7 @@ export function Landing({ state }: { state: LandingState }) {
   // for a tenant page). React hoists this into <head>.
   if (DISPLAY_FACE) preload(fontHref(DISPLAY_FACE), { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const foundation = tierById("foundation");
-  const photo = photoLinkShips(state.gate);
+  const photo = photoLinkShips(state.photoLinks);
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
   const [priceLead, priceRest] = splitFirst(heroPriceLine(foundation.priceUsd));
 

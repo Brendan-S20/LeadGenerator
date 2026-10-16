@@ -85,6 +85,17 @@ export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null 
 }
 
 /**
+ * K3-D3's full line needs both the designer's journal line (the phone in the
+ * header of every page, all five themes) and a test that claim or checkout
+ * refuses a tenant with no phone. Neither exists as of 2026-09-29, so the
+ * pinned fallback ships. `page.test.ts` fails if this turns on while
+ * `NO_PHONE_REFUSAL_TEST` (in `./landing-conditions`) does not exist. The
+ * Foundation lineup's tap-to-call line waits on it too: a tenant with no phone
+ * gets no call bar.
+ */
+export const PHONE_EVERY_PAGE_CONFIRMED = false as boolean;
+
+/**
  * docs/copy-funnel-spec.md 14.0 and docs/03 "Ruling 2026-10-01 (sprint ll1)",
  * Part 2. `LEAD_CAPTURE_LIVE` is true only when ADR-0028's LF1 to LF10 are all
  * met on a deployment that can serve a real tenant; `LEAD_COUNT_LIVE` when the
