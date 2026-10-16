@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { billingGateOf, tierById } from "@/lib/providers/billing";
+import { tierById } from "@/lib/providers/billing";
 import { checkoutContextForAccount, contextLive } from "@/app/_lib/billing/checkout-context";
 import { backWithoutPayingLine, statusReaderOf } from "@/app/_lib/billing/checkout-lines";
 import { tierSummary } from "@/app/_lib/billing/copy";
@@ -38,7 +38,7 @@ export async function renderCheckoutPage({
   if (!context) notFound();
   const live = contextLive(context);
   const tier = tierById(context.tier);
-  const summary = tier ? tierSummary(tier.id, { billingLive: billingGateOf() === "live" }) : null;
+  const summary = tier ? tierSummary(tier.id) : null;
   // The provider read happens only on the cancel return; the line needs it.
   const returned = q.returned === "1";
   if (returned) ensureBillingProvider();

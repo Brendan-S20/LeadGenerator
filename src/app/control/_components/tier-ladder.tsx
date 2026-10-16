@@ -9,6 +9,7 @@ import {
   PRICING_PAGE,
   tierButtonLabel,
   tierLineup,
+  trustItems,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
@@ -142,7 +143,7 @@ export function TierLadder({
       </ul>
       {compact ? (
         <ul className="trust-row" data-compact="">
-          {PRICING_PAGE.trust.map((item) => (
+          {trustItems(conditions).map((item) => (
             <li key={item}>
               <span className="feature-icon" aria-hidden="true" />
               {item}

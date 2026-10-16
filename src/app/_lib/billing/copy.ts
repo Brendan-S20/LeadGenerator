@@ -1,6 +1,7 @@
 import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
-import { LEADS_REACH_OWNER } from "@/app/control/_components/launch-flags";
+import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 
 /**
@@ -46,7 +47,9 @@ export const LADDER_LINE = {
 /**
  * Foundation's photo sentence. Growth's condition, bound by the ruling
  * (L10-gg2): if billing goes live before U2 and U7 are met, it is cut, not
- * softened. `tierSummary` cuts it mechanically.
+ * softened. `tierSummary` cuts it mechanically, in every billing mode: the
+ * lineup tags the photo item Coming soon while `photo_links` is unmet, and the
+ * ship line never claims what the lineup tags (PS1).
  */
 export const FOUNDATION_PHOTO_SENTENCE = "We send you a link so you can add photos from your phone.";
 
@@ -66,14 +69,24 @@ export interface TierSummary {
  *     telling a buyer requests reach him renders only under it.
  *   - `domain_flow`: `PURCHASE_INCLUDES_DOMAIN_FLOW` in the renderer. Until it
  *     is on, a paid site stays at a private link.
+ *   - `photo_links`: `realOwnerConditionsMet()` in photos/copy.ts, U2 and U7.
+ *     Until both hold, the photo link mint refuses a real owner.
+ *   - `fact_confirm`: `FACT_CONFIRM_STEP_ENABLED`, the owner's confirm step
+ *     that gates checkout.
+ *   - `phone_every_page`: `PHONE_EVERY_PAGE_CONFIRMED` in launch-flags.ts.
+ *     The renderer draws the call bar only for a tenant with a phone, and
+ *     nothing yet refuses a tenant without one.
  */
-export type FeatureCondition = "leads_reach_owner" | "domain_flow";
+export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page";
 export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
 
 /** Today's values. Tests pass their own to `tierLineup` and `compareGroups`. */
 export const FEATURE_CONDITIONS: FeatureConditions = {
   leads_reach_owner: LEADS_REACH_OWNER,
   domain_flow: PURCHASE_INCLUDES_DOMAIN_FLOW,
+  photo_links: realOwnerConditionsMet(),
+  fact_confirm: FACT_CONFIRM_STEP_ENABLED,
+  phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
 };
 
 /** The tag beside an item that is not included today. Same place, same visibly secondary style. */
@@ -90,6 +103,12 @@ export interface TierFeature {
   readonly key?: boolean;
   /** Included only while this condition holds; tagged Coming soon otherwise. */
   readonly liveWhen?: FeatureCondition;
+  /**
+   * Not built, and no switch exists that would make it true: tagged Coming
+   * soon whatever the conditions. Comes off in the commit that ships it,
+   * which gives the item a `liveWhen` if it ships behind a flag.
+   */
+  readonly notBuilt?: boolean;
 }
 
 export interface TierLineup {
@@ -146,19 +165,21 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     leadIn: null,
     features: [
       { text: "Preview of your finished site before you pay", key: true },
-      { text: "Written only from facts you confirm", key: true },
+      { text: "Written only from facts you confirm", key: true, liveWhen: "fact_confirm" },
       { text: pageCapFeature("foundation"), key: true },
       { text: "Your own domain", key: true, liveWhen: "domain_flow" },
       { text: "Hosting and SSL" },
-      { text: "Fast on phones, with a tap-to-call bar" },
+      { text: "Fast on phones, with a tap-to-call bar", liveWhen: "phone_every_page" },
       { text: "Quote request form with an email for each request", key: true, liveWhen: "leads_reach_owner" },
       { text: "Request list with CSV export", liveWhen: "leads_reach_owner" },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
-      { text: "Photos from your phone, checked before they go up" },
-      { text: "Search-ready schema and sitemap" },
+      { text: "Photos from your phone, checked before they go up", liveWhen: "photo_links" },
+      // No route serves a sitemap: `sitemapXml` in src/lib/seo has no caller, and a paid site is noindex at a private link.
+      { text: "Search-ready schema and sitemap", notBuilt: true },
       { text: "One change a quarter, done by us within 5 business days", key: true },
-      { text: "Month to month, no setup fee, the domain is yours" },
+      // The domain clause left with the private link: there is no domain to own until `domain_flow`.
+      { text: "Month to month, no setup fee" },
     ],
   },
   growth: {
@@ -195,7 +216,8 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
 /**
  * The lineup a surface renders for a tier (PS1, PS6). An item whose condition
  * is unmet is tagged Coming soon, and the promise falls back to `promiseUntil`
- * while its condition is unmet. Planned stays Planned whatever the conditions.
+ * while its condition is unmet. Planned stays Planned whatever the conditions,
+ * and a `notBuilt` item stays Coming soon whatever the conditions.
  */
 export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): ResolvedLineup {
   const lineup = TIER_LINEUPS[id];
@@ -206,17 +228,22 @@ export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_C
     features: lineup.features.map((feature): LineupItem => ({
       text: feature.text,
       key: feature.key === true,
-      tag: feature.planned ? "planned" : feature.liveWhen && !conditions[feature.liveWhen] ? "coming_soon" : null,
+      tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
     })),
   };
 }
 
+function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt?: boolean }, conditions: FeatureConditions): boolean {
+  return item.notBuilt === true || (item.liveWhen !== undefined && !conditions[item.liveWhen]);
+}
+
 /**
- * The card terms a surface renders for a tier. With live billing and the
- * owner photo link's delivery conditions (U2, U7) unmet, Foundation's photo
- * sentence is cut (L10-gg2). Test mode keeps it: no real buyer pays there.
+ * The card terms a surface renders for a tier. While the owner photo link's
+ * delivery conditions (U2, U7) are unmet, Foundation's photo sentence is cut
+ * (L10-gg2), in test mode too: the lineup tags the photo item Coming soon, and
+ * the ship line never states as included what the lineup tags (PS1).
  */
-export function tierSummary(id: TierId, opts: { readonly billingLive: boolean }): TierSummary {
+export function tierSummary(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): TierSummary {
   const summary = TIER_SUMMARIES[id];
   if (id === "growth") {
     const growth = tierById("growth");
@@ -225,7 +252,7 @@ export function tierSummary(id: TierId, opts: { readonly billingLive: boolean })
       coming: `${COMING_PREFIX} Google Business Profile management. The price moves to $${growth.futurePriceUsd}/mo when it ships.`,
     };
   }
-  if (id === "foundation" && opts.billingLive && !realOwnerConditionsMet()) {
+  if (id === "foundation" && !conditions.photo_links) {
     return { ...summary, ship: summary.ship.replace(` ${FOUNDATION_PHOTO_SENTENCE}`, "") };
   }
   return summary;
@@ -297,6 +324,14 @@ export interface CompareRow {
   readonly cells: Readonly<Record<TierId, CompareCell>>;
   /** As `TierFeature.liveWhen`: while unmet, every included cell renders Coming soon. */
   readonly liveWhen?: FeatureCondition;
+  /** As `TierFeature.notBuilt`: every included cell renders Coming soon. */
+  readonly notBuilt?: boolean;
+}
+
+/** A trust row item. One with `liveWhen` is left out, not tagged, while its condition is unmet. */
+export interface TrustItem {
+  readonly text: string;
+  readonly liveWhen?: FeatureCondition;
 }
 
 export interface CompareGroup {
@@ -321,7 +356,8 @@ export const PRICING_PAGE = {
   statusOpen: "Open now",
   included: "Included",
   notIncluded: "Not included",
-  trust: ["Month to month", "No setup fee", "Your domain is yours"],
+  // "Your domain is yours" cannot be true while a paid site has no domain, so it renders only under `domain_flow`.
+  trust: [{ text: "Month to month" }, { text: "No setup fee" }, { text: "Your domain is yours", liveWhen: "domain_flow" }] as readonly TrustItem[],
   faqHeading: "Pricing questions",
   faq: [
     {
@@ -354,14 +390,14 @@ export const PRICING_PAGE = {
           cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
         },
         { label: "Preview of your finished site before you pay", cells: all },
-        { label: "Written only from facts you confirm", cells: all },
+        { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
         { label: "Your own domain", cells: all, liveWhen: "domain_flow" },
         { label: "Hosting and SSL", cells: all },
-        { label: "Fast on phones, with a tap-to-call bar", cells: all },
+        { label: "Fast on phones, with a tap-to-call bar", cells: all, liveWhen: "phone_every_page" },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        { label: "Photos from your phone, checked before they go up", cells: all },
-        { label: "Search-ready schema and sitemap", cells: all },
+        { label: "Photos from your phone, checked before they go up", cells: all, liveWhen: "photo_links" },
+        { label: "Search-ready schema and sitemap", cells: all, notBuilt: true },
         { label: "Before and after gallery from your real jobs", cells: fromGrowth },
         { label: "Seasonal offer or coupon banner", cells: fromGrowth },
         { label: "Seasonal refresh of your pages each quarter", cells: commandOnly },
@@ -398,25 +434,30 @@ export const PRICING_PAGE = {
     },
     {
       title: "Billing",
-      rows: [{ label: "Month to month, no setup fee, the domain is yours", cells: all }],
+      rows: [{ label: "Month to month, no setup fee", cells: all }],
     },
   ] as readonly CompareGroup[],
 } as const;
 
 /**
- * The comparison groups a surface renders: a row whose condition is unmet
- * shows Coming soon in every cell that would say included.
+ * The comparison groups a surface renders: a row whose condition is unmet, or
+ * that is not built, shows Coming soon in every cell that would say included.
  */
 export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly CompareGroup[] {
   return PRICING_PAGE.groups.map((group) => ({
     title: group.title,
     rows: group.rows.map((row): CompareRow => {
-      if (!row.liveWhen || conditions[row.liveWhen]) return row;
+      if (!waiting(row, conditions)) return row;
       const cells: Record<TierId, CompareCell> = { ...row.cells };
       for (const id of Object.keys(cells) as TierId[]) if (cells[id] === true) cells[id] = "coming_soon";
-      return { label: row.label, cells, liveWhen: row.liveWhen };
+      return { ...row, cells };
     }),
   }));
+}
+
+/** The trust row a surface renders: an item whose condition is unmet is left out. */
+export function trustItems(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly string[] {
+  return PRICING_PAGE.trust.filter((item) => !item.liveWhen || conditions[item.liveWhen]).map((item) => item.text);
 }
 
 /** Every visible string PRICING_PAGE can render, for the approved-copy test. */
@@ -427,7 +468,7 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.statusOpen,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,
-    ...PRICING_PAGE.trust,
+    ...PRICING_PAGE.trust.map((item) => item.text),
     PRICING_PAGE.faqHeading,
   ];
   for (const item of PRICING_PAGE.faq) out.push(item.q, item.a);
