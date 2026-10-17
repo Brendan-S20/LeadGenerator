@@ -174,7 +174,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     imagery:
       "Before and after pairs from real local jobs, captioned with the town. This is the category's signature proof and stock cannot substitute for it.",
     rules: [
-      "Michigan residential builders and M&A contractors render licensed name, license number, and a physical street address. R 338.1532(1)",
+      "Show the licensed name, license number and street address wherever the state requires it. Michigan: R 338.1532(1).",
       "No contingent bonus or model home referral offers. R 338.1532(2)",
       "Never offer to pay or absorb an insurance deductible",
       "Any monthly payment figure triggers full Regulation Z terms. 12 CFR 1026.24(d)",
@@ -189,7 +189,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     ],
     leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
-      { field: "priceRanges", why: "Published ranges are the biggest separator between the leaders and the rest, and no Metro Detroit roofer in the teardown publishes one." },
+      { field: "priceRanges", why: "Published ranges are the biggest separator between the leaders and the rest, and almost no roofer in our teardown publishes one." },
       { field: "licenses", why: "Mich. Admin. Code R 338.1532(1) requires the licence number in all advertising." },
       { field: "gallery", why: "Before and after with the town is the category's signature proof and the thing storm-chaser-scarred buyers actually check." },
     ],
@@ -532,7 +532,12 @@ export const BANNED_HEADINGS = [
 ];
 
 /**
- * Offers that are prohibited or legally dangerous in Michigan home improvement.
+ * Offers that are prohibited or legally dangerous in home improvement.
+ *
+ * The floor everywhere is FTC Act section 5 (15 U.S.C. 45): a deceptive offer
+ * is barred in every state. Michigan adds the rule below. A new state's
+ * consumer protection and home improvement rules get reviewed by Brendan
+ * before the first site there.
  *
  * R 338.1532(2) bars soliciting a contract by promising a bonus contingent on
  * the buyer displaying the dwelling or producing referrals, which makes yard

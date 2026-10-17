@@ -128,9 +128,34 @@ describe("teardown rules", () => {
   });
 
   it("blocks a Michigan builder with no licence number", () => {
-    const unlicensed = BusinessFacts.parse({ ...facts, licenses: [{ kind: "Michigan Residential Builder" }] });
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "MI", licenses: [{ kind: "Michigan Residential Builder" }] });
     const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement");
-    expect(report.findings.some((f) => f.rule === "INV-11 mi-builder-license")).toBe(true);
+    const blockers = report.findings.filter((f) => f.severity === "blocker").map((f) => f.rule);
+    expect(blockers).toContain("INV-11 mi-builder-license");
+    expect(report.findings.some((f) => f.rule === "INV-11 state-license-display")).toBe(false);
+  });
+
+  it("reads the state by full name too", () => {
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "Michigan", street: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const rules = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement").findings.map((f) => f.rule);
+    expect(rules).toContain("INV-11 mi-builder-license");
+    expect(rules).toContain("INV-11 mi-builder-address");
+  });
+
+  it("never blocks on the licence outside a state with a rule, and warns instead", () => {
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "OK", street: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement");
+    expect(report.findings.some((f) => f.rule.startsWith("INV-11 mi-builder"))).toBe(false);
+    const reminder = report.findings.find((f) => f.rule === "INV-11 state-license-display");
+    expect(reminder?.severity).toBe("warning");
+    expect(reminder?.detail).toBe("Check this state's license display rule before publishing.");
+  });
+
+  it("warns, never blocks, when the state is unknown", () => {
+    const unlicensed = BusinessFacts.parse({ ...facts, region: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement");
+    expect(report.findings.some((f) => f.rule.startsWith("INV-11 mi-builder"))).toBe(false);
+    expect(report.findings.find((f) => f.rule === "INV-11 state-license-display")?.severity).toBe("warning");
   });
 });
 

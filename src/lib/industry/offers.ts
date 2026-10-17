@@ -55,11 +55,12 @@ import type { BusinessFacts, ClaimsContract } from "@/lib/schemas/site";
  *   winner held to any award (A5).
  *
  * Legal footing, verified 2026-09-29 and 2026-09-30 at the sources named in
- * docs/07: the FTC Guide on "free" (16 CFR 251.1(a)(2), (b)(1), (c)), the FTC
- * Endorsement Guides on an organization's name or seal (16 CFR 255.0(b)), and
- * the Michigan Consumer Protection Act, MCL 445.903(1)(a), (c), (g), (bb).
- * Counsel confirms before a real customer relies on this list; it is a floor,
- * not legal advice.
+ * docs/07. The floor in every state is federal: FTC Act section 5 (15 U.S.C.
+ * 45), the FTC Guide on "free" (16 CFR 251.1(a)(2), (b)(1), (c)), and the FTC
+ * Endorsement Guides on an organization's name or seal (16 CFR 255.0(b)).
+ * Michigan adds the Michigan Consumer Protection Act, MCL 445.903(1)(a), (c),
+ * (g), (bb). A new state's consumer protection and home improvement rules get
+ * reviewed by Brendan before the first site there. This list is a floor.
  *
  * This module is pure data and matching. The QA gate and the prompt wiring are
  * pipeline-engineer's (interface in the industry-analyst journal entry of
