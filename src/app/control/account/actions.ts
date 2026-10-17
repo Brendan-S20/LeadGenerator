@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import {
   billingPortalFromEnv,
+  checkoutFakeAllowed,
   checkoutUsesStripe,
   isAvailableTierId,
   isBillingError,
@@ -113,6 +114,11 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
     redirect(publicPath(next));
   }
 
+  // Issue #32: no Stripe here and no fake allowed (a deployment without a
+  // Stripe key). Refuse before any provider is installed or called and
+  // before anything is written, so no plan can start without Stripe.
+  if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=checkout_not_open"));
+
   ensureBillingProvider();
   const billing = providers().billing!;
   const result = await billing.createCheckoutSession({ tenantSlug: session.slug, tier });
@@ -153,6 +159,8 @@ export async function cancelAction(): Promise<void> {
   // whatever checkout uses now.
   const sessionId = subscription.activeSessionId;
   if (sessionOpenedByFake(sessionId)) {
+    // Issue #32: a fake session is never moved through the fake where the fake is not allowed.
+    if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=cancel_failed"));
     await currentFakeBilling().cancelSubscription(sessionId);
   } else if (!(await cancelOnStripe(session.slug, sessionId, subscription.tier))) {
     redirect(publicPath("/account?error=cancel_failed"));

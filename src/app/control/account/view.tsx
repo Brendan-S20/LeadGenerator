@@ -5,6 +5,7 @@ import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation, PORTAL_FAILED_LINE, UPDATE_CARD_BUTTON, UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
+import { contactInbox } from "@/app/control/_components/launch-flags";
 import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
@@ -266,6 +267,16 @@ function PublishedPanel({
   );
 }
 
+/**
+ * Choose Foundation where checkout has no Stripe and the fake is not allowed
+ * (issue #32). The address is `CONTACT_INBOX`, shown only through
+ * `contactInbox()` (KK10-C1): while the inbox is not proven live the line
+ * names no address, since none may be in served HTML.
+ */
+export function checkoutNotOpenLine(inbox: string | null = contactInbox()): string {
+  return inbox ? `Checkout is not open yet. Email ${inbox}.` : "Checkout is not open yet.";
+}
+
 const ERROR_LINES: Readonly<Record<string, string>> = {
   signed_out: "Sign in again using your claim link.",
   email_mismatch: "This link no longer matches the account on file.",
@@ -277,6 +288,7 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   cannot_choose_tier: "That action isn't available for your subscription's current state.",
   // Choose Foundation while a checkout is open that cannot be reused (ADR-0031).
   checkout_open: "A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.",
+  checkout_not_open: checkoutNotOpenLine(),
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.

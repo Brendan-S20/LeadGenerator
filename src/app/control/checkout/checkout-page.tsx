@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { tierById } from "@/lib/providers/billing";
+import { checkoutFakeAllowed, tierById } from "@/lib/providers/billing";
 import { checkoutContextForAccount, contextLive, stripeCheckoutContextForAccount } from "@/app/_lib/billing/checkout-context";
 import { backWithoutPayingLine, statusReaderOf } from "@/app/_lib/billing/checkout-lines";
 import { tierSummary } from "@/app/_lib/billing/copy";
@@ -42,9 +42,13 @@ export async function renderCheckoutPage({
   const tier = tierById(context.tier);
   const summary = tier ? tierSummary(tier.id) : null;
   // The provider read happens only on the cancel return; the line needs it.
+  // The reader is the registry's, which only the fake fills; where the fake
+  // is not allowed (issue #32) nothing is installed and there is no reader,
+  // so no line, as on any failed read.
   const returned = q.returned === "1";
-  if (returned) ensureBillingProvider();
-  const leftLine = returned ? await backWithoutPayingLine(sessionId, true, statusReaderOf(providers().billing)) : null;
+  const fakeAllowed = checkoutFakeAllowed(process.env);
+  if (returned && fakeAllowed) ensureBillingProvider();
+  const leftLine = returned ? await backWithoutPayingLine(sessionId, true, fakeAllowed ? statusReaderOf(providers().billing) : null) : null;
   // A hosted page on record (a Stripe session, test or live) continues there;
   // the button's words still follow the session's own flag.
   const hostedNext = live === true || Boolean(context.hostedUrl);

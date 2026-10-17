@@ -106,7 +106,7 @@ describe("/start as served in files mode", () => {
     const html = await renderPage("files", { sent: "1" });
     expect(html).not.toContain("<form");
     for (const step of START_SENT_STEPS) expect(html).toContain(step);
-    expect(html).toContain("There is no charge.");
+    expect(html).toContain("Sending this request is free.");
     expect(html).not.toMatch(/\b(minutes?|hours?|days?|today|tomorrow|fast|quick|instantly)\b/i);
   });
 
