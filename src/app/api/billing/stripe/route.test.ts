@@ -28,21 +28,36 @@ const ENV_KEYS = ["NORTHLIGHT_SUBSCRIPTIONS_DIR", "STRIPE_WEBHOOK_SECRET", "STRI
 
 let dir: string;
 let calls: string[];
+let warn: { mock: { calls: unknown[][] } };
+
+/** The billing log lines ops reads (`console.warn`, one JSON record each). */
+const logged = (): Array<{ reason?: string; webhook?: string; sessionId?: string; eventId?: string }> => warn.mock.calls.map((c) => JSON.parse(String(c[0])));
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 
 useStoreBackend();
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** Stripe's API, scripted: the session list behind a subscription, and the one paid invoice. */
+/** A second purchase for the same tenant: its own session and subscription. */
+const DUP_SESSION = "cs_test_route2duplicate";
+const DUP_SUB = "sub_1TESTduplicate";
+
+/** The line price each completed checkout sold, by session. */
+let linePrices: Record<string, string>;
+
+/** Stripe's API, scripted: the session list behind a subscription, a checkout's line items, and the paid invoices. */
 function scriptedStripe(input: RequestInfo | URL, init?: RequestInit): Response {
   const url = new URL(String(input));
   calls.push(`${(init?.method ?? "GET").toUpperCase()} ${url.pathname}`);
   if (url.hostname !== "api.stripe.com") throw new Error(`unexpected host ${url.hostname}`);
-  if (url.pathname === "/v1/checkout/sessions" && url.searchParams.get("subscription") === SUB) {
-    return json({ object: "list", data: [{ id: SESSION, object: "checkout.session", livemode: false, client_reference_id: SLUG }], has_more: false });
+  const sub = url.searchParams.get("subscription");
+  if (url.pathname === "/v1/checkout/sessions" && (sub === SUB || sub === DUP_SUB)) {
+    return json({ object: "list", data: [{ id: sub === SUB ? SESSION : DUP_SESSION, object: "checkout.session", livemode: false, client_reference_id: SLUG }], has_more: false });
   }
+  const lines = /^\/v1\/checkout\/sessions\/([A-Za-z0-9_]+)\/line_items$/.exec(url.pathname);
+  if (lines) return json({ object: "list", data: [{ id: "li_1", object: "item", price: { id: linePrices[lines[1]!] ?? PRICE } }], has_more: false });
   if (url.pathname === "/v1/invoices/in_1TESTrenewal") return json(PAID_INVOICE);
+  if (url.pathname === "/v1/invoices/in_1TESTdupPaid") return json({ ...PAID_INVOICE, id: "in_1TESTdupPaid", parent: { subscription_details: { subscription: DUP_SUB } } });
   return json({ error: { type: "invalid_request_error", code: "resource_missing" } }, 404);
 }
 
@@ -65,30 +80,30 @@ function stripeEvent(id: string, type: string, object: Record<string, unknown>, 
   return { id, object: "event", type, livemode: false, created, data: { object } };
 }
 
-const checkoutCompleted = (id = "evt_test_checkout") =>
+const checkoutCompleted = (id = "evt_test_checkout", session = SESSION, sub = SUB, tier = "foundation") =>
   stripeEvent(id, "checkout.session.completed", {
-    id: SESSION,
+    id: session,
     object: "checkout.session",
     livemode: false,
     mode: "subscription",
     status: "complete",
     payment_status: "paid",
     client_reference_id: SLUG,
-    metadata: { slug: SLUG, tier: "foundation" },
-    subscription: SUB,
+    metadata: { slug: SLUG, tier },
+    subscription: sub,
   });
 
-const paymentFailed = (id = "evt_test_failed") =>
+const paymentFailed = (id = "evt_test_failed", sub = SUB) =>
   stripeEvent(id, "invoice.payment_failed", {
     id: "in_1TESTfailed",
     object: "invoice",
     livemode: false,
-    parent: { subscription_details: { subscription: SUB, metadata: { slug: SLUG, tier: "foundation" } } },
+    parent: { subscription_details: { subscription: sub, metadata: { slug: SLUG, tier: "foundation" } } },
   });
 
-const subscriptionDeleted = (id = "evt_test_deleted") =>
+const subscriptionDeleted = (id = "evt_test_deleted", sub = SUB) =>
   stripeEvent(id, "customer.subscription.deleted", {
-    id: SUB,
+    id: sub,
     object: "subscription",
     livemode: false,
     status: "canceled",
@@ -124,8 +139,9 @@ beforeEach(async () => {
   process.env.STRIPE_PRICE_FOUNDATION = PRICE;
   delete process.env.BILLING_LIVE_ENABLED;
   calls = [];
+  linePrices = {};
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => scriptedStripe(input, init)));
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await ensureTenant(SLUG);
   await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@acme.test", claimedAt: "2026-10-01T00:00:00.000Z" });
 });
@@ -196,8 +212,8 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(record.live).toBe(false);
     expect(record.processedEventKeys).toContain("stripe_event:evt_test_checkout");
     expect(record.receipts).toHaveLength(1);
-    // The checkout carries everything: no read was needed.
-    expect(calls).toEqual([]);
+    // The checkout carries everything but its line price, read once to hold it to STRIPE_PRICE_FOUNDATION.
+    expect(calls).toEqual([`GET /v1/checkout/sessions/${SESSION}/line_items`]);
   });
 
   it("the full path: claimed, active, past_due, active again on a paid invoice, then canceled", async () => {
@@ -219,7 +235,7 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     const ended = await loadSubscription(SLUG);
     expect(ended.state).toBe("canceled");
     expect(ended.canceledAt).not.toBeNull();
-    expect(calls).toEqual(["GET /v1/checkout/sessions", "GET /v1/invoices/in_1TESTrenewal", "GET /v1/checkout/sessions", "GET /v1/checkout/sessions", "GET /v1/checkout/sessions"]);
+    expect(calls).toEqual([`GET /v1/checkout/sessions/${SESSION}/line_items`, "GET /v1/checkout/sessions", "GET /v1/invoices/in_1TESTrenewal", "GET /v1/checkout/sessions", "GET /v1/checkout/sessions", "GET /v1/checkout/sessions"]);
   });
 
   it("a replay changes nothing: the identical delivery, and the same event id re-signed later", async () => {
@@ -262,5 +278,105 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(res.status).toBe(500);
     expect(await res.text()).toBe("");
     expect((await loadSubscription(SLUG)).state).toBe("active");
+  });
+});
+
+/** Keeper's copy QA on PR #28, item 5: the failed-payment path the Terms now describe, end to end through the signed route. */
+describe("POST /api/billing/stripe: a failed payment and its recovery", () => {
+  it("failed payment: a signed invoice.payment_failed moves an active plan to past_due, its replay changes nothing, and a later signed invoice.paid returns it to active", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect((await loadSubscription(SLUG)).state).toBe("active");
+
+    const failed = paymentFailed("evt_test_failed_once");
+    expect(await deliver(failed)).toBe(200);
+    const pastDue = await loadSubscription(SLUG);
+    expect(pastDue.state).toBe("past_due");
+    expect(pastDue.activeSessionId).toBe(SESSION);
+    expect(pastDue.processedEventKeys).toContain("stripe_event:evt_test_failed_once");
+
+    // The same event again, and Stripe's re-signed retry of it: nothing moves.
+    expect(await deliver(failed)).toBe(200);
+    expect(await deliver({ ...failed, created: failed.created + 60 })).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(pastDue);
+
+    expect(await deliver(invoicePaid("evt_test_paid_after_fail"))).toBe(200);
+    const recovered = await loadSubscription(SLUG);
+    expect(recovered.state).toBe("active");
+    expect(recovered.activeSessionId).toBe(SESSION);
+  });
+});
+
+/**
+ * Keeper item 6 and the product review's blocker 1: a second purchase for the
+ * same tenant. Its checkout never replaces the first plan, and its own cancel,
+ * failed charge or paid invoice never moves the real plan. Each is logged by
+ * name for ops and answered 200.
+ */
+describe("POST /api/billing/stripe: a duplicate subscription never moves the real plan", () => {
+  async function activeOnFirstSession() {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    return loadSubscription(SLUG);
+  }
+
+  it("a second completed checkout for an active slug leaves the record on the first session, logged duplicate_checkout", async () => {
+    const first = await activeOnFirstSession();
+    expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
+    const after = await loadSubscription(SLUG);
+    expect(after).toEqual(first);
+    expect(after.activeSessionId).toBe(SESSION);
+    expect(logged()).toContainEqual(expect.objectContaining({ webhook: "ignored", reason: "duplicate_checkout", sessionId: DUP_SESSION, eventId: "evt_test_checkout_dup" }));
+  });
+
+  it("canceling the duplicate in Stripe leaves the real plan active, logged foreign_subscription_event", async () => {
+    const first = await activeOnFirstSession();
+    expect(await deliver(subscriptionDeleted("evt_test_deleted_dup", DUP_SUB))).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(first);
+    expect(first.state).toBe("active");
+    expect(logged()).toContainEqual(expect.objectContaining({ reason: "foreign_subscription_event", sessionId: DUP_SESSION }));
+  });
+
+  it("a failed charge on the duplicate does not mark the real plan past due", async () => {
+    const first = await activeOnFirstSession();
+    expect(await deliver(paymentFailed("evt_test_failed_dup", DUP_SUB))).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(first);
+    expect(logged()).toContainEqual(expect.objectContaining({ reason: "foreign_subscription_event", sessionId: DUP_SESSION }));
+  });
+
+  it("a paid duplicate invoice does not flip a past-due plan back to active, and writes no receipt", async () => {
+    await activeOnFirstSession();
+    expect(await deliver(paymentFailed())).toBe(200);
+    const pastDue = await loadSubscription(SLUG);
+    expect(pastDue.state).toBe("past_due");
+    expect(await deliver(stripeEvent("evt_test_paid_dup", "invoice.paid", { id: "in_1TESTdupPaid", object: "invoice", livemode: false }))).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(pastDue);
+    expect(logged()).toContainEqual(expect.objectContaining({ reason: "foreign_subscription_event", sessionId: DUP_SESSION }));
+  });
+
+  it("the real plan's own events still move it after a duplicate was refused", async () => {
+    await activeOnFirstSession();
+    expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
+    expect(await deliver(subscriptionDeleted())).toBe(200);
+    expect((await loadSubscription(SLUG)).state).toBe("canceled");
+  });
+});
+
+/** Product review on PR #28, item 8: the webhook side refuses what checkout never sells. */
+describe("POST /api/billing/stripe: the webhook side tier and price check", () => {
+  it("a completed checkout for Growth or Command is refused: 200, logged tier_not_for_sale, the record still claimed", async () => {
+    const before = await loadSubscription(SLUG);
+    for (const tier of ["growth", "command"]) {
+      expect(await deliver(checkoutCompleted(`evt_test_checkout_${tier}`, SESSION, SUB, tier))).toBe(200);
+    }
+    expect(await loadSubscription(SLUG)).toEqual(before);
+    expect(logged().filter((l) => l.reason === "tier_not_for_sale")).toHaveLength(2);
+    expect(calls).toEqual([]);
+  });
+
+  it("a completed checkout whose line price is not STRIPE_PRICE_FOUNDATION is refused: 200, logged price_mismatch, the record still claimed", async () => {
+    linePrices[SESSION] = "price_1TESTsomethingElse";
+    const before = await loadSubscription(SLUG);
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(before);
+    expect(logged()).toContainEqual(expect.objectContaining({ webhook: "ignored", reason: "price_mismatch" }));
   });
 });

@@ -40,7 +40,9 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
 
 /** Step 3, subscribe: tier choice calls `createCheckoutSession`. Legal from
  * "claimed" (first subscribe) and "canceled" (resubscribe), guarded by the
- * same state machine every transition in this sprint goes through. */
+ * same state machine every transition in this sprint goes through, so an
+ * active or past-due plan (paused included: a pause is Stripe's, the record
+ * stays active) never opens a second checkout. */
 export async function chooseTierAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
@@ -63,6 +65,9 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   if (factsRefusal) redirect(publicPath(`/account?error=${factsRefusal}`));
 
   const subscription = await loadSubscription(session.slug);
+  // past_due to active is a legal edge, but only for a paid invoice: a plan
+  // that exists, paying or not, never opens a second checkout.
+  if (subscription.state !== "claimed" && subscription.state !== "canceled") redirect(publicPath("/account?error=cannot_choose_tier"));
   try {
     assertTransition(subscription.state, "active");
   } catch (err) {

@@ -235,12 +235,15 @@ but have never run against Stripe; this run is their first proof. Keep the Strip
    Leave `BILLING_LIVE_ENABLED` unset. Redeploy so the new values load.
 6. **Buy it.** Use a real tenant you claimed yourself, never a sample. Sign in at `/account`,
    confirm the facts if that step shows, press Choose Foundation. Our summary page shows the TEST
-   MODE banner and "Start My Site, Test Mode". Press it: you land on Stripe's test checkout. Before
+   MODE banner naming Stripe's test page, the cancel and no-refund line, and "Continue to Payment,
+   Test Mode". Press it: you land on Stripe's test checkout. Before
    paying, screenshot that page at 390 and 1280 for compliance (INV-28, ROSCA (2)): the name, $149 a
    month in USD, no trial, no promotion code field, a subscribe button. Pay with card
    `4242 4242 4242 4242`, any future date, any CVC, any ZIP.
-7. **Check `/account`.** You come back to the account page. Within a few seconds (refresh once) the
-   plan reads active on Foundation, in test mode, with one TEST receipt.
+7. **Check `/account`.** You come back to the account page (its address ends in
+   `?checkout_session=cs_test_...`). Until the webhook lands it reads "Payment received. Confirming
+   your plan." with no Choose button. Within a few seconds (refresh once) the plan reads active on
+   Foundation, in test mode, with one TEST receipt.
 8. **Check Stripe.** Developers, Webhooks, the endpoint: `checkout.session.completed` and
    `invoice.paid` delivered with 200. A 400 means the signing secret in Vercel does not match the
    endpoint's; a 500 means a read or a write failed and Stripe will retry.
@@ -252,9 +255,20 @@ but have never run against Stripe; this run is their first proof. Keep the Strip
     further changing (the record already moved when you pressed cancel).
 12. Write the run in the journal: the date, the session id (`cs_test_...`, not the URL), each check
     above passed or not, and where the screenshots are.
+13. **Delete `/api/billing/webhook`.** Once checks 7 to 11 pass, the old unsigned dev route goes:
+    delete `src/app/api/billing/webhook/` and its tests in its own PR. The signed
+    `/api/billing/stripe` is the only billing webhook from then on.
 
-The past-due path (a failed renewal, then a paid retry) is proven by the route tests, not yet
-against Stripe. It needs a test clock and joins the card-update proof owed under ADR-0025's
+**A duplicate purchase.** Choose Foundation reuses an open checkout and refuses a second one for a
+plan that exists, but a duplicate can still reach Stripe (two browsers at once, say). The webhook
+never lets it replace or move the real plan: it logs `duplicate_checkout` (the second checkout) or
+`foreign_subscription_event` (that subscription's cancel, failed charge or paid invoice), with the
+tenant slug, the duplicate's session id and the event id. **Ops must refund and cancel a duplicate
+by hand in Stripe:** find the subscription started by that session, cancel it immediately, and
+refund its payment in full. Canceling it cannot touch the real plan. Note it in the journal.
+
+The past-due path (a failed renewal, then a paid retry) is proven by the route tests ("failed
+payment: ..."), not yet against Stripe. It needs a test clock and joins the card-update proof owed under ADR-0025's
 addendum.
 
 To try it on your own machine instead of Vercel: run the app with `DATA_BACKEND=postgres` and the

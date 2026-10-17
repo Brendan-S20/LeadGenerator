@@ -76,7 +76,12 @@ const failedInvoice = (overrides: Record<string, unknown> = {}) => ({
 
 const sessionList = (data: unknown[] = [{ id: SESSION, object: "checkout.session", livemode: false, client_reference_id: SLUG }]) => json({ object: "list", data, has_more: false });
 
-function stripe(handler: (req: Req) => Response = () => sessionList(), options: Partial<StripeBillingOptions> = {}) {
+const lineItems = (prices: string[] = [PRICE]) => json({ object: "list", data: prices.map((price, i) => ({ id: `li_${i}`, object: "item", price: { id: price } })), has_more: false });
+
+/** Stripe's API, scripted: a completed checkout's line items, else the session list behind a subscription. */
+const defaultHandler = (req: Req) => (req.path.endsWith("/line_items") ? lineItems() : sessionList());
+
+function stripe(handler: (req: Req) => Response = defaultHandler, options: Partial<StripeBillingOptions> = {}) {
   const requests: Req[] = [];
   const logs: BillingLogRecord[] = [];
   const delivered: BillingEvent[] = [];
@@ -157,15 +162,41 @@ describe("receiveWebhook: verification and the gate", () => {
 });
 
 describe("receiveWebhook: the mapping", () => {
-  it("checkout.session.completed is checkout.completed from the signed object alone, at the event's created time", async () => {
+  it("checkout.session.completed is checkout.completed from the signed object, at the event's created time, after one read of its line price", async () => {
     const { billing, requests, delivered } = stripe();
     const outcome = await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession())));
     const expected: BillingEvent = { type: "checkout.completed", sessionId: SESSION, tenantSlug: SLUG, tier: "foundation", occurredAt: new Date(CREATED * 1000), test: true, providerEventId: "evt_test_hook1" };
     expect(outcome).toEqual({ outcome: "delivered", eventId: "evt_test_hook1", type: "checkout.session.completed", event: expected });
     expect(delivered).toEqual([expected]);
-    expect(requests).toEqual([]);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET /v1/checkout/sessions/${SESSION}/line_items`]);
     // No customer field rides on the event.
     expect(JSON.stringify(delivered)).not.toContain("private.example");
+  });
+
+  it("the webhook side tier check: Growth and Command are ignored before any read, whatever the session says", async () => {
+    const { billing, requests, delivered } = stripe();
+    for (const tier of ["growth", "command"]) {
+      const outcome = await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession({ metadata: { slug: SLUG, tier } }))));
+      expect(outcome).toMatchObject({ outcome: "ignored", reason: "tier_not_for_sale" });
+    }
+    expect(requests).toEqual([]);
+    expect(delivered).toEqual([]);
+  });
+
+  it("a session whose line price is not STRIPE_PRICE_FOUNDATION is ignored: another price, two lines, or none", async () => {
+    for (const prices of [["price_1OTHERprice"], [PRICE, PRICE], []]) {
+      const { billing, delivered } = stripe((req) => (req.path.endsWith("/line_items") ? lineItems(prices) : sessionList()));
+      const outcome = await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession())));
+      expect(outcome, prices.join(",")).toMatchObject({ outcome: "ignored", reason: "price_mismatch" });
+      expect(delivered).toEqual([]);
+    }
+  });
+
+  it("with STRIPE_PRICE_FOUNDATION unset there is no price to hold the session to: no read, delivered", async () => {
+    const { billing, requests, delivered } = stripe(undefined, { env: { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_WEBHOOK_SECRET: SECRET } });
+    expect((await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession())))).outcome).toBe("delivered");
+    expect(requests).toEqual([]);
+    expect(delivered).toHaveLength(1);
   });
 
   it("an unpaid or non-subscription checkout, or one naming no tenant of ours, is ignored", async () => {
@@ -267,7 +298,7 @@ describe("receiveWebhook: the mapping", () => {
     await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession())));
     await billing.receiveWebhook({ ...signed(stripeEvent("checkout.session.completed", completedSession())), signature: "t=1,v1=00" });
     const text = JSON.stringify(logs);
-    expect(logs.map((l) => [l.webhook, l.reason])).toEqual([
+    expect(logs.filter((l) => l.op === "receiveWebhook").map((l) => [l.webhook, l.reason])).toEqual([
       ["delivered", "applied"],
       ["refused", "no_v1"],
     ]);

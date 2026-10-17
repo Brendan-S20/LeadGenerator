@@ -91,7 +91,7 @@ describe("stripeCheckoutContextForAccount", () => {
       async checkoutSessionContext(sessionId: string): Promise<StripeCheckoutContext> {
         calls.push(sessionId);
         if (fail) throw new Error("read failed");
-        return { sessionId, tenantSlug: "alpha-roofing", tier: "foundation", live: false, status: "open", hostedUrl: HOSTED, createdAt: new Date("2026-10-17T00:00:00.000Z"), ...read };
+        return { sessionId, tenantSlug: "alpha-roofing", tier: "foundation", live: false, status: "open", paid: false, hostedUrl: HOSTED, createdAt: new Date("2026-10-17T00:00:00.000Z"), ...read };
       },
     };
   };

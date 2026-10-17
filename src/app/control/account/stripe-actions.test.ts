@@ -42,6 +42,8 @@ const state = vi.hoisted(() => ({
   fakeCanceled: [] as string[],
   fakeCreated: [] as string[],
   contextsSaved: [] as string[],
+  /** What Stripe's session list answers: this tenant's recent sessions. */
+  recent: [] as unknown[],
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }), cookies: async () => ({ get: () => undefined }) }));
@@ -115,6 +117,7 @@ vi.mock("@/lib/providers/billing", async (orig) => {
       const sent = new URLSearchParams(String(init?.body ?? ""));
       return json({ id: STRIPE_SESSION, object: "checkout.session", livemode: false, mode: "subscription", url: `https://checkout.stripe.com/c/pay/${STRIPE_SESSION}`, client_reference_id: sent.get("client_reference_id") });
     }
+    if (method === "GET" && url.pathname === "/v1/checkout/sessions" && url.searchParams.has("created[gte]")) return json({ object: "list", data: state.recent, has_more: false });
     if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}`) return json({ id: STRIPE_SESSION, livemode: false, subscription: subscription(), customer: "cus_PRIVATE" });
     if (method === "DELETE" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ status: "canceled", ended_at: ENDED_AT, canceled_at: ENDED_AT }));
     if (method === "GET" && url.pathname === "/v1/invoices") return json({ object: "list", data: [], has_more: false });
@@ -158,18 +161,20 @@ beforeEach(() => {
   state.fakeCanceled = [];
   state.fakeCreated = [];
   state.contextsSaved = [];
-  state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "claimed" } };
+  state.recent = [];
+  state.records ={ [SLUG]: { ...emptySubscription(SLUG), state: "claimed" } };
 });
 
 describe("chooseTierAction", () => {
   it("on Stripe: opens a test session for Foundation with the account page as the return, and sends the buyer to our summary first", async () => {
     state.stripe = true;
     expect(await redirectOf(() => chooseTierAction(foundation()))).toBe(`/checkout/${STRIPE_SESSION}`);
-    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /v1/checkout/sessions"]);
-    const sent = new URLSearchParams(state.calls[0]!.body ?? "");
+    // The tenant's recent sessions first (none), then one create.
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/checkout/sessions", "POST /v1/checkout/sessions"]);
+    const sent = new URLSearchParams(state.calls[1]!.body ?? "");
     expect(sent.get("client_reference_id")).toBe(SLUG);
     expect(sent.get("line_items[0][price]")).toBe(PRICE);
-    expect(sent.get("success_url")).toBe("http://localhost:3000/account");
+    expect(sent.get("success_url")).toBe("http://localhost:3000/account?checkout_session={CHECKOUT_SESSION_ID}");
     expect(sent.get("cancel_url")).toBe("http://localhost:3000/account");
     // Stripe's session is the context: nothing is written to disk, and the fake is not used.
     expect(state.contextsSaved).toEqual([]);
@@ -180,10 +185,67 @@ describe("chooseTierAction", () => {
     state.stripe = true;
     state.env = { STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_FOUNDATION: PRICE };
     expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_unavailable");
+    expect(state.calls).toEqual([]);
     state.env = { STRIPE_SECRET_KEY: TEST_KEY };
     expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_unavailable");
-    expect(state.calls).toEqual([]);
+    // The read ran; no session was created.
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/checkout/sessions"]);
     expect(state.fakeCreated).toEqual([]);
+  });
+
+  describe("one purchase per tenant (Keeper item 6)", () => {
+    const recent = (id: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      object: "checkout.session",
+      livemode: false,
+      status: "open",
+      url: `https://checkout.stripe.com/c/pay/${id}`,
+      created: Math.floor(Date.now() / 1000) - 300,
+      client_reference_id: SLUG,
+      metadata: { slug: SLUG, tier: "foundation" },
+      ...overrides,
+    });
+
+    it("a second Choose Foundation while the plan is active, past due or paused is refused and touches no Stripe session", async () => {
+      state.stripe = true;
+      // A pause is Stripe's own (pause_collection): the record stays active.
+      for (const s of ["active", "past_due"] as const) {
+        state.records = { [SLUG]: { ...emptySubscription(SLUG), state: s, tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+        expect(await redirectOf(() => chooseTierAction(foundation())), s).toBe("/account?error=cannot_choose_tier");
+      }
+      expect(state.calls).toEqual([]);
+      expect(state.fakeCreated).toEqual([]);
+    });
+
+    it("a second Choose Foundation while a session is open reuses it: our summary for that session, and no second create", async () => {
+      state.stripe = true;
+      state.recent = [recent("cs_test_openAlready")];
+      expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/checkout/cs_test_openAlready");
+      expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/checkout/sessions"]);
+      expect(state.calls.some((c) => c.method === "POST")).toBe(false);
+    });
+
+    it("an open session that cannot be reused (another tier) is refused with its own line, and no create", async () => {
+      state.stripe = true;
+      state.recent = [recent("cs_test_openGrowth", { metadata: { slug: SLUG, tier: "growth" } })];
+      expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_open");
+      expect(state.calls.some((c) => c.method === "POST")).toBe(false);
+    });
+
+    it("a paid session the webhook has not applied yet sends the owner to the confirming state, and no create", async () => {
+      state.stripe = true;
+      state.recent = [recent("cs_test_paidPending", { status: "complete", url: null, payment_status: "paid" })];
+      expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?checkout_session=cs_test_paidPending");
+      expect(state.calls.some((c) => c.method === "POST")).toBe(false);
+    });
+
+    it("a canceled plan's own old session does not block a resubscribe", async () => {
+      state.stripe = true;
+      state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "canceled", tier: "foundation", activeSessionId: "cs_test_oldPlan", live: false } };
+      state.recent = [recent("cs_test_oldPlan", { status: "complete", url: null, payment_status: "paid" })];
+      expect(await redirectOf(() => chooseTierAction(foundation()))).toBe(`/checkout/${STRIPE_SESSION}`);
+      expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/checkout/sessions", "POST /v1/checkout/sessions"]);
+    });
   });
 
   it("Growth stays refused before any provider", async () => {

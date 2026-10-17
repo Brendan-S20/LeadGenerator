@@ -105,7 +105,8 @@ describe("createCheckoutSession", () => {
       ["metadata[tier]", "foundation"],
       ["subscription_data[metadata][slug]", SLUG],
       ["subscription_data[metadata][tier]", "foundation"],
-      ["success_url", RETURN],
+      // Stripe fills in {CHECKOUT_SESSION_ID} on the way back (the account page's confirming state).
+      ["success_url", `${RETURN}?checkout_session={CHECKOUT_SESSION_ID}`],
       ["cancel_url", RETURN],
     ]);
   });
@@ -121,14 +122,14 @@ describe("createCheckoutSession", () => {
     const { billing, requests } = harness(() => json(created()), { env: { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_PRICE_FOUNDATION: PRICE, CONTROL_DOMAIN: "control.example" } });
     await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" });
     const body = new URLSearchParams(requests[0]!.body ?? "");
-    expect(body.get("success_url")).toBe("https://control.example/account");
+    expect(body.get("success_url")).toBe("https://control.example/account?checkout_session={CHECKOUT_SESSION_ID}");
     expect(body.get("cancel_url")).toBe("https://control.example/account");
   });
 
   it("a localhost return URL is allowed under a test key; another host is refused before any request", async () => {
     const local = harness(() => json(created()));
     await local.billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation", returnUrl: "http://localhost:3000/account" });
-    expect(new URLSearchParams(local.requests[0]!.body ?? "").get("success_url")).toBe("http://localhost:3000/account");
+    expect(new URLSearchParams(local.requests[0]!.body ?? "").get("success_url")).toBe("http://localhost:3000/account?checkout_session={CHECKOUT_SESSION_ID}");
 
     const foreign = harness(() => json(created()));
     expect((await refusal(() => foreign.billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation", returnUrl: "https://evil.example/account" }))).kind).toBe("invalid_request");
@@ -236,11 +237,25 @@ describe("checkoutSessionContext", () => {
       tier: "foundation",
       live: false,
       status: "open",
+      paid: false,
       hostedUrl: HOSTED,
       createdAt: new Date(1_760_000_000 * 1000),
     });
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET /v1/checkout/sessions/${SESSION}`]);
     expect(requests[0]!.headers.get("stripe-version")).toBe(STRIPE_API_VERSION);
+  });
+
+  it("paid only when complete and paid (or no payment required); an unpaid or open session is not", async () => {
+    for (const [overrides, paid] of [
+      [{ status: "complete", url: null, payment_status: "paid" }, true],
+      [{ status: "complete", url: null, payment_status: "no_payment_required" }, true],
+      [{ status: "complete", url: null, payment_status: "unpaid" }, false],
+      [{ status: "complete", url: null }, false],
+      [{ status: "open", payment_status: "paid" }, false],
+    ] as const) {
+      const { billing } = harness(() => json(read(overrides)));
+      expect((await billing.checkoutSessionContext(SESSION)).paid, JSON.stringify(overrides)).toBe(paid);
+    }
   });
 
   it("a complete or expired session has no hosted page", async () => {
@@ -270,5 +285,61 @@ describe("checkoutSessionContext", () => {
     const { billing, requests } = harness(() => json(read()));
     expect((await refusal(() => billing.checkoutSessionContext("../cs_test_x"))).kind).toBe("invalid_request");
     expect(requests).toEqual([]);
+  });
+});
+
+describe("recentCheckoutsFor: one tenant's sessions from the last 25 hours", () => {
+  const NOW_S = 1_760_100_000;
+  const session = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    object: "checkout.session",
+    livemode: false,
+    status: "open",
+    url: `https://checkout.stripe.com/c/pay/${id}`,
+    created: NOW_S - 600,
+    client_reference_id: SLUG,
+    metadata: { slug: SLUG, tier: "foundation" },
+    ...overrides,
+  });
+  const page = (data: unknown[], hasMore = false) => json({ object: "list", data, has_more: hasMore });
+
+  it("one GET filtered by created, kept for this slug and a tier of ours only, newest first as Stripe lists them", async () => {
+    const { billing, requests } = harness(
+      () =>
+        page([
+          session("cs_test_open1"),
+          session("cs_test_other", { client_reference_id: "someone-else" }),
+          session("cs_test_paid1", { status: "complete", url: null, payment_status: "paid" }),
+          session("cs_test_notier", { metadata: {} }),
+        ]),
+      { now: () => new Date(NOW_S * 1000) },
+    );
+    const found = await billing.recentCheckoutsFor(SLUG);
+    expect(found.map((c) => [c.sessionId, c.status, c.paid, c.hostedUrl !== null])).toEqual([
+      ["cs_test_open1", "open", false, true],
+      ["cs_test_paid1", "complete", true, false],
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.path).toBe("/v1/checkout/sessions");
+    expect([...requests[0]!.query]).toEqual([
+      ["created[gte]", String(NOW_S - 25 * 3600)],
+      ["limit", "100"],
+    ]);
+  });
+
+  it("pages with starting_after, and refuses rather than guess past five pages", async () => {
+    const two = harness((_req, n) => (n === 1 ? page([session("cs_test_p1", { client_reference_id: "someone-else" })], true) : page([session("cs_test_p2")])));
+    expect((await two.billing.recentCheckoutsFor(SLUG)).map((c) => c.sessionId)).toEqual(["cs_test_p2"]);
+    expect(two.requests[1]!.query.get("starting_after")).toBe("cs_test_p1");
+
+    const endless = harness(() => page([session("cs_test_more", { client_reference_id: "someone-else" })], true));
+    expect((await refusal(() => endless.billing.recentCheckoutsFor(SLUG))).kind).toBe("invalid_request");
+    expect(endless.requests).toHaveLength(5);
+  });
+
+  it("the gate first: a live key with live billing off is refused with no request", async () => {
+    const live = harness(() => page([]), { env: { STRIPE_SECRET_KEY: LIVE_KEY } });
+    expect((await refusal(() => live.billing.recentCheckoutsFor(SLUG))).kind).toBe("live_disabled");
+    expect(live.requests).toEqual([]);
   });
 });
