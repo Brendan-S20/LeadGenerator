@@ -65,12 +65,11 @@ export function ensureBillingProvider(): void {
 export const ensureBillingAndEmailProviders = ensureBillingProvider;
 
 /** Casts the currently configured billing provider to its TEST-only surface
- * (`completeCheckout`, `cancelSubscription`, `failPayment`). Safe today
- * because the only provider this sprint ever registers is the fake
- * (`src/lib/providers/billing/stripe.ts` throws `not_configured` on every
- * method); a real Stripe adapter has no equivalent of these three, so a
- * caller reaching here after a live provider is wired needs a different,
- * real cancellation path, not this cast widened to cover it. */
+ * (`completeCheckout`, `cancelSubscription`, `failPayment`). Safe because the
+ * only provider ever registered here is the fake. Stripe sessions never come
+ * through this: their checkout and cancel use `stripeBillingProvider()`
+ * directly (`account/actions.ts`, chosen by `checkoutUsesStripe` and
+ * `sessionOpenedByFake`), and their events arrive by the signed webhook. */
 export function currentFakeBilling(): FakeBillingProvider {
   ensureBillingProvider();
   return providers().billing as FakeBillingProvider;

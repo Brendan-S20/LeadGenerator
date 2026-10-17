@@ -5,7 +5,8 @@
  *
  * Source: docs/00-business-case.md and the standing pricing decision in
  * `.claude/hive/STATE.md` (sprint 2026-09-21-e, "full ladder, Growth
- * highlighted, per business case 4.3, reversible on Brendan's word"). Month
+ * highlighted, per business case 4.3, reversible on Brendan's word"). Prices
+ * as Brendan set them on 2026-10-17, matching Terms section 1. Month
  * to month, no setup fee, on every tier: there is no annual commitment and
  * no onboarding charge to wire into Checkout.
  */
@@ -27,8 +28,6 @@ export interface Tier {
   readonly priceUsd: number;
   /** Whether a new customer can choose this tier today. */
   readonly available: boolean;
-  /** A planned future price that may be shown in copy. */
-  readonly futurePriceUsd?: number;
   readonly cadence: "month_to_month";
   readonly setupFeeUsd: 0;
   /** Shown as the recommended tier on the ladder. Exactly one is true. */
@@ -48,9 +47,8 @@ export const TIERS: readonly Tier[] = Object.freeze([
   Object.freeze({
     id: "growth",
     name: "Growth",
-    priceUsd: 249,
+    priceUsd: 299,
     available: false,
-    futurePriceUsd: 299,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: true,
@@ -58,7 +56,7 @@ export const TIERS: readonly Tier[] = Object.freeze([
   Object.freeze({
     id: "command",
     name: "Command",
-    priceUsd: 399,
+    priceUsd: 549,
     available: false,
     cadence: "month_to_month",
     setupFeeUsd: 0,

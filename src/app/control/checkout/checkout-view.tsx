@@ -1,5 +1,5 @@
 import type { Tier } from "@/lib/providers/billing";
-import { LADDER_LINE, disclosureFee, DISCLOSURE_GBP, type TierSummary } from "@/app/_lib/billing/copy";
+import { CANCEL_TERMS_LINE, LADDER_LINE, disclosureFee, DISCLOSURE_GBP, type TierSummary } from "@/app/_lib/billing/copy";
 import { checkoutLines } from "@/app/_lib/billing/checkout-lines";
 import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
 
@@ -9,11 +9,12 @@ import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
  * provider's summary page (`/checkout/<id>`), so a test and the screenshot
  * run render exactly what the buyer gets in each mode.
  *
- * Mode-worded lines are keyed on the session's OWN flag (`checkoutLines`):
- * test keeps the TEST MODE banner and "Start My Site, Test Mode" byte for
- * byte; live shows banner A in body colors and "Continue to Payment"; a
- * session without a flag shows neither and no button. The order summary (PS7
- * order), the domain line above the button, and the error line never vary.
+ * Mode-worded lines are keyed on the session's OWN flag and on whether a
+ * hosted page follows (`checkoutLines`): a Stripe test session names Stripe's
+ * test page, the fake's names a test plan, live shows banner A in body colors
+ * and "Continue to Payment"; a session without a flag shows neither and no
+ * button. The order summary (PS7 order), the domain line and the cancel line
+ * above the button, and the error line never vary.
  */
 
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -23,6 +24,8 @@ export interface CheckoutViewProps {
   readonly summary: TierSummary | null;
   /** The session's own flag, from its checkout context. */
   readonly live: boolean | null;
+  /** True when the button continues to the provider's hosted page (Stripe, test or live); false for the fake's approve. */
+  readonly hosted: boolean;
   /** The generic failure line, when the last submit failed. */
   readonly failed: boolean;
   /** "You left the payment page. Nothing was charged.", or null (`backWithoutPayingLine`). */
@@ -31,8 +34,8 @@ export interface CheckoutViewProps {
   readonly action: FormAction;
 }
 
-export function CheckoutView({ tier, summary, live, failed, leftLine, action }: CheckoutViewProps) {
-  const lines = checkoutLines(live);
+export function CheckoutView({ tier, summary, live, hosted, failed, leftLine, action }: CheckoutViewProps) {
+  const lines = checkoutLines(live, hosted);
   return (
     <main className="checkout">
       <style>{CHECKOUT_CSS}</style>
@@ -80,6 +83,11 @@ export function CheckoutView({ tier, summary, live, failed, leftLine, action }: 
             2026-09-27, sprint gg, item 1): the receipt's domain_line.none. */}
         <p className="np-body ownership-line">{DOMAIN_IF_WE_REGISTER}</p>
 
+        {/* Directly above the button whenever there is one (Keeper's copy QA
+            on PR #28, item 4): cancel is immediate, and no paid month is
+            refunded (ADR-0025 decision 3, Terms section 8). */}
+        {lines.button ? <p className="np-body cancel-terms">{CANCEL_TERMS_LINE}</p> : null}
+
         {lines.button ? (
           <form action={action}>
             <button type="submit" className="np-btn np-btn-primary np-btn-block">
@@ -101,5 +109,6 @@ export const CHECKOUT_CSS = `
 .summary .terms-ship{margin:0;font-weight:700;color:var(--np-ink)}
 .summary .terms-coming{margin:0;color:var(--np-ink-muted)}
 .ownership-line{margin:20px 0 0;font-weight:700;padding-left:12px;border-left:3px solid var(--np-accent)}
+.cancel-terms{margin:16px 0 0;color:var(--np-ink)}
 .checkout-body form{margin-top:16px}
 `;

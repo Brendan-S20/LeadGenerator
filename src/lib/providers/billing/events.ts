@@ -19,6 +19,9 @@
  *                           `parent.subscription_details.subscription`, and
  *                           each line's `pricing.price_details.price`)
  *
+ * The signed webhook route (`/api/billing/stripe`) maps all four, in
+ * `./stripe-webhook.ts` and `stripeBillingProvider().receiveWebhook`.
+ *
  * `test` mirrors Stripe's own `livemode` field on the object each event
  * wraps (`false` in Stripe's test mode, verified against
  * docs.stripe.com/api/checkout/sessions/object the same day), except spelled
@@ -37,6 +40,13 @@ interface BillingEventBase {
   readonly occurredAt: Date;
   /** True for every event this sprint's fake ever emits, and for every real Stripe test-mode event once the live adapter exists. */
   readonly test: boolean;
+  /**
+   * The provider's own event id (Stripe's `evt_...`) when the event arrived
+   * by webhook. The handler records it beside the content key, so a replayed
+   * delivery is a no-op by id as well as by content. Absent from the fake's
+   * events and from our own cancel.
+   */
+  readonly providerEventId?: string;
 }
 
 export interface CheckoutCompletedEvent extends BillingEventBase {
@@ -82,6 +92,8 @@ export interface InvoicePaidEvent {
   readonly occurredAt: Date;
   /** Mirrors the invoice's own `livemode`, as every other event's `test` does. */
   readonly test: boolean;
+  /** As on `BillingEventBase`: Stripe's `evt_...` when the event arrived by webhook. */
+  readonly providerEventId?: string;
 }
 
 export type BillingEvent = CheckoutCompletedEvent | SubscriptionCanceledEvent | PaymentFailedEvent | InvoicePaidEvent;
