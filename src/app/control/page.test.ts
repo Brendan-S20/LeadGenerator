@@ -1617,6 +1617,9 @@ describe("kk3: the page, section by section", () => {
   it("12.3 hero: eyebrow, K3-H2, the first K3-H3 sentence, the interim button, then the price line", async () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
+    // K3-H1 as amended 2026-10-17 (issue #35): nationwide, and nowhere a Michigan or Metro Detroit line.
+    expect(HERO_EYEBROW).toBe("For contractors and local shops across the US");
+    expect(html).not.toMatch(/Metro Detroit/);
     expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
     expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
     expect(html).not.toContain(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`);
