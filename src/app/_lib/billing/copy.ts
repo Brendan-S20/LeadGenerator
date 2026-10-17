@@ -150,7 +150,7 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   },
   growth: {
     ship: "Everything in Foundation.",
-    coming: null,
+    coming: `${COMING_PREFIX} Google Business Profile management.`,
   },
   command: {
     ship: "Everything in Growth.",
@@ -245,13 +245,6 @@ function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt
  */
 export function tierSummary(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): TierSummary {
   const summary = TIER_SUMMARIES[id];
-  if (id === "growth") {
-    const growth = tierById("growth");
-    return {
-      ship: summary.ship,
-      coming: `${COMING_PREFIX} Google Business Profile management. The price moves to $${growth.futurePriceUsd}/mo when it ships.`,
-    };
-  }
   if (id === "foundation" && !conditions.photo_links) {
     return { ...summary, ship: summary.ship.replace(` ${FOUNDATION_PHOTO_SENTENCE}`, "") };
   }

@@ -70,7 +70,7 @@ export function TierLadder({
   void gate;
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
-  // cards even when one carries a future price line.
+  // cards even when one pitch runs longer than the others.
   const rows = 5 + (anyRecommended ? 1 : 0);
   return (
     <div className="tier-ladder">
@@ -103,7 +103,6 @@ export function TierLadder({
                   <span>${tier.priceUsd}</span>
                   <span className="price-cadence">/mo</span>
                 </p>
-                {tier.futurePriceUsd ? <p className="future-price">moving to ${tier.futurePriceUsd}</p> : null}
               </div>
               <p className="np-small promise">{lineup.promise}</p>
               {!tier.available ? (
@@ -202,7 +201,6 @@ const CSS = `
 .tier .price{margin:0;display:flex;align-items:baseline;gap:4px;font-size:46px;line-height:1;font-weight:800;letter-spacing:-.02em}
 .tier-soon .price{color:var(--np-ink-muted)}
 .price-cadence{font-size:15px;line-height:1.2;font-weight:600;color:var(--np-ink-muted);letter-spacing:0}
-.future-price{margin:0;font-size:13px;line-height:1.4;color:var(--np-ink-muted)}
 .promise{margin:0;min-height:44px;font-size:15px;line-height:1.45;color:var(--np-ink)}
 .feature-block{display:flex;flex-direction:column;gap:12px;flex:1;padding-top:18px;border-top:1px solid var(--np-line)}
 .lead-in{margin:0;font-size:13px;font-weight:700;color:var(--np-ink)}

@@ -7,8 +7,8 @@ describe("TIERS", () => {
   it("is the full ladder at approved prices, all month to month with no setup fee", () => {
     expect(TIERS.map((t) => [t.id, t.priceUsd])).toEqual([
       ["foundation", 149],
-      ["growth", 250 - 1],
-      ["command", 400 - 1],
+      ["growth", 299],
+      ["command", 549],
     ]);
     for (const tier of TIERS) {
       expect(tier.cadence).toBe("month_to_month");
@@ -42,8 +42,10 @@ describe("TIERS", () => {
   });
 
   it("tierById returns the matching row", () => {
-    expect(tierById("command").priceUsd).toBe(400 - 1);
-    expect(tierById("growth").futurePriceUsd).toBe(300 - 1);
+    expect(tierById("command").priceUsd).toBe(549);
+    expect(tierById("growth").priceUsd).toBe(299);
+    // The Growth price no longer moves: no tier carries a second price.
+    expect(tierById("growth")).not.toHaveProperty("futurePriceUsd");
   });
 
   it("keeps page caps beside the tier definitions", () => {
