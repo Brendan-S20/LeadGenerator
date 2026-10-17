@@ -76,19 +76,36 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   // BILLING_LIVE_ENABLED. Any refusal lands on the generic error line. Nothing
   // is written to disk: the summary page reads the session back from Stripe
   // (ADR-0031). Stripe sends the buyer back to the account page either way.
+  //
+  // One purchase per tenant (Keeper's copy QA on PR #28, item 6): this
+  // tenant's recent sessions are read first. A paid one the webhook has not
+  // applied yet sends the owner to the confirming state; an open one for this
+  // tier is reused (our summary page, then its own hosted page) and no second
+  // session is created; an open one that cannot be reused is refused with
+  // its own line.
   if (checkoutUsesStripe(process.env)) {
-    let opened: { sessionId: string };
+    const stripe = stripeBillingProvider();
+    let next: string;
     try {
-      opened = await stripeBillingProvider().createCheckoutSession({
-        tenantSlug: session.slug,
-        tier,
-        returnUrl: accountReturnUrl(originFromHeaders(await headers())),
-      });
+      const recent = await stripe.recentCheckoutsFor(session.slug);
+      const paid = recent.find((c) => c.paid && c.sessionId !== subscription.activeSessionId);
+      const open = recent.find((c) => c.status === "open");
+      if (paid) next = `/account?checkout_session=${encodeURIComponent(paid.sessionId)}`;
+      else if (open && open.tier === tier && open.hostedUrl) next = `/checkout/${encodeURIComponent(open.sessionId)}`;
+      else if (open) next = "/account?error=checkout_open";
+      else {
+        const opened = await stripe.createCheckoutSession({
+          tenantSlug: session.slug,
+          tier,
+          returnUrl: accountReturnUrl(originFromHeaders(await headers())),
+        });
+        next = `/checkout/${encodeURIComponent(opened.sessionId)}`;
+      }
     } catch (err) {
       if (isBillingError(err)) redirect(publicPath("/account?error=checkout_unavailable"));
       throw err;
     }
-    redirect(publicPath(`/checkout/${encodeURIComponent(opened.sessionId)}`));
+    redirect(publicPath(next));
   }
 
   ensureBillingProvider();

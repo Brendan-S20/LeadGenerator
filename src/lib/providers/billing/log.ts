@@ -28,6 +28,8 @@ export interface BillingLogRecord {
     | "retrieveInvoice"
     | "findCheckoutSession"
     | "readCheckoutContext"
+    | "listCheckoutSessions"
+    | "readCheckoutLines"
     | "receiveWebhook";
   readonly attempt: number;
   readonly ms: number;

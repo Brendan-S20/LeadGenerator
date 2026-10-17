@@ -1,7 +1,7 @@
 import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
-import { assertTransition } from "./state";
+import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
   anchorDayFrom,
@@ -55,6 +55,38 @@ export class BillingModeMismatchError extends Error {
   }
 }
 
+/**
+ * An event for a subscription other than the one the record holds, refused
+ * before anything is written (product review on PR #28, blocker 1). While a
+ * plan is active or past due, only events for its own checkout session
+ * (`activeSessionId`) move it:
+ *   duplicate_checkout          a second completed checkout. The first plan
+ *                               stands. Ops refunds and cancels the second in
+ *                               Stripe (docs/12-go-live.md, 5a).
+ *   foreign_subscription_event  a cancel, a failed charge or a paid invoice
+ *                               for another subscription, such as that
+ *                               duplicate. Canceling it in Stripe leaves the
+ *                               real plan as it was.
+ * The route logs either for ops and answers 200: a retry cannot change it.
+ * A claimed or canceled record has no plan to protect, so its events take the
+ * state machine's usual path.
+ */
+export class ForeignSubscriptionEventError extends Error {
+  constructor(
+    readonly reason: "duplicate_checkout" | "foreign_subscription_event",
+    readonly recordSessionId: string | null,
+    readonly eventSessionId: string,
+  ) {
+    super(`Billing event refused: ${reason}, an event for a subscription that is not this record's active one. Nothing was written.`);
+    this.name = "ForeignSubscriptionEventError";
+  }
+}
+
+/** True while the record holds a plan that another subscription's events must not move. */
+function protectsPlan(record: SubscriptionRecord): boolean {
+  return record.state === "active" || record.state === "past_due";
+}
+
 export interface HandleBillingEventResult {
   /** false when the event's key had already been processed: a no-op, not an error. */
   applied: boolean;
@@ -93,9 +125,15 @@ export async function handleBillingEvent(
   }
   const eventLive = !event.test;
   if (record.live !== null && record.live !== eventLive) throw new BillingModeMismatchError(record.live, eventLive);
+  if (protectsPlan(record) && event.sessionId !== record.activeSessionId) {
+    throw new ForeignSubscriptionEventError(event.type === "checkout.completed" ? "duplicate_checkout" : "foreign_subscription_event", record.activeSessionId, event.sessionId);
+  }
 
   switch (event.type) {
     case "checkout.completed": {
+      // A plan already running on this same session is not bought twice
+      // (past_due to active is legal, but only through a paid invoice).
+      if (protectsPlan(record)) throw new IllegalTransitionError(record.state, "active");
       assertTransition(record.state, "active");
       applyCheckoutCompleted(record, event);
       break;

@@ -53,6 +53,7 @@ export async function renderCheckoutPage({
       tier={tier}
       summary={summary}
       live={live}
+      hosted={hostedNext}
       failed={Boolean(q.error)}
       leftLine={leftLine}
       action={hostedNext ? continueToPayment : approve}

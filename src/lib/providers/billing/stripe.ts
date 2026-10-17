@@ -9,7 +9,8 @@
  *                variable), line_items[0][quantity]=1,
  *                client_reference_id=<slug>, metadata[slug], metadata[tier],
  *                subscription_data[metadata][slug] and [tier],
- *                success_url and cancel_url = the account page
+ *                cancel_url = the account page, success_url = the account
+ *                page with checkout_session={CHECKOUT_SESSION_ID}
  *           The gate first; only an available tier (`isAvailableTierId`), so
  *           Growth and Command refuse. `redirectPath` is the session's
  *           hosted `url`, never logged. CONTRACT: `client_reference_id` is
@@ -18,6 +19,10 @@
  *   context `checkoutSessionContext(sessionId)`:
  *           GET  /v1/checkout/sessions/:cs   (slug, tier, mode, status, url)
  *           what the summary page shows, read from Stripe, not a disk cache.
+ *   recent  `recentCheckoutsFor(slug)`:
+ *           GET  /v1/checkout/sessions?created[gte]=<now - 25 h>&limit=100
+ *           one tenant's open and paid sessions, so Choose Foundation reuses
+ *           an open one and never opens a second purchase.
  *   webhook `receiveWebhook({ rawBody, signature })`: STRIPE_WEBHOOK_SECRET
  *           verifies `Stripe-Signature` (`./webhook-signature`), then the
  *           mapping in `./stripe-webhook.ts` (checkout.session.completed,
@@ -27,6 +32,9 @@
  *           GET  /v1/checkout/sessions?subscription=:sub&limit=1  for a
  *                canceled subscription or a failed invoice (the session id
  *                and our slug).
+ *           GET  /v1/checkout/sessions/:cs/line_items  for a completed
+ *                checkout while the tier's STRIPE_PRICE_* is set: one line,
+ *                that price, or the event is ignored (`price_mismatch`).
  *
  * TWO READS FOR THE APP, IMPLEMENTED, GATED (sprint 2026-09-27-hh wave C).
  * Both pass the lifecycle's gate at call time, and a live-mode id, session or
@@ -262,6 +270,17 @@ export interface StripeBillingProvider extends BillingProvider {
    */
   checkoutSessionContext(sessionId: string): Promise<StripeCheckoutContext>;
   /**
+   * Every Checkout Session of ours for one tenant opened in the last 25 hours
+   * (Stripe closes an open one after 24), newest first, read from Stripe:
+   *   GET /v1/checkout/sessions?created[gte]=<now - 25 h>&limit=100
+   * paged up to 5 times, kept where `client_reference_id` is the slug and the
+   * metadata names a tier. Choose Foundation reads it before opening a
+   * session, so an open one is reused and a paid one not yet applied blocks a
+   * second purchase. Gated as the status read is; `invalid_request` when more
+   * pages remain than it reads.
+   */
+  recentCheckoutsFor(tenantSlug: string): Promise<StripeCheckoutContext[]>;
+  /**
    * One signed webhook delivery: verify, map, hand the mapped event to the
    * handler `onEvent` registered. See `StripeWebhookOutcome`. Throws (the
    * route answers 500, so Stripe retries) on a read that failed, a signed
@@ -283,6 +302,8 @@ export interface StripeCheckoutContext {
   readonly tier: TierId;
   readonly live: boolean;
   readonly status: CheckoutSessionStatus;
+  /** Complete and paid (`payment_status` paid or no_payment_required): the buyer finished paying. Activates nothing by itself. */
+  readonly paid: boolean;
   /** Stripe's hosted page while the session is open, else null. A bearer link: never logged. */
   readonly hostedUrl: string | null;
   readonly createdAt: Date;
@@ -362,6 +383,8 @@ const ContextSessionBody = z.object({
   id: z.string(),
   livemode: z.boolean(),
   status: z.enum(["open", "complete", "expired"]),
+  /** `paid`, `unpaid` or `no_payment_required`. Absent reads as not paid. */
+  payment_status: z.string().nullable().optional(),
   url: z.string().nullable().optional(),
   created: z.number().int().nonnegative(),
   client_reference_id: z.string().nullable().optional(),
@@ -435,6 +458,22 @@ const INSPECT_OPEN_LIMIT = 10;
 
 const InvoiceItemList = z.object({
   data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/) })),
+  has_more: z.boolean().optional(),
+});
+
+/** The recent-session list: one page of the summary read's shape. */
+const RecentSessionList = z.object({
+  data: z.array(ContextSessionBody),
+  has_more: z.boolean(),
+});
+/** Stripe expires a Checkout Session 24 hours after it opens unless told otherwise, and we never tell it otherwise. An hour more covers clock skew. */
+const RECENT_CHECKOUT_WINDOW_S = 25 * 60 * 60;
+/** Pages of 100 read for one tenant's recent sessions. More than this is refused, never guessed. */
+const RECENT_CHECKOUT_PAGES = 5;
+
+/** A completed checkout's line items: the price of each line, nothing else. */
+const CheckoutLineItems = z.object({
+  data: z.array(z.object({ price: z.union([z.string().regex(PRICE_ID), z.object({ id: z.string().regex(PRICE_ID) })]).nullable().optional() })),
   has_more: z.boolean().optional(),
 });
 
@@ -812,7 +851,10 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       ["metadata[tier]", tier],
       ["subscription_data[metadata][slug]", tenantSlug],
       ["subscription_data[metadata][tier]", tier],
-      ["success_url", returnUrl],
+      // Stripe fills in the session id on the way back, so the account page
+      // can say the payment is being confirmed (it re-reads the session from
+      // Stripe; the query alone activates nothing).
+      ["success_url", `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}checkout_session={CHECKOUT_SESSION_ID}`],
       ["cancel_url", returnUrl],
     ]);
     const session = await request(key, mode, { op: "createCheckoutSession", method: "POST", path: "/v1/checkout/sessions", params }, CreatedSessionBody);
@@ -837,11 +879,69 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     );
     if (session.livemode && !liveOn) throw liveDisabled();
     if (session.id !== sessionId) throw new BillingError("malformed_response", "Stripe answered for a different checkout session.", { sessionId });
+    const context = contextOf(session);
+    if (context === null) throw new BillingError("unknown_session", "That checkout session names no tenant and tier of ours.", { sessionId });
+    return context;
+  }
+
+  /** A session read as the summary page and the account page see it, or null when it names no tenant and tier of ours. */
+  function contextOf(session: z.infer<typeof ContextSessionBody>): StripeCheckoutContext | null {
     const tenantSlug = tenantSlugOf(session.client_reference_id);
     const tier = metadataTier(session.metadata);
-    if (tenantSlug === null || tier === null) throw new BillingError("unknown_session", "That checkout session names no tenant and tier of ours.", { sessionId });
-    const hostedUrl = session.status === "open" && session.url ? httpsUrlOf(session.url, "checkout", sessionId) : null;
-    return { sessionId, tenantSlug, tier, live: session.livemode, status: session.status, hostedUrl, createdAt: new Date(session.created * 1000) };
+    if (tenantSlug === null || tier === null) return null;
+    const hostedUrl = session.status === "open" && session.url ? httpsUrlOf(session.url, "checkout", session.id) : null;
+    const paid = session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required");
+    return { sessionId: session.id, tenantSlug, tier, live: session.livemode, status: session.status, paid, hostedUrl, createdAt: new Date(session.created * 1000) };
+  }
+
+  async function recentCheckoutsFor(tenantSlugArg: string): Promise<StripeCheckoutContext[]> {
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    const tenantSlug = tenantSlugOf(tenantSlugArg);
+    if (tenantSlug === null) throw new BillingError("invalid_request", "A checkout read needs a tenant slug.");
+    const since = Math.floor(now().getTime() / 1000) - RECENT_CHECKOUT_WINDOW_S;
+    const found: StripeCheckoutContext[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < RECENT_CHECKOUT_PAGES; page++) {
+      const params = new URLSearchParams([
+        ["created[gte]", String(since)],
+        ["limit", "100"],
+      ]);
+      if (after !== null) params.set("starting_after", after);
+      const list = await request(key, mode, { op: "listCheckoutSessions", method: "GET", path: "/v1/checkout/sessions", params }, RecentSessionList);
+      for (const session of list.data) {
+        if (tenantSlugOf(session.client_reference_id) !== tenantSlug) continue;
+        if (session.livemode && !liveOn) throw liveDisabled();
+        const context = contextOf(session);
+        if (context !== null) found.push(context);
+      }
+      const last = list.data[list.data.length - 1];
+      if (!list.has_more || !last) return found;
+      after = last.id;
+    }
+    throw new BillingError("invalid_request", "Too many recent checkout sessions to read. No checkout was created.");
+  }
+
+  /** The one price on a completed checkout's lines, or null for none, several, or a cut-short list. */
+  async function checkoutLinePrice(e: BillingEnv, sessionId: string): Promise<string | null> {
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const lines = await request(
+      key,
+      mode,
+      {
+        op: "readCheckoutLines",
+        method: "GET",
+        path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/line_items`,
+        params: new URLSearchParams([["limit", "10"]]),
+        sessionId,
+        notFound: "unknown_session",
+      },
+      CheckoutLineItems,
+    );
+    if (lines.has_more || lines.data.length !== 1) return null;
+    const price = lines.data[0]!.price;
+    return price ? (typeof price === "string" ? price : price.id) : null;
   }
 
   // ------------------------------------------------------------- webhooks
@@ -908,6 +1008,13 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         }
         const tier = metadataTier(session.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A checkout of ours names no tier.", { sessionId: session.id });
+        // Growth and Command are refused here too, and a session that did not
+        // sell the tier's own price never activates it (product review on PR
+        // #28). Only someone inside the Stripe account could make either; a
+        // retry cannot change it, so it is logged and answered 200.
+        if (!isAvailableTierId(tier)) return { ignore: "tier_not_for_sale" };
+        const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
+        if (PRICE_ID.test(expectedPrice) && (await checkoutLinePrice(e, session.id)) !== expectedPrice) return { ignore: "price_mismatch" };
         return { event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
       }
       case "customer.subscription.deleted": {
@@ -1286,6 +1393,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       handler = next;
     },
     checkoutSessionContext,
+    recentCheckoutsFor,
     receiveWebhook,
     checkoutSessionStatus,
     invoicePaidEvent,

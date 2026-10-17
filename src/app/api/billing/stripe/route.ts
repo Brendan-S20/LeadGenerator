@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { defaultBillingLogger, stripeBillingProvider, type BillingEvent } from "@/lib/providers/billing";
 import { SampleRecordRefusal } from "@/lib/schemas/sample";
 import { IllegalTransitionError } from "@/app/_lib/billing/state";
-import { BillingModeMismatchError, handleBillingEvent } from "@/app/_lib/billing/webhook";
+import { BillingModeMismatchError, ForeignSubscriptionEventError, handleBillingEvent } from "@/app/_lib/billing/webhook";
 
 /**
  * The signed Stripe webhook (ADR-0031). Stripe POSTs here; nothing else can
@@ -19,8 +19,11 @@ import { BillingModeMismatchError, handleBillingEvent } from "@/app/_lib/billing
  *                     BILLING_LIVE_ENABLED is off. Nothing is read or written.
  *   200               a verified event: applied, already applied (a replay,
  *                     by Stripe event id or by content), a type this app does
- *                     not act on, or one the state machine refuses (a cancel
- *                     for a plan already canceled). Stripe stops retrying.
+ *                     not act on, one the state machine refuses (a cancel
+ *                     for a plan already canceled), or one for a subscription
+ *                     other than the plan's own (logged `duplicate_checkout`
+ *                     or `foreign_subscription_event` for ops). Stripe stops
+ *                     retrying.
  *   500, empty body   a read from Stripe or a write that failed. Stripe
  *                     retries, so a transient fault is never lost.
  *
@@ -41,6 +44,8 @@ function refused(): NextResponse {
 
 /** A refusal by the state machine or the mode rule is final: retrying the same event cannot change it. */
 function finalRefusal(err: unknown): string | null {
+  // duplicate_checkout and foreign_subscription_event: ops reads these (docs/12-go-live.md, 5a).
+  if (err instanceof ForeignSubscriptionEventError) return err.reason;
   if (err instanceof IllegalTransitionError) return "illegal_transition";
   if (err instanceof BillingModeMismatchError) return "mode_mismatch";
   if (err instanceof SampleRecordRefusal) return "sample_tenant";
@@ -65,7 +70,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     } catch (err) {
       const reason = finalRefusal(err);
       if (reason === null) throw err;
-      defaultBillingLogger({ event: "billing.error", op: "receiveWebhook", attempt: 1, ms: 0, webhook: "ignored", reason, sessionId: event.sessionId, tenantSlug: event.tenantSlug, mode: event.test ? "test" : "live" });
+      defaultBillingLogger({ event: "billing.error", op: "receiveWebhook", attempt: 1, ms: 0, webhook: "ignored", reason, sessionId: event.sessionId, tenantSlug: event.tenantSlug, mode: event.test ? "test" : "live", ...(event.providerEventId ? { eventId: event.providerEventId } : {}) });
     }
   });
 
