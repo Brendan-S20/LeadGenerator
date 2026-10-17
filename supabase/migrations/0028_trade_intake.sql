@@ -5,6 +5,10 @@
 -- after 0029 (0029_lock_legacy_lead_tables.sql, already applied); nothing in
 -- 0029 touches this table, so the order does not matter to either.
 --
+-- FRESH CLONE. 0028 sorts before 0029 by file name but was applied after it.
+-- The live versions are timestamps, so live is fine. Running `supabase db push`
+-- from a fresh clone needs `--include-all`, because 0028 sorts before 0029.
+--
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.
 --

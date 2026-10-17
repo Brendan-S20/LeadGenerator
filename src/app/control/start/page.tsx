@@ -21,7 +21,7 @@ import { StartSent } from "./start-form-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Start your site | CustomerReady",
+  title: "Join the waitlist | CustomerReady",
   robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
 };
 

@@ -6,8 +6,9 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * reviewed commit. `as boolean` keeps both branches type-checked.
  *
  * While false: /start answers 404 unless `DATA_BACKEND` is files (local dev
- * and screenshots), and the landing's "Choose" buttons keep scrolling to the
- * interest form. When true, the landing's buttons go to /start.
+ * and screenshots), and the landing's hero button and "Choose" buttons keep
+ * scrolling to the interest form. When true, they all go to /start
+ * (`WAITLIST_HREF` below).
  *
  * Turn on only in a commit that (a) has migration 0028 applied, and (b)
  * records the compliance officer's review of the consent line and the words
@@ -15,6 +16,17 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * the journal.
  */
 export const START_FORM_LIVE = false as boolean;
+
+/** Where a waitlist button points: /start with the flag on, the landing's interest form with it off. */
+export function waitlistHref(live: boolean): "/start" | "#get-started" {
+  return live ? "/start" : "#get-started";
+}
+
+/**
+ * The one waitlist href. The landing's hero button and the Foundation card both
+ * read it, so there is one waitlist, not two, and they cannot drift.
+ */
+export const WAITLIST_HREF = waitlistHref(START_FORM_LIVE);
 
 export interface StartFormState {
   live: boolean;
