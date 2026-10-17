@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+import { PACKS } from "@/lib/industry/packs";
+import {
+  INTAKE_HONEYPOT,
+  INTAKE_MAX,
+  INTAKE_TRADES,
+  normalizeWebsite,
+  parseIntakeForm,
+  phoneDigits,
+  splitList,
+  tradeNeedsHours,
+  tradeNeedsLicense,
+} from "./schema";
+
+/**
+ * The /start schema (ADR-0031): what a trade owner must give us before ops
+ * can build from it, and the refusals they see when they have not.
+ */
+
+const VALID: Record<string, string> = {
+  businessName: "Ruiz Plumbing",
+  trade: "plumbing",
+  website: "ruizplumbing.com",
+  ownerName: "Ana Ruiz",
+  email: "ana@example.com",
+  phone: "(616) 555-0142",
+  acceptsTexts: "on",
+  city: "Grand Rapids",
+  towns: "Wyoming\nKentwood\nWalker",
+  services: "Drain cleaning\nWater heaters\nLeak repair",
+  hours: "Mon to Fri 7am to 6pm",
+  emergency: "yes",
+  license: "",
+  notes: "Family run since 1998.",
+  consent: "on",
+};
+
+function form(values: Record<string, string | undefined>): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(values)) if (v !== undefined) fd.set(k, v);
+  return fd;
+}
+
+function without(...keys: string[]): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = { ...VALID };
+  for (const k of keys) delete out[k];
+  return out;
+}
+
+function errorsFor(values: Record<string, string | undefined>) {
+  const parsed = parseIntakeForm(form(values));
+  if (parsed.kind !== "invalid") throw new Error(`expected invalid, got ${parsed.kind}`);
+  return parsed.errors;
+}
+
+describe("parseIntakeForm: a valid request", () => {
+  it("parses every field into the shape ops builds from", () => {
+    const parsed = parseIntakeForm(form(VALID));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind !== "valid") return;
+    expect(parsed.data).toEqual({
+      businessName: "Ruiz Plumbing",
+      trade: "plumbing",
+      website: "https://ruizplumbing.com/",
+      ownerName: "Ana Ruiz",
+      email: "ana@example.com",
+      phone: "6165550142",
+      acceptsTexts: true,
+      city: "Grand Rapids",
+      towns: ["Wyoming", "Kentwood", "Walker"],
+      services: ["Drain cleaning", "Water heaters", "Leak repair"],
+      hours: "Mon to Fri 7am to 6pm",
+      emergency: "yes",
+      license: null,
+      notes: "Family run since 1998.",
+      consentEmail: true,
+    });
+  });
+
+  it("leaves optional fields null and the texts box false when they are absent", () => {
+    const parsed = parseIntakeForm(form(without("website", "acceptsTexts", "towns", "license", "notes")));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind !== "valid") return;
+    expect(parsed.data.website).toBeNull();
+    expect(parsed.data.acceptsTexts).toBe(false);
+    expect(parsed.data.towns).toEqual([]);
+    expect(parsed.data.license).toBeNull();
+    expect(parsed.data.notes).toBeNull();
+  });
+
+  it("trims, drops blank lines and case-blind duplicates from lists", () => {
+    expect(splitList("  Wyoming \n\nwyoming\nKentwood,  Walker ")).toEqual(["Wyoming", "Kentwood", "Walker"]);
+  });
+
+  it("accepts a ten digit number, or eleven with a leading 1, and nothing else", () => {
+    expect(phoneDigits("616.555.0142")).toBe("6165550142");
+    expect(phoneDigits("+1 616 555 0142")).toBe("6165550142");
+    expect(phoneDigits("555-0142")).toBeNull();
+  });
+
+  it("adds https to a bare domain and refuses what is not a web address", () => {
+    expect(normalizeWebsite("ruiz.com")).toBe("https://ruiz.com/");
+    expect(normalizeWebsite("http://ruiz.com/about")).toBe("http://ruiz.com/about");
+    expect(normalizeWebsite("not a site")).toBeNull();
+    expect(normalizeWebsite("javascript:alert(1)")).toBeNull();
+    expect(normalizeWebsite("https://user:pw@ruiz.com")).toBeNull();
+  });
+});
+
+describe("parseIntakeForm: each required field missing", () => {
+  const REQUIRED: Array<[string, RegExp]> = [
+    ["businessName", /business name/],
+    ["trade", /Pick your trade/],
+    ["ownerName", /your name/],
+    ["email", /your email/],
+    ["phone", /business phone/],
+    ["city", /main city/],
+    ["services", /at least one service/],
+    ["consent", /Tick the box/],
+  ];
+
+  for (const [field, message] of REQUIRED) {
+    it(`refuses without ${field}, with a message on that field`, () => {
+      const errors = errorsFor(without(field));
+      expect(errors[field as keyof typeof errors]).toMatch(message);
+    });
+
+    if (field !== "consent") {
+      it(`refuses ${field} that is only spaces`, () => {
+        const errors = errorsFor({ ...VALID, [field]: "   " });
+        expect(errors[field as keyof typeof errors]).toBeDefined();
+      });
+    }
+  }
+
+  it("lists every problem on the first refusal, cross-field ones included", () => {
+    const errors = errorsFor({ trade: "plumbing", phone: "123", website: "not a site" });
+    expect(Object.keys(errors).sort()).toEqual(
+      ["businessName", "city", "consent", "email", "emergency", "hours", "ownerName", "phone", "services", "website"].sort(),
+    );
+    expect(errors.phone).toMatch(/10 digit/);
+  });
+
+  it("echoes what was typed so the page can draw it again", () => {
+    const parsed = parseIntakeForm(form(without("email")));
+    if (parsed.kind !== "invalid") throw new Error("expected invalid");
+    expect(parsed.values.businessName).toBe("Ruiz Plumbing");
+    expect(parsed.values.services).toBe(VALID.services);
+    expect(parsed.values.email).toBeUndefined();
+  });
+
+  it("refuses an email that is not one, and a trade we do not build for", () => {
+    expect(errorsFor({ ...VALID, email: "ana at example" }).email).toMatch(/email address/);
+    expect(errorsFor({ ...VALID, trade: "dental" }).trade).toMatch(/Pick your trade/);
+  });
+});
+
+describe("parseIntakeForm: trade-specific requirements", () => {
+  it("offers only the trades, emergency, replacement and auto and marine packs, nothing medical, legal or insurance", () => {
+    const packs = new Set(INTAKE_TRADES.map((t) => t.pack));
+    expect([...packs].sort()).toEqual(["auto_marine", "trades_emergency", "trades_replacement"]);
+    for (const t of INTAKE_TRADES) expect(PACKS[t.pack]).toBeDefined();
+  });
+
+  it("asks hours and emergency of exactly the packs that require responsePromise", () => {
+    for (const t of INTAKE_TRADES) {
+      const requires = PACKS[t.pack].requiredData.some((p) => p.field === "responsePromise");
+      expect(tradeNeedsHours(t.id), t.id).toBe(requires);
+    }
+  });
+
+  it("asks a license of exactly the packs that require licenses", () => {
+    for (const t of INTAKE_TRADES) {
+      const requires = PACKS[t.pack].requiredData.some((p) => p.field === "licenses");
+      expect(tradeNeedsLicense(t.id), t.id).toBe(requires);
+    }
+  });
+
+  it("an emergency trade needs hours and an emergency answer", () => {
+    const errors = errorsFor(without("hours", "emergency"));
+    expect(errors.hours).toMatch(/when you answer calls/);
+    expect(errors.emergency).toMatch(/emergency calls/);
+  });
+
+  it("a replacement trade needs a license number and not hours", () => {
+    const roofing = { ...without("hours", "emergency"), trade: "roofing" };
+    expect(errorsFor(roofing)).toEqual({ license: expect.stringMatching(/license number/) });
+    expect(parseIntakeForm(form({ ...roofing, license: "2101234567" })).kind).toBe("valid");
+  });
+
+  it("auto and marine needs neither", () => {
+    expect(parseIntakeForm(form({ ...without("hours", "emergency"), trade: "auto_repair" })).kind).toBe("valid");
+  });
+
+  it("refuses an emergency answer other than yes or no", () => {
+    expect(errorsFor({ ...VALID, emergency: "maybe" }).emergency).toMatch(/yes or no/);
+  });
+});
+
+describe("parseIntakeForm: length caps", () => {
+  const CAPPED: Array<[string, number]> = [
+    ["businessName", INTAKE_MAX.businessName],
+    ["ownerName", INTAKE_MAX.ownerName],
+    ["phone", INTAKE_MAX.phone],
+    ["website", INTAKE_MAX.website],
+    ["city", INTAKE_MAX.city],
+    ["hours", INTAKE_MAX.hours],
+    ["license", INTAKE_MAX.license],
+    ["notes", INTAKE_MAX.notes],
+  ];
+  for (const [field, max] of CAPPED) {
+    it(`refuses ${field} over ${max} characters`, () => {
+      const errors = errorsFor({ ...VALID, [field]: "a".repeat(max + 1) });
+      expect(errors[field as keyof typeof errors]).toBeDefined();
+    });
+  }
+
+  it("refuses an email over 254 characters", () => {
+    expect(errorsFor({ ...VALID, email: `${"a".repeat(250)}@example.com` }).email).toBeDefined();
+  });
+
+  it("allows 8 towns and 10 services, refuses 9 and 11", () => {
+    const towns = (n: number) => Array.from({ length: n }, (_, i) => `Town ${i}`).join("\n");
+    const services = (n: number) => Array.from({ length: n }, (_, i) => `Service ${i}`).join("\n");
+    expect(parseIntakeForm(form({ ...VALID, towns: towns(8), services: services(10) })).kind).toBe("valid");
+    expect(errorsFor({ ...VALID, towns: towns(9) }).towns).toMatch(/up to 8/);
+    expect(errorsFor({ ...VALID, services: services(11) }).services).toMatch(/up to 10/);
+  });
+
+  it("refuses one town or service over its own cap", () => {
+    expect(errorsFor({ ...VALID, towns: "x".repeat(INTAKE_MAX.town + 1) }).towns).toMatch(/each town/);
+    expect(errorsFor({ ...VALID, services: "x".repeat(INTAKE_MAX.service + 1) }).services).toMatch(/each service/);
+  });
+
+  it("caps the echo of a huge value", () => {
+    const parsed = parseIntakeForm(form({ ...VALID, notes: "n".repeat(50_000) }));
+    if (parsed.kind !== "invalid") throw new Error("expected invalid");
+    expect(parsed.values.notes?.length).toBe(2000);
+  });
+});
+
+describe("parseIntakeForm: honeypot", () => {
+  it("reports a filled honeypot and reads nothing else", () => {
+    expect(parseIntakeForm(form({ ...VALID, [INTAKE_HONEYPOT]: "555-0100" }))).toEqual({ kind: "honeypot" });
+    expect(parseIntakeForm(form({ [INTAKE_HONEYPOT]: "x" }))).toEqual({ kind: "honeypot" });
+  });
+
+  it("ignores an empty or blank honeypot", () => {
+    expect(parseIntakeForm(form({ ...VALID, [INTAKE_HONEYPOT]: "  " })).kind).toBe("valid");
+  });
+});

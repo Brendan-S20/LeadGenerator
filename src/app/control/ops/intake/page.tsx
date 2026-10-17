@@ -1,5 +1,5 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { currentIntakeBackend, intakeStoreFor } from "@/app/_lib/intake/store";
+import { loadIntakeView } from "@/app/_lib/ops/intake";
 import { IntakeList, INTAKE_LIST_CSS } from "./intake-list";
 
 /**
@@ -12,9 +12,7 @@ import { IntakeList, INTAKE_LIST_CSS } from "./intake-list";
  */
 export default async function OpsIntakePage() {
   await requireOperator();
-  const backend = currentIntakeBackend();
-  const store = intakeStoreFor(backend);
-  const rows = store ? await store.listForOps() : [];
+  const { backend, wired, rows } = await loadIntakeView();
 
   return (
     <main>
@@ -26,20 +24,18 @@ export default async function OpsIntakePage() {
         </span>
       </div>
       <p className="ops-note">
-        {store ? (
-          backend === "files" ? (
-            <>
-              Source: <span className="ops-mono">data/intake/</span>, newest first.
-            </>
-          ) : (
-            <>
-              Source: the live database, <span className="ops-mono">trade_intake_requests</span>, newest first.
-            </>
-          )
-        ) : (
+        {!wired ? (
           <>
             No store in this mode: <span className="ops-mono">trade_intake_requests</span> (migration 0028) is not
             wired yet, so /start does not serve and nothing can arrive.
+          </>
+        ) : backend === "files" ? (
+          <>
+            Source: <span className="ops-mono">data/intake/</span>, newest first.
+          </>
+        ) : (
+          <>
+            Source: the live database, <span className="ops-mono">trade_intake_requests</span>, newest first.
           </>
         )}{" "}
         Every field is unconfirmed until an operator checks it.

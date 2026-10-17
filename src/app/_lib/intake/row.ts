@@ -4,8 +4,9 @@ import type { StoredIntake, TradeIntakeRecord } from "./store";
 
 /**
  * One `trade_intake_requests` row (migration 0028), and the mapping both ways.
- * The postgres adapter that implements `TradeIntakeTable` inserts
- * `toIntakeRow(record)` and parses what it reads with `IntakeRowRaw`, so the
+ * The postgres adapter (`TradeIntakeWriter` here, `TradeIntakeReader` in
+ * `src/app/_lib/ops/intake.ts`) inserts `toIntakeRow(record)` and parses
+ * what it reads with `IntakeRowRaw`, so the
  * column names live in one place. `row.test.ts` checks them against 0028.
  */
 

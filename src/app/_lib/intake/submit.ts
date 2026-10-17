@@ -1,6 +1,6 @@
 import type { ThrottleRule, ThrottleVerdict } from "@/app/_lib/accounts/throttle";
 import { intakeValues, parseIntakeForm, type IntakeErrors, type IntakeValues } from "./schema";
-import type { TradeIntakeTable } from "./store";
+import type { TradeIntakeWriter } from "./store";
 
 /**
  * The /start submission, apart from Next.js so it tests without a request.
@@ -23,8 +23,6 @@ export type IntakeState =
   | { status: "unavailable" }
   | { status: "sent" };
 
-export const INTAKE_IDLE: IntakeState = { status: "idle" };
-
 export function intakeThrottleRules(client: string, email: string): readonly ThrottleRule[] {
   return [
     { key: `intake:client:${client}`, limit: INTAKE_PER_CLIENT_PER_HOUR, windowSeconds: 3600 },
@@ -33,7 +31,7 @@ export function intakeThrottleRules(client: string, email: string): readonly Thr
 }
 
 export interface SubmitDeps {
-  store: TradeIntakeTable | null;
+  store: TradeIntakeWriter | null;
   throttle: (rules: readonly ThrottleRule[]) => Promise<ThrottleVerdict>;
   client: string;
   now?: Date;

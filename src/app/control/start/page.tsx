@@ -4,6 +4,7 @@ import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "../_components/launch-flags";
 import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
+import { submitStartAction } from "./actions";
 import { START_CSS } from "./start-css";
 import { StartForm } from "./start-form";
 import { StartSent } from "./start-form-view";
@@ -33,7 +34,11 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       <SiteHeader />
       <main className="st">
         <div className="np-container">
-          {sent ? <StartSent /> : <StartForm links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />}
+          {sent ? (
+            <StartSent />
+          ) : (
+            <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />
+          )}
         </div>
       </main>
       <SiteFooter />
