@@ -100,3 +100,11 @@ export function stateName(code: string | null | undefined): string | null {
 export function timeZoneForState(code: string | null | undefined): string {
   return (code && BY_CODE.get(code)?.timeZone) || DEFAULT_TIME_ZONE;
 }
+
+/**
+ * The zone owner facing times use for a business: its `business_facts.region`
+ * read as a state, Eastern when there is none or it is not a state (ADR-0033).
+ */
+export function ownerTimeZone(region: string | null | undefined): string {
+  return timeZoneForState(normalizeState(region));
+}

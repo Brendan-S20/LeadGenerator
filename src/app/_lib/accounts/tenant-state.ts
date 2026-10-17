@@ -1,5 +1,7 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { loadProspect } from "@/app/_lib/sites/store";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { subscriptionLifecycleFromEnv, type SubscriptionInspection, type SubscriptionReader } from "@/lib/providers/billing";
 import { isFullInspection, type BillingRead } from "./billing-lines";
@@ -27,6 +29,20 @@ export async function tenantDomainOf(slug: string, backend: DataBackend = BACKEN
   if (backend === "files") return { kind: "none" };
   const tenant = await storeDb().tenants.getBySlug(slug);
   return tenant?.customDomain ? { kind: "brought" } : { kind: "none" };
+}
+
+/**
+ * The zone owner facing dates use for this tenant: its confirmed state
+ * (`business_facts.region`), Eastern when the record names none or cannot
+ * be read (ADR-0033). A failed read never stops a notice; it only falls
+ * back to Eastern, which is what every notice said before.
+ */
+export async function ownerTimeZoneOf(slug: string): Promise<string> {
+  try {
+    return ownerTimeZone((await loadProspect(slug))?.facts.region);
+  } catch {
+    return ownerTimeZone(null);
+  }
 }
 
 /**

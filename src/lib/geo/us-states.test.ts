@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { US_STATE_CODES, US_STATE_LIST, normalizeState, stateName, timeZoneForState } from "./us-states";
+import { US_STATE_CODES, US_STATE_LIST, normalizeState, ownerTimeZone, stateName, timeZoneForState } from "./us-states";
 
 describe("US_STATE_LIST", () => {
   it("has the fifty states plus DC, each code once", () => {
@@ -43,6 +43,13 @@ describe("timeZoneForState", () => {
   it("defaults to Eastern for an unknown or missing state", () => {
     expect(timeZoneForState(null)).toBe("America/New_York");
     expect(timeZoneForState("ZZ")).toBe("America/New_York");
+  });
+
+  it("reads a business's region, code or name, to its zone", () => {
+    expect(ownerTimeZone("Texas")).toBe("America/Chicago");
+    expect(ownerTimeZone("ca")).toBe("America/Los_Angeles");
+    expect(ownerTimeZone(undefined)).toBe("America/New_York");
+    expect(ownerTimeZone("Ontario")).toBe("America/New_York");
   });
 
   it("names a state from its code", () => {

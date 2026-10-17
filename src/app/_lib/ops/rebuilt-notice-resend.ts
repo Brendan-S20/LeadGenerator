@@ -158,6 +158,8 @@ export interface RebuiltResendDeps {
   /** Compliance's approval of the wording. Defaults to `G1_NOTICE_APPROVED`. */
   readonly approved?: boolean;
   readonly now: () => Date;
+  /** The business's own zone for the date in the email (ADR-0033). Eastern when absent. */
+  readonly timeZone?: (slug: string) => Promise<string>;
 }
 
 interface ResendReady {
@@ -228,8 +230,16 @@ export async function resendRebuiltNotice(slug: string, deps: RebuiltResendDeps)
     if (typeof ready === "string") return { kind: "refused", reason: ready };
     let message;
     try {
+      const timeZone = deps.timeZone ? await deps.timeZone(slug) : undefined;
       message = composeSiteRebuiltEmail(
-        { to: ready.to, replyTo: ready.replyTo, businessName: ready.businessName, rebuiltAt: ready.owed.rebuiltAt, siteUrl: ready.siteUrl },
+        {
+          to: ready.to,
+          replyTo: ready.replyTo,
+          businessName: ready.businessName,
+          rebuiltAt: ready.owed.rebuiltAt,
+          siteUrl: ready.siteUrl,
+          ...(timeZone ? { timeZone } : {}),
+        },
         deps.now(),
       );
     } catch {

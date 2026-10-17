@@ -29,6 +29,7 @@ import { buildCandidate, type Candidate, type CandidateRequest } from "./candida
 import { paidFactsRefusal, type PaidFactsRefusal } from "./facts-confirmed";
 import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { renderFromInputs } from "./render";
 import { gateServedBytes } from "./served-gate";
 import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardRecord, ServedSite } from "./store";
@@ -587,7 +588,14 @@ async function sendNotice(record: ProspectRecord, createdAt: string, notice: Not
   refuseSampleTenant(record.slug, "transactional_email", record.facts);
   try {
     const message = composeSiteRebuiltEmail(
-      { to: notice.to, replyTo: notice.replyTo, businessName: record.facts.displayName, rebuiltAt: createdAt, siteUrl: notice.siteUrl },
+      {
+        to: notice.to,
+        replyTo: notice.replyTo,
+        businessName: record.facts.displayName,
+        rebuiltAt: createdAt,
+        siteUrl: notice.siteUrl,
+        timeZone: ownerTimeZone(record.facts.region),
+      },
       now(),
     );
     await notice.email.send(message);
