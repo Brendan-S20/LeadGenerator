@@ -212,6 +212,58 @@ Revoke the old key after the redeploy.
 
 ---
 
+## 5a. Stripe, test mode: one 4242 purchase
+
+Do this before section 5. It moves no money. Checkout and the signed webhook are built (ADR-0031)
+but have never run against Stripe; this run is their first proof. Keep the Stripe Dashboard in
+**Test mode** (the toggle at the top right) the whole time.
+
+1. **Test key.** Developers, API keys: copy the test secret key (`sk_test_`).
+2. **Product and price.** On your machine, from the repo:
+   `STRIPE_SECRET_KEY=sk_test_... npx tsx scripts/stripe-test-setup.ts`
+   It refuses a live key, creates "CustomerReady Foundation" at $149 a month (or reuses it on a
+   second run), and prints the `STRIPE_PRICE_FOUNDATION=price_...` line.
+3. **Account settings (test mode).** Settings, Business: the public business name and the statement
+   descriptor read CustomerReady. Settings, Billing, Customer portal: as in section 5, item 4.
+4. **Webhook endpoint.** Developers, Webhooks, Add endpoint:
+   - URL: `https://<CONTROL_DOMAIN>/api/billing/stripe` (today `https://customerready.app/api/billing/stripe`).
+   - Events, exactly these four: `checkout.session.completed`, `customer.subscription.deleted`,
+     `invoice.payment_failed`, `invoice.paid`.
+   - After saving, reveal the signing secret (`whsec_`).
+5. **Vercel environment** (Preview and Production): `STRIPE_SECRET_KEY` (the test key),
+   `STRIPE_PRICE_FOUNDATION`, `STRIPE_WEBHOOK_SECRET`. `DATA_BACKEND=postgres` is already set.
+   Leave `BILLING_LIVE_ENABLED` unset. Redeploy so the new values load.
+6. **Buy it.** Use a real tenant you claimed yourself, never a sample. Sign in at `/account`,
+   confirm the facts if that step shows, press Choose Foundation. Our summary page shows the TEST
+   MODE banner and "Start My Site, Test Mode". Press it: you land on Stripe's test checkout. Before
+   paying, screenshot that page at 390 and 1280 for compliance (INV-28, ROSCA (2)): the name, $149 a
+   month in USD, no trial, no promotion code field, a subscribe button. Pay with card
+   `4242 4242 4242 4242`, any future date, any CVC, any ZIP.
+7. **Check `/account`.** You come back to the account page. Within a few seconds (refresh once) the
+   plan reads active on Foundation, in test mode, with one TEST receipt.
+8. **Check Stripe.** Developers, Webhooks, the endpoint: `checkout.session.completed` and
+   `invoice.paid` delivered with 200. A 400 means the signing secret in Vercel does not match the
+   endpoint's; a 500 means a read or a write failed and Stripe will retry.
+9. **Check `/ops`.** The tenant's row shows the subscription active, test.
+10. **Replay.** On the endpoint page, open the `checkout.session.completed` delivery and Resend it.
+    It answers 200 and nothing on `/account` or `/ops` changes.
+11. **Cancel.** On `/account`, cancel. The page shows the canceled plan. In Stripe the subscription
+    reads canceled, and its `customer.subscription.deleted` delivery answers 200 with nothing
+    further changing (the record already moved when you pressed cancel).
+12. Write the run in the journal: the date, the session id (`cs_test_...`, not the URL), each check
+    above passed or not, and where the screenshots are.
+
+The past-due path (a failed renewal, then a paid retry) is proven by the route tests, not yet
+against Stripe. It needs a test clock and joins the card-update proof owed under ADR-0025's
+addendum.
+
+To try it on your own machine instead of Vercel: run the app with `DATA_BACKEND=postgres` and the
+three Stripe values in `.env.local`, and forward the webhook with the Stripe CLI
+(`stripe listen --forward-to localhost:3000/api/billing/stripe`, which prints its own `whsec_`
+secret to use for that session).
+
+---
+
 ## 5. Stripe, live
 
 Note: the account page reads pause and cancel state from Stripe. Until a Stripe key (test or live)
@@ -230,9 +282,10 @@ Billing runs on test keys today. When you are ready to charge:
    checks this on every card-update request and refuses if anything else is on.
 5. Settings, Billing, Subscriptions and emails, "after the last retry": tell the queen which you
    pick (cancel, mark unpaid, or leave past due). Each needs its own reviewed wording before live.
-6. Webhook endpoint: not yet. The old `/api/billing/webhook` route is a local test stand-in and now
-   refuses every request outside local development. The signed Stripe webhook route and Stripe
-   checkout are still to be built; the queen will give you the endpoint URL when they are.
+6. Webhook endpoint: in live mode, add the same endpoint as section 5a, item 4, with the same four
+   events, and put its live signing secret in `STRIPE_WEBHOOK_SECRET`. Live mode has its own
+   endpoint and its own secret. The old `/api/billing/webhook` route is a local test stand-in that
+   refuses every request outside local development; it is never the endpoint.
 7. `BILLING_LIVE_ENABLED=true`, last. The code refuses a live key without this flag, so a live key
    set by mistake can never charge or cancel anyone. Compliance's L10 list (docs/03, INV-28) must be
    closed first.

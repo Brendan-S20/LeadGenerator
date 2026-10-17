@@ -28,11 +28,13 @@ import {
  * not deduped, which is correct. A paid invoice is keyed by its own invoice
  * id instead, so a replay never writes a second receipt row.
  *
- * An event from the signed Stripe route also carries Stripe's event id
- * (`providerEventId`), recorded as `stripe_event:<evt id>` beside the content
- * key: a replay is a no-op by either. The route fixes `occurredAt` from the
- * event itself (Stripe's `created`, or a subscription's own end), never the
- * clock, so the content key is stable across replays too.
+ * An event from the signed Stripe route carries Stripe's event id
+ * (`providerEventId`) and is keyed by it, `stripe_event:<evt id>`: a replay
+ * is a no-op, and two distinct events never collide. A paid invoice keeps its
+ * invoice key and records the event id beside it. A cancel the customer made
+ * from the account page is applied there first; Stripe's later
+ * `customer.subscription.deleted` then meets a canceled record, which the
+ * route answers 200 without a change.
  */
 
 /**
@@ -59,15 +61,20 @@ export interface HandleBillingEventResult {
   record: SubscriptionRecord;
 }
 
+/** Stripe's webhook event id (`evt_...`). */
+const PROVIDER_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
+
 function eventKey(event: BillingEvent): string {
   if (event.type === "invoice.paid") return `invoice.paid:${event.invoiceId}`;
+  // A webhook event is keyed by Stripe's own id: two different events can
+  // share a type, a session and a second, and must not dedupe each other.
+  if (typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId)) return `stripe_event:${event.providerEventId}`;
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
 }
 
-/** Stripe's webhook event id, kept beside the content key so a replay is a no-op by id too. */
-const PROVIDER_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
-
+/** A paid invoice from the webhook also records its event id, so a replay is a no-op by id as well as by invoice. */
 function providerEventKey(event: BillingEvent): string | null {
+  if (event.type !== "invoice.paid") return null;
   return typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId) ? `stripe_event:${event.providerEventId}` : null;
 }
 

@@ -158,6 +158,35 @@ export async function cancelAction(): Promise<void> {
 }
 
 /**
+ * The customer's own cancel of a Stripe subscription: ends it now
+ * (`immediately`, ADR-0025 decision 3: no final invoice, no proration, open
+ * invoices voided), then moves the record through the webhook's own handler
+ * with the date Stripe reports the subscription ended. The webhook's later
+ * `customer.subscription.deleted` carries that same date, so it finds the
+ * event already applied. False on any billing refusal or error (the gate,
+ * `invoices_not_voided`, a failed read): no record change, no notice, and a
+ * repeat click finishes the job.
+ */
+async function cancelOnStripe(slug: string, sessionId: string, tier: Parameters<typeof handleBillingEvent>[0]["tier"] | null): Promise<boolean> {
+  let result: SubscriptionCancelResult;
+  try {
+    result = await stripeBillingProvider().subscriptions.cancel({ sessionId, timing: "immediately" });
+  } catch (err) {
+    if (isBillingError(err)) return false;
+    throw err;
+  }
+  // Every active record has its tier; without one the webhook moves it instead.
+  if (tier === null) return true;
+  try {
+    await handleBillingEvent({ type: "subscription.canceled", sessionId, tenantSlug: slug, tier, occurredAt: result.effectiveAt, test: result.test });
+  } catch (err) {
+    // The webhook got there first: the record is already canceled.
+    if (!(err instanceof IllegalTransitionError)) throw err;
+  }
+  return true;
+}
+
+/**
  * Past due: "Update your card" (L10-gg5, docs/03 INV-28 sprint hh ruling).
  * Opens the provider's card update page (`subscriptions.portalSession`,
  * through `billingPortalFromEnv`, the fake in files-mode development) for the

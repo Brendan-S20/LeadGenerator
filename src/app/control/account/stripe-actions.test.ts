@@ -1,0 +1,239 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BillingEvent } from "@/lib/providers/billing";
+
+/**
+ * The account page's two money actions once Stripe is wired (ADR-0031):
+ *
+ *   Choose Foundation  uses the Stripe adapter when `checkoutUsesStripe`
+ *                      (database backend and a Stripe key), with the account
+ *                      page as the return URL from the app's own origin
+ *                      helper, and writes no checkout context to disk; files
+ *                      mode keeps the fake.
+ *   Cancel             goes to whichever provider opened the session: a fake
+ *                      `cs_test_fake_` session to the fake, any other to the
+ *                      Stripe adapter and its gate (L10-gg6), whatever
+ *                      checkout uses now.
+ *
+ * The real Stripe adapter runs against a scripted `fetch`; no request leaves
+ * the process and the key is a fixed fake.
+ */
+
+const TEST_KEY = "sk_test_51FAKEkeyForTestsOnly0123456789";
+const LIVE_KEY = "sk_live_51FAKEliveKeyNeverReal0123456789";
+const PRICE = "price_1TESTfoundation149";
+const SLUG = "alpha-roofing";
+const STRIPE_SESSION = "cs_test_a1B2realStripe";
+const SUB = "sub_1TESTcancel";
+const ENDED_AT = 1_760_000_000;
+
+interface Call {
+  method: string;
+  path: string;
+  body: string | null;
+}
+
+const state = vi.hoisted(() => ({
+  stripe: false,
+  env: {} as Record<string, string | undefined>,
+  calls: [] as Call[],
+  records: {} as Record<string, unknown>,
+  handled: [] as unknown[],
+  handlerError: null as Error | null,
+  fakeCanceled: [] as string[],
+  fakeCreated: [] as string[],
+  contextsSaved: [] as string[],
+}));
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }), cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { to });
+  },
+}));
+vi.mock("@/app/_lib/accounts/current-session", () => ({ currentSession: async () => ({ slug: SLUG, accountId: "acct_a", email: "owner@alpha.test" }) }));
+vi.mock("@/app/_lib/billing/store", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/billing/store")>()),
+  loadSubscription: async (slug: string) => state.records[slug],
+}));
+vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
+vi.mock("@/app/_lib/accounts/fact-confirm", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/accounts/fact-confirm")>()),
+  loadFactsGate: async () => ({ kind: "off" }),
+}));
+vi.mock("@/app/_lib/sites/store", () => ({ loadProspect: async () => null }));
+vi.mock("@/app/_lib/billing/checkout-context", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/billing/checkout-context")>()),
+  saveCheckoutContext: (ctx: { sessionId: string }) => void state.contextsSaved.push(ctx.sessionId),
+}));
+vi.mock("@/app/_lib/billing/webhook", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/billing/webhook")>()),
+  handleBillingEvent: async (event: BillingEvent) => {
+    state.handled.push(event);
+    if (state.handlerError) throw state.handlerError;
+    return { applied: true, record: state.records[event.tenantSlug] };
+  },
+}));
+vi.mock("@/app/_lib/billing/bootstrap", () => {
+  const fake = {
+    async createCheckoutSession(args: { tenantSlug: string }) {
+      state.fakeCreated.push(args.tenantSlug);
+      return { sessionId: "cs_test_fake_new1", redirectPath: "/checkout/fake/cs_test_fake_new1", live: false };
+    },
+    async cancelSubscription(sessionId: string) {
+      state.fakeCanceled.push(sessionId);
+    },
+    onEvent() {},
+  };
+  return { ensureBillingProvider: () => {}, currentFakeBilling: () => fake, __fake: fake };
+});
+vi.mock("@/lib/providers", async (orig) => {
+  const bootstrap = (await import("@/app/_lib/billing/bootstrap")) as unknown as { __fake: unknown };
+  return { ...(await orig<typeof import("@/lib/providers")>()), providers: () => ({ billing: bootstrap.__fake }) };
+});
+vi.mock("@/lib/providers/billing", async (orig) => {
+  const real = await orig<typeof import("@/lib/providers/billing")>();
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const subscription = (overrides: Record<string, unknown> = {}) => ({
+    id: SUB,
+    object: "subscription",
+    livemode: false,
+    status: "active",
+    cancel_at: null,
+    cancel_at_period_end: false,
+    canceled_at: null,
+    ended_at: null,
+    pause_collection: null,
+    customer: "cus_PRIVATE",
+    items: { object: "list", data: [{ id: "si_1", current_period_end: ENDED_AT + 86_400 }] },
+    ...overrides,
+  });
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const method = (init?.method ?? "GET").toUpperCase();
+    state.calls.push({ method, path: url.pathname, body: typeof init?.body === "string" ? init.body : null });
+    if (method === "POST" && url.pathname === "/v1/checkout/sessions") {
+      const sent = new URLSearchParams(String(init?.body ?? ""));
+      return json({ id: STRIPE_SESSION, object: "checkout.session", livemode: false, mode: "subscription", url: `https://checkout.stripe.com/c/pay/${STRIPE_SESSION}`, client_reference_id: sent.get("client_reference_id") });
+    }
+    if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}`) return json({ id: STRIPE_SESSION, livemode: false, subscription: subscription(), customer: "cus_PRIVATE" });
+    if (method === "DELETE" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ status: "canceled", ended_at: ENDED_AT, canceled_at: ENDED_AT }));
+    if (method === "GET" && url.pathname === "/v1/invoices") return json({ object: "list", data: [], has_more: false });
+    return json({ error: { type: "invalid_request_error", code: "resource_missing" } }, 404);
+  }) as typeof fetch;
+  return {
+    ...real,
+    checkoutUsesStripe: () => state.stripe,
+    stripeBillingProvider: (opts: Parameters<typeof real.stripeBillingProvider>[0] = {}) =>
+      real.stripeBillingProvider({ ...opts, env: state.env, fetchImpl, logger: () => {}, sleep: async () => {} }),
+  };
+});
+
+const { chooseTierAction, cancelAction } = await import("./actions");
+const { emptySubscription } = await import("@/app/_lib/billing/store");
+const { IllegalTransitionError } = await import("@/app/_lib/billing/state");
+
+async function redirectOf(run: () => Promise<void>): Promise<string> {
+  try {
+    await run();
+  } catch (err) {
+    const to = (err as { to?: string }).to;
+    if (to) return to;
+    throw err;
+  }
+  throw new Error("the action did not redirect");
+}
+
+const foundation = () => {
+  const form = new FormData();
+  form.set("tier", "foundation");
+  return form;
+};
+
+beforeEach(() => {
+  state.stripe = false;
+  state.env = { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_PRICE_FOUNDATION: PRICE };
+  state.calls = [];
+  state.handled = [];
+  state.handlerError = null;
+  state.fakeCanceled = [];
+  state.fakeCreated = [];
+  state.contextsSaved = [];
+  state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "claimed" } };
+});
+
+describe("chooseTierAction", () => {
+  it("on Stripe: opens a test session for Foundation with the account page as the return, and sends the buyer to our summary first", async () => {
+    state.stripe = true;
+    expect(await redirectOf(() => chooseTierAction(foundation()))).toBe(`/checkout/${STRIPE_SESSION}`);
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /v1/checkout/sessions"]);
+    const sent = new URLSearchParams(state.calls[0]!.body ?? "");
+    expect(sent.get("client_reference_id")).toBe(SLUG);
+    expect(sent.get("line_items[0][price]")).toBe(PRICE);
+    expect(sent.get("success_url")).toBe("http://localhost:3000/account");
+    expect(sent.get("cancel_url")).toBe("http://localhost:3000/account");
+    // Stripe's session is the context: nothing is written to disk, and the fake is not used.
+    expect(state.contextsSaved).toEqual([]);
+    expect(state.fakeCreated).toEqual([]);
+  });
+
+  it("on Stripe, any refusal (a live key while live billing is off, no price) lands on the generic error line", async () => {
+    state.stripe = true;
+    state.env = { STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_FOUNDATION: PRICE };
+    expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_unavailable");
+    state.env = { STRIPE_SECRET_KEY: TEST_KEY };
+    expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_unavailable");
+    expect(state.calls).toEqual([]);
+    expect(state.fakeCreated).toEqual([]);
+  });
+
+  it("Growth stays refused before any provider", async () => {
+    state.stripe = true;
+    const form = new FormData();
+    form.set("tier", "growth");
+    expect(await redirectOf(() => chooseTierAction(form))).toBe("/account?error=cannot_choose_tier");
+    expect(state.calls).toEqual([]);
+  });
+
+  it("files mode keeps the fake: no Stripe request, a fake session and its disk context", async () => {
+    state.stripe = false;
+    expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/checkout/fake/cs_test_fake_new1");
+    expect(state.calls).toEqual([]);
+    expect(state.fakeCreated).toEqual([SLUG]);
+    expect(state.contextsSaved).toEqual(["cs_test_fake_new1"]);
+  });
+});
+
+describe("cancelAction: the provider that opened the session stops it", () => {
+  it("a fake session is canceled through the fake, even when checkout now uses Stripe", async () => {
+    state.stripe = true;
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1", live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
+    expect(state.fakeCanceled).toEqual(["cs_test_fake_old1"]);
+    expect(state.calls).toEqual([]);
+  });
+
+  it("a Stripe session is canceled at Stripe, immediately, and the record moves with the date Stripe reports", async () => {
+    state.stripe = false;
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
+    expect(state.fakeCanceled).toEqual([]);
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET /v1/checkout/sessions/${STRIPE_SESSION}`, `DELETE /v1/subscriptions/${SUB}`, "GET /v1/invoices"]);
+    expect(state.handled).toEqual([
+      { type: "subscription.canceled", sessionId: STRIPE_SESSION, tenantSlug: SLUG, tier: "foundation", occurredAt: new Date(ENDED_AT * 1000), test: true },
+    ]);
+  });
+
+  it("when the webhook already canceled the record, the cancel still lands on the canceled page", async () => {
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    state.handlerError = new IllegalTransitionError("canceled", "canceled");
+    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
+  });
+
+  it("a refusal at Stripe (a live key while live billing is off) changes nothing and lands on an error line", async () => {
+    state.env = { STRIPE_SECRET_KEY: LIVE_KEY };
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_failed");
+    expect(state.calls).toEqual([]);
+    expect(state.handled).toEqual([]);
+  });
+});
