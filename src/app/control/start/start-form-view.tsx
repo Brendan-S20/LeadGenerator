@@ -268,6 +268,8 @@ export function StartFormView({ state, action, links }: StartFormViewProps) {
             <TextField name="businessName" label={START_LABELS.businessName} help={START_HELP.businessName} autoComplete="organization" max={INTAKE_MAX.businessName} required {...common} />
             <FieldShell name="trade" label={START_LABELS.trade} error={errors.trade}>
               <select
+                // A select only reads defaultValue when it mounts, so the key remounts it with the trade from the last post.
+                key={values.trade ?? ""}
                 id={FIELD_ID("trade")}
                 name="trade"
                 className="np-input st-select"
