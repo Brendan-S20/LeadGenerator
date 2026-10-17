@@ -396,6 +396,62 @@ describe("fakeDb: interest", () => {
   });
 });
 
+describe("fakeDb: tradeIntake (0028)", () => {
+  const request = {
+    businessName: "Lakeshore Roofing",
+    trade: "roofing",
+    website: "https://lakeshoreroofing.com",
+    ownerName: "Sam Ortiz",
+    email: "sam@example.com",
+    phone: "6165550199",
+    acceptsTexts: true,
+    city: "Holland",
+    towns: ["Zeeland", "Saugatuck"],
+    services: ["Roof replacement", "Roof repair"],
+    hours: "Mon to Sat 8am to 5pm",
+    emergency: "no" as const,
+    license: "2102000123",
+    notes: "We also do gutters.",
+    consentEmail: true,
+    submittedAt: "2026-10-17T14:00:00Z",
+  };
+
+  it("round trips every field and lists newest first with id as the tiebreak", async () => {
+    const db = fakeDb();
+    const a = await db.tradeIntake.insert({ ...request, id: "aaaaaaaa-0000-4000-8000-000000000000", submittedAt: "2026-10-15T00:00:00Z" });
+    const b = await db.tradeIntake.insert({ ...request, id: "bbbbbbbb-0000-4000-8000-000000000000" });
+    const c = await db.tradeIntake.insert({ ...request, id: "cccccccc-0000-4000-8000-000000000000" });
+    const listed = await db.tradeIntake.listForOps();
+    expect(listed.map((r) => r.id)).toEqual([c.id, b.id, a.id]);
+    expect(listed[0]).toEqual({ ...request, id: c.id, submittedAt: "2026-10-17T14:00:00.000Z" });
+    expect(db.counts().tradeIntake).toBe(3);
+  });
+
+  it("is idempotent by id", async () => {
+    const db = fakeDb();
+    const id = "aaaaaaaa-0000-4000-8000-000000000000";
+    await db.tradeIntake.insert({ ...request, id });
+    await db.tradeIntake.insert({ ...request, id, businessName: "changed" });
+    expect((await db.tradeIntake.listForOps()).map((r) => r.businessName)).toEqual(["Lakeshore Roofing"]);
+  });
+
+  it("refuses what 0028's CHECKs refuse, by their names", async () => {
+    const db = fakeDb();
+    for (const column of ["businessName", "trade", "ownerName", "email", "phone", "city"] as const) {
+      const name = column.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+      await expectDbError(db.tradeIntake.insert({ ...request, [column]: "  " }), "constraint", `trade_intake_requests_${name}_check`);
+    }
+    await expectDbError(db.tradeIntake.insert({ ...request, services: [] }), "constraint", "trade_intake_requests_services_check");
+    await expectDbError(
+      db.tradeIntake.insert({ ...request, emergency: "maybe" as unknown as "yes" }),
+      "constraint",
+      "trade_intake_requests_emergency_check",
+    );
+    await expectDbError(db.tradeIntake.insert({ ...request, consentEmail: false }), "constraint", "trade_intake_requests_consent_email_check");
+    expect(db.counts().tradeIntake).toBe(0);
+  });
+});
+
 describe("fakeDb: suppressions (INV-25)", () => {
   const event = { id: SUPPRESSION_ID, normalizedEmail: "  Opted.Out@Example.com ", reason: "unsubscribe" as const, source: "unsubscribe_page", occurredAt: T0.toISOString() };
 
@@ -556,6 +612,8 @@ describe("the interface exposes exactly six deletes: three expired-row sweeps, t
       "subscriptions.listForOps",
       "tenantDomains.listForOps",
       "tenants.listForOps",
+      // /start requests (0028): no tenant exists yet, the operator's read, fenced (ADR-0017).
+      "tradeIntake.listForOps",
     ]);
     // The tenant-data lists not named listForOps take the slug first.
     expect(db.stockMedia.listBySlug.length).toBe(1);

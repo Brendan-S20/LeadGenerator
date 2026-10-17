@@ -43,6 +43,8 @@ export default async function OpsOverviewPage() {
         <a href="/ops/change-requests">Open owner change requests</a>
         {" · "}
         <a href="/ops/domains">Owner domains</a>
+        {" · "}
+        <a href="/ops/intake">Start requests</a>
       </p>
 
       <KpiTiles view={view} />
