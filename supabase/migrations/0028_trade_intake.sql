@@ -1,6 +1,7 @@
 -- 0028: trade intake requests, the /start form (ADR-0032, issue #25).
--- NOT APPLIED by the author. The queen applies migrations after the
--- scratch-Postgres suite. 0028 was reserved for this table and is applied
+-- APPLIED to north-leads on 2026-10-17 at 12:16 PM ET with Brendan's approval,
+-- recorded as version 20261017161613, name 0028_trade_intake (after a dry run
+-- inside BEGIN ... ROLLBACK the same day). 0028 was reserved for this table and is applied
 -- after 0029 (0029_lock_legacy_lead_tables.sql, already applied); nothing in
 -- 0029 touches this table, so the order does not matter to either.
 --

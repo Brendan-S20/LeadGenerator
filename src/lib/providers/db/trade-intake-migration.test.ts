@@ -24,8 +24,9 @@ function createdColumns(): string[] {
 }
 
 describe("0028_trade_intake.sql", () => {
-  it("says NOT APPLIED, that it follows 0029, names ADR-0032, and how to roll back", () => {
-    expect(SQL).toMatch(/NOT APPLIED/);
+  it("records where it was applied, that it follows 0029, names ADR-0032, and how to roll back", () => {
+    expect(SQL).toMatch(/APPLIED to north-leads on 2026-10-17/);
+    expect(SQL).toMatch(/version 20261017161613/);
     expect(SQL).toMatch(/after 0029/);
     expect(SQL).toMatch(/ADR-0032/);
     expect(SQL).toMatch(/drop table if exists trade_intake_requests/);

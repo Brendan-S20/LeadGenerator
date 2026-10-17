@@ -1,6 +1,6 @@
 # ADR-0032: The trade start form collects build facts, unconfirmed, behind a code flag
 
-- Status: **Proposed**, for Brendan's review in the PR that adds it. Migration 0028 is not applied.
+- Status: **Accepted** 2026-10-17 (Brendan approved PR #29). Migration 0028 applied to north-leads as version 20261017161613. START_FORM_LIVE stays off.
 - Date: 2026-10-17
 - Related: ADR-0003 (render from confirmed facts), ADR-0005 (providers), ADR-0017 (store swap and
   the ops fence), docs/03 ruling 2026-09-29 sprint kk F1 (the one email a visitor asks for), issue #25.

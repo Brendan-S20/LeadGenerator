@@ -16,7 +16,7 @@ import type { TradeIntakeData } from "./schema";
  * Backends (ADR-0017; `DATA_BACKEND` read once, at module load):
  *   - files: one JSON file per submission under `data/intake/` (gitignored,
  *     like `data/interest/`), or `NORTHLIGHT_INTAKE_DIR`.
- *   - postgres: `trade_intake_requests` (0028, NOT APPLIED) through
+ *   - postgres: `trade_intake_requests` (0028, applied 2026-10-17) through
  *     `Db.tradeIntake`, the way `/api/interest` uses `Db.interest`. The
  *     table's identity is a uuid; the files backend's was the file name.
  */
