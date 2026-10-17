@@ -64,9 +64,9 @@ describe("the legal pages are published from final files", () => {
     }
   });
 
-  it("/privacy says what the /start form keeps, beside the home page form section", () => {
+  it("/privacy says what the /start form keeps, beside the home page waitlist section", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
-    const home = html.indexOf("When you ask for a site on our home page");
+    const home = html.indexOf("When you join the waitlist on our home page");
     const start = html.indexOf("When you fill in our start form");
     expect(home).toBeGreaterThan(-1);
     expect(start).toBeGreaterThan(home);
