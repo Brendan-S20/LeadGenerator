@@ -167,4 +167,18 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
     expect(DRAFTS.terms).not.toContain("They say the same thing this page does");
     expect(DRAFTS.terms.replace(/\s+/g, " ")).toContain("These are the terms for CustomerReady. They are the whole deal.");
   });
+
+  it("terms section 1 sells only Foundation today and lists the photo link as coming", () => {
+    const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
+    expect(section1).toContain("Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.");
+    expect(section1).toContain("When you pay for Foundation, you get:");
+    expect(section1).not.toMatch(/any plan|All three plans include/);
+    const today = section1.slice(0, section1.indexOf("Coming, not included yet:"));
+    const coming = section1.slice(section1.indexOf("Coming, not included yet:"));
+    expect(today).not.toContain("A link to add photos from your phone.");
+    expect(coming).toContain("A link to add photos from your phone.");
+    for (const price of ["| Foundation | $149 a month |", "| Growth | $299 a month |", "| Command | $549 a month |"]) {
+      expect(DRAFTS.terms).toContain(price);
+    }
+  });
 });

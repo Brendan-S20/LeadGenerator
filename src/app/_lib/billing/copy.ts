@@ -150,7 +150,7 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   },
   growth: {
     ship: "Everything in Foundation.",
-    coming: null,
+    coming: `${COMING_PREFIX} Google Business Profile management.`,
   },
   command: {
     ship: "Everything in Growth.",
@@ -252,13 +252,6 @@ function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt
  */
 export function tierSummary(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): TierSummary {
   const summary = TIER_SUMMARIES[id];
-  if (id === "growth") {
-    const growth = tierById("growth");
-    return {
-      ship: summary.ship,
-      coming: `${COMING_PREFIX} Google Business Profile management. The price moves to $${growth.futurePriceUsd}/mo when it ships.`,
-    };
-  }
   if (id === "foundation" && !conditions.photo_links) {
     return { ...summary, ship: summary.ship.replace(` ${FOUNDATION_PHOTO_SENTENCE}`, "") };
   }
@@ -363,8 +356,10 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
-  // Issue #26: nothing can be bought yet, and the landing's button lands on the waitlist form.
+  // Issue #26: nothing can be bought from the landing, and its button lands on the waitlist form.
   statusOpen: "Waitlist open",
+  // Where the card's button posts to checkout (/account) or the owner is on the way there (/claim).
+  statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",
   // "Your domain is yours" cannot be true while a paid site has no domain, so it renders only under `domain_flow`.
@@ -478,6 +473,7 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.compareHeading,
     PRICING_PAGE.compareFirstColumn,
     PRICING_PAGE.statusOpen,
+    PRICING_PAGE.statusForSale,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,
     ...PRICING_PAGE.trust.map((item) => item.text),

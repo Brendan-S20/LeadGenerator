@@ -72,8 +72,12 @@ export function TierLadder({
   void gate;
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
-  // cards even when one carries a future price line.
+  // cards even when one pitch runs longer than the others.
   const rows = 5 + (anyRecommended ? 1 : 0);
+  // The open card's pill says what its button does: the landing's anchor joins
+  // the waitlist; on /account the button posts to checkout, and on /claim the
+  // owner reaches that button after signing in.
+  const openPill = anchorTo ? PRICING_PAGE.statusOpen : PRICING_PAGE.statusForSale;
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
@@ -95,7 +99,7 @@ export function TierLadder({
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
-                  <span className="status-pill status-open">{PRICING_PAGE.statusOpen}</span>
+                  <span className="status-pill status-open">{openPill}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}
@@ -105,7 +109,6 @@ export function TierLadder({
                   <span>${tier.priceUsd}</span>
                   <span className="price-cadence">/mo</span>
                 </p>
-                {tier.futurePriceUsd ? <p className="future-price">moving to ${tier.futurePriceUsd}</p> : null}
               </div>
               <p className="np-small promise">{lineup.promise}</p>
               {!tier.available ? (
@@ -204,7 +207,6 @@ const CSS = `
 .tier .price{margin:0;display:flex;align-items:baseline;gap:4px;font-size:46px;line-height:1;font-weight:800;letter-spacing:-.02em}
 .tier-soon .price{color:var(--np-ink-muted)}
 .price-cadence{font-size:15px;line-height:1.2;font-weight:600;color:var(--np-ink-muted);letter-spacing:0}
-.future-price{margin:0;font-size:13px;line-height:1.4;color:var(--np-ink-muted)}
 .promise{margin:0;min-height:44px;font-size:15px;line-height:1.45;color:var(--np-ink)}
 .feature-block{display:flex;flex-direction:column;gap:12px;flex:1;padding-top:18px;border-top:1px solid var(--np-line)}
 .lead-in{margin:0;font-size:13px;font-weight:700;color:var(--np-ink)}

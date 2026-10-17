@@ -555,6 +555,25 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
   });
 
+  it("the Foundation pill matches its button: Waitlist open beside the waitlist anchor, Open beside Choose", async () => {
+    const pill = (label: string) => `<span class="status-pill status-open">${label}</span>`;
+    const anchored = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started" })));
+    expect(anchored).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(anchored).toContain(`>${WAITLIST_BUTTON_LABEL}</a>`);
+    expect(anchored).not.toContain(pill(PRICING_PAGE.statusForSale));
+    const choosing = foundationCard(renderToStaticMarkup(createElement(TierLadder, { onAction: async () => undefined })));
+    expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
+    expect(choosing).toContain(`>${tierButtonLabel("Foundation")}</button>`);
+    expect(choosing).not.toContain(PRICING_PAGE.statusOpen);
+    // /claim: no button on the card; the owner reaches Choose on /account after signing in.
+    const informational = foundationCard(renderToStaticMarkup(createElement(TierLadder, {})));
+    expect(informational).toContain(pill(PRICING_PAGE.statusForSale));
+    expect(informational).not.toContain(PRICING_PAGE.statusOpen);
+    expect(PRICING_PAGE.statusForSale).toBe("Open");
+    const html = await landing();
+    expect(foundationCard(html)).toContain(pill(PRICING_PAGE.statusOpen));
+  });
+
   it("the ship line carries the photo sentence only while photo links reach real owners, in every billing mode", () => {
     const off = tierSummary("foundation", NO_CONDITIONS_MET).ship;
     const on = tierSummary("foundation", { ...NO_CONDITIONS_MET, photo_links: true }).ship;
@@ -1214,7 +1233,6 @@ const LABELS = new Set<string>([
   HERO_BUTTON,
   WAITLIST_BUTTON_LABEL,
   "/mo",
-  "moving to $299",
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}`, `$${t.priceUsd}/mo`]),
   // 14.4's figures and the run's date, from LANDING_PROOF_RUN, never typed
   // (kk4 C1 and C2, ruling ll1 V5-P5).

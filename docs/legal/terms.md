@@ -8,7 +8,9 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## 1. What you get today
 
-When you pay for any plan, you get:
+Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.
+
+When you pay for Foundation, you get:
 
 - A website written from facts you confirm.
 - Hosting for that site, with a secure connection.
@@ -20,7 +22,7 @@ Coming, not included yet:
 
 - A link to add photos from your phone.
 
-All three plans include the same thing today. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
+Growth and Command will open for sale when the things they add are built. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 
