@@ -24,9 +24,34 @@
  */
 
 import type { BillingEnv, SubscriptionControls } from "./lifecycle";
-import { STRIPE_SECRET_KEY_ENV } from "./lifecycle";
+import { billingGateOf, STRIPE_SECRET_KEY_ENV } from "./lifecycle";
 import type { SubscriptionPortal } from "./portal";
 import { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
+
+/**
+ * Which provider opens a customer's checkout (the account's Choose
+ * Foundation), decided at call time:
+ *
+ *   DATA_BACKEND=postgres and STRIPE_SECRET_KEY is a Stripe key   Stripe. Its
+ *       gate then decides: a test key opens a test session; a live key
+ *       refuses `live_disabled` until BILLING_LIVE_ENABLED=true. A live key
+ *       never falls back to the fake.
+ *   anything else (files mode, or no usable key)                  the fake,
+ *       as before. Files mode keeps the fake even with a key set, so local
+ *       development and the test suite never reach Stripe by accident.
+ */
+export function checkoutUsesStripe(env: BillingEnv = process.env): boolean {
+  return env.DATA_BACKEND?.trim() === "postgres" && billingGateOf(env) !== "unconfigured";
+}
+
+/**
+ * True for a session the fake opened (`cs_test_fake_...`). The customer's
+ * cancel goes back to whichever provider started the subscription: a fake
+ * session to the fake, any other to Stripe, whatever is configured now.
+ */
+export function sessionOpenedByFake(sessionId: string): boolean {
+  return sessionId.startsWith("cs_test_fake_");
+}
 
 /** The same choice as the lifecycle's, for the one call on it that needs a key. */
 function useStripe(env: BillingEnv): boolean {

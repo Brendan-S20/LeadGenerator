@@ -27,6 +27,12 @@ import {
  * session (a second, later payment failure) carries a new `occurredAt` and is
  * not deduped, which is correct. A paid invoice is keyed by its own invoice
  * id instead, so a replay never writes a second receipt row.
+ *
+ * An event from the signed Stripe route also carries Stripe's event id
+ * (`providerEventId`), recorded as `stripe_event:<evt id>` beside the content
+ * key: a replay is a no-op by either. The route fixes `occurredAt` from the
+ * event itself (Stripe's `created`, or a subscription's own end), never the
+ * clock, so the content key is stable across replays too.
  */
 
 /**
@@ -58,6 +64,13 @@ function eventKey(event: BillingEvent): string {
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
 }
 
+/** Stripe's webhook event id, kept beside the content key so a replay is a no-op by id too. */
+const PROVIDER_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
+
+function providerEventKey(event: BillingEvent): string | null {
+  return typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId) ? `stripe_event:${event.providerEventId}` : null;
+}
+
 export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
@@ -66,8 +79,9 @@ export async function handleBillingEvent(
   refuseSampleTenant(event.tenantSlug, "billing");
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
+  const byId = providerEventKey(event);
 
-  if (record.processedEventKeys.includes(key)) {
+  if (record.processedEventKeys.includes(key) || (byId !== null && record.processedEventKeys.includes(byId))) {
     return { applied: false, record };
   }
   const eventLive = !event.test;
@@ -101,6 +115,7 @@ export async function handleBillingEvent(
   // the environment. The account page keys its mode-worded lines on it.
   record.live = eventLive;
   record.processedEventKeys.push(key);
+  if (byId !== null) record.processedEventKeys.push(byId);
   await saveSubscription(record, root);
   return { applied: true, record };
 }

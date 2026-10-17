@@ -49,7 +49,8 @@ export type WebhookSignatureResult =
   | { readonly ok: false; readonly problem: WebhookSignatureProblem };
 
 export interface VerifyStripeSignatureArgs {
-  readonly rawBody: string;
+  /** The exact bytes Stripe sent. A string is taken as their UTF-8 text; the route passes the bytes. */
+  readonly rawBody: string | Uint8Array;
   readonly header: string | null | undefined;
   readonly secret: string | null | undefined;
   readonly now: Date;
@@ -57,8 +58,11 @@ export interface VerifyStripeSignatureArgs {
   readonly toleranceSeconds?: number;
 }
 
-function expectedSignature(secret: string, timestamp: string, rawBody: string): Buffer {
-  return createHmac("sha256", secret).update(`${timestamp}.${rawBody}`, "utf8").digest();
+function expectedSignature(secret: string, timestamp: string, rawBody: string | Uint8Array): Buffer {
+  const hmac = createHmac("sha256", secret).update(`${timestamp}.`, "utf8");
+  if (typeof rawBody === "string") hmac.update(rawBody, "utf8");
+  else hmac.update(rawBody);
+  return hmac.digest();
 }
 
 export function verifyStripeSignature(args: VerifyStripeSignatureArgs): WebhookSignatureResult {
@@ -99,6 +103,6 @@ export function verifyStripeSignature(args: VerifyStripeSignatureArgs): WebhookS
  * The header Stripe would send for `rawBody` at `timestamp`. For tests and
  * the local runbook only: production never signs anything.
  */
-export function stripeSignatureHeader(rawBody: string, secret: string, timestamp: number): string {
+export function stripeSignatureHeader(rawBody: string | Uint8Array, secret: string, timestamp: number): string {
   return `t=${timestamp},v1=${expectedSignature(secret, String(timestamp), rawBody).toString("hex")}`;
 }

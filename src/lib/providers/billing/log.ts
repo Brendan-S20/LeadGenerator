@@ -26,7 +26,9 @@ export interface BillingLogRecord {
     | "createPortalSession"
     | "readCheckoutStatus"
     | "retrieveInvoice"
-    | "findCheckoutSession";
+    | "findCheckoutSession"
+    | "readCheckoutContext"
+    | "receiveWebhook";
   readonly attempt: number;
   readonly ms: number;
   readonly status?: number;
@@ -38,6 +40,13 @@ export interface BillingLogRecord {
   readonly stripeCode?: string;
   /** Which key mode the call ran under. Never the key. */
   readonly mode?: "test" | "live";
+  /** `receiveWebhook` only: what became of the delivery. */
+  readonly webhook?: "refused" | "ignored" | "delivered";
+  /** `receiveWebhook` only: why, as a fixed identifier (`mismatch`, `unhandled_type`), never a body field. */
+  readonly reason?: string;
+  /** `receiveWebhook` only: Stripe's event id and type, both identifiers. */
+  readonly eventId?: string;
+  readonly eventType?: string;
 }
 
 export type BillingLogger = (record: BillingLogRecord) => void;

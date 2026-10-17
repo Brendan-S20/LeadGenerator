@@ -3,7 +3,17 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
-import { billingPortalFromEnv, isAvailableTierId, isTierId } from "@/lib/providers/billing";
+import {
+  billingPortalFromEnv,
+  checkoutUsesStripe,
+  isAvailableTierId,
+  isBillingError,
+  isTierId,
+  sessionOpenedByFake,
+  stripeBillingProvider,
+  type SubscriptionCancelResult,
+} from "@/lib/providers/billing";
+import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import { accountReturnUrl, openCardUpdate } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
@@ -60,6 +70,27 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
     throw err;
   }
 
+  // Stripe when the deployment runs on the database with a Stripe key
+  // (`checkoutUsesStripe`); files mode keeps the fake below. The gate decides
+  // in the adapter: a test key opens a test session, a live key refuses until
+  // BILLING_LIVE_ENABLED. Any refusal lands on the generic error line. Nothing
+  // is written to disk: the summary page reads the session back from Stripe
+  // (ADR-0031). Stripe sends the buyer back to the account page either way.
+  if (checkoutUsesStripe(process.env)) {
+    let opened: { sessionId: string };
+    try {
+      opened = await stripeBillingProvider().createCheckoutSession({
+        tenantSlug: session.slug,
+        tier,
+        returnUrl: accountReturnUrl(originFromHeaders(await headers())),
+      });
+    } catch (err) {
+      if (isBillingError(err)) redirect(publicPath("/account?error=checkout_unavailable"));
+      throw err;
+    }
+    redirect(publicPath(`/checkout/${encodeURIComponent(opened.sessionId)}`));
+  }
+
   ensureBillingProvider();
   const billing = providers().billing!;
   const result = await billing.createCheckoutSession({ tenantSlug: session.slug, tier });
@@ -95,8 +126,15 @@ export async function cancelAction(): Promise<void> {
     throw err;
   }
 
-  const billing = currentFakeBilling();
-  await billing.cancelSubscription(subscription.activeSessionId);
+  // The provider that opened the session stops it (L10-gg6): a fake session
+  // through the fake, any other through the Stripe adapter and its gate,
+  // whatever checkout uses now.
+  const sessionId = subscription.activeSessionId;
+  if (sessionOpenedByFake(sessionId)) {
+    await currentFakeBilling().cancelSubscription(sessionId);
+  } else if (!(await cancelOnStripe(session.slug, sessionId, subscription.tier))) {
+    redirect(publicPath("/account?error=cancel_failed"));
+  }
 
   // The customer's own cancel notice, the approved `subscription_canceled`
   // wording (INV-28 ruling 2026-09-27 item 6). Sent from here and nowhere
