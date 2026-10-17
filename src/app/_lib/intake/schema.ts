@@ -3,7 +3,7 @@ import type { PackId } from "@/lib/industry/packs";
 
 /**
  * The /start form's shape: what a trade owner tells us so ops can build a
- * site from it. ADR-0031 (trade start form).
+ * site from it. ADR-0032 (trade start form).
  *
  * Every field maps to a `business_facts` key or to something ops needs to
  * collect one. Nothing here is a confirmed fact yet: ops still confirms each

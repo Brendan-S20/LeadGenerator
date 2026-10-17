@@ -10,12 +10,12 @@ import { StartForm } from "./start-form";
 import { StartSent } from "./start-form-view";
 
 /**
- * `/start` on the control host: the trade start form (ADR-0031). The
+ * `/start` on the control host: the trade start form (ADR-0032). The
  * middleware already rewrites control-host paths to `/control/*`.
  *
  * 404 unless `startFormServesNow()` (see `src/app/_lib/intake/flag.ts`):
  * files mode serves for local dev and screenshots; postgres mode needs
- * `START_FORM_LIVE` and a wired store. `?sent=1` is the confirmation the
+ * `START_FORM_LIVE`. `?sent=1` is the confirmation the
  * action redirects to, so a reload never posts twice.
  */
 export const dynamic = "force-dynamic";

@@ -3,15 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ThrottleRule, ThrottleVerdict } from "@/app/_lib/accounts/throttle";
+import { setStoreDbForTests } from "@/app/_lib/data-backend";
+import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import { INTAKE_HONEYPOT, parseIntakeForm } from "./schema";
 import { filesIntakeReader, intakeReaderFor, loadIntakeView, type TradeIntakeReader } from "@/app/_lib/ops/intake";
 import { filesIntakeStore, intakeStoreFor, type TradeIntakeWriter } from "./store";
 import { intakeThrottleRules, submitIntake } from "./submit";
 
 /**
- * The files store's round trip, through the same `submitIntake` the /start
- * action calls: a posted form lands on disk and comes back to ops with every
- * fact a trade site is built from (issue #25).
+ * Both stores' round trips, through the same `submitIntake` the /start action
+ * calls: a posted form lands on disk (files) or in `Db.tradeIntake` (postgres,
+ * here the fake db) and comes back to ops with every fact a trade site is
+ * built from (issue #25).
  */
 
 let dir: string;
@@ -106,12 +109,68 @@ describe("files intake store", () => {
     expect(await filesIntakeReader(() => join(dir, "missing")).listForOps()).toEqual([]);
   });
 
-  it("is the store files mode hands out; postgres has none until it is wired", async () => {
-    expect(intakeStoreFor("files")).not.toBeNull();
-    expect(intakeStoreFor("postgres")).toBeNull();
-    expect(intakeReaderFor("files")).not.toBeNull();
-    expect(intakeReaderFor("postgres")).toBeNull();
-    expect(await loadIntakeView("postgres")).toEqual({ backend: "postgres", wired: false, rows: [] });
+});
+
+describe("postgres intake store, on the fake db", () => {
+  let db: FakeDb;
+  beforeEach(() => {
+    db = fakeDb();
+    setStoreDbForTests(db);
+  });
+  afterEach(() => setStoreDbForTests(null));
+
+  it("stores a submission that /ops/intake lists back with every field", async () => {
+    const at = new Date("2026-10-17T14:00:00.000Z");
+    const pgStore = intakeStoreFor("postgres");
+    const result = await submitIntake(roofingForm({ website: "lakeshoreroofing.com", acceptsTexts: "on" }), {
+      store: pgStore,
+      throttle: allow,
+      client: "203.0.113.9",
+      now: at,
+    });
+    expect(result).toEqual({ status: "sent" });
+    expect(db.counts().tradeIntake).toBe(1);
+    expect(readdirSync(dir)).toEqual([]);
+
+    const view = await loadIntakeView("postgres");
+    expect(view.backend).toBe("postgres");
+    expect(view.rows).toHaveLength(1);
+    const [row] = view.rows;
+    expect(row?.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(row).toEqual({
+      id: row?.id,
+      error: null,
+      businessName: "Lakeshore Roofing",
+      trade: "roofing",
+      website: "https://lakeshoreroofing.com/",
+      ownerName: "Sam Ortiz",
+      email: "sam@example.com",
+      phone: "6165550199",
+      acceptsTexts: true,
+      city: "Holland",
+      towns: ["Zeeland", "Saugatuck"],
+      services: ["Roof replacement", "Roof repair"],
+      hours: "Mon to Sat 8am to 5pm",
+      emergency: null,
+      license: "2102000123",
+      notes: "We also do gutters.",
+      consentEmail: true,
+      submittedAt: "2026-10-17T14:00:00.000Z",
+    });
+  });
+
+  it("lists newest first through the reader", async () => {
+    const pgStore = intakeStoreFor("postgres");
+    await pgStore.insert({ ...validRecord(), businessName: "Older", submittedAt: "2026-10-01T10:00:00.000Z" });
+    await pgStore.insert({ ...validRecord(), businessName: "Newer", submittedAt: "2026-10-02T10:00:00.000Z" });
+    expect((await intakeReaderFor("postgres").listForOps()).map((r) => r.businessName)).toEqual(["Newer", "Older"]);
+  });
+
+  it("lists a row whose trade the form no longer offers as unreadable, never as a guessed request", async () => {
+    await db.tradeIntake.insert({ ...validRecord(), trade: "dental" });
+    const [row] = await intakeReaderFor("postgres").listForOps();
+    expect(row?.error).not.toBeNull();
+    expect(row?.businessName).toBe("");
   });
 });
 
@@ -147,10 +206,6 @@ describe("submitIntake", () => {
       "intake:client:1.2.3.4",
       "intake:email:sam@example.com",
     ]);
-  });
-
-  it("is unavailable without a store", async () => {
-    expect(await submitIntake(roofingForm(), { store: null, throttle: allow, client: "c" })).toEqual({ status: "unavailable" });
   });
 
   it("writes the file as plain JSON a person can read", async () => {

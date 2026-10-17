@@ -31,14 +31,13 @@ export function intakeThrottleRules(client: string, email: string): readonly Thr
 }
 
 export interface SubmitDeps {
-  store: TradeIntakeWriter | null;
+  store: TradeIntakeWriter;
   throttle: (rules: readonly ThrottleRule[]) => Promise<ThrottleVerdict>;
   client: string;
   now?: Date;
 }
 
 export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<IntakeState> {
-  if (!deps.store) return { status: "unavailable" };
   const parsed = parseIntakeForm(form);
   if (parsed.kind === "honeypot") return { status: "sent" };
   if (parsed.kind === "invalid") return { status: "invalid", errors: parsed.errors, values: parsed.values };

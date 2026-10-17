@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import type { Db } from "@/lib/providers/db/types";
 import type { TradeIntakeData } from "./schema";
 
 /**
  * The trade intake store's write side: one record per /start submission.
- * ADR-0031. The read side, a list across every request, is the operator
+ * ADR-0032. The read side, a list across every request, is the operator
  * console's and lives behind the ops fence in `src/app/_lib/ops/intake.ts`
  * (ADR-0017, `src/app/_lib/ops/fence.test.ts`).
  *
@@ -15,31 +16,24 @@ import type { TradeIntakeData } from "./schema";
  * Backends (ADR-0017; `DATA_BACKEND` read once, at module load):
  *   - files: one JSON file per submission under `data/intake/` (gitignored,
  *     like `data/interest/`), or `NORTHLIGHT_INTAKE_DIR`.
- *   - postgres: `trade_intake_requests` (0028, NOT APPLIED). Not wired yet:
- *     the `Db` provider exposes named tables only, and adding one is a change
- *     in `src/lib/providers/db/` (integrations-engineer). `./row.ts` holds the
- *     column mapping that member uses. Until it exists,
- *     `intakeStoreFor("postgres")` is null, /start answers 404 in postgres
- *     mode whatever the flag says, and `flag.test.ts` keeps
- *     `START_FORM_LIVE` from turning on first.
+ *   - postgres: `trade_intake_requests` (0028, NOT APPLIED) through
+ *     `Db.tradeIntake`, the way `/api/interest` uses `Db.interest`. The
+ *     table's identity is a uuid; the files backend's was the file name.
  */
 
 const BACKEND = selectDataBackend();
-
-/** True once the postgres backend can store a submission. Flip in the commit that wires `Db.tradeIntake`. */
-export const INTAKE_POSTGRES_WIRED = false as boolean;
 
 export interface TradeIntakeRecord extends TradeIntakeData {
   submittedAt: string;
 }
 
-/** One stored submission as ops reads it. `error` is set when a file could not be parsed. */
+/** One stored submission as ops reads it. `error` is set when a file or row could not be read. */
 export interface StoredIntake extends TradeIntakeRecord {
   id: string;
   error: string | null;
 }
 
-/** What /start writes through. The postgres member implements the same `insert`. */
+/** What /start writes through. */
 export interface TradeIntakeWriter {
   insert(record: TradeIntakeRecord): Promise<{ id: string }>;
 }
@@ -66,12 +60,19 @@ export function filesIntakeStore(dir: () => string = defaultIntakeDir): TradeInt
   };
 }
 
-/** The store for a backend, or null when that backend cannot hold submissions yet. */
-export function intakeStoreFor(backend: DataBackend = BACKEND): TradeIntakeWriter | null {
-  if (backend === "files") return filesIntakeStore();
-  // The wiring commit returns `storeDb().tradeIntake` here and flips
-  // INTAKE_POSTGRES_WIRED. Until then postgres has no store.
-  return null;
+/** The postgres backend. `db` is resolved on each call, so a test can install a fake. */
+export function postgresIntakeStore(db: () => Db = storeDb): TradeIntakeWriter {
+  return {
+    async insert(record) {
+      const row = await db().tradeIntake.insert(record);
+      return { id: row.id };
+    },
+  };
+}
+
+/** The store for a backend. */
+export function intakeStoreFor(backend: DataBackend = BACKEND): TradeIntakeWriter {
+  return backend === "postgres" ? postgresIntakeStore() : filesIntakeStore();
 }
 
 /** The backend this process stores to. */

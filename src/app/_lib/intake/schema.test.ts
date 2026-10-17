@@ -13,7 +13,7 @@ import {
 } from "./schema";
 
 /**
- * The /start schema (ADR-0031): what a trade owner must give us before ops
+ * The /start schema (ADR-0032): what a trade owner must give us before ops
  * can build from it, and the refusals they see when they have not.
  */
 

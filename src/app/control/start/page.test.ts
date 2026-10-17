@@ -7,7 +7,7 @@ import { StartFormView } from "./start-form-view";
 
 /**
  * /start: the 404 gate by backend, the form as served, the confirmation, and
- * field errors drawn back onto the page (ADR-0031).
+ * field errors drawn back onto the page (ADR-0032).
  */
 
 vi.mock("next/navigation", () => ({
@@ -108,6 +108,14 @@ describe("/start as served in files mode", () => {
     for (const step of START_SENT_STEPS) expect(html).toContain(step);
     expect(html).toContain("There is no charge.");
     expect(html).not.toMatch(/\b(minutes?|hours?|days?|today|tomorrow|fast|quick|instantly)\b/i);
+  });
+
+  it("promises only what happens today: a person reads it and replies by email", async () => {
+    const html = await renderPage("files", { sent: "1" });
+    expect(html).toContain("reply to you by email");
+    // Nothing sends an automatic email or a preview link yet (ADR-0032 decision 7).
+    expect(html).not.toMatch(/\bonce\b|preview is ready|we will send|automatic/i);
+    expect(START_BESIDE_BUTTON).not.toMatch(/\bonce\b|preview/i);
   });
 });
 

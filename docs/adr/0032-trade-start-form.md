@@ -1,12 +1,10 @@
-# ADR-0031: The trade start form collects build facts, unconfirmed, behind a code flag
+# ADR-0032: The trade start form collects build facts, unconfirmed, behind a code flag
 
 - Status: **Proposed**, for Brendan's review in the PR that adds it. Migration 0028 is not applied.
 - Date: 2026-10-17
 - Related: ADR-0003 (render from confirmed facts), ADR-0005 (providers), ADR-0017 (store swap and
   the ops fence), docs/03 ruling 2026-09-29 sprint kk F1 (the one email a visitor asks for), issue #25.
-- Number: 0031 was free when written. If another ADR lands first, renumber this file and the
-  `ADR-0031` references under `src/app/_lib/intake/`, `src/app/_lib/ops/intake.ts` and
-  `src/app/control/start/`.
+- Number: renumbered from 0031, which ADR-0031 (Stripe checkout and signed webhook, PR #28) holds.
 
 ## Context
 The landing's "Choose Foundation" scrolls to a three-field interest form that cannot start a build.
@@ -30,21 +28,26 @@ trades (Mich. Admin. Code R 338.1532(1)).
    The list across all requests lives in `src/app/_lib/ops/intake.ts`, because ADR-0017 reserves
    `listForOps` for the operator console. `/ops/intake` is operator gated and sends nothing; the
    email is plain text.
-5. **Postgres is designed, not wired.** Migration 0028 adds `trade_intake_requests` (RLS on, no
-   policies, service role only, the 0007 posture). `src/app/_lib/intake/row.ts` holds the column
-   mapping, checked against the SQL by test. Adding `Db.tradeIntake` is a change in
-   `src/lib/providers/db/`, which this slice does not own. Until it lands, `intakeStoreFor("postgres")`
-   is null and `INTAKE_POSTGRES_WIRED` is false.
+5. **Postgres goes through `Db.tradeIntake`, the way `/api/interest` uses `Db.interest`.**
+   Migration 0028 adds `trade_intake_requests` (RLS on, no policies, service role only, the 0007
+   posture). The member has two methods: `insert`, idempotent on id, and `listForOps`, newest first
+   with id as the tiebreak. The postgres adapter owns the column mapping (`TRADE_INTAKE_COLUMNS`),
+   and `trade-intake-migration.test.ts` checks it against the SQL. The fake db raises 0028's CHECKs
+   by their Postgres names. `trade` is any non-empty text in the table and the `Db` type, so a new
+   trade needs no migration; the ops reader parses each row against the form's trade list and
+   shows a row it cannot read as unreadable.
 6. **`START_FORM_LIVE` is a code constant, false.** While false, `/start` 404s outside files mode
    and the landing keeps `#get-started`. Files mode serves for local work and screenshots. In any
    mode, `/start` also needs the privacy page live (the same rule `/api/interest` follows).
-   Turning the flag on needs, in one reviewed commit: the `Db.tradeIntake` member and
-   `INTAKE_POSTGRES_WIRED = true` (a test refuses the flag without it), 0028 applied, and the
-   compliance officer's review of the consent line and the one email (ruling kk F1, R1 to R8)
-   recorded in the journal.
+   Turning the flag on needs, in one reviewed commit: 0028 applied, and the compliance officer's
+   review of the consent line and the words beside the button (ruling kk F1, R1 to R8) recorded
+   in the journal.
+7. **The form promises a reply by hand, and no timing.** Nothing sends an automatic email yet. The
+   confirmation says ops reads the request and replies by email. When an automatic email ships, its
+   copy and its review come with it.
 
 ## Consequences
 - A plumber who reaches `/start` gives ops enough to build a preview without a call.
-- The "we email you once" promise has no sender yet. Nothing in this slice sends mail. The send is
-  R2's single template and waits on its own review.
+- Every reply is an operator's own email for now. That keeps the form honest today and costs ops
+  time per request.
 - The landing change is one conditional on the flag. Its button text belongs to the copy owner.

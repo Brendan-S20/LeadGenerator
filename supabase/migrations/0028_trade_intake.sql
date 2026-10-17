@@ -1,4 +1,4 @@
--- 0028: trade intake requests, the /start form (ADR-0031, issue #25).
+-- 0028: trade intake requests, the /start form (ADR-0032, issue #25).
 -- NOT APPLIED by the author. The queen applies migrations after the
 -- scratch-Postgres suite. 0028 was reserved for this table and is applied
 -- after 0029 (0029_lock_legacy_lead_tables.sql, already applied); nothing in
@@ -12,8 +12,10 @@
 -- submission is one JSON file under data/intake/. On Vercel the filesystem is
 -- read only and per instance, so the postgres backend needs this table.
 --
--- MIRROR RELATIONSHIP. One row per submission, mapped in
--- src/app/_lib/intake/row.ts (a test checks the column list against this file):
+-- MIRROR RELATIONSHIP. One row per submission, read and written through
+-- Db.tradeIntake. The column list is TRADE_INTAKE_COLUMNS in
+-- src/lib/providers/db/postgres.ts, and trade-intake-migration.test.ts checks
+-- it against this file:
 --
 --   businessName  -> business_name     ownerName     -> owner_name
 --   trade         -> trade             email         -> email

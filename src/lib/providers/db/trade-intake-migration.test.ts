@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseIntakeForm } from "./schema";
-import { fromIntakeRow, INTAKE_COLUMNS, IntakeRowRaw, toIntakeRow, TRADE_INTAKE_TABLE } from "./row";
+import { TRADE_INTAKE_COLUMNS, TRADE_INTAKE_TABLE } from "./postgres";
 
 /**
- * Migration 0028 and the row mapping a postgres adapter will use. The schema
- * itself is a scratch-Postgres job; this checks the file's shape and that the
- * columns match the mapping, without a database.
+ * Migration 0028 against the columns `postgresDb().tradeIntake` reads and
+ * writes. The schema itself is a scratch-Postgres job; this checks the file's
+ * shape and the column list without a database.
  */
 
 const SQL = readFileSync(join(process.cwd(), "supabase/migrations/0028_trade_intake.sql"), "utf8");
@@ -25,9 +24,10 @@ function createdColumns(): string[] {
 }
 
 describe("0028_trade_intake.sql", () => {
-  it("says NOT APPLIED, that it follows 0029, and how to roll back", () => {
+  it("says NOT APPLIED, that it follows 0029, names ADR-0032, and how to roll back", () => {
     expect(SQL).toMatch(/NOT APPLIED/);
-    expect(SQL).toMatch(/applied\s+-- after 0029|after 0029/);
+    expect(SQL).toMatch(/after 0029/);
+    expect(SQL).toMatch(/ADR-0032/);
     expect(SQL).toMatch(/drop table if exists trade_intake_requests/);
   });
 
@@ -51,35 +51,14 @@ describe("0028_trade_intake.sql", () => {
     expect(CODE).not.toMatch(/^\s*(update|delete|truncate)\s/im);
   });
 
-  it("has exactly the columns the row mapping reads and writes", () => {
+  it("has exactly the columns the adapter reads and writes", () => {
     expect(TRADE_INTAKE_TABLE).toBe("trade_intake_requests");
-    expect(createdColumns().sort()).toEqual([...INTAKE_COLUMNS].sort());
+    expect(createdColumns().sort()).toEqual([...TRADE_INTAKE_COLUMNS].sort());
   });
-});
 
-describe("row mapping", () => {
-  it("round trips a parsed submission through a row", () => {
-    const fd = new FormData();
-    for (const [k, v] of Object.entries({
-      businessName: "North Star HVAC",
-      trade: "hvac",
-      ownerName: "Lee Park",
-      email: "lee@example.com",
-      phone: "2315550111",
-      acceptsTexts: "on",
-      city: "Traverse City",
-      towns: "Acme",
-      services: "Furnace repair",
-      hours: "24 hours, every day",
-      emergency: "yes",
-      consent: "on",
-    }))
-      fd.set(k, v);
-    const parsed = parseIntakeForm(fd);
-    if (parsed.kind !== "valid") throw new Error("fixture is invalid");
-    const record = { ...parsed.data, submittedAt: "2026-10-17T12:00:00.000Z" };
-
-    const raw = IntakeRowRaw.parse({ id: "00000000-0000-4000-8000-000000000001", ...toIntakeRow(record), submitted_at: "2026-10-17 12:00:00+00" });
-    expect(fromIntakeRow(raw)).toEqual({ ...record, id: "00000000-0000-4000-8000-000000000001", error: null });
+  it("names the CHECKs the fake raises (Postgres's default names for inline checks)", () => {
+    for (const column of ["business_name", "trade", "owner_name", "email", "phone", "city", "services", "emergency", "consent_email"]) {
+      expect(CODE).toMatch(new RegExp(`^\\s*${column}\\s+[^\\n]*\\bcheck\\b`, "m"));
+    }
   });
 });

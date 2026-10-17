@@ -6,8 +6,8 @@ import type { StoredIntake } from "@/app/_lib/intake/store";
  * The /ops/intake list, apart from the page so it renders in a test without
  * the operator gate. One block per request, every field in words, newest
  * first as the store returns them. The email is plain text: nothing here
- * sends anything (INV-8; the one preview email waits on its own review,
- * docs/03 ruling 2026-09-29 sprint kk, F1).
+ * sends anything (INV-8). An operator replies by hand from their own inbox
+ * (ADR-0032 decision 7).
  */
 
 export const INTAKE_LIST_CSS = `

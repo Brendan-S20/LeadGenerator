@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { z } from "zod";
 import { INTAKE_TRADES, type IntakeTradeId } from "@/app/_lib/intake/schema";
 import { currentIntakeBackend, defaultIntakeDir, type StoredIntake } from "@/app/_lib/intake/store";
-import type { DataBackend } from "@/app/_lib/data-backend";
+import { storeDb, type DataBackend } from "@/app/_lib/data-backend";
+import type { Db } from "@/lib/providers/db/types";
 
 /**
- * Start requests (/start, ADR-0031), newest first, for /ops/intake. Inside
+ * Start requests (/start, ADR-0032), newest first, for /ops/intake. Inside
  * the ops fence (ADR-0017): a list across every request is the operator
  * console's alone, so it lives here and nowhere on a request path.
  *
@@ -17,7 +18,7 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * nothing here logs.
  */
 
-/** The read a postgres member implements over `trade_intake_requests` (0028). */
+/** The operator's read, over files or `trade_intake_requests` (0028). */
 export interface TradeIntakeReader {
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<StoredIntake[]>;
@@ -99,20 +100,34 @@ export function filesIntakeReader(dir: () => string = defaultIntakeDir): TradeIn
   };
 }
 
-/** The reader for a backend, or null when it has none (postgres, until `Db.tradeIntake` exists). */
-export function intakeReaderFor(backend: DataBackend = currentIntakeBackend()): TradeIntakeReader | null {
-  if (backend === "files") return filesIntakeReader();
-  return null;
+/**
+ * The postgres backend's read, through `Db.tradeIntake`. A row is checked
+ * against the same shape as a file, so a trade the form no longer offers
+ * lists as unreadable rather than as a guessed request.
+ */
+export function postgresIntakeReader(db: () => Db = storeDb): TradeIntakeReader {
+  return {
+    async listForOps() {
+      const rows = await db().tradeIntake.listForOps();
+      return rows.map((row) => {
+        const parsed = StoredRecord.safeParse(row);
+        if (!parsed.success) return unreadable(row.id, "the row does not match the intake record shape");
+        return { ...parsed.data, id: row.id, error: null };
+      });
+    },
+  };
+}
+
+/** The reader for a backend. */
+export function intakeReaderFor(backend: DataBackend = currentIntakeBackend()): TradeIntakeReader {
+  return backend === "postgres" ? postgresIntakeReader() : filesIntakeReader();
 }
 
 export interface IntakeView {
   backend: DataBackend;
-  /** False when this backend has no store, so nothing can have arrived. */
-  wired: boolean;
   rows: StoredIntake[];
 }
 
 export async function loadIntakeView(backend: DataBackend = currentIntakeBackend()): Promise<IntakeView> {
-  const reader = intakeReaderFor(backend);
-  return { backend, wired: reader !== null, rows: reader ? await reader.listForOps() : [] };
+  return { backend, rows: await intakeReaderFor(backend).listForOps() };
 }

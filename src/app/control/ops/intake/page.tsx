@@ -3,7 +3,7 @@ import { loadIntakeView } from "@/app/_lib/ops/intake";
 import { IntakeList, INTAKE_LIST_CSS } from "./intake-list";
 
 /**
- * /ops/intake. Requests from the /start form, newest first (ADR-0031).
+ * /ops/intake. Requests from the /start form, newest first (ADR-0032).
  *
  * Each one is a build request: the facts a trade site is built from, as the
  * owner typed them. None of it is confirmed. Ops confirms each fact before it
@@ -12,7 +12,7 @@ import { IntakeList, INTAKE_LIST_CSS } from "./intake-list";
  */
 export default async function OpsIntakePage() {
   await requireOperator();
-  const { backend, wired, rows } = await loadIntakeView();
+  const { backend, rows } = await loadIntakeView();
 
   return (
     <main>
@@ -24,12 +24,7 @@ export default async function OpsIntakePage() {
         </span>
       </div>
       <p className="ops-note">
-        {!wired ? (
-          <>
-            No store in this mode: <span className="ops-mono">trade_intake_requests</span> (migration 0028) is not
-            wired yet, so /start does not serve and nothing can arrive.
-          </>
-        ) : backend === "files" ? (
+        {backend === "files" ? (
           <>
             Source: <span className="ops-mono">data/intake/</span>, newest first.
           </>

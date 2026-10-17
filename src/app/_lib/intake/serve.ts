@@ -1,6 +1,6 @@
 import { PRIVACY_PAGE_APPROVED } from "@/app/control/_components/launch-flags";
 import { START_FORM_LIVE, startFormServes } from "./flag";
-import { currentIntakeBackend, INTAKE_POSTGRES_WIRED } from "./store";
+import { currentIntakeBackend } from "./store";
 
 /**
  * The one gate the /start page and its action both check, with this
@@ -11,7 +11,6 @@ export function startFormServesNow(): boolean {
   return startFormServes({
     live: START_FORM_LIVE,
     backend: currentIntakeBackend(),
-    postgresWired: INTAKE_POSTGRES_WIRED,
     privacyLive: PRIVACY_PAGE_APPROVED,
   });
 }

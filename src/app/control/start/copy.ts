@@ -1,14 +1,15 @@
 /**
- * The /start form's words. Plain, short, phone first. Nothing here promises
- * speed, a link, or anything after the one email (docs/03 ruling kk F1, R1
- * and R2: what is sent, how many times, and the privacy link, beside the
- * button, before submission).
+ * The /start form's words. Plain, short, phone first. Nothing sends an
+ * automatic email yet, so every line here says what is true today: a person
+ * reads the request and replies by email. No timing, no link, no preview
+ * promise (docs/03 ruling kk F1, R1 and R2: what is sent, and the privacy
+ * link, beside the button, before submission). ADR-0032 decision 7.
  */
 
 export const START_EYEBROW = "Start your site";
 export const START_HEADING = "Tell us about your business";
 export const START_LEAD =
-  "We build your site from your answers. We review every request and build a preview. There is no charge for this step.";
+  "We build your site from your answers. A person reads every request and replies by email. There is no charge for this step.";
 
 export const START_SECTIONS = {
   business: "Your business",
@@ -53,7 +54,7 @@ export const START_HELP = {
 
 export const START_CONSENT = "You may email me about this request.";
 export const START_BUTTON = "Send my request";
-export const START_BESIDE_BUTTON = "We will email you once, when your preview is ready. Nothing else.";
+export const START_BESIDE_BUTTON = "We reply by email, about this request only. Nothing else.";
 
 export const START_ERROR_SUMMARY = (n: number) => (n === 1 ? "Please fix 1 thing below." : `Please fix ${n} things below.`);
 export const START_LIMITED = "Too many requests from here in the last hour. Please try again later.";
@@ -63,9 +64,8 @@ export const START_SENT_EYEBROW = "Sent";
 export const START_SENT_HEADING = "We have your request";
 export const START_SENT_LEAD = "Here is what happens next.";
 export const START_SENT_STEPS = [
-  "We review what you sent.",
-  "We build a preview of your site.",
-  "We email you once, when the preview is ready.",
+  "A person on our team reads what you sent.",
+  "They reply to you by email.",
 ] as const;
 export const START_SENT_NO_CHARGE = "There is no charge.";
 export const START_SENT_HOME = "Back to the home page";
