@@ -64,6 +64,20 @@ describe("the legal pages are published from final files", () => {
     }
   });
 
+  it("/privacy says what the /start form keeps, beside the home page form section", () => {
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    const home = html.indexOf("When you ask for a site on our home page");
+    const start = html.indexOf("When you fill in our start form");
+    expect(home).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(home);
+    expect(html).toContain(
+      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.",
+    );
+    expect(html).toContain(
+      "To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.",
+    );
+  });
+
   it("the committed files have no publication problems", () => {
     expect(legalProblems(DRAFTS.privacy)).toEqual([]);
     expect(legalProblems(DRAFTS.terms)).toEqual([]);

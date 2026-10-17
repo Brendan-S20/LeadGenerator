@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { START_FORM_LIVE, startFormServes } from "./flag";
+import { START_FORM_LIVE, startFormServes, WAITLIST_HREF, waitlistHref } from "./flag";
 
 /** The /start gate (ADR-0032). Gate tests: not skipped. */
 
@@ -32,9 +32,22 @@ describe("START_FORM_LIVE", () => {
     expect(START_FORM_LIVE).toBe(false);
   });
 
-  it("is the only thing that moves the landing's Choose button off #get-started", () => {
+  it("is the only thing that moves the landing's hero and Choose buttons off #get-started", () => {
     const landing = readFileSync(join(process.cwd(), "src/app/control/_components/landing.tsx"), "utf8");
-    expect(landing).toContain('anchorTo={START_FORM_LIVE ? "/start" : "#get-started"}');
-    expect(landing.match(/"\/start"/g)).toHaveLength(1);
+    expect(landing).toContain('className="np-btn np-btn-primary hero-cta" href={WAITLIST_HREF}');
+    expect(landing).toContain("anchorTo={WAITLIST_HREF}");
+    expect(landing).not.toMatch(/"\/start"|START_FORM_LIVE/);
+    expect(landing).not.toContain('href="#get-started"');
+  });
+});
+
+describe("waitlistHref", () => {
+  it("is /start with the flag on and the interest form with it off", () => {
+    expect(waitlistHref(true)).toBe("/start");
+    expect(waitlistHref(false)).toBe("#get-started");
+  });
+
+  it("follows START_FORM_LIVE", () => {
+    expect(WAITLIST_HREF).toBe(waitlistHref(START_FORM_LIVE));
   });
 });

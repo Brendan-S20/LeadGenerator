@@ -1149,7 +1149,6 @@ const LABELS = new Set<string>([
   "CustomerReady, home",
   "Planned",
   "/mo",
-  "moving to $299",
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}`, `$${t.priceUsd}/mo`]),
   // 14.4's figures and the run's date, from LANDING_PROOF_RUN, never typed
   // (kk4 C1 and C2, ruling ll1 V5-P5).

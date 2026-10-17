@@ -6,10 +6,10 @@
  * link, beside the button, before submission). ADR-0032 decision 7.
  */
 
-export const START_EYEBROW = "Start your site";
+export const START_EYEBROW = "Join the waitlist";
 export const START_HEADING = "Tell us about your business";
 export const START_LEAD =
-  "We build your site from your answers. A person reads every request and replies by email. There is no charge for this step.";
+  "We are not building sites yet. When we are, we build yours from these answers. A person reads every request and replies by email. Sending it is free.";
 
 export const START_SECTIONS = {
   business: "Your business",
@@ -41,13 +41,14 @@ export const START_LABELS = {
 
 export const START_HELP = {
   businessName: "The name customers know you by.",
-  website: "We read it to start your site. Leave it blank if you have none.",
+  website: "We read it when we build your site. Leave it blank if you have none.",
   email: "We use it only for this request.",
   phone: "The number customers call. It goes on your site.",
   towns: "One per line.",
   services: "One per line. For example: Drain cleaning.",
   hours: "For example: Mon to Fri 7am to 6pm. Required for plumbing, drain, HVAC and locksmith work.",
   emergency: "Required for plumbing, drain, HVAC and locksmith work.",
+  // The Michigan line is checked against Mich. Admin. Code R 338.1532. Keep this citation with the string.
   license: "Required for roofing, siding, windows and remodeling. Michigan requires it on your site.",
   notes: "Up to 600 characters.",
 } as const;
@@ -67,5 +68,5 @@ export const START_SENT_STEPS = [
   "A person on our team reads what you sent.",
   "They reply to you by email.",
 ] as const;
-export const START_SENT_NO_CHARGE = "There is no charge.";
+export const START_SENT_NO_CHARGE = "Sending this request is free.";
 export const START_SENT_HOME = "Back to the home page";
