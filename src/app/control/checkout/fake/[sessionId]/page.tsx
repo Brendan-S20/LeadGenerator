@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { checkoutFakeAllowed } from "@/lib/providers/billing";
 import { continueToPaymentAction } from "../../actions";
 import { renderCheckoutPage } from "../../checkout-page";
 import { approveCheckoutAction } from "./actions";
@@ -17,6 +19,8 @@ export default async function FakeCheckoutPage({
   params: Promise<{ sessionId: string }>;
   searchParams: Promise<{ error?: string; returned?: string }>;
 }) {
+  // Issue #32: the fake's page exists only where the fake is allowed.
+  if (!checkoutFakeAllowed(process.env)) notFound();
   const { sessionId } = await params;
   const q = await searchParams;
   return renderCheckoutPage({
