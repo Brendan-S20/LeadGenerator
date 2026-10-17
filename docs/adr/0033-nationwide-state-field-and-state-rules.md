@@ -27,8 +27,12 @@ Detroit area codes, and owner facing dates fixed to America/Detroit.
    338.1532(1) for `trades_replacement` (licensed name, license number, street address). /start
    requires the license number only when the chosen state has a rule for the trade's pack. The QA
    gate blocks (`INV-11 mi-builder-license`, `mi-builder-address`) only when the business's state,
-   `business_facts.region` normalized, has the rule. Any other or unknown state gets a warning,
-   "Check this state's license display rule before publishing.", and never a block.
+   `business_facts.region` normalized, has the rule. A known state with no rule for the pack gets
+   a warning, "Check this state's license display rule before publishing.", and never a block.
+   An unknown state (region missing or unreadable) blocks for any pack that some state has a
+   rule for (`INV-11 state-unknown`, "Add the business's state before publishing."), because
+   a blank region would otherwise let a Michigan builder publish without the license block. A
+   pack with no state rule anywhere gets neither.
 4. **The FTC is the floor everywhere.** Packs, offers and the gate cite FTC Act section 5 and the
    FTC Guides the offer checks already follow. Michigan's rules stay as Michigan's. A new state's
    consumer protection and home improvement rules get reviewed by Brendan before the first site
@@ -42,6 +46,7 @@ Detroit area codes, and owner facing dates fixed to America/Detroit.
 
 ## Consequences
 - A site outside Michigan publishes without a license block, with a warning an operator reads.
+- A `trades_replacement` site with no readable state does not publish until the state is added.
 - A business with no state reads Eastern times, which is what every notice said before.
 - The stock removed notice still dates in Eastern; its validator recomposes the text, so moving
   it needs the zone carried in the message data. Left for a follow-up.

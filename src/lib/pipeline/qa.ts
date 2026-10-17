@@ -1341,11 +1341,24 @@ export function runQaGate(
 
     // State license display rules (ADR-0033, src/lib/industry/state-rules.ts).
     // Michigan residential builders and M&A contractors: R 338.1532(1). The
-    // gate blocks only when the business's own state has a rule for this
-    // pack. Any other or unknown state gets a reminder, never a block.
+    // gate blocks when the business's own state has a rule for this pack and
+    // the license details are missing. It also blocks when the state is
+    // missing or unreadable and some state has a rule for this pack, so a
+    // Michigan builder cannot slip through on a blank region. A known state
+    // with no rule for the pack gets a reminder, never a block. A pack with
+    // no state rule anywhere gets neither.
     const state = normalizeState(facts.region);
     const stateRule = licenseRuleFor(state, industry.id);
-    if (stateRule && state) {
+    if (!state) {
+      if (packHasStateLicenseRule(industry.id)) {
+        findings.push({
+          severity: "blocker",
+          rule: "INV-11 state-unknown",
+          where: "business_facts.region",
+          detail: "Add the business's state before publishing.",
+        });
+      }
+    } else if (stateRule) {
       const where = ruleStateName(state);
       const licensed = facts.licenses.some((l) => stateRule.licenseKind.test(l.kind));
       if (licensed) {
