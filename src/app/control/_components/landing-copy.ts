@@ -110,8 +110,12 @@ export function heroPriceLine(foundationPriceUsd: number): string {
   return `Plans start at $${foundationPriceUsd}/mo. Month to month. Cancel anytime.`;
 }
 
-/** K3-H5, the interim button. "See Yours First" returns only with version L of the form. */
-export const HERO_BUTTON = "Ask for Yours";
+/**
+ * The hero button. It replaced K3-H5's "Ask for Yours" (issue #26): the button
+ * lands on the waitlist form, which builds nothing yet, so it says that.
+ * "See Yours First" returns only with version L of the form.
+ */
+export const HERO_BUTTON = "Join the waitlist";
 
 /** 12.5, heading approved as drafted. */
 export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
@@ -269,13 +273,16 @@ export const FAQ_CANCEL = {
   q: "What if I cancel?",
   a: "Cancel from your account. No fee, no notice period.",
 } as const;
-/** Answer 6: `first`, then `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph. */
+/**
+ * Answer 6: `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph.
+ * `first` renders only in the listing band, so issue #26 dropped the answer's
+ * orphaned opener ("A website is different: ").
+ */
 export const FAQ_RANKINGS = {
   q: "Will I lose my rankings if I switch to you?",
   first:
     "Your Google Business Profile keeps its reviews and its history when the manager changes, because the profile belongs to your business and not to whoever works on it. That is Google's rule.",
-  before:
-    "A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
+  before: "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
   after: "If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.",
 } as const;
 
@@ -380,7 +387,7 @@ export const OPERATOR_ADDRESS_LINE_1 = "2222 West Grand River Avenue STE A";
 export const OPERATOR_ADDRESS_LINE_2 = "Okemos, MI 48864";
 export const OPERATOR_PHONE = "734-987-6199";
 export const OPERATOR_PHONE_HREF = "tel:+17349876199";
-export const OPERATOR_EMAIL = "hello@thenorth.consulting";
+export const OPERATOR_EMAIL = "support@customerready.app";
 
 /**
  * KK10-E2 and growth's first line that replaces E1 beside it, both only under

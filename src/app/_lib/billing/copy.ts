@@ -190,10 +190,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "Before and after gallery from your real jobs", key: true },
       { text: "Two changes a month within 3 business days", key: true },
       { text: "A text to you for each new request", key: true, planned: true },
-      { text: "An instant reply to each customer who asks for a quote", key: true },
-      { text: "Review request emails to your past customers", key: true },
+      // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
+      { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
+      { text: "Review request emails to your past customers", key: true, notBuilt: true },
       { text: "Seasonal offer or coupon banner" },
-      { text: "Google Business Profile kept current, once Google grants API access" },
+      { text: "Google Business Profile kept current, once Google grants API access", notBuilt: true },
     ],
   },
   command: {
@@ -202,10 +203,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     features: [
       { text: pageCapFeature("command"), key: true },
       { text: "Four changes a month within 2 business days", key: true },
-      { text: "Local tracking number with a log of every call", key: true },
+      // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
+      { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
       { text: "A text back to callers you miss", key: true, planned: true },
       { text: "Two-way texting from your business number", key: true, planned: true },
-      { text: "Drafted replies to your Google reviews", key: true },
+      { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
       { text: "Seasonal refresh of your pages each quarter" },
       { text: "Landing pages for your ad campaigns" },
       { text: "A quarterly call with your named contact" },
@@ -281,6 +283,9 @@ export function tierButtonLabel(tierName: string): string {
   return `Choose ${tierName}`;
 }
 
+/** Issue #26: the landing card's button only scrolls to the waitlist form, so it says that. */
+export const WAITLIST_BUTTON_LABEL = "Join the waitlist";
+
 /** Verbatim, section 4, above the fold. */
 export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confirms your plan and starts your site.";
 
@@ -353,7 +358,8 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
-  statusOpen: "Open now",
+  // Issue #26: nothing can be bought yet, and the landing's button lands on the waitlist form.
+  statusOpen: "Waitlist open",
   included: "Included",
   notIncluded: "Not included",
   // "Your domain is yours" cannot be true while a paid site has no domain, so it renders only under `domain_flow`.
@@ -409,9 +415,9 @@ export const PRICING_PAGE = {
       rows: [
         { label: "Quote request form with an email for each request", cells: all, liveWhen: "leads_reach_owner" },
         { label: "Request list with CSV export", cells: all, liveWhen: "leads_reach_owner" },
-        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth },
+        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth, notBuilt: true },
         { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
-        { label: "Local tracking number with a log of every call", cells: commandOnly },
+        { label: "Local tracking number with a log of every call", cells: commandOnly, notBuilt: true },
         { label: "A text back to callers you miss", cells: { foundation: false, growth: false, command: "planned" } },
         { label: "Two-way texting from your business number", cells: { foundation: false, growth: false, command: "planned" } },
       ],
@@ -419,9 +425,9 @@ export const PRICING_PAGE = {
     {
       title: "Reviews and Google",
       rows: [
-        { label: "Review request emails to your past customers", cells: fromGrowth },
-        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth },
-        { label: "Drafted replies to your Google reviews", cells: commandOnly },
+        { label: "Review request emails to your past customers", cells: fromGrowth, notBuilt: true },
+        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth, notBuilt: true },
+        { label: "Drafted replies to your Google reviews", cells: commandOnly, notBuilt: true },
       ],
     },
     {

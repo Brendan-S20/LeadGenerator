@@ -61,9 +61,11 @@ export const ASSUMED_NAME_FILING_RECORDED = false as boolean;
  * KK10-C1, the contact inbox. One constant, rendered only behind
  * `CONTACT_INBOX_LIVE`, on every surface that could show it: the landing
  * footer (and so the shared footer), K3-Q8's long answer, and the legal
- * pages' `{{CONTACT_INBOX}}` token (PV1, PV8, TM1). No other file in src/ or
- * docs/legal/ spells the address, and there is no fallback address: while the
- * flag is off, `contactInbox()` is null and the address is in no served HTML.
+ * pages' `{{CONTACT_INBOX}}` token (PV1, PV8, TM1). There is no fallback
+ * address: while the flag is off, `contactInbox()` is null. Issue #26 made the
+ * same address the published operator contact (`OPERATOR_EMAIL` in
+ * ./landing-copy and docs/legal/), so it now serves on the footer and the
+ * legal pages whatever this flag says.
  *
  * INV-8: a receiving mailbox on the transactional domain. Never a from or
  * reply-to address on cold outbound.

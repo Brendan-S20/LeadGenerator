@@ -132,22 +132,22 @@ describe("the renderer, for the day the files are final", () => {
 });
 
 /**
- * docs/03 "Ruling 2026-09-30 (sprint kk10)": the CustomerReady inbox stays
- * behind `CONTACT_INBOX_LIVE`; Brendan's direct contact is the published
- * contact for these pages.
+ * docs/03 "Ruling 2026-09-30 (sprint kk10)" kept the CustomerReady inbox
+ * behind `CONTACT_INBOX_LIVE`. Issue #26 made the same address the published
+ * operator contact (`OPERATOR_EMAIL`), spelled in the files, not through the
+ * token.
  */
 describe("kk10: page contact and the CustomerReady inbox", () => {
-  it("the legal files publish Brendan's direct company contact, not the gated CustomerReady inbox", () => {
+  it("the legal files publish the operator contact, spelled out, with no inbox token", () => {
     expect(CONTACT_INBOX_LIVE).toBe(false);
+    expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
     for (const [name, md] of Object.entries(DRAFTS)) {
       expect(md, name).toContain(OPERATOR_NAME);
       expect(md, name).toContain(OPERATOR_ADDRESS_LINE_1);
       expect(md, name).toContain(OPERATOR_ADDRESS_LINE_2);
       expect(md, name).toContain(OPERATOR_EMAIL);
       expect(md, name).toContain(OPERATOR_PHONE);
-      expect(md, name).not.toContain(CONTACT_INBOX);
       expect(md, name).not.toContain(INBOX_TOKEN);
-      expect(md, name).not.toMatch(/[\w.+-]+@customerready\.app/);
     }
   });
 
