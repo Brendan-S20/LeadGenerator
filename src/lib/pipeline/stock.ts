@@ -1,4 +1,5 @@
 import type { PackId } from "@/lib/industry/packs";
+import { US_STATE_LIST } from "@/lib/geo/us-states";
 import { UNIVERSAL_BARRED_TERMS, stockSubject } from "@/lib/industry/stock-subjects";
 import { hash32 } from "@/lib/design/derive";
 import { STOCK_MAX_PAGES, STOCK_POSITIONS, resolveStockBand, type StockPosition } from "@/lib/design/stock-positions";
@@ -188,14 +189,7 @@ export function t1Conflict(subject: PlacementSubject, facts: BusinessFacts): str
 /* Alt                                                                        */
 /* -------------------------------------------------------------------------- */
 
-const US_STATES = [
-  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "Florida",
-  "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine",
-  "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska",
-  "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio",
-  "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas",
-  "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming", "America", "USA",
-];
+const US_STATES = [...US_STATE_LIST.map((s) => s.name), "America", "USA"];
 
 const FIRST_PERSON = ["we", "our", "ours", "us", "i", "my"];
 
