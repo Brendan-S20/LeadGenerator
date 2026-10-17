@@ -1,0 +1,168 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { INTAKE_HONEYPOT, parseIntakeForm } from "@/app/_lib/intake/schema";
+import { START_BESIDE_BUTTON, START_CONSENT, START_SENT_STEPS } from "./copy";
+import { StartFormView } from "./start-form-view";
+
+/**
+ * /start: the 404 gate by backend, the form as served, the confirmation, and
+ * field errors drawn back onto the page (ADR-0032).
+ */
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: () => {
+    throw new Error("NEXT_REDIRECT");
+  },
+}));
+
+const ORIGINAL_BACKEND = process.env.DATA_BACKEND;
+
+/** The one input tag carrying `attr`, so a check does not depend on React's attribute order. */
+function inputWith(html: string, attr: string): string {
+  const found = html.match(new RegExp(`<input[^>]*${attr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^>]*>`));
+  if (!found) throw new Error(`no input with ${attr}`);
+  return found[0];
+}
+
+afterEach(() => {
+  if (ORIGINAL_BACKEND === undefined) delete process.env.DATA_BACKEND;
+  else process.env.DATA_BACKEND = ORIGINAL_BACKEND;
+  vi.resetModules();
+});
+
+/** Loads the page with `DATA_BACKEND` set first, because every store reads it once at module load. */
+async function loadPage(backend: "files" | "postgres") {
+  process.env.DATA_BACKEND = backend;
+  vi.resetModules();
+  return (await import("./page")).default;
+}
+
+async function renderPage(backend: "files" | "postgres", query: { sent?: string } = {}): Promise<string> {
+  const StartPage = await loadPage(backend);
+  return renderToStaticMarkup(await StartPage({ searchParams: Promise.resolve(query) }));
+}
+
+describe("/start gate", () => {
+  it("answers 404 in postgres mode while START_FORM_LIVE is off", async () => {
+    await expect(renderPage("postgres")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("serves in files mode", async () => {
+    const html = await renderPage("files");
+    expect(html).toContain('<form class="st-form"');
+  });
+});
+
+describe("/start as served in files mode", () => {
+  it("draws every field with a label above it, in the shared header and footer", async () => {
+    const html = await renderPage("files");
+    expect(html).toContain('class="np-header"');
+    expect(html).toContain('class="np-footer');
+    for (const name of ["businessName", "trade", "website", "ownerName", "email", "phone", "acceptsTexts", "city", "towns", "services", "hours", "license", "notes", "consent"]) {
+      expect(html, name).toContain(`name="${name}"`);
+      expect(html, name).toContain(`for="st-${name}"`);
+    }
+    expect(html).toContain('name="emergency" value="yes"');
+    expect(html).toContain('name="emergency" value="no"');
+  });
+
+  it("offers only the trades we build for", async () => {
+    const html = await renderPage("files");
+    const options = [...html.matchAll(/<option value="([a-z_]*)"/g)].map((m) => m[1]);
+    expect(options).toEqual(["", "plumbing", "drains", "hvac", "locksmith", "roofing", "siding", "windows", "remodeling", "auto_repair", "marine"]);
+    expect(html).not.toMatch(/dental|medical|legal|insurance|law firm/i);
+  });
+
+  it("carries the honeypot off screen and out of the tab order", async () => {
+    const html = await renderPage("files");
+    expect(html).toContain(`name="${INTAKE_HONEYPOT}"`);
+    expect(html).toMatch(/<div class="st-hp" aria-hidden="true">/);
+    const hp = inputWith(html, `name="${INTAKE_HONEYPOT}"`);
+    expect(hp).toContain('tabindex="-1"');
+    expect(hp).toContain('autoComplete="off"');
+  });
+
+  it("asks consent to email with links to /terms and /privacy, and says beside the button what is sent", async () => {
+    const html = await renderPage("files");
+    expect(html).toContain(START_CONSENT);
+    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/privacy"');
+    const consent = inputWith(html, 'name="consent"');
+    expect(consent).toContain('type="checkbox"');
+    expect(consent).toContain('required=""');
+    expect(html).toContain(START_BESIDE_BUTTON);
+  });
+
+  it("is kept out of search while the flag is off", async () => {
+    const { metadata } = await import("./page");
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it("shows the confirmation on ?sent=1 and nothing about speed", async () => {
+    const html = await renderPage("files", { sent: "1" });
+    expect(html).not.toContain("<form");
+    for (const step of START_SENT_STEPS) expect(html).toContain(step);
+    expect(html).toContain("There is no charge.");
+    expect(html).not.toMatch(/\b(minutes?|hours?|days?|today|tomorrow|fast|quick|instantly)\b/i);
+  });
+
+  it("promises only what happens today: a person reads it and replies by email", async () => {
+    const html = await renderPage("files", { sent: "1" });
+    expect(html).toContain("reply to you by email");
+    // Nothing sends an automatic email or a preview link yet (ADR-0032 decision 7).
+    expect(html).not.toMatch(/\bonce\b|preview is ready|we will send|automatic/i);
+    expect(START_BESIDE_BUTTON).not.toMatch(/\bonce\b|preview/i);
+  });
+});
+
+describe("StartFormView: field errors", () => {
+  function invalidState(values: Record<string, string>) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(values)) fd.set(k, v);
+    const parsed = parseIntakeForm(fd);
+    if (parsed.kind !== "invalid") throw new Error("expected invalid");
+    return { status: "invalid" as const, errors: parsed.errors, values: parsed.values };
+  }
+
+  const render = (state: Parameters<typeof StartFormView>[0]["state"]) =>
+    renderToStaticMarkup(createElement(StartFormView, { state, action: "/start", links: { terms: true, privacy: true } }));
+
+  it("marks each bad field, ties its message to it, and lists them at the top", () => {
+    const html = render(invalidState({ businessName: "Ruiz <b>Plumbing</b>", trade: "roofing", phone: "123" }));
+    expect(html).toContain('role="alert"');
+    expect(html).toMatch(/Please fix \d+ things below\./);
+    expect(html).toContain('id="st-phone-error"');
+    const phone = inputWith(html, 'id="st-phone"');
+    expect(phone).toContain('aria-invalid="true"');
+    expect(phone).toContain('aria-describedby="st-phone-help st-phone-error"');
+    expect(inputWith(html, 'id="st-businessName"')).not.toContain("aria-invalid");
+    expect(html).toContain('href="#st-license"');
+    expect(html).toContain("Enter your license number.");
+    expect(html).not.toContain('id="st-businessName-error"');
+  });
+
+  it("draws the typed values back, escaped", () => {
+    const html = render(invalidState({ businessName: "Ruiz <b>Plumbing</b>", trade: "roofing", acceptsTexts: "on", emergency: "no" }));
+    expect(html).toContain('value="Ruiz &lt;b&gt;Plumbing&lt;/b&gt;"');
+    expect(html).toMatch(/<option value="roofing" selected="">/);
+    expect(inputWith(html, 'name="acceptsTexts"')).toContain('checked=""');
+    expect(inputWith(html, 'value="no"')).toContain('checked=""');
+    expect(inputWith(html, 'value="yes"')).not.toContain("checked");
+  });
+
+  it("says when the throttle refused, with the form still filled in", () => {
+    const html = render({ status: "limited", values: { businessName: "Ruiz Plumbing" } });
+    expect(html).toContain("Too many requests");
+    expect(html).toContain('value="Ruiz Plumbing"');
+  });
+
+  it("drops a link to a legal page that is not live", () => {
+    const html = renderToStaticMarkup(createElement(StartFormView, { state: { status: "idle" }, action: "/start", links: { terms: false, privacy: true } }));
+    expect(html).not.toContain('href="/terms"');
+    expect(html).toContain('href="/privacy"');
+  });
+});

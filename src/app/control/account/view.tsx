@@ -76,6 +76,8 @@ export interface AccountViewProps {
   readonly leadCounts?: ReactNode;
   /** After-purchase site change request form and status list. */
   readonly changeRequests?: ReactNode;
+  /** The "Your site" panel (`StatusPanelSection`), already rendered, above every other section. */
+  readonly statusPanel?: ReactNode;
 }
 
 export function AccountView({
@@ -98,6 +100,7 @@ export function AccountView({
   paymentConfirming,
   leadCounts,
   changeRequests,
+  statusPanel,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -131,6 +134,8 @@ export function AccountView({
       ) : null}
       {errorMessage(query.error)}
 
+      {statusPanel ?? null}
+
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
@@ -138,7 +143,7 @@ export function AccountView({
             modes and never waiting on the live flag or the read. The action
             reads the session id from the signed-in account's own record. */}
         {subscription.state === "past_due" ? (
-          <div className="update-card">
+          <div className="update-card" id="update-card">
             <form action={updateCardAction}>
               <button type="submit" className="np-btn np-btn-primary update-card-btn">
                 {UPDATE_CARD_BUTTON}
@@ -171,7 +176,7 @@ export function AccountView({
       ) : null}
 
       {choosable && !held && (
-        <section className="pick">
+        <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {plansOpen ? (
             <TierLadder onAction={chooseTierAction} />
