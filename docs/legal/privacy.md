@@ -16,7 +16,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## What we collect, and why
 
-### When you ask for a site on our home page
+### When you join the waitlist on our home page
 
 We keep your business name, your email address, the city if you give one, and the time you asked. We use them for your request and nothing else.
 

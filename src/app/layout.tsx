@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 const DESCRIPTION =
-  "See your finished website before you pay for it. Written from what is public about your business, and hosted by us.";
+  "CustomerReady is building websites for local trade businesses. Join the waitlist.";
 
 export const metadata = {
   title: "CustomerReady",

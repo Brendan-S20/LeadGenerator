@@ -87,7 +87,6 @@ import {
   STEP_CHECK_HELD,
   STEP_LIVE_TITLE,
   WILL_NOT_SELL_REQUESTS,
-  asStatement,
   FOUNDER_HEADING,
   FOUNDER_INTRO,
   FOUNDER_SIGNATURE,
@@ -1180,16 +1179,12 @@ function AskAnyone() {
 }
 
 /**
- * 12.9's note body, in version A's order: KK10-N1, K3-H2 as a statement,
- * then K3-N4's first sentence. The last two are imported and derived, never
- * retyped (docs/03 kk10).
+ * 12.9's note body: KK10-N1, then K3-N4's first sentence, imported and never
+ * retyped (docs/03 kk10). K3-H2 as a statement was cut with K3-H2 (issue #26):
+ * no visitor can see a site before paying today.
  */
 export function founderNoteSentences(): string[] {
-  return [
-    FOUNDER_INTRO,
-    asStatement(HERO_HEADLINE),
-    firstSentence(WILL_NOT_AFTER_DOMAIN[0]),
-  ];
+  return [FOUNDER_INTRO, firstSentence(WILL_NOT_AFTER_DOMAIN[0])];
 }
 
 /** 12.9, a quiet personal card: no photo, no icon, one paragraph and a signature. */

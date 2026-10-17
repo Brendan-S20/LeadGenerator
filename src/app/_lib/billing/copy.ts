@@ -164,7 +164,8 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promiseUntil: { liveWhen: "leads_reach_owner", text: "A site written from the facts you confirm, hosted by us." },
     leadIn: null,
     features: [
-      { text: "Preview of your finished site before you pay", key: true },
+      // Issue #26: the waitlist form builds nothing, so no visitor sees a preview before paying yet.
+      { text: "Preview of your finished site before you pay", key: true, notBuilt: true },
       { text: "Written only from facts you confirm", key: true, liveWhen: "fact_confirm" },
       { text: pageCapFeature("foundation"), key: true },
       { text: "Your own domain", key: true, liveWhen: "domain_flow" },
@@ -183,34 +184,38 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     ],
   },
   growth: {
-    promise: "More jobs from the customers and searches you already have.",
+    // Issue #26: the promise states what the plan holds, not a result (Terms section 4).
+    promise: "More pages and more changes each month.",
     leadIn: "Everything in Foundation, plus",
     features: [
       { text: pageCapFeature("growth"), key: true },
-      { text: "Before and after gallery from your real jobs", key: true },
-      { text: "Two changes a month within 3 business days", key: true },
+      // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
+      { text: "Before and after gallery from your real jobs", key: true, notBuilt: true },
+      { text: "Two changes a month within 3 business days", key: true, notBuilt: true },
       { text: "A text to you for each new request", key: true, planned: true },
       // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
       { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
       { text: "Review request emails to your past customers", key: true, notBuilt: true },
-      { text: "Seasonal offer or coupon banner" },
+      { text: "Seasonal offer or coupon banner", notBuilt: true },
       { text: "Google Business Profile kept current, once Google grants API access", notBuilt: true },
     ],
   },
   command: {
-    promise: "Every call caught and counted.",
+    // Issue #26: call tracking is Coming soon, so the promise does not describe it.
+    promise: "Our largest plan.",
     leadIn: "Everything in Growth, plus",
     features: [
       { text: pageCapFeature("command"), key: true },
-      { text: "Four changes a month within 2 business days", key: true },
+      // Issue #26: Command is not for sale, so each item past the page cap reads Coming soon.
+      { text: "Four changes a month within 2 business days", key: true, notBuilt: true },
       // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
       { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
       { text: "A text back to callers you miss", key: true, planned: true },
       { text: "Two-way texting from your business number", key: true, planned: true },
       { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
-      { text: "Seasonal refresh of your pages each quarter" },
-      { text: "Landing pages for your ad campaigns" },
-      { text: "A quarterly call with your named contact" },
+      { text: "Seasonal refresh of your pages each quarter", notBuilt: true },
+      { text: "Landing pages for your ad campaigns", notBuilt: true },
+      { text: "A quarterly call with your named contact", notBuilt: true },
     ],
   },
 };
@@ -376,7 +381,7 @@ export const PRICING_PAGE = {
     },
     {
       q: "Do I see the site before I pay?",
-      a: "Yes. You see a preview of your finished site before you pay.",
+      a: "That is the plan. When we open, you will see your site before you pay.",
     },
     {
       q: "Is there a setup fee or a contract?",
@@ -395,7 +400,7 @@ export const PRICING_PAGE = {
           label: "Town pages",
           cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
         },
-        { label: "Preview of your finished site before you pay", cells: all },
+        { label: "Preview of your finished site before you pay", cells: all, notBuilt: true },
         { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
         { label: "Your own domain", cells: all, liveWhen: "domain_flow" },
         { label: "Hosting and SSL", cells: all },
@@ -404,10 +409,10 @@ export const PRICING_PAGE = {
         { label: "Pricing ranges and FAQ sections", cells: all },
         { label: "Photos from your phone, checked before they go up", cells: all, liveWhen: "photo_links" },
         { label: "Search-ready schema and sitemap", cells: all, notBuilt: true },
-        { label: "Before and after gallery from your real jobs", cells: fromGrowth },
-        { label: "Seasonal offer or coupon banner", cells: fromGrowth },
-        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly },
-        { label: "Landing pages for your ad campaigns", cells: commandOnly },
+        { label: "Before and after gallery from your real jobs", cells: fromGrowth, notBuilt: true },
+        { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
+        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, notBuilt: true },
+        { label: "Landing pages for your ad campaigns", cells: commandOnly, notBuilt: true },
       ],
     },
     {
@@ -433,9 +438,10 @@ export const PRICING_PAGE = {
     {
       title: "Changes and support",
       rows: [
-        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
-        { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
-        { label: "A quarterly call with your named contact", cells: commandOnly },
+        // Issue #26: Growth's and Command's change counts are Coming soon on their cards, so the table says so too.
+        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "coming_soon", command: "coming_soon" } },
+        { label: "Turnaround", cells: { foundation: "5 business days", growth: "coming_soon", command: "coming_soon" } },
+        { label: "A quarterly call with your named contact", cells: commandOnly, notBuilt: true },
       ],
     },
     {

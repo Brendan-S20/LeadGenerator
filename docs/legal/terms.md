@@ -12,26 +12,29 @@ When you pay for any plan, you get:
 
 - A website written from facts you confirm.
 - Hosting for that site, with a secure connection.
-- A link to add photos from your phone.
 - Your site and your writing sent to you when you ask.
 
 Every plan, today: your site stays at a private link. Only people with the link can see it.
+
+Coming, not included yet:
+
+- A link to add photos from your phone.
 
 All three plans include the same thing today. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 
-When your site is live, people can send you a request through its form. You collect those requests. We run the form and deliver them to you.
+When quote requests are built, people will be able to send you a request through your site's form. You will collect those requests. We will run the form and deliver them to you.
 
-You use each request only to reply to that person about what they asked.
+You will use each request only to reply to that person about what they asked.
 
-You do not call, text or email them to sell or market anything else unless they agree to it separately.
+You will not call, text or email them to sell or market anything else unless they agree to it separately.
 
-You do not sell a request or share it with another business.
+You will not sell a request or share it with another business.
 
-When you reply by phone or text, you follow the laws that cover calls and texts.
+When you reply by phone or text, you will follow the laws that cover calls and texts.
 
-We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you.
+We will delete requests on the schedule in your site's privacy notice. You will be responsible for the copies we email you.
 
 ## 2. Price and billing
 
