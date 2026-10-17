@@ -7,10 +7,14 @@ import { CHANGE_REQUEST_ALLOWANCE } from "@/app/_lib/change-requests/allowance";
 import type { OwnerDomainView } from "@/app/_lib/domains/owner";
 import type { TenantDomainStatus } from "@/lib/providers/db";
 import { pastDueRetryLine } from "@/app/_lib/accounts/copy";
+import { PAYMENT_CONFIRMING_LINE } from "./confirming";
 import {
   COMING_SOON,
+  CONFIRMING_PLAN_DETAIL,
   NOTHING_TO_DO,
   PANEL_ANCHORS,
+  PAYMENT_CONFIRMING,
+  PAYMENT_RECEIVED,
   SITE_PRIVATE,
   statusPanel,
   TEST_MODE_DETAIL,
@@ -64,6 +68,7 @@ function input(over: Partial<StatusPanelInput> = {}): StatusPanelInput {
     domain: { kind: "not_yet" },
     quoteFormLive: false,
     change: change(0),
+    paymentConfirming: false,
     ...over,
   };
 }
@@ -97,6 +102,15 @@ describe("statusPanel rows", () => {
     { name: "payment, past due with retry line", in: input({ subscription: pastDue, displayState: "past_due", stateLine: RETRY }), key: "payment", value: "Past due", detail: RETRY },
     { name: "payment, past due without a line", in: input({ subscription: pastDue, displayState: "past_due", stateLine: null }), key: "payment", value: "Past due", detail: null },
     { name: "payment, canceled", in: input({ subscription: canceled, displayState: "canceled", change: null }), key: "payment", value: "Canceled" },
+    // Payment received, webhook not landed yet
+    { name: "plan, claimed, confirming", in: input({ subscription: claimed, displayState: "claimed", change: null, paymentConfirming: true }), key: "plan", value: PAYMENT_RECEIVED, detail: CONFIRMING_PLAN_DETAIL },
+    { name: "plan, claimed, confirming, live checkout", in: input({ subscription: claimed, displayState: "claimed", checkoutLive: true, change: null, paymentConfirming: true }), key: "plan", value: PAYMENT_RECEIVED, detail: CONFIRMING_PLAN_DETAIL },
+    { name: "plan, canceled, confirming", in: input({ subscription: canceled, displayState: "canceled", change: null, paymentConfirming: true }), key: "plan", value: PAYMENT_RECEIVED, detail: CONFIRMING_PLAN_DETAIL },
+    { name: "payment, claimed, confirming", in: input({ subscription: claimed, displayState: "claimed", change: null, paymentConfirming: true }), key: "payment", value: PAYMENT_CONFIRMING, detail: null },
+    { name: "payment, canceled, confirming", in: input({ subscription: canceled, displayState: "canceled", change: null, paymentConfirming: true }), key: "payment", value: PAYMENT_CONFIRMING, detail: null },
+    { name: "plan, active ignores a stray confirming flag", in: input({ paymentConfirming: true }), key: "plan", value: `Foundation, $${FOUNDATION.priceUsd} a month`, detail: TEST_MODE_DETAIL },
+    { name: "payment, active ignores a stray confirming flag", in: input({ paymentConfirming: true }), key: "payment", value: "Active" },
+    { name: "payment, past due ignores a stray confirming flag", in: input({ subscription: pastDue, displayState: "past_due", paymentConfirming: true }), key: "payment", value: "Past due" },
     // Site
     { name: "site, claimed", in: input({ subscription: claimed, displayState: "claimed", change: null }), key: "site", value: SITE_PRIVATE },
     { name: "site, active, domains not open", in: input(), key: "site", value: SITE_PRIVATE },
@@ -173,6 +187,10 @@ describe("statusPanel next step", () => {
     { name: "active, no changes left", in: input({ change: change(1) }), key: "none", href: null },
     { name: "active, no change view", in: input({ change: null }), key: "none", href: null },
     { name: "not claimed", in: input({ subscription: sub(), displayState: "none", change: null }), key: "none", href: null },
+    { name: "claimed, confirming", in: input({ subscription: claimed, displayState: "claimed", facts: "confirmed", change: null, paymentConfirming: true }), key: "none", href: null },
+    { name: "claimed, confirming wins over facts", in: input({ subscription: claimed, displayState: "claimed", facts: "needs_confirmation", change: null, paymentConfirming: true }), key: "none", href: null },
+    { name: "canceled, confirming", in: input({ subscription: canceled, displayState: "canceled", change: null, paymentConfirming: true }), key: "none", href: null },
+    { name: "past due ignores a stray confirming flag", in: input({ subscription: pastDue, displayState: "past_due", paymentConfirming: true }), key: "update_card", href: PANEL_ANCHORS.updateCard },
   ];
 
   it.each(cases)("$name", (c) => {
@@ -180,6 +198,21 @@ describe("statusPanel next step", () => {
     expect(next.key).toBe(c.key);
     expect(next.href).toBe(c.href);
     if (c.key === "none") expect(next.label).toBe(NOTHING_TO_DO);
+  });
+
+  it("never offers Choose a plan while plans are held or a payment is confirming, in any facts state", () => {
+    const factsKinds = ["off", "needs_confirmation", "held", "confirmed", "unavailable"] as const;
+    for (const s of [claimed, canceled]) {
+      for (const facts of factsKinds) {
+        for (const [saleHeld, paymentConfirming] of [[true, false], [false, true], [true, true]] as const) {
+          for (const checkoutLive of [false, true]) {
+            const panel = statusPanel(input({ subscription: s, displayState: s.state, facts, saleHeld, paymentConfirming, checkoutLive, change: null }));
+            expect(panel.next.key).not.toBe("choose_plan");
+            expect(panel.next.href).not.toBe(PANEL_ANCHORS.plans);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -227,6 +260,38 @@ describe("StatusPanelSection", () => {
     // The next step's anchor is a real id on the page it links within.
     expect(html).toContain(`href="${PANEL_ANCHORS.updateCard}"`);
     expect(html).toContain(`id="${PANEL_ANCHORS.updateCard.slice(1)}"`);
+  });
+
+  it("on the account page while the payment is confirming, says Payment received and offers no plan", () => {
+    const noop = () => undefined;
+    const panel = statusPanel(input({ subscription: claimed, displayState: "claimed", facts: "confirmed", change: null, paymentConfirming: true }));
+    const html = renderToStaticMarkup(
+      createElement(AccountView, {
+        businessName: "Vandenberg Roofing",
+        email: "owner@vandenberg.example",
+        subscription: claimed,
+        previewLink: null,
+        renewal: null,
+        receiptRows: [],
+        statusView: { state: "claimed", line: PAYMENT_CONFIRMING_LINE, canceledSiteLine: null, exportProfile: null, exportSite: null },
+        query: {},
+        cancelAction: noop,
+        chooseTierAction: noop,
+        updateCardAction: noop,
+        paymentConfirming: true,
+        statusPanel: createElement(StatusPanelSection, { panel }),
+      }),
+    );
+    const panelHtml = html.slice(html.indexOf('class="site-panel'), html.indexOf('class="status np-card"'));
+    expect(panelHtml).toContain(PAYMENT_RECEIVED);
+    expect(panelHtml).toContain(CONFIRMING_PLAN_DETAIL);
+    expect(panelHtml).toContain(`<dt>Payment</dt><dd>${PAYMENT_CONFIRMING}`);
+    expect(panelHtml).toContain(NOTHING_TO_DO);
+    expect(html).toContain(PAYMENT_CONFIRMING_LINE);
+    expect(html).not.toContain("No plan yet");
+    expect(html).not.toContain("Choose a plan");
+    expect(html).not.toContain(`href="${PANEL_ANCHORS.plans}"`);
+    expect(html).not.toContain('name="tier"');
   });
 
   it("uses no em dash anywhere", () => {

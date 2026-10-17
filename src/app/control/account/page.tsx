@@ -120,6 +120,7 @@ export default async function AccountPage({
     domain: domainView,
     quoteFormLive: quoteForm?.live === true,
     change: changeView,
+    paymentConfirming: confirming,
   });
 
   return (
