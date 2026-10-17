@@ -6,7 +6,7 @@
 
 ## 1. The one sentence
 
-A month-to-month subscription that gives a Metro Detroit small business a real website, a managed Google Business Profile, and a steady flow of reviews, built and operated by AI, sold without a sales call.
+A month-to-month subscription that gives a local trade business anywhere in the United States a real website, a managed Google Business Profile, and a steady flow of reviews, built and operated by AI, sold without a sales call.
 
 ---
 
@@ -81,7 +81,7 @@ Two observations that should drive decisions:
 | Full onboarding including revisions, imagery, provisioning | ~$1.00 |
 | Cold email infrastructure, per prospect touched | ~$0.02 to $0.05 |
 
-**This is the strategic fact of the whole business.** At forty-five cents, the preview site stops being a deliverable and becomes the cold email. You can build finished websites for two thousand Metro Detroit businesses for about nine hundred dollars and open every conversation with "your new site is already live at this link, here is what it looks like on a phone." No competitor can do that, because for them the preview costs a designer a day.
+**This is the strategic fact of the whole business.** At forty-five cents, the preview site stops being a deliverable and becomes the cold email. You can build finished websites for two thousand local businesses for about nine hundred dollars and open every conversation with "your new site is already live at this link, here is what it looks like on a phone." No competitor can do that, because for them the preview costs a designer a day.
 
 ### 4.3 Pricing ladder
 
@@ -200,7 +200,7 @@ Ranked by how likely each one is to kill the product.
 
 1. Submit the Google Business Profile API access application against a verified profile The North already manages. Nothing else on this list matters if this is not started today.
 2. Register the product domain and set up the sending domains for outbound separately.
-3. Build the preview generator end to end for a single hardcoded Metro Detroit business, and look at the output honestly. If the generated site is not better than what that business has today, nothing downstream matters.
+3. Build the preview generator end to end for a single hardcoded local business, and look at the output honestly. If the generated site is not better than what that business has today, nothing downstream matters.
 4. Generate previews for twenty-five real prospects from the existing lead pipeline, by hand if necessary, and send them. Measure reply rate. That number decides whether this is a business.
 5. Do not build billing, dashboards, or the multi-tenant router until step 4 returns a number.
 
