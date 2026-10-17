@@ -2672,6 +2672,7 @@ fixture only; it is not a public sample and not the product shot.
 
 **SG3, contact and credential values are fictional by construction.**
 - Phone: `(NPA) 555-01xx` only, any Metro Detroit area code, a different line per sample.
+  Amended 2026-10-17 (Brendan's decision, issue #35, ADR-0033): any US area code (first digit 2 to 9, never an N11 code), still only the 555-0100 to 555-0199 block, which is fictional in every area code. The refusal reads "Use a 555-01xx number so it cannot reach a real person."
 - Email: an address at example.com, example.net, example.org or a `.example` domain, nothing else.
 - Website: none.
 - Street: a street name that does not exist in that municipality, checked by a person against the
