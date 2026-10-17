@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isBillingError } from "./errors";
 import { fakeBillingProvider } from "./fake";
-import { checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
+import { billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
 
 describe("checkoutUsesStripe (ADR-0031)", () => {
   it("Stripe only on the database backend with a Stripe key, test or live (the adapter's gate then decides)", () => {
@@ -16,6 +16,25 @@ describe("checkoutUsesStripe (ADR-0031)", () => {
     expect(checkoutUsesStripe({ STRIPE_SECRET_KEY: "sk_test_abc123" })).toBe(false);
     expect(checkoutUsesStripe({ DATA_BACKEND: "postgres" })).toBe(false);
     expect(checkoutUsesStripe({ DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "pk_test_abc123" })).toBe(false);
+  });
+});
+
+describe("checkoutFakeAllowed (issue #32)", () => {
+  it("local development and the test suite only", () => {
+    expect(checkoutFakeAllowed({})).toBe(true);
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "files", NODE_ENV: "development" })).toBe(true);
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "files", NODE_ENV: "test" })).toBe(true);
+    // Empty reads as unset, as the screenshot runs pass it.
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "files", VERCEL: "", VERCEL_ENV: " " })).toBe(true);
+  });
+
+  it("false on the database backend, on Vercel, and under NODE_ENV=production", () => {
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "postgres" })).toBe(false);
+    expect(checkoutFakeAllowed({ DATA_BACKEND: " postgres ", NODE_ENV: "test" })).toBe(false);
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "files", VERCEL: "1" })).toBe(false);
+    expect(checkoutFakeAllowed({ VERCEL_ENV: "preview" })).toBe(false);
+    expect(checkoutFakeAllowed({ VERCEL_ENV: "production" })).toBe(false);
+    expect(checkoutFakeAllowed({ DATA_BACKEND: "files", NODE_ENV: "production" })).toBe(false);
   });
 });
 
@@ -48,6 +67,15 @@ describe("subscriptionLifecycleFromEnv", () => {
       () => lifecycle.resume({ sessionId: "cs_test_abc" }),
     ]) {
       await expect(call()).rejects.toSatisfy((e: unknown) => isBillingError(e) && e.kind === "not_configured");
+    }
+  });
+
+  it("files mode on Vercel or under NODE_ENV=production never gets the fake either (issue #32)", async () => {
+    for (const env of [{ DATA_BACKEND: "files", VERCEL: "1" }, { VERCEL_ENV: "preview" }, { DATA_BACKEND: "files", NODE_ENV: "production" }]) {
+      const lifecycle = subscriptionLifecycleFromEnv(env, devFallback, { fetchImpl: noFetch });
+      expect(lifecycle).not.toBe(fake.subscriptions);
+      await expect(lifecycle.cancel({ sessionId: "cs_test_abc", timing: "immediately" })).rejects.toSatisfy((e: unknown) => isBillingError(e) && e.kind === "not_configured");
+      expect(billingPortalFromEnv(env, devFallback, { fetchImpl: noFetch })).not.toBe(fake.subscriptions);
     }
   });
 

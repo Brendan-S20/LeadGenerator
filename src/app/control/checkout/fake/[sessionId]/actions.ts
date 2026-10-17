@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { checkoutFakeAllowed } from "@/lib/providers/billing";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
 import { buildReceiptMessage } from "@/app/_lib/accounts/customer-notices";
@@ -24,6 +25,9 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
  * numbers come from the same record the account page reads.
  */
 export async function approveCheckoutAction(sessionId: string): Promise<void> {
+  // Issue #32: only local development and tests settle through the fake.
+  // Anywhere else nothing is read, installed or settled.
+  if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=checkout_not_open"));
   const failed = publicPath(`/checkout/fake/${encodeURIComponent(sessionId)}?error=checkout_failed`);
   // Only the signed-in account's own session (security review 2026-09-28,
   // M3): the id is a bound argument from the browser, so the context it names

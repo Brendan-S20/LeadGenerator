@@ -71,7 +71,7 @@ export {
   type SubscriptionPortal,
 } from "./portal";
 
-export { billingPortalFromEnv, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
+export { billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
 
 export {
   defaultBillingLogger,

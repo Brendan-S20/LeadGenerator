@@ -15,7 +15,8 @@ import type { AfterLastRetry, BillingRead } from "@/app/_lib/accounts/billing-li
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { emptySubscription, type ReceiptLine, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { accountModel } from "./model";
-import { AccountView } from "./view";
+import { AccountView, checkoutNotOpenLine } from "./view";
+import { CONTACT_INBOX, CONTACT_INBOX_LIVE } from "@/app/control/_components/launch-flags";
 
 /**
  * The account page as the customer sees it, composed exactly as `page.tsx`
@@ -296,6 +297,19 @@ describe("L10-gg5: past due, the three branches and the update-card control", ()
     expect(PORTAL_FAILED_LINE).toBe("We couldn't open the card update page. Nothing was changed. Try again later.");
     expect(html.toLowerCase()).not.toContain("card updated");
     expect(render(pastDue(true), inspection({ nextPaymentAttemptAt: RETRY })).toLowerCase()).not.toContain("updated");
+  });
+});
+
+describe("checkout_not_open (issue #32)", () => {
+  it("names the support address from CONTACT_INBOX once the inbox is live", () => {
+    expect(checkoutNotOpenLine(CONTACT_INBOX)).toBe(`Checkout is not open yet. Email ${CONTACT_INBOX}.`);
+  });
+
+  it("while CONTACT_INBOX_LIVE is off the page shows the line with no address (KK10-C1)", () => {
+    expect(CONTACT_INBOX_LIVE).toBe(false);
+    const html = render({ ...emptySubscription("vandenberg-roofing"), state: "claimed" }, null, { query: { error: "checkout_not_open" } });
+    expect(html).toContain(`<p class="np-error" role="alert">Checkout is not open yet.</p>`);
+    expect(html).not.toContain(CONTACT_INBOX);
   });
 });
 

@@ -26,8 +26,12 @@
  * handler error surfaces from the call); a cancel at period end delivers
  * nothing until `reachPeriodEnd`. Everything it answers is `test: true`. The
  * fake does not read the environment and never refuses on the live-money gate;
- * choosing the fake or Stripe is `subscriptionLifecycleFromEnv`'s job
- * (`./select`), which never hands out the fake under DATA_BACKEND=postgres.
+ * whether it may be used at all is `checkoutFakeAllowed` (`./select`): only
+ * local development and tests (not DATA_BACKEND=postgres, no VERCEL or
+ * VERCEL_ENV, not NODE_ENV=production). App callers check it before they
+ * install, call or settle through the fake: the checkout actions and pages
+ * refuse, and `subscriptionLifecycleFromEnv` and `billingPortalFromEnv` hand
+ * out the Stripe adapter instead (which refuses `not_configured` with no key).
  * The one exception is CONTROL_DOMAIN, read (unless `controlDomain` is given)
  * so `subscriptions.portalSession` checks a return URL exactly as the Stripe
  * adapter does. Its answer is the deterministic local path
