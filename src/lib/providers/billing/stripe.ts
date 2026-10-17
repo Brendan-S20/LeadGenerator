@@ -1,24 +1,40 @@
 /**
  * The live billing adapter: Stripe, over its REST API with `fetch`.
  *
- * Two halves, in two states.
- *
- * CHECKOUT AND WEBHOOK DELIVERY: NOT IMPLEMENTED. `createCheckoutSession` and
- * `onEvent` throw `not_configured`, as they have since sprint 2026-09-21-e: a
- * live charge needs a compliance pass on the checkout, receipt and
- * cancellation copy (the mandated fee-and-free-GBP disclosure,
- * docs/03-compliance.md) that has not happened. What they would need:
- *   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (`whsec_...`, verifying the
- *   `Stripe-Signature` header), and one recurring Price id per tier in
- *   `./tiers` (STRIPE_PRICE_FOUNDATION, _GROWTH, _COMMAND). A
- *   subscription-mode Checkout Session's `url` would be `redirectPath`.
- *   Webhook mapping (see `./events.ts`): `checkout.session.completed` to
- *   `checkout.completed`, `customer.subscription.deleted` to
- *   `subscription.canceled`, `invoice.payment_failed` to `payment.failed`,
- *   `invoice.paid` to `invoice.paid` (the one mapped so far, below).
- *   CONTRACT for whoever builds `createCheckoutSession`: it must set the
- *   session's `client_reference_id` to the tenant slug. `invoicePaidEvent`
- *   finds the tenant through it and refuses `unknown_session` without it.
+ * CHECKOUT AND WEBHOOK DELIVERY: IMPLEMENTED, GATED, TEST MODE (2026-10-17,
+ * ADR-0031). Unexercised against Stripe until Brendan's first 4242 run.
+ *   create  `createCheckoutSession({ tenantSlug, tier, returnUrl })`:
+ *           POST /v1/checkout/sessions  mode=subscription,
+ *                line_items[0][price]=<STRIPE_PRICE_FOUNDATION> (the tier's
+ *                variable), line_items[0][quantity]=1,
+ *                client_reference_id=<slug>, metadata[slug], metadata[tier],
+ *                subscription_data[metadata][slug] and [tier],
+ *                cancel_url = the account page, success_url = the account
+ *                page with checkout_session={CHECKOUT_SESSION_ID}
+ *           The gate first; only an available tier (`isAvailableTierId`), so
+ *           Growth and Command refuse. `redirectPath` is the session's
+ *           hosted `url`, never logged. CONTRACT: `client_reference_id` is
+ *           the tenant slug; `invoicePaidEvent` and the webhook find the
+ *           tenant through it.
+ *   context `checkoutSessionContext(sessionId)`:
+ *           GET  /v1/checkout/sessions/:cs   (slug, tier, mode, status, url)
+ *           what the summary page shows, read from Stripe, not a disk cache.
+ *   recent  `recentCheckoutsFor(slug)`:
+ *           GET  /v1/checkout/sessions?created[gte]=<now - 25 h>&limit=100
+ *           one tenant's open and paid sessions, so Choose Foundation reuses
+ *           an open one and never opens a second purchase.
+ *   webhook `receiveWebhook({ rawBody, signature })`: STRIPE_WEBHOOK_SECRET
+ *           verifies `Stripe-Signature` (`./webhook-signature`), then the
+ *           mapping in `./stripe-webhook.ts` (checkout.session.completed,
+ *           customer.subscription.deleted, invoice.payment_failed,
+ *           invoice.paid), then the handler `onEvent` registered. A live
+ *           event is refused while BILLING_LIVE_ENABLED is off.
+ *           GET  /v1/checkout/sessions?subscription=:sub&limit=1  for a
+ *                canceled subscription or a failed invoice (the session id
+ *                and our slug).
+ *           GET  /v1/checkout/sessions/:cs/line_items  for a completed
+ *                checkout while the tier's STRIPE_PRICE_* is set: one line,
+ *                that price, or the event is ignored (`price_mismatch`).
  *
  * TWO READS FOR THE APP, IMPLEMENTED, GATED (sprint 2026-09-27-hh wave C).
  * Both pass the lifecycle's gate at call time, and a live-mode id, session or
@@ -29,8 +45,8 @@
  *           `malformed_response`, never a guess.
  *   paid    `invoicePaidEvent(event)`: maps a Stripe `invoice.paid` event to
  *           ours. The event body is NOT trusted: only its type and invoice id
- *           are read. Signature verification does not exist yet
- *           (STRIPE_WEBHOOK_SECRET), so everything else is re-read:
+ *           are read. The signed route still hands it the envelope only
+ *           (INV-28, sprint hh condition), so everything else is re-read:
  *           GET  /v1/invoices/:in   (`status` must be `paid`; `amount_paid`,
  *                `currency`, `billing_reason`, `status_transitions.paid_at`,
  *                `parent.subscription_details.subscription`, and the
@@ -133,8 +149,8 @@
  */
 
 import { z } from "zod";
-import type { BillingProvider, CheckoutSessionStatus } from "../types";
-import type { InvoicePaidEvent } from "./events";
+import type { BillingProvider, CheckoutSessionResult, CheckoutSessionStatus } from "../types";
+import type { BillingEvent, BillingEventHandler, InvoicePaidEvent } from "./events";
 import { BillingError, isRetryable, type BillingErrorKind, type BillingRefusalCode } from "./errors";
 import {
   assertCancelTiming,
@@ -167,12 +183,29 @@ import {
   billingReasonOf,
   CheckoutSessionList,
   InvoicePaidEnvelope,
+  STRIPE_PRICE_ENV,
   StripeInvoiceBody,
   subscriptionOfInvoice,
   subscriptionPriceOf,
   tenantSlugOf,
   tierOfPrice,
 } from "./stripe-invoice";
+import {
+  CheckoutCompletedObject,
+  checkoutPaid,
+  failedInvoicePrice,
+  failedInvoiceSubscription,
+  isHandledStripeEventType,
+  metadataTier,
+  PaymentFailedObject,
+  StripeEventEnvelope,
+  subscriptionEndOf,
+  subscriptionItemPrice,
+  SubscriptionDeletedObject,
+  type StripeEvent,
+} from "./stripe-webhook";
+import { isAvailableTierId, type TierId } from "./tiers";
+import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeSignature, type WebhookSignatureProblem } from "./webhook-signature";
 
 /** The API version every request pins. Stripe's current version on 2026-09-27 (docs.stripe.com/api/versioning). */
 export const STRIPE_API_VERSION = "2026-08-26.dahlia";
@@ -223,11 +256,81 @@ export interface StripeBillingProvider extends BillingProvider {
    * when Stripe's answers disagree on mode or name no paid time.
    */
   invoicePaidEvent(event: unknown): Promise<InvoicePaidEvent>;
+  /**
+   * A subscription-mode Checkout Session for one tier. `returnUrl` is where
+   * Stripe sends the buyer back, paid or not (the account page); it is held
+   * to the portal's return URL rule. Absent, it is `https://<CONTROL_DOMAIN>/account`.
+   */
+  createCheckoutSession(args: StripeCheckoutArgs): Promise<CheckoutSessionResult>;
+  /**
+   * What the checkout summary page shows for a Stripe session, read from the
+   * session itself: Stripe's copy is the record, so nothing is cached on a
+   * server's disk. Gated as the status read is. `unknown_session` when the
+   * session names no tenant or tier of ours.
+   */
+  checkoutSessionContext(sessionId: string): Promise<StripeCheckoutContext>;
+  /**
+   * Every Checkout Session of ours for one tenant opened in the last 25 hours
+   * (Stripe closes an open one after 24), newest first, read from Stripe:
+   *   GET /v1/checkout/sessions?created[gte]=<now - 25 h>&limit=100
+   * paged up to 5 times, kept where `client_reference_id` is the slug and the
+   * metadata names a tier. Choose Foundation reads it before opening a
+   * session, so an open one is reused and a paid one not yet applied blocks a
+   * second purchase. Gated as the status read is; `invalid_request` when more
+   * pages remain than it reads.
+   */
+  recentCheckoutsFor(tenantSlug: string): Promise<StripeCheckoutContext[]>;
+  /**
+   * One signed webhook delivery: verify, map, hand the mapped event to the
+   * handler `onEvent` registered. See `StripeWebhookOutcome`. Throws (the
+   * route answers 500, so Stripe retries) on a read that failed, a signed
+   * object that is not the shape expected, no registered handler, or a
+   * handler error.
+   */
+  receiveWebhook(delivery: StripeWebhookDelivery): Promise<StripeWebhookOutcome>;
 }
 
-const NOT_IMPLEMENTED =
-  "Stripe checkout and webhooks are not implemented (ADR-0005, 2026-09-21-e). See the module comment " +
-  "in src/lib/providers/billing/stripe.ts for what they need before a line of live HTTP is written.";
+export interface StripeCheckoutArgs {
+  readonly tenantSlug: string;
+  readonly tier: TierId;
+  readonly returnUrl?: string;
+}
+
+export interface StripeCheckoutContext {
+  readonly sessionId: string;
+  readonly tenantSlug: string;
+  readonly tier: TierId;
+  readonly live: boolean;
+  readonly status: CheckoutSessionStatus;
+  /** Complete and paid (`payment_status` paid or no_payment_required): the buyer finished paying. Activates nothing by itself. */
+  readonly paid: boolean;
+  /** Stripe's hosted page while the session is open, else null. A bearer link: never logged. */
+  readonly hostedUrl: string | null;
+  readonly createdAt: Date;
+}
+
+export interface StripeWebhookDelivery {
+  /** The request body exactly as received. */
+  readonly rawBody: string | Uint8Array;
+  /** The `Stripe-Signature` header, or null when absent. */
+  readonly signature: string | null;
+}
+
+/**
+ *   refused    the signature, the envelope or the mode gate failed: the route
+ *              answers 400 with no detail.
+ *   ignored    a verified event this app does not act on (another type, a
+ *              session that is not ours, an unpaid checkout): 200, nothing
+ *              changes.
+ *   delivered  mapped and handed to the handler, which applied it or found
+ *              it already applied: 200.
+ */
+export type StripeWebhookOutcome =
+  | { readonly outcome: "refused"; readonly reason: WebhookSignatureProblem | "malformed_event" | "live_disabled" }
+  | { readonly outcome: "ignored"; readonly eventId: string; readonly type: string; readonly reason: string }
+  | { readonly outcome: "delivered"; readonly eventId: string; readonly type: string; readonly event: BillingEvent };
+
+const PRICE_ID = /^price_[A-Za-z0-9_]{1,200}$/;
 
 // ------------------------------------------------------------ response shapes
 
@@ -264,6 +367,28 @@ const CheckoutStatusBody = z.object({
   id: z.string(),
   livemode: z.boolean(),
   status: z.enum(["open", "complete", "expired"]),
+});
+
+/** The create answer: the id, the mode, the hosted page and our slug back. The url is never logged. */
+const CreatedSessionBody = z.object({
+  id: z.string().regex(/^cs_(test|live)_[A-Za-z0-9_]{1,200}$/),
+  livemode: z.boolean(),
+  mode: z.literal("subscription"),
+  url: z.string().min(1),
+  client_reference_id: z.string().nullable().optional(),
+});
+
+/** The summary page's read. `url` is null once the session is complete or expired. */
+const ContextSessionBody = z.object({
+  id: z.string(),
+  livemode: z.boolean(),
+  status: z.enum(["open", "complete", "expired"]),
+  /** `paid`, `unpaid` or `no_payment_required`. Absent reads as not paid. */
+  payment_status: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
+  created: z.number().int().nonnegative(),
+  client_reference_id: z.string().nullable().optional(),
+  metadata: z.record(z.string(), z.string()).nullable().optional(),
 });
 
 /** The portal session read needs the customer and the mode only. */
@@ -333,6 +458,22 @@ const INSPECT_OPEN_LIMIT = 10;
 
 const InvoiceItemList = z.object({
   data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/) })),
+  has_more: z.boolean().optional(),
+});
+
+/** The recent-session list: one page of the summary read's shape. */
+const RecentSessionList = z.object({
+  data: z.array(ContextSessionBody),
+  has_more: z.boolean(),
+});
+/** Stripe expires a Checkout Session 24 hours after it opens unless told otherwise, and we never tell it otherwise. An hour more covers clock skew. */
+const RECENT_CHECKOUT_WINDOW_S = 25 * 60 * 60;
+/** Pages of 100 read for one tenant's recent sessions. More than this is refused, never guessed. */
+const RECENT_CHECKOUT_PAGES = 5;
+
+/** A completed checkout's line items: the price of each line, nothing else. */
+const CheckoutLineItems = z.object({
+  data: z.array(z.object({ price: z.union([z.string().regex(PRICE_ID), z.object({ id: z.string().regex(PRICE_ID) })]).nullable().optional() })),
   has_more: z.boolean().optional(),
 });
 
@@ -667,6 +808,298 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     };
   }
 
+  /** An https URL from Stripe, or `malformed_response`. The URL itself never reaches the error. */
+  function httpsUrlOf(raw: string, what: string, sessionId: string): string {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      throw new BillingError("malformed_response", `Stripe returned a ${what} URL that does not parse.`, { sessionId });
+    }
+    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+      throw new BillingError("malformed_response", `Stripe returned a ${what} URL that is not plain https.`, { sessionId });
+    }
+    return url.href;
+  }
+
+  async function createCheckoutSession(args: StripeCheckoutArgs): Promise<CheckoutSessionResult> {
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    const tenantSlug = tenantSlugOf(args.tenantSlug);
+    if (tenantSlug === null) throw new BillingError("invalid_request", "A checkout needs a tenant slug.");
+    const tier = args.tier;
+    // Growth and Command are not for sale today: refused here as well as on the form.
+    if (typeof tier !== "string" || !isAvailableTierId(tier)) throw new BillingError("invalid_request", "That tier cannot be bought today. No checkout was created.");
+    const priceEnv = STRIPE_PRICE_ENV[tier];
+    const price = e[priceEnv]?.trim() ?? "";
+    if (!PRICE_ID.test(price)) throw new BillingError("not_configured", `${priceEnv} is not set to a Stripe Price id (price_). No checkout was created.`);
+    const controlDomain = controlDomainOf(e);
+    const returnUrl = assertReturnUrl(args.returnUrl ?? `https://${controlDomain}/account`, { controlDomain, allowLocalhost: mode === "test" });
+
+    // One line, quantity 1, the tier's own recurring price. No trial, no
+    // promotion code field, no customer email and no add-on are sent (INV-28
+    // ROSCA (2) (c)). Our slug rides on the session (client_reference_id,
+    // which `invoicePaidEvent` and the webhook map back from) and on the
+    // subscription's own metadata, with the tier.
+    const params = new URLSearchParams([
+      ["mode", "subscription"],
+      ["line_items[0][price]", price],
+      ["line_items[0][quantity]", "1"],
+      ["client_reference_id", tenantSlug],
+      ["metadata[slug]", tenantSlug],
+      ["metadata[tier]", tier],
+      ["subscription_data[metadata][slug]", tenantSlug],
+      ["subscription_data[metadata][tier]", tier],
+      // Stripe fills in the session id on the way back, so the account page
+      // can say the payment is being confirmed (it re-reads the session from
+      // Stripe; the query alone activates nothing).
+      ["success_url", `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}checkout_session={CHECKOUT_SESSION_ID}`],
+      ["cancel_url", returnUrl],
+    ]);
+    const session = await request(key, mode, { op: "createCheckoutSession", method: "POST", path: "/v1/checkout/sessions", params }, CreatedSessionBody);
+    if (session.livemode && !liveOn) throw liveDisabled();
+    if (session.livemode !== (mode === "live")) throw new BillingError("malformed_response", "Stripe opened the checkout in a mode other than the key's.", { sessionId: session.id });
+    if (session.client_reference_id !== tenantSlug) throw new BillingError("malformed_response", "Stripe opened a checkout for a different tenant reference.", { sessionId: session.id });
+    const url = httpsUrlOf(session.url, "checkout", session.id);
+    return { sessionId: session.id, redirectPath: url, live: session.livemode };
+  }
+
+  async function checkoutSessionContext(sessionIdArg: string): Promise<StripeCheckoutContext> {
+    const sessionId = assertSessionId(sessionIdArg);
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    if (sessionId.startsWith("cs_live_") && !liveOn) throw liveDisabled();
+    const session = await request(
+      key,
+      mode,
+      { op: "readCheckoutContext", method: "GET", path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, sessionId, notFound: "unknown_session" },
+      ContextSessionBody,
+    );
+    if (session.livemode && !liveOn) throw liveDisabled();
+    if (session.id !== sessionId) throw new BillingError("malformed_response", "Stripe answered for a different checkout session.", { sessionId });
+    const context = contextOf(session);
+    if (context === null) throw new BillingError("unknown_session", "That checkout session names no tenant and tier of ours.", { sessionId });
+    return context;
+  }
+
+  /** A session read as the summary page and the account page see it, or null when it names no tenant and tier of ours. */
+  function contextOf(session: z.infer<typeof ContextSessionBody>): StripeCheckoutContext | null {
+    const tenantSlug = tenantSlugOf(session.client_reference_id);
+    const tier = metadataTier(session.metadata);
+    if (tenantSlug === null || tier === null) return null;
+    const hostedUrl = session.status === "open" && session.url ? httpsUrlOf(session.url, "checkout", session.id) : null;
+    const paid = session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required");
+    return { sessionId: session.id, tenantSlug, tier, live: session.livemode, status: session.status, paid, hostedUrl, createdAt: new Date(session.created * 1000) };
+  }
+
+  async function recentCheckoutsFor(tenantSlugArg: string): Promise<StripeCheckoutContext[]> {
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    const tenantSlug = tenantSlugOf(tenantSlugArg);
+    if (tenantSlug === null) throw new BillingError("invalid_request", "A checkout read needs a tenant slug.");
+    const since = Math.floor(now().getTime() / 1000) - RECENT_CHECKOUT_WINDOW_S;
+    const found: StripeCheckoutContext[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < RECENT_CHECKOUT_PAGES; page++) {
+      const params = new URLSearchParams([
+        ["created[gte]", String(since)],
+        ["limit", "100"],
+      ]);
+      if (after !== null) params.set("starting_after", after);
+      const list = await request(key, mode, { op: "listCheckoutSessions", method: "GET", path: "/v1/checkout/sessions", params }, RecentSessionList);
+      for (const session of list.data) {
+        if (tenantSlugOf(session.client_reference_id) !== tenantSlug) continue;
+        if (session.livemode && !liveOn) throw liveDisabled();
+        const context = contextOf(session);
+        if (context !== null) found.push(context);
+      }
+      const last = list.data[list.data.length - 1];
+      if (!list.has_more || !last) return found;
+      after = last.id;
+    }
+    throw new BillingError("invalid_request", "Too many recent checkout sessions to read. No checkout was created.");
+  }
+
+  /** The one price on a completed checkout's lines, or null for none, several, or a cut-short list. */
+  async function checkoutLinePrice(e: BillingEnv, sessionId: string): Promise<string | null> {
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const lines = await request(
+      key,
+      mode,
+      {
+        op: "readCheckoutLines",
+        method: "GET",
+        path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/line_items`,
+        params: new URLSearchParams([["limit", "10"]]),
+        sessionId,
+        notFound: "unknown_session",
+      },
+      CheckoutLineItems,
+    );
+    if (lines.has_more || lines.data.length !== 1) return null;
+    const price = lines.data[0]!.price;
+    return price ? (typeof price === "string" ? price : price.id) : null;
+  }
+
+  // ------------------------------------------------------------- webhooks
+
+  let handler: BillingEventHandler | null = null;
+
+  function webhookLog(outcome: "refused" | "ignored" | "delivered", reason: string, event?: StripeEvent, quiet = false): void {
+    log({
+      event: quiet ? "billing.ok" : outcome === "delivered" ? "billing.ok" : "billing.error",
+      op: "receiveWebhook",
+      attempt: 1,
+      ms: 0,
+      webhook: outcome,
+      reason,
+      ...(event ? { eventId: event.id, eventType: /^[a-z_.]{1,100}$/.test(event.type) ? event.type : "unrecognized", mode: event.livemode ? "live" : "test" } : {}),
+    });
+  }
+
+  /** The Checkout Session that started a subscription, with our slug, or null when none of ours did. */
+  async function sessionOfSubscription(e: BillingEnv, subscriptionId: string, livemode: boolean): Promise<{ sessionId: string; tenantSlug: string } | null> {
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const sessions = await request(
+      key,
+      mode,
+      {
+        op: "findCheckoutSession",
+        method: "GET",
+        path: "/v1/checkout/sessions",
+        params: new URLSearchParams([
+          ["subscription", subscriptionId],
+          ["limit", "1"],
+        ]),
+      },
+      CheckoutSessionList,
+    );
+    const session = sessions.data[0];
+    if (!session) return null;
+    if (session.livemode !== livemode) throw new BillingError("malformed_response", "Stripe reported the event and its checkout session in different modes.", { sessionId: session.id });
+    const tenantSlug = tenantSlugOf(session.client_reference_id);
+    return tenantSlug === null ? null : { sessionId: session.id, tenantSlug };
+  }
+
+  type Mapped = { readonly event: BillingEvent } | { readonly ignore: string };
+
+  function parseObject<T>(shape: z.ZodType<T>, event: StripeEvent): T {
+    const parsed = shape.safeParse(event.data.object);
+    if (!parsed.success) throw new BillingError("malformed_response", `A signed ${event.type} event carried an object that is not the shape expected.`);
+    const live = (parsed.data as { livemode?: unknown }).livemode;
+    if (live !== event.livemode) throw new BillingError("malformed_response", "A signed event and its object disagree on mode.");
+    return parsed.data;
+  }
+
+  async function mapStripeEvent(event: StripeEvent, e: BillingEnv): Promise<Mapped> {
+    const test = !event.livemode;
+    const providerEventId = event.id;
+    switch (event.type) {
+      case "checkout.session.completed": {
+        const session = parseObject(CheckoutCompletedObject, event);
+        if (!checkoutPaid(session)) return { ignore: "not_paid" };
+        const tenantSlug = tenantSlugOf(session.client_reference_id);
+        if (tenantSlug === null) return { ignore: "not_ours" };
+        if (session.metadata?.slug !== undefined && session.metadata.slug !== tenantSlug) {
+          throw new BillingError("malformed_response", "A checkout's metadata and its client reference name different tenants.", { sessionId: session.id });
+        }
+        const tier = metadataTier(session.metadata);
+        if (tier === null) throw new BillingError("malformed_response", "A checkout of ours names no tier.", { sessionId: session.id });
+        // Growth and Command are refused here too, and a session that did not
+        // sell the tier's own price never activates it (product review on PR
+        // #28). Only someone inside the Stripe account could make either; a
+        // retry cannot change it, so it is logged and answered 200.
+        if (!isAvailableTierId(tier)) return { ignore: "tier_not_for_sale" };
+        const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
+        if (PRICE_ID.test(expectedPrice) && (await checkoutLinePrice(e, session.id)) !== expectedPrice) return { ignore: "price_mismatch" };
+        return { event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
+      }
+      case "customer.subscription.deleted": {
+        const sub = parseObject(SubscriptionDeletedObject, event);
+        const owner = await sessionOfSubscription(e, sub.id, event.livemode);
+        if (owner === null) return { ignore: "not_ours" };
+        const tier = metadataTier(sub.metadata) ?? tierOfPrice(subscriptionItemPrice(sub), e);
+        if (tier === null) throw new BillingError("malformed_response", "A canceled subscription of ours names no tier.", { sessionId: owner.sessionId });
+        return { event: { type: "subscription.canceled", ...owner, tier, occurredAt: subscriptionEndOf(sub, event.created), test, providerEventId } };
+      }
+      case "invoice.payment_failed": {
+        const invoice = parseObject(PaymentFailedObject, event);
+        const subscriptionId = failedInvoiceSubscription(invoice);
+        if (subscriptionId === null) return { ignore: "no_subscription" };
+        const owner = await sessionOfSubscription(e, subscriptionId, event.livemode);
+        if (owner === null) return { ignore: "not_ours" };
+        const tier = metadataTier(invoice.parent?.subscription_details?.metadata) ?? tierOfPrice(failedInvoicePrice(invoice), e);
+        if (tier === null) throw new BillingError("malformed_response", "A failed invoice of ours names no tier.", { sessionId: owner.sessionId });
+        return { event: { type: "payment.failed", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
+      }
+      case "invoice.paid": {
+        // The envelope only (INV-28, sprint hh condition): the invoice and its
+        // session are re-read under our key by `invoicePaidEvent`.
+        try {
+          const paid = await invoicePaidEvent({ type: event.type, livemode: event.livemode, data: { object: { id: event.data.object.id } } });
+          return { event: { ...paid, providerEventId } };
+        } catch (error) {
+          if (error instanceof BillingError && error.kind === "unknown_session") return { ignore: "not_ours" };
+          if (error instanceof BillingError && error.kind === "invalid_request") return { ignore: error.code ?? "not_paid" };
+          throw error;
+        }
+      }
+      default:
+        return { ignore: "unhandled_type" };
+    }
+  }
+
+  async function receiveWebhook(delivery: StripeWebhookDelivery): Promise<StripeWebhookOutcome> {
+    const e = env();
+    const verified = verifyStripeSignature({
+      rawBody: delivery.rawBody,
+      header: delivery.signature,
+      secret: options.webhookSecret ?? e[STRIPE_WEBHOOK_SECRET_ENV],
+      now: now(),
+    });
+    if (!verified.ok) {
+      webhookLog("refused", verified.problem);
+      return { outcome: "refused", reason: verified.problem };
+    }
+
+    let body: unknown;
+    try {
+      const text = typeof delivery.rawBody === "string" ? delivery.rawBody : new TextDecoder("utf-8", { fatal: true }).decode(delivery.rawBody);
+      body = JSON.parse(text);
+    } catch {
+      webhookLog("refused", "malformed_event");
+      return { outcome: "refused", reason: "malformed_event" };
+    }
+    const envelope = StripeEventEnvelope.safeParse(body);
+    if (!envelope.success) {
+      webhookLog("refused", "malformed_event");
+      return { outcome: "refused", reason: "malformed_event" };
+    }
+    const event = envelope.data;
+    // A live event is refused while live billing is off, whatever key is set.
+    if (event.livemode && !liveBillingEnabled(e)) {
+      webhookLog("refused", "live_disabled", event);
+      return { outcome: "refused", reason: "live_disabled" };
+    }
+    if (!isHandledStripeEventType(event.type)) {
+      webhookLog("ignored", "unhandled_type", event, true);
+      return { outcome: "ignored", eventId: event.id, type: event.type, reason: "unhandled_type" };
+    }
+
+    const mapped = await mapStripeEvent(event, e);
+    if ("ignore" in mapped) {
+      webhookLog("ignored", mapped.ignore, event);
+      return { outcome: "ignored", eventId: event.id, type: event.type, reason: mapped.ignore };
+    }
+    if (!handler) throw new BillingError("not_configured", "No billing event handler registered. Call onEvent before receiving a webhook.");
+    await handler(mapped.event);
+    webhookLog("delivered", "applied", event);
+    return { outcome: "delivered", eventId: event.id, type: event.type, event: mapped.event };
+  }
+
   function portalRefusal(sessionId: string, mode: "test" | "live", message: string): never {
     log({ event: "billing.error", op: "createPortalSession", attempt: 1, ms: 0, sessionId, errorKind: "not_configured", mode });
     throw new BillingError("not_configured", message, { sessionId, code: "portal_misconfigured" });
@@ -955,12 +1388,13 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   };
 
   return {
-    async createCheckoutSession() {
-      throw new BillingError("not_configured", NOT_IMPLEMENTED);
+    createCheckoutSession,
+    onEvent(next: BillingEventHandler): void {
+      handler = next;
     },
-    onEvent() {
-      throw new BillingError("not_configured", NOT_IMPLEMENTED);
-    },
+    checkoutSessionContext,
+    recentCheckoutsFor,
+    receiveWebhook,
     checkoutSessionStatus,
     invoicePaidEvent,
     subscriptions,

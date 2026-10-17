@@ -56,7 +56,7 @@ We also keep a record of your permission: the exact words you agreed to, their v
 
 ### Email we send you
 
-We send you email about your own account: sign-in links, receipts, a note when you cancel, and notes about changes to your site. If you reply, your reply goes to an inbox we read.
+We send you email about your own account: sign-in links, a note when you cancel, notes about changes to your site, and receipts once we send them. If you reply, your reply goes to an inbox we read.
 
 ### Email about our service, if you have not signed up
 

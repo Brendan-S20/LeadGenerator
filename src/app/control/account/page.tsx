@@ -10,6 +10,7 @@ import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { accountModel } from "./model";
+import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
 import { ownerLeadCountVisible, ownerWeeklyCounts } from "@/app/_lib/leads/counts";
@@ -42,7 +43,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -82,7 +83,15 @@ export default async function AccountPage({
   const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
   const baseView = await statusViewFor(session.slug, model.displayState, model.line);
-  const statusView: AccountStatusView = heldLine !== null && baseView.state === "claimed" ? { ...baseView, line: heldLine } : baseView;
+  // Back from Stripe's success page before the webhook landed: one Stripe
+  // read of that session (paid, ours) shows the confirming line in place of
+  // the state line and hides every Choose button. It activates nothing.
+  const confirming = await paymentConfirming(session.slug, q.checkout_session, subscription);
+  const statusView: AccountStatusView = confirming
+    ? { ...baseView, line: PAYMENT_CONFIRMING_LINE }
+    : heldLine !== null && baseView.state === "claimed"
+      ? { ...baseView, line: heldLine }
+      : baseView;
   // ADR-0028 decision 8 and INV-27: the weekly quote-request count and the
   // owner's own requests, only with the lead switch on (LL2-S1 included) and
   // a published site. With the switch off nothing is read.
@@ -111,6 +120,7 @@ export default async function AccountPage({
     domain: domainView,
     quoteFormLive: quoteForm?.live === true,
     change: changeView,
+    paymentConfirming: confirming,
   });
 
   return (
@@ -130,6 +140,7 @@ export default async function AccountPage({
       signOutAction={signOutAction}
       factsGate={factsGate}
       heldLine={heldLine}
+      paymentConfirming={confirming}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
       leadCounts={

@@ -686,11 +686,13 @@ describe("ADR-0025: no billing code collects, pays or finalizes an invoice", () 
   });
 });
 
-describe("checkout and webhooks stay unimplemented", () => {
-  it("createCheckoutSession and onEvent throw not_configured and make no request", async () => {
+// Checkout and the signed webhook (ADR-0031) are pinned in
+// stripe-checkout.test.ts and stripe-webhook.test.ts.
+describe("checkout refuses a tier that is not for sale", () => {
+  it("Growth is refused before any request, and onEvent registers without throwing", async () => {
     const { billing, requests } = harness(() => json({}));
-    await expect(billing.createCheckoutSession({ tenantSlug: "x", tier: "growth" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "not_configured");
-    expect(() => billing.onEvent(() => {})).toThrow();
+    await expect(billing.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "growth" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "invalid_request");
+    expect(() => billing.onEvent(() => {})).not.toThrow();
     expect(requests).toEqual([]);
   });
 });

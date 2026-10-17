@@ -1,7 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CheckoutSessionResult } from "@/lib/providers";
-import type { TierId } from "@/lib/providers/billing";
+import {
+  checkoutUsesStripe,
+  sessionOpenedByFake,
+  stripeBillingProvider,
+  type BillingEnv,
+  type StripeCheckoutContext,
+  type TierId,
+} from "@/lib/providers/billing";
 
 /**
  * Display-only cache for the checkout page: `CheckoutSessionResult`
@@ -91,9 +98,10 @@ function file(sessionId: string, root: StoreRoot): string {
 }
 
 /**
- * Files only, deliberately, until Stripe lands (Brendan: Stripe last). A
- * postgres backing for this cache is deferred with the Stripe checkout
- * adapter; until then no hosted session exists to cache across instances.
+ * Files only, and only for the fake's sessions. A Stripe session is never
+ * written here (a server's disk is per instance on Vercel, and read only):
+ * its context is read back from Stripe itself by
+ * `stripeCheckoutContextForAccount`, so no second copy can drift (ADR-0031).
  */
 export function saveCheckoutContext(ctx: CheckoutContext, root: StoreRoot = defaultCheckoutContextRoot()): void {
   mkdirSync(root.checkoutContextRoot, { recursive: true });
@@ -124,4 +132,43 @@ export function checkoutContextForAccount(
   if (!accountSlug) return null;
   const ctx = loadCheckoutContext(sessionId, root);
   return ctx && ctx.tenantSlug === accountSlug ? ctx : null;
+}
+
+/** The one read this needs, so a test can hand in a scripted reader. */
+export interface StripeCheckoutContextReader {
+  checkoutSessionContext(sessionId: string): Promise<StripeCheckoutContext>;
+}
+
+/**
+ * The context of a Stripe session, read from Stripe, only when it was opened
+ * for the signed-in account's own tenant (the same M3 rule as above), else
+ * null. Null without a read for a malformed id, a fake session, or while
+ * checkout is not on Stripe (`checkoutUsesStripe`: files mode never reaches
+ * Stripe). A failed read is null too: the page shows nothing rather than a
+ * guess. The hosted URL is carried for the redirect and never logged.
+ */
+export async function stripeCheckoutContextForAccount(
+  sessionId: string,
+  accountSlug: string | null | undefined,
+  opts: { readonly env?: BillingEnv; readonly reader?: StripeCheckoutContextReader } = {},
+): Promise<CheckoutContext | null> {
+  if (!accountSlug || !isCheckoutSessionId(sessionId) || sessionOpenedByFake(sessionId)) return null;
+  const env = opts.env ?? process.env;
+  if (!checkoutUsesStripe(env)) return null;
+  const reader = opts.reader ?? stripeBillingProvider({ env });
+  let read: StripeCheckoutContext;
+  try {
+    read = await reader.checkoutSessionContext(sessionId);
+  } catch {
+    return null;
+  }
+  if (read.sessionId !== sessionId || read.tenantSlug !== accountSlug) return null;
+  return {
+    sessionId,
+    tenantSlug: read.tenantSlug,
+    tier: read.tier,
+    createdAt: read.createdAt.toISOString(),
+    live: read.live,
+    ...(read.hostedUrl && isHostedCheckoutUrl(read.hostedUrl) ? { hostedUrl: read.hostedUrl } : {}),
+  };
 }

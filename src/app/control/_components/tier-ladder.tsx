@@ -93,7 +93,7 @@ export function TierLadder({
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
-                  <span className="status-pill status-open">{PRICING_PAGE.statusOpen}</span>
+                  <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : PRICING_PAGE.statusOpen}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}

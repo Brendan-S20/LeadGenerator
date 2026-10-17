@@ -1,7 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { isBillingError } from "./errors";
 import { fakeBillingProvider } from "./fake";
-import { subscriptionLifecycleFromEnv } from "./select";
+import { checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
+
+describe("checkoutUsesStripe (ADR-0031)", () => {
+  it("Stripe only on the database backend with a Stripe key, test or live (the adapter's gate then decides)", () => {
+    expect(checkoutUsesStripe({ DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_test_abc123" })).toBe(true);
+    expect(checkoutUsesStripe({ DATA_BACKEND: " postgres ", STRIPE_SECRET_KEY: "rk_test_abc123" })).toBe(true);
+    // A live key never falls back to the fake: Stripe refuses it live_disabled.
+    expect(checkoutUsesStripe({ DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_live_abc123" })).toBe(true);
+  });
+
+  it("files mode keeps the fake even with a key; no usable key keeps the fake", () => {
+    expect(checkoutUsesStripe({ DATA_BACKEND: "files", STRIPE_SECRET_KEY: "sk_test_abc123" })).toBe(false);
+    expect(checkoutUsesStripe({ STRIPE_SECRET_KEY: "sk_test_abc123" })).toBe(false);
+    expect(checkoutUsesStripe({ DATA_BACKEND: "postgres" })).toBe(false);
+    expect(checkoutUsesStripe({ DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "pk_test_abc123" })).toBe(false);
+  });
+});
+
+describe("sessionOpenedByFake", () => {
+  it("only the fake's own prefix", () => {
+    expect(sessionOpenedByFake("cs_test_fake_abc")).toBe(true);
+    expect(sessionOpenedByFake("cs_test_a1B2c3")).toBe(false);
+    expect(sessionOpenedByFake("cs_live_a1B2c3")).toBe(false);
+  });
+});
 
 describe("subscriptionLifecycleFromEnv", () => {
   const fake = fakeBillingProvider({ logger: () => {} });

@@ -9,7 +9,8 @@ import type { AccountDisplayState, ClaimedFactsState } from "./status";
  * and the one thing to do next. Pure, built only from what `page.tsx` already
  * read or decided (the subscription record, the display state and state line
  * from `accountModel`, the facts gate kind, the sale hold, the billing gate,
- * the domain view, the lead eligibility answer and the change-request view).
+ * the domain view, the lead eligibility answer, the change-request view and
+ * the confirming answer).
  * No read of its own, no flag of its own. Every value says what is true
  * today, and where a read cannot say, the panel says less.
  */
@@ -68,6 +69,13 @@ export interface StatusPanelInput {
    */
   readonly quoteFormLive: boolean;
   readonly change: Pick<OwnerChangeRequestView, "allowance" | "used"> | null;
+  /**
+   * `paymentConfirming(...)` from `./confirming`: back from Stripe with a
+   * paid session before the webhook landed. True only on a claimed or
+   * canceled record. The panel then says the payment is in and offers no
+   * plan to choose, so it agrees with the status card under it.
+   */
+  readonly paymentConfirming: boolean;
 }
 
 /**
@@ -88,6 +96,9 @@ export const TEST_MODE_DETAIL = "Test mode, no card charged";
 export const SITE_PRIVATE = "Private link only";
 export const COMING_SOON = "Coming soon";
 export const NOTHING_TO_DO = "Nothing to do right now.";
+export const PAYMENT_RECEIVED = "Payment received";
+export const CONFIRMING_PLAN_DETAIL = "Confirming your plan";
+export const PAYMENT_CONFIRMING = "Confirming";
 
 export function statusPanel(input: StatusPanelInput): StatusPanel {
   const rows: StatusRow[] = [planRow(input), paymentRow(input), siteRow(input), domainRow(input), quoteFormRow(input)];
@@ -101,11 +112,23 @@ function onPlan(state: SubscriptionRecord["state"]): boolean {
   return state === "active" || state === "past_due";
 }
 
-function planRow({ subscription, saleHeld, checkoutLive }: StatusPanelInput): StatusRow {
+/** Where a plan can be chosen: no plan yet, or a canceled one. */
+function choosableState(state: SubscriptionRecord["state"]): boolean {
+  return state === "claimed" || state === "canceled";
+}
+
+/** The confirming answer, only on a record it can be true for. */
+function confirming({ subscription, paymentConfirming }: StatusPanelInput): boolean {
+  return paymentConfirming && choosableState(subscription.state);
+}
+
+function planRow(input: StatusPanelInput): StatusRow {
+  const { subscription, saleHeld, checkoutLive } = input;
+  if (confirming(input)) return row("plan", "Plan", PAYMENT_RECEIVED, CONFIRMING_PLAN_DETAIL);
   if (!onPlan(subscription.state) || subscription.tier === null) {
     // Where a plan can be chosen now, say what choosing one would charge: the
     // landing's billing gate, so the two pages agree. Held plans say nothing.
-    const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && !saleHeld;
+    const choosable = choosableState(subscription.state) && !saleHeld;
     const detail = choosable && !checkoutLive ? TEST_MODE_DETAIL : null;
     return row("plan", "Plan", subscription.state === "canceled" ? "No plan" : "No plan yet", detail);
   }
@@ -114,7 +137,9 @@ function planRow({ subscription, saleHeld, checkoutLive }: StatusPanelInput): St
   return row("plan", "Plan", `${tier.name}, $${tier.priceUsd} a month`, subscription.live === false ? TEST_MODE_DETAIL : null);
 }
 
-function paymentRow({ subscription, displayState, stateLine }: StatusPanelInput): StatusRow {
+function paymentRow(input: StatusPanelInput): StatusRow {
+  const { subscription, displayState, stateLine } = input;
+  if (confirming(input)) return row("payment", "Payment", PAYMENT_CONFIRMING);
   switch (subscription.state) {
     case "active":
       // A failed provider read cannot tell paused from active, so it claims neither.
@@ -181,12 +206,13 @@ function changesRow({ change }: StatusPanelInput): StatusRow | null {
 /**
  * The first unmet of: confirm your facts, the open fact report, choose a
  * plan, update your card, connect your domain, send a change request. Plans
- * held (PB1) or facts that cannot be shown leave the owner nothing to do.
+ * held (PB1), a payment being confirmed, or facts that cannot be shown leave
+ * the owner nothing to do.
  */
 export function nextStep(input: StatusPanelInput): NextStep {
   const { subscription, facts, saleHeld, domain, change } = input;
-  if (subscription.state === "claimed" || subscription.state === "canceled") {
-    if (saleHeld) return NONE;
+  if (choosableState(subscription.state)) {
+    if (saleHeld || confirming(input)) return NONE;
     if (facts === "needs_confirmation") return step("confirm_facts", "Confirm your facts", PANEL_ANCHORS.facts);
     if (facts === "held") return step("fact_report", "See your open fact report", PANEL_ANCHORS.facts);
     if (facts === "unavailable") return NONE;

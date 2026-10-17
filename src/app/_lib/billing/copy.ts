@@ -267,8 +267,18 @@ export function mayRecommend(tier: Pick<Tier, "id" | "highlighted">): boolean {
   return tier.highlighted && tierById(tier.id).available;
 }
 
-/** Verbatim, section 4. */
-export const CHECKOUT_BUTTON_LABEL = "Start My Site, Test Mode";
+/** A Stripe test session's button (Keeper's copy QA on PR #28): it opens Stripe's test checkout page, so it starts nothing. */
+export const CHECKOUT_BUTTON_LABEL = "Continue to Payment, Test Mode";
+
+/** The fake's button (files mode, local runs only): it confirms a test plan on our own page, and no Stripe page follows. */
+export const FAKE_CHECKOUT_BUTTON_LABEL = "Confirm Plan, Test Mode";
+
+/**
+ * Above the checkout button in every mode (Keeper's copy QA on PR #28, item
+ * 4). Cancel is immediate with no proration (ADR-0025 decision 3), and Terms
+ * section 8 refunds no part of a paid month.
+ */
+export const CANCEL_TERMS_LINE = "Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.";
 
 /** Verbatim, section 2: "Growth labeled 'Our recommendation' (attributed to
  * us, never dressed as a customer count)." Rendered only where `mayRecommend`
@@ -281,8 +291,11 @@ export function tierButtonLabel(tierName: string): string {
   return `Choose ${tierName}`;
 }
 
-/** Verbatim, section 4, above the fold. */
-export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confirms your plan and starts your site.";
+/** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
+export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";
+
+/** Above the fold, for the fake's session: no Stripe page follows, and no card is asked for. */
+export const FAKE_TEST_MODE_BANNER = "TEST MODE. No card is asked for and no real card is charged. This confirms a test plan.";
 
 /*
  * Section 4.1, live-mode checkout lines, approved verbatim (docs/03 INV-28,
@@ -353,7 +366,9 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
-  statusOpen: "Open now",
+  // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
+  statusOpen: "Waitlist open",
+  statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",
   // "Your domain is yours" cannot be true while a paid site has no domain, so it renders only under `domain_flow`.
@@ -466,6 +481,7 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.compareHeading,
     PRICING_PAGE.compareFirstColumn,
     PRICING_PAGE.statusOpen,
+    PRICING_PAGE.statusForSale,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,
     ...PRICING_PAGE.trust.map((item) => item.text),

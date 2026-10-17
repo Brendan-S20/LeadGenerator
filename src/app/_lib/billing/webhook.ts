@@ -1,7 +1,7 @@
 import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
-import { assertTransition } from "./state";
+import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
   anchorDayFrom,
@@ -27,6 +27,14 @@ import {
  * session (a second, later payment failure) carries a new `occurredAt` and is
  * not deduped, which is correct. A paid invoice is keyed by its own invoice
  * id instead, so a replay never writes a second receipt row.
+ *
+ * An event from the signed Stripe route carries Stripe's event id
+ * (`providerEventId`) and is keyed by it, `stripe_event:<evt id>`: a replay
+ * is a no-op, and two distinct events never collide. A paid invoice keeps its
+ * invoice key and records the event id beside it. A cancel the customer made
+ * from the account page is applied there first; Stripe's later
+ * `customer.subscription.deleted` then meets a canceled record, which the
+ * route answers 200 without a change.
  */
 
 /**
@@ -47,15 +55,59 @@ export class BillingModeMismatchError extends Error {
   }
 }
 
+/**
+ * An event for a subscription other than the one the record holds, refused
+ * before anything is written (product review on PR #28, blocker 1). While a
+ * plan is active or past due, only events for its own checkout session
+ * (`activeSessionId`) move it:
+ *   duplicate_checkout          a second completed checkout. The first plan
+ *                               stands. Ops refunds and cancels the second in
+ *                               Stripe (docs/12-go-live.md, 5a).
+ *   foreign_subscription_event  a cancel, a failed charge or a paid invoice
+ *                               for another subscription, such as that
+ *                               duplicate. Canceling it in Stripe leaves the
+ *                               real plan as it was.
+ * The route logs either for ops and answers 200: a retry cannot change it.
+ * A claimed or canceled record has no plan to protect, so its events take the
+ * state machine's usual path.
+ */
+export class ForeignSubscriptionEventError extends Error {
+  constructor(
+    readonly reason: "duplicate_checkout" | "foreign_subscription_event",
+    readonly recordSessionId: string | null,
+    readonly eventSessionId: string,
+  ) {
+    super(`Billing event refused: ${reason}, an event for a subscription that is not this record's active one. Nothing was written.`);
+    this.name = "ForeignSubscriptionEventError";
+  }
+}
+
+/** True while the record holds a plan that another subscription's events must not move. */
+function protectsPlan(record: SubscriptionRecord): boolean {
+  return record.state === "active" || record.state === "past_due";
+}
+
 export interface HandleBillingEventResult {
   /** false when the event's key had already been processed: a no-op, not an error. */
   applied: boolean;
   record: SubscriptionRecord;
 }
 
+/** Stripe's webhook event id (`evt_...`). */
+const PROVIDER_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
+
 function eventKey(event: BillingEvent): string {
   if (event.type === "invoice.paid") return `invoice.paid:${event.invoiceId}`;
+  // A webhook event is keyed by Stripe's own id: two different events can
+  // share a type, a session and a second, and must not dedupe each other.
+  if (typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId)) return `stripe_event:${event.providerEventId}`;
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
+}
+
+/** A paid invoice from the webhook also records its event id, so a replay is a no-op by id as well as by invoice. */
+function providerEventKey(event: BillingEvent): string | null {
+  if (event.type !== "invoice.paid") return null;
+  return typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId) ? `stripe_event:${event.providerEventId}` : null;
 }
 
 export async function handleBillingEvent(
@@ -66,15 +118,22 @@ export async function handleBillingEvent(
   refuseSampleTenant(event.tenantSlug, "billing");
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
+  const byId = providerEventKey(event);
 
-  if (record.processedEventKeys.includes(key)) {
+  if (record.processedEventKeys.includes(key) || (byId !== null && record.processedEventKeys.includes(byId))) {
     return { applied: false, record };
   }
   const eventLive = !event.test;
   if (record.live !== null && record.live !== eventLive) throw new BillingModeMismatchError(record.live, eventLive);
+  if (protectsPlan(record) && event.sessionId !== record.activeSessionId) {
+    throw new ForeignSubscriptionEventError(event.type === "checkout.completed" ? "duplicate_checkout" : "foreign_subscription_event", record.activeSessionId, event.sessionId);
+  }
 
   switch (event.type) {
     case "checkout.completed": {
+      // A plan already running on this same session is not bought twice
+      // (past_due to active is legal, but only through a paid invoice).
+      if (protectsPlan(record)) throw new IllegalTransitionError(record.state, "active");
       assertTransition(record.state, "active");
       applyCheckoutCompleted(record, event);
       break;
@@ -101,6 +160,7 @@ export async function handleBillingEvent(
   // the environment. The account page keys its mode-worded lines on it.
   record.live = eventLive;
   record.processedEventKeys.push(key);
+  if (byId !== null) record.processedEventKeys.push(byId);
   await saveSubscription(record, root);
   return { applied: true, record };
 }
