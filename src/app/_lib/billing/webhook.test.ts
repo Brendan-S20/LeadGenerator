@@ -6,7 +6,7 @@ import { tierById, type BillingEvent, type InvoicePaidEvent } from "@/lib/provid
 import { IllegalTransitionError } from "./state";
 import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
-import { BillingModeMismatchError, handleBillingEvent } from "./webhook";
+import { BillingModeMismatchError, ForeignSubscriptionEventError, handleBillingEvent } from "./webhook";
 
 let dir: string;
 let root: StoreRoot;
@@ -89,7 +89,7 @@ describe("handleBillingEvent, checkout.completed", () => {
 
 describe("handleBillingEvent, subscription.canceled", () => {
   it("moves active to canceled and stamps canceledAt", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -118,7 +118,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
   });
 
   it("is idempotent on a replayed cancellation", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -138,7 +138,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
 
 describe("handleBillingEvent, payment.failed", () => {
   it("moves active to past_due", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth" }, root);
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "payment.failed",
       sessionId: "cs_test_1",
@@ -152,10 +152,37 @@ describe("handleBillingEvent, payment.failed", () => {
     expect(result.record.state).toBe("past_due");
   });
 
-  it("past_due can still recover to active on a later checkout.completed", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth" }, root);
-    const result = await handleBillingEvent(checkoutCompleted({ occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root);
-    expect(result.record.state).toBe("active");
+  it("past_due recovers on a paid invoice, never on a second checkout: a new session is a duplicate, the same one is not bought twice", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    const before = await loadSubscription("acme-hvac", root);
+    await expect(handleBillingEvent(checkoutCompleted({ sessionId: "cs_test_2", occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root)).rejects.toThrow(ForeignSubscriptionEventError);
+    await expect(handleBillingEvent(checkoutCompleted({ occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root)).rejects.toThrow(IllegalTransitionError);
+    expect(await loadSubscription("acme-hvac", root)).toEqual(before);
+  });
+});
+
+/** Product review on PR #28, blocker 1: only the plan's own subscription moves an active or past-due record. */
+describe("handleBillingEvent, events for another subscription", () => {
+  const other = (type: "subscription.canceled" | "payment.failed"): BillingEvent => ({ type, sessionId: "cs_test_dup", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-10-05T00:00:00.000Z"), test: true });
+
+  it("a cancel, a failed charge or a second checkout for another session is refused with its reason, and nothing is written", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
+    const before = await loadSubscription("acme-hvac", root);
+    for (const [event, reason] of [
+      [other("subscription.canceled"), "foreign_subscription_event"],
+      [other("payment.failed"), "foreign_subscription_event"],
+      [checkoutCompleted({ sessionId: "cs_test_dup" }), "duplicate_checkout"],
+    ] as const) {
+      await expect(handleBillingEvent(event, root)).rejects.toMatchObject({ name: "ForeignSubscriptionEventError", reason, recordSessionId: "cs_test_1", eventSessionId: "cs_test_dup" });
+    }
+    expect(await loadSubscription("acme-hvac", root)).toEqual(before);
+  });
+
+  it("a canceled record has no plan to protect: a new session's checkout resubscribes", async () => {
+    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "canceled", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
+    const { record } = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_test_2" }), root);
+    expect(record.state).toBe("active");
+    expect(record.activeSessionId).toBe("cs_test_2");
   });
 });
 

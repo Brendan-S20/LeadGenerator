@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { tierById } from "@/lib/providers/billing";
 import {
+  CANCEL_TERMS_LINE,
   CHECKOUT_BUTTON_LABEL,
+  FAKE_CHECKOUT_BUTTON_LABEL,
+  FAKE_TEST_MODE_BANNER,
   CHECKOUT_LEFT_LINE,
   disclosureFee,
   DISCLOSURE_GBP,
@@ -20,12 +23,13 @@ import { CheckoutView } from "./checkout-view";
 const tier = tierById("growth");
 const noop = async () => undefined;
 
-function render(live: boolean | null, extra: { leftLine?: string | null; failed?: boolean } = {}): string {
+function render(live: boolean | null, extra: { leftLine?: string | null; failed?: boolean; hosted?: boolean } = {}): string {
   return renderToStaticMarkup(
     createElement(CheckoutView, {
       tier,
       summary: tierSummary("growth"),
       live,
+      hosted: extra.hosted ?? true,
       failed: extra.failed ?? false,
       leftLine: extra.leftLine ?? null,
       action: noop,
@@ -41,13 +45,36 @@ function expectSummary(html: string): void {
 }
 
 describe("CheckoutView", () => {
-  it("test: the TEST MODE banner in the warning style and the test button", () => {
+  it("Stripe test: the TEST MODE banner in the warning style and the test button", () => {
     const html = render(false);
     expect(html).toContain(`<div class="np-banner-test">${TEST_MODE_BANNER}</div>`);
     expect(html).toContain(`>${CHECKOUT_BUTTON_LABEL}</button>`);
     expect(html).not.toContain(LIVE_CHECKOUT_BANNER);
-    expect(html).not.toContain(LIVE_CHECKOUT_BUTTON_LABEL);
+    expect(html).not.toContain(`>${LIVE_CHECKOUT_BUTTON_LABEL}</button>`);
+    expect(html).not.toMatch(/starts? (my|your) site/i);
     expectSummary(html);
+  });
+
+  it("fake test: its own banner and button, naming no Stripe page", () => {
+    const html = render(false, { hosted: false });
+    expect(html).toContain(`<div class="np-banner-test">${FAKE_TEST_MODE_BANNER}</div>`);
+    expect(html).toContain(`>${FAKE_CHECKOUT_BUTTON_LABEL}</button>`);
+    expect(html).not.toContain(TEST_MODE_BANNER);
+    expect(html).not.toContain(CHECKOUT_BUTTON_LABEL);
+    expectSummary(html);
+  });
+
+  it("the cancel line sits directly above the button, in every mode with a button, and not without one", () => {
+    expect(CANCEL_TERMS_LINE).toBe("Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.");
+    for (const html of [render(false), render(false, { hosted: false }), render(true)]) {
+      const line = html.indexOf(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>`);
+      expect(line).toBeGreaterThan(-1);
+      const form = html.indexOf("<form");
+      expect(form).toBeGreaterThan(line);
+      // Nothing but the line sits between it and the form.
+      expect(html.slice(line, form)).toBe(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>`);
+    }
+    expect(render(null)).not.toContain(CANCEL_TERMS_LINE);
   });
 
   it("live: banner A in body colors (not the warning banner) and Continue to Payment; no TEST wording, no card-fields line", () => {

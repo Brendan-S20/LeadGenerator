@@ -45,13 +45,15 @@ export const NO_PHONE_REFUSAL_TEST = "src/app/control/claim/no-phone-refusal.tes
 
 /**
  * Whether the checkout path can create a Stripe checkout session at all.
- * Today `stripeBillingProvider().createCheckoutSession` throws
- * `not_configured` (NOT IMPLEMENTED, `src/lib/providers/billing/stripe.ts`)
- * and every session comes from the fake, marked test. `page.test.ts` reads
- * stripe.ts and fails if this is on while that throw is still there. It turns
- * on in the commit that builds Stripe checkout.
+ * On since 2026-10-17 (ADR-0031): `stripeBillingProvider().createCheckoutSession`
+ * opens a subscription-mode session, and the signed webhook moves the plan.
+ * `page.test.ts` reads stripe.ts and fails if this is on while the old
+ * `not_configured` throw is there. On its own this changes nothing a visitor
+ * sees: K3-W1 also needs the gate at `live`, which needs a live key and
+ * BILLING_LIVE_ENABLED=true, so K3-W2 renders until Brendan turns live
+ * billing on.
  */
-export const STRIPE_CHECKOUT_BUILT = false as boolean;
+export const STRIPE_CHECKOUT_BUILT = true as boolean;
 
 /**
  * K3-W1: the live step renders "only when the lifecycle's live gate would

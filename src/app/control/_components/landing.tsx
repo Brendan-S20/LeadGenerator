@@ -101,6 +101,7 @@ import {
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -359,7 +360,7 @@ export function Landing({ state }: { state: LandingState }) {
               <h2 className="np-h1 sec-title">Pricing</h2>
               <p className="np-lead sec-lead">{PRICING_LINE}</p>
             </div>
-            <TierLadder anchorTo="#get-started" gate={state.gate} compact />
+            <TierLadder anchorTo={START_FORM_LIVE ? "/start" : "#get-started"} gate={state.gate} compact />
             <PricingCompare />
           </div>
         </section>

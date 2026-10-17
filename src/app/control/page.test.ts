@@ -565,10 +565,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
     expect(choosing).toContain(`>${tierButtonLabel("Foundation")}</button>`);
     expect(choosing).not.toContain(PRICING_PAGE.statusOpen);
-    // /claim: no button on the card; the owner reaches Choose on /account after signing in.
+    // /claim: no buy button on the card, so the pill does not say Open (#28's rule).
     const informational = foundationCard(renderToStaticMarkup(createElement(TierLadder, {})));
-    expect(informational).toContain(pill(PRICING_PAGE.statusForSale));
-    expect(informational).not.toContain(PRICING_PAGE.statusOpen);
+    expect(informational).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(informational).not.toContain(pill(PRICING_PAGE.statusForSale));
     expect(PRICING_PAGE.statusForSale).toBe("Open");
     const html = await landing();
     expect(foundationCard(html)).toContain(pill(PRICING_PAGE.statusOpen));

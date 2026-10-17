@@ -62,6 +62,13 @@ export interface AccountViewProps {
    */
   readonly heldLine?: string | null;
   /**
+   * Back from Stripe's success page before the webhook landed (`paymentConfirming`
+   * in `./confirming.ts`): `page.tsx` puts the confirming line in the status
+   * card, and no confirm step and no plan render, so nothing can start a
+   * second purchase.
+   */
+  readonly paymentConfirming?: boolean;
+  /**
    * ADR-0028 decision 8: the weekly quote-request count, already rendered
    * (`LeadCountSection`), or nothing. `page.tsx` builds it only under
    * `ownerLeadCountVisible`, so with the switch off this is always empty.
@@ -69,6 +76,8 @@ export interface AccountViewProps {
   readonly leadCounts?: ReactNode;
   /** After-purchase site change request form and status list. */
   readonly changeRequests?: ReactNode;
+  /** The "Your site" panel (`StatusPanelSection`), already rendered, above every other section. */
+  readonly statusPanel?: ReactNode;
 }
 
 export function AccountView({
@@ -88,10 +97,12 @@ export function AccountView({
   confirmFactsAction,
   reportFactsAction,
   heldLine,
+  paymentConfirming,
   leadCounts,
   changeRequests,
+  statusPanel,
 }: AccountViewProps) {
-  const choosable = subscription.state === "claimed" || subscription.state === "canceled";
+  const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
   const step = choosable && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
   // With the step on, a plan button renders only for confirmed facts.
@@ -123,6 +134,8 @@ export function AccountView({
       ) : null}
       {errorMessage(query.error)}
 
+      {statusPanel ?? null}
+
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
@@ -130,7 +143,7 @@ export function AccountView({
             modes and never waiting on the live flag or the read. The action
             reads the session id from the signed-in account's own record. */}
         {subscription.state === "past_due" ? (
-          <div className="update-card">
+          <div className="update-card" id="update-card">
             <form action={updateCardAction}>
               <button type="submit" className="np-btn np-btn-primary update-card-btn">
                 {UPDATE_CARD_BUTTON}
@@ -163,7 +176,7 @@ export function AccountView({
       ) : null}
 
       {choosable && !held && (
-        <section className="pick">
+        <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {plansOpen ? (
             <TierLadder onAction={chooseTierAction} />
@@ -262,6 +275,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   bad_signature: "That link isn't valid.",
   malformed: "That link isn't valid.",
   cannot_choose_tier: "That action isn't available for your subscription's current state.",
+  // Choose Foundation while a checkout is open that cannot be reused (ADR-0031).
+  checkout_open: "A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.",
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.

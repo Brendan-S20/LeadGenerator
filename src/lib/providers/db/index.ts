@@ -18,7 +18,7 @@ export { DbError, isDbError, type DbErrorKind, type DbErrorOptions } from "./err
 export { defaultDbLogger, silentDbLogger, type DbLogger, type DbLogEvent, type DbLogRecord } from "./log";
 export { SERVER_ONLY_MESSAGE, URL_ENV, KEY_ENV } from "./guard";
 export { OPS_SIGNIN_FAILURE_WINDOW_MS, OWNER_PHOTOS_PER_SLOT, OWNER_PHOTOS_LIVE_PER_TENANT, PHOTO_REQUEST_MAX_PHOTOS } from "./rules";
-export { postgresDb, PURGE_UNCLAIMED_PREVIEWS_RPC, INTEREST_TABLE, MAGIC_LINK_USES_TABLE, OPS_SIGNIN_FAILURES_TABLE, STOCK_PHOTOS_TABLE, type PostgresDbOptions } from "./postgres";
+export { postgresDb, PURGE_UNCLAIMED_PREVIEWS_RPC, INTEREST_TABLE, MAGIC_LINK_USES_TABLE, OPS_SIGNIN_FAILURES_TABLE, STOCK_PHOTOS_TABLE, TRADE_INTAKE_TABLE, TRADE_INTAKE_COLUMNS, type PostgresDbOptions } from "./postgres";
 export { PHOTO_REQUESTS_TABLE } from "./photos-postgres";
 export {
   postgresOpsAccounts,

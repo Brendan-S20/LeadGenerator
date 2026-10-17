@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { tierById } from "@/lib/providers/billing";
-import { checkoutContextForAccount, contextLive } from "@/app/_lib/billing/checkout-context";
+import { checkoutContextForAccount, contextLive, stripeCheckoutContextForAccount } from "@/app/_lib/billing/checkout-context";
 import { backWithoutPayingLine, statusReaderOf } from "@/app/_lib/billing/checkout-lines";
 import { tierSummary } from "@/app/_lib/billing/copy";
 import { ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
@@ -34,7 +34,9 @@ export async function renderCheckoutPage({
 }) {
   const account = await currentSession();
   if (!account) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
-  const context = checkoutContextForAccount(sessionId, account.slug);
+  // A fake session's context is on disk; a Stripe session's is read from
+  // Stripe (ADR-0031), with the same own-tenant rule.
+  const context = checkoutContextForAccount(sessionId, account.slug) ?? (await stripeCheckoutContextForAccount(sessionId, account.slug));
   if (!context) notFound();
   const live = contextLive(context);
   const tier = tierById(context.tier);
@@ -43,14 +45,18 @@ export async function renderCheckoutPage({
   const returned = q.returned === "1";
   if (returned) ensureBillingProvider();
   const leftLine = returned ? await backWithoutPayingLine(sessionId, true, statusReaderOf(providers().billing)) : null;
+  // A hosted page on record (a Stripe session, test or live) continues there;
+  // the button's words still follow the session's own flag.
+  const hostedNext = live === true || Boolean(context.hostedUrl);
   return (
     <CheckoutView
       tier={tier}
       summary={summary}
       live={live}
+      hosted={hostedNext}
       failed={Boolean(q.error)}
       leftLine={leftLine}
-      action={live === true ? continueToPayment : approve}
+      action={hostedNext ? continueToPayment : approve}
     />
   );
 }

@@ -267,8 +267,18 @@ export function mayRecommend(tier: Pick<Tier, "id" | "highlighted">): boolean {
   return tier.highlighted && tierById(tier.id).available;
 }
 
-/** Verbatim, section 4. */
-export const CHECKOUT_BUTTON_LABEL = "Start My Site, Test Mode";
+/** A Stripe test session's button (Keeper's copy QA on PR #28): it opens Stripe's test checkout page, so it starts nothing. */
+export const CHECKOUT_BUTTON_LABEL = "Continue to Payment, Test Mode";
+
+/** The fake's button (files mode, local runs only): it confirms a test plan on our own page, and no Stripe page follows. */
+export const FAKE_CHECKOUT_BUTTON_LABEL = "Confirm Plan, Test Mode";
+
+/**
+ * Above the checkout button in every mode (Keeper's copy QA on PR #28, item
+ * 4). Cancel is immediate with no proration (ADR-0025 decision 3), and Terms
+ * section 8 refunds no part of a paid month.
+ */
+export const CANCEL_TERMS_LINE = "Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.";
 
 /** Verbatim, section 2: "Growth labeled 'Our recommendation' (attributed to
  * us, never dressed as a customer count)." Rendered only where `mayRecommend`
@@ -284,8 +294,11 @@ export function tierButtonLabel(tierName: string): string {
 /** Issue #26: the landing card's button only scrolls to the waitlist form, so it says that. */
 export const WAITLIST_BUTTON_LABEL = "Join the waitlist";
 
-/** Verbatim, section 4, above the fold. */
-export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confirms your plan and starts your site.";
+/** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
+export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";
+
+/** Above the fold, for the fake's session: no Stripe page follows, and no card is asked for. */
+export const FAKE_TEST_MODE_BANNER = "TEST MODE. No card is asked for and no real card is charged. This confirms a test plan.";
 
 /*
  * Section 4.1, live-mode checkout lines, approved verbatim (docs/03 INV-28,
@@ -356,9 +369,8 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
-  // Issue #26: nothing can be bought from the landing, and its button lands on the waitlist form.
+  // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
   statusOpen: "Waitlist open",
-  // Where the card's button posts to checkout (/account) or the owner is on the way there (/claim).
   statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",

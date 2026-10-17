@@ -46,7 +46,7 @@ We will delete requests on the schedule in your site's privacy notice. You will 
 | Growth | $299 a month |
 | Command | $549 a month |
 
-There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month. Your receipt shows the date of your next charge.
+There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month.
 
 Prices do not include taxes unless checkout says they are included.
 
@@ -98,9 +98,7 @@ When you cancel, your site stays up for now. If that changes, we email you befor
 
 ## 9. If a payment fails
 
-If a charge fails, we try again. Your account page shows the date of the next try and a button to update your card. Nothing on your site changes while we retry.
-
-If the last try fails, we will tell you before anything changes.
+If a charge fails, Stripe tries again. We will email you before anything on your site changes.
 
 ## 10. Things you agree not to do
 

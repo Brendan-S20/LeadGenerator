@@ -74,10 +74,6 @@ export function TierLadder({
   // spans the same subgrid rows so prices, buttons and lists line up across
   // cards even when one pitch runs longer than the others.
   const rows = 5 + (anyRecommended ? 1 : 0);
-  // The open card's pill says what its button does: the landing's anchor joins
-  // the waitlist; on /account the button posts to checkout, and on /claim the
-  // owner reaches that button after signing in.
-  const openPill = anchorTo ? PRICING_PAGE.statusOpen : PRICING_PAGE.statusForSale;
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
@@ -99,7 +95,7 @@ export function TierLadder({
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
-                  <span className="status-pill status-open">{openPill}</span>
+                  <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : PRICING_PAGE.statusOpen}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}
