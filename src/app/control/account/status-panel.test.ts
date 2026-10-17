@@ -20,6 +20,7 @@ import {
   type StatusRowKey,
 } from "./status-panel";
 import { StatusPanelSection } from "./status-panel-view";
+import { AccountView } from "./view";
 
 /**
  * The "Your site" panel, every row in every state and the next step's order.
@@ -59,8 +60,9 @@ function input(over: Partial<StatusPanelInput> = {}): StatusPanelInput {
     stateLine: null,
     facts: "off",
     saleHeld: false,
+    checkoutLive: false,
     domain: { kind: "not_yet" },
-    leadsVisible: false,
+    quoteFormLive: false,
     change: change(0),
     ...over,
   };
@@ -74,9 +76,14 @@ describe("statusPanel rows", () => {
   const RETRY = pastDueRetryLine("Oct 20");
   const cases: Array<{ name: string; in: StatusPanelInput; key: StatusRowKey; value: string | undefined; detail?: string | null }> = [
     // Plan
-    { name: "plan, claimed", in: input({ subscription: claimed, displayState: "claimed", change: null }), key: "plan", value: "No plan yet", detail: null },
-    { name: "plan, canceled", in: input({ subscription: canceled, displayState: "canceled", change: null }), key: "plan", value: "No plan", detail: null },
+    { name: "plan, claimed, test checkout", in: input({ subscription: claimed, displayState: "claimed", change: null }), key: "plan", value: "No plan yet", detail: TEST_MODE_DETAIL },
+    { name: "plan, claimed, live checkout", in: input({ subscription: claimed, displayState: "claimed", checkoutLive: true, change: null }), key: "plan", value: "No plan yet", detail: null },
+    { name: "plan, claimed, plans held", in: input({ subscription: claimed, displayState: "claimed", saleHeld: true, change: null }), key: "plan", value: "No plan yet", detail: null },
+    { name: "plan, not claimed", in: input({ subscription: sub(), displayState: "none", change: null }), key: "plan", value: "No plan yet", detail: null },
+    { name: "plan, canceled, test checkout", in: input({ subscription: canceled, displayState: "canceled", change: null }), key: "plan", value: "No plan", detail: TEST_MODE_DETAIL },
+    { name: "plan, canceled, live checkout", in: input({ subscription: canceled, displayState: "canceled", checkoutLive: true, change: null }), key: "plan", value: "No plan", detail: null },
     { name: "plan, active test mode", in: input(), key: "plan", value: `Foundation, $${FOUNDATION.priceUsd} a month`, detail: TEST_MODE_DETAIL },
+    { name: "plan, active test record wins over the checkout gate", in: input({ checkoutLive: true }), key: "plan", value: `Foundation, $${FOUNDATION.priceUsd} a month`, detail: TEST_MODE_DETAIL },
     { name: "plan, active live mode", in: input({ subscription: activeLive }), key: "plan", value: `Foundation, $${FOUNDATION.priceUsd} a month`, detail: null },
     { name: "plan, no mode flag says neither", in: input({ subscription: activeNoFlag }), key: "plan", value: `Foundation, $${FOUNDATION.priceUsd} a month`, detail: null },
     { name: "plan, past due", in: input({ subscription: pastDue, displayState: "past_due" }), key: "plan", value: `Growth, $${GROWTH.priceUsd} a month`, detail: TEST_MODE_DETAIL },
@@ -99,20 +106,17 @@ describe("statusPanel rows", () => {
     { name: "site, domain misconfigured", in: input({ subscription: activeLive, domain: domainRow("misconfigured") }), key: "site", value: SITE_PRIVATE },
     { name: "site, domain verified", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "site", value: "Public at vandenbergroofing.com" },
     // Your domain
-    { name: "domain, not yet", in: input(), key: "domain", value: "Not connected" },
-    { name: "domain, unsupported", in: input({ domain: { kind: "unsupported" } }), key: "domain", value: "Not connected" },
+    { name: "domain, not yet", in: input(), key: "domain", value: COMING_SOON },
+    { name: "domain, unsupported", in: input({ domain: { kind: "unsupported" } }), key: "domain", value: COMING_SOON },
     { name: "domain, none", in: input({ domain: { kind: "none" } }), key: "domain", value: "Not connected" },
     { name: "domain, pending", in: input({ domain: domainRow("pending") }), key: "domain", value: "Waiting on DNS" },
     { name: "domain, verifying", in: input({ domain: domainRow("verifying") }), key: "domain", value: "Waiting on DNS" },
     { name: "domain, misconfigured", in: input({ domain: domainRow("misconfigured") }), key: "domain", value: "Needs a fix" },
     { name: "domain, verified", in: input({ domain: domainRow("verified") }), key: "domain", value: "Connected" },
     // Quote form
-    { name: "quote form, switch off", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "quote_form", value: COMING_SOON },
-    { name: "quote form, switch on but private", in: input({ subscription: activeLive, leadsVisible: true }), key: "quote_form", value: COMING_SOON },
-    { name: "quote form, switch on, test mode", in: input({ subscription: activeTest, leadsVisible: true, domain: domainRow("verified") }), key: "quote_form", value: COMING_SOON },
-    { name: "quote form, switch on, past due", in: input({ subscription: { ...pastDue, live: true }, displayState: "past_due", leadsVisible: true, domain: domainRow("verified") }), key: "quote_form", value: COMING_SOON },
-    { name: "quote form, switch on, domain pending", in: input({ subscription: activeLive, leadsVisible: true, domain: domainRow("pending") }), key: "quote_form", value: COMING_SOON },
-    { name: "quote form, everything serving", in: input({ subscription: activeLive, leadsVisible: true, domain: domainRow("verified") }), key: "quote_form", value: "On" },
+    { name: "quote form, inert on a verified domain", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "quote_form", value: COMING_SOON },
+    { name: "quote form, inert on a claimed site", in: input({ subscription: claimed, displayState: "claimed", change: null }), key: "quote_form", value: COMING_SOON },
+    { name: "quote form, eligibility says live", in: input({ subscription: activeLive, domain: domainRow("verified"), quoteFormLive: true }), key: "quote_form", value: "On" },
     // Changes left
     { name: "changes, none used", in: input({ change: change(0) }), key: "changes", value: "1 of 1" },
     { name: "changes, all used", in: input({ change: change(1) }), key: "changes", value: "0 of 1" },
@@ -137,10 +141,11 @@ describe("statusPanel rows", () => {
   });
 
   it("says Private link only and Coming soon for every state a tenant can be in today", () => {
-    // Today: LEAD_CAPTURE_LIVE is false (no lead switch) and domains need a live-mode plan, so no domain verifies.
+    // Today every tenant request is a preview, so the eligibility check is inert, and domains need a live-mode plan, so none connects.
     for (const s of [sub(), claimed, activeTest, activeNoFlag, pastDue, canceled]) {
-      const panel = statusPanel(input({ subscription: s, displayState: s.state, domain: { kind: "not_yet" }, leadsVisible: false }));
+      const panel = statusPanel(input({ subscription: s, displayState: s.state, domain: { kind: "not_yet" }, quoteFormLive: false }));
       expect(rowOf(panel, "site")?.value).toBe(SITE_PRIVATE);
+      expect(rowOf(panel, "domain")?.value).toBe(COMING_SOON);
       expect(rowOf(panel, "quote_form")?.value).toBe(COMING_SOON);
     }
   });
@@ -196,6 +201,32 @@ describe("StatusPanelSection", () => {
     const html = render(statusPanel(input({ change: change(1) })));
     expect(html).toContain(NOTHING_TO_DO);
     expect(html).not.toContain("<a ");
+  });
+
+  it("renders above the status card and every other section of the account page", () => {
+    const noop = () => undefined;
+    const html = renderToStaticMarkup(
+      createElement(AccountView, {
+        businessName: "Vandenberg Roofing",
+        email: "owner@vandenberg.example",
+        subscription: pastDue,
+        previewLink: null,
+        renewal: null,
+        receiptRows: [],
+        statusView: { state: "past_due", line: null, canceledSiteLine: null, exportProfile: null, exportSite: null },
+        query: {},
+        cancelAction: noop,
+        chooseTierAction: noop,
+        updateCardAction: noop,
+        statusPanel: createElement(StatusPanelSection, { panel: statusPanel(input({ subscription: pastDue, displayState: "past_due" })) }),
+      }),
+    );
+    const panelAt = html.indexOf('class="site-panel');
+    expect(panelAt).toBeGreaterThan(-1);
+    expect(panelAt).toBeLessThan(html.indexOf('class="status np-card"'));
+    // The next step's anchor is a real id on the page it links within.
+    expect(html).toContain(`href="${PANEL_ANCHORS.updateCard}"`);
+    expect(html).toContain(`id="${PANEL_ANCHORS.updateCard.slice(1)}"`);
   });
 
   it("uses no em dash anywhere", () => {

@@ -7,11 +7,11 @@ import type { AccountDisplayState, ClaimedFactsState } from "./status";
 /**
  * The "Your site" panel at the top of /account: where the owner's site stands
  * and the one thing to do next. Pure, built only from what `page.tsx` already
- * read (the subscription record, the display state and state line from
- * `accountModel`, the facts gate kind, the sale hold, the domain view, the
- * lead switch and the change-request view). No read of its own, no flag of
- * its own. Every value says what is true today, and where a read cannot say,
- * the panel says less.
+ * read or decided (the subscription record, the display state and state line
+ * from `accountModel`, the facts gate kind, the sale hold, the billing gate,
+ * the domain view, the lead eligibility answer and the change-request view).
+ * No read of its own, no flag of its own. Every value says what is true
+ * today, and where a read cannot say, the panel says less.
  */
 
 export type StatusRowKey = "plan" | "payment" | "site" | "domain" | "quote_form" | "changes";
@@ -56,9 +56,17 @@ export interface StatusPanelInput {
   readonly facts: ClaimedFactsState;
   /** PB1: plans are held for this tenant. */
   readonly saleHeld: boolean;
+  /**
+   * `liveCheckoutWouldOpen(billingGateOf(env))`, the landing's own test for
+   * whether choosing a plan would open a live checkout. False today.
+   */
+  readonly checkoutLive: boolean;
   readonly domain: OwnerDomainView;
-  /** `ownerLeadCountVisible(subscription)`: the lead switch on and a published site. */
-  readonly leadsVisible: boolean;
+  /**
+   * `leadFormState(slug, ...).live` for the surface this tenant's site is
+   * served on: whether a visitor would get a working quote form right now.
+   */
+  readonly quoteFormLive: boolean;
   readonly change: Pick<OwnerChangeRequestView, "allowance" | "used"> | null;
 }
 
@@ -93,9 +101,14 @@ function onPlan(state: SubscriptionRecord["state"]): boolean {
   return state === "active" || state === "past_due";
 }
 
-function planRow({ subscription }: StatusPanelInput): StatusRow {
-  if (subscription.state === "canceled") return row("plan", "Plan", "No plan");
-  if (!onPlan(subscription.state) || subscription.tier === null) return row("plan", "Plan", "No plan yet");
+function planRow({ subscription, saleHeld, checkoutLive }: StatusPanelInput): StatusRow {
+  if (!onPlan(subscription.state) || subscription.tier === null) {
+    // Where a plan can be chosen now, say what choosing one would charge: the
+    // landing's billing gate, so the two pages agree. Held plans say nothing.
+    const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && !saleHeld;
+    const detail = choosable && !checkoutLive ? TEST_MODE_DETAIL : null;
+    return row("plan", "Plan", subscription.state === "canceled" ? "No plan" : "No plan yet", detail);
+  }
   const tier = tierById(subscription.tier);
   // Mode-worded only on the record's own flag (INV-28): a null flag says neither.
   return row("plan", "Plan", `${tier.name}, $${tier.priceUsd} a month`, subscription.live === false ? TEST_MODE_DETAIL : null);
@@ -131,8 +144,15 @@ function siteRow({ domain }: StatusPanelInput): StatusRow {
   return row("site", "Site", host ? `Public at ${host}` : SITE_PRIVATE);
 }
 
+/**
+ * `none` is the only kind where the owner can connect a domain now. Before
+ * that (`not_yet`: no active, live-mode, published plan) or where this
+ * deployment has no domain table (`unsupported`), the pricing card already
+ * calls the domain Coming soon, so the panel does too.
+ */
 function domainRow({ domain }: StatusPanelInput): StatusRow {
-  if (domain.kind !== "connected") return row("domain", "Your domain", "Not connected");
+  if (domain.kind === "not_yet" || domain.kind === "unsupported") return row("domain", "Your domain", COMING_SOON);
+  if (domain.kind === "none") return row("domain", "Your domain", "Not connected");
   switch (domain.row.status) {
     case "verified":
       return row("domain", "Your domain", "Connected");
@@ -143,14 +163,9 @@ function domainRow({ domain }: StatusPanelInput): StatusRow {
   }
 }
 
-/**
- * "On" only where a live form could serve: the lead switch on (LEAD_CAPTURE_LIVE
- * included) with a published site, an active live-mode plan, and a site that
- * is public. Any one missing, the form is inert, so the row says Coming soon.
- */
-function quoteFormRow({ subscription, domain, leadsVisible }: StatusPanelInput): StatusRow {
-  const on = leadsVisible && subscription.state === "active" && subscription.live === true && publicDomain(domain) !== null;
-  return row("quote_form", "Quote form", on ? "On" : COMING_SOON);
+/** "On" only when the lead eligibility check says the form is live; otherwise it is inert, so Coming soon. */
+function quoteFormRow({ quoteFormLive }: StatusPanelInput): StatusRow {
+  return row("quote_form", "Quote form", quoteFormLive ? "On" : COMING_SOON);
 }
 
 function changesLeft(change: NonNullable<StatusPanelInput["change"]>): number {
