@@ -1278,7 +1278,6 @@ const V5_NOW: string[] = [
   COPY.PHONE_TEXT,
   COPY.PHONE_SPEED,
   COPY.STEP_CHECK.title,
-  COPY.STEP_CHECK.before,
   COPY.STEP_CHECK.wrong,
   COPY.STEP_CHECK_HELD,
   COPY.WHO_LEAD_V5,
@@ -1380,6 +1379,7 @@ const ISSUE_26_LINES: string[] = [
   FAQ_TIME.checkFacts,
   FORM_HEADING,
   FORM_BUTTON,
+  COPY.STEP_CHECK.before,
 ];
 const ISSUE_26_PINNED: string[] = [
   "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
@@ -1393,6 +1393,7 @@ const ISSUE_26_PINNED: string[] = [
   "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
   "Join the waitlist",
   "Join the waitlist",
+  "When we open, you will check each fact your site is built from before you pay.",
 ];
 
 const CORPUS = [

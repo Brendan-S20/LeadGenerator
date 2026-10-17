@@ -440,7 +440,7 @@ export const SAMPLES_INTRO_V5 =
  */
 export const STEP_CHECK = {
   title: "You check the facts.",
-  before: "Before you pay, you check each fact your site is built from.",
+  before: "When we open, you will check each fact your site is built from before you pay.",
   wrong: "If one is wrong, you tell us.",
 } as const;
 /** V5-W4, its own constant, never sliced from the account page's held line, so a change there cannot reach the landing. */
