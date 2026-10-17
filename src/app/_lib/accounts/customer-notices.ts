@@ -118,12 +118,12 @@ export async function buildCanceledMessage(
   const tierName = tierById(args.tier).name;
   const canceledAt = new Date(subscription.canceledAt);
   try {
-    const [site, profileManagerAccess, domain, timeZone] = await Promise.all([
+    const [site, profileManagerAccess, domain] = await Promise.all([
       canceledSiteOf(subscription.slug),
       profileManagerAccessOf(subscription.slug),
       tenantDomainOf(subscription.slug),
-      args.timeZone ?? ownerTimeZoneOf(subscription.slug),
     ]);
+    const timeZone = args.timeZone ?? (await ownerTimeZoneOf(subscription.slug));
     const copy = composeSubscriptionCanceledEmail({
       businessName: args.businessName,
       tierName,
