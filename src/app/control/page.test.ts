@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TIER_PAGE_CAPS, TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
+import { US_STATE_LIST } from "@/lib/geo/us-states";
 import {
   DISCLOSURE_GBP,
   DOMAIN_IF_WE_REGISTER,
@@ -1038,6 +1039,19 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
  * 12.12), the anchors the nav points at, and no link to a surface whose flag
  * is off. Words are unchanged except the chrome's labels.
  */
+describe("issue 35: the waitlist form asks for the state", () => {
+  it("keeps City (optional) and adds a required State select of the fifty states plus DC", async () => {
+    const html = await landing();
+    const form = html.slice(html.indexOf('<form class="interest-form"'), html.indexOf("</form>"));
+    expect(form).toContain('<label for="city">City (optional)</label>');
+    expect(form).toContain('<label for="state">State</label>');
+    const select = form.match(/<select[^>]*name="state"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? "";
+    expect(select).toMatch(/required=""/);
+    expect(select).toContain('<option value="" disabled="" selected="">Pick one</option>');
+    expect([...select.matchAll(/<option value="([A-Z]{2})"/g)]).toHaveLength(51);
+  });
+});
+
 describe("sprint kk: header nav, footer, anchors", () => {
   it("the header nav's anchors exist on the page", async () => {
     const html = await landing();
@@ -1216,6 +1230,10 @@ const LABELS = new Set<string>([
   "Business name",
   "Email address",
   "City (optional)",
+  // Issue #35: the waitlist form's required State select.
+  "State",
+  "Pick one",
+  ...US_STATE_LIST.map((s) => s.name),
   "Domain",
   "Site",
   "Google profile",

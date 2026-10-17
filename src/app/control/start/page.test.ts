@@ -62,7 +62,7 @@ describe("/start as served in files mode", () => {
     const html = await renderPage("files");
     expect(html).toContain('class="np-header"');
     expect(html).toContain('class="np-footer');
-    for (const name of ["businessName", "trade", "website", "ownerName", "email", "phone", "acceptsTexts", "city", "towns", "services", "hours", "license", "notes", "consent"]) {
+    for (const name of ["businessName", "trade", "website", "ownerName", "email", "phone", "acceptsTexts", "city", "state", "towns", "services", "hours", "license", "notes", "consent"]) {
       expect(html, name).toContain(`name="${name}"`);
       expect(html, name).toContain(`for="st-${name}"`);
     }
@@ -72,9 +72,24 @@ describe("/start as served in files mode", () => {
 
   it("offers only the trades we build for", async () => {
     const html = await renderPage("files");
-    const options = [...html.matchAll(/<option value="([a-z_]*)"/g)].map((m) => m[1]);
+    const trade = html.match(/<select[^>]*name="trade"[\s\S]*?<\/select>/)?.[0] ?? "";
+    const options = [...trade.matchAll(/<option value="([a-z_]*)"/g)].map((m) => m[1]);
     expect(options).toEqual(["", "plumbing", "drains", "hvac", "locksmith", "roofing", "siding", "windows", "remodeling", "auto_repair", "marine"]);
     expect(html).not.toMatch(/dental|medical|legal|insurance|law firm/i);
+  });
+
+  it("asks for the state as a required select of the fifty states plus DC, after the main city", async () => {
+    const html = await renderPage("files");
+    const select = html.match(/<select[^>]*name="state"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? "";
+    expect(select).toMatch(/<select[^>]*required=""/);
+    const values = [...select.matchAll(/<option value="([A-Z]*)"/g)].map((m) => m[1]);
+    expect(values[0]).toBe("");
+    expect(values.slice(1)).toHaveLength(51);
+    expect(select).toContain('<option value="" disabled="" selected="">Pick one</option>');
+    expect(select).toContain('<option value="OK">Oklahoma</option>');
+    expect(html).toContain('<label for="st-state">State</label>');
+    expect(html.indexOf('name="city"')).toBeLessThan(html.indexOf('name="state"'));
+    expect(html.indexOf('name="state"')).toBeLessThan(html.indexOf('name="towns"'));
   });
 
   it("carries the honeypot off screen and out of the tab order", async () => {
@@ -132,7 +147,7 @@ describe("StartFormView: field errors", () => {
     renderToStaticMarkup(createElement(StartFormView, { state, action: "/start", links: { terms: true, privacy: true } }));
 
   it("marks each bad field, ties its message to it, and lists them at the top", () => {
-    const html = render(invalidState({ businessName: "Ruiz <b>Plumbing</b>", trade: "roofing", phone: "123" }));
+    const html = render(invalidState({ businessName: "Ruiz <b>Plumbing</b>", trade: "roofing", state: "MI", phone: "123" }));
     expect(html).toContain('role="alert"');
     expect(html).toMatch(/Please fix \d+ things below\./);
     expect(html).toContain('id="st-phone-error"');
@@ -141,8 +156,18 @@ describe("StartFormView: field errors", () => {
     expect(phone).toContain('aria-describedby="st-phone-help st-phone-error"');
     expect(inputWith(html, 'id="st-businessName"')).not.toContain("aria-invalid");
     expect(html).toContain('href="#st-license"');
-    expect(html).toContain("Enter your license number.");
+    expect(html).toContain("Enter your license number. Michigan requires it on your site.");
     expect(html).not.toContain('id="st-businessName-error"');
+    expect(html).toMatch(/<option value="MI" selected="">Michigan<\/option>/);
+  });
+
+  it("does not ask a roofer outside Michigan for a license, and says to pick a state when none is picked", () => {
+    const elsewhere = render(invalidState({ trade: "roofing", state: "OK", phone: "123" }));
+    expect(elsewhere).not.toContain('href="#st-license"');
+    const none = render(invalidState({ trade: "roofing", phone: "123" }));
+    expect(none).toContain('href="#st-state"');
+    expect(none).toContain("Pick your state.");
+    expect(none).not.toContain('href="#st-license"');
   });
 
   it("draws the typed values back, escaped", () => {

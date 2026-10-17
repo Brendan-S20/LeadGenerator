@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
 import type { IntakeState } from "@/app/_lib/intake/submit";
+import { US_STATE_LIST } from "@/lib/geo/us-states";
 import {
   START_BESIDE_BUTTON,
   START_BUTTON,
@@ -306,6 +307,29 @@ export function StartFormView({ state, action, links }: StartFormViewProps) {
           <legend>{START_SECTIONS.area}</legend>
           <div className="st-grid">
             <TextField name="city" label={START_LABELS.city} autoComplete="address-level2" max={INTAKE_MAX.city} required {...common} />
+            <FieldShell name="state" label={START_LABELS.state} error={errors.state}>
+              <select
+                // Remounts with the state from the last post, as the trade select does.
+                key={values.state ?? ""}
+                id={FIELD_ID("state")}
+                name="state"
+                className="np-input st-select"
+                defaultValue={values.state ?? ""}
+                required
+                autoComplete="address-level1"
+                aria-invalid={errors.state ? true : undefined}
+                aria-describedby={describedBy("state", false, errors.state)}
+              >
+                <option value="" disabled>
+                  {START_LABELS.statePlaceholder}
+                </option>
+                {US_STATE_LIST.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </FieldShell>
             <AreaField name="towns" label={START_LABELS.towns} help={START_HELP.towns} rows={4} max={INTAKE_MAX.towns * (INTAKE_MAX.town + 2)} {...common} />
           </div>
         </fieldset>

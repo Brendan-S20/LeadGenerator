@@ -53,6 +53,7 @@ export default async function OpsInterestPage() {
                 <th scope="col">Business</th>
                 <th scope="col">Email</th>
                 <th scope="col">City</th>
+                <th scope="col">State</th>
                 <th scope="col">{source.interestIdHeader}</th>
               </tr>
             </thead>
@@ -65,6 +66,7 @@ export default async function OpsInterestPage() {
                   <td>{row.error ? <span className="ops-err">unreadable: {row.error}</span> : row.businessName}</td>
                   <td className="ops-wrap">{row.email}</td>
                   <td>{row.city ?? <span className="ops-none">not given</span>}</td>
+                  <td>{row.state ?? <span className="ops-none">not given</span>}</td>
                   <td className="ops-mono">{row.file}</td>
                 </tr>
               ))}

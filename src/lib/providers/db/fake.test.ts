@@ -406,6 +406,7 @@ describe("fakeDb: tradeIntake (0028)", () => {
     phone: "6165550199",
     acceptsTexts: true,
     city: "Holland",
+    state: "MI",
     towns: ["Zeeland", "Saugatuck"],
     services: ["Roof replacement", "Roof repair"],
     hours: "Mon to Sat 8am to 5pm",
@@ -449,6 +450,15 @@ describe("fakeDb: tradeIntake (0028)", () => {
     );
     await expectDbError(db.tradeIntake.insert({ ...request, consentEmail: false }), "constraint", "trade_intake_requests_consent_email_check");
     expect(db.counts().tradeIntake).toBe(0);
+  });
+
+  it("takes a null state for an old request and refuses one that is not a state (0030)", async () => {
+    const db = fakeDb();
+    const { state: _state, ...old } = request;
+    expect((await db.tradeIntake.insert(old)).state).toBeNull();
+    await expectDbError(db.tradeIntake.insert({ ...request, state: "Michigan" }), "constraint", "trade_intake_requests_state_check");
+    await expectDbError(db.interest.insert({ businessName: "x", email: "x@example.com", state: "PR", submittedAt: "2026-10-17T14:00:00Z" }), "constraint", "interest_submissions_state_check");
+    expect((await db.interest.insert({ businessName: "x", email: "x@example.com", state: "TX", submittedAt: "2026-10-17T14:00:00Z" })).state).toBe("TX");
   });
 });
 

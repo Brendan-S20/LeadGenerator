@@ -19,6 +19,7 @@ const NEWER: StoredIntake = {
   phone: "6165550199",
   acceptsTexts: true,
   city: "Holland",
+  state: "MI",
   towns: ["Zeeland", "Saugatuck"],
   services: ["Roof replacement", "Roof repair"],
   hours: null,
@@ -36,6 +37,7 @@ const OLDER: StoredIntake = {
   trade: "plumbing",
   website: null,
   acceptsTexts: false,
+  state: null,
   towns: [],
   hours: "Mon to Fri 7am to 6pm",
   emergency: "yes",
@@ -64,6 +66,7 @@ describe("IntakeList", () => {
       "(616) 555-0199",
       "Yes, says a person answers them",
       "Holland",
+      "Michigan",
       "Zeeland",
       "Saugatuck",
       "Roof replacement",
@@ -84,6 +87,8 @@ describe("IntakeList", () => {
     expect(html).toMatch(/Emergency calls<\/dt><dd>Yes</);
     expect(html).toMatch(/License number<\/dt><dd><span class="ops-none">not given/);
     expect(html).toMatch(/Other towns<\/dt><dd><span class="ops-none">not given/);
+    // A request sent before the form asked for the state.
+    expect(html).toMatch(/State<\/dt><dd><span class="ops-none">not given/);
   });
 
   it("shows the email as plain text: no mailto, no link, no form", () => {
