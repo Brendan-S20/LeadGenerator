@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
-import type { TradeIntakeData } from "./schema";
+import { z } from "zod";
+import { INTAKE_TRADES, type IntakeTradeId, type TradeIntakeData } from "./schema";
 
 /**
  * The trade intake store: one record per /start submission. ADR-0031.
@@ -15,7 +16,8 @@ import type { TradeIntakeData } from "./schema";
  *   - postgres: `trade_intake_requests` (0028, NOT APPLIED). Not wired yet:
  *     the `Db` provider exposes named tables only, and adding one is a change
  *     in `src/lib/providers/db/` (integrations-engineer). `TradeIntakeTable`
- *     below is the shape that member should take. Until it exists,
+ *     below is the shape that member should take, and `./row.ts` holds its
+ *     column mapping. Until it exists,
  *     `intakeStoreFor("postgres")` is null, /start answers 404 in postgres
  *     mode whatever the flag says, and `flag.test.ts` keeps
  *     `START_FORM_LIVE` from turning on first.
@@ -78,10 +80,33 @@ function newestFirst(a: StoredIntake, b: StoredIntake): number {
   return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
 }
 
+const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTradeId[]];
+
+/** What a stored file must hold. A file that fails lists as unreadable, never as a guessed request. */
+const StoredRecord = z.object({
+  businessName: z.string(),
+  trade: z.enum(TRADE_IDS),
+  website: z.string().nullable(),
+  ownerName: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  acceptsTexts: z.boolean(),
+  city: z.string(),
+  towns: z.array(z.string()),
+  services: z.array(z.string()),
+  hours: z.string().nullable(),
+  emergency: z.enum(["yes", "no"]).nullable(),
+  license: z.string().nullable(),
+  notes: z.string().nullable(),
+  consentEmail: z.literal(true),
+  submittedAt: z.string(),
+});
+
 function readIntakeFile(dir: string, name: string): StoredIntake {
   try {
-    const record = JSON.parse(readFileSync(join(dir, name), "utf8")) as TradeIntakeRecord;
-    return { ...record, towns: record.towns ?? [], services: record.services ?? [], id: name, error: null };
+    const parsed = StoredRecord.safeParse(JSON.parse(readFileSync(join(dir, name), "utf8")));
+    if (!parsed.success) throw new Error("the file does not match the intake record shape");
+    return { ...parsed.data, id: name, error: null };
   } catch (err) {
     return {
       businessName: "",

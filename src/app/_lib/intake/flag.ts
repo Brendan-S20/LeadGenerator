@@ -12,13 +12,22 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * Turn on only in a commit that (a) wires the postgres store
  * (`INTAKE_POSTGRES_WIRED` in `./store`, `flag.test.ts` enforces it), (b) has
  * migration 0028 applied, and (c) records the compliance officer's review of
- * the consent line and the one email (docs/03, ruling kk F1, R1 to R8) in the
- * journal.
+ * the consent line and the one email (docs/03, ruling 2026-09-29 sprint kk,
+ * F1, R1 to R8) in the journal.
  */
 export const START_FORM_LIVE = false as boolean;
 
-/** Whether /start serves for this process. Files mode always serves; postgres needs the flag and a store. */
-export function startFormServes(state: { live: boolean; backend: DataBackend; postgresWired: boolean }): boolean {
+export interface StartFormState {
+  live: boolean;
+  backend: DataBackend;
+  postgresWired: boolean;
+  /** The privacy page the consent line links to. No live page, no stored email (same rule as /api/interest). */
+  privacyLive: boolean;
+}
+
+/** Whether /start serves for this process. Files mode serves without the flag; postgres needs the flag and a store. */
+export function startFormServes(state: StartFormState): boolean {
+  if (!state.privacyLive) return false;
   if (state.backend === "files") return true;
   return state.live && state.postgresWired;
 }

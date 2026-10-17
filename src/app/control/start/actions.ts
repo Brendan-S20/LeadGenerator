@@ -3,8 +3,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { takeSlots } from "@/app/_lib/accounts/throttle";
-import { START_FORM_LIVE, startFormServes } from "@/app/_lib/intake/flag";
-import { currentIntakeBackend, INTAKE_POSTGRES_WIRED, intakeStoreFor } from "@/app/_lib/intake/store";
+import { startFormServesNow } from "@/app/_lib/intake/serve";
+import { intakeStoreFor } from "@/app/_lib/intake/store";
 import { submitIntake, type IntakeState } from "@/app/_lib/intake/submit";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
@@ -25,12 +25,9 @@ function clientKey(h: Headers): string {
  * timestamp only: never a name, an email, or a phone number.
  */
 export async function submitStartAction(_prev: IntakeState, form: FormData): Promise<IntakeState> {
-  const backend = currentIntakeBackend();
-  if (!startFormServes({ live: START_FORM_LIVE, backend, postgresWired: INTAKE_POSTGRES_WIRED })) {
-    return { status: "unavailable" };
-  }
+  if (!startFormServesNow()) return { status: "unavailable" };
   const result = await submitIntake(form, {
-    store: intakeStoreFor(backend),
+    store: intakeStoreFor(),
     throttle: (rules) => takeSlots(rules),
     client: clientKey(await headers()),
   });

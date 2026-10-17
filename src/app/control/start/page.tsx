@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { startFormServesNow } from "@/app/_lib/intake/serve";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+import { PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "../_components/launch-flags";
+import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
+import { START_CSS } from "./start-css";
+import { StartForm } from "./start-form";
+import { StartSent } from "./start-form-view";
+
+/**
+ * `/start` on the control host: the trade start form (ADR-0031). The
+ * middleware already rewrites control-host paths to `/control/*`.
+ *
+ * 404 unless `startFormServesNow()` (see `src/app/_lib/intake/flag.ts`):
+ * files mode serves for local dev and screenshots; postgres mode needs
+ * `START_FORM_LIVE` and a wired store. `?sent=1` is the confirmation the
+ * action redirects to, so a reload never posts twice.
+ */
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Start your site | CustomerReady",
+  robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
+};
+
+export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+  if (!startFormServesNow()) notFound();
+  const q = await searchParams;
+  const sent = q.sent === "1";
+  return (
+    <>
+      <SiteHeader />
+      <main className="st">
+        <div className="np-container">
+          {sent ? <StartSent /> : <StartForm links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />}
+        </div>
+      </main>
+      <SiteFooter />
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{START_CSS}</style>
+    </>
+  );
+}
