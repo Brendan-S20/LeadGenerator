@@ -23,6 +23,11 @@ import { submitChangeRequestAction } from "./change-actions";
 import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { ownerDomainView } from "@/app/_lib/domains/owner";
+import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
+import { billingGateOf } from "@/lib/providers/billing";
+import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
+import { statusPanel } from "./status-panel";
+import { StatusPanelSection } from "./status-panel-view";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -89,6 +94,24 @@ export default async function AccountPage({
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
+  // The quote form row asks the real eligibility check (ADR-0028 decision 2)
+  // for the surface the site is served on. The middleware marks every tenant
+  // request `preview` today (pinned by `src/app/_lib/leads/inert-today.test.ts`),
+  // so this answers inert, and with the switch off it reads nothing. The day
+  // public serving ships, this surface changes with it.
+  const quoteForm = await leadFormState(session.slug, defaultEligibilityDeps("preview")).catch(() => null);
+  // The "Your site" panel, from the reads above and nothing else.
+  const panel = statusPanel({
+    subscription,
+    displayState: model.displayState,
+    stateLine: model.line,
+    facts: factsGate.kind,
+    saleHeld: saleHold?.held === true,
+    checkoutLive: liveCheckoutWouldOpen(billingGateOf(process.env)),
+    domain: domainView,
+    quoteFormLive: quoteForm?.live === true,
+    change: changeView,
+  });
 
   return (
     <AccountView
@@ -99,6 +122,7 @@ export default async function AccountPage({
       renewal={model.renewal}
       receiptRows={model.receiptRows}
       statusView={statusView}
+      statusPanel={<StatusPanelSection panel={panel} />}
       query={q}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
