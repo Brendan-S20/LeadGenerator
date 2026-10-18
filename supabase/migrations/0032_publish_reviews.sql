@@ -1,7 +1,8 @@
 -- 0032: publishing a customer site (ADR-0034, issues #41 and #1).
--- NOT APPLIED. Brendan reviews the PR first; the queen applies migrations
--- after the scratch-Postgres suite. Nothing in the app needs it to be
--- applied: with DATA_BACKEND=postgres and no 0032, the publish step refuses
+-- APPLIED to elbcbgvlkhavoebnepes 2026-10-18 at 2:10 AM ET,
+-- version 20261018061042 (name 0032_publish_reviews),
+-- after a BEGIN ... ROLLBACK dry run. PUBLISH_LIVE stays false, so nothing
+-- publishes. Before it was applied, the app ran without it: with DATA_BACKEND=postgres and no 0032, the publish step refuses
 -- (`unavailable`) and `resolve_published_tenant` answers 404 to the edge
 -- lookup, so every tenant host keeps the share-token gate.
 --
