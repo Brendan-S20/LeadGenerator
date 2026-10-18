@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,19 @@ const PRICE = "price_1TESTfoundation149";
 const SLUG = "acme-hvac";
 const SESSION = "cs_test_route1session";
 const SUB = "sub_1TESTroute";
-const ENV_KEYS = ["NORTHLIGHT_SUBSCRIPTIONS_DIR", "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY", "STRIPE_PRICE_FOUNDATION", "BILLING_LIVE_ENABLED"] as const;
+const ENV_KEYS = [
+  "NORTHLIGHT_SUBSCRIPTIONS_DIR",
+  "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_PRICE_FOUNDATION",
+  "BILLING_LIVE_ENABLED",
+  "OPS_ALERT_TO",
+  "NORTHLIGHT_OUTBOX_DIR",
+  "PREVIEW_SHARE_SECRET",
+  "DATA_BACKEND",
+] as const;
+const OPS_INBOX = "support@customerready.app";
+const OWNER = "owner@acme.test";
 
 let dir: string;
 let calls: string[];
@@ -56,6 +68,8 @@ function scriptedStripe(input: RequestInfo | URL, init?: RequestInit): Response 
   }
   const lines = /^\/v1\/checkout\/sessions\/([A-Za-z0-9_]+)\/line_items$/.exec(url.pathname);
   if (lines) return json({ object: "list", data: [{ id: "li_1", object: "item", price: { id: linePrices[lines[1]!] ?? PRICE } }], has_more: false });
+  if (url.pathname === `/v1/checkout/sessions/${LIVE_SESSION}`) return json(liveSessionBody());
+  if (url.pathname === `/v1/invoices/${LIVE_INVOICE}`) return json(LIVE_FIRST_INVOICE);
   if (url.pathname === "/v1/invoices/in_1TESTrenewal") return json(PAID_INVOICE);
   if (url.pathname === "/v1/invoices/in_1TESTdupPaid") return json({ ...PAID_INVOICE, id: "in_1TESTdupPaid", parent: { subscription_details: { subscription: DUP_SUB } } });
   return json({ error: { type: "invalid_request_error", code: "resource_missing" } }, 404);
@@ -74,6 +88,63 @@ const PAID_INVOICE = {
   status_transitions: { paid_at: 1_760_000_000 },
   parent: { subscription_details: { subscription: SUB } },
   lines: { data: [{ parent: { type: "subscription_item_details" }, pricing: { price_details: { price: PRICE } } }], has_more: false },
+};
+
+/**
+ * Issue #38's live receipt. No live key is used anywhere: the key stays the
+ * test one and BILLING_LIVE_ENABLED is set only inside those tests, while the
+ * scripted Stripe answers with live-mode objects, which is all the code reads.
+ */
+const LIVE_SESSION = "cs_live_route1session";
+const LIVE_SUB = "sub_1LIVEroute";
+const LIVE_INVOICE = "in_1LIVEfirst";
+/** 03:30 UTC on Nov 17: still Monday, November 16 in the business's zone (Eastern, no state on file). */
+const LIVE_PERIOD_END = Date.UTC(2026, 10, 17, 3, 30) / 1000;
+const LIVE_PAID_AT = Date.UTC(2026, 9, 17, 15, 0) / 1000;
+
+const liveSessionBody = () => ({
+  id: LIVE_SESSION,
+  object: "checkout.session",
+  livemode: true,
+  status: "complete",
+  payment_status: "paid",
+  invoice: LIVE_INVOICE,
+  customer: "cus_PRIVATE",
+  subscription: {
+    id: LIVE_SUB,
+    object: "subscription",
+    livemode: true,
+    status: "active",
+    cancel_at: null,
+    cancel_at_period_end: false,
+    pause_collection: null,
+    items: { data: [{ current_period_end: LIVE_PERIOD_END }] },
+  },
+});
+
+/** The amount actually paid differs from the tier's $149 list price, so the receipt can only have read it from Stripe. */
+const LIVE_FIRST_INVOICE = {
+  ...paidInvoiceBase(),
+  id: LIVE_INVOICE,
+  livemode: true,
+  amount_paid: 12345,
+  billing_reason: "subscription_create",
+  status_transitions: { paid_at: LIVE_PAID_AT },
+  parent: { subscription_details: { subscription: LIVE_SUB } },
+};
+
+function paidInvoiceBase() {
+  return {
+    object: "invoice",
+    status: "paid",
+    currency: "usd",
+    lines: { data: [{ parent: { type: "subscription_item_details" }, pricing: { price_details: { price: PRICE } } }], has_more: false },
+  };
+}
+
+const liveCheckoutCompleted = (id = "evt_live_checkout") => {
+  const event = checkoutCompleted(id, LIVE_SESSION, LIVE_SUB);
+  return { ...event, livemode: true, data: { object: { ...event.data.object, livemode: true } } };
 };
 
 function stripeEvent(id: string, type: string, object: Record<string, unknown>, created = nowSeconds()) {
@@ -138,13 +209,37 @@ beforeEach(async () => {
   process.env.STRIPE_SECRET_KEY = TEST_KEY;
   process.env.STRIPE_PRICE_FOUNDATION = PRICE;
   delete process.env.BILLING_LIVE_ENABLED;
+  // The ops inbox and the files-mode outbox the fake sender writes to (no SMTP here).
+  process.env.OPS_ALERT_TO = OPS_INBOX;
+  process.env.NORTHLIGHT_OUTBOX_DIR = join(dir, "outbox");
+  process.env.PREVIEW_SHARE_SECRET = "route-test-preview-secret-0123456789abcdef";
+  // The stores chose their backend at load; this only lets the email
+  // selector use the outbox fake on a postgres-backend run too (with no SMTP
+  // it returns no sender there, which the 500 tests below cover by other means).
+  process.env.DATA_BACKEND = "files";
   calls = [];
   linePrices = {};
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => scriptedStripe(input, init)));
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await ensureTenant(SLUG);
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@acme.test", claimedAt: "2026-10-01T00:00:00.000Z" });
+  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, claimedAt: "2026-10-01T00:00:00.000Z" });
 });
+
+interface Sent {
+  to: string;
+  template: string;
+  data: Record<string, unknown>;
+}
+
+/** Every email the fake sender wrote, oldest first. */
+function outbox(): Sent[] {
+  const box = join(dir, "outbox");
+  if (!existsSync(box)) return [];
+  return readdirSync(box)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(join(box, f), "utf8")) as Sent & { sentAt: string })
+    .sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -322,7 +417,8 @@ describe("POST /api/billing/stripe: a duplicate subscription never moves the rea
     const first = await activeOnFirstSession();
     expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
     const after = await loadSubscription(SLUG);
-    expect(after).toEqual(first);
+    // The plan is untouched; the ledger gains only the ops alert's marker (issue #38).
+    expect(after).toEqual({ ...first, processedEventKeys: [...first.processedEventKeys, `ops_alert:duplicate_checkout:${DUP_SESSION}`] });
     expect(after.activeSessionId).toBe(SESSION);
     expect(logged()).toContainEqual(expect.objectContaining({ webhook: "ignored", reason: "duplicate_checkout", sessionId: DUP_SESSION, eventId: "evt_test_checkout_dup" }));
   });
@@ -357,6 +453,130 @@ describe("POST /api/billing/stripe: a duplicate subscription never moves the rea
     expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
     expect(await deliver(subscriptionDeleted())).toBe(200);
     expect((await loadSubscription(SLUG)).state).toBe("canceled");
+  });
+});
+
+/**
+ * Issue #38: a paid duplicate reaches ops by email from the webhook delivery
+ * itself (so well inside 15 minutes), once, naming the tenant and both
+ * checkout sessions. Nothing about the plan changes.
+ */
+describe("POST /api/billing/stripe: a paid duplicate sends one ops alert", () => {
+  const alerts = () => outbox().filter((m) => m.template === "ops_alert");
+
+  it("sends one ops_alert to OPS_ALERT_TO naming the tenant, the plan's session and the duplicate's", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect(outbox()).toEqual([]);
+    expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
+    const sent = alerts();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe(OPS_INBOX);
+    expect(sent[0]!.data).toMatchObject({ kind: "duplicate_checkout", slug: SLUG, planSessionId: SESSION, duplicateSessionId: DUP_SESSION, eventId: "evt_test_checkout_dup", live: false });
+    const record = await loadSubscription(SLUG);
+    expect(record.activeSessionId).toBe(SESSION);
+    expect(record.processedEventKeys).toContain(`ops_alert:duplicate_checkout:${DUP_SESSION}`);
+  });
+
+  it("a replay, Stripe's re-signed retry and a second event for the same duplicate send nothing more", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    const dup = checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB);
+    expect(await deliver(dup)).toBe(200);
+    expect(await deliver(dup)).toBe(200);
+    expect(await deliver({ ...dup, created: dup.created + 60 })).toBe(200);
+    expect(await deliver(checkoutCompleted("evt_test_checkout_dup_again", DUP_SESSION, DUP_SUB))).toBe(200);
+    expect(alerts()).toHaveLength(1);
+    // The duplicate's own later events are logged as before and send nothing.
+    expect(await deliver(subscriptionDeleted("evt_test_deleted_dup", DUP_SUB))).toBe(200);
+    expect(alerts()).toHaveLength(1);
+  });
+
+  it("an alert that cannot go (OPS_ALERT_TO unset) answers 500 so Stripe retries, and the retry sends it once", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    const before = await loadSubscription(SLUG);
+    delete process.env.OPS_ALERT_TO;
+    const dup = checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB);
+    expect(await deliver(dup)).toBe(500);
+    expect(alerts()).toEqual([]);
+    expect(await loadSubscription(SLUG)).toEqual(before);
+
+    process.env.OPS_ALERT_TO = OPS_INBOX;
+    expect(await deliver({ ...dup, created: dup.created + 60 })).toBe(200);
+    expect(alerts()).toHaveLength(1);
+  });
+
+  it("a duplicate for a past-due plan alerts too", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect(await deliver(paymentFailed())).toBe(200);
+    expect(await deliver(checkoutCompleted("evt_test_checkout_dup", DUP_SESSION, DUP_SUB))).toBe(200);
+    expect(alerts()).toHaveLength(1);
+    expect((await loadSubscription(SLUG)).state).toBe("past_due");
+  });
+});
+
+/**
+ * Issue #38: the owner's receipt after a live checkout. One email, with the
+ * amount Stripe reports was paid, the plan, the next charge in the business's
+ * zone and the cancel line; a replay sends none. A test checkout sends none.
+ */
+describe("POST /api/billing/stripe: the live checkout receipt", () => {
+  const receipts = () => outbox().filter((m) => m.template === "receipt");
+
+  beforeEach(() => {
+    process.env.BILLING_LIVE_ENABLED = "true";
+  });
+
+  it("sends one receipt to the owner: the amount actually paid, the plan, the next charge date and the cancel line", async () => {
+    expect(await deliver(liveCheckoutCompleted())).toBe(200);
+    const record = await loadSubscription(SLUG);
+    expect(record.state).toBe("active");
+    expect(record.live).toBe(true);
+    expect(record.processedEventKeys).toContain(`receipt_email:${LIVE_SESSION}`);
+
+    const sent = receipts();
+    expect(sent).toHaveLength(1);
+    const data = sent[0]!.data;
+    expect(sent[0]!.to).toBe(OWNER);
+    expect(data).toMatchObject({ tenantSlug: SLUG, tierName: "Foundation", amountUsd: 123.45, test: false });
+    expect(data.nextChargeAt).toBe(new Date(LIVE_PERIOD_END * 1000).toISOString());
+    const text = String(data.text);
+    expect(text).toContain("Paid $123.45 on Saturday, October 17.");
+    expect(text).toContain("Next charge: Monday, November 16.");
+    expect(text).toContain("Cancel any time from your account page. No fee, no notice period.");
+    expect(text).toContain("Foundation");
+    expect(text).not.toContain("test mode");
+    expect(String(data.subject)).toBe("Your CustomerReady receipt");
+    expect(calls).toEqual([`GET /v1/checkout/sessions/${LIVE_SESSION}/line_items`, `GET /v1/checkout/sessions/${LIVE_SESSION}`, `GET /v1/invoices/${LIVE_INVOICE}`]);
+  });
+
+  it("a replay of the delivery, and Stripe's re-signed retry, send no second email and read nothing more", async () => {
+    const event = liveCheckoutCompleted();
+    expect(await deliver(event)).toBe(200);
+    const readsAfterFirst = calls.length;
+    expect(await deliver(event)).toBe(200);
+    expect(await deliver({ ...event, created: event.created + 30 })).toBe(200);
+    expect(receipts()).toHaveLength(1);
+    // The checkout's price check runs per delivery; the receipt reads never again.
+    expect(calls.slice(readsAfterFirst).every((c) => c.endsWith("/line_items"))).toBe(true);
+  });
+
+  it("a send that fails answers 500 with the plan already active, and Stripe's retry sends the one receipt", async () => {
+    // A file where the outbox directory should be: the fake sender's write throws.
+    writeFileSync(join(dir, "blocker"), "");
+    process.env.NORTHLIGHT_OUTBOX_DIR = join(dir, "blocker", "outbox");
+    const event = liveCheckoutCompleted();
+    expect(await deliver(event)).toBe(500);
+    const after = await loadSubscription(SLUG);
+    expect(after.state).toBe("active");
+    expect(after.processedEventKeys).not.toContain(`receipt_email:${LIVE_SESSION}`);
+
+    process.env.NORTHLIGHT_OUTBOX_DIR = join(dir, "outbox");
+    expect(await deliver({ ...event, created: event.created + 60 })).toBe(200);
+    expect(receipts()).toHaveLength(1);
+  });
+
+  it("a test-mode checkout sends no receipt from the webhook", async () => {
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect(receipts()).toEqual([]);
   });
 });
 

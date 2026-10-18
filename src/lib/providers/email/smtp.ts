@@ -37,7 +37,7 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import type { EmailMessage, LeadPurgeAlertData, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
+import type { DuplicateCheckoutAlertData, EmailMessage, LeadPurgeAlertData, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -223,7 +223,27 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
  */
 function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
   if (data.kind === "lead_purge_unfinished") return renderLeadPurgeAlert(data);
+  if (data.kind === "duplicate_checkout") return renderDuplicateCheckoutAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
+}
+
+/** Issue #38. Identifiers only: the tenant, the two sessions, the event and the mode. The runbook says who acts. */
+function renderDuplicateCheckoutAlert(data: DuplicateCheckoutAlertData): { subject: string; text: string } {
+  const mode = data.live ? "LIVE" : "TEST";
+  const subject = `CustomerReady ops alert: a second paid checkout for ${data.slug} (${mode})`;
+  const lines = [
+    `A second checkout for ${data.slug} was paid while its plan was active or past due. The webhook did not apply it, so the plan did not change, but Stripe took the payment and started a second subscription.`,
+    "",
+    `Tenant: ${data.slug}`,
+    `Plan's checkout session (keep): ${data.planSessionId ?? "none on record"}`,
+    `Second checkout session (refund and cancel): ${data.duplicateSessionId}`,
+    `Stripe event: ${data.eventId ?? "none"}`,
+    `Mode: ${mode}`,
+    `Found at ${data.detectedAt.toISOString()}.`,
+    "",
+    "Brendan acts on this in the Stripe dashboard: refund the second payment in full and cancel the second subscription now. Canceling it cannot touch the real plan. Steps: docs/12-go-live.md, section 5a, A duplicate purchase.",
+  ];
+  return { subject, text: lines.join("\n") };
 }
 
 /** Counts only: no business, no requester, no id, no link. */

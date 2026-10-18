@@ -454,8 +454,31 @@ export interface LeadPurgeAlertData {
   readonly count: number | null;
 }
 
+/**
+ * The paid duplicate kind (issue #38): a second checkout for one tenant was
+ * paid while its plan was active or past due. The webhook refused to apply it
+ * (`duplicate_checkout`), so the money was taken and no plan moved; a person
+ * refunds it and cancels its subscription in Stripe (docs/12-go-live.md, 5a).
+ * Identifiers only (O2): the tenant slug, the two checkout session ids,
+ * Stripe's event id and the mode. No address, no amount, no customer name.
+ */
+export interface DuplicateCheckoutAlertData {
+  readonly kind: "duplicate_checkout";
+  readonly slug: string;
+  /** The plan's own checkout session, the one that stands. Null only for a record that names none. */
+  readonly planSessionId: string | null;
+  /** The second, paid checkout session: the one to refund and cancel. */
+  readonly duplicateSessionId: string;
+  /** Stripe's `evt_...` for the delivery that found it, or null. */
+  readonly eventId: string | null;
+  /** The duplicate's own mode at Stripe: true live, false test. */
+  readonly live: boolean;
+  /** When the webhook found it. */
+  readonly detectedAt: Date;
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
-export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData | LeadPurgeAlertData;
+export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData | LeadPurgeAlertData | DuplicateCheckoutAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -499,6 +522,16 @@ export function buildLeadPurgeAlert(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): EmailMessage | null {
   return opsAlertTo({ kind: "lead_purge_unfinished", checkedAt: counts.checkedAt, failed: counts.failed, count: counts.pastPurge }, env);
+}
+
+/**
+ * The paid duplicate alert (issue #38), under the same O1 to O3 rules: the
+ * recipient is `OPS_ALERT_TO` and nowhere else, identifiers only, no
+ * reply-to. Null when the variable is unset or malformed. The caller lives
+ * in `src/app/_lib/ops`, where the O3 scan allows it.
+ */
+export function buildDuplicateCheckoutAlert(data: DuplicateCheckoutAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
 }
 
 function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string | undefined>>): EmailMessage | null {

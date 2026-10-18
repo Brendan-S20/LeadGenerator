@@ -235,6 +235,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (data === null || typeof data !== "object") return invalid("carries exactly its declared fields and nothing else");
   const kind = (data as { kind?: unknown }).kind;
   if (kind === "lead_purge_unfinished") return leadPurgeAlertProblemOf(data, invalid);
+  if (kind === "duplicate_checkout") return duplicateCheckoutAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -256,6 +257,30 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
     if (typeof r.actionClass !== "string" || !ACTION_CLASS.test(r.actionClass)) return invalid("row classes are action_class values");
     if (!isDate(r.performedAt)) return invalid("row times are valid times");
   }
+  return null;
+}
+
+const DUPLICATE_CHECKOUT_KEYS = ["detectedAt", "duplicateSessionId", "eventId", "kind", "live", "planSessionId", "slug"];
+const CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9_]{1,200}$/;
+const STRIPE_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
+
+/**
+ * The paid duplicate kind (issue #38): identifiers only. Exactly its seven
+ * keys; a tenant slug; two checkout session ids that differ (the plan's may
+ * be null); a Stripe event id or null; the mode as true or false; a time.
+ */
+function duplicateCheckoutAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, DUPLICATE_CHECKOUT_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { slug: unknown; planSessionId: unknown; duplicateSessionId: unknown; eventId: unknown; live: unknown; detectedAt: unknown };
+  if (typeof d.slug !== "string" || !SLUG.test(d.slug)) return invalid("names a tenant slug");
+  if (typeof d.duplicateSessionId !== "string" || !CHECKOUT_SESSION_ID.test(d.duplicateSessionId)) return invalid("names the duplicate's checkout session id");
+  if (d.planSessionId !== null && (typeof d.planSessionId !== "string" || !CHECKOUT_SESSION_ID.test(d.planSessionId))) {
+    return invalid("names the plan's checkout session id or null");
+  }
+  if (d.planSessionId === d.duplicateSessionId) return invalid("names two different checkout sessions");
+  if (d.eventId !== null && (typeof d.eventId !== "string" || !STRIPE_EVENT_ID.test(d.eventId))) return invalid("names a Stripe event id or null");
+  if (typeof d.live !== "boolean") return invalid("needs live as true or false");
+  if (!isDate(d.detectedAt)) return invalid("needs the time it was found");
   return null;
 }
 
