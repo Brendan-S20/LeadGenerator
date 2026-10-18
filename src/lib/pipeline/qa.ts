@@ -1297,7 +1297,13 @@ export function runQaGate(
 
     // The data the pack cannot publish without. This list is the onboarding
     // checklist: it is what the owner has to give us before a site can exist.
-    for (const { field, why } of industry.requiredData) {
+    // A field marked `stateRule` is the state's ask, not the pack's: it is
+    // required where the business's state has a rule for this pack, or while
+    // the state is unknown, and optional in a known state with none (ADR-0033).
+    const state = normalizeState(facts.region);
+    const stateRule = licenseRuleFor(state, industry.id);
+    for (const { field, why, stateRule: byState } of industry.requiredData) {
+      if (byState && state && !stateRule) continue;
       if (!known.has(field)) {
         findings.push({
           severity: "blocker",
@@ -1347,8 +1353,6 @@ export function runQaGate(
     // Michigan builder cannot slip through on a blank region. A known state
     // with no rule for the pack gets a reminder, never a block. A pack with
     // no state rule anywhere gets neither.
-    const state = normalizeState(facts.region);
-    const stateRule = licenseRuleFor(state, industry.id);
     if (!state) {
       if (packHasStateLicenseRule(industry.id)) {
         findings.push({

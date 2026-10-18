@@ -73,8 +73,14 @@ export interface IndustryPack {
    * Raising a subject and then refusing it ("Pricing Factors" with no price,
    * "flexible financing available" with no figure) is worse than silence, so
    * the gate requires the data rather than the section.
+   *
+   * `stateRule: true` marks a field a state's license display rule asks for,
+   * not the pack itself (ADR-0033, `STATE_LICENSE_RULES`). It is required
+   * only where the business's state has a rule for this pack, and while the
+   * state is unknown. In a known state with no rule it is optional, and the
+   * gate's INV-11 reminder stands in for it.
    */
-  requiredData: Array<{ field: string; why: string }>;
+  requiredData: Array<{ field: string; why: string; stateRule?: true }>;
   /**
    * The quote request form (ADR-0028 decision 1): the one extra field, where it
    * is drawn, and the button. Null means no form in any state. Never chosen by
@@ -190,7 +196,11 @@ export const PACKS: Record<PackId, IndustryPack> = {
     leadForm: { fields: [...LEAD_BASE, "town_or_zip"], placements: ["contact", "home_close"], button: LEAD_BUTTON },
     requiredData: [
       { field: "priceRanges", why: "Published ranges are the biggest separator between the leaders and the rest, and almost no roofer in our teardown publishes one." },
-      { field: "licenses", why: "Mich. Admin. Code R 338.1532(1) requires the licence number in all advertising." },
+      {
+        field: "licenses",
+        why: "This state requires the licence number in advertising for this trade. Michigan: Mich. Admin. Code R 338.1532(1).",
+        stateRule: true,
+      },
       { field: "gallery", why: "Before and after with the town is the category's signature proof and the thing storm-chaser-scarred buyers actually check." },
     ],
   },
