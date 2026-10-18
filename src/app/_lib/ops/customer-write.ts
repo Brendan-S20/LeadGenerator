@@ -33,6 +33,7 @@ import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
 import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
+import { unpublishTenant, type UnpublishCause, type UnpublishOutcome } from "@/app/_lib/publish/publish";
 import {
   CANCEL_NOTICE_APPROVED,
   composeCancelNotice,
@@ -66,7 +67,8 @@ import {
  *   L3  `preflight` runs before any billing call and refuses by name.
  *   L4  pause refuses a canceled or cancel-scheduled subscription, an open
  *       invoice (`open_invoice`) and a draft one (`draft_invoice`, L4a), read
- *       from the provider. The site keeps serving: nothing here touches it.
+ *       from the provider. The site keeps serving at its private link; a
+ *       published site leaves its public address (ADR-0034, `unpublishTenant`).
  *   L5  the notice composes from the provider's confirmation and sends after
  *       it; a failed send leaves the change, is recorded on the row, and is
  *       listed in needs-attention until a repeat of the same act sends it.
@@ -357,6 +359,8 @@ export interface CustomerWriteDeps {
   readonly buildSignInMessage: typeof buildMagicLinkMessage;
   /** The ops_audit writer handed to `recordOpsAudit`; its default when absent. */
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
+  /** Takes a published site off its public address (ADR-0034). Absent, `unpublishTenant`. */
+  readonly unpublish?: (slug: string, cause: UnpublishCause, actor: string) => Promise<UnpublishOutcome>;
   /** The business's own zone for the owner's notice (ADR-0033). Absent, notices read Eastern. */
   readonly timeZone?: (slug: string) => Promise<string>;
 }
@@ -860,9 +864,12 @@ export async function applyCustomerWrite(
       confirmedAt: confirmedAt.toISOString(),
       billing: result.test ? "test" : "live",
     };
+    // ADR-0034: a paused plan's site leaves its public address. Run on every
+    // landed pause, a repeat included, so a write that failed once is retried.
+    const down = await (deps.unpublish ?? unpublishTenant)(slug, "paused", `ops:${operatorId}`);
     if (!result.changed) return followUp(req, slug, pre, deps, audit, "pause");
     const sent = await sendNotice(facts, pre, slug, deps);
-    const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, ...sent });
+    const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, ...sent, ...unpublishDetail(down) });
     return seeOther(req, withAuditFlag(listPath({ life: "paused", notice: sent.notice, slug }), audited));
   }
 
@@ -889,6 +896,10 @@ export async function applyCustomerWrite(
     }
     return seeOther(req, refusedPath(slug, billingRefusal(err)));
   }
+  // ADR-0034: an immediate cancel takes the site off its public address now.
+  // A cancel at period end leaves it up until the plan ends; the webhook that
+  // records the end unpublishes then (`handleBillingEvent`).
+  const down = result.timing === "immediately" ? await (deps.unpublish ?? unpublishTenant)(slug, "canceled", `ops:${operatorId}`) : "not_live";
   if (!result.changed) return followUp(req, slug, pre, deps, audit, "cancel", result.effectiveAt);
   const facts: NoticeRecordFacts = {
     kind: "cancel",
@@ -899,8 +910,13 @@ export async function applyCustomerWrite(
     billing: result.test ? "test" : "live",
   };
   const sent = await sendNotice(facts, pre, slug, deps);
-  const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, ...sent });
+  const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, ...sent, ...unpublishDetail(down) });
   return seeOther(req, withAuditFlag(listPath({ life: "canceled", notice: sent.notice, slug }), audited));
+}
+
+/** The audit row's unpublish field: present only when a live site came down, or the write to take it down failed. */
+function unpublishDetail(outcome: UnpublishOutcome): { unpublish?: UnpublishOutcome } {
+  return outcome === "not_live" ? {} : { unpublish: outcome };
 }
 
 /**

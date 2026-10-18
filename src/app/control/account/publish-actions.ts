@@ -1,0 +1,20 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { currentSession } from "@/app/_lib/accounts/current-session";
+import { ownerPublish } from "@/app/_lib/publish/review";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
+
+/**
+ * The review step's "Confirm and publish" (ADR-0034). The slug, the account
+ * id and the address are the session's, never the form's; the form carries
+ * only the box. Back to /account with the outcome's code, which the page
+ * turns into one line (`PUBLISH_LINES`).
+ */
+export async function publishAction(formData: FormData): Promise<void> {
+  const session = await currentSession();
+  if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
+  refuseSampleTenant(session.slug, "publish");
+  const code = await ownerPublish(session.slug, { accountId: session.accountId, email: session.email }, formData.get("reviewed") === "yes");
+  redirect(`/account?publish=${code}#publish` as Parameters<typeof redirect>[0]);
+}

@@ -42,6 +42,7 @@ import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
+import { fakePublishing } from "./publishing-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -80,9 +81,11 @@ import {
   suppressionEmailPasses,
 } from "./rules";
 import {
+  CUSTOMER_SUBSCRIPTION_STATES,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
+  type RetentionPurgeCounts,
   type AccountInsert,
   type AccountRow,
   type Db,
@@ -165,6 +168,11 @@ export interface FakeDbSeed {
 export interface FakeDbOptions {
   readonly seed?: FakeDbSeed;
   readonly now?: () => Date;
+  /**
+   * Issue #39: tables whose DELETE grant is missing, as before 0034 is
+   * applied. Their `canDelete` answers false and a purge raises 42501.
+   */
+  readonly deleteRevoked?: ReadonlyArray<"interest" | "tradeIntake">;
 }
 
 export interface FakeDb extends Db {
@@ -193,7 +201,8 @@ export interface FakeDb extends Db {
     | "factCorrections"
     | "siteLeads"
     | "changeRequests"
-    | "tenantDomains",
+    | "tenantDomains"
+    | "publishing",
     number
   >;
   /**
@@ -288,7 +297,36 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   // slug is derived on read, so a row never carries a stale one.
   const stockMedia = new Map<string, Omit<StockMediaRow, "slug">>();
 
+  const deleteRevoked = new Set(options.deleteRevoked ?? []);
+
   // ------------------------------------------------------------- helpers
+
+  /** Issue #39, the same rule as the postgres adapter (`RetentionPurgeCounts`). */
+  function purgeRequests(
+    op: string,
+    table: "interest" | "tradeIntake",
+    store: Map<string, { readonly email: string; readonly submittedAt: string }>,
+    cutoff: string,
+  ): RetentionPurgeCounts {
+    if (deleteRevoked.has(table)) throw new DbError("refused", op, { code: "42501" });
+    const before = new Date(stamp(op, cutoff)).getTime();
+    const customers = new Set<string>();
+    for (const sub of subscriptions.values()) {
+      if (sub.ownerEmail !== null && CUSTOMER_SUBSCRIPTION_STATES.includes(sub.state)) customers.add(normalizeEmail(sub.ownerEmail));
+    }
+    let deleted = 0;
+    let kept = 0;
+    for (const [id, row] of [...store]) {
+      if (new Date(row.submittedAt).getTime() >= before) continue;
+      if (customers.has(normalizeEmail(row.email))) {
+        kept += 1;
+        continue;
+      }
+      store.delete(id);
+      deleted += 1;
+    }
+    return { deleted, kept };
+  }
 
   function tenantOrThrow(op: string, slug: string): TenantRow {
     const tenant = tenants.get(slug);
@@ -948,6 +986,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const leads = fakeSiteLeads({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) }, now);
   const changeRequests = fakeChangeRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf }, now);
   const domains = fakeTenantDomains({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
 
   // ------------------------------------------------------------- seeding
 
@@ -1046,6 +1085,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       siteLeads: leads.count(),
       changeRequests: changeRequests.count(),
       tenantDomains: domains.count(),
+      publishing: publishing.count(),
     }),
 
     organizations: {
@@ -1185,6 +1225,17 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         [...subscriptions.values()]
           .map(subscriptionRow)
           .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
+      // Owner email only: the fake keeps no place id (TenantRow has none).
+      planHeldElsewhere: async (slug, ownerEmails) => {
+        const ownId = tenants.get(slug)?.id ?? null;
+        const emails = new Set(ownerEmails.map((e) => e.trim().toLowerCase()).filter((e) => e !== ""));
+        for (const record of subscriptions.values()) {
+          if (record.tenantId === ownId) continue;
+          if (record.state !== "active" && record.state !== "past_due") continue;
+          if (record.ownerEmail !== null && emails.has(record.ownerEmail.trim().toLowerCase())) return true;
+        }
+        return false;
+      },
     },
 
     accounts: {
@@ -1237,6 +1288,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
           })
           .map((row) => clone(row)),
+      canDelete: async () => !deleteRevoked.has("interest"),
+      purgeSubmittedBefore: async (cutoff) => purgeRequests("interest.purgeSubmittedBefore", "interest", interest, cutoff),
     },
 
     tradeIntake: {
@@ -1248,6 +1301,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
           })
           .map((row) => clone(row)),
+      canDelete: async () => !deleteRevoked.has("tradeIntake"),
+      purgeSubmittedBefore: async (cutoff) => purgeRequests("tradeIntake.purgeSubmittedBefore", "tradeIntake", tradeIntake, cutoff),
     },
 
     suppressions: {
@@ -1431,6 +1486,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     siteLeads: leads.siteLeads,
     changeRequests: changeRequests.changeRequests,
     tenantDomains: domains.tenantDomains,
+    publishing: publishing.publishing,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }

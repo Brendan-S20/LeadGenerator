@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/_lib/accounts/current-session", () => ({
   currentSession: async () => ({ slug: "counsel-firm", accountId: "acct_c", email: "owner@counsel.test" }),
 }));
-vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription }));
+vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription, businessPlanHeldElsewhere: async () => false }));
 vi.mock("@/app/_lib/billing/bootstrap", () => ({ ensureBillingProvider, currentFakeBilling: vi.fn() }));
 vi.mock("@/app/_lib/accounts/fact-confirm", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/accounts/fact-confirm")>()),

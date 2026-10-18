@@ -602,6 +602,16 @@ export interface SubscriptionsTable {
   appendReceipt(slug: string, receipt: ReceiptRow): Promise<{ appended: boolean }>;
   /** OPS ONLY. Every subscription row, ordered by slug. */
   listForOps(): Promise<SubscriptionRow[]>;
+  /**
+   * Issue #38: whether another tenant of the same business holds a plan
+   * (state `active` or `past_due`). Same business: an owner email equal to
+   * one of `ownerEmails` (trimmed, lowercased, compared without case), or a
+   * `tenants.place_id` equal to this slug's own when both are set
+   * (`src/app/_lib/billing/same-business.ts`). The slug's own row never
+   * counts. A cross-tenant read that answers yes or no and returns no row,
+   * slug or address, so it does not widen what a tenant can see.
+   */
+  planHeldElsewhere(slug: string, ownerEmails: readonly string[]): Promise<boolean>;
 }
 
 // ------------------------------------------------ accounts, account_sessions
@@ -743,6 +753,10 @@ export interface InterestTable {
   insert(input: InterestInsert): Promise<InterestRow>;
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<InterestRow[]>;
+  /** Issue #39. Whether this process may delete rows here (0034). See `RetentionPurgeCounts`. */
+  canDelete(): Promise<boolean>;
+  /** Issue #39. The retention purge. See `RetentionPurgeCounts`. */
+  purgeSubmittedBefore(cutoff: string): Promise<RetentionPurgeCounts>;
 }
 
 // -------------------------------------------------------------- trade intake
@@ -789,7 +803,36 @@ export interface TradeIntakeTable {
   insert(input: TradeIntakeInsert): Promise<TradeIntakeRow>;
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<TradeIntakeRow[]>;
+  /** Issue #39. Whether this process may delete rows here (0034). See `RetentionPurgeCounts`. */
+  canDelete(): Promise<boolean>;
+  /** Issue #39. The retention purge. See `RetentionPurgeCounts`. */
+  purgeSubmittedBefore(cutoff: string): Promise<RetentionPurgeCounts>;
 }
+
+// ------------------------------------------------- request retention (#39)
+
+/**
+ * The retention purge on `interest_submissions` and `trade_intake_requests`
+ * (issue #39, migration 0034). A request is kept 180 days from when it was
+ * sent, unless its sender became a customer (docs/legal/privacy.md).
+ *
+ *   canDelete()  a delete that matches no row. Postgres checks the DELETE
+ *                privilege before it looks for rows, so this answers false
+ *                (a `refused`, 42501) while 0034 is not applied, and deletes
+ *                nothing either way. Any other failure throws.
+ *   purgeSubmittedBefore(cutoff)
+ *                deletes every row sent before `cutoff` (an ISO time) whose
+ *                email is not the owner email of a subscription that was ever
+ *                paid (`CUSTOMER_SUBSCRIPTION_STATES`). Counts only: `deleted`,
+ *                and `kept` for the past-cutoff rows a customer sent.
+ */
+export interface RetentionPurgeCounts {
+  readonly deleted: number;
+  readonly kept: number;
+}
+
+/** A subscription in one of these states was paid at least once, so its owner is a customer. `claimed` was never paid. */
+export const CUSTOMER_SUBSCRIPTION_STATES: readonly SubscriptionState[] = ["active", "past_due", "canceled"];
 
 // ------------------------------------------------------ outbound_suppressions
 
@@ -1530,20 +1573,50 @@ export const FACT_CORRECTION_RESOLUTIONS = ["facts_updated", "no_change_needed"]
 export type FactCorrectionResolution = (typeof FACT_CORRECTION_RESOLUTIONS)[number];
 
 /**
- * 0023's closed CHECK on `fact_corrections.verified_source` (docs/03 rulings
+ * The sources written to `fact_corrections.verified_source` (docs/03 rulings
  * kk27 item 2 and kk28): the one source an operator checked before setting a
- * practice area, by name, never page content or free text. The same list as
- * the app's `PRACTICE_AREA_SOURCES`, pinned by `fact-confirm-fake.test.ts`.
+ * practice area, by name, never page content or free text. State-neutral
+ * since 0031 (issue #40). The same list as the app's `PRACTICE_AREA_SOURCES`,
+ * pinned by `fact-confirm-fake.test.ts`.
  */
 export const FACT_CORRECTION_VERIFIED_SOURCES = [
   "own website",
-  "State Bar of Michigan directory",
-  "DIFS licence lookup",
+  "State bar directory",
+  "State insurance regulator lookup",
   "FINRA BrokerCheck",
   "SEC adviser search",
-  "LARA",
+  "State licensing agency lookup",
 ] as const;
 export type FactCorrectionVerifiedSource = (typeof FACT_CORRECTION_VERIFIED_SOURCES)[number];
+
+/**
+ * The Michigan names 0023 shipped with and the name each reads as. 0031's
+ * CHECK still admits them so rows stored before it stay valid; the adapter
+ * maps them on read and never writes them. The same map as the app's
+ * `LEGACY_PRACTICE_AREA_SOURCES`.
+ */
+export const FACT_CORRECTION_LEGACY_SOURCES = {
+  "State Bar of Michigan directory": "State bar directory",
+  "DIFS licence lookup": "State insurance regulator lookup",
+  LARA: "State licensing agency lookup",
+} as const satisfies Record<string, FactCorrectionVerifiedSource>;
+
+/**
+ * 0031's closed CHECK on `fact_corrections.verified_source`, in its order:
+ * the written list, then the legacy names. Pinned by `fact-confirm-fake.test.ts`.
+ */
+export const FACT_CORRECTION_STORED_SOURCES = [
+  ...FACT_CORRECTION_VERIFIED_SOURCES,
+  "State Bar of Michigan directory",
+  "DIFS licence lookup",
+  "LARA",
+] as const;
+export type FactCorrectionStoredSource = (typeof FACT_CORRECTION_STORED_SOURCES)[number];
+
+/** A stored source, legacy or current, as the current name. */
+export function currentVerifiedSource(stored: FactCorrectionStoredSource): FactCorrectionVerifiedSource {
+  return (FACT_CORRECTION_LEGACY_SOURCES as Record<string, FactCorrectionVerifiedSource>)[stored] ?? (stored as FactCorrectionVerifiedSource);
+}
 
 /** One `fact_attestations` row of a confirmation, as written. */
 export interface FactAttestationInsert {
@@ -1850,6 +1923,8 @@ export interface Db {
   readonly changeRequests: ChangeRequestsTable;
   /** `tenant_domains` and `tenant_domain_events` (0027): the owner's own domain. Tenant-keyed; listForOps is fenced. */
   readonly tenantDomains: TenantDomainsTable;
+  /** `publish_reviews` and `publish_events` (0032): owner review and the publish ledger. Tenant-keyed. */
+  readonly publishing: PublishingTable;
 }
 
 // ------------------------------------------------------------ tenant domains (0027)
@@ -1896,4 +1971,65 @@ export interface TenantDomainsTable {
   countEventsSince(slug: string, action: TenantDomainAction, since: Date): Promise<number>;
   /** Cross-tenant read for /ops only (fence). */
   listForOps(): Promise<TenantDomainRow[]>;
+}
+
+// ------------------------------------------------------------ publishing (0032)
+
+/** `publish_events.action`: a site went live, a publish was refused, or a site left live. */
+export type PublishEventAction = "publish" | "refused" | "unpublish";
+
+/** The owner's confirmation of the exact pages that will publish (ADR-0034). */
+export interface PublishReviewInput {
+  readonly accountId: string;
+  readonly ownerEmail: string;
+  /** The served version the owner looked at (`ServedSite.ref`). */
+  readonly siteRef: string;
+  /** sha256 hex over the published bytes of every page, in path order. */
+  readonly pagesSha256: string;
+  readonly paths: readonly string[];
+  readonly confirmedAt: Date;
+}
+
+export interface PublishReviewRow {
+  readonly slug: string;
+  readonly accountId: string;
+  readonly ownerEmail: string;
+  readonly siteRef: string;
+  readonly pagesSha256: string;
+  readonly paths: readonly string[];
+  readonly confirmedAt: string;
+}
+
+export interface PublishEventInput {
+  readonly action: PublishEventAction;
+  /** A fixed code (`live`, `qa_blocked`, `launch_hold`, `canceled`, ...), never free text. */
+  readonly result: string;
+  /** `owner:<account id>`, `billing`, `ops:<operator>`. */
+  readonly actor: string;
+  /** Required on `publish`: the version that went live. */
+  readonly siteRef: string | null;
+  /** QA blocker rule ids on a `qa_blocked` refusal; otherwise empty. */
+  readonly rules: readonly string[];
+  readonly at: Date;
+}
+
+export interface PublishEventRow {
+  readonly slug: string;
+  readonly action: PublishEventAction;
+  readonly result: string;
+  readonly actor: string;
+  readonly siteRef: string | null;
+  readonly rules: readonly string[];
+  readonly at: string;
+}
+
+export interface PublishingTable {
+  /** Appends a confirmation. Tenant-keyed. */
+  recordReview(slug: string, input: PublishReviewInput): Promise<PublishReviewRow>;
+  /** The newest confirmation for this tenant, or null. */
+  latestReview(slug: string): Promise<PublishReviewRow | null>;
+  /** Appends an event. Tenant-keyed. */
+  logEvent(slug: string, event: PublishEventInput): Promise<void>;
+  /** The newest event for this tenant, of one action when given, or null. */
+  latestEvent(slug: string, action?: PublishEventAction): Promise<PublishEventRow | null>;
 }

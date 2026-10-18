@@ -45,11 +45,12 @@ describe("the practice area on the ops prospect view", () => {
       },
     }));
     expect(asked).toMatchObject({ actions: ["prospect.practice_area"], target: SLUG });
-    expect(extras.practiceArea).toEqual({ label: "Bookkeeping", audit: { kind: "recorded", source: "LARA", operator: "Brendan North", at: AT } });
+    // An audit row written before 0031 names "LARA"; it reads as the state-neutral name (issue #40).
+    expect(extras.practiceArea).toEqual({ label: "Bookkeeping", audit: { kind: "recorded", source: "State licensing agency lookup", operator: "Brendan North", at: AT } });
     const html = render(extras);
     expect(html).toContain("Type of business");
     expect(html).toContain("Bookkeeping");
-    expect(html).toContain("LARA");
+    expect(html).toContain("State licensing agency lookup");
     expect(html).toContain("Brendan North");
     expect(html).not.toContain("Old Hand");
   });

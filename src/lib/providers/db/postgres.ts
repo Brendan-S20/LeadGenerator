@@ -37,6 +37,7 @@ import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
+import { postgresPublishing } from "./publishing-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -57,6 +58,7 @@ import {
   subscriptionLiveProblem,
 } from "./rules";
 import {
+  CUSTOMER_SUBSCRIPTION_STATES,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -67,6 +69,7 @@ import {
   type GenerationStart,
   type InterestRow,
   type ReceiptRow,
+  type RetentionPurgeCounts,
   type RegenerateDiscard,
   type ServedSiteRow,
   type SitePageInput,
@@ -292,6 +295,13 @@ const SubRaw = z.object({
 });
 const SubWithSlugRaw = SubRaw.extend({ tenants: z.object({ slug: z.string() }) });
 
+/** Issue #38's same-business read: the states that hold a plan, and the tenant's own place id. */
+const PLAN_HELD = ["active", "past_due"] as const;
+const TenantPlaceRow = z.object({ id: z.string(), place_id: z.string().nullable() });
+const TenantIdRow = z.object({ tenant_id: z.string() });
+/** Tenants read per shared place id. One business with more slugs than this is a case for a person. */
+const PLACE_TWIN_LIMIT = 50;
+
 function toSubscription(raw: z.infer<typeof SubRaw>, slug: string): SubscriptionRow {
   return {
     tenantId: raw.tenant_id,
@@ -431,6 +441,23 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
 });
 
 const IdRow = z.object({ id: z.string() });
+
+// ---- request retention (issue #39, 0034)
+
+const IdEmailRow = z.object({ id: z.string(), email: z.string() });
+const OwnerEmailRow = z.object({ owner_email: z.string().nullable() });
+
+/** A uuid no row ever holds: `canDelete`'s delete matches nothing. */
+const NO_ROW_ID = "00000000-0000-0000-0000-000000000000";
+
+/** Ids or emails per `in (...)` filter, so a URL stays short. */
+const IN_CHUNK = 100;
+
+function chunksOf<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
 
 // ---- stock (0011)
 
@@ -702,6 +729,42 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
       out.push(...page);
       if (page.length < PAGE) return out;
     }
+  }
+
+  /** Issue #39: false when Postgres refuses DELETE on `table` (42501). Deletes nothing. */
+  async function canDeleteFrom(op: string, table: string): Promise<boolean> {
+    try {
+      await exec(op, client.from(table).delete().eq("id", NO_ROW_ID));
+      return true;
+    } catch (error) {
+      if (error instanceof DbError && error.kind === "refused") return false;
+      throw error;
+    }
+  }
+
+  /** Issue #39: `RetentionPurgeCounts` in types.ts. Emails are compared, never logged or returned. */
+  async function purgeRequestsBefore(op: string, table: string, cutoff: string): Promise<RetentionPurgeCounts> {
+    if (!isInstantString(cutoff)) throw new DbError("invalid_request", op, {}, "The cutoff is not a time.");
+    const expired = await pageAll(op, IdEmailRow, (from, to) =>
+      client.from(table).select("id, email").lt("submitted_at", cutoff).order("id", { ascending: true }).range(from, to),
+    );
+    const emails = [...new Set(expired.map((r) => normalizeEmail(r.email)).filter((e) => e !== ""))];
+    const customers = new Set<string>();
+    for (const chunk of chunksOf(emails, IN_CHUNK)) {
+      const subs = await rows(
+        op,
+        OwnerEmailRow,
+        client.from("subscriptions").select("owner_email").in("owner_email", chunk).in("state", [...CUSTOMER_SUBSCRIPTION_STATES]),
+      );
+      for (const s of subs) if (s.owner_email !== null) customers.add(normalizeEmail(s.owner_email));
+    }
+    const doomed = expired.filter((r) => !customers.has(normalizeEmail(r.email))).map((r) => r.id);
+    let deleted = 0;
+    for (const chunk of chunksOf(doomed, IN_CHUNK)) {
+      const result = await exec(op, client.from(table).delete({ count: "exact" }).in("id", chunk).lt("submitted_at", cutoff));
+      deleted += result.count ?? 0;
+    }
+    return { deleted, kept: expired.length - doomed.length };
   }
 
   async function tenantIdFor(op: string, slug: string): Promise<string> {
@@ -1225,6 +1288,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   const changeRequests = postgresChangeRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const publishing = postgresPublishing({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -1476,6 +1540,39 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             .map((raw) => toSubscription(raw, raw.tenants.slug))
             .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
         }),
+
+      // Issue #38. Owner emails are stored as the account's own address,
+      // already trimmed and lowercased (`normalizeEmail` at sign-in), so an
+      // exact match on the normalized value is the case-blind compare.
+      planHeldElsewhere: (slug, ownerEmails) =>
+        run("subscriptions.planHeldElsewhere", async () => {
+          const op = "subscriptions.planHeldElsewhere";
+          const own = await one(op, TenantPlaceRow, client.from("tenants").select("id, place_id").eq("slug", slug).maybeSingle());
+          const emails = [...new Set(ownerEmails.map(normalizeEmail).filter((e) => e !== ""))];
+          for (const email of emails) {
+            let query = client.from("subscriptions").select("tenant_id").eq("owner_email", email).in("state", PLAN_HELD);
+            if (own) query = query.neq("tenant_id", own.id);
+            if ((await rows(op, TenantIdRow, query.limit(1))).length > 0) return true;
+          }
+          const placeId = own?.place_id?.trim() ?? "";
+          if (!own || placeId === "") return false;
+          const twins = await rows(op, IdRow, client.from("tenants").select("id").eq("place_id", placeId).neq("id", own.id).limit(PLACE_TWIN_LIMIT));
+          if (twins.length === 0) return false;
+          const held = await rows(
+            op,
+            TenantIdRow,
+            client
+              .from("subscriptions")
+              .select("tenant_id")
+              .in(
+                "tenant_id",
+                twins.map((t) => t.id),
+              )
+              .in("state", PLAN_HELD)
+              .limit(1),
+          );
+          return held.length > 0;
+        }),
     },
 
     accounts: {
@@ -1621,6 +1718,11 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           );
           return raws.map(toInterest);
         }),
+
+      canDelete: () => run("interest.canDelete", () => canDeleteFrom("interest.canDelete", INTEREST_TABLE)),
+
+      purgeSubmittedBefore: (cutoff) =>
+        run("interest.purgeSubmittedBefore", () => purgeRequestsBefore("interest.purgeSubmittedBefore", INTEREST_TABLE, cutoff)),
     },
 
     tradeIntake: {
@@ -1676,6 +1778,11 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           );
           return raws.map(toTradeIntake);
         }),
+
+      canDelete: () => run("tradeIntake.canDelete", () => canDeleteFrom("tradeIntake.canDelete", TRADE_INTAKE_TABLE)),
+
+      purgeSubmittedBefore: (cutoff) =>
+        run("tradeIntake.purgeSubmittedBefore", () => purgeRequestsBefore("tradeIntake.purgeSubmittedBefore", TRADE_INTAKE_TABLE, cutoff)),
     },
 
     suppressions: {
@@ -2032,6 +2139,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     siteLeads,
     changeRequests,
     tenantDomains,
+    publishing,
   };
 }
 

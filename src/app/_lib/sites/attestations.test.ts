@@ -270,6 +270,32 @@ describe("the files backend", () => {
     appendFileSync(join(dir, A, "corrections.jsonl"), '{"kind":"reported","id":"x"}\n');
     await expect(store.corrections.listBySlug(A)).rejects.toMatchObject({ code: "corrupt" });
   });
+
+  it("0031: a resolution stored with a legacy Michigan source reads as the state-neutral name, and a legacy name is never written", async () => {
+    const store = guardedAttestationStore(filesAttestationStore(dir));
+    const legacy = [
+      ["State Bar of Michigan directory", "State bar directory"],
+      ["DIFS licence lookup", "State insurance regulator lookup"],
+      ["LARA", "State licensing agency lookup"],
+    ] as const;
+    const ids: string[] = [];
+    for (const [i, [old]] of legacy.entries()) {
+      const open = await store.corrections.insert(A, report({ fields: ["practiceArea"], reportedAt: `2026-09-29T15:00:0${i}.000Z` }));
+      ids.push(open.id);
+      const line = { kind: "resolved", id: open.id, resolvedBy: "Old Hand", resolvedAt: "2026-09-30T09:00:00.000Z", resolution: "facts_updated", verifiedSource: old };
+      appendFileSync(join(dir, A, "corrections.jsonl"), `${JSON.stringify(line)}\n`);
+    }
+    const rows = await store.corrections.listBySlug(A);
+    expect(ids.map((id) => rows.find((r) => r.id === id)?.verifiedSource)).toEqual(legacy.map(([, now]) => now));
+
+    const open = await store.corrections.insert(A, report({ fields: ["practiceArea"], reportedAt: "2026-09-29T15:00:09.000Z" }));
+    for (const [old] of legacy) {
+      await expect(
+        store.corrections.resolve(A, open.id, { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated", verifiedSource: old as never }),
+      ).rejects.toMatchObject({ code: "invalid" });
+    }
+    expect(readFileSync(join(dir, A, "corrections.jsonl"), "utf8").split("\n").filter((l) => l.includes(open.id))).toHaveLength(1);
+  });
 });
 
 describe("postgres fails closed until the provider carries both tables", () => {
@@ -317,6 +343,9 @@ describe("no page is built from this store", () => {
     // (`checkoutRefusal(loadFactsGate)`) before settlement; they build no page.
     "app/control/checkout/actions.ts",
     "app/control/checkout/fake/[sessionId]/actions.ts",
+    // ADR-0034: the publish step reads the same gate (`checkoutAllowed(loadFactsGate)`)
+    // as a precondition and refuses on it; it reads no row and builds no page from this store.
+    "app/_lib/publish/publish.ts",
     // kk31: the ops tenant detail reads one copy constant (PRACTICE_AREA_LABELS)
     // to show the practice area by its approved label; no store, no page built.
     "app/_lib/ops/tenant-detail.ts",

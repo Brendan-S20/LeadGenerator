@@ -36,8 +36,11 @@ describe("START_FORM_LIVE", () => {
     const landing = readFileSync(join(process.cwd(), "src/app/control/_components/landing.tsx"), "utf8");
     expect(landing).toContain('className="np-btn np-btn-primary hero-cta" href={WAITLIST_HREF}');
     expect(landing).toContain("anchorTo={WAITLIST_HREF}");
-    expect(landing).not.toMatch(/"\/start"|START_FORM_LIVE/);
+    expect(landing).not.toMatch(/"\/start"/);
     expect(landing).not.toContain('href="#get-started"');
+    // Issue #39: the flag's one other use on the landing retires the waitlist form in band 18.
+    expect(landing.match(/START_FORM_LIVE/g)).toHaveLength(3);
+    expect(landing).toContain("{START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}");
   });
 });
 

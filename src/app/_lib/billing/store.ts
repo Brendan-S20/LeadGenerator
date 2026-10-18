@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
 import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { holdsPlan, normalizeOwnerEmail, sameBusiness } from "./same-business";
 import type { SubscriptionState } from "./state";
 
 /**
@@ -206,6 +207,41 @@ export async function listSubscriptionSlugs(root: StoreRoot = defaultStoreRoot()
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     .map((entry) => entry.name.slice(0, -".json".length))
     .sort();
+}
+
+/**
+ * Issue #38: whether another tenant of the same business already holds a plan
+ * (`./same-business.ts`), so this slug may not open a checkout. Yes or no
+ * only. Postgres: `subscriptions.planHeldElsewhere` (owner email, and the
+ * tenants' place id when both have one). Files: every record beside this
+ * one, by owner email (files mode keeps no place id).
+ */
+export async function businessPlanHeldElsewhere(slug: string, ownerEmails: readonly (string | null)[], root: StoreRoot = defaultStoreRoot()): Promise<boolean> {
+  const emails = ownerEmails.map(normalizeOwnerEmail).filter((e): e is string => e !== null);
+  if (BACKEND === "postgres") return storeDb().subscriptions.planHeldElsewhere(slug, emails);
+  if (emails.length === 0) return false;
+  for (const other of await listSubscriptionSlugs(root)) {
+    if (other === slug) continue;
+    const record = await loadSubscription(other, root);
+    if (!holdsPlan(record.state)) continue;
+    if (emails.some((email) => sameBusiness({ ownerEmail: email, placeId: null }, { ownerEmail: record.ownerEmail, placeId: null }))) return true;
+  }
+  return false;
+}
+
+/**
+ * Adds one key to the record's grow-only `processedEventKeys` ledger and
+ * nothing else, so a marker (a sent receipt, a sent ops alert) never rewrites
+ * the plan's own fields. True when this call added it. Postgres: the
+ * ledger's compare-and-swap append. Files: read, add, write.
+ */
+export async function appendProcessedEventKey(slug: string, key: string, root: StoreRoot = defaultStoreRoot()): Promise<boolean> {
+  if (BACKEND === "postgres") return (await storeDb().subscriptions.appendProcessedEventKey(slug, key)).appended;
+  const record = await loadSubscription(slug, root);
+  if (record.processedEventKeys.includes(key)) return false;
+  record.processedEventKeys.push(key);
+  await saveSubscription(record, root);
+  return true;
 }
 
 /** The scalar columns, `live` (0018's `subscriptions.live`) among them. */

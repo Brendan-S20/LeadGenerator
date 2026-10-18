@@ -199,6 +199,11 @@ describe("transactional_email", () => {
       // ll4: the leads purge cron's ops_alert (lead_purge_unfinished), counts
       // only, to OPS_ALERT_TO, about no tenant: the same reason as the first.
       "src/app/api/cron/leads-purge/handler.ts",
+      // Issue #39: the request purge cron's ops alert (why and when only), and
+      // the new request alert. Both go to OPS_ALERT_TO only and are about no
+      // tenant: a /start request arrives before any tenant, sample or real, exists.
+      "src/app/api/cron/intake-purge/handler.ts",
+      "src/app/_lib/ops/intake-alert.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {

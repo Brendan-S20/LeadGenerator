@@ -6,6 +6,7 @@ import { PREVIEW_COOKIE, verifyPreviewToken, type PreviewEnv } from "@/app/_lib/
 import { tenantSlugFromHost } from "@/middleware";
 import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
 import { resolveCustomDomain } from "@/lib/domains/resolve";
+import { isPublicTenant } from "@/lib/domains/published";
 import { ownerVariantPath, parseOwnerMasterPath, parseStockStoragePath, stockVariantPath } from "@/lib/providers/storage/paths";
 import type {
   OwnerBytesStore,
@@ -283,7 +284,12 @@ async function defaultDeps(): Promise<MediaServeDeps | null> {
 export async function serveMedia(
   req: NextRequest,
   segments: { mediaId?: unknown; file?: unknown },
-  opts: { env?: PreviewEnv; now?: Date; resolveDomain?: (apex: string) => Promise<string | null> } = {},
+  opts: {
+    env?: PreviewEnv;
+    now?: Date;
+    resolveDomain?: (apex: string) => Promise<string | null>;
+    isPublished?: (slug: string) => Promise<boolean>;
+  } = {},
 ): Promise<NextResponse> {
   const headerSlug = req.headers.get("x-northlight-slug");
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
@@ -293,7 +299,9 @@ export async function serveMedia(
     if (!headerSlug || !previewSlug || previewSlug !== headerSlug) return mediaRefusal();
     const cookie = req.cookies.get(PREVIEW_COOKIE)?.value ?? "";
     const verdict = await verifyPreviewToken(previewSlug, cookie, { ...(opts.env ? { env: opts.env } : {}), ...(opts.now ? { now: opts.now } : {}) });
-    if (!verdict.ok) return mediaRefusal();
+    // ADR-0034: a published tenant's own subdomain needs no cookie. Asked
+    // again here, through the same SQL rule the middleware used.
+    if (!verdict.ok && !(await (opts.isPublished ?? isPublicTenant)(previewSlug))) return mediaRefusal();
     hostSlug = previewSlug;
   } else {
     // ADR-0030: a custom domain is resolved again here, through the same SQL

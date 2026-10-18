@@ -1,6 +1,7 @@
 import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
+import { unpublishTenant } from "@/app/_lib/publish/publish";
 import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
@@ -113,6 +114,7 @@ function providerEventKey(event: BillingEvent): string | null {
 export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
+  publish: { readonly unpublish?: typeof unpublishTenant } = {},
 ): Promise<HandleBillingEventResult> {
   // SG1: no billing event moves a made-up sample, before its record is read.
   refuseSampleTenant(event.tenantSlug, "billing");
@@ -162,6 +164,12 @@ export async function handleBillingEvent(
   record.processedEventKeys.push(key);
   if (byId !== null) record.processedEventKeys.push(byId);
   await saveSubscription(record, root);
+  // ADR-0034: a canceled plan's site leaves its public address, after the
+  // cancel is saved. Best effort and never thrown: the SQL serving rule also
+  // wants an active subscription, so the public host stops on the saved
+  // state alone even if this write fails. The account page's cancel and the
+  // Stripe webhook both arrive here.
+  if (event.type === "subscription.canceled") await (publish.unpublish ?? unpublishTenant)(event.tenantSlug, "canceled", "billing");
   return { applied: true, record };
 }
 

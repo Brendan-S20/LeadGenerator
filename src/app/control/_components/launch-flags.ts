@@ -109,6 +109,31 @@ export const LEAD_CAPTURE_LIVE = false as boolean;
 export const LEAD_COUNT_LIVE = false as boolean;
 
 /**
+ * Issue #41, ADR-0034. The launch hold from issue #1: nothing goes public
+ * for a real business until Brendan turns this on. While false, the publish
+ * step refuses every tenant before any read or write and the owner sees
+ * `PUBLISH_HOLD_LINE`. The owner can still review the pages and confirm
+ * them; the confirmation is recorded and counts once this turns on.
+ * Turning it on is a reviewed commit that cites Brendan's go in the journal.
+ */
+export const PUBLISH_LIVE = false as boolean;
+
+/**
+ * ADR-0034. While false, a published site (on its customerready.app address
+ * or a custom domain) serves `noindex, nofollow` in its header and its
+ * `<meta name="robots">`. True sends `index, follow`. Brendan approves
+ * indexing separately from publishing, in its own commit.
+ */
+export const PUBLIC_SITES_INDEXABLE = false as boolean;
+
+/**
+ * Whether a test-mode plan may publish. Lives in `@/lib/domains/published`
+ * so the Edge middleware can read it without this module's imports; listed
+ * here with the other launch constants. False.
+ */
+export { PUBLISH_TEST_MODE_ALLOWED } from "@/lib/domains/published";
+
+/**
  * 14.0: lead capture is live and a paid site is public at purchase. Derived,
  * never set by hand (the ruling's words). Every line that tells a buyer
  * requests reach him renders only under this.
