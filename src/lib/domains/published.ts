@@ -13,7 +13,8 @@
  * isolate, with no purge channel to forget. A no is kept per isolate for
  * NEGATIVE_TTL_MS: the slug comes from the Host label itself, so a stale no
  * can only keep a site behind the gate a little longer after it publishes,
- * never serve one tenant on another's host. Errors are never cached.
+ * never serve one tenant on another's host. A 4xx (the function not there
+ * yet) is kept the same way; a 5xx, a timeout or a thrown fetch is not.
  *
  * This module imports nothing, so the Edge bundle stays small.
  */
@@ -81,7 +82,13 @@ export async function resolvePublishedTenant(slug: string, deps: PublishedDeps =
       signal: controller.signal,
       cache: "no-store",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // A 4xx is configuration, not weather: before 0032 is applied PostgREST
+      // answers 404 for the function on every call. Kept as a miss, which is
+      // the gate. A 5xx is never kept.
+      if (res.status >= 400 && res.status < 500) rememberMiss(slug, now);
+      return null;
+    }
     const body: unknown = await res.json();
     if (body === "live" || body === "test") {
       misses.delete(slug);

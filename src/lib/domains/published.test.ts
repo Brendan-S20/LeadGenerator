@@ -65,6 +65,17 @@ describe("resolvePublishedTenant", () => {
     expect(calls.filter((c) => c === "broken-roofing")).toHaveLength(2);
   });
 
+  it("a 4xx (0032 not applied) is kept as a miss, so previews do not pay a failed call each time", async () => {
+    const calls: string[] = [];
+    const f = vi.fn(async (_url: string, init: RequestInit) => {
+      calls.push((JSON.parse(String(init.body)) as { p_slug: string }).p_slug);
+      return new Response(JSON.stringify({ code: "PGRST202" }), { status: 404 });
+    }) as unknown as typeof fetch;
+    expect(await resolvePublishedTenant("alpha-roofing", { env: ENV, fetch: f, now: () => 0 })).toBeNull();
+    expect(await resolvePublishedTenant("alpha-roofing", { env: ENV, fetch: f, now: () => 1 })).toBeNull();
+    expect(calls).toEqual(["alpha-roofing"]);
+  });
+
   it("a thrown fetch is null", async () => {
     const f = vi.fn(async () => {
       throw new Error("network");
