@@ -1,0 +1,47 @@
+import {
+  PRIVACY_PAGE_APPROVED,
+  SAMPLES_GALLERY_APPROVED,
+  TERMS_PAGE_APPROVED,
+} from "../control/_components/launch-flags";
+import { DEFAULT_CONTROL_DOMAIN } from "./origin";
+
+/**
+ * What the control host's `robots.txt` and `sitemap.xml` say (issue #26),
+ * kept out of `src/app/robots.ts` and `src/app/sitemap.ts` so those files
+ * export only what Next reads from a metadata route.
+ */
+
+/** The product's one public origin (docs/12: the bare domain is the control host). */
+export const MARKETING_ORIGIN = `https://${DEFAULT_CONTROL_DOMAIN}`;
+
+/**
+ * Signed-in, operator, payment and API paths. None is a marketing page.
+ *
+ * The sample gallery and the sample pages are NOT here (docs/03 SG5, issue
+ * #43): a crawler has to be able to fetch a sample page to read its noindex.
+ * A disallow would hide the noindex and leave the bare URL indexable.
+ */
+export const DISALLOWED_PATHS: readonly string[] = ["/account", "/ops", "/checkout", "/claim", "/api"];
+
+export type SitemapFlags = { samples: boolean; privacy: boolean; terms: boolean };
+
+const LIVE_FLAGS: SitemapFlags = {
+  samples: SAMPLES_GALLERY_APPROVED,
+  privacy: PRIVACY_PAGE_APPROVED,
+  terms: TERMS_PAGE_APPROVED,
+};
+
+/**
+ * The sitemap's paths, in order. Only marketing pages that answer 200 under
+ * the given flags: no tenant, preview, account or operator URL, and no single
+ * sample page (SG5). The gallery joins only while its flag is on, and privacy
+ * and terms only while theirs are, so the file never names a 404.
+ */
+export function sitemapPaths(flags: SitemapFlags = LIVE_FLAGS): string[] {
+  return [
+    "/",
+    ...(flags.privacy ? ["/privacy"] : []),
+    ...(flags.terms ? ["/terms"] : []),
+    ...(flags.samples ? ["/samples"] : []),
+  ];
+}
