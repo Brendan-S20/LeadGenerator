@@ -5,7 +5,9 @@ import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
 import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { readySamples } from "./_lib/build";
 import { sampleHref } from "./_lib/document";
-import { SAMPLES_HEADING, SAMPLES_INTRO, SAMPLE_CARD_LINK } from "./_lib/copy";
+import { SAMPLES_INTRO_V5 } from "../_components/landing-copy";
+import { SAMPLE_SHOTS, thumbnailAlt, type SampleShot } from "../_components/sample-shots";
+import { SAMPLES_HEADING, SAMPLE_CARD_LINK } from "./_lib/copy";
 
 /**
  * `/samples`, the gallery. docs/03, INV-10, ruling 2026-09-29 (sprint kk):
@@ -23,6 +25,15 @@ export const dynamic = "force-static";
 
 export const metadata: Metadata = { title: "Sample sites | CustomerReady" };
 
+/**
+ * A card's thumbnail, once the flip commit lists one in `SAMPLE_SHOTS`
+ * (MM1-F2: none before it). Its alt text is SG4(c)'s, "Sample site for a
+ * made-up {trade} business", never the business name.
+ */
+function thumbOf(slug: string): SampleShot | undefined {
+  return SAMPLE_SHOTS.find((shot) => shot.slug === slug);
+}
+
 function tradeLabel(trade: string): string {
   return trade.charAt(0).toUpperCase() + trade.slice(1);
 }
@@ -37,10 +48,21 @@ export default function SamplesPage() {
         <section className="np-section">
           <div className="np-container">
             <h1 className="np-h1">{SAMPLES_HEADING}</h1>
-            <p className="np-lead samples-intro">{SAMPLES_INTRO}</p>
+            <p className="np-lead samples-intro">{SAMPLES_INTRO_V5}</p>
             <ul className="samples-grid">
               {samples.map((s) => (
                 <li key={s.slug} className="np-card sample-card" data-sample={s.slug}>
+                  {thumbOf(s.slug) ? (
+                    <img
+                      className="sample-thumb"
+                      src={thumbOf(s.slug)!.laptop.w640}
+                      width={640}
+                      height={400}
+                      alt={thumbnailAlt(s.trade)}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : null}
                   <p className="np-eyebrow">{tradeLabel(s.trade)}</p>
                   <h2 className="np-h3">{s.name}</h2>
                   <p className="sample-label">{SAMPLE_LABEL}</p>
@@ -65,6 +87,7 @@ const SAMPLES_CSS = `
 .samples-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .sample-card{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .sample-card .np-h3{margin:0}
+.sample-thumb{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--np-line)}
 .sample-label{margin:0;font-size:15px;line-height:1.5;font-weight:700;color:var(--np-ink);
   background:var(--np-surface-alt);border-left:3px solid var(--np-accent);padding:8px 10px;border-radius:4px}
 .sample-card .np-btn{margin-top:auto}

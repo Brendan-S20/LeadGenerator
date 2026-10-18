@@ -1,0 +1,65 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000113",
+  "sample": true,
+  "legalName": "Halvernook Heating and Cooling",
+  "displayName": "Halvernook Heating and Cooling",
+  "phone": "(802) 555-0183",
+  "email": "service@example.com",
+  "city": "Halvernook",
+  "region": "VT",
+  "serviceArea": ["Halvernook"],
+  "hours": {
+    "mon": "7:00-17:00",
+    "tue": "7:00-17:00",
+    "wed": "7:00-17:00",
+    "thu": "7:00-17:00",
+    "fri": "7:00-17:00",
+    "sat": "no-heat calls only",
+    "sun": "no-heat calls only"
+  },
+  "services": [
+    {
+      "name": "Furnace and boiler repair",
+      "description": "Oil and propane furnaces and boilers that will not start, short cycle, or leave rooms cold."
+    },
+    {
+      "name": "Heat pumps",
+      "description": "Ductless heat pumps put in, and ones that stop heating or cooling repaired."
+    },
+    {
+      "name": "Air conditioning repair",
+      "description": "Central air and ductless units that run but do not cool."
+    },
+    {
+      "name": "Yearly tune-ups",
+      "description": "Furnace and boiler cleaning before winter, and heat pump checks in spring."
+    }
+  ],
+  "description": "Heating and cooling shop in Halvernook. Most calls are furnaces and boilers that quit in the cold, plus heat pump work.",
+  "responsePromise": "We answer the phone from 7 a.m. to 9 p.m., seven days a week. If you have no heat in Halvernook between October and April, a technician is at your door within 4 hours.",
+  "priceRanges": [
+    {
+      "label": "Service call and first hour",
+      "low": 129,
+      "high": 225,
+      "includes": "$129 on weekdays and $225 on nights and weekends"
+    },
+    {
+      "label": "Furnace or boiler tune-up",
+      "low": 189,
+      "high": 269,
+      "includes": "Cleaning, new nozzle and filter, and a safety check"
+    },
+    {
+      "label": "Ductless heat pump put in, one room",
+      "low": 4200,
+      "high": 6500,
+      "includes": "Indoor and outdoor units, line set, and startup"
+    }
+  ],
+  "priceDrivers": [
+    "Night and weekend calls cost more to send a technician out",
+    "Older furnaces and boilers often need parts that take longer to find",
+    "A heat pump costs more when the outdoor unit sits far from the indoor one"
+  ]
+}

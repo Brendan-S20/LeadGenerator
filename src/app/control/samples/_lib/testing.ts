@@ -1,17 +1,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fixtureClaimsContract } from "@/app/_lib/sites/fixture-contract";
 import type { SampleEntry } from "./registry";
 
 /**
  * Test entries for the sample route. Never registered, never served.
  *
- * `syntheticSample` is the recorded `thornquay-auto-repair` sample under
+ * `syntheticSample` is the recorded `tessaloma-plumbing` sample under
  * another slug: a gate-passing sample the route's machinery can be tested on
- * without depending on the registry. It used to be the `vandenberg-roofing`
- * composite with its SG3 values swapped, but a roofing composite can no longer
- * pass as a sample: it carries no street (SG3), and its pack's licence line
- * needs one (INV-11), and no check is relaxed for a sample (docs/03 INV-10,
- * status kk3).
+ * without depending on the registry. It was `thornquay-auto-repair` until
+ * issue #43, which retired that sample to a test fixture (it carries a
+ * founding year, which a served sample may not). Its handoff.json records
+ * claims contract 2, so the entry carries it, as the registry's would.
  *
  * `vandenbergAsIs` is the `vandenberg-roofing` fixture untouched: not a
  * sample, so every path must refuse it.
@@ -41,6 +41,15 @@ export function vandenbergAsIs(slug = "vandenberg-roofing"): SampleEntry {
 }
 
 export function syntheticSample(slug = "test-sample-roofing"): SampleEntry {
-  const { read, pages } = reader(join(FIXTURES, "thornquay-auto-repair"));
-  return { slug, trade: "auto repair", facts: read("facts.json"), plan: read("plan.json"), pages: pages() };
+  const dir = join(FIXTURES, "tessaloma-plumbing");
+  const { read, pages } = reader(dir);
+  return {
+    slug,
+    trade: "plumbing",
+    facts: read("facts.json"),
+    plan: read("plan.json"),
+    pages: pages(),
+    proof: read("proof.json"),
+    claimsContract: fixtureClaimsContract(dir),
+  };
 }

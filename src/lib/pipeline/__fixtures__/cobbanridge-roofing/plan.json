@@ -1,0 +1,75 @@
+{
+  "tone": "plainspoken",
+  "theme": "ironwood",
+  "pack": "trades_replacement",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Cobbanridge Roofing",
+      "navLabel": "Home",
+      "purpose": "Show a Cobbanridge homeowner what a new roof costs, what the job looks like, and get them to ask for an estimate.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "services",
+        "gallery",
+        "reviews",
+        "pricing",
+        "process",
+        "service_area",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/roof-replacement",
+      "title": "Roof Replacement",
+      "navLabel": "Replacement",
+      "purpose": "The homeowner pricing a full shingle roof. What the job includes and what moves the price.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/roof-repair",
+      "title": "Roof Repair",
+      "navLabel": "Repair",
+      "purpose": "The homeowner with a leak or missing shingles who may not need a whole roof.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/gutters",
+      "title": "Gutters",
+      "navLabel": "Gutters",
+      "purpose": "New seamless gutters and downspouts, priced by the foot.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the town served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

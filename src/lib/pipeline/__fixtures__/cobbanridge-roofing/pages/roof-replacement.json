@@ -1,0 +1,198 @@
+{
+  "path": "/roof-replacement",
+  "title": "Roof Replacement in Cobbanridge, GA",
+  "metaDescription": "A new shingle roof in Cobbanridge: tear-off to the deck, bad decking replaced, new shingles. A typical house runs $9,500 to $17,000.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "A typical house: $9,500 to $17,000.",
+        "Old shingles off down to the deck.",
+        "Cleanup and haul-away included."
+      ],
+      "eyebrow": "Cobbanridge, GA",
+      "heading": "A new shingle roof, from the deck up",
+      "body": "We tear off the old shingles down to the deck, replace bad decking, and put on a new shingle roof. A typical house runs $9,500 to $17,000.",
+      "claims": [
+        {
+          "text": "roof replacement",
+          "sourceField": "services"
+        },
+        {
+          "text": "$9,500 to $17,000",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "roof-replacement-detail",
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What a replacement includes",
+      "claims": [
+        {
+          "text": "roof replacement",
+          "sourceField": "services"
+        },
+        {
+          "text": "what the price includes",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Tear-off",
+          "text": "The old shingles come off down to the deck.",
+          "honest": false
+        },
+        {
+          "title": "Decking",
+          "text": "Bad decking is cut out and replaced.",
+          "honest": false
+        },
+        {
+          "title": "New roof",
+          "text": "New underlayment and architectural shingles.",
+          "honest": false
+        },
+        {
+          "title": "Cleanup",
+          "text": "Cleanup and haul-away are part of the price.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Shingle roof replaced, typical house",
+          "low": 9500,
+          "high": 17000,
+          "includes": "Tear-off, new underlayment, architectural shingles, cleanup and haul-away"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "The size and pitch of the roof",
+        "How many layers of old shingles come off",
+        "How much rotted decking we find under them"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you ask for an estimate",
+      "claims": [
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Why is the range so wide?",
+          "text": "The size and pitch of the roof move the price the most. So do the layers of old shingles that come off.",
+          "honest": false
+        },
+        {
+          "title": "What if you find rotted decking?",
+          "text": "We replace it. How much we find under the shingles is one of the things that moves the price.",
+          "honest": false
+        },
+        {
+          "title": "Is haul-away extra?",
+          "text": "No. Cleanup and haul-away are part of the price.",
+          "honest": false
+        },
+        {
+          "title": "How many estimates should I get?",
+          "text": "Get two or three. Ask each roofer what the price includes, so you compare the same job.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Ask for an estimate on a new roof",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

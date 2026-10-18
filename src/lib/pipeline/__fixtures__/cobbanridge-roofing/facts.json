@@ -1,0 +1,74 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000112",
+  "sample": true,
+  "legalName": "Cobbanridge Roofing",
+  "displayName": "Cobbanridge Roofing",
+  "phone": "(706) 555-0164",
+  "email": "estimates@example.com",
+  "city": "Cobbanridge",
+  "region": "GA",
+  "serviceArea": ["Cobbanridge"],
+  "hours": {
+    "mon": "7:30-17:30",
+    "tue": "7:30-17:30",
+    "wed": "7:30-17:30",
+    "thu": "7:30-17:30",
+    "fri": "7:30-17:30",
+    "sat": "8:00-12:00"
+  },
+  "services": [
+    {
+      "name": "Roof replacement",
+      "description": "Tear off the old shingles down to the deck, replace bad decking, and put on a new shingle roof."
+    },
+    {
+      "name": "Roof repair",
+      "description": "Missing shingles, leaks around vents and chimneys, and storm damage fixed."
+    },
+    {
+      "name": "Gutters",
+      "description": "Seamless aluminum gutters and downspouts put up, and old ones taken down."
+    }
+  ],
+  "description": "Roofing company in Cobbanridge. Most jobs are full shingle replacements on houses, plus leak repairs and gutters.",
+  "priceRanges": [
+    {
+      "label": "Shingle roof replaced, typical house",
+      "low": 9500,
+      "high": 17000,
+      "includes": "Tear-off, new underlayment, architectural shingles, cleanup and haul-away"
+    },
+    {
+      "label": "Leak repair",
+      "low": 350,
+      "high": 1200,
+      "includes": "Find the leak, replace the damaged shingles and flashing"
+    },
+    {
+      "label": "Seamless gutters",
+      "low": 9,
+      "high": 15,
+      "unit": "per foot",
+      "includes": "Gutters and downspouts, put up and sealed"
+    }
+  ],
+  "priceDrivers": [
+    "The size and pitch of the roof",
+    "How many layers of old shingles come off",
+    "How much rotted decking we find under them"
+  ],
+  "gallery": [
+    {
+      "caption": "Full tear-off and new architectural shingles on a two-story house",
+      "town": "Cobbanridge"
+    },
+    {
+      "caption": "Leak around a chimney fixed with new flashing",
+      "town": "Cobbanridge"
+    },
+    {
+      "caption": "Old gutters taken down and new seamless gutters put up",
+      "town": "Cobbanridge"
+    }
+  ]
+}

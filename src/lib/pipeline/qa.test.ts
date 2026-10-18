@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLAIM_NUMBERS_ON_BY_DEFAULT, countWords, readingGrade, runQaGate } from "./qa";
-import { SAMPLE_FIXTURES, loadSampleFixture } from "./fixture-samples";
+import { SAMPLE_FIXTURES, TEST_SAMPLE_FIXTURES, loadSampleFixture } from "./fixture-samples";
 import { BusinessFacts, Section, SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
 
 const facts: BusinessFacts = BusinessFacts.parse({
@@ -381,10 +381,18 @@ describe("QA gate, kk17", () => {
 
   it("KK17 switch-on: P1 is on by default, and all seven fixtures pass the gate with no finding", () => {
     expect(CLAIM_NUMBERS_ON_BY_DEFAULT).toBe(true);
-    for (const { slug } of SAMPLE_FIXTURES) {
+    for (const { slug } of TEST_SAMPLE_FIXTURES) {
       const sample = loadSampleFixture(slug);
       const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview");
       expect({ slug, findings: report.findings }).toEqual({ slug, findings: [] });
+    }
+    // The issue #43 demos, at the contract they were recorded under (2). The
+    // GA roofer carries the INV-11 reminder a real GA roofer gets, nothing else.
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const sample = loadSampleFixture(slug);
+      const report = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", undefined, 2);
+      const rules = report.findings.map((f) => `${f.severity} ${f.rule}`);
+      expect({ slug, rules }).toEqual({ slug, rules: slug === "cobbanridge-roofing" ? ["warning INV-11 state-license-display"] : [] });
     }
     // Vandenberg, the /site demo replay, after the kk17 hand edits and the
     // approved "$11,000 to $19,000" FAQ line.
@@ -672,8 +680,9 @@ describe("QA gate under claims contract 2 (ADR-0026)", () => {
   });
 
   it("samples forced to contract 2 block, proving the barred set bites; contract 1 passes them all", () => {
+    // The contract 1 recordings, now the test samples (issue #43).
     const blocked: string[] = [];
-    for (const { slug } of SAMPLE_FIXTURES) {
+    for (const { slug } of TEST_SAMPLE_FIXTURES) {
       const sample = loadSampleFixture(slug);
       expect({ slug, one: runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview").passed }).toEqual({ slug, one: true });
       const two = runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", undefined, 2);

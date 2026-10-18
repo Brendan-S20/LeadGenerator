@@ -1,0 +1,182 @@
+{
+  "path": "/leaks-and-burst-pipes",
+  "title": "Leaks and Burst Pipes in Tessaloma, AZ",
+  "metaDescription": "Burst pipe or a leak in Tessaloma? A plumber within 2 hours for a burst pipe. Service call $89 on weekdays before 6 p.m.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Shut off the main water valve first.",
+        "Within 2 hours for a burst pipe in Tessaloma.",
+        "Service call: $89 weekdays, $160 evenings and Sunday."
+      ],
+      "eyebrow": "Tessaloma, AZ",
+      "heading": "A burst pipe is a 2 hour call",
+      "body": "Shut off the main water valve if you can, then call. In Tessaloma, a plumber is at your door within 2 hours for a burst pipe.",
+      "claims": [
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "leaks and burst pipes",
+          "sourceField": "services"
+        },
+        {
+          "text": "$89 and $160",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "leaks-and-burst-pipes-detail",
+      "actions": [
+        {
+          "label": "Call Now (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we do on a leak call",
+      "claims": [
+        {
+          "text": "find, shut off, replace",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Find the leak",
+          "text": "We track the water back to the pipe it came from.",
+          "honest": false
+        },
+        {
+          "title": "Shut off the water",
+          "text": "So the water stops while we work.",
+          "honest": false
+        },
+        {
+          "title": "Replace the bad section",
+          "text": "Cut out the damaged pipe and put in new pipe.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Service call and first half hour",
+          "low": 89,
+          "high": 160,
+          "includes": "$89 on weekdays before 6 p.m. and $160 in the evening or on Sunday"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Evening and Sunday calls cost more to send a plumber out",
+        "Pipe inside a wall or under a slab takes longer to reach"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "phones answered",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "What should I do first?",
+          "text": "Turn off the main water valve if you can find it. Then call us.",
+          "honest": false
+        },
+        {
+          "title": "Why does a leak under a slab cost more?",
+          "text": "Pipe inside a wall or under a slab takes longer to reach.",
+          "honest": false
+        },
+        {
+          "title": "Can I call at night?",
+          "text": "We answer the phone from 6 a.m. to 10 p.m., seven days a week.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a plumber or a water damage company?",
+          "text": "Both, if water soaked the walls or floor. We fix the leak. A drying company dries the house.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about a leak",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}
