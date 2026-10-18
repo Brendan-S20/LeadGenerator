@@ -49,20 +49,30 @@ describe("the sample routes while SAMPLES_GALLERY_APPROVED is off", () => {
   });
 });
 
-describe("SG5: no sitemap lists a sample, and robots.txt does not hide them", () => {
-  it("no sitemap or robots file in the app or public/ names /samples", async () => {
-    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+describe("SG5: no sitemap lists a sample page, and robots.txt does not hide them", () => {
+  // Issue #26 added `src/app/robots.ts` and `src/app/sitemap.ts`. The sitemap
+  // may list the gallery, `/samples`, while its flag is on (issue #43); it
+  // may never list `/samples/<slug>`, and robots.txt may disallow neither.
+  it("the sitemap names no sample page with the gallery flag on or off", async () => {
+    const { sitemapPaths } = await import("../../_lib/crawl");
+    for (const samples of [false, true]) {
+      expect(sitemapPaths({ samples, privacy: true, terms: true }).filter((p) => p.startsWith("/samples/"))).toEqual([]);
+    }
+  });
+
+  it("robots.txt disallows nothing a sample page or the gallery sits under", async () => {
+    const { default: robots } = await import("../../robots");
+    const out = robots();
+    const rules = Array.isArray(out.rules) ? out.rules : [out.rules];
+    const disallow = rules.flatMap((r) => (Array.isArray(r.disallow) ? r.disallow : r.disallow ? [r.disallow] : []));
+    for (const p of ["/samples", "/samples/quarrenby-marine", "/samples/quarrenby-marine/winterizing"]) {
+      expect(disallow.some((d) => p.startsWith(d)), p).toBe(false);
+    }
+  });
+
+  it("no static sitemap or robots file in public/ shadows or bypasses the two routes", async () => {
+    const { readdirSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walk(p);
-        else if (/^(sitemap|robots)/i.test(name) && readFileSync(p, "utf8").includes("/samples")) hits.push(p);
-      }
-    };
-    walk(join(process.cwd(), "src/app"));
-    walk(join(process.cwd(), "public"));
-    expect(hits).toEqual([]);
+    expect(readdirSync(join(process.cwd(), "public")).filter((n) => /^(sitemap|robots)/i.test(n))).toEqual([]);
   });
 });

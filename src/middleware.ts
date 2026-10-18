@@ -124,6 +124,14 @@ export function isIconFilePath(pathname: string): boolean {
 /** The product's own icon, `src/app/favicon.ico`. */
 export const PRODUCT_ICON_PATH = "/favicon.ico";
 
+/**
+ * The product's link preview image, `src/app/opengraph-image.tsx` (issue #26).
+ * It has no file extension, so `isControlPublicAsset` misses it, and the
+ * rewrite into `/control` would 404 it. Passed through on the control host
+ * only, exactly this path; a tenant host never reaches that branch.
+ */
+export const PRODUCT_OG_IMAGE_PATH = "/opengraph-image";
+
 /** The operator console's browser paths on the control host (`/ops`, `/ops/...`). */
 function isOpsPath(pathname: string): boolean {
   return pathname === "/ops" || pathname.startsWith("/ops/");
@@ -230,10 +238,10 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     if (isMediaPath(url.pathname)) return refuse(false);
     // The quote form posts to its own tenant host only (ADR-0028, LF6).
     if (isLeadPath(url.pathname)) return refuse(false);
-    if (isControlPublicAsset(url.pathname)) {
-      // A `public/` file (the logo, the marketing shots, icons): served as it
-      // is. Control host only; a tenant host never reaches this branch, so its
-      // pages and its `/_media` stay behind the preview gate.
+    if (isControlPublicAsset(url.pathname) || url.pathname === PRODUCT_OG_IMAGE_PATH) {
+      // A `public/` file (the logo, the marketing shots, icons), or the share
+      // image: served as it is. Control host only; a tenant host never reaches
+      // this branch, so its pages and its `/_media` stay behind the preview gate.
       const res = NextResponse.next();
       if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
       return res;
