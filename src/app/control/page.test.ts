@@ -31,6 +31,7 @@ import {
   tierLineup,
   tierSummary,
   trustItems,
+  WAITLIST_BUTTON_LABEL,
   type FeatureCondition,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
@@ -460,7 +461,7 @@ const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [
   ["Fast on phones, with a tap-to-call bar", "phone_every_page"],
 ];
 /** Foundation lines that are not built and have no switch yet. */
-const NOT_BUILT_ITEMS = ["Search-ready schema and sitemap"];
+const NOT_BUILT_ITEMS = ["Preview of your finished site before you pay", "Search-ready schema and sitemap"];
 /** Waiting today with the flags as they are. */
 const WAITING_ITEMS = CONDITIONAL_ITEMS.filter(([, c]) => !FEATURE_CONDITIONS[c]).map(([label]) => label);
 
@@ -506,7 +507,6 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     ]);
     for (const label of [...WAITING_ITEMS, ...NOT_BUILT_ITEMS]) expect(tag(label), label).toBe("coming_soon");
     for (const label of [
-      "Preview of your finished site before you pay",
       "Written only from facts you confirm",
       "Up to 5 service pages and 3 town pages",
       "Hosting and SSL",
@@ -553,6 +553,25 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
         expect(compareRow(compareHtml(conditions), label), label).toContain(FOUNDATION_COMING_CELL);
       }
     }
+  });
+
+  it("the Foundation pill matches its button: Waitlist open beside the waitlist anchor, Open beside Choose", async () => {
+    const pill = (label: string) => `<span class="status-pill status-open">${label}</span>`;
+    const anchored = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started" })));
+    expect(anchored).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(anchored).toContain(`>${WAITLIST_BUTTON_LABEL}</a>`);
+    expect(anchored).not.toContain(pill(PRICING_PAGE.statusForSale));
+    const choosing = foundationCard(renderToStaticMarkup(createElement(TierLadder, { onAction: async () => undefined })));
+    expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
+    expect(choosing).toContain(`>${tierButtonLabel("Foundation")}</button>`);
+    expect(choosing).not.toContain(PRICING_PAGE.statusOpen);
+    // /claim: no buy button on the card, so the pill does not say Open (#28's rule).
+    const informational = foundationCard(renderToStaticMarkup(createElement(TierLadder, {})));
+    expect(informational).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(informational).not.toContain(pill(PRICING_PAGE.statusForSale));
+    expect(PRICING_PAGE.statusForSale).toBe("Open");
+    const html = await landing();
+    expect(foundationCard(html)).toContain(pill(PRICING_PAGE.statusOpen));
   });
 
   it("the ship line carries the photo sentence only while photo links reach real owners, in every billing mode", () => {
@@ -644,8 +663,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
           if (waiting) expect(compareRow(table, source.text)).toContain(FOUNDATION_COMING_CELL);
         }
       });
-      // Every row that waits restates a Foundation item that waits the same way.
-      for (const row of PRICING_PAGE.groups.flatMap((g) => g.rows).filter((r) => r.liveWhen || r.notBuilt)) {
+      // Every row that waits and covers Foundation restates a Foundation item that waits the same way.
+      for (const row of PRICING_PAGE.groups.flatMap((g) => g.rows).filter((r) => (r.liveWhen || r.notBuilt) && r.cells.foundation !== false)) {
         const feature = TIER_LINEUPS.foundation.features.find((f) => f.text === row.label);
         expect(feature?.liveWhen, row.label).toBe(row.liveWhen);
         expect(feature?.notBuilt, row.label).toBe(row.notBuilt);
@@ -671,8 +690,67 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     for (const id of ["growth", "command"] as const) {
       expect(tierLineup(id, ALL_CONDITIONS_MET), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
       expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
-      expect(tierLineup(id).features.some((f) => f.tag === "coming_soon"), id).toBe(false);
+      // Issue #26: only the unbuilt items read Coming soon, whatever the conditions.
+      TIER_LINEUPS[id].features.forEach((source, i) => {
+        expect(source.liveWhen, source.text).toBeUndefined();
+        expect(tierLineup(id).features[i]!.tag === "coming_soon", source.text).toBe(source.notBuilt === true);
+      });
     }
+  });
+
+  it("issue #26: unbuilt review, profile, lead and call items read Coming soon on the cards and in the table", () => {
+    const unbuilt = [
+      "An instant reply to each customer who asks for a quote",
+      "Review request emails to your past customers",
+      "Google Business Profile kept current, once Google grants API access",
+      "Local tracking number with a log of every call",
+      "Drafted replies to your Google reviews",
+    ];
+    const items = (["growth", "command"] as const).flatMap((id) => tierLineup(id).features);
+    for (const label of unbuilt) expect(items.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
+    const rows = compareGroups().flatMap((g) => g.rows);
+    for (const label of unbuilt) {
+      const row = rows.find((r) => r.label === label)!;
+      expect(Object.values(row.cells), label).not.toContain(true);
+      expect(Object.values(row.cells), label).toContain("coming_soon");
+    }
+  });
+
+  it("Keeper on PR #27: neither unsold plan promises results or calls, and no Growth or Command item reads as included", () => {
+    expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
+    expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
+    for (const id of ["growth", "command"] as const) {
+      expect(tierById(id).available, id).toBe(false);
+      const promise = tierLineup(id, ALL_CONDITIONS_MET).promise;
+      expect(promise, id).not.toMatch(/jobs|customers|calls?\b|caught|counted|leads?\b|rank/i);
+      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition.
+      const cap = `Up to ${TIER_PAGE_CAPS[id].servicePages} service pages and ${TIER_PAGE_CAPS[id].townPages} town pages`;
+      for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
+        for (const item of tierLineup(id, conditions).features) {
+          if (item.text === cap) continue;
+          expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
+        }
+      }
+    }
+    // The table agrees: beyond the page caps and the Foundation items both plans
+    // inherit (which follow Foundation's own tag), no Growth or Command cell
+    // reads included or states a value.
+    for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
+      const source = PRICING_PAGE.groups.flatMap((g) => g.rows);
+      for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
+        if (row.label === "Service pages" || row.label === "Town pages") continue;
+        if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
+        for (const id of ["growth", "command"] as const) {
+          expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);
+        }
+      }
+    }
+    const preview = "Preview of your finished site before you pay";
+    expect(tierLineup("foundation", ALL_CONDITIONS_MET).features.find((f) => f.text === preview)?.tag).toBe("coming_soon");
+    expect(compareRow(compareHtml(ALL_CONDITIONS_MET), preview)).toContain(FOUNDATION_COMING_CELL);
+    expect(PRICING_PAGE.faq.find((f) => f.q === "Do I see the site before I pay?")?.a).toBe(
+      "That is the plan. When we open, you will see your site before you pay.",
+    );
   });
 
   it("the pricing questions explain every tag the page renders", async () => {
@@ -793,9 +871,11 @@ describe("8.6 rankings answer, growth's proposal A approved verbatim", () => {
     );
     expect(GG_STATUS).toContain(`becomes: "${RANKINGS_NOTHING_MOVES}"`);
     const html = await landing();
+    // Issue #26 dropped the orphaned opener "A website is different: ".
     expect(html).toContain(
-      `<p>A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing. ${RANKINGS_NOTHING_MOVES} If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.</p>`,
+      `<p>Moving a site can cost you search position, and anybody who promises you otherwise is guessing. ${RANKINGS_NOTHING_MOVES} If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.</p>`,
     );
+    expect(html).not.toContain("A website is different");
   });
 
   it("the retired sentence is gone from the page and from src/", async () => {
@@ -986,9 +1066,15 @@ describe("sprint kk: header nav, footer, anchors", () => {
 
   it("still no new build promise: the interim button, and How it works in approved words", async () => {
     const html = await landing();
-    expect(html).toContain('href="#get-started">Ask for Yours</a>');
+    // Issue #26: the hero and the Foundation card land on the waitlist form, and say so.
+    expect(html).toContain('href="#get-started">Join the waitlist</a>');
+    expect(html).not.toContain("Ask for Yours");
+    expect(html).not.toContain("Choose Foundation");
     expect(html).not.toContain("See Yours First");
-    expect(html).toContain('<h3 class="np-h3">We build it first.</h3>');
+    expect(html).toContain(`<h3 class="np-h3">${STEP_BUILD.title}</h3>`);
+    expect(STEP_BUILD.title).toBe("When we open, we build your site first.");
+    expect(html).not.toContain("We build it first.");
+    expect(html).not.toContain("not a proposal");
     // Every build or send sentence on the page is an approved one; v2 adds
     // none of its own. The photo sentence, FOUNDATION_PHOTO_SENTENCE, is cut
     // while photo links are refused to real owners (photo_links).
@@ -996,7 +1082,7 @@ describe("sprint kk: header nav, footer, anchors", () => {
       // v6 order (15.2): who, then how it works, then what you get and the
       // later bands; the sentences are the same approved ones.
       "Who we build for",
-      "We build it first",
+      "When we open, we build your site first",
       ...(realOwnerConditionsMet() ? ["We send you a link so you can add photos from your phone"] : []),
       "We build the site and host it",
       // The pricing panel now lists the TIER_LINEUPS items, so the card no
@@ -1024,11 +1110,8 @@ const PINNED = [...KK3.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as stri
 /** The kk3 lines the page uses, each a constant in landing-copy.ts. */
 const K3_LINES: string[] = [
   HERO_EYEBROW,
-  HERO_HEADLINE,
   HERO_SUBHEAD,
   heroPriceLine(tierById("foundation").priceUsd),
-  HERO_BUTTON,
-  GET_WEBSITE,
   GET_PAGES,
   GET_PHONE_EVERY_PAGE,
   GET_PHONE_IF_ANY,
@@ -1053,13 +1136,10 @@ const K3_LINES: string[] = [
   FAQ_AI.q,
   FAQ_AI.a,
   FAQ_TIME.q,
-  FAQ_TIME.withAddress,
   FAQ_LOCATIONS.q,
   FAQ_LOCATIONS.a,
   FAQ_TERMS.q,
   FAQ_TERMS.a,
-  FORM_HEADING,
-  FORM_BUTTON,
   FORM_FINE_PRINT,
   FORM_SENT_HEADING,
   FOOTER_NOT_GOOGLE,
@@ -1108,11 +1188,12 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
   { ruling: "**12.5, what you get the day you pay.** Heading approved as drafted.", lines: [WHAT_YOU_GET_HEADING] },
   {
     ruling: "Until version L, the page runs 8.5 step 1, approved. The next step is 8.5 step 2 verbatim.",
-    lines: [STEP_BUILD.title, STEP_BUILD.body, STEP_LOOK.title, STEP_LOOK.body],
+    // Steps 1 and 2's other lines were re-cut in future tense (issue #26) and are in ISSUE_26_LINES.
+    lines: [STEP_LOOK.title],
   },
   {
     ruling: "Answers 4 to 6 are unchanged and approved",
-    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.before, FAQ_RANKINGS.after],
+    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.after],
   },
   // The pricing panel keeps the footer line imported from the spec.
   { ruling: "The pricing panel no longer repeats the two ladder lines; it renders the CustomerReady lineup imported from `TIER_LINEUPS`.", lines: [LADDER_FOOTER] },
@@ -1148,6 +1229,9 @@ const LABELS = new Set<string>([
   "CustomerReady",
   "CustomerReady, home",
   "Planned",
+  // Issue #26: the hero and Foundation card buttons, both landing on the waitlist form.
+  HERO_BUTTON,
+  WAITLIST_BUTTON_LABEL,
   "/mo",
   ...TIERS.flatMap((t) => [t.name, tierButtonLabel(t.name), `$${t.priceUsd}`, `$${t.priceUsd}/mo`]),
   // 14.4's figures and the run's date, from LANDING_PROOF_RUN, never typed
@@ -1194,11 +1278,9 @@ const V5_NOW: string[] = [
   COPY.PHONE_TEXT,
   COPY.PHONE_SPEED,
   COPY.STEP_CHECK.title,
-  COPY.STEP_CHECK.before,
   COPY.STEP_CHECK.wrong,
   COPY.STEP_CHECK_HELD,
   COPY.WHO_LEAD_V5,
-  COPY.FAQ_TIME.checkFacts,
 ];
 /** Approved, behind a flag that is false today: none renders now. */
 const V5_GATED: string[] = [
@@ -1239,8 +1321,6 @@ const OPERATOR_LINES = [
   COPY.OPERATOR_EMAIL,
 ];
 const PINNED_KK10 = [...KK10.matchAll(/Approved: "([^"]+)"/g)].map((m) => m[1] as string);
-/** K3-H2 "as a statement", which the ruling quotes as the sentence to import, derived from the headline. */
-const FOUNDER_STATEMENT = COPY.asStatement(HERO_HEADLINE);
 
 /**
  * The labels 14.4 prints from the record: the speed range (V5-P5's figure,
@@ -1278,13 +1358,51 @@ const PINNED_MM1 = [...MM1.matchAll(/Approved(?:, [^:"]*)?: "([^"]+)"/g)].map((m
 /** The sample surfaces' lines, approved elsewhere and imported: SG4(a)'s label and K3-S2. */
 const SAMPLE_LINES: string[] = [SAMPLE_LABEL, SAMPLE_CARD_LINK];
 
+/**
+ * Issue #26 copy fixes, not quoted in a docs/03 ruling: the rankings answer
+ * without its orphaned opener, and the hero button that replaced K3-H5. The
+ * hero button is also in LABELS, beside the Foundation card's waitlist label.
+ * Then Keeper's review of PR #27: the hero headline that replaced K3-H2,
+ * K3-D1 without its preview clause, steps 1 and 2 in future tense, the two
+ * time answers in future tense, and the form's heading and button. Each is
+ * pinned word for word below, so a change here fails until it is re-reviewed.
+ */
+const ISSUE_26_LINES: string[] = [
+  FAQ_RANKINGS.before,
+  HERO_BUTTON,
+  HERO_HEADLINE,
+  GET_WEBSITE,
+  STEP_BUILD.title,
+  STEP_BUILD.body,
+  STEP_LOOK.body,
+  FAQ_TIME.withAddress,
+  FAQ_TIME.checkFacts,
+  FORM_HEADING,
+  FORM_BUTTON,
+  COPY.STEP_CHECK.before,
+];
+const ISSUE_26_PINNED: string[] = [
+  "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
+  "Join the waitlist",
+  "Websites for local trade businesses. Coming soon.",
+  "A website written from what is public about your business. No made-up reviews, awards or licenses.",
+  "When we open, we build your site first.",
+  "We will put together a real site for your business, before anyone talks to you.",
+  "You will get a private link to look at it before you pay. Nothing about it is public, nothing is charged.",
+  "When we open, you will look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
+  "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
+  "Join the waitlist",
+  "Join the waitlist",
+  "When we open, you will check each fact your site is built from before you pay.",
+];
+
 const CORPUS = [
+  ...ISSUE_26_LINES,
   ...V6_LINES,
   ...SAMPLE_LINES,
   ...V5_LINES,
   ...K10_LINES,
   ...OPERATOR_LINES,
-  FOUNDER_STATEMENT,
   ...K4_LINES,
   ...K3_LINES,
   ...IMPORTED.flatMap(([, values]) => values),
@@ -1391,6 +1509,14 @@ describe("kk3: the approved list itself", () => {
 
   it("every kk3 constant the page uses is quoted in the ruling as Approved, word for word", () => {
     for (const line of K3_LINES) expect(PINNED, line).toContain(line);
+  });
+
+  it("issue #26 and Keeper's PR #27 lines are pinned word for word, and none promises a preview today", () => {
+    expect(ISSUE_26_LINES).toEqual(ISSUE_26_PINNED);
+    for (const line of ISSUE_26_LINES) {
+      if (/before you pay/i.test(line)) expect(line, line).toMatch(/^(When we open|You will)/);
+      expect(line, line).not.toMatch(/finished (site|website)|not a proposal|you can see all of it/i);
+    }
   });
 
   it("the hero price line is pinned at today's Foundation price, so a price change fails until it is ruled", () => {
@@ -1644,7 +1770,11 @@ describe("kk3: the page, section by section", () => {
     expect(without).toContain(FAQ_TIME.checkFacts);
     expect(without).not.toContain("you tell us if a fact is wrong");
     expect(without).toContain('class="np-footer-contact"');
-    expect(without).not.toContain(CONTACT_INBOX);
+    // Issue #26: the address shows once as the operator contact; the separate inbox block stays off.
+    expect(COPY.OPERATOR_EMAIL).toBe(CONTACT_INBOX);
+    expect(without).toContain(`<a href="mailto:${COPY.OPERATOR_EMAIL}">${COPY.OPERATOR_EMAIL}</a>`);
+    expect(without).not.toContain('class="np-footer-inbox"');
+    expect(without).not.toContain(FAQ_TIME.withAddress);
     for (const inbox of [CONTACT_INBOX, FAKE_INBOX]) {
       const withAddress = text(view({ inbox }));
       expect(withAddress).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
@@ -2057,7 +2187,8 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
 /** Everything kk10 forbids in one render, given the state it was rendered from. Empty when clean. */
 function kk10Violations(html: string, state: Pick<LandingState, "inbox" | "dbaFiled">): string[] {
   const out: string[] = [];
-  if (!state.inbox && html.includes(CONTACT_INBOX)) out.push("the CustomerReady inbox renders while the inbox is off");
+  // Issue #26: the same address is the operator contact, so the check reads the separate inbox block, not the address.
+  if (!state.inbox && html.includes('class="np-footer-inbox"')) out.push("the CustomerReady inbox renders while the inbox is off");
   if (!state.dbaFiled && /doing business as/i.test(html)) out.push("doing business as renders before the filing is recorded");
   if (html.includes(COPY.FOOTER_SERVICE_LINE) && !html.includes(COPY.FOOTER_DBA_LINE)) out.push("the brand line renders without E2");
   if (state.dbaFiled && html.includes(COPY.FOOTER_ENTITY_LINE)) out.push("E1 renders beside E2");
@@ -2082,13 +2213,14 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`);
   });
 
-  it("12.9 version A: heading, KK10-N1, the two imported sentences in the spec's order, then KK10-N2", async () => {
+  it("12.9 version A: heading, KK10-N1, K3-N4's first sentence, then KK10-N2; K3-H2 as a statement is cut", async () => {
     const sentences = founderNoteSentences();
-    expect(sentences).toEqual([COPY.FOUNDER_INTRO, FOUNDER_STATEMENT, "We will not make up a fact about your business."]);
-    // Imported, never retyped: K3-H2 as a statement and K3-N4's first sentence.
-    expect(FOUNDER_STATEMENT).toBe("You see your finished website before you pay for it.");
-    expect(KK10).toContain(`K3-H2's sentence "${FOUNDER_STATEMENT}" as a statement`);
-    expect(sentences[2]).toBe(firstSentence(WILL_NOT_AFTER_DOMAIN[0]));
+    expect(sentences).toEqual([COPY.FOUNDER_INTRO, "We will not make up a fact about your business."]);
+    // Imported, never retyped: K3-N4's first sentence. K3-H2's statement left
+    // with K3-H2 (Keeper on PR #27): no visitor sees a site before paying today.
+    expect(sentences[1]).toBe(firstSentence(WILL_NOT_AFTER_DOMAIN[0]));
+    expect(sentences.join(" ")).not.toMatch(/before you pay|finished/i);
+    expect("asStatement" in COPY).toBe(false);
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain(
         `<section class="np-section tone-alt" id="about"><div class="np-container"><div class="about-card"><h2 class="about-title">${COPY.FOUNDER_HEADING}</h2><p class="about-note">${sentences.join(" ")}</p><p class="about-sign">${COPY.FOUNDER_SIGNATURE}</p></div></div></section>`,
@@ -2115,9 +2247,11 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(kk10Violations(filed, { ...BASE, dbaFiled: true })).toEqual([]);
   });
 
-  it("KK10-C1: with the flag off the address is in no served HTML, on any branch; on, it is the footer's and K3-Q8's long answer rides with it", async () => {
+  it("KK10-C1: with the flag off the inbox block is in no served HTML, on any branch; on, it is the footer's and K3-Q8's long answer rides with it", async () => {
     for (const html of [await landing(), await landing("1")]) {
-      expect(html).not.toContain(CONTACT_INBOX);
+      expect(html).not.toContain('class="np-footer-inbox"');
+      // Issue #26: the address itself renders once, as the operator contact.
+      expect(html.split(CONTACT_INBOX).length - 1).toBe(2);
       expect(kk10Violations(html, BASE)).toEqual([]);
     }
     for (const branch of [{}, { dbaFiled: true }, { ...ALL_ON, inbox: null }]) {
@@ -2127,16 +2261,19 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
       }
     }
     const on = view({ inbox: CONTACT_INBOX });
-    expect(on.split(CONTACT_INBOX).length - 1).toBe(2); // the href and the text, once, in the footer
+    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26).
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(4);
     expect(kk10Violations(on, { ...BASE, inbox: CONTACT_INBOX })).toEqual([]);
   });
 
-  it("the address is one constant: no other file in src/ or docs/legal/ spells it", () => {
+  it("the address is spelled only as the inbox constant, the operator constant and the two legal files (issue #26)", () => {
     const legal = ["docs/legal/privacy.md", "docs/legal/terms.md"].filter((f) =>
       readFileSync(join(process.cwd(), f), "utf8").includes(CONTACT_INBOX),
     );
-    expect(legal).toEqual([]);
-    expect(filesContaining(CONTACT_INBOX).map((f) => f.slice(process.cwd().length + 1))).toEqual([
+    expect(legal).toEqual(["docs/legal/privacy.md", "docs/legal/terms.md"]);
+    expect(COPY.OPERATOR_EMAIL).toBe(CONTACT_INBOX);
+    expect(filesContaining(CONTACT_INBOX).map((f) => f.slice(process.cwd().length + 1)).sort()).toEqual([
+      "src/app/control/_components/landing-copy.ts",
       "src/app/control/_components/launch-flags.ts",
     ]);
   });
@@ -2230,6 +2367,8 @@ describe("ll1 ruling: landing v5", () => {
   it("today: the v5 lines that may render do, and no gated line renders, in either form state", async () => {
     for (const html of [text(await landing()), text(await landing("1"))]) {
       for (const line of V5_NOW) expect(html, line).toContain(line);
+      // V5-Q8, re-cut in future tense (issue #26), renders today in its place.
+      expect(html).toContain(COPY.FAQ_TIME.checkFacts);
       for (const line of [...V5_GATED, ...V5_LEADS]) expect(html, line).not.toContain(line);
       expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
     }
@@ -2247,11 +2386,11 @@ describe("ll1 ruling: landing v5", () => {
     }
   });
 
-  it("under LEADS_REACH_OWNER: V5-H1 in K3-H2's place with the founder note on K3-H2, P6 and P7 in 14.4, D1 in what you get, W5 with P7; P8, P9 and Q2 only with the count", () => {
+  it("under LEADS_REACH_OWNER: V5-H1 in the hero headline's place and nowhere else, P6 and P7 in 14.4, D1 in what you get, W5 with P7; P8, P9 and Q2 only with the count", () => {
     const on = text(view({ leadsReachOwner: true, leadCountLive: false, leadCaptureLive: true }));
     expect(on).toContain(`<h1 class="np-display">${COPY.HERO_HEADLINE_LEADS}</h1>`);
     expect(on).not.toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
-    expect(on).toContain(COPY.asStatement(HERO_HEADLINE));
+    expect(on).not.toContain(HERO_HEADLINE);
     expect(on).toContain(`<p class="np-eyebrow ph-label">${COPY.QUOTE_FORM_LABEL}</p><ul class="ph-rows"><li><p>${COPY.PHONE_QUOTE_FORM}</p></li></ul>`);
     expect(on).toContain(`<p class="get-lead">${COPY.GET_QUOTE_FORM}</p>`);
     expect(on).toContain(`<h3 class="np-h3">${COPY.STEP_LIVE_TITLE}</h3><p class="how-body">${COPY.REQUESTS_TO_EMAIL}</p>`);
@@ -2429,8 +2568,10 @@ describe("mm1 ruling: landing v6", () => {
       [ALL_ON, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
     ] as [Partial<LandingState>, string, string][]) {
       const html = text(view(state));
+      // Issue #26: tagged Coming soon while the pricing table tags the tap-to-call bar (phone_every_page).
+      const tag = state.phoneEveryPageConfirmed ? "" : '<span class="ph-soon">Coming soon</span>';
       expect(html).toContain(
-        `<p class="np-eyebrow ph-label">${COPY.PHONE_BUTTONS_LABEL}</p><ul class="ph-rows"><li><p>${d3}</p></li><li><p>${p3}</p></li><li><p>${COPY.PHONE_TEXT}</p></li></ul>`,
+        `<p class="np-eyebrow ph-label">${COPY.PHONE_BUTTONS_LABEL}${tag}</p><ul class="ph-rows"><li><p>${d3}</p></li><li><p>${p3}</p></li><li><p>${COPY.PHONE_TEXT}</p></li></ul>`,
       );
       expect(html.split(COPY.PHONE_BUTTONS_LABEL)).toHaveLength(2);
     }

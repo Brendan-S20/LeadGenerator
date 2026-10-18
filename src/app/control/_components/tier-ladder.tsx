@@ -10,6 +10,7 @@ import {
   tierButtonLabel,
   tierLineup,
   trustItems,
+  WAITLIST_BUTTON_LABEL,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
@@ -34,7 +35,8 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  *     submit button posting a hidden `tier` field. The interactive picker,
  *     `/account` in state "claimed" or "canceled".
  *   - `anchorTo`: an anonymous visitor has nothing to submit yet. Renders
- *     "Choose {Tier}" as a plain anchor styled like the same button, per the
+ *     "Join the waitlist" (issue #26: it lands on the waitlist form, not a
+ *     purchase) as a plain anchor styled like the same button, per the
  *     queen's routing decision (docs/copy-funnel-spec.md section 8.4): the
  *     front-house landing page's ladder scrolls to `#get-started` rather
  *     than posting anywhere.
@@ -111,7 +113,7 @@ export function TierLadder({
                 </button>
               ) : anchorTo ? (
                 <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
-                  {tierButtonLabel(tier.name)}
+                  {WAITLIST_BUTTON_LABEL}
                 </a>
               ) : onAction ? (
                 <TierChooseForm tier={tier} onAction={onAction} />
