@@ -48,8 +48,9 @@ export async function buildReceiptMessage(
 ): Promise<NoticeBuild<ReceiptMessage>> {
   if (!subscription.ownerEmail) return { ok: false, reason: "no_recipient" };
   if (!subscription.tier) return { ok: false, reason: "no_tier" };
-  // The test checkout's own row. A paid invoice row (a renewal, or a live
-  // first charge) has no approved receipt path from here yet.
+  // The test checkout's own row. A live first charge has its own builder
+  // below (`buildLiveCheckoutReceiptMessage`, issue #38); renewals are
+  // covered by Stripe's own receipt emails (docs/12-go-live.md, section 5).
   const receipt = subscription.receipts.filter((r): r is CheckoutReceiptLine => r.type === "checkout.completed").at(-1);
   if (!receipt) return { ok: false, reason: "no_receipt" };
   const tier = tierById(subscription.tier);
@@ -88,6 +89,78 @@ export async function buildReceiptMessage(
           subject: copy.subject,
           text: copy.text,
           test: receipt.test,
+        },
+      },
+    };
+  } catch (err) {
+    if (err instanceof NoticeCompositionError) return { ok: false, reason: "compose_failed" };
+    throw err;
+  }
+}
+
+/** What Stripe reports a live checkout charged (`checkoutReceiptFacts`), the fields the receipt reads. */
+export interface LiveCheckoutCharge {
+  readonly live: boolean;
+  readonly amountPaidCents: number;
+  readonly currency: string;
+  readonly paidAt: Date;
+  readonly nextChargeAt: Date | null;
+}
+
+/**
+ * Issue #38: the receipt for a LIVE Stripe checkout, in the same approved
+ * `receipt` wording as the test one, on its live branch ("Paid {amount} on
+ * {date}."). Every money fact is the charge's own as Stripe reports it: the
+ * amount actually paid, when it was paid, and the subscription's next charge
+ * (no line when none is scheduled). Dates are in the business's own time
+ * zone. Refused, and nothing to send, for a charge that is not live, not in
+ * US dollars, or a record with no owner or tier.
+ */
+export async function buildLiveCheckoutReceiptMessage(
+  subscription: SubscriptionRecord,
+  charge: LiveCheckoutCharge,
+  opts: { readonly origin: string } & NoticeDeps,
+): Promise<NoticeBuild<ReceiptMessage>> {
+  if (!subscription.ownerEmail) return { ok: false, reason: "no_recipient" };
+  if (!subscription.tier) return { ok: false, reason: "no_tier" };
+  if (charge.live !== true || charge.currency !== "usd" || !Number.isInteger(charge.amountPaidCents) || charge.amountPaidCents < 0) {
+    return { ok: false, reason: "no_receipt" };
+  }
+  const tier = tierById(subscription.tier);
+
+  let siteUrl: string;
+  try {
+    siteUrl = await (opts.siteLink ?? tenantSiteLink)(subscription.slug);
+  } catch {
+    return { ok: false, reason: "no_site_link" };
+  }
+
+  const amountUsd = charge.amountPaidCents / 100;
+  try {
+    const copy = composeReceiptEmail({
+      tier,
+      payment: { mode: "live", paidAt: charge.paidAt, amountPaidUsd: amountUsd },
+      nextChargeAt: charge.nextChargeAt,
+      accountUrl: `${opts.origin}/account`,
+      siteUrl,
+      domain: await tenantDomainOf(subscription.slug),
+      timeZone: opts.timeZone ?? (await ownerTimeZoneOf(subscription.slug)),
+      ...(opts.now ? { now: opts.now } : {}),
+    });
+    return {
+      ok: true,
+      message: {
+        to: subscription.ownerEmail,
+        template: "receipt",
+        data: {
+          tenantSlug: subscription.slug,
+          tierName: tier.name,
+          amountUsd,
+          paidAt: charge.paidAt,
+          nextChargeAt: charge.nextChargeAt,
+          subject: copy.subject,
+          text: copy.text,
+          test: false,
         },
       },
     };

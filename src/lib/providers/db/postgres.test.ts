@@ -326,6 +326,56 @@ describe("postgresDb: subscriptions ledger append", () => {
   });
 });
 
+describe("postgresDb: subscriptions.planHeldElsewhere (issue #38)", () => {
+  const OTHER_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const PLACE = "ChIJplaceForTestsOnly";
+
+  function scripted(opts: { placeId: string | null; byEmail: boolean; twins: string[]; heldTwins: boolean }) {
+    return harness((req) => {
+      if (req.table === "tenants" && req.params.has("slug")) return json({ id: TENANT_ID, place_id: opts.placeId });
+      if (req.table === "tenants" && req.params.has("place_id")) return json(opts.twins.map((id) => ({ id })));
+      if (req.table === "subscriptions" && req.params.has("owner_email")) return json(opts.byEmail ? [{ tenant_id: OTHER_ID }] : []);
+      if (req.table === "subscriptions" && req.params.has("tenant_id")) return json(opts.heldTwins ? [{ tenant_id: OTHER_ID }] : []);
+      return json({ message: "unexpected" }, 500);
+    });
+  }
+
+  it("by owner email: the normalized address, a held state, never the slug's own row; answers yes or no only", async () => {
+    const { db, requests } = scripted({ placeId: null, byEmail: true, twins: [], heldTwins: false });
+    expect(await db.subscriptions.planHeldElsewhere("acme-roofing", ["  Owner@Acme.TEST "])).toBe(true);
+    const read = requests.find((r) => r.table === "subscriptions")!;
+    expect(read.method).toBe("GET");
+    expect(read.params.get("owner_email")).toBe("eq.owner@acme.test");
+    expect(read.params.get("state")).toBe("in.(active,past_due)");
+    expect(read.params.get("tenant_id")).toBe(`neq.${TENANT_ID}`);
+    expect(read.params.get("select")).toBe("tenant_id");
+    expect(read.params.get("limit")).toBe("1");
+  });
+
+  it("by place id: only when this tenant has one, and only another tenant with the same id and a held plan", async () => {
+    let h = scripted({ placeId: PLACE, byEmail: false, twins: [OTHER_ID], heldTwins: true });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", ["owner@acme.test"])).toBe(true);
+    const twins = h.requests.find((r) => r.table === "tenants" && r.params.has("place_id"))!;
+    expect(twins.params.get("place_id")).toBe(`eq.${PLACE}`);
+    expect(twins.params.get("id")).toBe(`neq.${TENANT_ID}`);
+    const held = h.requests.filter((r) => r.table === "subscriptions").at(-1)!;
+    expect(held.params.get("tenant_id")).toBe(`in.(${OTHER_ID})`);
+    expect(held.params.get("state")).toBe("in.(active,past_due)");
+
+    h = scripted({ placeId: PLACE, byEmail: false, twins: [OTHER_ID], heldTwins: false });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", [])).toBe(false);
+    h = scripted({ placeId: PLACE, byEmail: false, twins: [], heldTwins: true });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", [])).toBe(false);
+  });
+
+  it("no place id on this tenant: the place rule is never asked", async () => {
+    const { db, requests } = scripted({ placeId: null, byEmail: false, twins: [OTHER_ID], heldTwins: true });
+    expect(await db.subscriptions.planHeldElsewhere("acme-roofing", ["owner@acme.test", ""])).toBe(false);
+    expect(requests.some((r) => r.params.has("place_id"))).toBe(false);
+    expect(requests.filter((r) => r.params.has("owner_email"))).toHaveLength(1);
+  });
+});
+
 describe("postgresDb: sessions", () => {
   it("a malformed session id never reaches the database", async () => {
     const { db, requests } = harness(() => json(null));
@@ -355,6 +405,62 @@ describe("postgresDb: interest (0007)", () => {
     expect(requests[0]?.prefer).toContain("resolution=ignore-duplicates");
     await db.interest.listForOps();
     expect(requests[1]?.params.get("order")).toBe("submitted_at.desc,id.desc");
+  });
+});
+
+describe("postgresDb: request retention (issue #39, 0034)", () => {
+  const CUT = "2026-04-21T04:45:00.000Z";
+
+  it("canDelete sends one delete that matches no row, and answers false on 42501 only", async () => {
+    const ok = harness(() => json(null, 204));
+    expect(await ok.db.tradeIntake.canDelete()).toBe(true);
+    expect(ok.requests).toHaveLength(1);
+    expect(ok.requests[0]).toMatchObject({ method: "DELETE", table: TRADE_INTAKE_TABLE });
+    expect(ok.requests[0]?.params.get("id")).toBe("eq.00000000-0000-0000-0000-000000000000");
+    const refused = harness(() => json({ code: "42501", message: "permission denied for table interest_submissions" }, 403));
+    expect(await refused.db.interest.canDelete()).toBe(false);
+    const down = harness(() => json({ message: "Invalid API key" }, 401));
+    expect((await caught(down.db.interest.canDelete())).kind).toBe("unauthorized");
+  });
+
+  it("purgeSubmittedBefore deletes past-cutoff rows by id, keeps a paying customer's, and returns counts only", async () => {
+    const { db, requests } = harness((req) => {
+      if (req.method === "GET" && req.table === INTEREST_TABLE) {
+        return json([
+          { id: EVENT_ID, email: "old@example.com" },
+          { id: SITE_ID, email: " Paid@Example.com" },
+        ]);
+      }
+      if (req.method === "GET" && req.table === "subscriptions") return json([{ owner_email: "paid@example.com" }]);
+      if (req.method === "DELETE") return json(null, 200, { "content-range": "*/1" });
+      return json({ message: "unexpected" }, 500);
+    });
+    expect(await db.interest.purgeSubmittedBefore(CUT)).toEqual({ deleted: 1, kept: 1 });
+    expect(requests.map((r) => [r.method, r.table])).toEqual([
+      ["GET", INTEREST_TABLE],
+      ["GET", "subscriptions"],
+      ["DELETE", INTEREST_TABLE],
+    ]);
+    const [list, subs, del] = requests;
+    expect(list?.params.get("submitted_at")).toBe(`lt.${CUT}`);
+    expect(subs?.params.get("owner_email")).toContain("paid@example.com");
+    expect(subs?.params.get("owner_email")).toContain("old@example.com");
+    expect(subs?.params.get("state")).toBe("in.(active,past_due,canceled)");
+    expect(del?.params.get("id")).toBe(`in.(${EVENT_ID})`);
+    expect(del?.params.get("submitted_at")).toBe(`lt.${CUT}`);
+    expect(del?.prefer).toContain("count=exact");
+  });
+
+  it("nothing past the cutoff: one read, no delete", async () => {
+    const { db, requests } = harness(() => json([]));
+    expect(await db.tradeIntake.purgeSubmittedBefore(CUT)).toEqual({ deleted: 0, kept: 0 });
+    expect(requests.map((r) => r.method)).toEqual(["GET"]);
+  });
+
+  it("a cutoff that is not a time never reaches the database", async () => {
+    const { db, requests } = harness(() => json([]));
+    expect((await caught(db.interest.purgeSubmittedBefore("not a time"))).kind).toBe("invalid_request");
+    expect(requests).toHaveLength(0);
   });
 });
 
@@ -713,6 +819,46 @@ describe("postgresDb: sitePhotoActions.listForOps (INV-8 O6)", () => {
     await expect(db.sitePhotoActions.listForOps({ unnotified: false as never, performedBefore: "2026-09-25T00:00:00Z" })).rejects.toMatchObject({
       kind: "invalid_request",
     });
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe("postgresDb: factCorrections verified source names (issue #40, 0031)", () => {
+  const correctionRaw = (id: string, source: string | null) => ({
+    id,
+    facts_version: "a".repeat(64),
+    fields: ["practiceArea"],
+    note: "x",
+    reported_by: "acct_1",
+    reported_at: T,
+    resolved_at: T,
+    resolved_by: "Old Hand",
+    resolution: "facts_updated",
+    verified_source: source,
+    tenants: { slug: "acme-roofing" },
+  });
+  const LEGACY: [string, string][] = [
+    ["State Bar of Michigan directory", "State bar directory"],
+    ["DIFS licence lookup", "State insurance regulator lookup"],
+    ["LARA", "State licensing agency lookup"],
+  ];
+
+  it("reads a row stored with a legacy Michigan name as the state-neutral name", async () => {
+    const raws = LEGACY.map(([old], i) => correctionRaw(`dddddddd-dddd-4ddd-8ddd-00000000000${i}`, old));
+    raws.push(correctionRaw("dddddddd-dddd-4ddd-8ddd-000000000009", "SEC adviser search"));
+    const { db } = harness(() => json(raws));
+    const rows = await db.factCorrections.listBySlug("acme-roofing");
+    expect(rows.map((r) => r.verifiedSource)).toEqual([...LEGACY.map(([, now]) => now), "SEC adviser search"]);
+  });
+
+  it("refuses a stored name outside 0031's CHECK, and sends no write for a legacy name", async () => {
+    const bad = harness(() => json([correctionRaw("dddddddd-dddd-4ddd-8ddd-000000000001", "Google")]));
+    await expect(bad.db.factCorrections.listBySlug("acme-roofing")).rejects.toMatchObject({ kind: "malformed_response" });
+    const { db, requests } = harness(() => json([]));
+    for (const [old] of LEGACY) {
+      const act = { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated" as const, verifiedSource: old as never };
+      await expect(db.factCorrections.resolve("acme-roofing", "dddddddd-dddd-4ddd-8ddd-000000000001", act)).rejects.toMatchObject({ kind: "invalid_request" });
+    }
     expect(requests).toHaveLength(0);
   });
 });

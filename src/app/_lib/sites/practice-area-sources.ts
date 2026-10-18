@@ -15,19 +15,49 @@ import { PRACTICE_AREAS, PRACTICE_AREAS_HELD_FROM_SALE, type PracticeArea } from
 
 export const PRACTICE_AREA_SOURCES = [
   "own website",
-  "State Bar of Michigan directory",
-  "DIFS licence lookup",
+  "State bar directory",
+  "State insurance regulator lookup",
   "FINRA BrokerCheck",
   "SEC adviser search",
-  "LARA",
+  "State licensing agency lookup",
 ] as const;
 export type PracticeAreaSource = (typeof PRACTICE_AREA_SOURCES)[number];
 
-/** The canonical source for an operator's argument (case and spacing blind), or null. */
+/**
+ * Migration 0031 (issue #40): the Michigan names 0023 shipped with, and the
+ * state-neutral name each now reads as. Rows already stored keep the old
+ * name; every read maps it here, and nothing writes it again.
+ */
+export const LEGACY_PRACTICE_AREA_SOURCES = {
+  "State Bar of Michigan directory": "State bar directory",
+  "DIFS licence lookup": "State insurance regulator lookup",
+  LARA: "State licensing agency lookup",
+} as const satisfies Record<string, PracticeAreaSource>;
+
+/** Every name a stored row may carry: the current list, then the legacy names 0031 still admits. */
+export const STORED_PRACTICE_AREA_SOURCES = [
+  ...PRACTICE_AREA_SOURCES,
+  "State Bar of Michigan directory",
+  "DIFS licence lookup",
+  "LARA",
+] as const;
+export type StoredPracticeAreaSource = (typeof STORED_PRACTICE_AREA_SOURCES)[number];
+
+/** A stored name, legacy or current, as the current name. */
+export function currentPracticeAreaSource(stored: StoredPracticeAreaSource): PracticeAreaSource {
+  return (LEGACY_PRACTICE_AREA_SOURCES as Record<string, PracticeAreaSource>)[stored] ?? (stored as PracticeAreaSource);
+}
+
+/**
+ * The canonical source for an operator's argument or a stored audit detail
+ * (case and spacing blind), or null. A legacy name reads as its current
+ * name, so nothing written from here carries a legacy name.
+ */
 export function verifiedSourceOf(raw: string | undefined): PracticeAreaSource | null {
   const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   if (typeof raw !== "string" || norm(raw) === "") return null;
-  return PRACTICE_AREA_SOURCES.find((s) => norm(s) === norm(raw)) ?? null;
+  const stored = STORED_PRACTICE_AREA_SOURCES.find((s) => norm(s) === norm(raw));
+  return stored === undefined ? null : currentPracticeAreaSource(stored);
 }
 
 /** The ops_audit action an import writes when it sets a released area (ruling kk28 part 3). */
@@ -46,7 +76,7 @@ export function isReleasedArea(area: string | undefined): boolean {
  * and both help texts to these exact lines.
  */
 export const PRACTICE_AREA_RULE_LINES: readonly string[] = [
-  "Practice area (PB1, docs/03 ruling kk27): set accounting, bookkeeping or consulting only after checking the business's own website or a public registry (State Bar of Michigan directory, DIFS licence lookup, FINRA BrokerCheck or SEC adviser search, LARA), never the owner's note alone, and name the source with --verified-source.",
+  "Practice area (PB1, docs/03 ruling kk27): set accounting, bookkeeping or consulting only after checking the business's own website or a public registry (State bar directory, State insurance regulator lookup, FINRA BrokerCheck or SEC adviser search, State licensing agency lookup), never the owner's note alone, and name the source with --verified-source.",
   "If any source shows law, insurance or financial advice, record that held area, even when it is not the main line of work.",
   `Sources by name: ${PRACTICE_AREA_SOURCES.map((s) => `"${s}"`).join(", ")}.`,
 ];

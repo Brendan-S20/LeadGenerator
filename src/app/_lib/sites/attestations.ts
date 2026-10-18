@@ -6,7 +6,12 @@ import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-ba
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { isDbError } from "@/lib/providers/db";
 import { canonicalJson } from "./inputs";
-import { PRACTICE_AREA_SOURCES, type PracticeAreaSource } from "./practice-area-sources";
+import {
+  currentPracticeAreaSource,
+  PRACTICE_AREA_SOURCES,
+  STORED_PRACTICE_AREA_SOURCES,
+  type PracticeAreaSource,
+} from "./practice-area-sources";
 
 /**
  * The owner's confirm step, stored: `fact_attestations` rows for a
@@ -385,13 +390,14 @@ const CorrectionResolved = z
     resolvedBy: z.string().min(1),
     resolvedAt: z.string().datetime(),
     resolution: z.enum(CORRECTION_RESOLUTIONS),
-    verifiedSource: z.enum(PRACTICE_AREA_SOURCES).optional(),
+    // 0031: a line written before it may carry a legacy Michigan name; it reads as the current name.
+    verifiedSource: z.enum(STORED_PRACTICE_AREA_SOURCES).transform(currentPracticeAreaSource).optional(),
   })
   .strict();
 
 const CorrectionLine = z.discriminatedUnion("kind", [CorrectionReported, CorrectionResolved]);
 
-function readLines<T>(file: string, schema: z.ZodType<T>): T[] {
+function readLines<T>(file: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): T[] {
   if (!existsSync(file)) return [];
   const out: T[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {

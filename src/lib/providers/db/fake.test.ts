@@ -562,8 +562,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly six deletes: three expired-row sweeps, two tenant-keyed quote request deletions and one tenant-keyed domain removal", () => {
-  it("no namespace has a delete-shaped method other than the six named", () => {
+describe("the interface exposes exactly eight deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions and one tenant-keyed domain removal", () => {
+  it("no namespace has a delete-shaped method other than the ten named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -573,6 +573,10 @@ describe("the interface exposes exactly six deletes: three expired-row sweeps, t
       }
     }
     expect(deleteShaped.sort()).toEqual([
+      // Issue #39 (0034): the 180 day request retention purge, and the probe
+      // that checks the delete grant by deleting a row id nothing holds.
+      "interest.canDelete",
+      "interest.purgeSubmittedBefore",
       "opsSigninFailures.deleteExpired",
       "sessions.deleteExpired",
       // 0025's retention: requests at or past purge_after (ADR-0028 decision 5).
@@ -583,6 +587,8 @@ describe("the interface exposes exactly six deletes: three expired-row sweeps, t
       "siteLeads.deleteForTenant",
       // The tenant's own domain row, keyed by slug and domain, after Vercel detaches it (ADR-0030).
       "tenantDomains.remove",
+      "tradeIntake.canDelete",
+      "tradeIntake.purgeSubmittedBefore",
     ]);
   });
 
