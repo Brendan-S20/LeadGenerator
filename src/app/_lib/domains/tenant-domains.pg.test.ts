@@ -109,4 +109,23 @@ describe.skipIf(!config)("0027 tenant_domains on scratch Postgres", () => {
     expect(await s.db.tenantDomains.remove("alpha-roofing", "alpha.com")).toBe(true);
     expect(await s.db.tenantDomains.getForTenant("alpha-roofing")).toBeNull();
   });
+
+  it("0033: ssl_status starts null, round-trips through the adapter, refuses other values and does not change serving", async () => {
+    const s = stack();
+    await s.reset();
+    await tenant(s, "alpha-roofing");
+    await s.db.tenantDomains.insert("alpha-roofing", "alpha.com", new Date());
+    expect((await s.db.tenantDomains.getForTenant("alpha-roofing"))?.ssl).toBeNull();
+    await s.db.tenantDomains.updateState("alpha-roofing", "alpha.com", { status: "verified", records: [], at: new Date(), ssl: "pending" });
+    expect((await s.db.tenantDomains.getForTenant("alpha-roofing"))?.ssl).toBe("pending");
+    // A patch with no SSL state leaves the stored one alone.
+    await s.db.tenantDomains.updateState("alpha-roofing", "alpha.com", { status: "verified", records: [], at: new Date() });
+    expect((await s.db.tenantDomains.getForTenant("alpha-roofing"))?.ssl).toBe("pending");
+    await s.db.tenantDomains.updateState("alpha-roofing", "alpha.com", { status: "verified", records: [], at: new Date(), ssl: "issued" });
+    expect((await s.db.tenantDomains.getForTenant("alpha-roofing"))?.ssl).toBe("issued");
+    expect(await rejects(() => s.sqlAs("postgres", `update tenant_domains set ssl_status = 'maybe'`))).toMatch(/check/i);
+    // The serving rule reads verification only, as before 0033.
+    await s.db.tenantDomains.updateState("alpha-roofing", "alpha.com", { status: "verified", records: [], at: new Date(), ssl: "failed" });
+    expect(await resolve(s, "alpha.com")).toBe("alpha-roofing");
+  });
 });
