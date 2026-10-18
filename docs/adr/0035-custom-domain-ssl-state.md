@@ -1,7 +1,8 @@
 # ADR-0035: The owner is told "live with SSL" only from Vercel's cert and the resolver
 
-- Status: **Proposed**, for Brendan's review in the PR that adds it (a visual PR, merged only after
-  he reviews the screenshots). Migration 0033 is NOT APPLIED.
+- Status: **Accepted** 2026-10-18 (Brendan approved the merge at 1:19 AM ET after the screenshot
+  review). Migration 0033 is APPLIED to elbcbgvlkhavoebnepes (version 20261018060728, name
+  0033_tenant_domain_ssl).
 - Date: 2026-10-17
 - Related: ADR-0001 (host to tenant mapping and its cache), ADR-0030 (custom domain serving),
   ADR-0034 (publishing), issues #42, #41 and #1.

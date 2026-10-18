@@ -18,11 +18,12 @@ const CODE = SQL.split("\n")
   .join("\n");
 
 describe("0033_tenant_domain_ssl.sql", () => {
-  it("is the only 0033, says it is not applied, names ADR-0035 and how to roll back", () => {
+  it("is the only 0033, says it is applied with its version, names ADR-0035 and how to roll back", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0033_"))).toEqual(["0033_tenant_domain_ssl.sql"]);
     expect(SQL).toMatch(/^-- 0033: /);
-    expect(SQL).toMatch(/NOT APPLIED/);
-    expect(SQL).not.toMatch(/APPLIED to /);
+    expect(SQL).toMatch(/APPLIED to elbcbgvlkhavoebnepes/);
+    expect(SQL).toMatch(/version 20261018060728 \(name 0033_tenant_domain_ssl\)/);
+    expect(SQL).not.toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/ADR-0035/);
     expect(SQL).toMatch(/--\s+alter table tenant_domains drop column if exists ssl_status;/);
   });

@@ -1,7 +1,8 @@
 -- 0033: the SSL state of the owner's own domain (ADR-0035, issue #42).
--- NOT APPLIED. Brendan reviews the PR first; the queen applies migrations
--- after the scratch-Postgres suite. Apply it together with 0027 (or after it,
--- if 0027 is already in): with DATA_BACKEND=postgres the tenant_domains
+-- APPLIED to elbcbgvlkhavoebnepes 2026-10-18 at 2:07 AM ET,
+-- version 20261018060728 (name 0033_tenant_domain_ssl),
+-- after a BEGIN ... ROLLBACK dry run and before this code deployed. Brendan
+-- approved the merge at 1:19 AM ET Oct 18. It goes in after 0027: with DATA_BACKEND=postgres the tenant_domains
 -- adapter selects and writes `ssl_status`, so serving this code against a
 -- database with 0027 and no 0033 makes every domain read on /account fail,
 -- and the Domain section hides itself (`unsupported`). No custom domain can
