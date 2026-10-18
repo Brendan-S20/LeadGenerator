@@ -80,9 +80,11 @@ import {
   suppressionEmailPasses,
 } from "./rules";
 import {
+  CUSTOMER_SUBSCRIPTION_STATES,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
+  type RetentionPurgeCounts,
   type AccountInsert,
   type AccountRow,
   type Db,
@@ -165,6 +167,11 @@ export interface FakeDbSeed {
 export interface FakeDbOptions {
   readonly seed?: FakeDbSeed;
   readonly now?: () => Date;
+  /**
+   * Issue #39: tables whose DELETE grant is missing, as before 0034 is
+   * applied. Their `canDelete` answers false and a purge raises 42501.
+   */
+  readonly deleteRevoked?: ReadonlyArray<"interest" | "tradeIntake">;
 }
 
 export interface FakeDb extends Db {
@@ -288,7 +295,36 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   // slug is derived on read, so a row never carries a stale one.
   const stockMedia = new Map<string, Omit<StockMediaRow, "slug">>();
 
+  const deleteRevoked = new Set(options.deleteRevoked ?? []);
+
   // ------------------------------------------------------------- helpers
+
+  /** Issue #39, the same rule as the postgres adapter (`RetentionPurgeCounts`). */
+  function purgeRequests(
+    op: string,
+    table: "interest" | "tradeIntake",
+    store: Map<string, { readonly email: string; readonly submittedAt: string }>,
+    cutoff: string,
+  ): RetentionPurgeCounts {
+    if (deleteRevoked.has(table)) throw new DbError("refused", op, { code: "42501" });
+    const before = new Date(stamp(op, cutoff)).getTime();
+    const customers = new Set<string>();
+    for (const sub of subscriptions.values()) {
+      if (sub.ownerEmail !== null && CUSTOMER_SUBSCRIPTION_STATES.includes(sub.state)) customers.add(normalizeEmail(sub.ownerEmail));
+    }
+    let deleted = 0;
+    let kept = 0;
+    for (const [id, row] of [...store]) {
+      if (new Date(row.submittedAt).getTime() >= before) continue;
+      if (customers.has(normalizeEmail(row.email))) {
+        kept += 1;
+        continue;
+      }
+      store.delete(id);
+      deleted += 1;
+    }
+    return { deleted, kept };
+  }
 
   function tenantOrThrow(op: string, slug: string): TenantRow {
     const tenant = tenants.get(slug);
@@ -1248,6 +1284,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
           })
           .map((row) => clone(row)),
+      canDelete: async () => !deleteRevoked.has("interest"),
+      purgeSubmittedBefore: async (cutoff) => purgeRequests("interest.purgeSubmittedBefore", "interest", interest, cutoff),
     },
 
     tradeIntake: {
@@ -1259,6 +1297,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
           })
           .map((row) => clone(row)),
+      canDelete: async () => !deleteRevoked.has("tradeIntake"),
+      purgeSubmittedBefore: async (cutoff) => purgeRequests("tradeIntake.purgeSubmittedBefore", "tradeIntake", tradeIntake, cutoff),
     },
 
     suppressions: {

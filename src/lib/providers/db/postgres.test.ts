@@ -408,6 +408,62 @@ describe("postgresDb: interest (0007)", () => {
   });
 });
 
+describe("postgresDb: request retention (issue #39, 0034)", () => {
+  const CUT = "2026-04-21T04:45:00.000Z";
+
+  it("canDelete sends one delete that matches no row, and answers false on 42501 only", async () => {
+    const ok = harness(() => json(null, 204));
+    expect(await ok.db.tradeIntake.canDelete()).toBe(true);
+    expect(ok.requests).toHaveLength(1);
+    expect(ok.requests[0]).toMatchObject({ method: "DELETE", table: TRADE_INTAKE_TABLE });
+    expect(ok.requests[0]?.params.get("id")).toBe("eq.00000000-0000-0000-0000-000000000000");
+    const refused = harness(() => json({ code: "42501", message: "permission denied for table interest_submissions" }, 403));
+    expect(await refused.db.interest.canDelete()).toBe(false);
+    const down = harness(() => json({ message: "Invalid API key" }, 401));
+    expect((await caught(down.db.interest.canDelete())).kind).toBe("unauthorized");
+  });
+
+  it("purgeSubmittedBefore deletes past-cutoff rows by id, keeps a paying customer's, and returns counts only", async () => {
+    const { db, requests } = harness((req) => {
+      if (req.method === "GET" && req.table === INTEREST_TABLE) {
+        return json([
+          { id: EVENT_ID, email: "old@example.com" },
+          { id: SITE_ID, email: " Paid@Example.com" },
+        ]);
+      }
+      if (req.method === "GET" && req.table === "subscriptions") return json([{ owner_email: "paid@example.com" }]);
+      if (req.method === "DELETE") return json(null, 200, { "content-range": "*/1" });
+      return json({ message: "unexpected" }, 500);
+    });
+    expect(await db.interest.purgeSubmittedBefore(CUT)).toEqual({ deleted: 1, kept: 1 });
+    expect(requests.map((r) => [r.method, r.table])).toEqual([
+      ["GET", INTEREST_TABLE],
+      ["GET", "subscriptions"],
+      ["DELETE", INTEREST_TABLE],
+    ]);
+    const [list, subs, del] = requests;
+    expect(list?.params.get("submitted_at")).toBe(`lt.${CUT}`);
+    expect(subs?.params.get("owner_email")).toContain("paid@example.com");
+    expect(subs?.params.get("owner_email")).toContain("old@example.com");
+    expect(subs?.params.get("state")).toBe("in.(active,past_due,canceled)");
+    expect(del?.params.get("id")).toBe(`in.(${EVENT_ID})`);
+    expect(del?.params.get("submitted_at")).toBe(`lt.${CUT}`);
+    expect(del?.prefer).toContain("count=exact");
+  });
+
+  it("nothing past the cutoff: one read, no delete", async () => {
+    const { db, requests } = harness(() => json([]));
+    expect(await db.tradeIntake.purgeSubmittedBefore(CUT)).toEqual({ deleted: 0, kept: 0 });
+    expect(requests.map((r) => r.method)).toEqual(["GET"]);
+  });
+
+  it("a cutoff that is not a time never reaches the database", async () => {
+    const { db, requests } = harness(() => json([]));
+    expect((await caught(db.interest.purgeSubmittedBefore("not a time"))).kind).toBe("invalid_request");
+    expect(requests).toHaveLength(0);
+  });
+});
+
 describe("postgresDb: tradeIntake (0028)", () => {
   it("writes and lists trade_intake_requests, newest first, every column mapped", async () => {
     const row = {

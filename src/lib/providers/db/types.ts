@@ -753,6 +753,10 @@ export interface InterestTable {
   insert(input: InterestInsert): Promise<InterestRow>;
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<InterestRow[]>;
+  /** Issue #39. Whether this process may delete rows here (0034). See `RetentionPurgeCounts`. */
+  canDelete(): Promise<boolean>;
+  /** Issue #39. The retention purge. See `RetentionPurgeCounts`. */
+  purgeSubmittedBefore(cutoff: string): Promise<RetentionPurgeCounts>;
 }
 
 // -------------------------------------------------------------- trade intake
@@ -799,7 +803,36 @@ export interface TradeIntakeTable {
   insert(input: TradeIntakeInsert): Promise<TradeIntakeRow>;
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<TradeIntakeRow[]>;
+  /** Issue #39. Whether this process may delete rows here (0034). See `RetentionPurgeCounts`. */
+  canDelete(): Promise<boolean>;
+  /** Issue #39. The retention purge. See `RetentionPurgeCounts`. */
+  purgeSubmittedBefore(cutoff: string): Promise<RetentionPurgeCounts>;
 }
+
+// ------------------------------------------------- request retention (#39)
+
+/**
+ * The retention purge on `interest_submissions` and `trade_intake_requests`
+ * (issue #39, migration 0034). A request is kept 180 days from when it was
+ * sent, unless its sender became a customer (docs/legal/privacy.md).
+ *
+ *   canDelete()  a delete that matches no row. Postgres checks the DELETE
+ *                privilege before it looks for rows, so this answers false
+ *                (a `refused`, 42501) while 0034 is not applied, and deletes
+ *                nothing either way. Any other failure throws.
+ *   purgeSubmittedBefore(cutoff)
+ *                deletes every row sent before `cutoff` (an ISO time) whose
+ *                email is not the owner email of a subscription that was ever
+ *                paid (`CUSTOMER_SUBSCRIPTION_STATES`). Counts only: `deleted`,
+ *                and `kept` for the past-cutoff rows a customer sent.
+ */
+export interface RetentionPurgeCounts {
+  readonly deleted: number;
+  readonly kept: number;
+}
+
+/** A subscription in one of these states was paid at least once, so its owner is a customer. `claimed` was never paid. */
+export const CUSTOMER_SUBSCRIPTION_STATES: readonly SubscriptionState[] = ["active", "past_due", "canceled"];
 
 // ------------------------------------------------------ outbound_suppressions
 
