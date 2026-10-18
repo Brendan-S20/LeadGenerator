@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { loadSampleFixture } from "@/lib/pipeline/fixture-samples";
+import { loadSampleFixture, SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { SampleRecordRefusal, type SampleRefusedPath } from "@/lib/schemas/sample";
 import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import { requestMagicLink } from "@/app/_lib/accounts/claim";
@@ -108,6 +108,46 @@ describe("claim", () => {
     );
     expect(path).toBe("claim");
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+/** Issue #43: the three demo samples Hunter sends, by slug and through each real entry point. */
+describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("issue #43 demo %s", (slug) => {
+  it("is refused on every path by slug alone", () => {
+    for (const path of ["claim", "checkout", "billing", "publish", "photo_link", "transactional_email", "outbound", "tenant_store"] as const) {
+      expect(() => refuseSampleTenant(slug, path), path).toThrow(SampleRecordRefusal);
+    }
+  });
+
+  it("promoteServedSite refuses it before it reads anything (publish)", async () => {
+    const r = roots();
+    expect(await refusal(() => promoteServedSite(slug, { replaces: "x", site: {} as never }, r))).toBe("publish");
+    expect(isEmpty(r.sitesRoot)).toBe(true);
+  });
+
+  it("requestMagicLink refuses it before the sender (claim)", async () => {
+    const send = vi.fn();
+    const throttleStore = { take: vi.fn() };
+    const path = await refusal(() =>
+      requestMagicLink(slug, "owner@example.com", { origin: "https://customerready.app", previewToken: "k", sender: { send }, throttleStore: throttleStore as never }),
+    );
+    expect(path).toBe("claim");
+    expect(send).not.toHaveBeenCalled();
+    expect(throttleStore.take).not.toHaveBeenCalled();
+  });
+
+  it("handleBillingEvent refuses its checkout event before any record is written (checkout and billing)", async () => {
+    const root = mkdtempSync(join(tmp, "billing-"));
+    const event = { type: "checkout.completed", tenantSlug: slug, sessionId: "cs_test_1", tier: "foundation", occurredAt: new Date(), test: true };
+    expect(await refusal(() => handleBillingEvent(event as never, root as never))).toBe("billing");
+    expect(isEmpty(root)).toBe(true);
+  });
+
+  it("saveProspect refuses its record and writes nothing", async () => {
+    const r = roots();
+    const { facts } = loadSampleFixture(slug);
+    expect(await refusal(() => saveProspect({ slug, facts }, r))).toBe("tenant_store");
+    expect(isEmpty(r.prospectsRoot)).toBe(true);
   });
 });
 
