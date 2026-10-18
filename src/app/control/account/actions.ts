@@ -25,7 +25,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { currentFakeBilling, ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
 import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
-import { loadSubscription } from "@/app/_lib/billing/store";
+import { businessPlanHeldElsewhere, loadSubscription } from "@/app/_lib/billing/store";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
@@ -76,6 +76,15 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
     throw err;
   }
 
+  // Issue #38: one plan per business, not per slug. Another tenant of the
+  // same business (`src/app/_lib/billing/same-business.ts`: the owner email,
+  // or a shared Google place id) with an active, past-due or paused plan
+  // refuses this checkout, on Stripe and on the fake alike. The existing
+  // not-available line; the page says nothing about the other tenant.
+  if (await businessPlanHeldElsewhere(session.slug, [subscription.ownerEmail, session.email])) {
+    redirect(publicPath("/account?error=cannot_choose_tier"));
+  }
+
   // Stripe when the deployment runs on the database with a Stripe key
   // (`checkoutUsesStripe`); files mode keeps the fake below. The gate decides
   // in the adapter: a test key opens a test session, a live key refuses until
@@ -88,7 +97,10 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   // applied yet sends the owner to the confirming state; an open one for this
   // tier is reused (our summary page, then its own hosted page) and no second
   // session is created; an open one that cannot be reused is refused with
-  // its own line.
+  // its own line. The read and the create are two calls, so two requests at
+  // the same moment can both find nothing; the create's derived
+  // Idempotency-Key (`dedupeScope`, issue #38) makes Stripe answer both with
+  // the one session.
   if (checkoutUsesStripe(process.env)) {
     const stripe = stripeBillingProvider();
     let next: string;
@@ -104,6 +116,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
           tenantSlug: session.slug,
           tier,
           returnUrl: accountReturnUrl(originFromHeaders(await headers())),
+          dedupeScope: subscription.activeSessionId ?? "none",
         });
         next = `/checkout/${encodeURIComponent(opened.sessionId)}`;
       }

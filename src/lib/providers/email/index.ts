@@ -54,6 +54,8 @@ export {
   buildOwnerLedgerAlert,
   type LeadPurgeAlertData,
   buildLeadPurgeAlert,
+  type DuplicateCheckoutAlertData,
+  buildDuplicateCheckoutAlert,
   type LeadReceivedEmailData,
 } from "./templates";
 

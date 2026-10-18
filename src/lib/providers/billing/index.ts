@@ -85,7 +85,10 @@ export { fakeBillingProvider, type FakeBillingProvider, type FakeBillingOptions 
 
 export {
   STRIPE_API_VERSION,
+  CHECKOUT_DEDUPE_WINDOW_S,
+  checkoutIdempotencyKey,
   stripeBillingProvider,
+  type CheckoutReceiptFacts,
   type StripeBillingOptions,
   type StripeBillingProvider,
   type StripeCheckoutArgs,

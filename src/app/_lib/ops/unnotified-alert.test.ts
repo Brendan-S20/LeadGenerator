@@ -134,7 +134,7 @@ describe("runUnnotifiedAlert", () => {
     expect(await runUnnotifiedAlert(h.deps)).toEqual({ status: "sent", count: 205 });
     const data = (h.sent[0] as Extract<EmailMessage, { template: "ops_alert" }>).data;
     expect(data.kind).toBe("action_log_unnotified");
-    expect(data.count).toBe(205);
+    expect(data.kind === "action_log_unnotified" ? data.count : null).toBe(205);
     expect(data.kind === "action_log_unnotified" ? data.rows : []).toHaveLength(200);
   });
 
