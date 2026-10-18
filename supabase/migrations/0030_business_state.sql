@@ -1,7 +1,8 @@
 -- 0030: the business's state on both sign up forms (ADR-0033, issue #35).
--- NOT APPLIED. Nothing has run this file against any database. Brendan
--- applies it, after a dry run inside BEGIN ... ROLLBACK, BEFORE the code that
--- reads and writes `state` is deployed: with DATA_BACKEND=postgres the
+-- APPLIED to elbcbgvlkhavoebnepes on 2026-10-17 at 8:05 PM ET with Brendan's
+-- approval, recorded as version 20261018000516 (name 0030_business_state),
+-- after a BEGIN ... ROLLBACK dry run the same day. It went in BEFORE the code
+-- that reads and writes `state` was deployed: with DATA_BACKEND=postgres the
 -- adapter selects and inserts the column, so serving that code against a
 -- database without it refuses every waitlist and /start submission.
 --

@@ -1,6 +1,7 @@
 # ADR-0033: Nationwide service, a state field, per-state license rules, owner time zones
 
-- Status: **Proposed** 2026-10-17. Migration 0030 is NOT APPLIED.
+- Status: **Accepted** 2026-10-17. Migration 0030 is APPLIED to elbcbgvlkhavoebnepes on 2026-10-17
+  as version 20261018000516 (name 0030_business_state), after a BEGIN ... ROLLBACK dry run.
 - Date: 2026-10-17
 - Related: ADR-0003 (render from confirmed facts), ADR-0032 (trade start form), docs/03 K3-H1 and
   SG3 (both amended 2026-10-17), INV-11, issue #35.

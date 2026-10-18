@@ -17,10 +17,11 @@ const CODE = SQL.split("\n")
   .join("\n");
 
 describe("0030_business_state.sql", () => {
-  it("is the only 0030 and says it is not applied, names ADR-0033, and how to roll back", () => {
+  it("is the only 0030 and records where it was applied, names ADR-0033, and how to roll back", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0030_"))).toEqual(["0030_business_state.sql"]);
-    expect(SQL).toMatch(/NOT APPLIED/);
-    expect(SQL).not.toMatch(/APPLIED to/);
+    expect(SQL).toMatch(/APPLIED to elbcbgvlkhavoebnepes/);
+    expect(SQL).toMatch(/version 20261018000516 \(name 0030_business_state\)/);
+    expect(SQL).not.toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/ADR-0033/);
     expect(SQL).toMatch(/drop column if exists state/);
   });
