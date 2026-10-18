@@ -12,6 +12,8 @@ import { saveProspect } from "@/app/_lib/sites/store";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { INDEXABLE_HEADER, middleware } from "@/middleware";
 import { GET } from "@/app/site/[[...path]]/route";
+import { checkOwnerDomain, connectOwnerDomain, domainDisplay, liveDomainOf, ownerDomainView, removeTenantDomain } from "@/app/_lib/domains/owner";
+import { fakeDomainProvider } from "@/lib/providers/domains";
 import { publishSite, unpublishTenant } from "./publish";
 import { confirmReview } from "./review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "./testing";
@@ -97,6 +99,12 @@ async function visit(host: string, path = "/"): Promise<Response> {
 }
 
 async function seedPublished(): Promise<void> {
+  await seedPublishedWithoutDomain();
+  await db.tenantDomains.insert(SLUG, DOMAIN, AT);
+  await db.tenantDomains.updateState(SLUG, DOMAIN, { status: "verified", records: [], at: AT });
+}
+
+async function seedPublishedWithoutDomain(): Promise<void> {
   await ensureTenant(SLUG, db);
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   // The first preview request generates the site, through the route.
@@ -105,8 +113,6 @@ async function seedPublished(): Promise<void> {
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   const out = await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT });
   expect(out).toMatchObject({ ok: true });
-  await db.tenantDomains.insert(SLUG, DOMAIN, AT);
-  await db.tenantDomains.updateState(SLUG, DOMAIN, { status: "verified", records: [], at: AT });
 }
 
 describe("a published tenant, end to end on the fake Db", () => {
@@ -146,6 +152,84 @@ describe("a published tenant, end to end on the fake Db", () => {
     const sub = await visit(`${SLUG}.customerready.app`);
     expect(sub.status).toBe(404);
     expect(sub.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("a verified domain on a published, live, paid tenant answers 200 with that tenant's own site", async () => {
+    await seedPublished();
+    const res = await visit(DOMAIN, "/");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Vandenberg Roofing");
+  });
+
+  it("www answers 308 to the apex, path and query kept", async () => {
+    await seedPublished();
+    const res = await visit(`www.${DOMAIN}`, "/roof-repair?x=1");
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe(`https://${DOMAIN}/roof-repair?x=1`);
+  });
+
+  it("the owner removes the domain: 404 on the very next request, the cached yes dropped (ADR-0001)", async () => {
+    await seedPublished();
+    expect((await visit(DOMAIN)).status).toBe(200);
+    const provider = fakeDomainProvider();
+    await provider.attach(DOMAIN);
+    expect(await removeTenantDomain(SLUG, "acct_alpha", "remove", { provider })).toEqual({ ok: true });
+    const res = await visit(DOMAIN);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    // The subdomain is not touched by a domain removal.
+    expect((await visit(`${SLUG}.customerready.app`)).status).toBe(200);
+  });
+
+  it("a removal another isolate ran (this cache still says yes): the route's domain check refuses on the next request", async () => {
+    await seedPublished();
+    expect((await visit(DOMAIN)).status).toBe(200);
+    // Straight to the row, so this isolate's resolver cache is NOT dropped.
+    expect(await db.tenantDomains.remove(SLUG, DOMAIN)).toBe(true);
+    expect((await visit(DOMAIN)).status).toBe(404);
+  });
+
+  it("a domain that drops out of verified is refused on the next request too", async () => {
+    await seedPublished();
+    expect((await visit(DOMAIN)).status).toBe(200);
+    await db.tenantDomains.updateState(SLUG, DOMAIN, { status: "misconfigured", records: [], at: AT });
+    expect((await visit(DOMAIN)).status).toBe(404);
+  });
+
+  it("unpublish on pause: 404 on the next request on the domain", async () => {
+    await seedPublished();
+    expect((await visit(DOMAIN)).status).toBe(200);
+    expect(await unpublishTenant(SLUG, "paused", "operator")).toBe("unpublished");
+    expect((await visit(DOMAIN)).status).toBe(404);
+  });
+
+  it("the owner's card: connect, Check again through each state, and the live SSL line only once Vercel's cert is issued and the domain serves", async () => {
+    await seedPublishedWithoutDomain();
+    const provider = fakeDomainProvider();
+    const sub = activePlan(SLUG);
+    const display = async () => {
+      const v = await ownerDomainView(SLUG, sub);
+      return v.kind === "connected" ? { display: domainDisplay(v.row, v.serving), live: liveDomainOf(v) } : v.kind;
+    };
+    expect(await display()).toBe("none");
+    expect(await connectOwnerDomain(SLUG, "acct_alpha", sub, `https://www.${DOMAIN}/`, { provider })).toEqual({ ok: true });
+    expect(await display()).toEqual({ display: "pending", live: null });
+    expect((await visit(DOMAIN)).status).toBe(404);
+
+    provider.setStatus(DOMAIN, "verified");
+    expect(await checkOwnerDomain(SLUG, "acct_alpha", sub, { provider })).toEqual({ ok: true });
+    // The domain serves now, but there is no cert yet: the owner is not told it is live with SSL.
+    expect((await visit(DOMAIN)).status).toBe(200);
+    expect(await display()).toEqual({ display: "ssl_pending", live: null });
+
+    provider.setSsl(DOMAIN, "issued");
+    expect(await checkOwnerDomain(SLUG, "acct_alpha", sub, { provider })).toEqual({ ok: true });
+    expect(await display()).toEqual({ display: "live", live: DOMAIN });
+
+    // Unpublished: the card closes and the domain refuses, on the next request.
+    expect(await unpublishTenant(SLUG, "canceled", "billing")).toBe("unpublished");
+    expect((await visit(DOMAIN)).status).toBe(404);
+    expect(await ownerDomainView(SLUG, sub)).toEqual({ kind: "not_yet", reason: "not_live" });
   });
 
   it("never published, the domain and the subdomain both refuse", async () => {

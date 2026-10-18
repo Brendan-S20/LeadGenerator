@@ -12,6 +12,7 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
 import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/review";
 import { publishStore } from "@/app/_lib/publish/store";
+import { customDomainStillServes } from "@/app/_lib/domains/serving";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 
 /**
@@ -161,10 +162,15 @@ async function onActivePlan(slug: string): Promise<boolean> {
  */
 async function servePublished(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
   // Second lock: the tenant's own status, beside the middleware's SQL rule.
+  // A store error here or in the domain check answers the retry page.
   let liveRef: string | null;
   try {
     const store = publishStore();
     if ((await store.state(slug)).status !== "live") return htmlResponse(refusalBody(), 404);
+    // On a custom domain, also the domain row: still this host's and still
+    // verified, whatever the middleware cached (ADR-0035).
+    const host = req.headers.get("x-northlight-host") ?? req.headers.get("host");
+    if ((await customDomainStillServes(slug, host)) !== "serve") return htmlResponse(refusalBody(), 404);
     liveRef = (await store.latestEvent(slug, "publish"))?.siteRef ?? null;
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);

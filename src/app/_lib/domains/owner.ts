@@ -150,6 +150,8 @@ export async function checkOwnerDomain(slug: string, actor: string, sub: DomainS
   try {
     const state = await provider.check(row.domain);
     await table.updateState(slug, row.domain, { status: state.status, records: state.records, ssl: state.ssl, at: now });
+    // A change of state is a change of mapping (ADR-0001): this isolate asks again.
+    if (state.status !== row.status) forgetCustomDomain(row.domain);
     await table.logEvent(slug, { domain: row.domain, action: "check", actor, result: state.status, at: now });
     return { ok: true };
   } catch (error) {
