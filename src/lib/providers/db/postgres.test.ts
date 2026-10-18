@@ -822,3 +822,43 @@ describe("postgresDb: sitePhotoActions.listForOps (INV-8 O6)", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("postgresDb: factCorrections verified source names (issue #40, 0031)", () => {
+  const correctionRaw = (id: string, source: string | null) => ({
+    id,
+    facts_version: "a".repeat(64),
+    fields: ["practiceArea"],
+    note: "x",
+    reported_by: "acct_1",
+    reported_at: T,
+    resolved_at: T,
+    resolved_by: "Old Hand",
+    resolution: "facts_updated",
+    verified_source: source,
+    tenants: { slug: "acme-roofing" },
+  });
+  const LEGACY: [string, string][] = [
+    ["State Bar of Michigan directory", "State bar directory"],
+    ["DIFS licence lookup", "State insurance regulator lookup"],
+    ["LARA", "State licensing agency lookup"],
+  ];
+
+  it("reads a row stored with a legacy Michigan name as the state-neutral name", async () => {
+    const raws = LEGACY.map(([old], i) => correctionRaw(`dddddddd-dddd-4ddd-8ddd-00000000000${i}`, old));
+    raws.push(correctionRaw("dddddddd-dddd-4ddd-8ddd-000000000009", "SEC adviser search"));
+    const { db } = harness(() => json(raws));
+    const rows = await db.factCorrections.listBySlug("acme-roofing");
+    expect(rows.map((r) => r.verifiedSource)).toEqual([...LEGACY.map(([, now]) => now), "SEC adviser search"]);
+  });
+
+  it("refuses a stored name outside 0031's CHECK, and sends no write for a legacy name", async () => {
+    const bad = harness(() => json([correctionRaw("dddddddd-dddd-4ddd-8ddd-000000000001", "Google")]));
+    await expect(bad.db.factCorrections.listBySlug("acme-roofing")).rejects.toMatchObject({ kind: "malformed_response" });
+    const { db, requests } = harness(() => json([]));
+    for (const [old] of LEGACY) {
+      const act = { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated" as const, verifiedSource: old as never };
+      await expect(db.factCorrections.resolve("acme-roofing", "dddddddd-dddd-4ddd-8ddd-000000000001", act)).rejects.toMatchObject({ kind: "invalid_request" });
+    }
+    expect(requests).toHaveLength(0);
+  });
+});

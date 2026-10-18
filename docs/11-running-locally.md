@@ -210,19 +210,23 @@ A `professional_b2b` record carries `practiceArea` in its `facts.json`, one of l
 bookkeeping, insurance, financial_advice or consulting. It routes the sale and nothing else: law,
 insurance and financial advice stay held (PB1), and an absent area is held too.
 
-Practice area (PB1, docs/03 ruling kk27): set accounting, bookkeeping or consulting only after checking the business's own website or a public registry (State Bar of Michigan directory, DIFS licence lookup, FINRA BrokerCheck or SEC adviser search, LARA), never the owner's note alone, and name the source with --verified-source.
+Practice area (PB1, docs/03 ruling kk27): set accounting, bookkeeping or consulting only after checking the business's own website or a public registry (State bar directory, State insurance regulator lookup, FINRA BrokerCheck or SEC adviser search, State licensing agency lookup), never the owner's note alone, and name the source with --verified-source.
 
 If any source shows law, insurance or financial advice, record that held area, even when it is not the main line of work.
 
-Sources by name: "own website", "State Bar of Michigan directory", "DIFS licence lookup", "FINRA BrokerCheck", "SEC adviser search", "LARA".
+Sources by name: "own website", "State bar directory", "State insurance regulator lookup", "FINRA BrokerCheck", "SEC adviser search", "State licensing agency lookup".
 
-- **Import.** `scripts/import-prospect.ts --verified-source "LARA" <slug>` imports a record whose
+- **Import.** `scripts/import-prospect.ts --verified-source "State licensing agency lookup" <slug>` imports a record whose
   area is released; without the flag it is refused. A held area or none needs no source. The line
   printed names the area and the source.
 - **Owner reports.** `npm run facts:corrections -- resolve ... --verified-source "<name>"` is required
   for a report that names the practice area, and the source is recorded with the resolution
-  (0023's `verified_source`). In postgres mode nothing resolves until 0023 is applied. Reports that
-  do not name the area resolve as before and take no source.
+  (0023's `verified_source`). In postgres mode nothing resolves until 0023 is applied, and a
+  state-neutral name is refused until 0031 is applied. Reports that do not name the area resolve as
+  before and take no source.
+- **Old names.** Before 0031 the sources were "State Bar of Michigan directory", "DIFS licence
+  lookup" and "LARA". Rows that carry them stay as stored and read as the new names. An old name
+  given to `--verified-source` is taken as its new name, and only the new name is written.
 
 ### Clearing a qa_failed generation (operator runbook)
 
