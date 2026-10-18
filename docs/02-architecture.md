@@ -196,6 +196,6 @@ Google's per-profile edit limit is **10 edits per minute and cannot be raised**,
 
 - No Kubernetes, no microservices, no message broker. A Postgres queue handles thousands of jobs an hour and is one less thing to operate.
 - No separate admin app. The operator console is a route group behind a role check.
-- No multi-region. Metro Detroit.
+- No multi-region hosting. One US deployment serves businesses in every state. The business's state (`business_facts.region`, two letter code) picks its time zone for owner facing times and any state license display rule (`src/lib/geo/us-states.ts`, `src/lib/industry/state-rules.ts`, ADR-0033).
 - No custom auth. Supabase Auth.
 - No design system of our own beyond tokens. Tailwind plus a small component set.

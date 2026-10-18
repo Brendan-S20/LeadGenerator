@@ -26,6 +26,7 @@ const VALID: Record<string, string> = {
   phone: "(616) 555-0142",
   acceptsTexts: "on",
   city: "Grand Rapids",
+  state: "MI",
   towns: "Wyoming\nKentwood\nWalker",
   services: "Drain cleaning\nWater heaters\nLeak repair",
   hours: "Mon to Fri 7am to 6pm",
@@ -67,6 +68,7 @@ describe("parseIntakeForm: a valid request", () => {
       phone: "6165550142",
       acceptsTexts: true,
       city: "Grand Rapids",
+      state: "MI",
       towns: ["Wyoming", "Kentwood", "Walker"],
       services: ["Drain cleaning", "Water heaters", "Leak repair"],
       hours: "Mon to Fri 7am to 6pm",
@@ -115,6 +117,7 @@ describe("parseIntakeForm: each required field missing", () => {
     ["email", /your email/],
     ["phone", /business phone/],
     ["city", /main city/],
+    ["state", /^Pick your state\.$/],
     ["services", /at least one service/],
     ["consent", /Tick the box/],
   ];
@@ -136,7 +139,7 @@ describe("parseIntakeForm: each required field missing", () => {
   it("lists every problem on the first refusal, cross-field ones included", () => {
     const errors = errorsFor({ trade: "plumbing", phone: "123", website: "not a site" });
     expect(Object.keys(errors).sort()).toEqual(
-      ["businessName", "city", "consent", "email", "emergency", "hours", "ownerName", "phone", "services", "website"].sort(),
+      ["businessName", "city", "consent", "email", "emergency", "hours", "ownerName", "phone", "services", "state", "website"].sort(),
     );
     expect(errors.phone).toMatch(/10 digit/);
   });
@@ -169,10 +172,17 @@ describe("parseIntakeForm: trade-specific requirements", () => {
     }
   });
 
-  it("asks a license of exactly the packs that require licenses", () => {
+  it("in Michigan, asks a license of exactly the packs that require licenses", () => {
     for (const t of INTAKE_TRADES) {
       const requires = PACKS[t.pack].requiredData.some((p) => p.field === "licenses");
-      expect(tradeNeedsLicense(t.id), t.id).toBe(requires);
+      expect(tradeNeedsLicense(t.id, "MI"), t.id).toBe(requires);
+    }
+  });
+
+  it("outside a state with a rule, or with no state, asks a license of no trade", () => {
+    for (const t of INTAKE_TRADES) {
+      expect(tradeNeedsLicense(t.id, "OK"), t.id).toBe(false);
+      expect(tradeNeedsLicense(t.id, null), t.id).toBe(false);
     }
   });
 
@@ -182,10 +192,27 @@ describe("parseIntakeForm: trade-specific requirements", () => {
     expect(errors.emergency).toMatch(/emergency calls/);
   });
 
-  it("a replacement trade needs a license number and not hours", () => {
+  it("a replacement trade in Michigan needs a license number and not hours", () => {
     const roofing = { ...without("hours", "emergency"), trade: "roofing" };
-    expect(errorsFor(roofing)).toEqual({ license: expect.stringMatching(/license number/) });
+    expect(errorsFor(roofing)).toEqual({ license: "Enter your license number. Michigan requires it on your site." });
     expect(parseIntakeForm(form({ ...roofing, license: "2101234567" })).kind).toBe("valid");
+  });
+
+  it("a replacement trade in another state may leave the license blank", () => {
+    const roofing = { ...without("hours", "emergency"), trade: "roofing", city: "Tulsa", state: "OK" };
+    const parsed = parseIntakeForm(form(roofing));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.state).toBe("OK");
+  });
+
+  it("with no state, says to pick one and does not ask for a license", () => {
+    const roofing = { ...without("hours", "emergency", "state"), trade: "roofing" };
+    expect(errorsFor(roofing)).toEqual({ state: "Pick your state." });
+  });
+
+  it("refuses a state that is not one of the fifty plus DC", () => {
+    expect(errorsFor({ ...VALID, state: "Ontario" }).state).toBe("Pick your state.");
+    expect(errorsFor({ ...VALID, state: "PR" }).state).toBe("Pick your state.");
   });
 
   it("auto and marine needs neither", () => {

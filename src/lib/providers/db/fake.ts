@@ -32,6 +32,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { isStateCode } from "@/lib/geo/us-states";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
@@ -712,15 +713,22 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     check(isUuid(id), op, "interest_submissions_pkey", "22P02");
     check(input.businessName.trim().length > 0, op, "interest_submissions_business_name_check");
     check(input.email.trim().length > 0, op, "interest_submissions_email_check");
+    check(stateOk(input.state), op, "interest_submissions_state_check");
     const row: InterestRow = {
       id,
       businessName: input.businessName,
       email: input.email,
       city: input.city ?? null,
+      state: input.state ?? null,
       submittedAt: stamp(op, input.submittedAt),
     };
     interest.set(id, row);
     return clone(row);
+  }
+
+  /** 0030's CHECK: null, or one of the fifty states plus DC. */
+  function stateOk(state: string | null | undefined): boolean {
+    return state === undefined || state === null || isStateCode(state);
   }
 
   /** 0028's CHECKs, by the names Postgres gives inline column checks. */
@@ -741,6 +749,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     check(input.services.length >= 1, op, "trade_intake_requests_services_check");
     check(input.emergency === null || input.emergency === "yes" || input.emergency === "no", op, "trade_intake_requests_emergency_check");
     check(input.consentEmail === true, op, "trade_intake_requests_consent_email_check");
+    check(stateOk(input.state), op, "trade_intake_requests_state_check");
     const row: TradeIntakeRow = {
       id,
       businessName: input.businessName,
@@ -751,6 +760,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       phone: input.phone,
       acceptsTexts: input.acceptsTexts,
       city: input.city,
+      state: input.state ?? null,
       towns: [...input.towns],
       services: [...input.services],
       hours: input.hours,

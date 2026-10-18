@@ -52,9 +52,9 @@ describe("0028_trade_intake.sql", () => {
     expect(CODE).not.toMatch(/^\s*(update|delete|truncate)\s/im);
   });
 
-  it("has exactly the columns the adapter reads and writes", () => {
+  it("has exactly the columns the adapter reads and writes, less 0030's state", () => {
     expect(TRADE_INTAKE_TABLE).toBe("trade_intake_requests");
-    expect(createdColumns().sort()).toEqual([...TRADE_INTAKE_COLUMNS].sort());
+    expect(createdColumns().sort()).toEqual(TRADE_INTAKE_COLUMNS.filter((c) => c !== "state").sort());
   });
 
   it("names the CHECKs the fake raises (Postgres's default names for inline checks)", () => {

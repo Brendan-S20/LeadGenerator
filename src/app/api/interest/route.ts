@@ -7,6 +7,8 @@ import {
   INTEREST_PER_CLIENT_PER_HOUR,
   INTEREST_PER_EMAIL_PER_HOUR,
 } from "./limits";
+import { STATE_ERROR } from "@/app/_lib/intake/schema";
+import { US_STATE_CODES } from "@/lib/geo/us-states";
 import { canStoreInterestEmail } from "./privacy-gate";
 import { writeInterestRecord } from "./store";
 
@@ -14,8 +16,9 @@ import { writeInterestRecord } from "./store";
  * The front-house interest capture, `docs/copy-funnel-spec.md` section 8.7.
  * Granted to the designer by the queen this sprint, narrow on purpose:
  *
- *   - Validates with zod. `businessName` and `email` are required, `city` is
- *     optional. No other field is accepted.
+ *   - Validates with zod. `businessName`, `email` and `state` (a two letter
+ *     code, ADR-0033) are required, `city` is optional. No other field is
+ *     accepted.
  *   - Appends one JSON file per submission to `data/interest/` (see
  *     `./store.ts`), the same generate-on-request-store pattern as
  *     `data/prospects/` and `data/outbox/`: gitignored, a tracked README
@@ -63,6 +66,7 @@ const InterestSubmission = z.object({
     .max(INTEREST_FIELD_MAX.city)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
+  state: z.enum(US_STATE_CODES, { errorMap: () => ({ message: STATE_ERROR }) }),
 });
 
 function emailDomain(email: string): string {
@@ -125,6 +129,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     businessName: form.get("businessName") ?? undefined,
     email: form.get("email") ?? undefined,
     city: form.get("city") ?? undefined,
+    state: form.get("state") ?? undefined,
   });
 
   if (!parsed.success) {

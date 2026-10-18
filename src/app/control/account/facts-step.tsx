@@ -39,9 +39,11 @@ export interface FactsStepProps {
   /** `?facts=` after an act: "reported" shows the thank-you line. */
   readonly notice?: string;
   readonly now?: Date;
+  /** The business's own zone (`ownerTimeZone`, ADR-0033). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
-export function FactsStep({ gate, confirmAction, reportAction, notice, now }: FactsStepProps) {
+export function FactsStep({ gate, confirmAction, reportAction, notice, now, timeZone }: FactsStepProps) {
   return (
     <section className="facts np-card" aria-labelledby="facts-heading">
       <style>{FACTS_CSS}</style>
@@ -61,7 +63,7 @@ export function FactsStep({ gate, confirmAction, reportAction, notice, now }: Fa
       ) : null}
       {gate.kind === "confirmed" ? (
         <p className="facts-notice" role="status">
-          {factsConfirmedLine(noticeDate(new Date(gate.confirmedAt), now ?? new Date()))}
+          {factsConfirmedLine(noticeDate(new Date(gate.confirmedAt), now ?? new Date(), timeZone))}
         </p>
       ) : null}
       {gate.kind === "needs_confirmation" ? (

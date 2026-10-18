@@ -48,6 +48,8 @@ export interface StateLineContext {
   readonly now?: Date;
   /** Brendan's after-last-retry setting; defaults to the recorded constant. */
   readonly afterLastRetry?: AfterLastRetry;
+  /** The business's own zone for the retry date (`ownerTimeZone`, ADR-0033). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 /**
@@ -61,7 +63,7 @@ export function stateLine(state: AccountDisplayState, ctx: StateLineContext): st
   if (state === "none") return "Not claimed.";
   if (state === "unknown") return null;
   if (state === "active") return activeStateLine(ctx.live);
-  if (state === "past_due") return ctx.afterLastRetry === undefined ? pastDueLine(ctx.read, undefined, ctx.now) : pastDueLine(ctx.read, ctx.afterLastRetry, ctx.now);
+  if (state === "past_due") return pastDueLine(ctx.read, ctx.afterLastRetry, ctx.now, undefined, ctx.timeZone);
   if (state === "claimed") return claimedLine(ctx.facts);
   return ACCOUNT_STATE_COPY[state];
 }

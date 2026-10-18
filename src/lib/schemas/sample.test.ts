@@ -91,10 +91,21 @@ describe("SG3: contact and credential values are fictional by construction", () 
     ["(248) 555-0200", "outside the block"],
     ["(248) 555-0099", "below the block"],
     ["(248) 884-0142", "a working exchange"],
-    ["(212) 555-0142", "not a Metro Detroit area code"],
+    ["(212) 555-0242", "outside the block, in another state"],
+    ["(911) 555-0142", "an N11 service code"],
+    ["(148) 555-0142", "an area code cannot start with 1"],
     ["248-555-0142", "not the (NPA) form"],
   ])("refuses the phone %s (%s)", (phone) => {
     expect(fields({ ...base(), phone })).toContain("phone");
+  });
+
+  it("says what to use when the phone is refused", () => {
+    const violations = sampleFactViolations(BusinessFacts.parse({ ...base(), phone: "(212) 555-0242" }));
+    expect(violations.find((v) => v.field === "phone")?.detail).toBe("Use a 555-01xx number so it cannot reach a real person.");
+  });
+
+  it.each(["(918) 555-0142", "(212) 555-0100", "(415) 555-0199", "(713) 555-0150"])("accepts %s, any US area code (issue #35)", (phone) => {
+    expect(fields({ ...base(), phone })).not.toContain("phone");
   });
 
   it("requires a phone, so the page shows a number that rings nobody", () => {

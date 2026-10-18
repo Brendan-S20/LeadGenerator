@@ -4,7 +4,7 @@ import type { CheckoutReceiptLine, SubscriptionRecord } from "@/app/_lib/billing
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { composeReceiptEmail, composeSubscriptionCanceledEmail, NoticeCompositionError } from "./notices";
-import { canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "./tenant-state";
+import { canceledSiteOf, ownerTimeZoneOf, profileManagerAccessOf, tenantDomainOf } from "./tenant-state";
 
 /**
  * Builds the customer's receipt and his own cancel notice from his records,
@@ -32,6 +32,8 @@ export interface NoticeDeps {
   readonly siteLink?: (slug: string) => Promise<string>;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly now?: Date;
+  /** The business's own zone. Read from its facts (`ownerTimeZoneOf`) when absent. */
+  readonly timeZone?: string;
 }
 
 /**
@@ -69,6 +71,7 @@ export async function buildReceiptMessage(
       accountUrl: `${opts.origin}/account`,
       siteUrl,
       domain: await tenantDomainOf(subscription.slug),
+      timeZone: opts.timeZone ?? (await ownerTimeZoneOf(subscription.slug)),
       ...(opts.now ? { now: opts.now } : {}),
     });
     return {
@@ -120,6 +123,7 @@ export async function buildCanceledMessage(
       profileManagerAccessOf(subscription.slug),
       tenantDomainOf(subscription.slug),
     ]);
+    const timeZone = args.timeZone ?? (await ownerTimeZoneOf(subscription.slug));
     const copy = composeSubscriptionCanceledEmail({
       businessName: args.businessName,
       tierName,
@@ -129,6 +133,7 @@ export async function buildCanceledMessage(
       profileManagerAccess,
       domain,
       test: args.test,
+      timeZone,
       ...(args.now ? { now: args.now } : {}),
     });
     return {

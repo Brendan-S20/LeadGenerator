@@ -79,6 +79,8 @@ export interface AccountViewProps {
   readonly changeRequests?: ReactNode;
   /** The "Your site" panel (`StatusPanelSection`), already rendered, above every other section. */
   readonly statusPanel?: ReactNode;
+  /** The business's own zone (`ownerTimeZone`, ADR-0033) for the confirm step's date. Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 export function AccountView({
@@ -102,6 +104,7 @@ export function AccountView({
   leadCounts,
   changeRequests,
   statusPanel,
+  timeZone,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -165,7 +168,7 @@ export function AccountView({
       </section>
 
       {step && confirmFactsAction && reportFactsAction ? (
-        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} />
+        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} timeZone={timeZone} />
       ) : null}
 
       {/* PB1a: the hold wins. A claimed tenant's status line already says it;

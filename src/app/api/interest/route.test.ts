@@ -39,8 +39,9 @@ afterEach(() => {
   delete process.env.NORTHLIGHT_THROTTLE_DIR;
 });
 
+/** A state is required (ADR-0033); a test that is about another field gets Texas unless it says otherwise. */
 function postForm(fields: Record<string, string>, headers: Record<string, string> = {}): NextRequest {
-  const body = new URLSearchParams(fields);
+  const body = new URLSearchParams({ state: "TX", ...fields });
   return new NextRequest(new URL("http://customerready.app/api/interest"), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": `203.0.113.${client}`, ...headers },
@@ -64,7 +65,18 @@ describe("POST /api/interest", () => {
     expect(record.businessName).toBe("Vandenberg Roofing");
     expect(record.email).toBe("owner@vandenberg.example");
     expect(record.city).toBe("Grand Rapids");
+    expect(record.state).toBe("TX");
     expect(typeof record.submittedAt).toBe("string");
+  });
+
+  it("400s without a state, or with one that is not the fifty plus DC, and says to pick one", async () => {
+    for (const state of ["", "Ontario", "PR"]) {
+      const res = await POST(postForm({ businessName: "Acme", email: "a@b.com", state }));
+      expect(res.status, state).toBe(400);
+      const body = (await res.json()) as { detail: Array<{ path: string[]; message: string }> };
+      expect(body.detail.find((i) => i.path[0] === "state")?.message).toBe("Pick your state.");
+    }
+    expect(readdirSync(dir)).toHaveLength(0);
   });
 
   it("accepts a submission with no city", async () => {

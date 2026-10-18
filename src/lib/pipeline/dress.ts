@@ -2,6 +2,7 @@ import { Section, type BusinessFacts, type SitePage, type SitePlan } from "@/lib
 import { theme } from "@/lib/design/themes";
 import type { PackId } from "@/lib/industry/packs";
 import { localBusinessType } from "@/lib/seo";
+import { normalizeState, stateName } from "@/lib/geo/us-states";
 import { isServicePagePath } from "./qa";
 
 /**
@@ -119,6 +120,21 @@ export interface ImageSlot {
   status: "pending";
 }
 
+/**
+ * Where the business is, from its own facts: "in Tulsa, Oklahoma", "in
+ * Tulsa", "in Oklahoma", or "in their town" when the facts name neither.
+ * Never a default state (issue #35).
+ */
+export function placePhrase(facts: Pick<BusinessFacts, "city" | "region">): string {
+  const city = facts.city?.trim() || null;
+  const code = normalizeState(facts.region);
+  const state = code ? stateName(code) : facts.region?.trim() || null;
+  if (city && state) return `in ${city}, ${state}`;
+  if (city) return `in ${city}`;
+  if (state) return `in ${state}`;
+  return "in their town";
+}
+
 export function collectImageSlots(pages: SitePage[], facts: BusinessFacts): ImageSlot[] {
   const slots: ImageSlot[] = [];
   for (const page of pages) {
@@ -126,7 +142,7 @@ export function collectImageSlots(pages: SitePage[], facts: BusinessFacts): Imag
       if (!section.imageSlot) continue;
       slots.push({
         id: section.imageSlot,
-        prompt: `Photograph for a ${facts.services[0]?.name ?? "local service"} business in ${facts.city ?? "Michigan"}, section: ${section.kind}`,
+        prompt: `Photograph for a ${facts.services[0]?.name ?? "local service"} business ${placePhrase(facts)}, section: ${section.kind}`,
         alt: `${section.heading}, ${facts.displayName}`,
         status: "pending",
       });

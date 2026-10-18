@@ -36,6 +36,8 @@ const StoredRecord = z.object({
   phone: z.string(),
   acceptsTexts: z.boolean(),
   city: z.string(),
+  // Requests sent before the form asked (0030) have none.
+  state: z.string().nullable().default(null),
   towns: z.array(z.string()),
   services: z.array(z.string()),
   hours: z.string().nullable(),
@@ -58,6 +60,7 @@ function unreadable(id: string, error: string): StoredIntake {
     phone: "",
     acceptsTexts: false,
     city: "",
+    state: null,
     towns: [],
     services: [],
     hours: null,

@@ -6,6 +6,7 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
 import { exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
+import { ownerTimeZoneOf } from "@/app/_lib/accounts/tenant-state";
 import { storeTenantFacts } from "@/app/_lib/photos/wiring";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import {
@@ -356,6 +357,8 @@ export interface CustomerWriteDeps {
   readonly buildSignInMessage: typeof buildMagicLinkMessage;
   /** The ops_audit writer handed to `recordOpsAudit`; its default when absent. */
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
+  /** The business's own zone for the owner's notice (ADR-0033). Absent, notices read Eastern. */
+  readonly timeZone?: (slug: string) => Promise<string>;
 }
 
 export function defaultCustomerWriteDeps(): CustomerWriteDeps {
@@ -376,6 +379,7 @@ export function defaultCustomerWriteDeps(): CustomerWriteDeps {
     exportProfile: () => exportProfileSentence(false),
     cancelSiteRecord: () => ({ case: "up" }),
     buildSignInMessage: buildMagicLinkMessage,
+    timeZone: ownerTimeZoneOf,
   };
 }
 
@@ -472,6 +476,8 @@ interface PreflightOk {
   readonly outstanding: LedgerRow | null;
   /** What the provider said about the subscription at preflight. Null for a resend, which reads no billing. */
   readonly inspection: SubscriptionInspection | null;
+  /** The business's own zone for the notice's dates (ADR-0033). Absent reads Eastern. */
+  readonly timeZone?: string;
 }
 
 /** Whether the billing gate lets this deployment move a subscription at all (L3, L10). */
@@ -619,7 +625,9 @@ export async function lifecyclePreflight(
   }
   const refused = inspectionRefusal(fields, inspection, held);
   if (refused !== null) return refused;
-  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, inspection };
+  // A failed read of the zone falls back to Eastern; it never stops a notice.
+  const timeZone = deps.timeZone ? await deps.timeZone(slug).catch(() => undefined) : undefined;
+  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, inspection, ...(timeZone ? { timeZone } : {}) };
 }
 
 /**
@@ -705,7 +713,16 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
     const reason = facts.reason;
     if (!isPauseReason(reason) || !isOperatorPauseReason(reason)) throw new Error("pause reason outside the closed list");
     const resumesAt = facts.resumesAt ? new Date(facts.resumesAt) : null;
-    const copy: ComposedNotice = composePauseNotice({ businessName: ok.businessName, tierName: ok.tierName, reason, pausedAt: confirmedAt, resumesAt, test, now });
+    const copy: ComposedNotice = composePauseNotice({
+      businessName: ok.businessName,
+      tierName: ok.tierName,
+      reason,
+      pausedAt: confirmedAt,
+      resumesAt,
+      test,
+      now,
+      ...(ok.timeZone ? { timeZone: ok.timeZone } : {}),
+    });
     return {
       to: ok.to,
       replyTo: ok.replyTo as string,
@@ -743,6 +760,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
     exportProfile: deps.exportProfile(slug),
     test,
     now,
+    ...(ok.timeZone ? { timeZone: ok.timeZone } : {}),
   });
   return {
     to: ok.to,

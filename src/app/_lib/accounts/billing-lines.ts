@@ -59,8 +59,8 @@ function entry(key: string): string {
 }
 
 /** "Next charge: {date}.", filled from the pinned receipt's own `next_charge_line.scheduled`, so the page and the email are byte-equal. */
-export function nextChargeLine(nextChargeAt: Date, now: Date = new Date()): string {
-  return NEXT_CHARGE_TEMPLATE.replace("{next_charge_on}", noticeDate(nextChargeAt, now));
+export function nextChargeLine(nextChargeAt: Date, now: Date = new Date(), timeZone?: string): string {
+  return NEXT_CHARGE_TEMPLATE.replace("{next_charge_on}", noticeDate(nextChargeAt, now, timeZone));
 }
 
 export interface RenewalInput {
@@ -69,6 +69,8 @@ export interface RenewalInput {
   /** Paused, or the pause read failed: no renewal line of either mode. */
   readonly hideRenewal: boolean;
   readonly now?: Date;
+  /** The business's own zone (`ownerTimeZone`, ADR-0033). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 /**
@@ -90,7 +92,7 @@ export function renewalLine(input: RenewalInput): string | null {
   if (hideRenewal || record.state !== "active" || !read || read.kind !== "read") return null;
   const { inspection } = read;
   if (inspection.paused || inspection.cancelScheduled || !inspection.nextChargeAt) return null;
-  return nextChargeLine(inspection.nextChargeAt, input.now);
+  return nextChargeLine(inspection.nextChargeAt, input.now, input.timeZone);
 }
 
 /** Brendan's after-last-retry setting, injectable for the tests. */
@@ -110,11 +112,12 @@ export function pastDueLine(
   setting: AfterLastRetry = AFTER_LAST_RETRY.setting,
   now: Date = new Date(),
   chargesOnUpdate: boolean = PORTAL_UPDATE_CHARGES_OPEN_INVOICE,
+  timeZone?: string,
 ): string | null {
   const shortWindow = setting === "cancel" || setting === "unpaid";
   if (read && read.kind === "read") {
     const retry = read.inspection.nextPaymentAttemptAt;
-    if (retry) return pastDueRetryLine(noticeDate(retry, now), chargesOnUpdate ? "by" : "on");
+    if (retry) return pastDueRetryLine(noticeDate(retry, now, timeZone), chargesOnUpdate ? "by" : "on");
     return shortWindow ? PAST_DUE_NO_RETRY : null;
   }
   return shortWindow ? ACCOUNT_STATE_COPY.past_due : null;
@@ -137,7 +140,7 @@ export interface ReceiptRowView {
  *   test: the shipped "TEST {date}, {Tier} plan, ${price}.00".
  *   none: no row.
  */
-export function receiptRow(receipt: ReceiptLine, now: Date = new Date()): ReceiptRowView | null {
+export function receiptRow(receipt: ReceiptLine, now: Date = new Date(), timeZone?: string): ReceiptRowView | null {
   const live = receipt.live ?? null;
   if (live === false) {
     const tier = receipt.tier ? tierById(receipt.tier) : null;
@@ -149,14 +152,14 @@ export function receiptRow(receipt: ReceiptLine, now: Date = new Date()): Receip
   if (live !== true || receipt.type !== "invoice.paid") return null;
   if (receipt.currency !== "usd" || !Number.isInteger(receipt.amountPaidCents) || receipt.amountPaidCents < 0) return null;
   const amountPaid = `$${(receipt.amountPaidCents / 100).toFixed(2)}`;
-  const paidOn = noticeDate(new Date(receipt.at), now);
+  const paidOn = noticeDate(new Date(receipt.at), now, timeZone);
   const text = receipt.tier ? receiptRowLive(amountPaid, paidOn, tierById(receipt.tier).name) : receiptRowLiveNoTier(amountPaid, paidOn);
   return { key: receipt.key, testMarker: false, text };
 }
 
 /** Every receipt row that renders, in the record's order. */
-export function receiptRows(receipts: readonly ReceiptLine[], now: Date = new Date()): ReceiptRowView[] {
-  return receipts.map((r) => receiptRow(r, now)).filter((r): r is ReceiptRowView => r !== null);
+export function receiptRows(receipts: readonly ReceiptLine[], now: Date = new Date(), timeZone?: string): ReceiptRowView[] {
+  return receipts.map((r) => receiptRow(r, now, timeZone)).filter((r): r is ReceiptRowView => r !== null);
 }
 
 /** The pinned receipt's `paid_line.live`, for the test that proves the no-tier row is it. */

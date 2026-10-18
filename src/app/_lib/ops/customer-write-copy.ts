@@ -125,14 +125,15 @@ export const MAGIC_LINK_NOTICE_APPROVED = true;
 // ------------------------------------------------------------------ dates
 
 /**
- * "Sunday, September 27" in America/Detroit, the year only when it is not the
- * current one there. One rule for every notice: this is the accounts copy
- * module's `noticeDate`, with an invalid date reported as a missing fact.
+ * "Sunday, September 27" in the business's own zone (ADR-0033), Eastern when
+ * the caller has no facts; the year only when it is not the current one
+ * there. One rule for every notice: this is the accounts copy module's
+ * `noticeDate`, with an invalid date reported as a missing fact.
  */
-export function noticeDate(date: Date, now: Date): string {
+export function noticeDate(date: Date, now: Date, timeZone?: string): string {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new NoticeFactMissing("a date");
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new NoticeFactMissing("the current date");
-  return accountNoticeDate(date, now);
+  return accountNoticeDate(date, now, timeZone);
 }
 
 // --------------------------------------------------------------- composer
@@ -225,6 +226,8 @@ export interface PauseNoticeFacts {
   /** The provider's `test` on the billing result. */
   readonly test: boolean;
   readonly now: Date;
+  /** The business's own zone (`ownerTimeZone`). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 export function composePauseNotice(facts: PauseNoticeFacts): ComposedNotice {
@@ -239,8 +242,8 @@ export function composePauseNotice(facts: PauseNoticeFacts): ComposedNotice {
     values: {
       business_name: need(facts.businessName, "business_name"),
       tier_name: need(facts.tierName, "tier_name"),
-      paused_on: noticeDate(facts.pausedAt, facts.now),
-      ...(facts.resumesAt === null ? {} : { resumes_on: noticeDate(facts.resumesAt, facts.now) }),
+      paused_on: noticeDate(facts.pausedAt, facts.now, facts.timeZone),
+      ...(facts.resumesAt === null ? {} : { resumes_on: noticeDate(facts.resumesAt, facts.now, facts.timeZone) }),
     },
     optional: new Set(["test_line"]),
   });
@@ -265,6 +268,8 @@ export interface CancelNoticeFacts {
   readonly exportProfile: string | null;
   readonly test: boolean;
   readonly now: Date;
+  /** The business's own zone (`ownerTimeZone`). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 export function composeCancelNotice(facts: CancelNoticeFacts): ComposedNotice {
@@ -284,8 +289,8 @@ export function composeCancelNotice(facts: CancelNoticeFacts): ComposedNotice {
     values: {
       business_name: need(facts.businessName, "business_name"),
       tier_name: need(facts.tierName, "tier_name"),
-      canceled_on: noticeDate(facts.canceledAt, facts.now),
-      ...(facts.timing === "at_period_end" ? { plan_ends_on: noticeDate(facts.endsAt, facts.now) } : {}),
+      canceled_on: noticeDate(facts.canceledAt, facts.now, facts.timeZone),
+      ...(facts.timing === "at_period_end" ? { plan_ends_on: noticeDate(facts.endsAt, facts.now, facts.timeZone) } : {}),
     },
     optional: new Set(["export_profile", "test_line"]),
   });

@@ -1,4 +1,5 @@
 import { loadProspect } from "@/app/_lib/sites/store";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
@@ -63,6 +64,9 @@ export default async function AccountPage({
   const prospect = await loadProspect(session.slug);
   const subscription = await loadSubscription(session.slug);
   const businessName = prospect?.facts.displayName ?? session.slug;
+  // Every date and time on this page reads in the business's own zone, from
+  // its state; Eastern when the facts name none (ADR-0033).
+  const timeZone = ownerTimeZone(prospect?.facts.region);
   const previewLink = await safePreviewLink(session.slug);
   // One provider read (`subscriptions.inspect`) for an active or past-due
   // plan: the pause (an operator pause, slice 6d, active only), the live
@@ -81,8 +85,8 @@ export default async function AccountPage({
   const saleHold: SaleHold | null = choosable ? await saleHoldOf(session.slug) : null;
   const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
   const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
-  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
-  const baseView = await statusViewFor(session.slug, model.displayState, model.line);
+  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
+  const baseView = await statusViewFor(session.slug, model.displayState, model.line, timeZone);
   // Back from Stripe's success page before the webhook landed: one Stripe
   // read of that session (paid, ours) shows the confirming line in place of
   // the state line and hides every Choose button. It activates nothing.
@@ -143,10 +147,11 @@ export default async function AccountPage({
       paymentConfirming={confirming}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
+      timeZone={timeZone}
       leadCounts={
         <>
           <LeadCountSection weeks={leadWeeks} notRequestControl={notRequestControl} />
-          <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} />
+          <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} timeZone={timeZone} />
         </>
       }
       changeRequests={
@@ -158,6 +163,7 @@ export default async function AccountPage({
             checkAction={checkDomainAction}
             removeAction={removeDomainAction}
             message={domainMessage(q.domain)}
+            timeZone={timeZone}
           />
           <ChangeRequestsSection
             view={changeView}
@@ -183,13 +189,13 @@ function changeRequestMessage(value: string | undefined): string | undefined {
  * canceled site, the profile sentence only with manager access, and the site
  * sentence from the domain record (INV-26 ruling 2026-09-27).
  */
-async function statusViewFor(slug: string, state: AccountDisplayState, line: string | null): Promise<AccountStatusView> {
+async function statusViewFor(slug: string, state: AccountDisplayState, line: string | null, timeZone: string): Promise<AccountStatusView> {
   if (state !== "canceled") return { state, line, canceledSiteLine: null, exportProfile: null, exportSite: null };
   const [site, managerAccess, domain] = await Promise.all([canceledSiteOf(slug), profileManagerAccessOf(slug), tenantDomainOf(slug)]);
   return {
     state,
     line,
-    canceledSiteLine: canceledSiteLine(site),
+    canceledSiteLine: canceledSiteLine(site, new Date(), timeZone),
     exportProfile: exportProfileSentence(managerAccess),
     exportSite: exportSiteSentence(domain),
   };

@@ -344,11 +344,13 @@ describe("postgresDb: sessions", () => {
 
 describe("postgresDb: interest (0007)", () => {
   it("writes and lists interest_submissions, newest first", async () => {
-    const row = { id: EVENT_ID, business_name: "A", email: "a@example.com", city: null, submitted_at: T };
+    const row = { id: EVENT_ID, business_name: "A", email: "a@example.com", city: null, state: "TX", submitted_at: T };
     const { db, requests } = harness((req) => json(req.method === "POST" ? [row] : [row]));
     expect(INTEREST_TABLE).toBe("interest_submissions");
-    const inserted = await db.interest.insert({ id: EVENT_ID, businessName: "A", email: "a@example.com", submittedAt: T });
-    expect(inserted).toMatchObject({ businessName: "A", city: null });
+    const inserted = await db.interest.insert({ id: EVENT_ID, businessName: "A", email: "a@example.com", state: "TX", submittedAt: T });
+    expect(inserted).toMatchObject({ businessName: "A", city: null, state: "TX" });
+    expect((requests[0]?.body as { state?: string }).state).toBe("TX");
+    expect(requests[0]?.params.get("select")?.split(",")).toContain("state");
     expect(requests[0]?.table).toBe("interest_submissions");
     expect(requests[0]?.prefer).toContain("resolution=ignore-duplicates");
     await db.interest.listForOps();
@@ -368,6 +370,7 @@ describe("postgresDb: tradeIntake (0028)", () => {
       phone: "6165550199",
       accepts_texts: true,
       city: "Holland",
+      state: "MI",
       towns: ["Zeeland"],
       services: ["Roof repair"],
       hours: null,
@@ -389,6 +392,7 @@ describe("postgresDb: tradeIntake (0028)", () => {
       phone: "6165550199",
       acceptsTexts: true,
       city: "Holland",
+      state: "MI",
       towns: ["Zeeland"],
       services: ["Roof repair"],
       hours: null,

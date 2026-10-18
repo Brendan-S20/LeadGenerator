@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { US_STATE_CODES } from "@/lib/geo/us-states";
 import { PACKS, UNIVERSAL_BANNED_COPY } from "@/lib/industry/packs";
 import { bannedPhrasePattern } from "@/lib/pipeline/banned-phrase";
 
@@ -395,12 +396,8 @@ export const ServiceValue = atomicPhrase({
   charset: /^[\p{L}\p{N}][\p{L}\p{N} &'.,\/+-]*$/u,
 });
 
-export const US_REGIONS = [
-  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA",
-  "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM",
-  "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA",
-  "WV", "WI", "WY",
-] as const;
+/** The fifty states plus DC, from the one list in src/lib/geo/us-states.ts. */
+export const US_REGIONS = US_STATE_CODES;
 export const RegionValue = z.enum(US_REGIONS, { errorMap: () => ({ message: "unknown_region" }) });
 
 /** Five digits, or ZIP+4. */

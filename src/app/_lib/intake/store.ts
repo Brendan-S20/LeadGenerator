@@ -27,10 +27,14 @@ export interface TradeIntakeRecord extends TradeIntakeData {
   submittedAt: string;
 }
 
-/** One stored submission as ops reads it. `error` is set when a file or row could not be read. */
-export interface StoredIntake extends TradeIntakeRecord {
+/**
+ * One stored submission as ops reads it. `error` is set when a file or row
+ * could not be read. `state` is null on requests sent before the form asked.
+ */
+export interface StoredIntake extends Omit<TradeIntakeRecord, "state"> {
   id: string;
   error: string | null;
+  state: string | null;
 }
 
 /** What /start writes through. */

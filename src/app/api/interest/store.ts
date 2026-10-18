@@ -14,7 +14,7 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
  * the files backend's configuration and is ignored in postgres mode). Both
  * return Promises.
  *   - files: one JSON file per submission under `data/interest/`.
- *   - postgres: `interest_submissions` (0007, service role only). The file
+ *   - postgres: `interest_submissions` (0007, `state` from 0030, service role only). The file
  *     name was the files backend's only identity; the table's is a uuid.
  */
 
@@ -32,6 +32,8 @@ export interface InterestRecord {
   businessName: string;
   email: string;
   city?: string;
+  /** Two letter code (ADR-0033). Absent on submissions from before the form asked. */
+  state?: string;
   submittedAt: string;
 }
 
@@ -55,6 +57,7 @@ export async function writeInterestRecord(record: InterestRecord, root: Interest
       businessName: record.businessName,
       email: record.email,
       city: record.city ?? null,
+      state: record.state ?? null,
       submittedAt: record.submittedAt,
     });
     return;
@@ -76,6 +79,7 @@ export async function listInterestRecords(root: InterestStoreRoot = defaultInter
       businessName: row.businessName,
       email: row.email,
       ...(row.city ? { city: row.city } : {}),
+      ...(row.state ? { state: row.state } : {}),
       submittedAt: row.submittedAt,
       error: null,
     }));

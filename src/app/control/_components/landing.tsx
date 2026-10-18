@@ -6,6 +6,7 @@ import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import { iconSvg, packIcon } from "@/lib/design/icons";
 import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
+import { US_STATE_LIST } from "@/lib/geo/us-states";
 import { tierById } from "@/lib/providers/billing";
 import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
@@ -445,6 +446,19 @@ function InterestForm({ privacyLink }: { privacyLink: boolean }) {
         <div className="np-field">
           <label htmlFor="city">City (optional)</label>
           <input id="city" name="city" type="text" className="np-input" />
+        </div>
+        <div className="np-field">
+          <label htmlFor="state">State</label>
+          <select id="state" name="state" required className="np-input" defaultValue="" autoComplete="address-level1">
+            <option value="" disabled>
+              Pick one
+            </option>
+            {US_STATE_LIST.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name}
+              </option>
+            ))}
+          </select>
         </div>
         <button type="submit" className="np-btn np-btn-on-ink np-btn-block">
           {FORM_BUTTON}
