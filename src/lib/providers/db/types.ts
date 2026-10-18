@@ -724,6 +724,8 @@ export interface InterestRow {
   readonly businessName: string;
   readonly email: string;
   readonly city: string | null;
+  /** Two letter state code (0030). Null on rows from before the form asked. */
+  readonly state: string | null;
   readonly submittedAt: string;
 }
 
@@ -733,6 +735,7 @@ export interface InterestInsert {
   readonly businessName: string;
   readonly email: string;
   readonly city?: string | null;
+  readonly state?: string | null;
   readonly submittedAt: string;
 }
 
@@ -764,6 +767,8 @@ export interface TradeIntakeRow {
   readonly phone: string;
   readonly acceptsTexts: boolean;
   readonly city: string;
+  /** Two letter state code (0030). Null on rows from before the form asked. */
+  readonly state: string | null;
   readonly towns: readonly string[];
   readonly services: readonly string[];
   readonly hours: string | null;
@@ -774,9 +779,10 @@ export interface TradeIntakeRow {
   readonly submittedAt: string;
 }
 
-export interface TradeIntakeInsert extends Omit<TradeIntakeRow, "id"> {
+export interface TradeIntakeInsert extends Omit<TradeIntakeRow, "id" | "state"> {
   /** Defaults to a fresh uuid. Idempotent by id when supplied. */
   readonly id?: string;
+  readonly state?: string | null;
 }
 
 export interface TradeIntakeTable {

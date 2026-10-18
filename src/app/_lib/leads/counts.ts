@@ -25,7 +25,16 @@ export interface WeekCount {
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const OWNER_WEEKS_SHOWN = 8;
 
-/** The zone the owner's weeks are cut in (ll3b LC-K2: "Weeks are cut on Monday in US Eastern time, and the code states that zone"). */
+/**
+ * The zone the owner's weeks are cut in (ll3b LC-K2: "Weeks are cut on Monday
+ * in US Eastern time, and the code states that zone").
+ *
+ * Left Eastern on purpose (issue #35, ADR-0033). Every other owner facing
+ * date reads in the business's own zone, but this cut is pinned by the LC-K2
+ * ruling, and lead capture is off, so no owner sees these weeks today. Moving
+ * it to `ownerTimeZone(facts.region)` needs a new ruling first; the account
+ * page already holds the facts, so the change is a parameter here.
+ */
 export const LEAD_WEEK_TIME_ZONE = "America/New_York";
 
 const ZONE = new Intl.DateTimeFormat("en-US", {

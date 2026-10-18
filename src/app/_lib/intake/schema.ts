@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
+import { US_STATE_CODES, type UsStateCode } from "@/lib/geo/us-states";
+import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
 
 /**
  * The /start form's shape: what a trade owner tells us so ops can build a
@@ -15,11 +17,13 @@ import type { PackId } from "@/lib/industry/packs";
  *   acceptsTexts      -> acceptsTexts ("takes texts, and a person answers them")
  *   website           -> the DISCOVER crawl's start URL, not a fact
  *   city              -> city
+ *   state             -> region (two letter code, ADR-0033)
  *   towns             -> serviceArea
  *   services          -> services[].name
  *   hours, emergency  -> hours and responsePromise (trades_emergency requires it)
- *   license           -> licenses[].number (trades_replacement requires it,
- *                        Mich. Admin. Code R 338.1532(1))
+ *   license           -> licenses[].number (optional, and required only when
+ *                        the state has a rule for the trade's pack, today
+ *                        Michigan for trades_replacement, R 338.1532(1))
  *
  * Only packs we build for are offered: no medical, legal or insurance.
  */
@@ -56,9 +60,17 @@ export function tradeNeedsHours(trade: IntakeTradeId): boolean {
   return tradePack(trade) === "trades_emergency";
 }
 
-/** The pack needs a license number before it can publish (`licenses`, R 338.1532(1)). */
-export function tradeNeedsLicense(trade: IntakeTradeId): boolean {
-  return tradePack(trade) === "trades_replacement";
+/**
+ * The state's rule for this trade's pack, or null. A license number is
+ * required only when there is one (ADR-0033, src/lib/industry/state-rules.ts).
+ */
+export function licenseRuleForTrade(trade: IntakeTradeId, state: string | null | undefined) {
+  return licenseRuleFor(state, tradePack(trade));
+}
+
+/** The license number is required for this trade in this state. */
+export function tradeNeedsLicense(trade: IntakeTradeId, state: string | null | undefined): boolean {
+  return licenseRuleForTrade(trade, state) !== null;
 }
 
 export const INTAKE_MAX = {
@@ -87,6 +99,7 @@ export const INTAKE_FIELDS = [
   "phone",
   "acceptsTexts",
   "city",
+  "state",
   "towns",
   "services",
   "hours",
@@ -96,6 +109,9 @@ export const INTAKE_FIELDS = [
   "consent",
 ] as const;
 export type IntakeField = (typeof INTAKE_FIELDS)[number];
+
+/** Shown when the State select is left on "Pick one". The home waitlist form uses it too. */
+export const STATE_ERROR = "Pick your state.";
 
 /** The honeypot. A person never sees it; a form filler fills it. */
 export const INTAKE_HONEYPOT = "fax_number";
@@ -162,6 +178,7 @@ export const TradeIntake = z
     phone: required("your business phone", INTAKE_MAX.phone),
     acceptsTexts: z.boolean(),
     city: required("your main city", INTAKE_MAX.city),
+    state: z.enum(US_STATE_CODES, { errorMap: () => ({ message: STATE_ERROR }) }),
     towns: z.string().max(INTAKE_MAX.towns * (INTAKE_MAX.town + 2), "That list is too long.").optional(),
     services: z.string().max(INTAKE_MAX.services * (INTAKE_MAX.service + 2), "That list is too long.").optional(),
     hours: optional("your hours", INTAKE_MAX.hours),
@@ -183,6 +200,7 @@ export const TradeIntake = z
       phone: phoneDigits(v.phone) ?? v.phone,
       acceptsTexts: v.acceptsTexts,
       city: v.city,
+      state: v.state,
       towns: splitList(v.towns),
       services: splitList(v.services),
       hours: v.hours,
@@ -195,6 +213,7 @@ export const TradeIntake = z
 
 interface CrossFieldInput {
   trade?: IntakeTradeId;
+  state?: UsStateCode;
   phone?: string;
   website?: string | null;
   towns?: string;
@@ -239,14 +258,18 @@ function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; messa
     if (!v.hours?.trim()) out.push({ field: "hours", message: "Tell us when you answer calls. Your site has to say it." });
     if (!v.emergency) out.push({ field: "emergency", message: "Tell us if you take emergency calls." });
   }
-  if (v.trade && tradeNeedsLicense(v.trade) && !v.license?.trim()) {
-    out.push({ field: "license", message: "Enter your license number. Michigan requires it on your site." });
+  if (v.trade && v.state && tradeNeedsLicense(v.trade, v.state) && !v.license?.trim()) {
+    out.push({ field: "license", message: `Enter your license number. ${ruleStateName(v.state)} requires it on your site.` });
   }
   return out;
 }
 
 function isTrade(v: string | undefined): v is IntakeTradeId {
   return v !== undefined && (TRADE_IDS as readonly string[]).includes(v);
+}
+
+function isState(v: string | undefined): v is UsStateCode {
+  return v !== undefined && (US_STATE_CODES as readonly string[]).includes(v);
 }
 
 export type TradeIntakeData = z.output<typeof TradeIntake>;
@@ -296,6 +319,7 @@ export function parseIntakeForm(form: FormData): IntakeParse {
     phone: text(form, "phone"),
     acceptsTexts: text(form, "acceptsTexts") === "on",
     city: text(form, "city"),
+    state: text(form, "state") || undefined,
     towns: text(form, "towns"),
     services: text(form, "services"),
     hours: text(form, "hours"),
@@ -316,7 +340,11 @@ export function parseIntakeForm(form: FormData): IntakeParse {
     }
   }
   // The base shape failed, so the schema's own cross-field pass never ran.
-  const crossField = crossFieldIssues({ ...raw, trade: isTrade(raw.trade) ? raw.trade : undefined });
+  const crossField = crossFieldIssues({
+    ...raw,
+    trade: isTrade(raw.trade) ? raw.trade : undefined,
+    state: isState(raw.state) ? raw.state : undefined,
+  });
   for (const issue of crossField) {
     if (!errors[issue.field]) errors[issue.field] = issue.message;
   }

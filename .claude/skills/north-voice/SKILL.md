@@ -5,7 +5,7 @@ description: The North's writing standard for anything a customer or prospect wi
 
 # The North: writing standard
 
-The reader is an owner-operator in Metro Detroit. Fifty-ish, runs a contracting business or a
+The reader is an owner-operator of a local trade business somewhere in the US. Fifty-ish, runs a contracting business or a
 showroom or a small firm, reads email on a phone between jobs, has been pitched badly many times,
 and measures marketing in phone calls. Write for that person.
 

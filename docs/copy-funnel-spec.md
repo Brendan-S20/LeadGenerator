@@ -2103,17 +2103,17 @@ Section 8.1 says "single link, Sign in," and a change needs sign-off. This is th
 ## 12.3 Hero
 
 **Status: ready for compliance** (eyebrow, headline, subhead, the price line, the interim button).
-The eyebrow choice between A and B **waits on Brendan's town** (12.9). The product shot waits on
+The eyebrow is settled (below). The product shot waits on
 FX2, which needs a servable sample (G1 to G4).
 
-Eyebrow options:
+Eyebrow, approved 2026-10-17 (Brendan's decision, issue #35, ADR-0033: we serve local trade
+businesses anywhere in the US; recorded as amended under K3-H1 in docs/03):
 
-- **A (recommended): "For contractors and local shops in Metro Detroit"**
-- B: "For contractors and local shops"
+- **"For contractors and local shops across the US"**
 
-Send A only if it targets the reader and does not imply we are local. If Brendan's town (12.9) is
-in Metro Detroit, A is also true of us. If it is not, send B. The audit asked this of compliance
-already (claim 5).
+The headline below it does not repeat "across the US". The earlier options ("For contractors and
+local shops in Metro Detroit", and "For contractors and local shops") are retired, and the eyebrow
+no longer waits on Brendan's town.
 
 Headline options:
 
@@ -2505,11 +2505,9 @@ that says we are local (K3-H1: only 12.9 may make that true, and v2 does not).
 Each is his to give, in his words. None is filled by anyone else, and none ships until he writes it
 down.
 
-1. **His town.** One sentence: "I work from [TOWN], Michigan." If the town is in Metro Detroit, it
-   also makes a local line true for the first time (K3-H1). It must be where he actually works.
-2. **Why he built it.** One sentence, his own, true and checkable. Growth will edit it for grade and
+1. **Why he built it.** One sentence, his own, true and checkable. Growth will edit it for grade and
    length only, never for content.
-3. **Where to write, and how fast he answers.** "Write to me at [EMAIL ADDRESS]." ships once he
+2. **Where to write, and how fast he answers.** "Write to me at [EMAIL ADDRESS]." ships once he
    confirms in writing, in the journal, that he reads that inbox (the U2 standard; the same address
    fills PV1, the footer and the terms). "I answer within [NUMBER] business day(s)." ships only after
    he commits to the number in writing and it has been measured. The address alone also unlocks the
@@ -2746,7 +2744,7 @@ Re-checked 2026-09-29 against the standing rulings and the sprint kk rulings.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Hero headline A, subhead A, eyebrow A or B, the price line, the interim button "Ask for Yours" (12.3) | Ready for compliance. Eyebrow A or B waits on Brendan's town |
+| 1 | Hero headline A, subhead A, the eyebrow, the price line, the interim button "Ask for Yours" (12.3) | Ready for compliance. Eyebrow approved 2026-10-17: "For contractors and local shops across the US" (issue #35) |
 | 2 | The new gallery intro, A recommended, B fallback (12.4, G3). Label, bar, alt text and noindex are ruled (SG4, SG5) and imported | Ready for compliance |
 | 3 | Every bullet of 12.5 and the double render of the ladder lines | Ready for compliance |
 | 4 | Steps 1, 2, 5 and 6 in 12.6 and their conditions | Ready for compliance. Step 4 waits on Brendan (address, corrections). Step 6's cancel timing waits on Brendan |
@@ -3052,7 +3050,7 @@ the header. No "Designs" link exists and none is added.
 ## 14.3 Hero
 
 **Kept today:**
-- Eyebrow: K3-H1, "For contractors and local shops in Metro Detroit".
+- Eyebrow: K3-H1, "For contractors and local shops across the US" (amended 2026-10-17, issue #35).
 - Headline: K3-H2, "See your finished website before you pay for it."
 - Subhead: K3-H3.
 - Button: K3-H5, "Ask for Yours".

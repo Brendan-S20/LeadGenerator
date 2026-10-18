@@ -345,12 +345,14 @@ const SessionRaw = z.object({
   expires_at: Timestamp,
 });
 
-const INTEREST_COLS = "id, business_name, email, city, submitted_at";
+/** `state` is 0030's. The code reads and writes it, so 0030 is applied before this ships. */
+const INTEREST_COLS = "id, business_name, email, city, state, submitted_at";
 const InterestRaw = z.object({
   id: z.string(),
   business_name: z.string(),
   email: z.string(),
   city: z.string().nullable(),
+  state: z.string().nullable(),
   submitted_at: Timestamp,
 });
 const toInterest = (raw: z.infer<typeof InterestRaw>): InterestRow => ({
@@ -358,10 +360,14 @@ const toInterest = (raw: z.infer<typeof InterestRaw>): InterestRow => ({
   businessName: raw.business_name,
   email: raw.email,
   city: raw.city,
+  state: raw.state,
   submittedAt: iso(raw.submitted_at),
 });
 
-/** 0028's columns. `trade-intake-migration.test.ts` checks this list against the migration. */
+/**
+ * 0028's columns plus 0030's `state`. `trade-intake-migration.test.ts` and
+ * `business-state-migration.test.ts` check this list against the migrations.
+ */
 export const TRADE_INTAKE_COLUMNS = [
   "id",
   "business_name",
@@ -372,6 +378,7 @@ export const TRADE_INTAKE_COLUMNS = [
   "phone",
   "accepts_texts",
   "city",
+  "state",
   "towns",
   "services",
   "hours",
@@ -392,6 +399,7 @@ const TradeIntakeRaw = z.object({
   phone: z.string(),
   accepts_texts: z.boolean(),
   city: z.string(),
+  state: z.string().nullable(),
   towns: z.array(z.string()),
   services: z.array(z.string()),
   hours: z.string().nullable(),
@@ -411,6 +419,7 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
   phone: raw.phone,
   acceptsTexts: raw.accepts_texts,
   city: raw.city,
+  state: raw.state,
   towns: raw.towns,
   services: raw.services,
   hours: raw.hours,
@@ -1587,6 +1596,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
                   business_name: input.businessName,
                   email: input.email,
                   city: input.city ?? null,
+                  state: input.state ?? null,
                   submitted_at: input.submittedAt,
                 },
                 { onConflict: "id", ignoreDuplicates: true },
@@ -1634,6 +1644,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
                   phone: input.phone,
                   accepts_texts: input.acceptsTexts,
                   city: input.city,
+                  state: input.state ?? null,
                   towns: [...input.towns],
                   services: [...input.services],
                   hours: input.hours,

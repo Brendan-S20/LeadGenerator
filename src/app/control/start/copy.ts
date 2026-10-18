@@ -29,6 +29,8 @@ export const START_LABELS = {
   phone: "Business phone",
   acceptsTexts: "This number takes texts, and a person answers them.",
   city: "Main city",
+  state: "State",
+  statePlaceholder: "Pick one",
   towns: "Other towns you serve (optional, up to 8)",
   services: "Services you offer (up to 10)",
   hours: "When do you answer calls?",
@@ -44,12 +46,12 @@ export const START_HELP = {
   website: "We read it when we build your site. Leave it blank if you have none.",
   email: "We use it only for this request.",
   phone: "The number customers call. It goes on your site.",
-  towns: "One per line.",
+  towns: "One per line. Add the state if it is not the same as your main city.",
   services: "One per line. For example: Drain cleaning.",
   hours: "For example: Mon to Fri 7am to 6pm. Required for plumbing, drain, HVAC and locksmith work.",
   emergency: "Required for plumbing, drain, HVAC and locksmith work.",
-  // The Michigan line is checked against Mich. Admin. Code R 338.1532. Keep this citation with the string.
-  license: "Required for roofing, siding, windows and remodeling. Michigan requires it on your site.",
+  // Michigan: Mich. Admin. Code R 338.1532. Other states vary.
+  license: "Some states require it on your site, like Michigan for roofing, siding, windows and remodeling.",
   notes: "Up to 600 characters.",
 } as const;
 

@@ -10,7 +10,8 @@ everything built and discussed from the first commit (2026-09-20) to today: 477 
 ## 1. What the product is
 
 **CustomerReady** (customerready.app) is a DBA of The North Consulting LLC. It is a month-to-month
-subscription that builds and runs a Metro Detroit small business's online presence with AI: a
+subscription that builds and runs the online presence of a local trade business anywhere in the
+United States with AI: a
 website, its Google Business Profile, reviews and listings. It is sold without a sales call.
 
 The wedge (from `docs/00-business-case.md`): one owner for the whole local presence, bought without

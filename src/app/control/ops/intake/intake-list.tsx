@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { tradeLabel, tradePack } from "@/app/_lib/intake/schema";
 import type { StoredIntake } from "@/app/_lib/intake/store";
+import { stateName } from "@/lib/geo/us-states";
 
 /**
  * The /ops/intake list, apart from the page so it renders in a test without
@@ -77,6 +78,7 @@ export function IntakeItem({ row }: { row: StoredIntake }) {
         <Field label="Business phone">{formatPhone(row.phone)}</Field>
         <Field label="Takes texts">{row.acceptsTexts ? "Yes, says a person answers them" : "No"}</Field>
         <Field label="Main city">{row.city}</Field>
+        <Field label="State">{row.state ? (stateName(row.state) ?? row.state) : <None />}</Field>
         <Field label="Other towns">
           <List items={row.towns} />
         </Field>

@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 import type { OwnerLead } from "@/app/_lib/leads/owner";
 import { REQUESTS_COPY } from "./lead-requests-copy";
 
@@ -13,14 +14,17 @@ import { REQUESTS_COPY } from "./lead-requests-copy";
  * renders nothing.
  */
 
-const FMT = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
+/** "Oct 17, 3:04 PM CDT" in the business's own zone (`ownerTimeZone`, ADR-0033). */
+function receivedFormat(timeZone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
 
 type Action = (formData: FormData) => Promise<void>;
 
@@ -28,12 +32,15 @@ export function LeadRequestsSection({
   rows,
   deleteAction,
   notRequestAction,
+  timeZone = DEFAULT_TIME_ZONE,
 }: {
   rows: readonly OwnerLead[] | null;
   deleteAction: Action;
   notRequestAction: Action;
+  timeZone?: string;
 }): ReactElement | null {
   if (rows === null) return null;
+  const FMT = receivedFormat(timeZone);
   return (
     <section className="lead-requests" aria-labelledby="lead-requests-h">
       <h2 className="np-h2" id="lead-requests-h">

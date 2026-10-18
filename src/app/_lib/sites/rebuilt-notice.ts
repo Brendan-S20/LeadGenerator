@@ -1,5 +1,6 @@
 import { EMAIL_FOOTER, isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import type { EmailMessage } from "@/lib/providers/email/templates";
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 
 /**
  * The G1 notice, `site_rebuilt`: a claimed customer's live site was rebuilt by
@@ -20,8 +21,9 @@ import type { EmailMessage } from "@/lib/providers/email/templates";
  * (never a sign-in or `/u/` link). A missing or malformed fact throws and
  * nothing is sent: the composer never guesses.
  *
- * DATES. "Sunday, September 27" in America/Detroit, with the year only when
- * it is not the current year there. Never "soon", never UTC.
+ * DATES. "Sunday, September 27" in the business's own zone, from its state
+ * (ADR-0033), Eastern when unknown, with the year only when it is not the
+ * current year there. Never "soon", never UTC.
  *
  * The provider adds only the sender headers (`src/lib/providers/email`); the
  * subject and text ride in the payload verbatim.
@@ -66,15 +68,17 @@ export function siteRebuiltBlockLines(): string[] {
   return SITE_REBUILT_V1.map(([key, value]) => `${key} = ${value}`);
 }
 
-const DETROIT = "America/Detroit";
-
-/** "Sunday, September 27" in America/Detroit; the year only when it is not the current year there. */
-export function noticeDate(at: Date, now: Date = new Date()): string {
+/**
+ * "Sunday, September 27" in the business's own zone (`ownerTimeZone`,
+ * ADR-0033), Eastern when the caller has no facts; the year only when it is
+ * not the current year there.
+ */
+export function noticeDate(at: Date, now: Date = new Date(), timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!(at instanceof Date) || Number.isNaN(at.getTime())) throw new Error("A notice date needs a real timestamp.");
-  const year = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: DETROIT, year: "numeric" }).format(d);
+  const year = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(d);
   const withYear = year(at) !== year(now);
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: DETROIT,
+    timeZone,
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -89,6 +93,8 @@ export interface SiteRebuiltFacts {
   readonly rebuiltAt: string;
   /** The INV-14 B5 site link. */
   readonly siteUrl: string;
+  /** The business's own zone (`ownerTimeZone(facts.region)`). Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 export interface NoticeCopy {
@@ -117,7 +123,7 @@ export function siteRebuiltCopy(facts: SiteRebuiltFacts, now: Date = new Date())
   if (Number.isNaN(at.getTime())) throw new Error("The site_rebuilt notice's rebuild time is not a timestamp.");
   const fill: Readonly<Record<string, string>> = {
     business_name: businessName,
-    rebuilt_on: noticeDate(at, now),
+    rebuilt_on: noticeDate(at, now, facts.timeZone),
     site_url: siteUrl,
   };
   const filled = SITE_REBUILT_V1.map(([key, value]) => {

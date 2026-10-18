@@ -87,8 +87,12 @@ export const INTEREST_AFTER_SUBMIT =
 // `./landing-conditions.ts`, never here.
 // ---------------------------------------------------------------------------
 
-/** K3-H1. A of the two approved eyebrows: it names the reader, not us. No other line says we are local. */
-export const HERO_EYEBROW = "For contractors and local shops in Metro Detroit";
+/**
+ * K3-H1, as amended 2026-10-17 (issue #35, ADR-0033): we serve local trade
+ * businesses anywhere in the US. It names the reader, not us. The headline
+ * below does not say it again.
+ */
+export const HERO_EYEBROW = "For contractors and local shops across the US";
 
 /**
  * The hero headline. It replaced K3-H2's "See your finished website before you
