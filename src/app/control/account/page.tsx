@@ -24,7 +24,7 @@ import { ChangeRequestsSection } from "./change-requests";
 import { submitChangeRequestAction } from "./change-actions";
 import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
-import { ownerDomainView } from "@/app/_lib/domains/owner";
+import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
 import { billingGateOf } from "@/lib/providers/billing";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
@@ -126,8 +126,9 @@ export default async function AccountPage({
     (): OwnerPublishView => ({ kind: "unavailable" }),
   );
   const publishView: OwnerPublishView = publishRead.kind === "live" || model.displayState === "active" ? publishRead : { kind: "hidden" };
-  const verifiedDomain = domainView.kind === "connected" && domainView.row.status === "verified" ? domainView.row.domain : null;
-  const publicAddress = publishView.kind === "live" ? (verifiedDomain ?? `${session.slug}.${TENANT_ROOT}`) : null;
+  // A custom domain is the public address only once it serves with SSL (ADR-0035).
+  const liveDomain = liveDomainOf(domainView);
+  const publicAddress = publishView.kind === "live" ? (liveDomain ?? `${session.slug}.${TENANT_ROOT}`) : null;
   // The "Your site" panel, from the reads above and nothing else.
   const panel = statusPanel({
     subscription,

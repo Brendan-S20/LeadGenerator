@@ -1931,6 +1931,8 @@ export interface Db {
 
 export type TenantDomainStatus = "pending" | "verifying" | "misconfigured" | "verified";
 
+export type TenantDomainSsl = "pending" | "issued" | "failed";
+
 export interface TenantDomainRecord {
   readonly type: "A" | "CNAME" | "TXT";
   readonly name: string;
@@ -1945,6 +1947,8 @@ export interface TenantDomainRow {
   readonly lastCheckedAt: string | null;
   readonly verifiedAt: string | null;
   readonly createdAt: string;
+  /** Vercel's certificate state at the last attach or check (0033). Null before the first one wrote it. */
+  readonly ssl: TenantDomainSsl | null;
 }
 
 export type TenantDomainAction = "attach" | "check" | "remove" | "operator_remove";
@@ -1962,7 +1966,11 @@ export interface TenantDomainsTable {
   /** Inserts the tenant's one domain. A domain held by any tenant, or a tenant that already has one, is DbError "conflict". */
   insert(slug: string, domain: string, at: Date): Promise<TenantDomainRow>;
   /** Writes what the provider last reported. False when the tenant has no such domain. */
-  updateState(slug: string, domain: string, patch: { status: TenantDomainStatus; records: readonly TenantDomainRecord[]; at: Date }): Promise<boolean>;
+  updateState(
+    slug: string,
+    domain: string,
+    patch: { status: TenantDomainStatus; records: readonly TenantDomainRecord[]; at: Date; ssl?: TenantDomainSsl },
+  ): Promise<boolean>;
   /** Deletes the tenant's domain row. False when there was none. */
   remove(slug: string, domain: string): Promise<boolean>;
   /** Appends to tenant_domain_events. */

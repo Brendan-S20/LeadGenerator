@@ -1,5 +1,5 @@
 import { DbError } from "./errors";
-import { validAction, validDomain, validRecords, validStatus } from "./tenant-domains";
+import { validAction, validDomain, validRecords, validSsl, validStatus } from "./tenant-domains";
 import type { TenantDomainEvent, TenantDomainRow, TenantDomainsTable, TenantRow } from "./types";
 
 export interface FakeTenantDomainsContext {
@@ -33,7 +33,7 @@ export function fakeTenantDomains(ctx: FakeTenantDomainsContext): { tenantDomain
         if (rows.has(t.id) || [...rows.values()].some((r) => r.row.domain === d)) {
           throw new DbError("conflict", op, { code: "23505" }, "domain or tenant already has a row.");
         }
-        const rec: Rec = { tenantId: t.id, row: { domain: d, status: "pending", records: [], lastCheckedAt: null, verifiedAt: null, createdAt: at.toISOString() } };
+        const rec: Rec = { tenantId: t.id, row: { domain: d, status: "pending", records: [], lastCheckedAt: null, verifiedAt: null, createdAt: at.toISOString(), ssl: null } };
         rows.set(t.id, rec);
         return toRow(rec);
       },
@@ -49,6 +49,7 @@ export function fakeTenantDomains(ctx: FakeTenantDomainsContext): { tenantDomain
           records: validRecords(op, patch.records),
           lastCheckedAt: patch.at.toISOString(),
           verifiedAt: status === "verified" ? (r.row.verifiedAt ?? patch.at.toISOString()) : r.row.verifiedAt,
+          ssl: patch.ssl === undefined ? r.row.ssl : validSsl(op, patch.ssl),
         };
         return true;
       },

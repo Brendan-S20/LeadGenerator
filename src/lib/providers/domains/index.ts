@@ -3,7 +3,7 @@ import { vercelDomainProvider } from "./vercel";
 import type { DomainProvider } from "./types";
 
 export * from "./types";
-export { defaultRecords, fakeDomainProvider } from "./fake";
+export { defaultRecords, fakeDomainProvider, type FakeDomainProvider } from "./fake";
 export { vercelDomainProvider } from "./vercel";
 
 let fake: ReturnType<typeof fakeDomainProvider> | null = null;

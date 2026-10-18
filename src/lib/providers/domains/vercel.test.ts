@@ -19,6 +19,21 @@ const config = (misconfigured: boolean) => ({
   body: { misconfigured, recommendedIPv4: [{ rank: 1, value: ["76.76.21.21"] }], recommendedCNAME: [{ rank: 1, value: "cname.vercel-dns.com." }] },
 });
 
+const NOW = new Date("2026-10-17T21:00:00.000Z");
+const YEAR = 365 * 24 * 3_600_000;
+const cert = (cns: string[], expiresAt = NOW.getTime() + YEAR) => ({ id: `cert_${cns[0]}`, cns, expiresAt, autoRenew: true });
+const certs = (list: unknown[]) => ({ status: 200, body: { certs: list, pagination: { count: list.length, next: null, prev: null } } });
+
+/** Verified and configured at both names, with this certificate list. */
+function verifiedWith(list: unknown[]) {
+  return routes({
+    "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { name: "example.com", verified: true } },
+    "GET /v6/domains/example.com/config": config(false),
+    "GET /v6/domains/www.example.com/config": config(false),
+    "GET /v8/certs": certs(list),
+  });
+}
+
 describe("vercelDomainProvider", () => {
   it("refuses to run without a token or project, and says so without a value", async () => {
     const f = vi.fn();
@@ -35,9 +50,11 @@ describe("vercelDomainProvider", () => {
         body: { name: "example.com", verified: false, verification: [{ type: "TXT", domain: "_vercel.example.com", value: "vc-domain-verify=abc" }] },
       },
       "GET /v6/domains/example.com/config": config(true),
+      "GET /v6/domains/www.example.com/config": config(true),
     });
     const state = await vercelDomainProvider({ env, fetch: f as unknown as typeof fetch }).attach("example.com");
     expect(state.status).toBe("verifying");
+    expect(state.ssl).toBe("pending");
     expect(state.records).toEqual([
       { type: "A", name: "@", value: "76.76.21.21" },
       { type: "CNAME", name: "www", value: "cname.vercel-dns.com" },
@@ -53,16 +70,84 @@ describe("vercelDomainProvider", () => {
   });
 
   it("verified and configured is the only verified", async () => {
-    const f = routes({
-      "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { name: "example.com", verified: true } },
-      "GET /v6/domains/example.com/config": config(false),
-    });
-    expect((await vercelDomainProvider({ env, fetch: f as unknown as typeof fetch }).check("example.com")).status).toBe("verified");
+    const f = verifiedWith([]);
+    expect((await vercelDomainProvider({ env, fetch: f as unknown as typeof fetch, now: () => NOW }).check("example.com")).status).toBe("verified");
     const g = routes({
       "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { name: "example.com", verified: true } },
       "GET /v6/domains/example.com/config": config(true),
+      "GET /v6/domains/www.example.com/config": config(false),
     });
     expect((await vercelDomainProvider({ env, fetch: g as unknown as typeof fetch }).check("example.com")).status).toBe("misconfigured");
+  });
+
+  it("www misconfigured is a fix too, and the CNAME is the one Vercel recommends for www itself", async () => {
+    const f = routes({
+      "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { name: "example.com", verified: true } },
+      "GET /v6/domains/example.com/config": config(false),
+      "GET /v6/domains/www.example.com/config": {
+        status: 200,
+        body: { misconfigured: true, recommendedIPv4: [], recommendedCNAME: [{ rank: 2, value: "cname.vercel-dns.com." }, { rank: 1, value: "d1a2b3c4.vercel-dns-017.com." }] },
+      },
+    });
+    const state = await vercelDomainProvider({ env, fetch: f as unknown as typeof fetch }).check("example.com");
+    expect(state.status).toBe("misconfigured");
+    expect(state.records).toEqual([
+      { type: "A", name: "@", value: "76.76.21.21" },
+      { type: "CNAME", name: "www", value: "d1a2b3c4.vercel-dns-017.com" },
+    ]);
+    // No certificate read while the records are wrong: Vercel cannot issue one yet.
+    expect(f.mock.calls.some(([u]) => new URL(String(u)).pathname === "/v8/certs")).toBe(false);
+  });
+
+  it("SSL is issued only when a current cert names the apex and www", async () => {
+    const check = (list: unknown[]) => vercelDomainProvider({ env, fetch: verifiedWith(list) as unknown as typeof fetch, now: () => NOW }).check("example.com");
+    expect((await check([cert(["example.com", "www.example.com"])])).ssl).toBe("issued");
+    expect((await check([cert(["example.com"]), cert(["*.example.com"])])).ssl).toBe("issued");
+    expect((await check([cert(["EXAMPLE.com."]), cert(["www.example.com"])])).ssl).toBe("issued");
+    // Apex only, www still waiting.
+    expect((await check([cert(["example.com"])])).ssl).toBe("pending");
+    // A wildcard never covers the apex.
+    expect((await check([cert(["*.example.com"])])).ssl).toBe("pending");
+    // Someone else's names.
+    expect((await check([cert(["notexample.com", "www.notexample.com"]), cert(["sub.example.com"])])).ssl).toBe("pending");
+    expect((await check([])).ssl).toBe("pending");
+  });
+
+  it("SSL failed is an expired apex cert with no current one; an unstated expiry never counts as issued", async () => {
+    const check = (list: unknown[]) => vercelDomainProvider({ env, fetch: verifiedWith(list) as unknown as typeof fetch, now: () => NOW }).check("example.com");
+    expect((await check([cert(["example.com", "www.example.com"], NOW.getTime() - 1)])).ssl).toBe("failed");
+    expect((await check([cert(["example.com", "www.example.com"], NOW.getTime() - 1), cert(["example.com", "www.example.com"])])).ssl).toBe("issued");
+    expect((await check([{ cns: ["example.com", "www.example.com"], expiration: "2026-01-01T00:00:00.000Z" }])).ssl).toBe("failed");
+    expect((await check([{ cns: ["example.com", "www.example.com"], expiration: "2027-06-01T00:00:00.000Z" }])).ssl).toBe("issued");
+    expect((await check([{ cns: ["example.com", "www.example.com"] }])).ssl).toBe("pending");
+  });
+
+  it("reads the certificate list page by page with the team id, and a malformed list is unavailable", async () => {
+    const pages: unknown[] = [
+      { certs: [cert(["other.com"])], pagination: { next: 1700000000000 } },
+      { certs: [cert(["example.com", "www.example.com"])], pagination: { next: null } },
+    ];
+    let page = 0;
+    const base = verifiedWith([]);
+    const f = vi.fn(async (url: string, init: RequestInit) => {
+      if (new URL(url).pathname === "/v8/certs") return new Response(JSON.stringify(pages[page++]), { status: 200 });
+      return base(url, init);
+    });
+    expect((await vercelDomainProvider({ env, fetch: f as unknown as typeof fetch, now: () => NOW }).check("example.com")).ssl).toBe("issued");
+    const certUrls = f.mock.calls.map(([u]) => new URL(String(u))).filter((u) => u.pathname === "/v8/certs");
+    expect(certUrls.map((u) => [u.searchParams.get("teamId"), u.searchParams.get("limit"), u.searchParams.get("until")])).toEqual([
+      ["team_1", "100", null],
+      ["team_1", "100", "1700000000000"],
+    ]);
+    for (const [u] of f.mock.calls) expect(String(u)).not.toContain(TOKEN);
+
+    const bad = routes({
+      "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { name: "example.com", verified: true } },
+      "GET /v6/domains/example.com/config": config(false),
+      "GET /v6/domains/www.example.com/config": config(false),
+      "GET /v8/certs": { status: 200, body: { certs: [{ cns: "example.com" }] } },
+    });
+    await expect(vercelDomainProvider({ env, fetch: bad as unknown as typeof fetch }).check("example.com")).rejects.toMatchObject({ kind: "unavailable" });
   });
 
   it("a domain held by another project is taken", async () => {

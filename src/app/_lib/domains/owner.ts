@@ -1,12 +1,17 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import { PREVIEW_STATE, publishStore, type PublishState } from "@/app/_lib/publish/store";
 import { ownerDomainInput } from "@/lib/domains/host";
+import { forgetCustomDomain, resolveCustomDomain } from "@/lib/domains/resolve";
 import { DbError, type TenantDomainRow, type TenantDomainsTable } from "@/lib/providers/db";
 import { DomainProviderError, selectDomainProvider, type DomainProvider } from "@/lib/providers/domains";
+import type { OwnerDomainView } from "./display";
+
+export { domainDisplay, liveDomainOf, type DomainDisplay, type OwnerDomainView } from "./display";
 
 /**
- * The owner's own domain on /account (ADR-0030). Every function takes the
- * session's slug; nothing here reads a slug from the form.
+ * The owner's own domain on /account (ADR-0030, ADR-0035). Every function
+ * takes the session's slug; nothing here reads a slug from the form.
  */
 
 export const ATTACH_LIMIT_PER_HOUR = 5;
@@ -18,6 +23,10 @@ export interface DomainDeps {
   readonly provider?: DomainProvider;
   readonly now?: () => Date;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** The tenant's publish state (ADR-0034). Defaults to the publish store. */
+  readonly publishState?: (slug: string) => Promise<PublishState>;
+  /** The edge resolver, asked whether the domain serves this tenant now. Defaults to `resolveCustomDomain`. */
+  readonly resolve?: (domain: string) => Promise<string | null>;
 }
 
 function tableOf(deps: DomainDeps): TenantDomainsTable | null {
@@ -25,29 +34,55 @@ function tableOf(deps: DomainDeps): TenantDomainsTable | null {
   return selectDataBackend() === "postgres" ? storeDb().tenantDomains : null;
 }
 
-/**
- * A domain can be connected only once the site is published and the plan is
- * active in live mode: the same conditions `resolve_custom_domain` serves on,
- * so the section never says Connected for a domain that would not serve.
- */
-export function domainsAvailable(sub: DomainSub): boolean {
-  return sub.state === "active" && sub.publishedAt !== null && sub.live === true;
+/** An unreadable publish state reads as not published: the gate fails closed. */
+async function publishStateOf(slug: string, deps: DomainDeps): Promise<PublishState> {
+  try {
+    return await (deps.publishState ?? ((s: string) => publishStore().state(s)))(slug);
+  } catch {
+    return PREVIEW_STATE;
+  }
 }
 
-type DomainSub = Pick<SubscriptionRecord, "state" | "publishedAt" | "live">;
+type DomainSub = Pick<SubscriptionRecord, "state" | "live">;
 
-export type OwnerDomainView =
-  | { kind: "not_yet" }
-  | { kind: "unsupported" }
-  | { kind: "none" }
-  | { kind: "connected"; row: TenantDomainRow };
+/**
+ * Why the form is closed. `not_live`: the site is not published and live on
+ * an active plan (ADR-0034's own test, `isLiveForOwner`). `plan`: the site is
+ * live but the plan is not in live mode, so `resolve_custom_domain` would
+ * never serve the domain; the card calls it Coming soon, never "once your
+ * site is live".
+ */
+export type DomainGate = { ok: true } | { ok: false; reason: "not_live" | "plan" };
+
+/** The same conditions `resolve_custom_domain` (0027) serves on, from the tenant's publish state and its plan. */
+export function domainGate(sub: DomainSub, publish: PublishState): DomainGate {
+  if (!(publish.status === "live" && publish.publishedAt !== null && sub.state === "active")) return { ok: false, reason: "not_live" };
+  if (sub.live !== true) return { ok: false, reason: "plan" };
+  return { ok: true };
+}
+
+export function domainsAvailable(sub: DomainSub, publish: PublishState): boolean {
+  return domainGate(sub, publish).ok;
+}
 
 export async function ownerDomainView(slug: string, sub: DomainSub, deps: DomainDeps = {}): Promise<OwnerDomainView> {
-  if (!domainsAvailable(sub)) return { kind: "not_yet" };
+  const gate = domainGate(sub, await publishStateOf(slug, deps));
+  if (!gate.ok) return { kind: "not_yet", reason: gate.reason };
   const table = tableOf(deps);
   if (table === null) return { kind: "unsupported" };
   const row = await table.getForTenant(slug);
-  return row ? { kind: "connected", row } : { kind: "none" };
+  if (!row) return { kind: "none" };
+  return { kind: "connected", row, serving: await servesTenant(slug, row, deps) };
+}
+
+/** Asked only when nothing else stands between the owner and the live line. Any error is not serving. */
+async function servesTenant(slug: string, row: TenantDomainRow, deps: DomainDeps): Promise<boolean> {
+  if (row.status !== "verified" || row.ssl !== "issued") return false;
+  try {
+    return (await (deps.resolve ?? ((d: string) => resolveCustomDomain(d)))(row.domain)) === slug;
+  } catch {
+    return false;
+  }
 }
 
 export type DomainActionResult =
@@ -65,7 +100,7 @@ export async function connectOwnerDomain(
   raw: string,
   deps: DomainDeps = {},
 ): Promise<DomainActionResult> {
-  if (!domainsAvailable(sub)) return { ok: false, reason: "not_yet" };
+  if (!domainsAvailable(sub, await publishStateOf(slug, deps))) return { ok: false, reason: "not_yet" };
   const table = tableOf(deps);
   if (table === null) return { ok: false, reason: "unsupported" };
   const parsed = ownerDomainInput(raw, deps.env);
@@ -88,7 +123,7 @@ export async function connectOwnerDomain(
   const provider = deps.provider ?? selectDomainProvider();
   try {
     const state = await provider.attach(domain);
-    await table.updateState(slug, domain, { status: state.status, records: state.records, at: now });
+    await table.updateState(slug, domain, { status: state.status, records: state.records, ssl: state.ssl, at: now });
     await table.logEvent(slug, { domain, action: "attach", actor, result: state.status, at: now });
     return { ok: true };
   } catch (error) {
@@ -104,7 +139,7 @@ export async function connectOwnerDomain(
 }
 
 export async function checkOwnerDomain(slug: string, actor: string, sub: DomainSub, deps: DomainDeps = {}): Promise<DomainActionResult> {
-  if (!domainsAvailable(sub)) return { ok: false, reason: "not_yet" };
+  if (!domainsAvailable(sub, await publishStateOf(slug, deps))) return { ok: false, reason: "not_yet" };
   const table = tableOf(deps);
   if (table === null) return { ok: false, reason: "unsupported" };
   const row = await table.getForTenant(slug);
@@ -114,7 +149,9 @@ export async function checkOwnerDomain(slug: string, actor: string, sub: DomainS
   const provider = deps.provider ?? selectDomainProvider();
   try {
     const state = await provider.check(row.domain);
-    await table.updateState(slug, row.domain, { status: state.status, records: state.records, at: now });
+    await table.updateState(slug, row.domain, { status: state.status, records: state.records, ssl: state.ssl, at: now });
+    // A change of state is a change of mapping (ADR-0001): this isolate asks again.
+    if (state.status !== row.status) forgetCustomDomain(row.domain);
     await table.logEvent(slug, { domain: row.domain, action: "check", actor, result: state.status, at: now });
     return { ok: true };
   } catch (error) {
@@ -145,6 +182,9 @@ export async function removeTenantDomain(
     return { ok: false, reason: "provider" };
   }
   await table.remove(slug, row.domain);
+  // ADR-0001: drop this isolate's cached answer now. The site route checks
+  // the domain row on every published request, so other isolates refuse too.
+  forgetCustomDomain(row.domain);
   await table.logEvent(slug, { domain: row.domain, action, actor, result: "removed", at: now });
   return { ok: true };
 }

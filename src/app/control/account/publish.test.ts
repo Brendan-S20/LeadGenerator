@@ -140,7 +140,7 @@ describe("the status panel", () => {
     facts: "off",
     saleHeld: false,
     checkoutLive: false,
-    domain: { kind: "not_yet" },
+    domain: { kind: "not_yet", reason: "not_live" },
     quoteFormLive: false,
     change: null,
     paymentConfirming: false,
@@ -154,7 +154,11 @@ describe("the status panel", () => {
   });
 
   it("a verified domain on a site that is not live is not public", () => {
-    const verified = { kind: "connected", row: { slug: SLUG, domain: "alpha.com", status: "verified", records: [], lastCheckedAt: null, verifiedAt: null, createdAt: AT.toISOString() } } as StatusPanelInput["domain"];
+    const verified = {
+      kind: "connected",
+      row: { slug: SLUG, domain: "alpha.com", status: "verified", records: [], lastCheckedAt: null, verifiedAt: null, createdAt: AT.toISOString(), ssl: "issued" },
+      serving: true,
+    } as StatusPanelInput["domain"];
     expect(site({ ...base, domain: verified, publicHost: null })).toBe("Private link only");
     expect(site({ ...base, domain: verified, publicHost: "alpha.com" })).toBe("Public at alpha.com");
   });
