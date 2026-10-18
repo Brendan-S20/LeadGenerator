@@ -236,6 +236,8 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   const kind = (data as { kind?: unknown }).kind;
   if (kind === "lead_purge_unfinished") return leadPurgeAlertProblemOf(data, invalid);
   if (kind === "duplicate_checkout") return duplicateCheckoutAlertProblemOf(data, invalid);
+  if (kind === "intake_received") return intakeReceivedAlertProblemOf(data, invalid);
+  if (kind === "intake_purge_unfinished") return intakePurgeAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -281,6 +283,45 @@ function duplicateCheckoutAlertProblemOf(data: object, invalid: (why: string) =>
   if (d.eventId !== null && (typeof d.eventId !== "string" || !STRIPE_EVENT_ID.test(d.eventId))) return invalid("names a Stripe event id or null");
   if (typeof d.live !== "boolean") return invalid("needs live as true or false");
   if (!isDate(d.detectedAt)) return invalid("needs the time it was found");
+  return null;
+}
+
+const INTAKE_RECEIVED_KEYS = ["businessName", "city", "kind", "link", "receivedAt", "state", "trade"];
+const STATE_CODE = /^[A-Z]{2}$/;
+const INTAKE_LIST_LINK = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/ops\/intake$/;
+/** No control character (so nothing can break a header line) and no `@` (so no address rides in a name). */
+const PLAIN_LINE = /^[^\u0000-\u001f\u007f@]+$/;
+
+/** One plain line, and no `://`, so a sender cannot put a link in our inbox (docs/03, amendment 2026-10-17). */
+const plainLine = (value: unknown, max: number): boolean =>
+  typeof value === "string" && value.trim() !== "" && value.length <= max && PLAIN_LINE.test(value) && !value.includes("://");
+
+/**
+ * The new request kind (issue #39). Exactly its seven keys; a business name,
+ * trade label and city, each one plain line within the form's caps; a two
+ * letter state or null; the intake list link and nothing else; a time. No
+ * key for a phone number, an email, an owner name or a license number.
+ */
+function intakeReceivedAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, INTAKE_RECEIVED_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { businessName: unknown; trade: unknown; city: unknown; state: unknown; link: unknown; receivedAt: unknown };
+  if (!plainLine(d.businessName, 120)) return invalid("names the business on one plain line");
+  if (!plainLine(d.trade, 60)) return invalid("names the trade on one plain line");
+  if (!plainLine(d.city, 80)) return invalid("names the city on one plain line");
+  if (d.state !== null && (typeof d.state !== "string" || !STATE_CODE.test(d.state))) return invalid("names a two letter state or null");
+  if (typeof d.link !== "string" || !INTAKE_LIST_LINK.test(d.link)) return invalid("links only to the ops intake list");
+  if (!isDate(d.receivedAt)) return invalid("needs the time it was received");
+  return null;
+}
+
+const INTAKE_PURGE_KEYS = ["checkedAt", "kind", "reason"];
+
+/** The request purge kind (issue #39): a time and why. No count, no id. */
+function intakePurgeAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, INTAKE_PURGE_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { checkedAt: unknown; reason: unknown };
+  if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
+  if (d.reason !== "no_delete_grant" && d.reason !== "failed") return invalid("needs a known reason");
   return null;
 }
 

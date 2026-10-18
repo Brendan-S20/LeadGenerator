@@ -6,6 +6,7 @@ import { takeSlots } from "@/app/_lib/accounts/throttle";
 import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { intakeStoreFor } from "@/app/_lib/intake/store";
 import { submitIntake, type IntakeState } from "@/app/_lib/intake/submit";
+import { alertIntakeReceived, defaultIntakeAlertDeps } from "@/app/_lib/ops/intake-alert";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -22,7 +23,9 @@ function clientKey(h: Headers): string {
  * The /start form's action. Checks the same gate the page does, because an
  * action is reachable by POST whether or not the page serves. On success it
  * redirects to `/start?sent=1`, so a reload does not post again. Logs a
- * timestamp only: never a name, an email, or a phone number.
+ * timestamp only: never a name, an email, or a phone number. Each stored
+ * request sends one new request alert to the support inbox (issue #39,
+ * `src/app/_lib/ops/intake-alert.ts`); a failed alert never loses the request.
  */
 export async function submitStartAction(_prev: IntakeState, form: FormData): Promise<IntakeState> {
   if (!startFormServesNow()) return { status: "unavailable" };
@@ -30,6 +33,7 @@ export async function submitStartAction(_prev: IntakeState, form: FormData): Pro
     store: intakeStoreFor(),
     throttle: (rules) => takeSlots(rules),
     client: clientKey(await headers()),
+    notify: (record) => alertIntakeReceived(record, defaultIntakeAlertDeps()),
   });
   if (result.status !== "sent") return result;
   console.log(`[intake] ${new Date().toISOString()}`);

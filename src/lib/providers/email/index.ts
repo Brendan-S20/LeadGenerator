@@ -56,6 +56,10 @@ export {
   buildLeadPurgeAlert,
   type DuplicateCheckoutAlertData,
   buildDuplicateCheckoutAlert,
+  type IntakeReceivedAlertData,
+  buildIntakeReceivedAlert,
+  type IntakePurgeAlertData,
+  buildIntakePurgeAlert,
   type LeadReceivedEmailData,
 } from "./templates";
 

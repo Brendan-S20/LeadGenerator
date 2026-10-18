@@ -27,6 +27,8 @@ import { silentEmailLogger } from "./log";
 import { renderMail, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
 import {
   buildDuplicateCheckoutAlert,
+  buildIntakePurgeAlert,
+  buildIntakeReceivedAlert,
   buildLeadPurgeAlert,
   buildOpsAlert,
   buildOwnerLedgerAlert,
@@ -183,7 +185,8 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   const SRC = join(process.cwd(), "src");
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
-  const NAMES = /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+  const NAMES =
+    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];
@@ -210,6 +213,8 @@ describe("O3: no customer-facing module can build an ops alert", () => {
     expect(NAMES.test('import { buildOwnerLedgerAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildLeadPurgeAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildDuplicateCheckoutAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildIntakeReceivedAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildIntakePurgeAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('const t = "ops_alert";')).toBe(true);
     expect(NAMES.test("const opsAlertCount = 1;")).toBe(false);
   });
@@ -452,5 +457,93 @@ describe("paid duplicate kind: buildDuplicateCheckoutAlert, O1 to O3, identifier
     const message = buildDuplicateCheckoutAlert(dupData(), ENV)!;
     await refusedByBoth({ ...message, to: "owner@alpha.example" }, ENV, "invalid_request", "a customer address");
     await refusedByBoth(message, {}, "not_configured", "unset");
+  });
+});
+
+// ---------------------------------------------------------- intake_received (issue #39)
+
+const RECEIVED = new Date("2026-10-18T14:05:00.000Z");
+const intakeData = (over: Record<string, unknown> = {}) => ({
+  kind: "intake_received" as const,
+  businessName: "Alpha Roofing",
+  trade: "Roofing",
+  city: "Lansing",
+  state: "MI",
+  link: "https://customerready.app/ops/intake",
+  receivedAt: RECEIVED,
+  ...over,
+});
+
+describe("new request kind: buildIntakeReceivedAlert, O1 and O3, no contact details (issue #39)", () => {
+  it("builds the ops_alert template to OPS_ALERT_TO only, and nothing when unset", () => {
+    expect(buildIntakeReceivedAlert(intakeData(), ENV)).toEqual({ to: INBOX, template: "ops_alert", data: intakeData() });
+    expect(buildIntakeReceivedAlert(intakeData(), {})).toBeNull();
+  });
+
+  it("sends through both adapters to the configured inbox, with no reply-to", async () => {
+    const { smtp, fake, mails } = adapters(ENV);
+    const message = buildIntakeReceivedAlert(intakeData(), ENV)!;
+    await fake.send(message);
+    await smtp.send(message);
+    expect(mails.map((m) => [m.to, m.replyTo])).toEqual([[INBOX, undefined]]);
+    expect(readdirSync(dir)).toHaveLength(1);
+  });
+
+  it("renders the business, trade, city, state and the intake list link, and no address", () => {
+    const { subject, text } = renderMail(buildIntakeReceivedAlert(intakeData(), ENV)!);
+    expect(subject).toBe("CustomerReady: new start form request from Alpha Roofing");
+    expect(text).toContain("Business: Alpha Roofing");
+    expect(text).toContain("Trade: Roofing");
+    expect(text).toContain("Where: Lansing, MI");
+    expect(text).toContain("https://customerready.app/ops/intake");
+    expect(`${subject}\n${text}`).not.toContain("@");
+    expect(`${subject}\n${text}`.includes(String.fromCharCode(0x2014))).toBe(false);
+    expect(renderMail(buildIntakeReceivedAlert(intakeData({ state: null }), ENV)!).text).toContain("Where: Lansing\n");
+  });
+
+  const intake = (over: Record<string, unknown>): EmailMessage => ({ to: INBOX, template: "ops_alert", data: intakeData(over) } as unknown as EmailMessage);
+  const widened: Array<[string, EmailMessage]> = [
+    ["a phone number riding along", intake({ phone: "5175550100" })],
+    ["an email riding along", intake({ email: "owner@alpha.example" })],
+    ["a license riding along", intake({ license: "2101234567" })],
+    ["an owner name riding along", intake({ ownerName: "Pat Doe" })],
+    ["an address inside the business name", intake({ businessName: "owner@alpha.example" })],
+    ["a line break in the business name", intake({ businessName: "Alpha\r\nBcc: x" })],
+    ["a link in the business name", intake({ businessName: "Alpha https://evil.example" })],
+    ["a link in the city", intake({ city: "ftp://evil.example" })],
+    ["an empty city", intake({ city: " " })],
+    ["a state that is not a code", intake({ state: "Michigan" })],
+    ["a link anywhere else", intake({ link: "https://evil.example/ops/intake?x=1" })],
+    ["a link over http", intake({ link: "http://customerready.app/ops/intake" })],
+    ["no time", intake({ receivedAt: "now" })],
+  ];
+  for (const [label, message] of widened) {
+    it(`refused by both adapters: ${label}`, async () => {
+      await refusedByBoth(message, ENV, "invalid_request", label);
+    });
+  }
+});
+
+// ---------------------------------------------------------- intake_purge_unfinished (issue #39)
+
+describe("request purge kind: buildIntakePurgeAlert, why and when only (issue #39)", () => {
+  const purgeData = (reason: "no_delete_grant" | "failed") => ({ kind: "intake_purge_unfinished" as const, checkedAt: RECEIVED, reason });
+
+  it("builds to OPS_ALERT_TO only and renders the reason with no business or count", () => {
+    expect(buildIntakePurgeAlert(purgeData("failed"), {})).toBeNull();
+    const grant = renderMail(buildIntakePurgeAlert(purgeData("no_delete_grant"), ENV)!);
+    expect(grant.subject).toBe("CustomerReady ops alert: the request purge did not run");
+    expect(grant.text).toContain("0034_intake_retention.sql is not applied");
+    expect(grant.text).toContain("180 days");
+    const failed = renderMail(buildIntakePurgeAlert(purgeData("failed"), ENV)!);
+    expect(failed.text).toContain("A step of the purge failed.");
+    expect(`${failed.text}${grant.text}`).not.toMatch(/https?:|@/);
+  });
+
+  it("refuses a count, an id or an unknown reason", async () => {
+    const msg = (data: Record<string, unknown>) => ({ to: INBOX, template: "ops_alert", data } as unknown as EmailMessage);
+    await refusedByBoth(msg({ ...purgeData("failed"), count: 3 }), ENV, "invalid_request", "a count");
+    await refusedByBoth(msg({ ...purgeData("failed"), reason: "other" }), ENV, "invalid_request", "a reason");
+    await refusedByBoth(msg({ ...purgeData("failed"), id: ID_1 }), ENV, "invalid_request", "an id");
   });
 });
