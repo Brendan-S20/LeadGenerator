@@ -4,6 +4,7 @@ import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
 import { LEAD_PATH, SURFACE_HEADER } from "@/app/_lib/leads/contract";
 import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
 import { resolveCustomDomain } from "@/lib/domains/resolve";
+import { isPublicTenant } from "@/lib/domains/published";
 
 /**
  * Host-based multi-tenant routing. ADR-0001.
@@ -19,6 +20,11 @@ import { resolveCustomDomain } from "@/lib/domains/resolve";
  * and `Cache-Control: no-store`. The no-store matters as much as the token: a
  * shared cache holding one tenant's preview and replaying it to a visitor with
  * no token would defeat the gate without anyone editing this file.
+ *
+ * A published tenant (ADR-0034) is the one exception on its own subdomain:
+ * `resolve_published_tenant` says it is live, published and paid, and it
+ * serves with no token. The renderer then sets its headers; `no-store`
+ * stays on, so an unpublish is never outlived by a cached copy.
  *
  * The two exceptions are `/_fonts/<hash>.woff2` (INV-30 B3) and
  * `/_icon/v1/<theme>-<accent>-<initials>.svg` (the tenant favicon, BACKLOG
@@ -57,9 +63,15 @@ export const config = {
   matcher: ["/((?!_next/static|_next/image|api/|_vercel).*)"],
 };
 
-/** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
-/** Set by the middleware on a resolved custom domain only (ADR-0030). */
+/**
+ * Set by the middleware on a published host only: a resolved custom domain
+ * (ADR-0030) or a published tenant's own subdomain (ADR-0034). The name is
+ * ADR-0030's; the renderer reads it as "this request is the published site"
+ * and indexes only when `PUBLIC_SITES_INDEXABLE` is also true.
+ */
 export const INDEXABLE_HEADER = "x-northlight-indexable";
+
+/** The tenant-host path stock variants are served from (ADR-0020 decision 5). */
 
 export const MEDIA_PATH_PREFIX = "/_media";
 
@@ -270,6 +282,12 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const slug = tenantSlugFromHost(host);
   if (slug !== null) {
     if (slug === "") return refuse(false);
+    // ADR-0034: a published tenant serves here with no share token. The one
+    // SQL rule `resolve_published_tenant` (0032) decides; a yes is never
+    // cached, so an unpublish takes effect on the next request. Every other
+    // answer, files mode, an error or a timeout falls through to the gate
+    // below, which is exactly what an unpublished tenant always got.
+    if (await isPublicTenant(slug)) return renderTenant(req, url, slug, { published: true });
     return gatedPreview(req, url, slug);
   }
 
@@ -297,7 +315,7 @@ async function customDomain(req: NextRequest, url: URL, rawHost: string): Promis
     target.search = url.search;
     return NextResponse.redirect(target, 308);
   }
-  return renderTenant(req, url, slug, { indexable: true });
+  return renderTenant(req, url, slug, { published: true });
 }
 
 /**
@@ -405,7 +423,7 @@ async function gatedPreview(req: NextRequest, url: URL, slug: string): Promise<N
     return res;
   }
 
-  return renderTenant(req, url, slug, { indexable: false });
+  return renderTenant(req, url, slug, { published: false });
 }
 
 /**
@@ -459,11 +477,19 @@ function unpublishedHeaders(res: NextResponse): NextResponse {
   return res;
 }
 
+/**
+ * The rewrite to the renderer. `published` is true only on the two branches
+ * whose SQL rule said so: a resolved custom domain (ADR-0030) and a
+ * published tenant's own subdomain (ADR-0034). Only then does the renderer
+ * serve the publish render (no preview banner) and decide robots from
+ * `PUBLIC_SITES_INDEXABLE`; every other response carries the preview's
+ * noindex and no-store from here.
+ */
 function renderTenant(
   req: NextRequest,
   url: URL,
   slug: string,
-  opts: { indexable: boolean },
+  opts: { published: boolean },
 ): NextResponse {
   const target = new URL(url.toString());
   target.pathname = `/site${url.pathname}`;
@@ -478,21 +504,21 @@ function renderTenant(
   const forwarded = new Headers(req.headers);
   forwarded.set("x-northlight-host", host);
   forwarded.set("x-northlight-slug", slug);
-  // ADR-0028 decision 2, LF5: which surface this is. Every tenant request
-  // served today passes the share-token preview gate, so it is a preview, and
-  // a quote form never collects on one. `set` replaces any value a visitor
-  // sent. The day public serving ships, its own branch sets "public" here,
-  // reviewed with LF1 to LF10 (`src/app/_lib/leads/inert-today.test.ts` pins
-  // that nothing does today).
+  // ADR-0028 decision 2, LF5: which surface this is, for the quote form. It
+  // stays "preview" on every branch, published ones included: turning the
+  // form on is ADR-0028's own reviewed step with LF1 to LF10, not part of
+  // publishing (ADR-0034 decision 7). `set` replaces any value a visitor
+  // sent (`src/app/_lib/leads/inert-today.test.ts` pins that nothing sets
+  // "public").
   forwarded.set(SURFACE_HEADER, "preview");
-  // ADR-0030: only a resolved custom domain is indexable. `set` and `delete`
-  // replace any value a visitor sent.
-  if (opts.indexable) forwarded.set(INDEXABLE_HEADER, "1");
+  // ADR-0030 and ADR-0034: the published flag, set only on a branch whose
+  // SQL rule answered. `set` and `delete` replace any value a visitor sent.
+  if (opts.published) forwarded.set(INDEXABLE_HEADER, "1");
   else forwarded.delete(INDEXABLE_HEADER);
 
   const res = NextResponse.rewrite(target, { request: { headers: forwarded } });
   res.headers.set("x-northlight-host", host);
   res.headers.set("x-northlight-slug", slug);
-  if (!opts.indexable) unpublishedHeaders(res);
+  if (!opts.published) unpublishedHeaders(res);
   return res;
 }

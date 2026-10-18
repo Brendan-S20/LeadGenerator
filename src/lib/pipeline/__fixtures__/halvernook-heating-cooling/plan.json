@@ -1,0 +1,74 @@
+{
+  "tone": "plainspoken",
+  "theme": "foundry",
+  "pack": "trades_emergency",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Halvernook Heating and Cooling",
+      "navLabel": "Home",
+      "purpose": "Get a Halvernook homeowner with no heat to call now, and show when a technician will come.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "availability",
+        "services",
+        "reviews",
+        "service_area",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/furnace-and-boiler-repair",
+      "title": "Furnace and Boiler Repair",
+      "navLabel": "Furnaces",
+      "purpose": "The caller whose furnace or boiler quit in the cold. What happens next and what it costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/heat-pumps",
+      "title": "Heat Pumps",
+      "navLabel": "Heat Pumps",
+      "purpose": "Ductless heat pumps put in or repaired, and what one room costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/tune-ups",
+      "title": "Yearly Tune-Ups",
+      "navLabel": "Tune-Ups",
+      "purpose": "Furnace and boiler cleaning before winter, and what it costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the town served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

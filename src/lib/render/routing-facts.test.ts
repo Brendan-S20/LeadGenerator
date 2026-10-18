@@ -102,9 +102,11 @@ function renderAll(fixture: string, g: Generated, facts: BusinessFacts, theme: (
 }
 
 describe("routing-only facts never reach a page (ADR-0027)", () => {
-  it("covers the six samples, vandenberg and bare-listing", () => {
-    expect(FIXTURES).toHaveLength(8);
-    expect(FIXTURES).toEqual(expect.arrayContaining(["vandenberg-roofing", "bare-listing"]));
+  it("covers the three served samples, the six test samples, vandenberg and bare-listing", () => {
+    expect(FIXTURES).toHaveLength(11);
+    expect(FIXTURES).toEqual(
+      expect.arrayContaining(["vandenberg-roofing", "bare-listing", "tessaloma-plumbing", "cobbanridge-roofing", "halvernook-heating-cooling"]),
+    );
   });
 
   it.each(FIXTURES)("%s renders byte-identical with and without every routing-only key value", (fixture) => {

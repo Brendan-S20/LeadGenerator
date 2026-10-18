@@ -37,6 +37,7 @@ import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
+import { postgresPublishing } from "./publishing-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1287,6 +1288,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   const changeRequests = postgresChangeRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const publishing = postgresPublishing({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -2137,6 +2139,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     siteLeads,
     changeRequests,
     tenantDomains,
+    publishing,
   };
 }
 

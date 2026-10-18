@@ -969,10 +969,31 @@ function reviewsEmptyPlate(): string {
   </div>`;
 }
 
+/**
+ * The empty reviews plate on a sample (SG1 flag, issue #43): the same dashed
+ * plate, no star, addressed to a prospect looking at a made-up business
+ * rather than to an owner. The Google reviews are labelled coming soon,
+ * since no tenant has a review feed yet (SG7: no Coming feature shown as
+ * working). Drawn from the flag, so a real preview keeps its own plate.
+ */
+export const SAMPLE_REVIEWS_LEAD = "Reviews (coming soon).";
+export const SAMPLE_REVIEWS_TEXT =
+  "This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.";
+
+function sampleReviewsPlate(): string {
+  return `<div class="review-empty">
+    <span class="review-empty-dot" aria-hidden="true"></span>
+    <p><strong>${esc(SAMPLE_REVIEWS_LEAD)}</strong> ${esc(SAMPLE_REVIEWS_TEXT)}</p>
+  </div>`;
+}
+
 function reviewsBlock(ctx: Ctx): string {
   const { proof } = ctx;
   const list = proof?.reviews ?? [];
-  if (list.length === 0) return ctx.preview ? reviewsEmptyPlate() : "";
+  if (list.length === 0) {
+    if (ctx.facts.sample === true) return sampleReviewsPlate();
+    return ctx.preview ? reviewsEmptyPlate() : "";
+  }
   const attribution = reviewAttribution(proof);
   /* The link belongs under Google's own reviews, and the displayed list decides
      that, not the feed. Under text we wrote, "Read them on Google" invites the
@@ -2536,6 +2557,10 @@ function stickyBar(
   pages: SitePage[],
 ): string {
   if (!facts.phone) return "";
+  /* Issue #43: a sample leaves the bar out. The plans' tap-to-call line is
+     still upcoming (PHONE_EVERY_PAGE_CONFIRMED), so a demo sent to a prospect
+     does not show it as working. The page's own call buttons stay. */
+  if (facts.sample === true) return "";
   const digits = facts.phone.replace(/\D/g, "").slice(-10);
   const links: string[] = [`<a href="tel:+1${digits}">Call</a>`];
 

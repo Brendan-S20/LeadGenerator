@@ -30,6 +30,7 @@ export type NextStepKey =
   | "fact_report"
   | "choose_plan"
   | "update_card"
+  | "review_site"
   | "connect_domain"
   | "finish_domain"
   | "change_request"
@@ -76,6 +77,14 @@ export interface StatusPanelInput {
    * plan to choose, so it agrees with the status card under it.
    */
   readonly paymentConfirming: boolean;
+  /**
+   * ADR-0034: the address the site is public at while it is live (the
+   * verified custom domain, else `<slug>.customerready.app`), or null while
+   * it is not. Omitted, the Site row reads the domain view alone, as before.
+   */
+  readonly publicHost?: string | null;
+  /** ADR-0034: the review step is open and these pages are not confirmed yet. Omitted, false. */
+  readonly reviewNeeded?: boolean;
 }
 
 /**
@@ -90,6 +99,7 @@ export const PANEL_ANCHORS = Object.freeze({
   updateCard: "#update-card",
   domain: "#domain-h",
   changes: "#change-requests-h",
+  publish: "#publish-h",
 });
 
 export const TEST_MODE_DETAIL = "Test mode, no card charged";
@@ -164,8 +174,10 @@ function publicDomain(domain: OwnerDomainView): string | null {
   return domain.kind === "connected" && domain.row.status === "verified" ? domain.row.domain : null;
 }
 
-function siteRow({ domain }: StatusPanelInput): StatusRow {
-  const host = publicDomain(domain);
+function siteRow({ domain, publicHost }: StatusPanelInput): StatusRow {
+  // With the publish read given, public only while live (ADR-0034): a
+  // verified domain on a site that is not live serves nothing.
+  const host = publicHost !== undefined ? publicHost : publicDomain(domain);
   return row("site", "Site", host ? `Public at ${host}` : SITE_PRIVATE);
 }
 
@@ -220,6 +232,7 @@ export function nextStep(input: StatusPanelInput): NextStep {
   }
   if (subscription.state === "past_due") return step("update_card", "Update your card", PANEL_ANCHORS.updateCard);
   if (subscription.state !== "active") return NONE;
+  if (input.reviewNeeded === true) return step("review_site", "Review your site and publish it", PANEL_ANCHORS.publish);
   if (domain.kind === "none") return step("connect_domain", "Connect your domain", PANEL_ANCHORS.domain);
   if (domain.kind === "connected" && domain.row.status !== "verified") {
     return step("finish_domain", "Finish connecting your domain", PANEL_ANCHORS.domain);

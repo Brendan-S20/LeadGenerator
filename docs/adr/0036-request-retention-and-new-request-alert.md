@@ -1,4 +1,4 @@
-# ADR-0034: Request retention, the new request alert, and retiring the waitlist
+# ADR-0036: Request retention, the new request alert, and retiring the waitlist
 
 - Status: **Accepted** 2026-10-17 (Brendan, issue #39, "Approve All" at 9:00 PM ET, including the
   migration and the Privacy wording). Migration 0034 is APPLIED to elbcbgvlkhavoebnepes

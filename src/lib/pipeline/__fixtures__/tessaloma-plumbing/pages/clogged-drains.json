@@ -1,0 +1,183 @@
+{
+  "path": "/clogged-drains",
+  "title": "Clogged Drains in Tessaloma, AZ",
+  "metaDescription": "Slow or backed-up drain in Tessaloma? Kitchen, tub, toilet and main lines cleared with a cable machine. $150 to $325.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Kitchen, tub, toilet and main sewer lines.",
+        "A drain cleared: $150 to $325.",
+        "Within 2 hours for a sewer backup in Tessaloma."
+      ],
+      "eyebrow": "Tessaloma, AZ",
+      "heading": "Drain backed up? We clear it with a cable machine.",
+      "body": "We clear kitchen, tub and toilet drains, and main sewer lines. For a sewer backup in Tessaloma, a plumber is at your door within 2 hours.",
+      "claims": [
+        {
+          "text": "clogged drains",
+          "sourceField": "services"
+        },
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "$150 to $325",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "clogged-drains-detail",
+      "actions": [
+        {
+          "label": "Call Now (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "Which drains we clear",
+      "claims": [
+        {
+          "text": "drains cleared",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Kitchen drains",
+          "text": "Cleared with a cable machine.",
+          "honest": false
+        },
+        {
+          "title": "Tub and toilet drains",
+          "text": "Cleared with a cable machine.",
+          "honest": false
+        },
+        {
+          "title": "Main sewer lines",
+          "text": "Cleared through the cleanout.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Drain cleared",
+          "low": 150,
+          "high": 325,
+          "includes": "Cable machine through the drain or the cleanout"
+        },
+        {
+          "label": "Service call and first half hour",
+          "low": 89,
+          "high": 160,
+          "includes": "$89 on weekdays before 6 p.m. and $160 in the evening or on Sunday"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "A main line clog takes longer to clear than a sink drain",
+        "Evening and Sunday calls cost more to send a plumber out"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "Why does a main line cost more than a sink?",
+          "text": "A main line clog takes longer to clear than a sink drain.",
+          "honest": false
+        },
+        {
+          "title": "How fast can you come for a sewer backup?",
+          "text": "In Tessaloma, a plumber is at your door within 2 hours.",
+          "honest": false
+        },
+        {
+          "title": "Can I clear it myself first?",
+          "text": "Often, yes. A plunger clears many slow sinks and toilets. If more than one drain backs up at once, the main line is likely the problem. Call us for that.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about a drain",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

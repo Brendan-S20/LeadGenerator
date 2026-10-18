@@ -16,14 +16,17 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect ${to}`);
   },
 }));
+const session = { slug: "quarrenby-marine" };
 vi.mock("@/app/_lib/accounts/current-session", () => ({
-  currentSession: async () => ({ slug: "quarrenby-marine", email: "owner@example.com" }),
+  currentSession: async () => ({ slug: session.slug, email: "owner@example.com" }),
 }));
 vi.mock("@/app/_lib/billing/store", () => ({ loadSubscription }));
 vi.mock("@/app/_lib/billing/bootstrap", () => ({ ensureBillingProvider, currentFakeBilling: vi.fn() }));
 
-describe("checkout", () => {
+// A test sample, and the three issue #43 demos.
+describe.each(["quarrenby-marine", "tessaloma-plumbing", "cobbanridge-roofing", "halvernook-heating-cooling"])("checkout, %s", (slug) => {
   it("chooseTierAction refuses a sample before the subscription or the billing provider is touched", async () => {
+    session.slug = slug;
     const { chooseTierAction } = await import("./actions");
     const form = new FormData();
     form.set("tier", "foundation");

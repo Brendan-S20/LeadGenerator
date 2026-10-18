@@ -1,0 +1,180 @@
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
+import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { PAUSE_UNKNOWN, pauseOf, type PauseRead } from "@/app/_lib/accounts/tenant-state";
+import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
+import { PUBLISH_LIVE, PUBLISH_TEST_MODE_ALLOWED } from "@/app/control/_components/launch-flags";
+import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
+import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
+import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
+import { publishStore, type PublishStore } from "./store";
+
+/**
+ * Publishing a customer site, and taking it down again (ADR-0034).
+ *
+ * `publishSite` is the one server-side transition preview -> publishing ->
+ * live. It runs every check before its first write, because 0019's guard
+ * refuses any return to `preview`: a refusal leaves the tenant exactly as it
+ * was. In order, cheapest first:
+ *
+ *   1. a sample never publishes (SG1);
+ *   2. the launch hold, `PUBLISH_LIVE` (issue #1): false refuses every tenant;
+ *   3. the tenant is not already live and not closed;
+ *   4. an active plan: `state === "active"` and `live === true`, or a
+ *      test-mode plan only while `PUBLISH_TEST_MODE_ALLOWED` (false); and
+ *      not paused at the provider (`pauseOf`; a read that fails refuses);
+ *   5. the owner's facts are confirmed (`FACT_CONFIRM_STEP_ENABLED`, the
+ *      same gate checkout uses);
+ *   6. the publishable pages exist (`readPublishable`);
+ *   7. the owner's latest review names this exact version and these exact
+ *      bytes;
+ *   8. the QA gate passes on the publish surface, INV-11 state rules
+ *      included. Any blocker refuses, and its rule ids go to the ledger for
+ *      ops.
+ *
+ * Then `publishing`, then `live` with `published_at`, then a `publish` row
+ * naming the version. Every refusal after the sample check writes one
+ * `refused` row with its code, best effort: a ledger that cannot be written
+ * never turns a refusal into a publish, or a publish into an error.
+ *
+ * `unpublishTenant` moves a live (or half published) tenant off `live`:
+ * pause to `paused`, cancel and offboarding to `offboarding`. The edge rule
+ * reads `status = 'live'`, so the public host returns to the share-token
+ * gate on the next request (nothing caches a yes). The SQL rule also wants
+ * an active subscription, so a cancel stops serving even if this write
+ * fails; a pause keeps the subscription active, so the pause path reports a
+ * failed write.
+ */
+
+export type PublishRefusal =
+  | "launch_hold"
+  | "already_live"
+  | "plan_not_active"
+  | "test_mode"
+  | "plan_paused"
+  | "facts_unconfirmed"
+  | "no_site"
+  | "facts_changed"
+  | "review_needed"
+  | "review_stale"
+  | "qa_blocked"
+  | "unavailable";
+
+export type PublishOutcome =
+  | { readonly ok: true; readonly publishedAt: string; readonly ref: string }
+  | { readonly ok: false; readonly reason: PublishRefusal; readonly rules: readonly string[] };
+
+export interface PublishDeps {
+  /** Omitted, `PUBLISH_LIVE`. */
+  readonly live?: boolean;
+  /** Omitted, `PUBLISH_TEST_MODE_ALLOWED`. */
+  readonly allowTestMode?: boolean;
+  readonly store?: PublishStore;
+  readonly source?: ServedGateAuditSource;
+  readonly subscription?: (slug: string) => Promise<SubscriptionRecord>;
+  readonly factsGate?: (slug: string) => Promise<FactsGate>;
+  /** Omitted, `pauseOf`: the provider's own read. */
+  readonly pause?: (slug: string) => Promise<PauseRead>;
+  readonly now?: () => Date;
+}
+
+/** Statuses a publish may start from. `live` is already there; `closed` is final. */
+const PUBLISHABLE_FROM: ReadonlySet<TenantStatus> = new Set(["preview", "publishing", "paused", "offboarding"]);
+
+/** Why this plan cannot publish, or null when it can. */
+export function planRefusal(sub: Pick<SubscriptionRecord, "state" | "live">, allowTestMode: boolean = PUBLISH_TEST_MODE_ALLOWED): "plan_not_active" | "test_mode" | null {
+  if (sub.state !== "active") return "plan_not_active";
+  if (sub.live === true) return null;
+  if (sub.live === false) return allowTestMode ? null : "test_mode";
+  return "plan_not_active";
+}
+
+async function logQuietly(store: PublishStore, slug: string, event: PublishEventInput): Promise<void> {
+  try {
+    await store.logEvent(slug, event);
+  } catch {
+    // ADR-0024's posture: the ledger never decides the outcome.
+  }
+}
+
+export async function publishSite(slug: string, actor: string, deps: PublishDeps = {}): Promise<PublishOutcome> {
+  const now = (deps.now ?? (() => new Date()))();
+  if (isSampleSlug(slug)) return { ok: false, reason: "unavailable", rules: [] };
+  const store = deps.store ?? publishStore();
+  const refuse = async (reason: PublishRefusal, rules: readonly string[] = []): Promise<PublishOutcome> => {
+    await logQuietly(store, slug, { action: "refused", result: reason, actor, siteRef: null, rules, at: now });
+    return { ok: false, reason, rules };
+  };
+
+  if (!(deps.live ?? PUBLISH_LIVE)) return refuse("launch_hold");
+
+  try {
+    const state = await store.state(slug);
+    if (state.status === "live") return refuse("already_live");
+    if (!PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
+
+    const sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
+    const plan = planRefusal(sub, deps.allowTestMode ?? PUBLISH_TEST_MODE_ALLOWED);
+    if (plan) return refuse(plan);
+    // A pause is the provider's (ADR-0025): the record still reads active.
+    // Paused refuses; a read that fails cannot tell, so it refuses too.
+    const pause = await (deps.pause ?? ((s: string) => pauseOf(s)))(slug);
+    if (pause === PAUSE_UNKNOWN) return refuse("unavailable");
+    if (pause !== null) return refuse("plan_paused");
+
+    const gate = await (deps.factsGate ?? ((s: string) => loadFactsGate(s)))(slug);
+    if (!checkoutAllowed(gate)) return refuse("facts_unconfirmed");
+
+    const source = deps.source ?? defaultPublishSource();
+    const read = await readPublishable(slug, source);
+    if (!read.ok) return refuse(read.reason === "facts_changed" ? "facts_changed" : "no_site");
+    const site = read.site;
+
+    const review = await store.latestReview(slug);
+    if (!review) return refuse("review_needed");
+    if (review.siteRef !== site.ref || review.pagesSha256 !== site.sha256) return refuse("review_stale");
+
+    const qa = await gatePublishable(slug, site, source);
+    if (!qa.passed) return refuse("qa_blocked", qa.rules);
+
+    // Every check passed. The two writes, then the ledger row.
+    const publishedAt = now.toISOString();
+    await store.setState(slug, { status: "publishing" });
+    await store.setState(slug, { status: "live", publishedAt });
+    await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
+    return { ok: true, publishedAt, ref: site.ref };
+  } catch {
+    return refuse("unavailable");
+  }
+}
+
+export type UnpublishCause = "paused" | "canceled" | "offboarding";
+
+export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
+
+const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = { paused: "paused", canceled: "offboarding", offboarding: "offboarding" };
+
+export async function unpublishTenant(
+  slug: string,
+  cause: UnpublishCause,
+  actor: string,
+  deps: { readonly store?: PublishStore; readonly now?: () => Date } = {},
+): Promise<UnpublishOutcome> {
+  if (isSampleSlug(slug)) return "not_live";
+  const store = deps.store ?? publishStore();
+  const now = (deps.now ?? (() => new Date()))();
+  try {
+    const state = await store.state(slug);
+    if (state.status !== "live" && state.status !== "publishing") return "not_live";
+    await store.setState(slug, { status: STATUS_FOR[cause] });
+    await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
+    return "unpublished";
+  } catch {
+    return "failed";
+  }
+}
+
+/** Whether the tenant reads as live to the owner: status live, published, on an active plan. */
+export function isLiveForOwner(state: { status: TenantStatus; publishedAt: string | null }, sub: Pick<SubscriptionRecord, "state">): boolean {
+  return state.status === "live" && state.publishedAt !== null && sub.state === "active";
+}

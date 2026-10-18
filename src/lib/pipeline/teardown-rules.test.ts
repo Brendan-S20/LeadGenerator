@@ -184,6 +184,32 @@ describe("teardown rules", () => {
     expect(inv11[0]?.severity).toBe("warning");
   });
 
+  // The pack asks for `licenses` only where a state rule does (ADR-0033, issue #43).
+  const missingLicences = (region: string | undefined) => {
+    const roofer = BusinessFacts.parse({ ...facts, region, street: undefined, licenses: [] });
+    return runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], roofer, "trades_replacement").findings.filter(
+      (f) => f.rule === "pack missing-required-data" && f.where === "business_facts.licenses",
+    );
+  };
+
+  it("passes a Georgia roofer with no licence on the required data, with the reminder only", () => {
+    expect(missingLicences("GA")).toEqual([]);
+    const roofer = BusinessFacts.parse({ ...facts, region: "GA", street: undefined, licenses: [] });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], roofer, "trades_replacement");
+    const inv11 = report.findings.filter((f) => f.rule.startsWith("INV-11"));
+    expect(inv11.map((f) => `${f.severity} ${f.rule}`)).toEqual(["warning INV-11 state-license-display"]);
+  });
+
+  it("blocks a Michigan roofer with no licence", () => {
+    const found = missingLicences("MI");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.severity).toBe("blocker");
+  });
+
+  it("still blocks a roofer with no licence while the state is unknown", () => {
+    expect(missingLicences(undefined).map((f) => f.severity)).toEqual(["blocker"]);
+  });
+
   it("passes a Michigan builder with a license number and street", () => {
     const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], facts, "trades_replacement");
     expect(report.findings.some((f) => f.rule.startsWith("INV-11"))).toBe(false);

@@ -8,6 +8,11 @@ import { defaultEligibilityDeps, surfaceOf } from "@/app/_lib/leads/eligibility"
 import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
 import { TENANT_SITE_CSP } from "../csp";
 import { INDEXABLE_HEADER } from "@/middleware";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
+import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/review";
+import { publishStore } from "@/app/_lib/publish/store";
+import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -66,10 +71,10 @@ function htmlResponse(
       "content-type": "text/html; charset=utf-8",
       "cache-control": policy.cacheControl,
       // Second lock on the same door as the middleware's own header and the
-      // `<meta name="robots">` tag `renderSite` writes when `previewBanner`
-      // is true. INV-10. Unconditional here because nothing served by this
-      // route is published; the day a real `published_at` exists, this
-      // becomes conditional on it and on nothing else.
+      // `<meta name="robots">` tag. INV-10. `indexable` is true only for a
+      // published page (the middleware's published flag, which only its
+      // SQL-resolved branches set) while `PUBLIC_SITES_INDEXABLE` is on
+      // (ADR-0034). Every preview, error and pending page is noindex.
       "x-robots-tag": indexable ? "index, follow" : "noindex, nofollow",
       // Security review M1: a site document runs no script, so none may run.
       // On every answer, the pending, retry and 404 pages included. `../csp.ts`.
@@ -101,14 +106,28 @@ export async function GET(
     return htmlResponse(refusalBody(), 404);
   }
 
+  const segments = (await params).path ?? [];
+  const activePath = `/${segments.join("/")}`;
+
+  // ADR-0030 and ADR-0034: the middleware sets this on a published host only
+  // (a resolved custom domain, a published subdomain) and replaces or removes
+  // any value a visitor sent.
+  if (req.headers.get(INDEXABLE_HEADER) === "1") return servePublished(req, slug, activePath);
+
+  // The owner's review (ADR-0034 decision 3): on the preview host, behind the
+  // share token the middleware already verified, `?view=publish` shows a page
+  // as it will publish. Only for a tenant on an active plan, so an unsold
+  // prospect's preview always carries its banner.
+  if (req.nextUrl.searchParams.get(PUBLISH_VIEW_PARAM) === PUBLISH_VIEW_VALUE && (await onActivePlan(slug))) {
+    return servePublishView(req, slug, activePath);
+  }
+
   const outcome = await requestSite(slug);
 
   if (outcome.status === "not_found") return htmlResponse(refusalBody(), 404);
   if (outcome.status === "pending") return htmlResponse(pendingPageHtml(), 200);
   if (outcome.status === "failed") return htmlResponse(retryLaterPageHtml(), 503);
 
-  const segments = (await params).path ?? [];
-  const activePath = `/${segments.join("/")}`;
   const html = outcome.pages[activePath];
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   // Security review H1: the claim page requires the preview share token, and
@@ -121,9 +140,51 @@ export async function GET(
   // surface with the switch on. Today every request is a preview, so this
   // returns the page unchanged with form-action 'none'.
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  // ADR-0030: the middleware sets this on a resolved custom domain only, and
-  // replaces or removes any value a visitor sent. Error and pending pages above
-  // stay noindex.
-  const indexable = req.headers.get(INDEXABLE_HEADER) === "1";
-  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl });
+}
+
+async function onActivePlan(slug: string): Promise<boolean> {
+  try {
+    return (await loadSubscription(slug)).state === "active";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A published page: the publish render (`readPublishable`), only while the
+ * served version is the one the last publish put live. A regenerate or photo
+ * promote after publish changes the version; the public host then answers
+ * the retry page until the owner reviews and it publishes again, so nothing
+ * the publish gate did not pass is ever public. Never cached (`no-store`), so
+ * an unpublish or a withdrawal is never outlived.
+ */
+async function servePublished(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
+  // Second lock: the tenant's own status, beside the middleware's SQL rule.
+  let liveRef: string | null;
+  try {
+    const store = publishStore();
+    if ((await store.state(slug)).status !== "live") return htmlResponse(refusalBody(), 404);
+    liveRef = (await store.latestEvent(slug, "publish"))?.siteRef ?? null;
+  } catch {
+    return htmlResponse(retryLaterPageHtml(), 503);
+  }
+  const read = await readPublishable(slug);
+  if (!read.ok) return htmlResponse(refusalBody(), 404);
+  if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
+  const page = read.site.pages[activePath];
+  if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  const indexable = PUBLIC_SITES_INDEXABLE;
+  return htmlResponse(withRobotsMeta(served.html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+}
+
+/** The owner's review of one page as it will publish: the same bytes, on the preview host, never indexable. */
+async function servePublishView(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
+  const read = await readPublishable(slug);
+  if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
+  const page = read.site.pages[activePath];
+  if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  return htmlResponse(withRobotsMeta(served.html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }

@@ -313,6 +313,7 @@ export function TenantExtrasSection({ slug, extras }: { slug: string; extras: Te
     <>
       {extras.practiceArea ? <PracticeAreaBlock view={extras.practiceArea} /> : null}
       <SubscriptionBlock extras={extras} />
+      <PublishingBlock extras={extras} />
       <PhotosBlock slug={slug} extras={extras} />
       <ActionLogBlock extras={extras} />
     </>
@@ -368,6 +369,45 @@ function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
         <KV label="Canceled">{s.canceledAt ? day(s.canceledAt) : none()}</KV>
         <KV label="First published">{s.publishedAt ? day(s.publishedAt) : none()}</KV>
       </dl>
+    </>
+  );
+}
+
+/** ADR-0034: status, the owner's last review, and the last publish row with a refusal's code and rule ids. */
+function PublishingBlock({ extras }: { extras: TenantExtras }) {
+  const p = extras.publishing;
+  if (!p) return null;
+  return (
+    <>
+      <h2 className="np-h3 ops-sec">Publishing</h2>
+      {p.kind === "unread" ? (
+        <p className="ops-err">The publish record could not be read (0032 not applied, or a read failed).</p>
+      ) : (
+        <dl className="ops-kv">
+          <KV label="Status">{p.status}</KV>
+          <KV label="Live since">{p.status === "live" && p.publishedAt ? day(p.publishedAt) : none()}</KV>
+          <KV label="Owner review">
+            {p.review ? `${p.review.ownerEmail} (${p.review.accountId}), ${day(p.review.confirmedAt)}, version ${p.review.siteRef}` : none("not reviewed")}
+          </KV>
+          <KV label="Last publish row">
+            {p.last ? (
+              <>
+                <span className={p.last.action === "refused" ? "ops-err" : undefined}>
+                  {p.last.action}: {p.last.result}
+                </span>{" "}
+                by {p.last.actor}, {day(p.last.at)}
+              </>
+            ) : (
+              none()
+            )}
+          </KV>
+          {p.last && p.last.rules.length > 0 ? (
+            <KV label="QA blockers">
+              <span className="ops-mono">{p.last.rules.join(", ")}</span>
+            </KV>
+          ) : null}
+        </dl>
+      )}
     </>
   );
 }

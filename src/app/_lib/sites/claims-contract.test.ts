@@ -171,18 +171,28 @@ describe("the served-bytes gate and the render run at the stored contract", () =
 });
 
 describe("the samples build reads each fixture's recorded contract", () => {
-  it("every sample is contract 1 today, and a sample forced to 2 is gated at 2 and refused", async () => {
+  it("every served sample is a contract 2 recording (issue #43) and builds at 2", async () => {
     const { sampleRegistry } = await import("@/app/control/samples/_lib/registry");
     const { buildSample } = await import("@/app/control/samples/_lib/build");
     const entries = sampleRegistry();
     expect(entries.length).toBeGreaterThan(0);
     for (const e of entries) {
-      expect(e.claimsContract).toBe(1);
-      expect(buildSample(e).status).toBe("ready");
+      expect(e.claimsContract, e.slug).toBe(2);
+      expect(buildSample(e).status, e.slug).toBe("ready");
     }
-    // ADR-0026: the samples forced to 2 block, which is how contract 2 was
-    // proved; the build honors the entry's contract rather than assuming 1.
-    const forced = entries.map((e) => buildSample({ ...e, claimsContract: 2 }));
-    expect(forced.some((b) => b.status === "refused")).toBe(true);
+  });
+
+  it("the build honors the entry's contract: contract 1 copy forced to 2 is gated at 2 and refused", async () => {
+    const { buildSample } = await import("@/app/control/samples/_lib/build");
+    const { loadSampleFixture } = await import("@/lib/pipeline/fixture-samples");
+    // A test sample's contract 1 copy, under a slug the build does not refuse
+    // by name, with the tenure facts a served sample may not carry removed.
+    // Its copy states a founding year, which contract 2 bars.
+    const f = loadSampleFixture("wendlecote-plumbing");
+    const { yearFounded: _y, jobsCompleted: _j, ...facts } = f.facts;
+    const entry = { slug: "forced-contract", trade: f.trade, facts, plan: f.plan, pages: f.pages, ...(f.proof ? { proof: f.proof } : {}) };
+    const forced = buildSample({ ...entry, claimsContract: 2 });
+    expect(forced.status).toBe("refused");
+    if (forced.status === "refused") expect(forced.reasons.join("\n")).toMatch(/ADR-0026|INV-9/);
   });
 });

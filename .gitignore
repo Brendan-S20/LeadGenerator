@@ -31,6 +31,11 @@ out/
 /data/subscriptions/*
 !/data/subscriptions/README.md
 
+# Publish records (ADR-0034, files mode): tenant status, the owner's review
+# confirmations (account id and address) and the publish ledger.
+/data/publish/*
+!/data/publish/README.md
+
 # Interest capture (sprint 2026-09-21-f). Front-house landing page submissions,
 # real names and email addresses. Neither committed; README stays tracked.
 /data/interest/*

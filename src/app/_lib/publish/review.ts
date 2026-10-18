@@ -1,0 +1,148 @@
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
+import { PUBLISH_LIVE } from "@/app/control/_components/launch-flags";
+import type { PublishLineCode } from "./copy";
+import { defaultPublishSource, readPublishable, type PublishableSite } from "./pages";
+import { isLiveForOwner, publishSite, type PublishDeps } from "./publish";
+import { publishStore, type PublishStore } from "./store";
+
+/**
+ * The owner's review step on /account (ADR-0034 decision 3). The owner sees
+ * a link to every page that will publish, rendered as it will publish
+ * (`readPublishable`, opened on the preview host with `view=publish`, behind
+ * the same share token as the preview), confirms them, and the confirmation
+ * is recorded with the account id, the signed-in address and the time.
+ *
+ * A confirmation counts only for the version and the bytes it was made on:
+ * a regenerate, a photo promote or a fact change makes it stale, and the
+ * owner reviews again.
+ */
+
+/** The query flag that asks the site route for the publish render of a page. */
+export const PUBLISH_VIEW_PARAM = "view";
+export const PUBLISH_VIEW_VALUE = "publish";
+
+export type OwnerPublishView =
+  /** No active plan, or nothing to show. */
+  | { readonly kind: "hidden" }
+  /** The site is public. */
+  | { readonly kind: "live"; readonly publishedAt: string }
+  /** Active plan, but the pages cannot be shown (no built site, facts moved on, a read failed, no share secret). */
+  | { readonly kind: "unavailable" }
+  | {
+      readonly kind: "review";
+      readonly pages: ReadonlyArray<{ readonly path: string; readonly title: string; readonly href: string }>;
+      /** When the owner confirmed these exact pages, or null. */
+      readonly confirmedAt: string | null;
+      /** `PUBLISH_LIVE` is false: publishing refuses, and the page says so. */
+      readonly hold: boolean;
+    };
+
+export interface ReviewDeps {
+  readonly store?: PublishStore;
+  readonly source?: ServedGateAuditSource;
+  /** Omitted, `PUBLISH_LIVE`. */
+  readonly live?: boolean;
+}
+
+/** `https://<slug>.<root><path>?k=<token>&view=publish`. */
+export function reviewHref(slug: string, root: string, token: string, path: string): string {
+  const url = new URL(`https://${slug}.${root}`);
+  url.pathname = path;
+  url.searchParams.set("k", token);
+  url.searchParams.set(PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE);
+  return url.toString();
+}
+
+export async function ownerPublishView(
+  slug: string,
+  subscription: Pick<SubscriptionRecord, "state">,
+  link: { readonly root: string; readonly token: string | null },
+  deps: ReviewDeps = {},
+): Promise<OwnerPublishView> {
+  const store = deps.store ?? publishStore();
+  try {
+    const state = await store.state(slug);
+    if (isLiveForOwner(state, subscription)) return { kind: "live", publishedAt: state.publishedAt! };
+    if (subscription.state !== "active") return { kind: "hidden" };
+    if (link.token === null) return { kind: "unavailable" };
+    const read = await readPublishable(slug, deps.source ?? defaultPublishSource());
+    if (!read.ok) return { kind: "unavailable" };
+    const review = await store.latestReview(slug);
+    const current = review !== null && review.siteRef === read.site.ref && review.pagesSha256 === read.site.sha256;
+    return {
+      kind: "review",
+      pages: read.site.index.map((p) => ({ path: p.path, title: p.title, href: reviewHref(slug, link.root, link.token!, p.path) })),
+      confirmedAt: current ? review.confirmedAt : null,
+      hold: !(deps.live ?? PUBLISH_LIVE),
+    };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+/**
+ * The owner's "Confirm and publish": the box must be ticked, the plan must be
+ * active, then the confirmation is recorded and the publish is tried. Under
+ * the launch hold the confirmation still records and the publish refuses
+ * `launch_hold`, so the owner's review is kept for the day publishing opens.
+ * Returns the code the page turns into its line.
+ */
+export async function ownerPublish(
+  slug: string,
+  who: { readonly accountId: string; readonly email: string },
+  attested: boolean,
+  deps: PublishDeps = {},
+): Promise<PublishLineCode> {
+  if (!attested) return "review_needed";
+  let sub: SubscriptionRecord;
+  try {
+    sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
+  } catch {
+    return "unavailable";
+  }
+  if (sub.state !== "active") return "plan_not_active";
+  const confirmed = await confirmReview(slug, who, {
+    ...(deps.store ? { store: deps.store } : {}),
+    ...(deps.source ? { source: deps.source } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  if (confirmed === "no_site") return "no_site";
+  if (confirmed === "unavailable") return "unavailable";
+  const outcome = await publishSite(slug, `owner:${who.accountId}`.slice(0, 128), { ...deps, subscription: async () => sub });
+  return outcome.ok ? "live" : outcome.reason;
+}
+
+export type ConfirmOutcome = "recorded" | "already_current" | "no_site" | "unavailable";
+
+/** Records the owner's confirmation of the pages as they publish now. One row per distinct version and bytes. */
+export async function confirmReview(
+  slug: string,
+  who: { readonly accountId: string; readonly email: string },
+  deps: { readonly store?: PublishStore; readonly source?: ServedGateAuditSource; readonly now?: () => Date } = {},
+): Promise<ConfirmOutcome> {
+  const store = deps.store ?? publishStore();
+  let site: PublishableSite;
+  try {
+    const read = await readPublishable(slug, deps.source ?? defaultPublishSource());
+    if (!read.ok) return "no_site";
+    site = read.site;
+  } catch {
+    return "no_site";
+  }
+  try {
+    const latest = await store.latestReview(slug);
+    if (latest && latest.siteRef === site.ref && latest.pagesSha256 === site.sha256 && latest.accountId === who.accountId) return "already_current";
+    await store.recordReview(slug, {
+      accountId: who.accountId,
+      ownerEmail: who.email,
+      siteRef: site.ref,
+      pagesSha256: site.sha256,
+      paths: site.index.map((p) => p.path),
+      confirmedAt: (deps.now ?? (() => new Date()))(),
+    });
+    return "recorded";
+  } catch {
+    return "unavailable";
+  }
+}
