@@ -18,13 +18,13 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ### When you join the waitlist on our home page
 
-We keep your business name, your email address, the city if you give one, and the time you asked. We use them for your request and nothing else.
+We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.
 
 To stop the form being flooded, we count requests per hour from each network address and each email. We store a scrambled code made from those, not the address itself. Our server log keeps only the time and the part of your email after the @.
 
 ### When you fill in our start form
 
-We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.
+We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.
 
 To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.
 
