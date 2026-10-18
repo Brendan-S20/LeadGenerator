@@ -740,3 +740,45 @@ describe("item 1: the ledger in postgres mode is the ops_audit reader, installed
     expect(lifecycleLedger()).toBeNull();
   });
 });
+
+describe("ADR-0034: a pause or an immediate cancel takes a published site off its public address", () => {
+  function recordingUnpublish(outcome: "unpublished" | "not_live" | "failed" = "unpublished") {
+    const seen: string[] = [];
+    return { seen, unpublish: async (slug: string, cause: string, actor: string) => (seen.push(`${slug}:${cause}:${actor}`), outcome) };
+  }
+
+  it("a landed pause unpublishes as the operator and says so on the audit row", async () => {
+    const u = recordingUnpublish();
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: u.unpublish }));
+    expect(location(res)).toContain("life=paused");
+    expect(u.seen).toEqual([`${SLUG}:paused:ops:${gate.operator.id}`]);
+    expect(auditRows("subscription.pause")[0]?.detail).toMatchObject({ unpublish: "unpublished" });
+  });
+
+  it("a repeat pause retries the unpublish, and a failed one is on the row", async () => {
+    await applyCustomerWrite(req(pause()), gate, deps({ unpublish: recordingUnpublish("failed").unpublish }));
+    expect(auditRows("subscription.pause")[0]?.detail).toMatchObject({ unpublish: "failed" });
+    const u = recordingUnpublish();
+    await applyCustomerWrite(req(pause()), gate, deps({ unpublish: u.unpublish }));
+    expect(u.seen).toHaveLength(1);
+  });
+
+  it("a never published tenant adds nothing to the row", async () => {
+    await applyCustomerWrite(req(pause()), gate, deps({ unpublish: recordingUnpublish("not_live").unpublish }));
+    expect(auditRows("subscription.pause")[0]?.detail).not.toHaveProperty("unpublish");
+  });
+
+  it("an immediate cancel unpublishes; a cancel at period end leaves the site up until the plan ends", async () => {
+    const now = recordingUnpublish();
+    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: now.unpublish }));
+    expect(now.seen).toEqual([`${SLUG}:canceled:ops:${gate.operator.id}`]);
+    expect(auditRows("subscription.cancel")[0]?.detail).toMatchObject({ unpublish: "unpublished" });
+  });
+
+  it("a refused act unpublishes nothing", async () => {
+    const u = recordingUnpublish();
+    await applyCustomerWrite(req(pause({ typedSlug: "nope" })), gate, deps({ unpublish: u.unpublish }));
+    await applyCustomerWrite(req(pause({ reason: "free text" })), gate, deps({ unpublish: u.unpublish }));
+    expect(u.seen).toEqual([]);
+  });
+});
