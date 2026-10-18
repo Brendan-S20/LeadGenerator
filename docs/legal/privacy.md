@@ -4,7 +4,7 @@
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
-CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864. You can reach us at hello@thenorth.consulting or 734-987-6199.
+CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864. You can reach us at support@customerready.app or 734-987-6199.
 
 ## The short version
 
@@ -17,11 +17,17 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## What we collect, and why
 
-### When you ask for a site on our home page
+### When you join the waitlist on our home page
 
-We keep your business name, your email address, the city if you give one, and the time you asked. We use them for your request and nothing else.
+We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.
 
 To stop the form being flooded, we count requests per hour from each network address and each email. We store a scrambled code made from those, not the address itself. Our server log keeps only the time and the part of your email after the @.
+
+### When you fill in our start form
+
+We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.
+
+To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.
 
 ### When we build a preview for a business that did not ask
 
@@ -57,7 +63,7 @@ We also keep a record of your permission: the exact words you agreed to, their v
 
 ### Email we send you
 
-We send you email about your own account: sign-in links, receipts, a note when you cancel, and notes about changes to your site. If you reply, your reply goes to an inbox we read.
+We send you email about your own account: sign-in links, a note when you cancel, notes about changes to your site, and receipts once we send them. If you reply, your reply goes to an inbox we read.
 
 ### Email about our service, if you have not signed up
 
@@ -111,7 +117,7 @@ We do not sell your information to anyone, and we do not share it for ads. We wi
 
 ## What you can ask us to do
 
-Write to hello@thenorth.consulting and ask us to:
+Write to support@customerready.app and ask us to:
 
 - send you a copy of what we hold about you
 - fix something that is wrong
@@ -136,5 +142,5 @@ When we change this page, we change the date at the top. If a change affects how
 The North Consulting LLC
 2222 West Grand River Avenue STE A
 Okemos, MI 48864
-hello@thenorth.consulting
+support@customerready.app
 734-987-6199

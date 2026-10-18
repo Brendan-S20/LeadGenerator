@@ -87,15 +87,20 @@ export const INTEREST_AFTER_SUBMIT =
 // `./landing-conditions.ts`, never here.
 // ---------------------------------------------------------------------------
 
-/** K3-H1. A of the two approved eyebrows: it names the reader, not us. No other line says we are local. */
-export const HERO_EYEBROW = "For contractors and local shops in Metro Detroit";
+/**
+ * K3-H1, as amended 2026-10-17 (issue #35, ADR-0033): we serve local trade
+ * businesses anywhere in the US. It names the reader, not us. The headline
+ * below does not say it again.
+ */
+export const HERO_EYEBROW = "For contractors and local shops across the US";
 
 /**
- * K3-H2. True because the claim admits only the site's own share token
- * (security H1). Withdrawn in the commit that opens any path to checkout
- * without a built preview.
+ * The hero headline. It replaced K3-H2's "See your finished website before you
+ * pay for it." (issue #26, Keeper's review of PR #27): the hero button lands on
+ * the waitlist form, so no visitor can see a site before paying today. K3-H2
+ * returns only when a visitor can get a preview from this page.
  */
-export const HERO_HEADLINE = "See your finished website before you pay for it.";
+export const HERO_HEADLINE = "Websites for local trade businesses. Coming soon.";
 
 /** K3-H3, the changed subhead. Not "facts you confirm", not "No contract." */
 export const HERO_SUBHEAD =
@@ -110,15 +115,19 @@ export function heroPriceLine(foundationPriceUsd: number): string {
   return `Plans start at $${foundationPriceUsd}/mo. Month to month. Cancel anytime.`;
 }
 
-/** K3-H5, the interim button. "See Yours First" returns only with version L of the form. */
-export const HERO_BUTTON = "Ask for Yours";
+/**
+ * The hero button. It replaced K3-H5's "Ask for Yours" (issue #26): the button
+ * lands on the waitlist form, which builds nothing yet, so it says that.
+ * "See Yours First" returns only with version L of the form.
+ */
+export const HERO_BUTTON = "Join the waitlist";
 
 /** 12.5, heading approved as drafted. */
 export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
 
-/** K3-D1. */
+/** K3-D1, without its "see all of it before you pay" clause (issue #26): no visitor can see a site from this page yet. */
 export const GET_WEBSITE =
-  "A website written from what is public about your business, and you can see all of it before you pay. No made-up reviews, awards or licenses.";
+  "A website written from what is public about your business. No made-up reviews, awards or licenses.";
 /** K3-D2. Renders only under `PAGE_SET_RULE_CONFIRMED`. */
 export const GET_PAGES =
   "Pages for your services, about your business and how to reach you, when there is enough to fill them.";
@@ -204,10 +213,11 @@ export const FAQ_AI = {
  */
 export const FAQ_TIME = {
   q: "How much of my time does it take?",
+  // Issue #26: both answers wait on opening, so each says "When we open".
   withAddress:
-    "You look at your site, and you tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
+    "When we open, you will look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
   checkFacts:
-    "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
+    "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
 } as const;
 /** K3-Q9. */
 export const FAQ_LOCATIONS = {
@@ -220,9 +230,9 @@ export const FAQ_TERMS = {
   a: "Yes. The terms and the privacy page are linked at the bottom of this page.",
 } as const;
 
-/** K3-F1 to K3-F4, form version T. */
-export const FORM_HEADING = "Want to see yours?";
-export const FORM_BUTTON = "Save My Request";
+/** K3-F1 to K3-F4, form version T. Issue #26: the heading and button match the buttons that send people here. */
+export const FORM_HEADING = "Join the waitlist";
+export const FORM_BUTTON = "Join the waitlist";
 export const FORM_FINE_PRINT = "Nobody will call you. No card, no contract.";
 export const FORM_SENT_HEADING = "Got it.";
 
@@ -249,14 +259,17 @@ export const STRIP_CELLS = {
   priceCaption: "to start. No setup fee.",
 } as const;
 
-/** 8.5 steps 1 and 2. */
+/**
+ * 8.5 steps 1 and 2, re-cut in future tense (issue #26): nothing is built from
+ * the waitlist form yet. The 8.5 text returns only with version L of the form.
+ */
 export const STEP_BUILD = {
-  title: "We build it first.",
-  body: "We put together a real site for your business, before anyone talks to you.",
+  title: "When we open, we build your site first.",
+  body: "We will put together a real site for your business, before anyone talks to you.",
 } as const;
 export const STEP_LOOK = {
   title: "You look at the work.",
-  body: "You get a private link. Nothing about it is public, nothing is charged. You are judging a finished site, not a proposal and not a promise about one.",
+  body: "You will get a private link to look at it before you pay. Nothing about it is public, nothing is charged.",
 } as const;
 
 /** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */
@@ -269,13 +282,16 @@ export const FAQ_CANCEL = {
   q: "What if I cancel?",
   a: "Cancel from your account. No fee, no notice period.",
 } as const;
-/** Answer 6: `first`, then `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph. */
+/**
+ * Answer 6: `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph.
+ * `first` renders only in the listing band, so issue #26 dropped the answer's
+ * orphaned opener ("A website is different: ").
+ */
 export const FAQ_RANKINGS = {
   q: "Will I lose my rankings if I switch to you?",
   first:
     "Your Google Business Profile keeps its reviews and its history when the manager changes, because the profile belongs to your business and not to whoever works on it. That is Google's rule.",
-  before:
-    "A website is different: moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
+  before: "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
   after: "If you are mid-term with someone else, the cheapest month to switch is usually the month your term ends.",
 } as const;
 
@@ -359,16 +375,6 @@ export const FOUNDER_INTRO = "I'm Brendan, and I run CustomerReady at The North 
 export const FOUNDER_SIGNATURE = "Brendan, The North Consulting";
 
 /**
- * K3-H2 "as a statement", the note's second sentence, derived from the
- * headline so the two cannot drift: "See your ..." reads "You see your ...".
- * It carries K3-H2's coupling: withdrawn in the commit that opens any path to
- * checkout without a built preview.
- */
-export function asStatement(headline: string): string {
-  return `You ${headline.charAt(0).toLowerCase()}${headline.slice(1)}`;
-}
-
-/**
  * KK10-E1, the control-host footer's first line while no assumed-name filing
  * is recorded. True with or without the filing. It replaced "CustomerReady, a
  * product of The North." on this footer only; the pinned email bodies and
@@ -380,7 +386,7 @@ export const OPERATOR_ADDRESS_LINE_1 = "2222 West Grand River Avenue STE A";
 export const OPERATOR_ADDRESS_LINE_2 = "Okemos, MI 48864";
 export const OPERATOR_PHONE = "734-987-6199";
 export const OPERATOR_PHONE_HREF = "tel:+17349876199";
-export const OPERATOR_EMAIL = "hello@thenorth.consulting";
+export const OPERATOR_EMAIL = "support@customerready.app";
 
 /**
  * KK10-E2 and growth's first line that replaces E1 beside it, both only under
@@ -399,7 +405,7 @@ export const FOOTER_SERVICE_LINE = "CustomerReady is a service of The North Cons
 // V5-P1b, V5-A1, V5-Q11. The word "lead" never appears in customer copy.
 // ---------------------------------------------------------------------------
 
-/** V5-H1, headline B. Renders only under `LEADS_REACH_OWNER`, in K3-H2's place; the founder note keeps K3-H2. */
+/** V5-H1, headline B. Renders only under `LEADS_REACH_OWNER`, in `HERO_HEADLINE`'s place. */
 export const HERO_HEADLINE_LEADS = "We build and host your website. Quote requests from it go to your email.";
 
 /** 14.4, V5-P1 and V5-P2. */
@@ -438,7 +444,7 @@ export const SAMPLES_INTRO_V5 =
  */
 export const STEP_CHECK = {
   title: "You check the facts.",
-  before: "Before you pay, you check each fact your site is built from.",
+  before: "When we open, you will check each fact your site is built from before you pay.",
   wrong: "If one is wrong, you tell us.",
 } as const;
 /** V5-W4, its own constant, never sliced from the account page's held line, so a change there cannot reach the landing. */

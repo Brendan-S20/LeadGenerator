@@ -6,6 +6,7 @@ import { FONT_FILES } from "@/lib/design/fonts/manifest";
 import { iconSvg, packIcon } from "@/lib/design/icons";
 import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
+import { US_STATE_LIST } from "@/lib/geo/us-states";
 import { tierById } from "@/lib/providers/billing";
 import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
@@ -87,7 +88,6 @@ import {
   STEP_CHECK_HELD,
   STEP_LIVE_TITLE,
   WILL_NOT_SELL_REQUESTS,
-  asStatement,
   FOUNDER_HEADING,
   FOUNDER_INTRO,
   FOUNDER_SIGNATURE,
@@ -102,6 +102,7 @@ import {
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
+import { WAITLIST_HREF } from "@/app/_lib/intake/flag";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -138,7 +139,7 @@ export function Landing({ state }: { state: LandingState }) {
   // for a tenant page). React hoists this into <head>.
   if (DISPLAY_FACE) preload(fontHref(DISPLAY_FACE), { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const foundation = tierById("foundation");
-  const photo = photoLinkShips(state.gate);
+  const photo = photoLinkShips(state.photoLinks);
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
   const [priceLead, priceRest] = splitFirst(heroPriceLine(foundation.priceUsd));
 
@@ -255,7 +256,7 @@ export function Landing({ state }: { state: LandingState }) {
               <h1 className="np-display">{state.leadsReachOwner ? HERO_HEADLINE_LEADS : HERO_HEADLINE}</h1>
               <p className="np-lead hero-sub">{firstSentence(HERO_SUBHEAD)}</p>
               <div className="hero-ask">
-                <a className="np-btn np-btn-primary hero-cta" href="#get-started">
+                <a className="np-btn np-btn-primary hero-cta" href={WAITLIST_HREF}>
                   {HERO_BUTTON}
                 </a>
                 <p className="hero-price">
@@ -360,7 +361,7 @@ export function Landing({ state }: { state: LandingState }) {
               <h2 className="np-h1 sec-title">Pricing</h2>
               <p className="np-lead sec-lead">{PRICING_LINE}</p>
             </div>
-            <TierLadder anchorTo="#get-started" gate={state.gate} compact />
+            <TierLadder anchorTo={WAITLIST_HREF} gate={state.gate} compact />
             <PricingCompare />
           </div>
         </section>
@@ -445,6 +446,19 @@ function InterestForm({ privacyLink }: { privacyLink: boolean }) {
         <div className="np-field">
           <label htmlFor="city">City (optional)</label>
           <input id="city" name="city" type="text" className="np-input" />
+        </div>
+        <div className="np-field">
+          <label htmlFor="state">State</label>
+          <select id="state" name="state" required className="np-input" defaultValue="" autoComplete="address-level1">
+            <option value="" disabled>
+              Pick one
+            </option>
+            {US_STATE_LIST.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name}
+              </option>
+            ))}
+          </select>
         </div>
         <button type="submit" className="np-btn np-btn-on-ink np-btn-block">
           {FORM_BUTTON}
@@ -903,7 +917,11 @@ function OnAPhone({ state, wireFull }: { state: LandingState; wireFull: boolean 
         <div className={`ph-cols ph-cols-${cols}`}>
           <div className="ph-col">
             <PhoneDrawing full={wireFull} />
-            <p className="np-eyebrow ph-label">{PHONE_BUTTONS_LABEL}</p>
+            {/* Issue #26: the pricing table tags the tap-to-call bar Coming soon under the same flag, so this column does too. */}
+            <p className="np-eyebrow ph-label">
+              {PHONE_BUTTONS_LABEL}
+              {state.phoneEveryPageConfirmed ? null : <span className="ph-soon">Coming soon</span>}
+            </p>
             <ul className="ph-rows">
               {callRows.map((t) => (
                 <li key={t}>
@@ -1176,16 +1194,12 @@ function AskAnyone() {
 }
 
 /**
- * 12.9's note body, in version A's order: KK10-N1, K3-H2 as a statement,
- * then K3-N4's first sentence. The last two are imported and derived, never
- * retyped (docs/03 kk10).
+ * 12.9's note body: KK10-N1, then K3-N4's first sentence, imported and never
+ * retyped (docs/03 kk10). K3-H2 as a statement was cut with K3-H2 (issue #26):
+ * no visitor can see a site before paying today.
  */
 export function founderNoteSentences(): string[] {
-  return [
-    FOUNDER_INTRO,
-    asStatement(HERO_HEADLINE),
-    firstSentence(WILL_NOT_AFTER_DOMAIN[0]),
-  ];
+  return [FOUNDER_INTRO, firstSentence(WILL_NOT_AFTER_DOMAIN[0])];
 }
 
 /** 12.9, a quiet personal card: no photo, no icon, one paragraph and a signature. */
@@ -1545,6 +1559,7 @@ export const LANDING_CSS = minifyCss(`
 .ph-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ph-col{display:grid;gap:12px;align-content:start}
 .ph-label{margin-top:12px}
+.ph-soon{display:inline-block;margin-left:8px;vertical-align:1px;padding:1px 7px;border:1px dashed var(--np-ink-muted);border-radius:var(--np-radius-pill);color:var(--np-ink-muted);font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.02em;text-transform:none;white-space:nowrap}
 .ph-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
 .ph-rows li{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--np-line)}
 .ph-rows li::before{content:"";flex:0 0 auto;width:8px;height:8px;margin-top:.62em;border-radius:50%;background:var(--np-accent)}

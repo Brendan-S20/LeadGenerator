@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { OwnerDomainView } from "@/app/_lib/domains/owner";
 import type { TenantDomainStatus } from "@/lib/providers/db";
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 
 /**
  * The owner's Domain section (ADR-0030). Short, like Durable's Website >
@@ -18,18 +19,34 @@ const STATUS: Readonly<Record<TenantDomainStatus, { label: string; line: string 
 
 type Action = (formData: FormData) => Promise<void>;
 
+/** "Oct 17, 2026, 3:04 PM CDT" in the business's own zone, with the zone's own short name. */
+export function checkedAt(iso: string, timeZone: string = DEFAULT_TIME_ZONE): string {
+  return new Date(iso).toLocaleString("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
 export function DomainSection({
   view,
   connectAction,
   checkAction,
   removeAction,
   message,
+  timeZone = DEFAULT_TIME_ZONE,
 }: {
   view: OwnerDomainView;
   connectAction: Action;
   checkAction: Action;
   removeAction: Action;
   message?: string;
+  /** The business's own zone (`ownerTimeZone`, ADR-0033). Eastern when absent. */
+  timeZone?: string;
 }): ReactElement | null {
   if (view.kind === "unsupported") return null;
   return (
@@ -110,7 +127,7 @@ export function DomainSection({
             </form>
           </div>
           {view.row.lastCheckedAt ? (
-            <p className="np-small domain-note">Last checked {new Date(view.row.lastCheckedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Detroit" })} ET.</p>
+            <p className="np-small domain-note">Last checked {checkedAt(view.row.lastCheckedAt, timeZone)}.</p>
           ) : null}
         </div>
       ) : null}

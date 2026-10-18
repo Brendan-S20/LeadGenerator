@@ -18,13 +18,18 @@ export interface AccountModel {
   readonly receiptRows: readonly ReceiptRowView[];
 }
 
-/** `facts` is the confirm step's gate kind (KK6-F2), read only by the claimed line. */
+/**
+ * `facts` is the confirm step's gate kind (KK6-F2), read only by the claimed
+ * line. `timeZone` is the business's own (`ownerTimeZone`, ADR-0033), for
+ * every date the page states; Eastern when absent.
+ */
 export function accountModel(
   subscription: SubscriptionRecord,
   read: BillingRead | null,
   now: Date,
   afterLastRetry?: AfterLastRetry,
   facts?: ClaimedFactsState,
+  timeZone?: string,
 ): AccountModel {
   // Only an active plan can be paused (an operator pause, slice 6d); a
   // failed read is unknown, and the page then claims neither paused nor active.
@@ -39,8 +44,9 @@ export function accountModel(
       now,
       ...(afterLastRetry !== undefined ? { afterLastRetry } : {}),
       ...(facts !== undefined ? { facts } : {}),
+      ...(timeZone !== undefined ? { timeZone } : {}),
     }),
-    renewal: renewalLine({ record: subscription, read, hideRenewal: pause !== null, now }),
-    receiptRows: receiptRows(subscription.receipts, now),
+    renewal: renewalLine({ record: subscription, read, hideRenewal: pause !== null, now, ...(timeZone !== undefined ? { timeZone } : {}) }),
+    receiptRows: receiptRows(subscription.receipts, now, timeZone),
   };
 }

@@ -6,7 +6,7 @@
 
 ## 1. Problem
 
-A Metro Detroit small business with a $1,000-plus average ticket, a home improvement contractor, a marine dealer, a specialty showroom, a small professional firm, typically has:
+A local trade business anywhere in the United States with a $1,000-plus average ticket, a home improvement contractor, a marine dealer, a specialty showroom, a small professional firm, typically has:
 
 - A website that is either absent, a 2014 template, or a Facebook page acting as one
 - A Google Business Profile that is claimed but unmanaged, with stale hours, three photos, and unanswered reviews
@@ -25,7 +25,7 @@ CustomerReady is a month-to-month subscription that takes ownership of a local b
 - Not a CRM, inbox, or phone system. Podium and Broadly own that fight and it is a support-heavy business.
 - Not SMS, until Phase 4 at the earliest. See the 10DLC constraint in `docs/03-compliance.md`.
 - Not e-commerce. A storefront changes the support profile entirely.
-- Not national. Metro Detroit first, because local proof compounds and the existing lead pipeline is there.
+- Not limited to one region. We serve local trade businesses anywhere in the United States (Brendan, 2026-10-17, ADR-0033). Each business's state sets its time zone and any state license display rule. A new state's consumer protection and home improvement rules get reviewed by Brendan before the first site there.
 - Not an agency dashboard product. Reporting is one artifact an owner reads in ninety seconds.
 
 ## 4. Users
@@ -105,7 +105,7 @@ The last row is not a target, it is a gate. Any release that can produce a value
 
 **Phase 3, weeks 11 to 20. Make it run itself.** Google Business Profile integration behind the adapter layer, the review loop, the post scheduler, listings sync, the monthly report, the operator console. Goal: twenty-five tenants and minutes-per-tenant trending down every week.
 
-**Phase 4, month 6 plus. Scale the intake.** Automated outbound at volume on dedicated sending infrastructure, self-serve inbound, referral mechanics, vertical-specific templates. Only now consider SMS, multi-location, and expansion beyond Metro Detroit.
+**Phase 4, month 6 plus. Scale the intake.** Automated outbound at volume on dedicated sending infrastructure, self-serve inbound, referral mechanics, vertical-specific templates. Only now consider SMS and multi-location.
 
 ## 8. Open questions
 

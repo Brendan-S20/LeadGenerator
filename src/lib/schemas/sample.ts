@@ -73,14 +73,15 @@ export function refuseSample(facts: { readonly sample?: boolean } | null | undef
 /* -------------------------------------------------------------------------- */
 
 /**
- * Metro Detroit area codes. SG3 allows "any Metro Detroit area code"; these are
- * Detroit and the inner Wayne suburbs (313), Oakland (248 and its 947
- * overlay), Macomb (586) and western and downriver Wayne (734).
+ * `(NPA) 555-01xx`, the NANPA fictional block 555-0100 to 555-0199, nothing
+ * else. Any US area code (issue #35: we serve businesses anywhere in the US):
+ * the first digit 2 to 9, and never an N11 service code like 411 or 911. The
+ * block is fictional in every area code, so the number rings nobody.
  */
-export const METRO_DETROIT_NPAS = ["313", "248", "947", "586", "734"] as const;
+const SAMPLE_PHONE = /^\(([2-9](?!11)\d{2})\) 555-01(\d{2})$/;
 
-/** `(NPA) 555-01xx`, the NANPA fictional block 555-0100 to 555-0199, nothing else. */
-const SAMPLE_PHONE = /^\((\d{3})\) 555-01(\d{2})$/;
+/** What a sample's phone must be, in words an operator acts on. */
+export const SAMPLE_PHONE_RULE = "Use a 555-01xx number so it cannot reach a real person.";
 
 /** RFC 2606 names, and nothing that merely ends in one of them as a label. */
 const RESERVED_EMAIL_DOMAIN = /@(?:example\.com|example\.net|example\.org|(?:[a-z0-9-]+\.)*[a-z0-9-]+\.example)$/i;
@@ -141,11 +142,7 @@ export function sampleFactViolations(facts: BusinessFacts): SampleViolation[] {
   if (!facts.phone) {
     add("phone", "A sample carries a phone in the fictional block, so the page shows a number that rings nobody rather than none.");
   } else {
-    const m = SAMPLE_PHONE.exec(facts.phone);
-    if (!m) add("phone", `"${facts.phone}" is not (NPA) 555-0100 to 555-0199. NANPA reserves only that block as fictional.`);
-    else if (!(METRO_DETROIT_NPAS as readonly string[]).includes(m[1]!)) {
-      add("phone", `Area code ${m[1]} is not a Metro Detroit area code (${METRO_DETROIT_NPAS.join(", ")}).`);
-    }
+    if (!SAMPLE_PHONE.test(facts.phone)) add("phone", SAMPLE_PHONE_RULE);
   }
 
   if (facts.email && !RESERVED_EMAIL_DOMAIN.test(facts.email)) {

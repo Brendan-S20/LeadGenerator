@@ -4,34 +4,39 @@
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
-CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864. You can reach us at hello@thenorth.consulting or 734-987-6199. "You" means the business that signs up, and the person who signs up for it.
+CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864. You can reach us at support@customerready.app or 734-987-6199. "You" means the business that signs up, and the person who signs up for it.
 
 ## 1. What you get today
 
-When you pay for any plan, you get:
+Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.
+
+When you pay for Foundation, you get:
 
 - A website written from facts you confirm.
 - Hosting for that site, with a secure connection.
-- A link to add photos from your phone.
 - Your site and your writing sent to you when you ask.
 
 Every plan, today: your site stays at a private link. Only people with the link can see it.
 
-All three plans include the same thing today. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
+Coming, not included yet:
+
+- A link to add photos from your phone.
+
+Growth and Command will open for sale when the things they add are built. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 
-When your site is live, people can send you a request through its form. You collect those requests. We run the form and deliver them to you.
+When quote requests are built, people will be able to send you a request through your site's form. You will collect those requests. We will run the form and deliver them to you.
 
-You use each request only to reply to that person about what they asked.
+You will use each request only to reply to that person about what they asked.
 
-You do not call, text or email them to sell or market anything else unless they agree to it separately.
+You will not call, text or email them to sell or market anything else unless they agree to it separately.
 
-You do not sell a request or share it with another business.
+You will not sell a request or share it with another business.
 
-When you reply by phone or text, you follow the laws that cover calls and texts.
+When you reply by phone or text, you will follow the laws that cover calls and texts.
 
-We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you.
+We will delete requests on the schedule in your site's privacy notice. You will be responsible for the copies we email you.
 
 ## 2. Price and billing
 
@@ -41,7 +46,7 @@ We delete requests on the schedule in your site's privacy notice. You are respon
 | Growth | $299 a month |
 | Command | $549 a month |
 
-There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month. Your receipt shows the date of your next charge.
+There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month.
 
 Prices do not include taxes unless checkout says they are included.
 
@@ -93,9 +98,7 @@ When you cancel, your site stays up for now. If that changes, we email you befor
 
 ## 9. If a payment fails
 
-If a charge fails, we try again. Your account page shows the date of the next try and a button to update your card. Nothing on your site changes while we retry.
-
-If the last try fails, we will tell you before anything changes.
+If a charge fails, Stripe tries again. We will email you before anything on your site changes.
 
 ## 10. Things you agree not to do
 
@@ -123,5 +126,5 @@ These terms are governed by the laws of Michigan.
 The North Consulting LLC
 2222 West Grand River Avenue STE A
 Okemos, MI 48864
-hello@thenorth.consulting
+support@customerready.app
 734-987-6199

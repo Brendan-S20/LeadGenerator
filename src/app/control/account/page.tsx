@@ -1,4 +1,5 @@
 import { loadProspect } from "@/app/_lib/sites/store";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
@@ -10,6 +11,7 @@ import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { accountModel } from "./model";
+import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
 import { ownerLeadCountVisible, ownerWeeklyCounts } from "@/app/_lib/leads/counts";
@@ -23,6 +25,11 @@ import { submitChangeRequestAction } from "./change-actions";
 import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { ownerDomainView } from "@/app/_lib/domains/owner";
+import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
+import { billingGateOf } from "@/lib/providers/billing";
+import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
+import { statusPanel } from "./status-panel";
+import { StatusPanelSection } from "./status-panel-view";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -37,7 +44,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -57,6 +64,9 @@ export default async function AccountPage({
   const prospect = await loadProspect(session.slug);
   const subscription = await loadSubscription(session.slug);
   const businessName = prospect?.facts.displayName ?? session.slug;
+  // Every date and time on this page reads in the business's own zone, from
+  // its state; Eastern when the facts name none (ADR-0033).
+  const timeZone = ownerTimeZone(prospect?.facts.region);
   const previewLink = await safePreviewLink(session.slug);
   // One provider read (`subscriptions.inspect`) for an active or past-due
   // plan: the pause (an operator pause, slice 6d, active only), the live
@@ -75,9 +85,17 @@ export default async function AccountPage({
   const saleHold: SaleHold | null = choosable ? await saleHoldOf(session.slug) : null;
   const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
   const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
-  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind);
-  const baseView = await statusViewFor(session.slug, model.displayState, model.line);
-  const statusView: AccountStatusView = heldLine !== null && baseView.state === "claimed" ? { ...baseView, line: heldLine } : baseView;
+  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
+  const baseView = await statusViewFor(session.slug, model.displayState, model.line, timeZone);
+  // Back from Stripe's success page before the webhook landed: one Stripe
+  // read of that session (paid, ours) shows the confirming line in place of
+  // the state line and hides every Choose button. It activates nothing.
+  const confirming = await paymentConfirming(session.slug, q.checkout_session, subscription);
+  const statusView: AccountStatusView = confirming
+    ? { ...baseView, line: PAYMENT_CONFIRMING_LINE }
+    : heldLine !== null && baseView.state === "claimed"
+      ? { ...baseView, line: heldLine }
+      : baseView;
   // ADR-0028 decision 8 and INV-27: the weekly quote-request count and the
   // owner's own requests, only with the lead switch on (LL2-S1 included) and
   // a published site. With the switch off nothing is read.
@@ -89,6 +107,25 @@ export default async function AccountPage({
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
+  // The quote form row asks the real eligibility check (ADR-0028 decision 2)
+  // for the surface the site is served on. The middleware marks every tenant
+  // request `preview` today (pinned by `src/app/_lib/leads/inert-today.test.ts`),
+  // so this answers inert, and with the switch off it reads nothing. The day
+  // public serving ships, this surface changes with it.
+  const quoteForm = await leadFormState(session.slug, defaultEligibilityDeps("preview")).catch(() => null);
+  // The "Your site" panel, from the reads above and nothing else.
+  const panel = statusPanel({
+    subscription,
+    displayState: model.displayState,
+    stateLine: model.line,
+    facts: factsGate.kind,
+    saleHeld: saleHold?.held === true,
+    checkoutLive: liveCheckoutWouldOpen(billingGateOf(process.env)),
+    domain: domainView,
+    quoteFormLive: quoteForm?.live === true,
+    change: changeView,
+    paymentConfirming: confirming,
+  });
 
   return (
     <AccountView
@@ -99,6 +136,7 @@ export default async function AccountPage({
       renewal={model.renewal}
       receiptRows={model.receiptRows}
       statusView={statusView}
+      statusPanel={<StatusPanelSection panel={panel} />}
       query={q}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
@@ -106,12 +144,14 @@ export default async function AccountPage({
       signOutAction={signOutAction}
       factsGate={factsGate}
       heldLine={heldLine}
+      paymentConfirming={confirming}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
+      timeZone={timeZone}
       leadCounts={
         <>
           <LeadCountSection weeks={leadWeeks} notRequestControl={notRequestControl} />
-          <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} />
+          <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} timeZone={timeZone} />
         </>
       }
       changeRequests={
@@ -123,6 +163,7 @@ export default async function AccountPage({
             checkAction={checkDomainAction}
             removeAction={removeDomainAction}
             message={domainMessage(q.domain)}
+            timeZone={timeZone}
           />
           <ChangeRequestsSection
             view={changeView}
@@ -148,13 +189,13 @@ function changeRequestMessage(value: string | undefined): string | undefined {
  * canceled site, the profile sentence only with manager access, and the site
  * sentence from the domain record (INV-26 ruling 2026-09-27).
  */
-async function statusViewFor(slug: string, state: AccountDisplayState, line: string | null): Promise<AccountStatusView> {
+async function statusViewFor(slug: string, state: AccountDisplayState, line: string | null, timeZone: string): Promise<AccountStatusView> {
   if (state !== "canceled") return { state, line, canceledSiteLine: null, exportProfile: null, exportSite: null };
   const [site, managerAccess, domain] = await Promise.all([canceledSiteOf(slug), profileManagerAccessOf(slug), tenantDomainOf(slug)]);
   return {
     state,
     line,
-    canceledSiteLine: canceledSiteLine(site),
+    canceledSiteLine: canceledSiteLine(site, new Date(), timeZone),
     exportProfile: exportProfileSentence(managerAccess),
     exportSite: exportSiteSentence(domain),
   };

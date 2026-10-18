@@ -1,13 +1,22 @@
 import { TIERS } from "@/lib/providers/billing";
-import { PRICING_PAGE, type CompareCell } from "@/app/_lib/billing/copy";
+import {
+  compareGroups,
+  FEATURE_CONDITIONS,
+  FEATURE_TAG_LABELS,
+  PRICING_PAGE,
+  type CompareCell,
+  type FeatureConditions,
+} from "@/app/_lib/billing/copy";
 
 /**
  * The landing band's full comparison table and pricing questions, under the
  * three cards (.helm/refs-redesign/analysis.md: Durable, Jobber, Linear and
  * Vercel all bridge from cards to a grouped table). Rows restate
- * TIER_LINEUPS items; Planned items stay tagged Planned.
+ * TIER_LINEUPS items; Planned items stay tagged Planned. Rows come from
+ * `compareGroups`, the same conditions the cards read, so a cell never says
+ * included what the card tags Coming soon (PS6).
  */
-export function PricingCompare() {
+export function PricingCompare({ conditions = FEATURE_CONDITIONS }: { conditions?: FeatureConditions }) {
   return (
     <div className="pc">
       <style>{CSS}</style>
@@ -30,7 +39,7 @@ export function PricingCompare() {
               ))}
             </tr>
           </thead>
-          {PRICING_PAGE.groups.map((group) => (
+          {compareGroups(conditions).map((group) => (
             <tbody key={group.title}>
               <tr className="pc-group">
                 <th scope="colgroup" colSpan={TIERS.length + 1}>
@@ -74,7 +83,8 @@ function Cell({ cell }: { cell: CompareCell }) {
   if (cell === true) return <span className="pc-check" role="img" aria-label={PRICING_PAGE.included} />;
   if (cell === false)
     return <span className="pc-dash" role="img" aria-label={PRICING_PAGE.notIncluded} />;
-  if (cell === "planned") return <span className="planned-tag pc-planned">Planned</span>;
+  if (cell === "planned") return <span className="planned-tag pc-planned">{FEATURE_TAG_LABELS.planned}</span>;
+  if (cell === "coming_soon") return <span className="planned-tag pc-planned pc-coming">{FEATURE_TAG_LABELS.coming_soon}</span>;
   return <span className="pc-value">{cell}</span>;
 }
 
@@ -123,6 +133,7 @@ const CSS = `
   .pc-value{font-size:12px}
   .pc-group th{padding:18px 12px 8px}
   .pc .planned-tag{padding:1px 5px;font-size:10px}
+  .pc .pc-coming{white-space:normal}
   .pc-faq{margin-top:48px}
 }
 `;

@@ -22,6 +22,8 @@ import {
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
 import { pageCapViolations } from "@/lib/seo";
+import { normalizeState } from "@/lib/geo/us-states";
+import { licenseRuleFor, packHasStateLicenseRule, ruleStateName } from "@/lib/industry/state-rules";
 import { bannedPhrasePattern } from "./banned-phrase";
 
 /** Re-exported: the gate's matcher is the one DISCOVER uses too. */
@@ -972,8 +974,12 @@ export function runQaGate(
         }
       }
 
-      // Michigan home improvement solicitation rules, and the storm chasing
-      // language that shades into insurance fraud or unlicensed adjusting.
+      // Home improvement solicitation rules, and the storm chasing language
+      // that shades into insurance fraud or unlicensed adjusting. The floor
+      // everywhere is FTC Act section 5 (15 U.S.C. 45, deceptive acts or
+      // practices); Michigan adds R 338.1532(2). A new state's consumer
+      // protection and home improvement rules get reviewed by Brendan before
+      // the first site there.
       if (packId === "trades_replacement" || packId === "trades_emergency") {
         for (const { pattern, rule } of PROHIBITED_OFFERS) {
           if (pattern.test(text)) {
@@ -989,7 +995,7 @@ export function runQaGate(
 
       // Phone numbers must match the confirmed record, tel: hrefs included.
       // A bare ten digit run is not treated as a phone number: license numbers
-      // are ten digits in Michigan and were flagging as mismatches.
+      // can be ten digits (Michigan's are) and were flagging as mismatches.
       const joined = JSON.stringify(section);
       const normalize = (v: string) => {
         const d = v.replace(/\D/g, "");
@@ -1333,30 +1339,54 @@ export function runQaGate(
       });
     }
 
-    // Michigan residential builders and M&A contractors. R 338.1532(1).
-    if (industry.id === "trades_replacement") {
-      const licensed = facts.licenses.some((l) => /builder|maintenance|alteration/i.test(l.kind));
+    // State license display rules (ADR-0033, src/lib/industry/state-rules.ts).
+    // Michigan residential builders and M&A contractors: R 338.1532(1). The
+    // gate blocks when the business's own state has a rule for this pack and
+    // the license details are missing. It also blocks when the state is
+    // missing or unreadable and some state has a rule for this pack, so a
+    // Michigan builder cannot slip through on a blank region. A known state
+    // with no rule for the pack gets a reminder, never a block. A pack with
+    // no state rule anywhere gets neither.
+    const state = normalizeState(facts.region);
+    const stateRule = licenseRuleFor(state, industry.id);
+    if (!state) {
+      if (packHasStateLicenseRule(industry.id)) {
+        findings.push({
+          severity: "blocker",
+          rule: "INV-11 state-unknown",
+          where: "business_facts.region",
+          detail: "Add the business's state before publishing.",
+        });
+      }
+    } else if (stateRule) {
+      const where = ruleStateName(state);
+      const licensed = facts.licenses.some((l) => stateRule.licenseKind.test(l.kind));
       if (licensed) {
         const hasNumber = facts.licenses.some((l) => l.number && l.number.trim().length > 0);
-        if (!hasNumber) {
+        if (stateRule.requires.includes("licenseNumber") && !hasNumber) {
           findings.push({
             severity: "blocker",
-            rule: "INV-11 mi-builder-license",
+            rule: `INV-11 ${stateRule.id}-license`,
             where: "business_facts.licenses",
-            detail:
-              "A Michigan residential builder or M&A contractor must show the license number in advertising. R 338.1532(1). Collect it before publishing.",
+            detail: `${where} requires the license number in advertising for this trade. ${stateRule.citation}. Collect it before publishing.`,
           });
         }
-        if (!facts.street) {
+        if (stateRule.requires.includes("streetAddress") && !facts.street) {
           findings.push({
             severity: "blocker",
-            rule: "INV-11 mi-builder-address",
+            rule: `INV-11 ${stateRule.id}-address`,
             where: "business_facts.street",
-            detail:
-              "R 338.1532(1) requires an actual business street address. A phone number or PO box alone is expressly insufficient.",
+            detail: `${stateRule.citation} requires an actual business street address. A phone number or PO box alone is expressly insufficient.`,
           });
         }
       }
+    } else if (packHasStateLicenseRule(industry.id)) {
+      findings.push({
+        severity: "warning",
+        rule: "INV-11 state-license-display",
+        where: "business_facts.region",
+        detail: "Check this state's license display rule before publishing.",
+      });
     }
   }
 

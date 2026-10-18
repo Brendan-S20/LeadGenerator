@@ -59,7 +59,7 @@ describe("footer", () => {
     ]);
   });
 
-  it("renders KK10-E1, the links, Brendan's company contact and K3-G1, with no DISCLOSURE_GBP or gated inbox", () => {
+  it("renders KK10-E1, the links, the operator contact and K3-G1, with no DISCLOSURE_GBP", () => {
     expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
     expect(CONTACT_INBOX_LIVE).toBe(false);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
@@ -67,7 +67,8 @@ describe("footer", () => {
     expect(html).not.toContain("a product of The North");
     expect(html).not.toContain("doing business as");
     expect(html).not.toContain(FOOTER_SERVICE_LINE);
-    expect(html).not.toContain(CONTACT_INBOX);
+    expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
+    expect(html).not.toContain('class="np-footer-inbox"');
     expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
     expect(html).toContain(OPERATOR_ADDRESS_LINE_2);
     expect(html).toContain(`<a href="${OPERATOR_PHONE_HREF}">${OPERATOR_PHONE}</a>`);
@@ -102,8 +103,11 @@ describe("footer", () => {
     const on = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(true) }));
     expect(on).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
     const off = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(false) }));
-    expect(off).not.toContain(CONTACT_INBOX);
-    expect(off).toContain(OPERATOR_EMAIL);
+    // Issue #26: the same address is the operator contact, so it shows once there; the inbox block does not.
+    expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
+    expect(off).not.toContain('class="np-footer-inbox"');
+    expect(off.split(CONTACT_INBOX).length - 1).toBe(2);
+    expect(off).toContain(`<a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a>`);
     expect(off).toContain("np-footer-contact");
   });
 });

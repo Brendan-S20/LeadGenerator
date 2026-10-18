@@ -724,6 +724,8 @@ export interface InterestRow {
   readonly businessName: string;
   readonly email: string;
   readonly city: string | null;
+  /** Two letter state code (0030). Null on rows from before the form asked. */
+  readonly state: string | null;
   readonly submittedAt: string;
 }
 
@@ -733,6 +735,7 @@ export interface InterestInsert {
   readonly businessName: string;
   readonly email: string;
   readonly city?: string | null;
+  readonly state?: string | null;
   readonly submittedAt: string;
 }
 
@@ -740,6 +743,52 @@ export interface InterestTable {
   insert(input: InterestInsert): Promise<InterestRow>;
   /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
   listForOps(): Promise<InterestRow[]>;
+}
+
+// -------------------------------------------------------------- trade intake
+
+/**
+ * `trade_intake_requests` (0028, ADR-0032), one row per /start submission,
+ * mirroring `src/app/_lib/intake/store.ts`'s `TradeIntakeRecord`. Each row
+ * holds a real name, email and phone number: service role only, no policies,
+ * the `interest_submissions` posture, and never logged. Nothing here is a
+ * confirmed fact (ADR-0003, INV-9).
+ *
+ * `trade` is any non-empty text here, as in 0028: the trade list lives in the
+ * form's schema, so a new trade needs no migration.
+ */
+export interface TradeIntakeRow {
+  readonly id: string;
+  readonly businessName: string;
+  readonly trade: string;
+  readonly website: string | null;
+  readonly ownerName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly acceptsTexts: boolean;
+  readonly city: string;
+  /** Two letter state code (0030). Null on rows from before the form asked. */
+  readonly state: string | null;
+  readonly towns: readonly string[];
+  readonly services: readonly string[];
+  readonly hours: string | null;
+  readonly emergency: "yes" | "no" | null;
+  readonly license: string | null;
+  readonly notes: string | null;
+  readonly consentEmail: boolean;
+  readonly submittedAt: string;
+}
+
+export interface TradeIntakeInsert extends Omit<TradeIntakeRow, "id" | "state"> {
+  /** Defaults to a fresh uuid. Idempotent by id when supplied. */
+  readonly id?: string;
+  readonly state?: string | null;
+}
+
+export interface TradeIntakeTable {
+  insert(input: TradeIntakeInsert): Promise<TradeIntakeRow>;
+  /** OPS ONLY. Newest `submittedAt` first, id descending as the tiebreak. */
+  listForOps(): Promise<TradeIntakeRow[]>;
 }
 
 // ------------------------------------------------------ outbound_suppressions
@@ -1766,6 +1815,8 @@ export interface Db {
   readonly sessions: SessionsTable;
   /** The `interest_submissions` table (0007). */
   readonly interest: InterestTable;
+  /** The `trade_intake_requests` table (0028), the /start form. */
+  readonly tradeIntake: TradeIntakeTable;
   /** The `outbound_suppressions` table. */
   readonly suppressions: SuppressionsTable;
   /** The `ops_signin_failures` table (0009). Gate state, not tenant data; INV-28 clause 5. */

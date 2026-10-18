@@ -16,6 +16,7 @@ const facts = BusinessFacts.parse({
   displayName: "Vandenberg Roofing",
   phone: "(313) 884-0142",
   street: "19340 Mack Ave",
+  region: "MI",
   serviceArea: ["St. Clair Shores"],
   services: [{ name: "Roof replacement" }],
   licenses: [{ kind: "Michigan Residential Builder", number: "2102214887" }],
@@ -128,9 +129,71 @@ describe("teardown rules", () => {
   });
 
   it("blocks a Michigan builder with no licence number", () => {
-    const unlicensed = BusinessFacts.parse({ ...facts, licenses: [{ kind: "Michigan Residential Builder" }] });
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "MI", licenses: [{ kind: "Michigan Residential Builder" }] });
     const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement");
-    expect(report.findings.some((f) => f.rule === "INV-11 mi-builder-license")).toBe(true);
+    const blockers = report.findings.filter((f) => f.severity === "blocker").map((f) => f.rule);
+    expect(blockers).toContain("INV-11 mi-builder-license");
+    expect(report.findings.some((f) => f.rule === "INV-11 state-license-display")).toBe(false);
+  });
+
+  it("reads the state by full name too", () => {
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "Michigan", street: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const rules = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement").findings.map((f) => f.rule);
+    expect(rules).toContain("INV-11 mi-builder-license");
+    expect(rules).toContain("INV-11 mi-builder-address");
+  });
+
+  it("never blocks on the licence outside a state with a rule, and warns instead", () => {
+    const unlicensed = BusinessFacts.parse({ ...facts, region: "OK", street: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], unlicensed, "trades_replacement");
+    expect(report.findings.some((f) => f.rule.startsWith("INV-11 mi-builder"))).toBe(false);
+    const reminder = report.findings.find((f) => f.rule === "INV-11 state-license-display");
+    expect(reminder?.severity).toBe("warning");
+    expect(reminder?.detail).toBe("Check this state's license display rule before publishing.");
+  });
+
+  it("blocks when the state is missing, for a pack some state has a rule for", () => {
+    // A Michigan roofer whose region was never extracted must not publish
+    // without the license number and street.
+    const noState = BusinessFacts.parse({ ...facts, region: undefined, licenses: [{ kind: "Residential Builder" }] });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], noState, "trades_replacement");
+    const unknown = report.findings.find((f) => f.rule === "INV-11 state-unknown");
+    expect(unknown?.severity).toBe("blocker");
+    expect(unknown?.where).toBe("business_facts.region");
+    expect(unknown?.detail).toBe("Add the business's state before publishing.");
+    expect(report.passed).toBe(false);
+    expect(report.findings.some((f) => f.rule === "INV-11 state-license-display")).toBe(false);
+  });
+
+  it("blocks when the state is unreadable", () => {
+    for (const region of ["Ontario", "zz"]) {
+      const odd = BusinessFacts.parse({ ...facts, region });
+      const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], odd, "trades_replacement");
+      const unknown = report.findings.find((f) => f.rule === "INV-11 state-unknown");
+      expect(unknown?.severity, region).toBe("blocker");
+      expect(unknown?.detail, region).toBe("Add the business's state before publishing.");
+      expect(report.findings.some((f) => f.rule === "INV-11 state-license-display"), region).toBe(false);
+    }
+  });
+
+  it("warns and does not block in a known state with no rule", () => {
+    const ok = BusinessFacts.parse({ ...facts, region: "OK" });
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], ok, "trades_replacement");
+    const inv11 = report.findings.filter((f) => f.rule.startsWith("INV-11"));
+    expect(inv11.map((f) => f.rule)).toEqual(["INV-11 state-license-display"]);
+    expect(inv11[0]?.severity).toBe("warning");
+  });
+
+  it("passes a Michigan builder with a license number and street", () => {
+    const report = runQaGate([page({ kind: "hero", heading: "Roofing since 1998" })], facts, "trades_replacement");
+    expect(report.findings.some((f) => f.rule.startsWith("INV-11"))).toBe(false);
+  });
+
+  it("gives neither finding to a pack with no state rule and no region", () => {
+    const noState = BusinessFacts.parse({ ...facts, region: undefined });
+    const report = runQaGate([page({ kind: "hero", heading: "Boat repair since 1998" })], noState, "auto_marine");
+    expect(report.findings.some((f) => f.rule === "INV-11 state-unknown")).toBe(false);
+    expect(report.findings.some((f) => f.rule === "INV-11 state-license-display")).toBe(false);
   });
 });
 

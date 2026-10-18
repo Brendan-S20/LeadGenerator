@@ -1,5 +1,5 @@
 import { billingGateOf, type BillingEnv, type BillingGate } from "@/lib/providers/billing";
-import { FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
+import { FEATURE_CONDITIONS, FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import {
   ASSUMED_NAME_FILING_RECORDED,
@@ -7,6 +7,7 @@ import {
   LEAD_CAPTURE_LIVE,
   LEAD_COUNT_LIVE,
   LEADS_REACH_OWNER,
+  PHONE_EVERY_PAGE_CONFIRMED,
   PRIVACY_PAGE_APPROVED,
   SAMPLES_GALLERY_APPROVED,
   TERMS_PAGE_APPROVED,
@@ -36,24 +37,23 @@ export const PAGE_SET_RULE_CONFIRMED = false as boolean;
 export const QA_EVERY_PAGE_CONFIRMED = false as boolean;
 
 /**
- * K3-D3's full line needs both the designer's journal line (the phone in the
- * header of every page, all five themes) and a test that claim or checkout
- * refuses a tenant with no phone. Neither exists as of 2026-09-29, so the
- * pinned fallback ships. `page.test.ts` fails if this turns on while
- * `NO_PHONE_REFUSAL_TEST` does not exist.
+ * K3-D3's condition. Defined in `./launch-flags` so the pricing lineup can
+ * read it without importing this file, which imports the pricing copy.
  */
-export const PHONE_EVERY_PAGE_CONFIRMED = false as boolean;
+export { PHONE_EVERY_PAGE_CONFIRMED };
 export const NO_PHONE_REFUSAL_TEST = "src/app/control/claim/no-phone-refusal.test.ts";
 
 /**
  * Whether the checkout path can create a Stripe checkout session at all.
- * Today `stripeBillingProvider().createCheckoutSession` throws
- * `not_configured` (NOT IMPLEMENTED, `src/lib/providers/billing/stripe.ts`)
- * and every session comes from the fake, marked test. `page.test.ts` reads
- * stripe.ts and fails if this is on while that throw is still there. It turns
- * on in the commit that builds Stripe checkout.
+ * On since 2026-10-17 (ADR-0031): `stripeBillingProvider().createCheckoutSession`
+ * opens a subscription-mode session, and the signed webhook moves the plan.
+ * `page.test.ts` reads stripe.ts and fails if this is on while the old
+ * `not_configured` throw is there. On its own this changes nothing a visitor
+ * sees: K3-W1 also needs the gate at `live`, which needs a live key and
+ * BILLING_LIVE_ENABLED=true, so K3-W2 renders until Brendan turns live
+ * billing on.
  */
-export const STRIPE_CHECKOUT_BUILT = false as boolean;
+export const STRIPE_CHECKOUT_BUILT = true as boolean;
 
 /**
  * K3-W1: the live step renders "only when the lifecycle's live gate would
@@ -66,11 +66,12 @@ export function liveCheckoutWouldOpen(gate: BillingGate, stripeCheckoutBuilt: bo
 
 /**
  * K3-D6 and the photo sentence in K3-W3 ride on `FOUNDATION_PHOTO_SENTENCE`'s
- * condition (L10-gg2). Read from `tierSummary`, the function that already cuts
- * it from the Foundation card, so the page and the card cannot disagree.
+ * condition (L10-gg2), `photo_links`, in every billing mode. Read from
+ * `tierSummary`, the function that already cuts it from the Foundation card,
+ * so the page and the card cannot disagree.
  */
-export function photoLinkShips(gate: BillingGate): boolean {
-  return tierSummary("foundation", { billingLive: gate === "live" }).ship.includes(FOUNDATION_PHOTO_SENTENCE);
+export function photoLinkShips(photoLinks: boolean): boolean {
+  return tierSummary("foundation", { ...FEATURE_CONDITIONS, photo_links: photoLinks }).ship.includes(FOUNDATION_PHOTO_SENTENCE);
 }
 
 /** Everything the landing view decides from, computed once per request by the page. */
@@ -105,6 +106,8 @@ export interface LandingState {
   readonly leadsReachOwner: boolean;
   /** Whether profile management is active enough to render the 7 business day handback line. */
   readonly profileManagement: boolean;
+  /** The pricing lineup's `photo_links`: K3-D6 and the photo sentence render only while it holds. */
+  readonly photoLinks: boolean;
 }
 
 export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = process.env): LandingState {
@@ -126,5 +129,6 @@ export function landingStateFromEnv(opts: { sent: boolean }, env: BillingEnv = p
     leadCountLive: LEAD_COUNT_LIVE,
     leadsReachOwner: LEADS_REACH_OWNER,
     profileManagement: false,
+    photoLinks: FEATURE_CONDITIONS.photo_links,
   };
 }

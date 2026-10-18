@@ -35,6 +35,7 @@ out/
 # real names and email addresses. Neither committed; README stays tracked.
 /data/interest/*
 !/data/interest/README.md
+/data/intake/
 /data/outbound-outbox/*
 
 # Owner photo links, grants and owner media rows (ADR-0019 slice A, files

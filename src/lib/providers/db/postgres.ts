@@ -86,10 +86,14 @@ import {
   type TenantOpsRow,
   type TenantPreviewPatch,
   type TenantRow,
+  type TradeIntakeRow,
 } from "./types";
 
 /** The Phase 1 table 0007 creates for landing-page interest (platform-engineer). */
 export const INTEREST_TABLE = "interest_submissions";
+
+/** The /start form's table, created by 0028 (ADR-0032). */
+export const TRADE_INTAKE_TABLE = "trade_intake_requests";
 
 /** INV-28 clause 5's gate-state table, created by 0009 (platform-engineer). */
 export const OPS_SIGNIN_FAILURES_TABLE = "ops_signin_failures";
@@ -341,12 +345,14 @@ const SessionRaw = z.object({
   expires_at: Timestamp,
 });
 
-const INTEREST_COLS = "id, business_name, email, city, submitted_at";
+/** `state` is 0030's. The code reads and writes it, so 0030 is applied before this ships. */
+const INTEREST_COLS = "id, business_name, email, city, state, submitted_at";
 const InterestRaw = z.object({
   id: z.string(),
   business_name: z.string(),
   email: z.string(),
   city: z.string().nullable(),
+  state: z.string().nullable(),
   submitted_at: Timestamp,
 });
 const toInterest = (raw: z.infer<typeof InterestRaw>): InterestRow => ({
@@ -354,6 +360,73 @@ const toInterest = (raw: z.infer<typeof InterestRaw>): InterestRow => ({
   businessName: raw.business_name,
   email: raw.email,
   city: raw.city,
+  state: raw.state,
+  submittedAt: iso(raw.submitted_at),
+});
+
+/**
+ * 0028's columns plus 0030's `state`. `trade-intake-migration.test.ts` and
+ * `business-state-migration.test.ts` check this list against the migrations.
+ */
+export const TRADE_INTAKE_COLUMNS = [
+  "id",
+  "business_name",
+  "trade",
+  "website",
+  "owner_name",
+  "email",
+  "phone",
+  "accepts_texts",
+  "city",
+  "state",
+  "towns",
+  "services",
+  "hours",
+  "emergency",
+  "license",
+  "notes",
+  "consent_email",
+  "submitted_at",
+] as const;
+const TRADE_INTAKE_COLS = TRADE_INTAKE_COLUMNS.join(", ");
+const TradeIntakeRaw = z.object({
+  id: z.string(),
+  business_name: z.string(),
+  trade: z.string(),
+  website: z.string().nullable(),
+  owner_name: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  accepts_texts: z.boolean(),
+  city: z.string(),
+  state: z.string().nullable(),
+  towns: z.array(z.string()),
+  services: z.array(z.string()),
+  hours: z.string().nullable(),
+  emergency: z.enum(["yes", "no"]).nullable(),
+  license: z.string().nullable(),
+  notes: z.string().nullable(),
+  consent_email: z.boolean(),
+  submitted_at: Timestamp,
+});
+const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => ({
+  id: raw.id,
+  businessName: raw.business_name,
+  trade: raw.trade,
+  website: raw.website,
+  ownerName: raw.owner_name,
+  email: raw.email,
+  phone: raw.phone,
+  acceptsTexts: raw.accepts_texts,
+  city: raw.city,
+  state: raw.state,
+  towns: raw.towns,
+  services: raw.services,
+  hours: raw.hours,
+  emergency: raw.emergency,
+  license: raw.license,
+  notes: raw.notes,
+  consentEmail: raw.consent_email,
   submittedAt: iso(raw.submitted_at),
 });
 
@@ -1523,6 +1596,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
                   business_name: input.businessName,
                   email: input.email,
                   city: input.city ?? null,
+                  state: input.state ?? null,
                   submitted_at: input.submittedAt,
                 },
                 { onConflict: "id", ignoreDuplicates: true },
@@ -1546,6 +1620,61 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
               .range(from, to),
           );
           return raws.map(toInterest);
+        }),
+    },
+
+    tradeIntake: {
+      insert: (input) =>
+        run("tradeIntake.insert", async () => {
+          const op = "tradeIntake.insert";
+          const id = input.id ?? randomUUID();
+          const inserted = await rows(
+            op,
+            TradeIntakeRaw,
+            client
+              .from(TRADE_INTAKE_TABLE)
+              .upsert(
+                {
+                  id,
+                  business_name: input.businessName,
+                  trade: input.trade,
+                  website: input.website,
+                  owner_name: input.ownerName,
+                  email: input.email,
+                  phone: input.phone,
+                  accepts_texts: input.acceptsTexts,
+                  city: input.city,
+                  state: input.state ?? null,
+                  towns: [...input.towns],
+                  services: [...input.services],
+                  hours: input.hours,
+                  emergency: input.emergency,
+                  license: input.license,
+                  notes: input.notes,
+                  consent_email: input.consentEmail,
+                  submitted_at: input.submittedAt,
+                },
+                { onConflict: "id", ignoreDuplicates: true },
+              )
+              .select(TRADE_INTAKE_COLS),
+          );
+          if (inserted[0]) return toTradeIntake(inserted[0]);
+          const existing = await one(op, TradeIntakeRaw, client.from(TRADE_INTAKE_TABLE).select(TRADE_INTAKE_COLS).eq("id", id).maybeSingle());
+          if (!existing) throw new DbError("malformed_response", op, {}, "Insert was ignored but no row holds the id.");
+          return toTradeIntake(existing);
+        }),
+
+      listForOps: () =>
+        run("tradeIntake.listForOps", async () => {
+          const raws = await pageAll("tradeIntake.listForOps", TradeIntakeRaw, (from, to) =>
+            client
+              .from(TRADE_INTAKE_TABLE)
+              .select(TRADE_INTAKE_COLS)
+              .order("submitted_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to),
+          );
+          return raws.map(toTradeIntake);
         }),
     },
 

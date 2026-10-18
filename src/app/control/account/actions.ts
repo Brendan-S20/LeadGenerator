@@ -3,7 +3,18 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { providers } from "@/lib/providers";
-import { billingPortalFromEnv, isAvailableTierId, isTierId } from "@/lib/providers/billing";
+import {
+  billingPortalFromEnv,
+  checkoutFakeAllowed,
+  checkoutUsesStripe,
+  isAvailableTierId,
+  isBillingError,
+  isTierId,
+  sessionOpenedByFake,
+  stripeBillingProvider,
+  type SubscriptionCancelResult,
+} from "@/lib/providers/billing";
+import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import { accountReturnUrl, openCardUpdate } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
@@ -30,7 +41,9 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
 
 /** Step 3, subscribe: tier choice calls `createCheckoutSession`. Legal from
  * "claimed" (first subscribe) and "canceled" (resubscribe), guarded by the
- * same state machine every transition in this sprint goes through. */
+ * same state machine every transition in this sprint goes through, so an
+ * active or past-due plan (paused included: a pause is Stripe's, the record
+ * stays active) never opens a second checkout. */
 export async function chooseTierAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
@@ -53,12 +66,58 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   if (factsRefusal) redirect(publicPath(`/account?error=${factsRefusal}`));
 
   const subscription = await loadSubscription(session.slug);
+  // past_due to active is a legal edge, but only for a paid invoice: a plan
+  // that exists, paying or not, never opens a second checkout.
+  if (subscription.state !== "claimed" && subscription.state !== "canceled") redirect(publicPath("/account?error=cannot_choose_tier"));
   try {
     assertTransition(subscription.state, "active");
   } catch (err) {
     if (err instanceof IllegalTransitionError) redirect(publicPath("/account?error=cannot_choose_tier"));
     throw err;
   }
+
+  // Stripe when the deployment runs on the database with a Stripe key
+  // (`checkoutUsesStripe`); files mode keeps the fake below. The gate decides
+  // in the adapter: a test key opens a test session, a live key refuses until
+  // BILLING_LIVE_ENABLED. Any refusal lands on the generic error line. Nothing
+  // is written to disk: the summary page reads the session back from Stripe
+  // (ADR-0031). Stripe sends the buyer back to the account page either way.
+  //
+  // One purchase per tenant (Keeper's copy QA on PR #28, item 6): this
+  // tenant's recent sessions are read first. A paid one the webhook has not
+  // applied yet sends the owner to the confirming state; an open one for this
+  // tier is reused (our summary page, then its own hosted page) and no second
+  // session is created; an open one that cannot be reused is refused with
+  // its own line.
+  if (checkoutUsesStripe(process.env)) {
+    const stripe = stripeBillingProvider();
+    let next: string;
+    try {
+      const recent = await stripe.recentCheckoutsFor(session.slug);
+      const paid = recent.find((c) => c.paid && c.sessionId !== subscription.activeSessionId);
+      const open = recent.find((c) => c.status === "open");
+      if (paid) next = `/account?checkout_session=${encodeURIComponent(paid.sessionId)}`;
+      else if (open && open.tier === tier && open.hostedUrl) next = `/checkout/${encodeURIComponent(open.sessionId)}`;
+      else if (open) next = "/account?error=checkout_open";
+      else {
+        const opened = await stripe.createCheckoutSession({
+          tenantSlug: session.slug,
+          tier,
+          returnUrl: accountReturnUrl(originFromHeaders(await headers())),
+        });
+        next = `/checkout/${encodeURIComponent(opened.sessionId)}`;
+      }
+    } catch (err) {
+      if (isBillingError(err)) redirect(publicPath("/account?error=checkout_unavailable"));
+      throw err;
+    }
+    redirect(publicPath(next));
+  }
+
+  // Issue #32: no Stripe here and no fake allowed (a deployment without a
+  // Stripe key). Refuse before any provider is installed or called and
+  // before anything is written, so no plan can start without Stripe.
+  if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=checkout_not_open"));
 
   ensureBillingProvider();
   const billing = providers().billing!;
@@ -95,8 +154,17 @@ export async function cancelAction(): Promise<void> {
     throw err;
   }
 
-  const billing = currentFakeBilling();
-  await billing.cancelSubscription(subscription.activeSessionId);
+  // The provider that opened the session stops it (L10-gg6): a fake session
+  // through the fake, any other through the Stripe adapter and its gate,
+  // whatever checkout uses now.
+  const sessionId = subscription.activeSessionId;
+  if (sessionOpenedByFake(sessionId)) {
+    // Issue #32: a fake session is never moved through the fake where the fake is not allowed.
+    if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=cancel_failed"));
+    await currentFakeBilling().cancelSubscription(sessionId);
+  } else if (!(await cancelOnStripe(session.slug, sessionId, subscription.tier))) {
+    redirect(publicPath("/account?error=cancel_failed"));
+  }
 
   // The customer's own cancel notice, the approved `subscription_canceled`
   // wording (INV-28 ruling 2026-09-27 item 6). Sent from here and nowhere
@@ -117,6 +185,35 @@ export async function cancelAction(): Promise<void> {
   }
 
   redirect(publicPath("/account?canceled=1"));
+}
+
+/**
+ * The customer's own cancel of a Stripe subscription: ends it now
+ * (`immediately`, ADR-0025 decision 3: no final invoice, no proration, open
+ * invoices voided), then moves the record through the webhook's own handler
+ * with the date Stripe reports the subscription ended. The webhook's later
+ * `customer.subscription.deleted` carries that same date, so it finds the
+ * event already applied. False on any billing refusal or error (the gate,
+ * `invoices_not_voided`, a failed read): no record change, no notice, and a
+ * repeat click finishes the job.
+ */
+async function cancelOnStripe(slug: string, sessionId: string, tier: Parameters<typeof handleBillingEvent>[0]["tier"] | null): Promise<boolean> {
+  let result: SubscriptionCancelResult;
+  try {
+    result = await stripeBillingProvider().subscriptions.cancel({ sessionId, timing: "immediately" });
+  } catch (err) {
+    if (isBillingError(err)) return false;
+    throw err;
+  }
+  // Every active record has its tier; without one the webhook moves it instead.
+  if (tier === null) return true;
+  try {
+    await handleBillingEvent({ type: "subscription.canceled", sessionId, tenantSlug: slug, tier, occurredAt: result.effectiveAt, test: result.test });
+  } catch (err) {
+    // The webhook got there first: the record is already canceled.
+    if (!(err instanceof IllegalTransitionError)) throw err;
+  }
+  return true;
 }
 
 /**

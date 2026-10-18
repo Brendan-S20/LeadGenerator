@@ -1,6 +1,8 @@
 import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
-import { PRIVATE_LINK_ONLY } from "@/lib/render/html";
+import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
+import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 
 /**
  * Funnel copy for billing and checkout. Canonical source:
@@ -45,7 +47,9 @@ export const LADDER_LINE = {
 /**
  * Foundation's photo sentence. Growth's condition, bound by the ruling
  * (L10-gg2): if billing goes live before U2 and U7 are met, it is cut, not
- * softened. `tierSummary` cuts it mechanically.
+ * softened. `tierSummary` cuts it mechanically, in every billing mode: the
+ * lineup tags the photo item Coming soon while `photo_links` is unmet, and the
+ * ship line never claims what the lineup tags (PS1).
  */
 export const FOUNDATION_PHOTO_SENTENCE = "We send you a link so you can add photos from your phone.";
 
@@ -56,17 +60,77 @@ export interface TierSummary {
   readonly coming: string | null;
 }
 
+/**
+ * The real condition a lineup item waits on (PS1, PS6). Each reads a code
+ * constant, so the card turns complete in the commit that flips the flag,
+ * with no copy edit:
+ *   - `leads_reach_owner`: `LEADS_REACH_OWNER` in launch-flags.ts, lead
+ *     capture live and a paid site public. That file rules that every line
+ *     telling a buyer requests reach him renders only under it.
+ *   - `domain_flow`: `PURCHASE_INCLUDES_DOMAIN_FLOW` in the renderer. Until it
+ *     is on, a paid site stays at a private link.
+ *   - `photo_links`: `realOwnerConditionsMet()` in photos/copy.ts, U2 and U7.
+ *     Until both hold, the photo link mint refuses a real owner.
+ *   - `fact_confirm`: `FACT_CONFIRM_STEP_ENABLED`, the owner's confirm step
+ *     that gates checkout.
+ *   - `phone_every_page`: `PHONE_EVERY_PAGE_CONFIRMED` in launch-flags.ts.
+ *     The renderer draws the call bar only for a tenant with a phone, and
+ *     nothing yet refuses a tenant without one.
+ */
+export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page";
+export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
+
+/** Today's values. Tests pass their own to `tierLineup` and `compareGroups`. */
+export const FEATURE_CONDITIONS: FeatureConditions = {
+  leads_reach_owner: LEADS_REACH_OWNER,
+  domain_flow: PURCHASE_INCLUDES_DOMAIN_FLOW,
+  photo_links: realOwnerConditionsMet(),
+  fact_confirm: FACT_CONFIRM_STEP_ENABLED,
+  phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
+};
+
+/** The tag beside an item that is not included today. Same place, same visibly secondary style. */
+export type FeatureTag = "planned" | "coming_soon";
+export const FEATURE_TAG_LABELS: Readonly<Record<FeatureTag, string>> = {
+  planned: "Planned",
+  coming_soon: "Coming soon",
+};
+
 export interface TierFeature {
   readonly text: string;
   readonly planned?: boolean;
   /** Shown on the card; every item shows in the comparison table. */
   readonly key?: boolean;
+  /** Included only while this condition holds; tagged Coming soon otherwise. */
+  readonly liveWhen?: FeatureCondition;
+  /**
+   * Not built, and no switch exists that would make it true: tagged Coming
+   * soon whatever the conditions. Comes off in the commit that ships it,
+   * which gives the item a `liveWhen` if it ships behind a flag.
+   */
+  readonly notBuilt?: boolean;
 }
 
 export interface TierLineup {
+  /** The promise once `promiseUntil`'s condition holds (or always, without one). */
   readonly promise: string;
+  /** While `liveWhen` is unmet, `text` renders in the promise's place (PS1). */
+  readonly promiseUntil?: { readonly liveWhen: FeatureCondition; readonly text: string };
   readonly leadIn: string | null;
   readonly features: readonly TierFeature[];
+}
+
+/** A lineup item as a surface renders it: its tag, or null when included today. */
+export interface LineupItem {
+  readonly text: string;
+  readonly key: boolean;
+  readonly tag: FeatureTag | null;
+}
+
+export interface ResolvedLineup {
+  readonly promise: string;
+  readonly leadIn: string | null;
+  readonly features: readonly LineupItem[];
 }
 
 function pageCapFeature(tier: TierId): string {
@@ -86,7 +150,7 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   },
   growth: {
     ship: "Everything in Foundation.",
-    coming: null,
+    coming: `${COMING_PREFIX} Google Business Profile management.`,
   },
   command: {
     ship: "Everything in Growth.",
@@ -97,69 +161,98 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
 export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
   foundation: {
     promise: "A site written from your facts that sends you every request.",
+    promiseUntil: { liveWhen: "leads_reach_owner", text: "A site written from the facts you confirm, hosted by us." },
     leadIn: null,
     features: [
-      { text: "Preview of your finished site before you pay", key: true },
-      { text: "Written only from facts you confirm", key: true },
+      // Issue #26: the waitlist form builds nothing, so no visitor sees a preview before paying yet.
+      { text: "Preview of your finished site before you pay", key: true, notBuilt: true },
+      { text: "Written only from facts you confirm", key: true, liveWhen: "fact_confirm" },
       { text: pageCapFeature("foundation"), key: true },
-      { text: "Your own domain, hosting and SSL", key: true },
-      { text: "Fast on phones, with a tap-to-call bar" },
-      { text: "Quote request form with an email for each request", key: true },
-      { text: "Request list with CSV export" },
+      { text: "Your own domain", key: true, liveWhen: "domain_flow" },
+      { text: "Hosting and SSL" },
+      { text: "Fast on phones, with a tap-to-call bar", liveWhen: "phone_every_page" },
+      { text: "Quote request form with an email for each request", key: true, liveWhen: "leads_reach_owner" },
+      { text: "Request list with CSV export", liveWhen: "leads_reach_owner" },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
-      { text: "Photos from your phone, checked before they go up" },
-      { text: "Search-ready schema and sitemap" },
+      { text: "Photos from your phone, checked before they go up", liveWhen: "photo_links" },
+      // No route serves a sitemap: `sitemapXml` in src/lib/seo has no caller, and a paid site is noindex at a private link.
+      { text: "Search-ready schema and sitemap", notBuilt: true },
       { text: "One change a quarter, done by us within 5 business days", key: true },
-      { text: "Month to month, no setup fee, the domain is yours" },
+      // The domain clause left with the private link: there is no domain to own until `domain_flow`.
+      { text: "Month to month, no setup fee" },
     ],
   },
   growth: {
-    promise: "More jobs from the customers and searches you already have.",
+    // Issue #26: the promise states what the plan holds, not a result (Terms section 4).
+    promise: "More pages and more changes each month.",
     leadIn: "Everything in Foundation, plus",
     features: [
       { text: pageCapFeature("growth"), key: true },
-      { text: "Before and after gallery from your real jobs", key: true },
-      { text: "Two changes a month within 3 business days", key: true },
+      // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
+      { text: "Before and after gallery from your real jobs", key: true, notBuilt: true },
+      { text: "Two changes a month within 3 business days", key: true, notBuilt: true },
       { text: "A text to you for each new request", key: true, planned: true },
-      { text: "An instant reply to each customer who asks for a quote", key: true },
-      { text: "Review request emails to your past customers", key: true },
-      { text: "Seasonal offer or coupon banner" },
-      { text: "Google Business Profile kept current, once Google grants API access" },
+      // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
+      { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
+      { text: "Review request emails to your past customers", key: true, notBuilt: true },
+      { text: "Seasonal offer or coupon banner", notBuilt: true },
+      { text: "Google Business Profile kept current, once Google grants API access", notBuilt: true },
     ],
   },
   command: {
-    promise: "Every call caught and counted.",
+    // Issue #26: call tracking is Coming soon, so the promise does not describe it.
+    promise: "Our largest plan.",
     leadIn: "Everything in Growth, plus",
     features: [
       { text: pageCapFeature("command"), key: true },
-      { text: "Four changes a month within 2 business days", key: true },
-      { text: "Local tracking number with a log of every call", key: true },
+      // Issue #26: Command is not for sale, so each item past the page cap reads Coming soon.
+      { text: "Four changes a month within 2 business days", key: true, notBuilt: true },
+      // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
+      { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
       { text: "A text back to callers you miss", key: true, planned: true },
       { text: "Two-way texting from your business number", key: true, planned: true },
-      { text: "Drafted replies to your Google reviews", key: true },
-      { text: "Seasonal refresh of your pages each quarter" },
-      { text: "Landing pages for your ad campaigns" },
-      { text: "A quarterly call with your named contact" },
+      { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
+      { text: "Seasonal refresh of your pages each quarter", notBuilt: true },
+      { text: "Landing pages for your ad campaigns", notBuilt: true },
+      { text: "A quarterly call with your named contact", notBuilt: true },
     ],
   },
 };
 
 /**
- * The card terms a surface renders for a tier. With live billing and the
- * owner photo link's delivery conditions (U2, U7) unmet, Foundation's photo
- * sentence is cut (L10-gg2). Test mode keeps it: no real buyer pays there.
+ * The lineup a surface renders for a tier (PS1, PS6). An item whose condition
+ * is unmet is tagged Coming soon, and the promise falls back to `promiseUntil`
+ * while its condition is unmet. Planned stays Planned whatever the conditions,
+ * and a `notBuilt` item stays Coming soon whatever the conditions.
  */
-export function tierSummary(id: TierId, opts: { readonly billingLive: boolean }): TierSummary {
+export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): ResolvedLineup {
+  const lineup = TIER_LINEUPS[id];
+  const until = lineup.promiseUntil;
+  return {
+    promise: until && !conditions[until.liveWhen] ? until.text : lineup.promise,
+    leadIn: lineup.leadIn,
+    features: lineup.features.map((feature): LineupItem => ({
+      text: feature.text,
+      key: feature.key === true,
+      tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
+    })),
+  };
+}
+
+function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt?: boolean }, conditions: FeatureConditions): boolean {
+  return item.notBuilt === true || (item.liveWhen !== undefined && !conditions[item.liveWhen]);
+}
+
+/**
+ * The card terms a surface renders for a tier. While the owner photo link's
+ * delivery conditions (U2, U7) are unmet, Foundation's photo sentence is cut
+ * (L10-gg2), in test mode too: the lineup tags the photo item Coming soon, and
+ * the ship line never states as included what the lineup tags (PS1).
+ */
+export function tierSummary(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): TierSummary {
   const summary = TIER_SUMMARIES[id];
-  if (id === "growth") {
-    const growth = tierById("growth");
-    return {
-      ship: summary.ship,
-      coming: `${COMING_PREFIX} Google Business Profile management. The price moves to $${growth.futurePriceUsd}/mo when it ships.`,
-    };
-  }
-  if (id === "foundation" && opts.billingLive && !realOwnerConditionsMet()) {
+  if (id === "foundation" && !conditions.photo_links) {
     return { ...summary, ship: summary.ship.replace(` ${FOUNDATION_PHOTO_SENTENCE}`, "") };
   }
   return summary;
@@ -174,8 +267,18 @@ export function mayRecommend(tier: Pick<Tier, "id" | "highlighted">): boolean {
   return tier.highlighted && tierById(tier.id).available;
 }
 
-/** Verbatim, section 4. */
-export const CHECKOUT_BUTTON_LABEL = "Start My Site, Test Mode";
+/** A Stripe test session's button (Keeper's copy QA on PR #28): it opens Stripe's test checkout page, so it starts nothing. */
+export const CHECKOUT_BUTTON_LABEL = "Continue to Payment, Test Mode";
+
+/** The fake's button (files mode, local runs only): it confirms a test plan on our own page, and no Stripe page follows. */
+export const FAKE_CHECKOUT_BUTTON_LABEL = "Confirm Plan, Test Mode";
+
+/**
+ * Above the checkout button in every mode (Keeper's copy QA on PR #28, item
+ * 4). Cancel is immediate with no proration (ADR-0025 decision 3), and Terms
+ * section 8 refunds no part of a paid month.
+ */
+export const CANCEL_TERMS_LINE = "Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.";
 
 /** Verbatim, section 2: "Growth labeled 'Our recommendation' (attributed to
  * us, never dressed as a customer count)." Rendered only where `mayRecommend`
@@ -188,8 +291,14 @@ export function tierButtonLabel(tierName: string): string {
   return `Choose ${tierName}`;
 }
 
-/** Verbatim, section 4, above the fold. */
-export const TEST_MODE_BANNER = "TEST MODE. No real card is charged. This confirms your plan and starts your site.";
+/** Issue #26: the landing card's button only scrolls to the waitlist form, so it says that. */
+export const WAITLIST_BUTTON_LABEL = "Join the waitlist";
+
+/** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
+export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";
+
+/** Above the fold, for the fake's session: no Stripe page follows, and no card is asked for. */
+export const FAKE_TEST_MODE_BANNER = "TEST MODE. No card is asked for and no real card is charged. This confirms a test plan.";
 
 /*
  * Section 4.1, live-mode checkout lines, approved verbatim (docs/03 INV-28,
@@ -223,12 +332,22 @@ export { DISCLOSURE_GBP } from "@/lib/render/html";
 
 // ------------------------------------------------ the landing pricing band
 
-/** A comparison cell: included, not included, a value, or Planned. */
-export type CompareCell = true | false | "planned" | string;
+/** A comparison cell: included, not included, a value, Planned, or Coming soon. */
+export type CompareCell = true | false | "planned" | "coming_soon" | string;
 
 export interface CompareRow {
   readonly label: string;
   readonly cells: Readonly<Record<TierId, CompareCell>>;
+  /** As `TierFeature.liveWhen`: while unmet, every included cell renders Coming soon. */
+  readonly liveWhen?: FeatureCondition;
+  /** As `TierFeature.notBuilt`: every included cell renders Coming soon. */
+  readonly notBuilt?: boolean;
+}
+
+/** A trust row item. One with `liveWhen` is left out, not tagged, while its condition is unmet. */
+export interface TrustItem {
+  readonly text: string;
+  readonly liveWhen?: FeatureCondition;
 }
 
 export interface CompareGroup {
@@ -243,20 +362,25 @@ const commandOnly = { foundation: false, growth: false, command: true } as const
 /**
  * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
  * K3-P5). Every comparison row restates a TIER_LINEUPS item; nothing here is
- * a new claim. Planned items stay Planned.
+ * a new claim. Planned items stay Planned. A row carries its item's
+ * `liveWhen`, and surfaces read rows through `compareGroups`, so the table
+ * never marks included what the card tags Coming soon (PS6).
  */
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
-  statusOpen: "Open now",
+  // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
+  statusOpen: "Waitlist open",
+  statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",
-  trust: ["Month to month", "No setup fee", "Your domain is yours"],
+  // "Your domain is yours" cannot be true while a paid site has no domain, so it renders only under `domain_flow`.
+  trust: [{ text: "Month to month" }, { text: "No setup fee" }, { text: "Your domain is yours", liveWhen: "domain_flow" }] as readonly TrustItem[],
   faqHeading: "Pricing questions",
   faq: [
     {
       q: "What does Coming soon mean?",
-      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work.",
+      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work. An item tagged Coming soon is not included in your plan today.",
     },
     {
       q: "What does Planned mean?",
@@ -264,7 +388,7 @@ export const PRICING_PAGE = {
     },
     {
       q: "Do I see the site before I pay?",
-      a: "Yes. You see a preview of your finished site before you pay.",
+      a: "That is the plan. When we open, you will see your site before you pay.",
     },
     {
       q: "Is there a setup fee or a contract?",
@@ -283,28 +407,29 @@ export const PRICING_PAGE = {
           label: "Town pages",
           cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
         },
-        { label: "Preview of your finished site before you pay", cells: all },
-        { label: "Written only from facts you confirm", cells: all },
-        { label: "Your own domain, hosting and SSL", cells: all },
-        { label: "Fast on phones, with a tap-to-call bar", cells: all },
+        { label: "Preview of your finished site before you pay", cells: all, notBuilt: true },
+        { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
+        { label: "Your own domain", cells: all, liveWhen: "domain_flow" },
+        { label: "Hosting and SSL", cells: all },
+        { label: "Fast on phones, with a tap-to-call bar", cells: all, liveWhen: "phone_every_page" },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        { label: "Photos from your phone, checked before they go up", cells: all },
-        { label: "Search-ready schema and sitemap", cells: all },
-        { label: "Before and after gallery from your real jobs", cells: fromGrowth },
-        { label: "Seasonal offer or coupon banner", cells: fromGrowth },
-        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly },
-        { label: "Landing pages for your ad campaigns", cells: commandOnly },
+        { label: "Photos from your phone, checked before they go up", cells: all, liveWhen: "photo_links" },
+        { label: "Search-ready schema and sitemap", cells: all, notBuilt: true },
+        { label: "Before and after gallery from your real jobs", cells: fromGrowth, notBuilt: true },
+        { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
+        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, notBuilt: true },
+        { label: "Landing pages for your ad campaigns", cells: commandOnly, notBuilt: true },
       ],
     },
     {
       title: "Requests and calls",
       rows: [
-        { label: "Quote request form with an email for each request", cells: all },
-        { label: "Request list with CSV export", cells: all },
-        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth },
+        { label: "Quote request form with an email for each request", cells: all, liveWhen: "leads_reach_owner" },
+        { label: "Request list with CSV export", cells: all, liveWhen: "leads_reach_owner" },
+        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth, notBuilt: true },
         { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
-        { label: "Local tracking number with a log of every call", cells: commandOnly },
+        { label: "Local tracking number with a log of every call", cells: commandOnly, notBuilt: true },
         { label: "A text back to callers you miss", cells: { foundation: false, growth: false, command: "planned" } },
         { label: "Two-way texting from your business number", cells: { foundation: false, growth: false, command: "planned" } },
       ],
@@ -312,25 +437,47 @@ export const PRICING_PAGE = {
     {
       title: "Reviews and Google",
       rows: [
-        { label: "Review request emails to your past customers", cells: fromGrowth },
-        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth },
-        { label: "Drafted replies to your Google reviews", cells: commandOnly },
+        { label: "Review request emails to your past customers", cells: fromGrowth, notBuilt: true },
+        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth, notBuilt: true },
+        { label: "Drafted replies to your Google reviews", cells: commandOnly, notBuilt: true },
       ],
     },
     {
       title: "Changes and support",
       rows: [
-        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
-        { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
-        { label: "A quarterly call with your named contact", cells: commandOnly },
+        // Issue #26: Growth's and Command's change counts are Coming soon on their cards, so the table says so too.
+        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "coming_soon", command: "coming_soon" } },
+        { label: "Turnaround", cells: { foundation: "5 business days", growth: "coming_soon", command: "coming_soon" } },
+        { label: "A quarterly call with your named contact", cells: commandOnly, notBuilt: true },
       ],
     },
     {
       title: "Billing",
-      rows: [{ label: "Month to month, no setup fee, the domain is yours", cells: all }],
+      rows: [{ label: "Month to month, no setup fee", cells: all }],
     },
   ] as readonly CompareGroup[],
 } as const;
+
+/**
+ * The comparison groups a surface renders: a row whose condition is unmet, or
+ * that is not built, shows Coming soon in every cell that would say included.
+ */
+export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly CompareGroup[] {
+  return PRICING_PAGE.groups.map((group) => ({
+    title: group.title,
+    rows: group.rows.map((row): CompareRow => {
+      if (!waiting(row, conditions)) return row;
+      const cells: Record<TierId, CompareCell> = { ...row.cells };
+      for (const id of Object.keys(cells) as TierId[]) if (cells[id] === true) cells[id] = "coming_soon";
+      return { ...row, cells };
+    }),
+  }));
+}
+
+/** The trust row a surface renders: an item whose condition is unmet is left out. */
+export function trustItems(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly string[] {
+  return PRICING_PAGE.trust.filter((item) => !item.liveWhen || conditions[item.liveWhen]).map((item) => item.text);
+}
 
 /** Every visible string PRICING_PAGE can render, for the approved-copy test. */
 export function pricingPageLines(): string[] {
@@ -338,9 +485,10 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.compareHeading,
     PRICING_PAGE.compareFirstColumn,
     PRICING_PAGE.statusOpen,
+    PRICING_PAGE.statusForSale,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,
-    ...PRICING_PAGE.trust,
+    ...PRICING_PAGE.trust.map((item) => item.text),
     PRICING_PAGE.faqHeading,
   ];
   for (const item of PRICING_PAGE.faq) out.push(item.q, item.a);
@@ -348,7 +496,7 @@ export function pricingPageLines(): string[] {
     out.push(group.title);
     for (const row of group.rows) {
       out.push(row.label);
-      for (const cell of Object.values(row.cells)) if (typeof cell === "string" && cell !== "planned") out.push(cell);
+      for (const cell of Object.values(row.cells)) if (typeof cell === "string" && cell !== "planned" && cell !== "coming_soon") out.push(cell);
     }
   }
   return [...new Set(out)];

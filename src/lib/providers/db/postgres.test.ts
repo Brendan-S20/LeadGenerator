@@ -12,7 +12,7 @@ import { createDbClient } from "./client";
 import { DbError } from "./errors";
 import type { DbLogRecord } from "./log";
 import { fakeDb } from "./fake";
-import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb } from "./postgres";
+import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb, TRADE_INTAKE_COLUMNS, TRADE_INTAKE_TABLE } from "./postgres";
 import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
 import { ACTION_LOG_CLASSES, type ReceiptRow, type SubscriptionFields } from "./types";
 
@@ -344,14 +344,70 @@ describe("postgresDb: sessions", () => {
 
 describe("postgresDb: interest (0007)", () => {
   it("writes and lists interest_submissions, newest first", async () => {
-    const row = { id: EVENT_ID, business_name: "A", email: "a@example.com", city: null, submitted_at: T };
+    const row = { id: EVENT_ID, business_name: "A", email: "a@example.com", city: null, state: "TX", submitted_at: T };
     const { db, requests } = harness((req) => json(req.method === "POST" ? [row] : [row]));
     expect(INTEREST_TABLE).toBe("interest_submissions");
-    const inserted = await db.interest.insert({ id: EVENT_ID, businessName: "A", email: "a@example.com", submittedAt: T });
-    expect(inserted).toMatchObject({ businessName: "A", city: null });
+    const inserted = await db.interest.insert({ id: EVENT_ID, businessName: "A", email: "a@example.com", state: "TX", submittedAt: T });
+    expect(inserted).toMatchObject({ businessName: "A", city: null, state: "TX" });
+    expect((requests[0]?.body as { state?: string }).state).toBe("TX");
+    expect(requests[0]?.params.get("select")?.split(",")).toContain("state");
     expect(requests[0]?.table).toBe("interest_submissions");
     expect(requests[0]?.prefer).toContain("resolution=ignore-duplicates");
     await db.interest.listForOps();
+    expect(requests[1]?.params.get("order")).toBe("submitted_at.desc,id.desc");
+  });
+});
+
+describe("postgresDb: tradeIntake (0028)", () => {
+  it("writes and lists trade_intake_requests, newest first, every column mapped", async () => {
+    const row = {
+      id: EVENT_ID,
+      business_name: "Lakeshore Roofing",
+      trade: "roofing",
+      website: null,
+      owner_name: "Sam Ortiz",
+      email: "sam@example.com",
+      phone: "6165550199",
+      accepts_texts: true,
+      city: "Holland",
+      state: "MI",
+      towns: ["Zeeland"],
+      services: ["Roof repair"],
+      hours: null,
+      emergency: null,
+      license: "2102000123",
+      notes: null,
+      consent_email: true,
+      submitted_at: T,
+    };
+    const { db, requests } = harness(() => json([row]));
+    expect(TRADE_INTAKE_TABLE).toBe("trade_intake_requests");
+    const inserted = await db.tradeIntake.insert({
+      id: EVENT_ID,
+      businessName: "Lakeshore Roofing",
+      trade: "roofing",
+      website: null,
+      ownerName: "Sam Ortiz",
+      email: "sam@example.com",
+      phone: "6165550199",
+      acceptsTexts: true,
+      city: "Holland",
+      state: "MI",
+      towns: ["Zeeland"],
+      services: ["Roof repair"],
+      hours: null,
+      emergency: null,
+      license: "2102000123",
+      notes: null,
+      consentEmail: true,
+      submittedAt: T,
+    });
+    expect(inserted).toMatchObject({ businessName: "Lakeshore Roofing", ownerName: "Sam Ortiz", consentEmail: true, submittedAt: "2026-09-23T12:00:00.123Z" });
+    expect(requests[0]?.table).toBe("trade_intake_requests");
+    expect(requests[0]?.prefer).toContain("resolution=ignore-duplicates");
+    expect(Object.keys(requests[0]?.body as object).sort()).toEqual([...TRADE_INTAKE_COLUMNS].sort());
+    expect(requests[0]?.params.get("select")?.split(",")).toEqual([...TRADE_INTAKE_COLUMNS]);
+    await db.tradeIntake.listForOps();
     expect(requests[1]?.params.get("order")).toBe("submitted_at.desc,id.desc");
   });
 });

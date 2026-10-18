@@ -2672,6 +2672,7 @@ fixture only; it is not a public sample and not the product shot.
 
 **SG3, contact and credential values are fictional by construction.**
 - Phone: `(NPA) 555-01xx` only, any Metro Detroit area code, a different line per sample.
+  Amended 2026-10-17 (Brendan's decision, issue #35, ADR-0033): any US area code (first digit 2 to 9, never an N11 code), still only the 555-0100 to 555-0199 block, which is fictional in every area code. The refusal reads "Use a 555-01xx number so it cannot reach a real person."
 - Email: an address at example.com, example.net, example.org or a `.example` domain, nothing else.
 - Website: none.
 - Street: a street name that does not exist in that municipality, checked by a person against the
@@ -7167,6 +7168,7 @@ imported and not pinned again.
 
 **12.3, hero.**
 - K3-H1, eyebrow. Approved: "For contractors and local shops in Metro Detroit" Approved: "For contractors and local shops" Either may ship, and neither waits on Brendan's town: A names the reader, not us, and v1 mails only Michigan businesses (INV-25). No other line may say we are local unless 12.9 makes it true.
+  Amended 2026-10-17 (Brendan's decision, issue #35, ADR-0033: CustomerReady serves local trade businesses anywhere in the United States). Approved: "For contractors and local shops across the US" This is the eyebrow that ships. It names the reader and where they are, and it is true of who we serve. The Metro Detroit line is retired. The headline does not repeat "across the US".
 - K3-H2, headline. Approved: "See your finished website before you pay for it." True because the claim admits only the site's own share token (security H1). Withdrawn in the commit that opens any path to checkout without a built preview.
 - K3-H3, subhead, changed. Approved: "We write it from what is public about your business, and we host it. No setup fee. No long-term contract. No sales call." Refused in growth's A: "from facts you confirm", because no purchase path records a confirmation; and "No contract.", because the terms are a contract (X1).
 - K3-H4, price line. Approved: "Plans start at $149/mo. Month to month. Cancel anytime." The figure is read from `tierById("foundation")`, then `DISCLOSURE_GBP`.

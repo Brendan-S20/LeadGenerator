@@ -64,6 +64,23 @@ describe("the legal pages are published from final files", () => {
     }
   });
 
+  it("/privacy says what the /start form keeps, beside the home page waitlist section", () => {
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    const home = html.indexOf("When you join the waitlist on our home page");
+    const start = html.indexOf("When you fill in our start form");
+    expect(home).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(home);
+    expect(html).toContain(
+      "We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.",
+    );
+    expect(html).toContain(
+      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.",
+    );
+    expect(html).toContain(
+      "To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.",
+    );
+  });
+
   it("the committed files have no publication problems", () => {
     expect(legalProblems(DRAFTS.privacy)).toEqual([]);
     expect(legalProblems(DRAFTS.terms)).toEqual([]);
@@ -132,22 +149,22 @@ describe("the renderer, for the day the files are final", () => {
 });
 
 /**
- * docs/03 "Ruling 2026-09-30 (sprint kk10)": the CustomerReady inbox stays
- * behind `CONTACT_INBOX_LIVE`; Brendan's direct contact is the published
- * contact for these pages.
+ * docs/03 "Ruling 2026-09-30 (sprint kk10)" kept the CustomerReady inbox
+ * behind `CONTACT_INBOX_LIVE`. Issue #26 made the same address the published
+ * operator contact (`OPERATOR_EMAIL`), spelled in the files, not through the
+ * token.
  */
 describe("kk10: page contact and the CustomerReady inbox", () => {
-  it("the legal files publish Brendan's direct company contact, not the gated CustomerReady inbox", () => {
+  it("the legal files publish the operator contact, spelled out, with no inbox token", () => {
     expect(CONTACT_INBOX_LIVE).toBe(false);
+    expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
     for (const [name, md] of Object.entries(DRAFTS)) {
       expect(md, name).toContain(OPERATOR_NAME);
       expect(md, name).toContain(OPERATOR_ADDRESS_LINE_1);
       expect(md, name).toContain(OPERATOR_ADDRESS_LINE_2);
       expect(md, name).toContain(OPERATOR_EMAIL);
       expect(md, name).toContain(OPERATOR_PHONE);
-      expect(md, name).not.toContain(CONTACT_INBOX);
       expect(md, name).not.toContain(INBOX_TOKEN);
-      expect(md, name).not.toMatch(/[\w.+-]+@customerready\.app/);
     }
   });
 
@@ -166,5 +183,19 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
   it("the terms preface no longer quotes the refused K3-Q10 sentence, and says what the ruling gives", () => {
     expect(DRAFTS.terms).not.toContain("They say the same thing this page does");
     expect(DRAFTS.terms.replace(/\s+/g, " ")).toContain("These are the terms for CustomerReady. They are the whole deal.");
+  });
+
+  it("terms section 1 sells only Foundation today and lists the photo link as coming", () => {
+    const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
+    expect(section1).toContain("Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.");
+    expect(section1).toContain("When you pay for Foundation, you get:");
+    expect(section1).not.toMatch(/any plan|All three plans include/);
+    const today = section1.slice(0, section1.indexOf("Coming, not included yet:"));
+    const coming = section1.slice(section1.indexOf("Coming, not included yet:"));
+    expect(today).not.toContain("A link to add photos from your phone.");
+    expect(coming).toContain("A link to add photos from your phone.");
+    for (const price of ["| Foundation | $149 a month |", "| Growth | $299 a month |", "| Command | $549 a month |"]) {
+      expect(DRAFTS.terms).toContain(price);
+    }
   });
 });

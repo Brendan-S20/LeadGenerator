@@ -1,0 +1,110 @@
+/**
+ * The fifty states plus DC: two letter code, name, and the time zone owner
+ * facing times use (ADR-0033). A state that spans zones uses its most
+ * populous one, so Texas reads Central and Tennessee reads Central.
+ *
+ * Pure data and pure helpers. Client forms, the intake schema, the QA gate
+ * and the extractor all read this one list.
+ */
+
+export interface UsState {
+  code: string;
+  name: string;
+  timeZone: string;
+}
+
+export const US_STATE_LIST = [
+  { code: "AL", name: "Alabama", timeZone: "America/Chicago" },
+  { code: "AK", name: "Alaska", timeZone: "America/Anchorage" },
+  { code: "AZ", name: "Arizona", timeZone: "America/Phoenix" },
+  { code: "AR", name: "Arkansas", timeZone: "America/Chicago" },
+  { code: "CA", name: "California", timeZone: "America/Los_Angeles" },
+  { code: "CO", name: "Colorado", timeZone: "America/Denver" },
+  { code: "CT", name: "Connecticut", timeZone: "America/New_York" },
+  { code: "DE", name: "Delaware", timeZone: "America/New_York" },
+  { code: "DC", name: "District of Columbia", timeZone: "America/New_York" },
+  { code: "FL", name: "Florida", timeZone: "America/New_York" },
+  { code: "GA", name: "Georgia", timeZone: "America/New_York" },
+  { code: "HI", name: "Hawaii", timeZone: "Pacific/Honolulu" },
+  { code: "ID", name: "Idaho", timeZone: "America/Boise" },
+  { code: "IL", name: "Illinois", timeZone: "America/Chicago" },
+  { code: "IN", name: "Indiana", timeZone: "America/Indiana/Indianapolis" },
+  { code: "IA", name: "Iowa", timeZone: "America/Chicago" },
+  { code: "KS", name: "Kansas", timeZone: "America/Chicago" },
+  { code: "KY", name: "Kentucky", timeZone: "America/New_York" },
+  { code: "LA", name: "Louisiana", timeZone: "America/Chicago" },
+  { code: "ME", name: "Maine", timeZone: "America/New_York" },
+  { code: "MD", name: "Maryland", timeZone: "America/New_York" },
+  { code: "MA", name: "Massachusetts", timeZone: "America/New_York" },
+  { code: "MI", name: "Michigan", timeZone: "America/Detroit" },
+  { code: "MN", name: "Minnesota", timeZone: "America/Chicago" },
+  { code: "MS", name: "Mississippi", timeZone: "America/Chicago" },
+  { code: "MO", name: "Missouri", timeZone: "America/Chicago" },
+  { code: "MT", name: "Montana", timeZone: "America/Denver" },
+  { code: "NE", name: "Nebraska", timeZone: "America/Chicago" },
+  { code: "NV", name: "Nevada", timeZone: "America/Los_Angeles" },
+  { code: "NH", name: "New Hampshire", timeZone: "America/New_York" },
+  { code: "NJ", name: "New Jersey", timeZone: "America/New_York" },
+  { code: "NM", name: "New Mexico", timeZone: "America/Denver" },
+  { code: "NY", name: "New York", timeZone: "America/New_York" },
+  { code: "NC", name: "North Carolina", timeZone: "America/New_York" },
+  { code: "ND", name: "North Dakota", timeZone: "America/Chicago" },
+  { code: "OH", name: "Ohio", timeZone: "America/New_York" },
+  { code: "OK", name: "Oklahoma", timeZone: "America/Chicago" },
+  { code: "OR", name: "Oregon", timeZone: "America/Los_Angeles" },
+  { code: "PA", name: "Pennsylvania", timeZone: "America/New_York" },
+  { code: "RI", name: "Rhode Island", timeZone: "America/New_York" },
+  { code: "SC", name: "South Carolina", timeZone: "America/New_York" },
+  { code: "SD", name: "South Dakota", timeZone: "America/Chicago" },
+  { code: "TN", name: "Tennessee", timeZone: "America/Chicago" },
+  { code: "TX", name: "Texas", timeZone: "America/Chicago" },
+  { code: "UT", name: "Utah", timeZone: "America/Denver" },
+  { code: "VT", name: "Vermont", timeZone: "America/New_York" },
+  { code: "VA", name: "Virginia", timeZone: "America/New_York" },
+  { code: "WA", name: "Washington", timeZone: "America/Los_Angeles" },
+  { code: "WV", name: "West Virginia", timeZone: "America/New_York" },
+  { code: "WI", name: "Wisconsin", timeZone: "America/Chicago" },
+  { code: "WY", name: "Wyoming", timeZone: "America/Denver" },
+] as const satisfies ReadonlyArray<UsState>;
+
+export type UsStateCode = (typeof US_STATE_LIST)[number]["code"];
+
+export const US_STATE_CODES = US_STATE_LIST.map((s) => s.code) as [UsStateCode, ...UsStateCode[]];
+
+/** The zone for a business with no state, or one we cannot read. */
+export const DEFAULT_TIME_ZONE = "America/New_York";
+
+const BY_CODE = new Map<string, UsState>(US_STATE_LIST.map((s) => [s.code, s]));
+const BY_NAME = new Map<string, UsStateCode>(US_STATE_LIST.map((s) => [s.name.toLowerCase(), s.code]));
+
+/** "mi", "MI", "Michigan", " michigan " to "MI". Anything else to null. */
+export function normalizeState(raw: string | null | undefined): UsStateCode | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().replace(/\s+/g, " ");
+  if (v.length === 0) return null;
+  const upper = v.toUpperCase();
+  if (BY_CODE.has(upper)) return upper as UsStateCode;
+  return BY_NAME.get(v.toLowerCase()) ?? null;
+}
+
+export function isStateCode(raw: string): raw is UsStateCode {
+  return BY_CODE.has(raw);
+}
+
+/** "MI" to "Michigan". Null for anything that is not a code. */
+export function stateName(code: string | null | undefined): string | null {
+  return (code && BY_CODE.get(code)?.name) || null;
+}
+
+/** "TX" to "America/Chicago". Unknown or missing to Eastern. */
+export function timeZoneForState(code: string | null | undefined): string {
+  return (code && BY_CODE.get(code)?.timeZone) || DEFAULT_TIME_ZONE;
+}
+
+/**
+ * The zone owner facing times use for a business: its `business_facts.region`
+ * read as a state, Eastern when there is none or it is not a state (ADR-0033).
+ */
+export function ownerTimeZone(region: string | null | undefined): string {
+  return timeZoneForState(normalizeState(region));
+}

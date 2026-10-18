@@ -2,6 +2,7 @@ import type { Tier } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { disclosureFee } from "@/app/_lib/billing/copy";
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 import { MAGIC_LINK_TTL_SECONDS } from "./magic-link";
 
 /**
@@ -220,19 +221,19 @@ export function composeNotice(notice: PinnedNotice, fill: NoticeFill): NoticeCop
 
 // ------------------------------------------------------------------- facts
 
-const NOTICE_TIME_ZONE = "America/Detroit";
-
 /**
- * "Sunday, September 27" in America/Detroit, the year only when it is not the
- * current one there (growth's rule 9, accepted by the ruling). Never UTC,
- * never "soon": an invalid date throws.
+ * "Sunday, September 27" in the business's own time zone, the year only when
+ * it is not the current one there (growth's rule 9, accepted by the ruling).
+ * The zone comes from the business's state (`ownerTimeZone`, ADR-0033);
+ * Eastern when the caller has no facts. Never UTC, never "soon": an invalid
+ * date throws.
  */
-export function noticeDate(date: Date, now: Date = new Date()): string {
+export function noticeDate(date: Date, now: Date = new Date(), timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new RangeError("noticeDate needs a valid Date");
-  const year = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: NOTICE_TIME_ZONE, year: "numeric" }).format(d);
+  const year = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(d);
   const sameYear = year(date) === year(now);
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: NOTICE_TIME_ZONE,
+    timeZone,
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -270,9 +271,9 @@ export type CanceledSite =
   | { readonly kind: "offline" };
 
 /** The approved `site_line` text for a canceled tenant, for the account page (same branches as the notices). */
-export function canceledSiteLine(site: CanceledSite, now: Date = new Date()): string {
+export function canceledSiteLine(site: CanceledSite, now: Date = new Date(), timeZone: string = DEFAULT_TIME_ZONE): string {
   const text = new Map(SUBSCRIPTION_CANCELED_NOTICE.entries).get(`site_line.${site.kind}`) as string;
-  return site.kind === "takedown_scheduled" ? text.replace("{site_off_on}", noticeDate(site.offOn, now)) : text;
+  return site.kind === "takedown_scheduled" ? text.replace("{site_off_on}", noticeDate(site.offOn, now, timeZone)) : text;
 }
 
 function httpUrl(value: string, slot: string, template: PinnedNotice["template"]): string {
@@ -348,8 +349,11 @@ export function composeReceiptEmail(args: {
   readonly siteUrl: string;
   readonly domain: TenantDomain;
   readonly now?: Date;
+  /** The business's own zone (`ownerTimeZone`). Eastern when absent. */
+  readonly timeZone?: string;
 }): NoticeCopy {
   const now = args.now ?? new Date();
+  const zone = args.timeZone ?? DEFAULT_TIME_ZONE;
   const { payment } = args;
   if (payment.mode === "live" && !(Number.isFinite(payment.amountPaidUsd) && payment.amountPaidUsd >= 0)) {
     throw new NoticeCompositionError("receipt", "amount_paid", "is not an amount");
@@ -358,9 +362,9 @@ export function composeReceiptEmail(args: {
     facts: {
       disclosure_fee: disclosureFee(args.tier),
       disclosure_gbp: DISCLOSURE_GBP,
-      paid_on: noticeDate(payment.paidAt, now),
+      paid_on: noticeDate(payment.paidAt, now, zone),
       ...(payment.mode === "live" ? { amount_paid: `$${payment.amountPaidUsd.toFixed(2)}` } : {}),
-      ...(args.nextChargeAt ? { next_charge_on: noticeDate(args.nextChargeAt, now) } : {}),
+      ...(args.nextChargeAt ? { next_charge_on: noticeDate(args.nextChargeAt, now, zone) } : {}),
       account_url: httpUrl(args.accountUrl, "account_url", "receipt"),
       site_url: siteLink(args.siteUrl, "receipt"),
     },
@@ -384,16 +388,19 @@ export function composeSubscriptionCanceledEmail(args: {
   readonly domain: TenantDomain;
   readonly test: boolean;
   readonly now?: Date;
+  /** The business's own zone (`ownerTimeZone`). Eastern when absent. */
+  readonly timeZone?: string;
 }): NoticeCopy {
   const now = args.now ?? new Date();
+  const zone = args.timeZone ?? DEFAULT_TIME_ZONE;
   const profile = exportProfileSentence(args.profileManagerAccess);
   return composeNotice(SUBSCRIPTION_CANCELED_NOTICE, {
     facts: {
       business_name: args.businessName,
       tier_name: args.tierName,
-      canceled_on: noticeDate(args.canceledAt, now),
-      ...(args.ends.timing === "at_period_end" ? { plan_ends_on: noticeDate(args.ends.endsAt, now) } : {}),
-      ...(args.site.kind === "takedown_scheduled" ? { site_off_on: noticeDate(args.site.offOn, now) } : {}),
+      canceled_on: noticeDate(args.canceledAt, now, zone),
+      ...(args.ends.timing === "at_period_end" ? { plan_ends_on: noticeDate(args.ends.endsAt, now, zone) } : {}),
+      ...(args.site.kind === "takedown_scheduled" ? { site_off_on: noticeDate(args.site.offOn, now, zone) } : {}),
       ...(profile ? { export_profile: profile } : {}),
       export_site: exportSiteSentence(args.domain),
     },

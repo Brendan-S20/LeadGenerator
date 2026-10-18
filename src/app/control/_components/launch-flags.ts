@@ -61,9 +61,11 @@ export const ASSUMED_NAME_FILING_RECORDED = false as boolean;
  * KK10-C1, the contact inbox. One constant, rendered only behind
  * `CONTACT_INBOX_LIVE`, on every surface that could show it: the landing
  * footer (and so the shared footer), K3-Q8's long answer, and the legal
- * pages' `{{CONTACT_INBOX}}` token (PV1, PV8, TM1). No other file in src/ or
- * docs/legal/ spells the address, and there is no fallback address: while the
- * flag is off, `contactInbox()` is null and the address is in no served HTML.
+ * pages' `{{CONTACT_INBOX}}` token (PV1, PV8, TM1). There is no fallback
+ * address: while the flag is off, `contactInbox()` is null. Issue #26 made the
+ * same address the published operator contact (`OPERATOR_EMAIL` in
+ * ./landing-copy and docs/legal/), so it now serves on the footer and the
+ * legal pages whatever this flag says.
  *
  * INV-8: a receiving mailbox on the transactional domain. Never a from or
  * reply-to address on cold outbound.
@@ -83,6 +85,17 @@ export const CONTACT_INBOX_LIVE = false as boolean;
 export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null {
   return live ? CONTACT_INBOX : null;
 }
+
+/**
+ * K3-D3's full line needs both the designer's journal line (the phone in the
+ * header of every page, all five themes) and a test that claim or checkout
+ * refuses a tenant with no phone. Neither exists as of 2026-09-29, so the
+ * pinned fallback ships. `page.test.ts` fails if this turns on while
+ * `NO_PHONE_REFUSAL_TEST` (in `./landing-conditions`) does not exist. The
+ * Foundation lineup's tap-to-call line waits on it too: a tenant with no phone
+ * gets no call bar.
+ */
+export const PHONE_EVERY_PAGE_CONFIRMED = false as boolean;
 
 /**
  * docs/copy-funnel-spec.md 14.0 and docs/03 "Ruling 2026-10-01 (sprint ll1)",

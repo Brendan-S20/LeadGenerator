@@ -5,6 +5,7 @@ import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation, PORTAL_FAILED_LINE, UPDATE_CARD_BUTTON, UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
+import { contactInbox } from "@/app/control/_components/launch-flags";
 import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
@@ -62,6 +63,13 @@ export interface AccountViewProps {
    */
   readonly heldLine?: string | null;
   /**
+   * Back from Stripe's success page before the webhook landed (`paymentConfirming`
+   * in `./confirming.ts`): `page.tsx` puts the confirming line in the status
+   * card, and no confirm step and no plan render, so nothing can start a
+   * second purchase.
+   */
+  readonly paymentConfirming?: boolean;
+  /**
    * ADR-0028 decision 8: the weekly quote-request count, already rendered
    * (`LeadCountSection`), or nothing. `page.tsx` builds it only under
    * `ownerLeadCountVisible`, so with the switch off this is always empty.
@@ -69,6 +77,10 @@ export interface AccountViewProps {
   readonly leadCounts?: ReactNode;
   /** After-purchase site change request form and status list. */
   readonly changeRequests?: ReactNode;
+  /** The "Your site" panel (`StatusPanelSection`), already rendered, above every other section. */
+  readonly statusPanel?: ReactNode;
+  /** The business's own zone (`ownerTimeZone`, ADR-0033) for the confirm step's date. Eastern when absent. */
+  readonly timeZone?: string;
 }
 
 export function AccountView({
@@ -88,10 +100,13 @@ export function AccountView({
   confirmFactsAction,
   reportFactsAction,
   heldLine,
+  paymentConfirming,
   leadCounts,
   changeRequests,
+  statusPanel,
+  timeZone,
 }: AccountViewProps) {
-  const choosable = subscription.state === "claimed" || subscription.state === "canceled";
+  const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
   const step = choosable && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
   // With the step on, a plan button renders only for confirmed facts.
@@ -123,6 +138,8 @@ export function AccountView({
       ) : null}
       {errorMessage(query.error)}
 
+      {statusPanel ?? null}
+
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
@@ -130,7 +147,7 @@ export function AccountView({
             modes and never waiting on the live flag or the read. The action
             reads the session id from the signed-in account's own record. */}
         {subscription.state === "past_due" ? (
-          <div className="update-card">
+          <div className="update-card" id="update-card">
             <form action={updateCardAction}>
               <button type="submit" className="np-btn np-btn-primary update-card-btn">
                 {UPDATE_CARD_BUTTON}
@@ -151,7 +168,7 @@ export function AccountView({
       </section>
 
       {step && confirmFactsAction && reportFactsAction ? (
-        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} />
+        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} timeZone={timeZone} />
       ) : null}
 
       {/* PB1a: the hold wins. A claimed tenant's status line already says it;
@@ -163,7 +180,7 @@ export function AccountView({
       ) : null}
 
       {choosable && !held && (
-        <section className="pick">
+        <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {plansOpen ? (
             <TierLadder onAction={chooseTierAction} />
@@ -253,6 +270,16 @@ function PublishedPanel({
   );
 }
 
+/**
+ * Choose Foundation where checkout has no Stripe and the fake is not allowed
+ * (issue #32). The address is `CONTACT_INBOX`, shown only through
+ * `contactInbox()` (KK10-C1): while the inbox is not proven live the line
+ * names no address, since none may be in served HTML.
+ */
+export function checkoutNotOpenLine(inbox: string | null = contactInbox()): string {
+  return inbox ? `Checkout is not open yet. Email ${inbox}.` : "Checkout is not open yet.";
+}
+
 const ERROR_LINES: Readonly<Record<string, string>> = {
   signed_out: "Sign in again using your claim link.",
   email_mismatch: "This link no longer matches the account on file.",
@@ -262,6 +289,9 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   bad_signature: "That link isn't valid.",
   malformed: "That link isn't valid.",
   cannot_choose_tier: "That action isn't available for your subscription's current state.",
+  // Choose Foundation while a checkout is open that cannot be reused (ADR-0031).
+  checkout_open: "A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.",
+  checkout_not_open: checkoutNotOpenLine(),
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.

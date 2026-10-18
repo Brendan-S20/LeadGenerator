@@ -32,6 +32,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { isStateCode } from "@/lib/geo/us-states";
 import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
@@ -113,6 +114,8 @@ import {
   type TenantOpsRow,
   type TenantPreviewPatch,
   type TenantRow,
+  type TradeIntakeInsert,
+  type TradeIntakeRow,
 } from "./types";
 
 /** The id the fake gives "The North" unless a seed says otherwise. */
@@ -141,6 +144,7 @@ export interface FakeDbSeed {
   readonly accounts?: readonly AccountInsert[];
   readonly sessions?: readonly SessionRow[];
   readonly interest?: readonly InterestInsert[];
+  readonly tradeIntake?: readonly TradeIntakeInsert[];
   readonly suppressions?: readonly SuppressionInsert[];
   /**
    * Gate-state rows by `failed_at`, for tests of INV-28 clause 4's cap and
@@ -175,6 +179,7 @@ export interface FakeDb extends Db {
     | "accounts"
     | "sessions"
     | "interest"
+    | "tradeIntake"
     | "suppressions"
     | "opsSigninFailures"
     | "stockPhotos"
@@ -271,6 +276,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const accounts = new Map<string, AccountRow>();
   const sessions = new Map<string, SessionRow>();
   const interest = new Map<string, InterestRow>();
+  const tradeIntake = new Map<string, TradeIntakeRow>();
   const suppressions = new Map<string, SuppressionRecord>();
   // ops_signin_failures: identity id and failed_at, the two columns 0009 has.
   const opsSigninFailures: Array<{ readonly id: number; readonly failedAt: number }> = [];
@@ -707,14 +713,64 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     check(isUuid(id), op, "interest_submissions_pkey", "22P02");
     check(input.businessName.trim().length > 0, op, "interest_submissions_business_name_check");
     check(input.email.trim().length > 0, op, "interest_submissions_email_check");
+    check(stateOk(input.state), op, "interest_submissions_state_check");
     const row: InterestRow = {
       id,
       businessName: input.businessName,
       email: input.email,
       city: input.city ?? null,
+      state: input.state ?? null,
       submittedAt: stamp(op, input.submittedAt),
     };
     interest.set(id, row);
+    return clone(row);
+  }
+
+  /** 0030's CHECK: null, or one of the fifty states plus DC. */
+  function stateOk(state: string | null | undefined): boolean {
+    return state === undefined || state === null || isStateCode(state);
+  }
+
+  /** 0028's CHECKs, by the names Postgres gives inline column checks. */
+  function insertTradeIntake(op: string, input: TradeIntakeInsert): TradeIntakeRow {
+    const id = input.id ?? randomUUID();
+    const existing = tradeIntake.get(id);
+    if (existing) return clone(existing);
+    check(isUuid(id), op, "trade_intake_requests_pkey", "22P02");
+    const required = [
+      ["business_name", input.businessName],
+      ["trade", input.trade],
+      ["owner_name", input.ownerName],
+      ["email", input.email],
+      ["phone", input.phone],
+      ["city", input.city],
+    ] as const;
+    for (const [column, value] of required) check(value.trim().length > 0, op, `trade_intake_requests_${column}_check`);
+    check(input.services.length >= 1, op, "trade_intake_requests_services_check");
+    check(input.emergency === null || input.emergency === "yes" || input.emergency === "no", op, "trade_intake_requests_emergency_check");
+    check(input.consentEmail === true, op, "trade_intake_requests_consent_email_check");
+    check(stateOk(input.state), op, "trade_intake_requests_state_check");
+    const row: TradeIntakeRow = {
+      id,
+      businessName: input.businessName,
+      trade: input.trade,
+      website: input.website,
+      ownerName: input.ownerName,
+      email: input.email,
+      phone: input.phone,
+      acceptsTexts: input.acceptsTexts,
+      city: input.city,
+      state: input.state ?? null,
+      towns: [...input.towns],
+      services: [...input.services],
+      hours: input.hours,
+      emergency: input.emergency,
+      license: input.license,
+      notes: input.notes,
+      consentEmail: input.consentEmail,
+      submittedAt: stamp(op, input.submittedAt),
+    };
+    tradeIntake.set(id, row);
     return clone(row);
   }
 
@@ -938,6 +994,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   }
   for (const session of seed.sessions ?? []) insertSession("seed.sessions", session);
   for (const row of seed.interest ?? []) insertInterest("seed.interest", row);
+  for (const row of seed.tradeIntake ?? []) insertTradeIntake("seed.tradeIntake", row);
   for (const event of seed.suppressions ?? []) insertSuppression("seed.suppressions", event);
   for (const row of seed.opsSigninFailures ?? []) insertOpsSigninFailure("seed.opsSigninFailures", row.failedAt);
   for (const row of seed.actionLog ?? []) photos.seedActionLog("seed.actionLog", row);
@@ -978,6 +1035,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       accounts: accounts.size,
       sessions: sessions.size,
       interest: interest.size,
+      tradeIntake: tradeIntake.size,
       suppressions: suppressions.size,
       opsSigninFailures: opsSigninFailures.length,
       stockPhotos: stockPhotos.size,
@@ -1174,6 +1232,17 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       insert: async (input) => insertInterest("interest.insert", input),
       listForOps: async () =>
         [...interest.values()]
+          .sort((a, b) => {
+            const byTime = b.submittedAt.localeCompare(a.submittedAt);
+            return byTime !== 0 ? byTime : b.id.localeCompare(a.id);
+          })
+          .map((row) => clone(row)),
+    },
+
+    tradeIntake: {
+      insert: async (input) => insertTradeIntake("tradeIntake.insert", input),
+      listForOps: async () =>
+        [...tradeIntake.values()]
           .sort((a, b) => {
             const byTime = b.submittedAt.localeCompare(a.submittedAt);
             return byTime !== 0 ? byTime : b.id.localeCompare(a.id);

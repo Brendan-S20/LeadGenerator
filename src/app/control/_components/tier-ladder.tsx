@@ -2,11 +2,16 @@ import type { CSSProperties } from "react";
 import { TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
+  FEATURE_CONDITIONS,
+  FEATURE_TAG_LABELS,
   GROWTH_RECOMMENDATION_LABEL,
   mayRecommend,
   PRICING_PAGE,
-  TIER_LINEUPS,
   tierButtonLabel,
+  tierLineup,
+  trustItems,
+  WAITLIST_BUTTON_LABEL,
+  type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
@@ -30,7 +35,8 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  *     submit button posting a hidden `tier` field. The interactive picker,
  *     `/account` in state "claimed" or "canceled".
  *   - `anchorTo`: an anonymous visitor has nothing to submit yet. Renders
- *     "Choose {Tier}" as a plain anchor styled like the same button, per the
+ *     "Join the waitlist" (issue #26: it lands on the waitlist form, not a
+ *     purchase) as a plain anchor styled like the same button, per the
  *     queen's routing decision (docs/copy-funnel-spec.md section 8.4): the
  *     front-house landing page's ladder scrolls to `#get-started` rather
  *     than posting anywhere.
@@ -41,12 +47,17 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * No strikethrough pricing anywhere, per growth: this ladder has never
  * displayed a discounted price next to a crossed out one and does not start
  * here.
+ *
+ * Items and the promise come from `tierLineup`, which tags an item Coming
+ * soon while the condition that makes it true is unmet (PS1, PS6), in the
+ * place and style of the Planned tag.
  */
 export function TierLadder({
   onAction,
   anchorTo,
   gate,
   compact = false,
+  conditions = FEATURE_CONDITIONS,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
@@ -54,12 +65,14 @@ export function TierLadder({
   gate?: BillingGate;
   /** The landing band: cards list only their key items; the comparison table below carries the rest. */
   compact?: boolean;
+  /** Today's flags by default; tests pass their own. */
+  conditions?: FeatureConditions;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
   void gate;
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
-  // cards even when one carries a future price line.
+  // cards even when one pitch runs longer than the others.
   const rows = 5 + (anyRecommended ? 1 : 0);
   return (
     <div className="tier-ladder">
@@ -67,7 +80,7 @@ export function TierLadder({
       <ul className="tiers" style={{ "--tier-rows": rows } as CSSProperties}>
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
-          const lineup = TIER_LINEUPS[tier.id];
+          const lineup = tierLineup(tier.id, conditions);
           const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
           const classes = ["tier", recommended ? "tier-highlight" : "", tier.available ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
           return (
@@ -82,7 +95,7 @@ export function TierLadder({
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
-                  <span className="status-pill status-open">{PRICING_PAGE.statusOpen}</span>
+                  <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : PRICING_PAGE.statusOpen}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}
@@ -92,7 +105,6 @@ export function TierLadder({
                   <span>${tier.priceUsd}</span>
                   <span className="price-cadence">/mo</span>
                 </p>
-                {tier.futurePriceUsd ? <p className="future-price">moving to ${tier.futurePriceUsd}</p> : null}
               </div>
               <p className="np-small promise">{lineup.promise}</p>
               {!tier.available ? (
@@ -101,7 +113,7 @@ export function TierLadder({
                 </button>
               ) : anchorTo ? (
                 <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
-                  {tierButtonLabel(tier.name)}
+                  {WAITLIST_BUTTON_LABEL}
                 </a>
               ) : onAction ? (
                 <TierChooseForm tier={tier} onAction={onAction} />
@@ -116,7 +128,11 @@ export function TierLadder({
                       <span className="feature-icon" aria-hidden="true" />
                       <span className="feature-text">
                         {feature.text}
-                        {feature.planned ? <span className="planned-tag">Planned</span> : null}
+                        {feature.tag === "planned" ? (
+                          <span className="planned-tag">{FEATURE_TAG_LABELS.planned}</span>
+                        ) : feature.tag === "coming_soon" ? (
+                          <span className="planned-tag coming-tag">{FEATURE_TAG_LABELS.coming_soon}</span>
+                        ) : null}
                       </span>
                     </li>
                   ))}
@@ -128,7 +144,7 @@ export function TierLadder({
       </ul>
       {compact ? (
         <ul className="trust-row" data-compact="">
-          {PRICING_PAGE.trust.map((item) => (
+          {trustItems(conditions).map((item) => (
             <li key={item}>
               <span className="feature-icon" aria-hidden="true" />
               {item}
@@ -187,7 +203,6 @@ const CSS = `
 .tier .price{margin:0;display:flex;align-items:baseline;gap:4px;font-size:46px;line-height:1;font-weight:800;letter-spacing:-.02em}
 .tier-soon .price{color:var(--np-ink-muted)}
 .price-cadence{font-size:15px;line-height:1.2;font-weight:600;color:var(--np-ink-muted);letter-spacing:0}
-.future-price{margin:0;font-size:13px;line-height:1.4;color:var(--np-ink-muted)}
 .promise{margin:0;min-height:44px;font-size:15px;line-height:1.45;color:var(--np-ink)}
 .feature-block{display:flex;flex-direction:column;gap:12px;flex:1;padding-top:18px;border-top:1px solid var(--np-line)}
 .lead-in{margin:0;font-size:13px;font-weight:700;color:var(--np-ink)}

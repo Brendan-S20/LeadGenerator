@@ -3,7 +3,15 @@ import type { CheckoutSessionResult, CheckoutSessionStatus } from "@/lib/provide
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { checkoutSessionLive, contextLive, isHostedCheckoutUrl } from "./checkout-context";
 import { backWithoutPayingLine, checkoutLines, statusReaderOf } from "./checkout-lines";
-import { CHECKOUT_BUTTON_LABEL, CHECKOUT_LEFT_LINE, LIVE_CHECKOUT_BANNER, LIVE_CHECKOUT_BUTTON_LABEL, TEST_MODE_BANNER } from "./copy";
+import {
+  CHECKOUT_BUTTON_LABEL,
+  CHECKOUT_LEFT_LINE,
+  FAKE_CHECKOUT_BUTTON_LABEL,
+  FAKE_TEST_MODE_BANNER,
+  LIVE_CHECKOUT_BANNER,
+  LIVE_CHECKOUT_BUTTON_LABEL,
+  TEST_MODE_BANNER,
+} from "./copy";
 
 /**
  * docs/copy-funnel-spec.md 4 and 4.1 under docs/03 INV-28, "Ruling 2026-09-27
@@ -13,22 +21,35 @@ import { CHECKOUT_BUTTON_LABEL, CHECKOUT_LEFT_LINE, LIVE_CHECKOUT_BANNER, LIVE_C
  */
 
 describe("checkoutLines, three ways", () => {
-  it("test: the TEST MODE banner and button, byte for byte as before", () => {
-    expect(checkoutLines(false)).toEqual({ banner: { text: TEST_MODE_BANNER, tone: "test" }, button: CHECKOUT_BUTTON_LABEL });
-    expect(TEST_MODE_BANNER).toBe("TEST MODE. No real card is charged. This confirms your plan and starts your site.");
-    expect(CHECKOUT_BUTTON_LABEL).toBe("Start My Site, Test Mode");
+  it("Stripe test: the TEST MODE banner names Stripe's test page, and the button continues to it", () => {
+    expect(checkoutLines(false, true)).toEqual({ banner: { text: TEST_MODE_BANNER, tone: "test" }, button: CHECKOUT_BUTTON_LABEL });
+    expect(TEST_MODE_BANNER).toBe("TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.");
+    expect(CHECKOUT_BUTTON_LABEL).toBe("Continue to Payment, Test Mode");
+  });
+
+  it("fake test: no Stripe page follows, so nothing names one or asks for a card", () => {
+    expect(checkoutLines(false, false)).toEqual({ banner: { text: FAKE_TEST_MODE_BANNER, tone: "test" }, button: FAKE_CHECKOUT_BUTTON_LABEL });
+    expect(FAKE_TEST_MODE_BANNER).toBe("TEST MODE. No card is asked for and no real card is charged. This confirms a test plan.");
+    expect(FAKE_CHECKOUT_BUTTON_LABEL).toBe("Confirm Plan, Test Mode");
+    expect(JSON.stringify(checkoutLines(false, false))).not.toMatch(/Stripe|Payment|test card/);
+  });
+
+  it("no version says the checkout starts a site", () => {
+    for (const lines of [checkoutLines(false, true), checkoutLines(false, false), checkoutLines(true, true)]) {
+      expect(JSON.stringify(lines).toLowerCase()).not.toMatch(/start(s)? (my|your) site/);
+    }
   });
 
   it("live: banner A in body colors and button A, verbatim; nothing test-worded", () => {
-    expect(checkoutLines(true)).toEqual({ banner: { text: LIVE_CHECKOUT_BANNER, tone: "body" }, button: LIVE_CHECKOUT_BUTTON_LABEL });
+    expect(checkoutLines(true, true)).toEqual({ banner: { text: LIVE_CHECKOUT_BANNER, tone: "body" }, button: LIVE_CHECKOUT_BUTTON_LABEL });
     expect(LIVE_CHECKOUT_BANNER).toBe("Next, you enter your card on Stripe's checkout page. Nothing is charged until you confirm there.");
     expect(LIVE_CHECKOUT_BUTTON_LABEL).toBe("Continue to Payment");
-    expect(JSON.stringify(checkoutLines(true)).toLowerCase()).not.toContain("test");
-    expect(JSON.stringify(checkoutLines(true))).not.toContain("starts your site");
+    expect(JSON.stringify(checkoutLines(true, true)).toLowerCase()).not.toContain("test");
   });
 
   it("missing: neither version and no button, so the session cannot be submitted", () => {
-    expect(checkoutLines(null)).toEqual({ banner: null, button: null });
+    expect(checkoutLines(null, true)).toEqual({ banner: null, button: null });
+    expect(checkoutLines(null, false)).toEqual({ banner: null, button: null });
   });
 });
 

@@ -19,6 +19,7 @@ import {
 } from "@/app/_lib/sites/store";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { lifecycleLedger } from "./customer-write";
@@ -324,6 +325,7 @@ export function defaultRebuiltResendDeps(env: Env = process.env): RebuiltResendD
     email: transactionalEmailFromEnv(env),
     replyTo: watchedReplyTo(env),
     now: () => new Date(),
+    timeZone: async (slug) => ownerTimeZone((await loadProspect(slug))?.facts.region),
   };
 }
 

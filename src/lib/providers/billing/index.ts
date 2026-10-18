@@ -71,7 +71,7 @@ export {
   type SubscriptionPortal,
 } from "./portal";
 
-export { billingPortalFromEnv, subscriptionLifecycleFromEnv } from "./select";
+export { billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
 
 export {
   defaultBillingLogger,
@@ -83,6 +83,26 @@ export {
 
 export { fakeBillingProvider, type FakeBillingProvider, type FakeBillingOptions } from "./fake";
 
-export { STRIPE_API_VERSION, stripeBillingProvider, type StripeBillingOptions, type StripeBillingProvider } from "./stripe";
+export {
+  STRIPE_API_VERSION,
+  stripeBillingProvider,
+  type StripeBillingOptions,
+  type StripeBillingProvider,
+  type StripeCheckoutArgs,
+  type StripeCheckoutContext,
+  type StripeWebhookDelivery,
+  type StripeWebhookOutcome,
+} from "./stripe";
+
+export { HANDLED_STRIPE_EVENT_TYPES } from "./stripe-webhook";
+
+export {
+  STRIPE_WEBHOOK_SECRET_ENV,
+  WEBHOOK_TOLERANCE_SECONDS,
+  stripeSignatureHeader,
+  verifyStripeSignature,
+  type WebhookSignatureProblem,
+  type WebhookSignatureResult,
+} from "./webhook-signature";
 
 export { STRIPE_PRICE_ENV, tierOfPrice } from "./stripe-invoice";
