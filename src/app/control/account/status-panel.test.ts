@@ -5,7 +5,7 @@ import { tierById } from "@/lib/providers/billing";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { CHANGE_REQUEST_ALLOWANCE } from "@/app/_lib/change-requests/allowance";
 import type { OwnerDomainView } from "@/app/_lib/domains/owner";
-import type { TenantDomainStatus } from "@/lib/providers/db";
+import type { TenantDomainRow, TenantDomainStatus } from "@/lib/providers/db";
 import { pastDueRetryLine } from "@/app/_lib/accounts/copy";
 import { PAYMENT_CONFIRMING_LINE } from "./confirming";
 import {
@@ -46,10 +46,26 @@ const activeNoFlag = sub({ state: "active", tier: "foundation", live: null, publ
 const pastDue = sub({ state: "past_due", tier: "growth", live: false, publishedAt: "2026-10-02T12:00:00.000Z" });
 const canceled = sub({ state: "canceled", tier: "foundation", live: false, publishedAt: "2026-10-02T12:00:00.000Z", canceledAt: "2026-10-10T12:00:00.000Z" });
 
-function domainRow(status: TenantDomainStatus, domain = "vandenbergroofing.com"): OwnerDomainView {
+/** "verified" is fully live by default: cert issued and the resolver serving this tenant. */
+function domainRow(
+  status: TenantDomainStatus,
+  domain = "vandenbergroofing.com",
+  opts: { ssl?: TenantDomainRow["ssl"]; serving?: boolean } = {},
+): OwnerDomainView {
+  const verified = status === "verified";
   return {
     kind: "connected",
-    row: { slug: SLUG, domain, status, records: [], lastCheckedAt: null, verifiedAt: status === "verified" ? "2026-10-03T12:00:00.000Z" : null, createdAt: "2026-10-03T12:00:00.000Z" },
+    row: {
+      slug: SLUG,
+      domain,
+      status,
+      records: [],
+      lastCheckedAt: null,
+      verifiedAt: verified ? "2026-10-03T12:00:00.000Z" : null,
+      createdAt: "2026-10-03T12:00:00.000Z",
+      ssl: opts.ssl !== undefined ? opts.ssl : verified ? "issued" : "pending",
+    },
+    serving: opts.serving ?? verified,
   };
 }
 
@@ -65,7 +81,7 @@ function input(over: Partial<StatusPanelInput> = {}): StatusPanelInput {
     facts: "off",
     saleHeld: false,
     checkoutLive: false,
-    domain: { kind: "not_yet" },
+    domain: { kind: "not_yet", reason: "not_live" },
     quoteFormLive: false,
     change: change(0),
     paymentConfirming: false,
@@ -119,6 +135,8 @@ describe("statusPanel rows", () => {
     { name: "site, domain pending", in: input({ subscription: activeLive, domain: domainRow("pending") }), key: "site", value: SITE_PRIVATE },
     { name: "site, domain misconfigured", in: input({ subscription: activeLive, domain: domainRow("misconfigured") }), key: "site", value: SITE_PRIVATE },
     { name: "site, domain verified", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "site", value: "Public at vandenbergroofing.com" },
+    { name: "site, verified but SSL pending", in: input({ subscription: activeLive, domain: domainRow("verified", undefined, { ssl: "pending" }) }), key: "site", value: SITE_PRIVATE },
+    { name: "site, SSL issued but not served", in: input({ subscription: activeLive, domain: domainRow("verified", undefined, { serving: false }) }), key: "site", value: SITE_PRIVATE },
     // Your domain
     { name: "domain, not yet", in: input(), key: "domain", value: COMING_SOON },
     { name: "domain, unsupported", in: input({ domain: { kind: "unsupported" } }), key: "domain", value: COMING_SOON },
@@ -127,6 +145,10 @@ describe("statusPanel rows", () => {
     { name: "domain, verifying", in: input({ domain: domainRow("verifying") }), key: "domain", value: "Waiting on DNS" },
     { name: "domain, misconfigured", in: input({ domain: domainRow("misconfigured") }), key: "domain", value: "Needs a fix" },
     { name: "domain, verified", in: input({ domain: domainRow("verified") }), key: "domain", value: "Connected" },
+    { name: "domain, SSL pending", in: input({ domain: domainRow("verified", undefined, { ssl: "pending" }) }), key: "domain", value: "SSL pending" },
+    { name: "domain, row from before 0033", in: input({ domain: domainRow("verified", undefined, { ssl: null }) }), key: "domain", value: "SSL pending" },
+    { name: "domain, SSL failed", in: input({ domain: domainRow("verified", undefined, { ssl: "failed" }) }), key: "domain", value: "Needs a fix" },
+    { name: "domain, SSL issued, not served", in: input({ domain: domainRow("verified", undefined, { serving: false }) }), key: "domain", value: "Checking" },
     // Quote form
     { name: "quote form, inert on a verified domain", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "quote_form", value: COMING_SOON },
     { name: "quote form, inert on a claimed site", in: input({ subscription: claimed, displayState: "claimed", change: null }), key: "quote_form", value: COMING_SOON },
@@ -157,7 +179,7 @@ describe("statusPanel rows", () => {
   it("says Private link only and Coming soon for every state a tenant can be in today", () => {
     // Today every tenant request is a preview, so the eligibility check is inert, and domains need a live-mode plan, so none connects.
     for (const s of [sub(), claimed, activeTest, activeNoFlag, pastDue, canceled]) {
-      const panel = statusPanel(input({ subscription: s, displayState: s.state, domain: { kind: "not_yet" }, quoteFormLive: false }));
+      const panel = statusPanel(input({ subscription: s, displayState: s.state, domain: { kind: "not_yet", reason: "not_live" }, quoteFormLive: false }));
       expect(rowOf(panel, "site")?.value).toBe(SITE_PRIVATE);
       expect(rowOf(panel, "domain")?.value).toBe(COMING_SOON);
       expect(rowOf(panel, "quote_form")?.value).toBe(COMING_SOON);
@@ -181,6 +203,7 @@ describe("statusPanel next step", () => {
     { name: "active, domain waiting on DNS", in: input({ subscription: activeLive, domain: domainRow("verifying") }), key: "finish_domain", href: PANEL_ANCHORS.domain },
     { name: "active, domain needs a fix", in: input({ subscription: activeLive, domain: domainRow("misconfigured") }), key: "finish_domain", href: PANEL_ANCHORS.domain },
     { name: "active, domain connected, changes left", in: input({ subscription: activeLive, domain: domainRow("verified") }), key: "change_request", href: PANEL_ANCHORS.changes },
+    { name: "active, domain SSL pending", in: input({ subscription: activeLive, domain: domainRow("verified", undefined, { ssl: "pending" }) }), key: "finish_domain", href: PANEL_ANCHORS.domain },
     { name: "active, domains not open, changes left", in: input(), key: "change_request", href: PANEL_ANCHORS.changes },
     { name: "active, files mode, changes left", in: input({ domain: { kind: "unsupported" } }), key: "change_request", href: PANEL_ANCHORS.changes },
     { name: "paused, changes left", in: input({ displayState: "paused" }), key: "change_request", href: PANEL_ANCHORS.changes },

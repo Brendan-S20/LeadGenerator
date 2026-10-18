@@ -1,6 +1,6 @@
 import { tierById } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import type { OwnerDomainView } from "@/app/_lib/domains/owner";
+import { domainDisplay, liveDomainOf, type OwnerDomainView } from "@/app/_lib/domains/display";
 import type { OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
 import type { AccountDisplayState, ClaimedFactsState } from "./status";
 
@@ -165,13 +165,12 @@ function paymentRow(input: StatusPanelInput): StatusRow {
 }
 
 /**
- * Public only where a custom domain serves: `resolve_custom_domain` answers
- * for a verified domain on a live, published, paid tenant, which is exactly
- * when the domain view shows a verified row. Every other site is reached only
- * through its private share-token link.
+ * Public only where a custom domain serves with SSL: the cert is issued and
+ * `resolve_custom_domain` answered this tenant on this read (`liveDomainOf`).
+ * Every other site is reached only through its private share-token link.
  */
 function publicDomain(domain: OwnerDomainView): string | null {
-  return domain.kind === "connected" && domain.row.status === "verified" ? domain.row.domain : null;
+  return liveDomainOf(domain);
 }
 
 function siteRow({ domain, publicHost }: StatusPanelInput): StatusRow {
@@ -190,10 +189,15 @@ function siteRow({ domain, publicHost }: StatusPanelInput): StatusRow {
 function domainRow({ domain }: StatusPanelInput): StatusRow {
   if (domain.kind === "not_yet" || domain.kind === "unsupported") return row("domain", "Your domain", COMING_SOON);
   if (domain.kind === "none") return row("domain", "Your domain", "Not connected");
-  switch (domain.row.status) {
-    case "verified":
+  switch (domainDisplay(domain.row, domain.serving)) {
+    case "live":
       return row("domain", "Your domain", "Connected");
+    case "ssl_pending":
+      return row("domain", "Your domain", "SSL pending");
+    case "not_serving":
+      return row("domain", "Your domain", "Checking");
     case "misconfigured":
+    case "ssl_failed":
       return row("domain", "Your domain", "Needs a fix");
     default:
       return row("domain", "Your domain", "Waiting on DNS");
@@ -234,7 +238,7 @@ export function nextStep(input: StatusPanelInput): NextStep {
   if (subscription.state !== "active") return NONE;
   if (input.reviewNeeded === true) return step("review_site", "Review your site and publish it", PANEL_ANCHORS.publish);
   if (domain.kind === "none") return step("connect_domain", "Connect your domain", PANEL_ANCHORS.domain);
-  if (domain.kind === "connected" && domain.row.status !== "verified") {
+  if (domain.kind === "connected" && liveDomainOf(domain) === null) {
     return step("finish_domain", "Finish connecting your domain", PANEL_ANCHORS.domain);
   }
   if (change !== null && changesLeft(change) > 0) return step("change_request", "Send a change request", PANEL_ANCHORS.changes);

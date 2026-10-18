@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_APEX_IP, DEFAULT_CNAME } from "./fake";
-import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainState } from "./types";
+import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainState, type SslStatus } from "./types";
 
 /**
  * Vercel REST adapter (ADR-0030). Reads VERCEL_API_TOKEN, VERCEL_PROJECT_ID and
@@ -10,8 +10,15 @@ import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainSt
  *   POST   /v10/projects/{project}/domains                 attach (apex, then www redirect)
  *   GET    /v9/projects/{project}/domains/{domain}         verification state
  *   POST   /v9/projects/{project}/domains/{domain}/verify  ask Vercel to verify again
- *   GET    /v6/domains/{domain}/config                     misconfigured and recommended records
+ *   GET    /v6/domains/{domain}/config                     apex: misconfigured and the recommended A
+ *   GET    /v6/domains/www.{domain}/config                 www: misconfigured and the recommended CNAME
+ *   GET    /v8/certs                                       the team's certificates, for the SSL state
  *   DELETE /v9/projects/{project}/domains/{domain}         remove
+ *
+ * The certificate list is read only once the domain is verified and
+ * configured: before that Vercel cannot issue one, so the state is pending.
+ * A cert counts as issued only when a current one names the apex and one
+ * names www (exactly, or as *.{domain}), and only when it states its expiry.
  *
  * 8 s deadline per request. POST and DELETE are not retried.
  */
@@ -31,6 +38,18 @@ const DomainConfig = z.object({
   recommendedIPv4: Recommended,
   recommendedCNAME: Recommended,
 });
+const Cert = z.object({
+  cns: z.array(z.string()),
+  expiresAt: z.number().optional(),
+  expiration: z.union([z.number(), z.string()]).optional(),
+});
+const CertList = z.object({
+  certs: z.array(Cert),
+  pagination: z.object({ next: z.number().nullable().optional() }).optional(),
+});
+type CertEntry = z.infer<typeof Cert>;
+/** Pages of 100 read at most, so a large team cannot hold a check open. */
+export const CERT_PAGES_MAX = 10;
 const ErrorBody = z.object({ error: z.object({ code: z.string().optional() }).optional() });
 
 export interface VercelEnv {
@@ -42,6 +61,7 @@ export interface VercelEnv {
 export interface VercelDeps {
   readonly env?: VercelEnv;
   readonly fetch?: typeof fetch;
+  readonly now?: () => Date;
 }
 
 function firstValue(list: z.infer<typeof Recommended>): string | null {
@@ -55,6 +75,31 @@ function firstValue(list: z.infer<typeof Recommended>): string | null {
 function txtName(recordDomain: string, apex: string): string {
   if (recordDomain === apex) return "@";
   return recordDomain.endsWith(`.${apex}`) ? recordDomain.slice(0, -(apex.length + 1)) : recordDomain;
+}
+
+function expiryOf(cert: CertEntry): number | null {
+  const raw = cert.expiresAt ?? cert.expiration;
+  if (raw === undefined) return null;
+  const ms = typeof raw === "number" ? raw : new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function covers(cert: CertEntry, host: string, apex: string): boolean {
+  const cns = cert.cns.map((n) => n.toLowerCase().replace(/\.$/, ""));
+  return cns.includes(host) || (host !== apex && cns.includes(`*.${apex}`));
+}
+
+/** Issued, pending or failed from the team's certificate list (see the header). */
+export function sslFromCerts(certs: readonly CertEntry[], apex: string, now: Date): SslStatus {
+  const t = now.getTime();
+  const current = (host: string) => certs.some((c) => covers(c, host, apex) && (expiryOf(c) ?? 0) > t);
+  if (current(apex) && current(`www.${apex}`)) return "issued";
+  if (current(apex)) return "pending";
+  const expired = certs.some((c) => {
+    const at = expiryOf(c);
+    return covers(c, apex, apex) && at !== null && at <= t;
+  });
+  return expired ? "failed" : "pending";
 }
 
 export function vercelDomainProvider(deps: VercelDeps = {}): DomainProvider {
@@ -120,19 +165,46 @@ export function vercelDomainProvider(deps: VercelDeps = {}): DomainProvider {
       if (!parsed.success) throw new DomainProviderError("unavailable", op, "Unexpected project domain response.");
       pd = parsed.data;
     }
-    const c = await call(op, "GET", `/v6/domains/${name}/config${query}`);
-    const cfg = DomainConfig.safeParse(c.json);
-    if (c.status >= 300 || !cfg.success) throw new DomainProviderError("unavailable", op, "Unexpected domain config response.");
+    const apexCfg = await domainConfig(op, name, query);
+    const wwwCfg = await domainConfig(op, encodeURIComponent(`www.${domain}`), query);
 
+    // Each value is the one Vercel recommends for that exact name: the A from
+    // the apex's config, the CNAME from www's (Vercel can give a project its
+    // own CNAME target). The defaults stand in only when a list is empty.
     const records: DnsRecord[] = [
-      { type: "A", name: "@", value: firstValue(cfg.data.recommendedIPv4) ?? DEFAULT_APEX_IP },
-      { type: "CNAME", name: "www", value: firstValue(cfg.data.recommendedCNAME) ?? DEFAULT_CNAME },
+      { type: "A", name: "@", value: firstValue(apexCfg.recommendedIPv4) ?? DEFAULT_APEX_IP },
+      { type: "CNAME", name: "www", value: firstValue(wwwCfg.recommendedCNAME) ?? firstValue(apexCfg.recommendedCNAME) ?? DEFAULT_CNAME },
     ];
     for (const v of pd.verification ?? []) {
       if (v.type.toUpperCase() === "TXT") records.push({ type: "TXT", name: txtName(v.domain, domain), value: v.value });
     }
-    const status = !pd.verified ? "verifying" : cfg.data.misconfigured ? "misconfigured" : "verified";
-    return { domain, status, records };
+    const status = !pd.verified ? "verifying" : apexCfg.misconfigured || wwwCfg.misconfigured ? "misconfigured" : "verified";
+    const ssl = status === "verified" ? await certState(op, domain, query) : "pending";
+    return { domain, status, records, ssl };
+  }
+
+  async function domainConfig(op: string, encodedName: string, query: string): Promise<z.infer<typeof DomainConfig>> {
+    const c = await call(op, "GET", `/v6/domains/${encodedName}/config${query}`);
+    const cfg = DomainConfig.safeParse(c.json);
+    if (c.status >= 300 || !cfg.success) throw new DomainProviderError("unavailable", op, "Unexpected domain config response.");
+    return cfg.data;
+  }
+
+  async function certState(op: string, domain: string, query: string): Promise<SslStatus> {
+    const certs: CertEntry[] = [];
+    let until: number | null = null;
+    for (let page = 0; page < CERT_PAGES_MAX; page += 1) {
+      const params = new URLSearchParams(query.replace(/^\?/, ""));
+      params.set("limit", "100");
+      if (until !== null) params.set("until", String(until));
+      const r = await call(op, "GET", `/v8/certs?${params.toString()}`);
+      const parsed = CertList.safeParse(r.json);
+      if (r.status >= 300 || !parsed.success) throw new DomainProviderError("unavailable", op, "Unexpected certificate list response.");
+      certs.push(...parsed.data.certs);
+      until = parsed.data.pagination?.next ?? null;
+      if (until === null) break;
+    }
+    return sslFromCerts(certs, domain, (deps.now ?? (() => new Date()))());
   }
 
   return {

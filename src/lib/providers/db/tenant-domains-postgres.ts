@@ -1,14 +1,16 @@
 import { z } from "zod";
 import { DbError } from "./errors";
 import type { PgHelpers } from "./photos-postgres";
-import { TENANT_DOMAIN_EVENTS_TABLE, TENANT_DOMAINS_TABLE, validAction, validDomain, validRecords, validStatus } from "./tenant-domains";
+import { TENANT_DOMAIN_EVENTS_TABLE, TENANT_DOMAINS_TABLE, validAction, validDomain, validRecords, validSsl, validStatus } from "./tenant-domains";
 import type { TenantDomainRow, TenantDomainsTable } from "./types";
 
 const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
 const iso = (s: string) => new Date(s).toISOString();
 const isoOrNull = (s: string | null) => (s === null ? null : iso(s));
 
-const COLS = "domain, status, records, last_checked_at, verified_at, created_at, tenants!inner(slug)";
+// ssl_status is 0033's column: this adapter needs 0027 and 0033 applied together.
+export const TENANT_DOMAIN_COLS = "domain, status, records, last_checked_at, verified_at, created_at, ssl_status, tenants!inner(slug)";
+const COLS = TENANT_DOMAIN_COLS;
 const Raw = z.object({
   domain: z.string(),
   status: z.enum(["pending", "verifying", "misconfigured", "verified"]),
@@ -16,6 +18,7 @@ const Raw = z.object({
   last_checked_at: Timestamp.nullable(),
   verified_at: Timestamp.nullable(),
   created_at: Timestamp,
+  ssl_status: z.enum(["pending", "issued", "failed"]).nullable(),
   tenants: z.object({ slug: z.string() }),
 });
 const IdRow = z.object({ domain: z.string() });
@@ -29,6 +32,7 @@ function toRow(raw: z.infer<typeof Raw>): TenantDomainRow {
     lastCheckedAt: isoOrNull(raw.last_checked_at),
     verifiedAt: isoOrNull(raw.verified_at),
     createdAt: iso(raw.created_at),
+    ssl: raw.ssl_status,
   };
 }
 
@@ -83,6 +87,7 @@ export function postgresTenantDomains(h: PgHelpers): TenantDomainsTable {
           last_checked_at: patch.at.toISOString(),
         };
         if (status === "verified") update.verified_at = patch.at.toISOString();
+        if (patch.ssl !== undefined) update.ssl_status = validSsl(op, patch.ssl);
         const changed = await rows(
           op,
           IdRow,

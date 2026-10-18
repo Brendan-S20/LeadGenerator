@@ -1,7 +1,8 @@
 # ADR-0034: Publishing a customer site, owner review first, behind a launch hold
 
-- Status: **Proposed**, for Brendan's review in the PR that adds it (a visual PR, merged only after
-  he reviews the screenshots). Migration 0032 is NOT APPLIED.
+- Status: **Accepted** 2026-10-18 (Brendan approved the merge of #44 at 1:19 AM ET after the
+  screenshot review). Migration 0032 is APPLIED to elbcbgvlkhavoebnepes
+  (2026-10-18, version 20261018061042, name 0032_publish_reviews). PUBLISH_LIVE stays false.
 - Date: 2026-10-17
 - Related: ADR-0001 (host to tenant mapping and its cache), ADR-0003 (render from confirmed facts),
   ADR-0008 (preview share tokens), ADR-0014 (tenants absorbs the prospect), ADR-0019 decision 6 (the

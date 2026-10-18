@@ -1,4 +1,4 @@
-import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainState, type DomainStatus } from "./types";
+import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainState, type DomainStatus, type SslStatus } from "./types";
 
 export const DEFAULT_APEX_IP = "76.76.21.21";
 export const DEFAULT_CNAME = "cname.vercel-dns.com";
@@ -10,17 +10,26 @@ export function defaultRecords(): DnsRecord[] {
   ];
 }
 
-/** In-memory provider. `setStatus` lets a test move a domain through its states. */
-export function fakeDomainProvider(): DomainProvider & { setStatus(domain: string, status: DomainStatus): void; has(domain: string): boolean } {
-  const domains = new Map<string, DomainStatus>();
+export type FakeDomainProvider = DomainProvider & {
+  setStatus(domain: string, status: DomainStatus): void;
+  setSsl(domain: string, ssl: SslStatus): void;
+  has(domain: string): boolean;
+};
+
+/**
+ * In-memory provider. `setStatus` and `setSsl` let a test or a screenshot run
+ * move a domain through its states. A new domain is pending with no cert.
+ */
+export function fakeDomainProvider(): FakeDomainProvider {
+  const domains = new Map<string, { status: DomainStatus; ssl: SslStatus }>();
   const state = (domain: string): DomainState => {
-    const status = domains.get(domain);
-    if (status === undefined) throw new DomainProviderError("not_found", "domains.check", "Domain is not attached.");
-    return { domain, status, records: defaultRecords() };
+    const d = domains.get(domain);
+    if (d === undefined) throw new DomainProviderError("not_found", "domains.check", "Domain is not attached.");
+    return { domain, status: d.status, records: defaultRecords(), ssl: d.ssl };
   };
   return {
     async attach(domain) {
-      if (!domains.has(domain)) domains.set(domain, "pending");
+      if (!domains.has(domain)) domains.set(domain, { status: "pending", ssl: "pending" });
       return state(domain);
     },
     async check(domain) {
@@ -30,7 +39,10 @@ export function fakeDomainProvider(): DomainProvider & { setStatus(domain: strin
       domains.delete(domain);
     },
     setStatus(domain, status) {
-      domains.set(domain, status);
+      domains.set(domain, { status, ssl: domains.get(domain)?.ssl ?? "pending" });
+    },
+    setSsl(domain, ssl) {
+      domains.set(domain, { status: domains.get(domain)?.status ?? "pending", ssl });
     },
     has(domain) {
       return domains.has(domain);
