@@ -5,6 +5,7 @@ import { currentSession } from "@/app/_lib/accounts/current-session";
 import { sessionOpenedByFake } from "@/lib/providers/billing";
 import { checkoutContextForAccount, contextLive, isHostedCheckoutUrl, stripeCheckoutContextForAccount } from "@/app/_lib/billing/checkout-context";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
+import { businessPlanHeldElsewhere } from "@/app/_lib/billing/store";
 import { checkoutRefusal, loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
@@ -32,9 +33,12 @@ export async function continueToPaymentAction(sessionId: string): Promise<void> 
   // version regenerated from changed facts after the plan was chosen, or a
   // report opened since, never goes on to payment. Off: no read, as before.
   const unconfirmed = context && !held ? checkoutRefusal(await loadFactsGate(context.tenantSlug)) !== null : false;
+  // Issue #38: a session opened before another tenant of the same business
+  // started its plan never goes on to payment either.
+  const planElsewhere = context && !held && !unconfirmed ? await businessPlanHeldElsewhere(context.tenantSlug, [account?.email ?? null]) : false;
   const live = contextLive(context);
   const hostedMode = live === true || (live === false && !sessionOpenedByFake(sessionId));
-  if (held || unconfirmed || !hostedMode || !hosted || !isHostedCheckoutUrl(hosted)) {
+  if (held || unconfirmed || planElsewhere || !hostedMode || !hosted || !isHostedCheckoutUrl(hosted)) {
     redirect(publicPath(`/checkout/${encodeURIComponent(sessionId)}?error=checkout_failed`));
   }
   redirect(publicPath(hosted));

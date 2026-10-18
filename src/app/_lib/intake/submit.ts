@@ -1,14 +1,16 @@
 import type { ThrottleRule, ThrottleVerdict } from "@/app/_lib/accounts/throttle";
 import { intakeValues, parseIntakeForm, type IntakeErrors, type IntakeValues } from "./schema";
-import type { TradeIntakeWriter } from "./store";
+import type { TradeIntakeRecord, TradeIntakeWriter } from "./store";
 
 /**
  * The /start submission, apart from Next.js so it tests without a request.
  * The server action (`src/app/control/start/actions.ts`) supplies the store,
  * the throttle and the client address.
  *
- * Order: honeypot, shape, throttle, store. A filled honeypot gets the same
- * "sent" answer a person gets and stores nothing, so a bot learns nothing.
+ * Order: honeypot, shape, throttle, store, then the new request notice to
+ * ops (issue #39), which can never undo the store. A filled honeypot gets
+ * the same "sent" answer a person gets, stores nothing and tells no one, so a
+ * bot learns nothing.
  * The throttle is the one /api/interest uses (shared insert-if-absent slots),
  * on its own keys.
  */
@@ -35,6 +37,12 @@ export interface SubmitDeps {
   throttle: (rules: readonly ThrottleRule[]) => Promise<ThrottleVerdict>;
   client: string;
   now?: Date;
+  /**
+   * Issue #39: tells ops a request was stored. Called once, only after the
+   * insert succeeds. Whatever it does, the submission stands: a throw here is
+   * swallowed, and the caller's own function logs its failures.
+   */
+  notify?: (record: TradeIntakeRecord) => Promise<unknown>;
 }
 
 export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<IntakeState> {
@@ -45,6 +53,14 @@ export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<In
   const verdict = await deps.throttle(intakeThrottleRules(deps.client, parsed.data.email));
   if (!verdict.ok) return { status: "limited", values: intakeValues(form) };
 
-  await deps.store.insert({ ...parsed.data, submittedAt: (deps.now ?? new Date()).toISOString() });
+  const record: TradeIntakeRecord = { ...parsed.data, submittedAt: (deps.now ?? new Date()).toISOString() };
+  await deps.store.insert(record);
+  if (deps.notify) {
+    try {
+      await deps.notify(record);
+    } catch {
+      // The request is stored; ops still sees it in the intake list.
+    }
+  }
   return { status: "sent" };
 }

@@ -30,6 +30,7 @@ export interface BillingLogRecord {
     | "readCheckoutContext"
     | "listCheckoutSessions"
     | "readCheckoutLines"
+    | "readCheckoutReceipt"
     | "receiveWebhook";
   readonly attempt: number;
   readonly ms: number;

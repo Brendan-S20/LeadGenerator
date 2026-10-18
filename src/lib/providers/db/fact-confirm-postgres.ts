@@ -42,7 +42,8 @@ import { SHA256_HEX } from "./rules";
 import {
   FACT_CONFIRM_FIELDS,
   FACT_CORRECTION_RESOLUTIONS,
-  FACT_CORRECTION_VERIFIED_SOURCES,
+  FACT_CORRECTION_STORED_SOURCES,
+  currentVerifiedSource,
   type FactAttestationRow,
   type FactAttestationsTable,
   type FactCorrectionRow,
@@ -107,7 +108,8 @@ const CorrectionRaw = z.object({
   resolved_at: Timestamp.nullable(),
   resolved_by: z.string().nullable(),
   resolution: z.enum(FACT_CORRECTION_RESOLUTIONS).nullable(),
-  verified_source: z.enum(FACT_CORRECTION_VERIFIED_SOURCES).nullable(),
+  // 0031: a row stored before it may carry a legacy Michigan name; it reads as the current name.
+  verified_source: z.enum(FACT_CORRECTION_STORED_SOURCES).nullable(),
 });
 
 function toCorrection(raw: z.infer<typeof CorrectionRaw>): FactCorrectionRow {
@@ -121,7 +123,7 @@ function toCorrection(raw: z.infer<typeof CorrectionRaw>): FactCorrectionRow {
     resolvedAt: isoOrNull(raw.resolved_at),
     resolvedBy: raw.resolved_by,
     resolution: raw.resolution,
-    ...(raw.verified_source === null ? {} : { verifiedSource: raw.verified_source }),
+    ...(raw.verified_source === null ? {} : { verifiedSource: currentVerifiedSource(raw.verified_source) }),
   };
 }
 

@@ -26,7 +26,8 @@ const CODE = SQL.split("\n")
 describe("0032_publish_reviews.sql", () => {
   it("is the only 0032, says it is not applied, names ADR-0034 and how to roll back", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0032_"))).toEqual(["0032_publish_reviews.sql"]);
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0031_"))).toEqual([]);
+    // 0031 is the practice-area source names migration (#40), applied on its own.
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0031_"))).toEqual(["0031_practice_area_source_names.sql"]);
     expect(SQL).toMatch(/^-- 0032: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).not.toMatch(/APPLIED to /);

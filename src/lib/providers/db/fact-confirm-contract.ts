@@ -6,13 +6,13 @@
  * that passes on one and fails on the other is a parity bug in the fake or an
  * adapter bug. Test support only: nothing in the app imports this file.
  *
- * The verified_source cases need 0023 on the scratch cluster.
+ * The verified_source cases need 0023 and 0031 on the scratch cluster.
  */
 
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { DbError } from "./errors";
-import { FACT_CONFIRM_FIELDS, FACT_CORRECTION_VERIFIED_SOURCES, type Db, type FactAttestationInsert, type FactCorrectionInsert, type FactCorrectionResolveAct } from "./types";
+import { FACT_CONFIRM_FIELDS, FACT_CORRECTION_LEGACY_SOURCES, FACT_CORRECTION_VERIFIED_SOURCES, type Db, type FactAttestationInsert, type FactCorrectionInsert, type FactCorrectionResolveAct } from "./types";
 
 export interface FactConfirmContractSetup {
   /** A fresh, empty database for one case. */
@@ -241,14 +241,16 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
 
     const resolved = await db.factCorrections.resolve(A, open.id, ACT);
     expect("verifiedSource" in resolved).toBe(false);
-    await refusal(() => db.factCorrections.resolve(A, open.id, { ...ACT, verifiedSource: "LARA" }), "invalid_request");
+    await refusal(() => db.factCorrections.resolve(A, open.id, { ...ACT, verifiedSource: "State licensing agency lookup" }), "invalid_request");
     expect(await db.factCorrections.listBySlug(A)).toEqual([resolved]);
   });
 
-  it("a source outside 0023's list is invalid_request before any write, and the report stays open", async () => {
+  it("a source outside the written list is invalid_request before any write, and the report stays open", async () => {
     const db = await ready();
     const open = await db.factCorrections.insert(A, report());
-    for (const source of ["own Website", " LARA", "the owner's note", "", "https://example.com"]) {
+    // 0031's CHECK still admits the legacy Michigan names for old rows; nothing writes them again.
+    const legacy = Object.keys(FACT_CORRECTION_LEGACY_SOURCES);
+    for (const source of ["own Website", " State bar directory", "the owner's note", "", "https://example.com", ...legacy]) {
       await refusal(() => db.factCorrections.resolve(A, open.id, { ...ACT, verifiedSource: source as never }), "invalid_request");
     }
     expect(await db.factCorrections.listBySlug(A)).toEqual([open]);
@@ -256,7 +258,7 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
 
   it("a source on an unknown id is not_found, not a field refusal", async () => {
     const db = await ready();
-    await refusal(() => db.factCorrections.resolve(A, randomUUID(), { ...ACT, verifiedSource: "LARA" }), "not_found");
+    await refusal(() => db.factCorrections.resolve(A, randomUUID(), { ...ACT, verifiedSource: "State licensing agency lookup" }), "not_found");
   });
 
   it(`a practice-area report resolved with a source records it, reads it back on resolve and list, and every source on the list is accepted`, async () => {
@@ -276,10 +278,10 @@ export function factConfirmContract(setup: FactConfirmContractSetup): void {
     const db = await ready();
     const plain = await db.factCorrections.insert(A, areaReport());
     const resolvedPlain = await db.factCorrections.resolve(A, plain.id, ACT);
-    await refusal(() => db.factCorrections.resolve(A, plain.id, { ...ACT, verifiedSource: "LARA" }), "conflict");
+    await refusal(() => db.factCorrections.resolve(A, plain.id, { ...ACT, verifiedSource: "State licensing agency lookup" }), "conflict");
     const sourced = await db.factCorrections.insert(A, areaReport({ reportedAt: "2026-09-29T15:00:01.000Z" }));
     const resolvedSourced = await db.factCorrections.resolve(A, sourced.id, { ...ACT, verifiedSource: "own website" });
-    await refusal(() => db.factCorrections.resolve(A, sourced.id, { ...ACT, verifiedSource: "LARA" }), "conflict");
+    await refusal(() => db.factCorrections.resolve(A, sourced.id, { ...ACT, verifiedSource: "State licensing agency lookup" }), "conflict");
     await refusal(() => db.factCorrections.resolve(A, sourced.id, ACT), "conflict");
     expect(await db.factCorrections.listBySlug(A)).toEqual([resolvedPlain, resolvedSourced]);
   });

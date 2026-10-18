@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: October 12, 2026**
+**Effective date: October 18, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -104,7 +104,8 @@ We do not sell your information to anyone, and we do not share it for ads. We wi
 
 | What | How long |
 |---|---|
-| A request from the home page form | Until you ask us to delete it |
+| A request from the home page form | 180 days from when you send it, unless you become a customer |
+| A request from our start form | 180 days from when you send it, unless you become a customer |
 | A preview nobody claimed | Until it is no longer needed |
 | Your account and your site | Until you ask us to delete them |
 | Sign-in sessions | Until they expire or you sign out |
