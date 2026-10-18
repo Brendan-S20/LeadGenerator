@@ -42,6 +42,7 @@ import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
+import { fakePublishing } from "./publishing-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -193,7 +194,8 @@ export interface FakeDb extends Db {
     | "factCorrections"
     | "siteLeads"
     | "changeRequests"
-    | "tenantDomains",
+    | "tenantDomains"
+    | "publishing",
     number
   >;
   /**
@@ -948,6 +950,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const leads = fakeSiteLeads({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) }, now);
   const changeRequests = fakeChangeRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf }, now);
   const domains = fakeTenantDomains({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
 
   // ------------------------------------------------------------- seeding
 
@@ -1046,6 +1049,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       siteLeads: leads.count(),
       changeRequests: changeRequests.count(),
       tenantDomains: domains.count(),
+      publishing: publishing.count(),
     }),
 
     organizations: {
@@ -1431,6 +1435,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     siteLeads: leads.siteLeads,
     changeRequests: changeRequests.changeRequests,
     tenantDomains: domains.tenantDomains,
+    publishing: publishing.publishing,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }

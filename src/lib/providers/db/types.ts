@@ -1850,6 +1850,8 @@ export interface Db {
   readonly changeRequests: ChangeRequestsTable;
   /** `tenant_domains` and `tenant_domain_events` (0027): the owner's own domain. Tenant-keyed; listForOps is fenced. */
   readonly tenantDomains: TenantDomainsTable;
+  /** `publish_reviews` and `publish_events` (0032): owner review and the publish ledger. Tenant-keyed. */
+  readonly publishing: PublishingTable;
 }
 
 // ------------------------------------------------------------ tenant domains (0027)
@@ -1896,4 +1898,65 @@ export interface TenantDomainsTable {
   countEventsSince(slug: string, action: TenantDomainAction, since: Date): Promise<number>;
   /** Cross-tenant read for /ops only (fence). */
   listForOps(): Promise<TenantDomainRow[]>;
+}
+
+// ------------------------------------------------------------ publishing (0032)
+
+/** `publish_events.action`: a site went live, a publish was refused, or a site left live. */
+export type PublishEventAction = "publish" | "refused" | "unpublish";
+
+/** The owner's confirmation of the exact pages that will publish (ADR-0034). */
+export interface PublishReviewInput {
+  readonly accountId: string;
+  readonly ownerEmail: string;
+  /** The served version the owner looked at (`ServedSite.ref`). */
+  readonly siteRef: string;
+  /** sha256 hex over the published bytes of every page, in path order. */
+  readonly pagesSha256: string;
+  readonly paths: readonly string[];
+  readonly confirmedAt: Date;
+}
+
+export interface PublishReviewRow {
+  readonly slug: string;
+  readonly accountId: string;
+  readonly ownerEmail: string;
+  readonly siteRef: string;
+  readonly pagesSha256: string;
+  readonly paths: readonly string[];
+  readonly confirmedAt: string;
+}
+
+export interface PublishEventInput {
+  readonly action: PublishEventAction;
+  /** A fixed code (`live`, `qa_blocked`, `launch_hold`, `canceled`, ...), never free text. */
+  readonly result: string;
+  /** `owner:<account id>`, `billing`, `ops:<operator>`. */
+  readonly actor: string;
+  /** Required on `publish`: the version that went live. */
+  readonly siteRef: string | null;
+  /** QA blocker rule ids on a `qa_blocked` refusal; otherwise empty. */
+  readonly rules: readonly string[];
+  readonly at: Date;
+}
+
+export interface PublishEventRow {
+  readonly slug: string;
+  readonly action: PublishEventAction;
+  readonly result: string;
+  readonly actor: string;
+  readonly siteRef: string | null;
+  readonly rules: readonly string[];
+  readonly at: string;
+}
+
+export interface PublishingTable {
+  /** Appends a confirmation. Tenant-keyed. */
+  recordReview(slug: string, input: PublishReviewInput): Promise<PublishReviewRow>;
+  /** The newest confirmation for this tenant, or null. */
+  latestReview(slug: string): Promise<PublishReviewRow | null>;
+  /** Appends an event. Tenant-keyed. */
+  logEvent(slug: string, event: PublishEventInput): Promise<void>;
+  /** The newest event for this tenant, of one action when given, or null. */
+  latestEvent(slug: string, action?: PublishEventAction): Promise<PublishEventRow | null>;
 }
