@@ -40,8 +40,10 @@ describe("the legal pages are published from final files", () => {
   it("/privacy and /terms render the final markdown", () => {
     const privacy = renderToStaticMarkup(createElement(PrivacyPage));
     const terms = renderToStaticMarkup(createElement(TermsPage));
+    // Privacy moved on 2026-10-18 with the request retention rows (issue #39); Terms did not change.
+    expect(privacy).toContain(`Effective date: October 18, 2026`);
+    expect(terms).toContain(`Effective date: October 12, 2026`);
     for (const html of [privacy, terms]) {
-      expect(html).toContain(`Effective date: October 12, 2026`);
       expect(html).toContain(OPERATOR_NAME);
       expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
       expect(html).toContain(OPERATOR_ADDRESS_LINE_2);
@@ -79,6 +81,15 @@ describe("the legal pages are published from final files", () => {
     expect(html).toContain(
       "To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.",
     );
+  });
+
+  it("/privacy keeps both request forms 180 days unless the sender becomes a customer (issue #39)", () => {
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    const rows = [...html.matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g)].map((m) => [m[1], m[2]]);
+    const rule = "180 days from when you send it, unless you become a customer";
+    expect(rows).toContainEqual(["A request from the home page form", rule]);
+    expect(rows).toContainEqual(["A request from our start form", rule]);
+    expect(html).not.toContain("<td>A request from the home page form</td><td>Until you ask us to delete it</td>");
   });
 
   it("the committed files have no publication problems", () => {

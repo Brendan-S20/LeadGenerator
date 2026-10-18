@@ -2599,6 +2599,25 @@ union is now ten templates, nine customer-facing and one internal.
 
 **Verified 2026-09-28 (sprint jj), in the working tree.** `stock_photo_removed` is in the closed union, `separation.test.ts` pins the ten names and checks the new name both ways, and the validator refuses any field outside the payload above and any Reply-To but `NORTHLIGHT_REPLY_TO`. The provider now imports three pure values from `src/app`. Its closure does not reach `providers/outbound`. The scan's limit and the condition on it are under INV-29, status 2026-09-28 of the P3 takedown.
 
+**Amendment 2026-10-17, O2 exception for `intake_received` (issue #39).** Brendan approved on #39
+(2026-10-17, 9:00 PM ET) an `ops_alert` kind sent once per stored /start request. It is the one kind
+that carries words the sender typed. The compliance officer reviewed it on 2026-10-17: PASS WITH
+CONDITIONS. It goes to `OPS_ALERT_TO` only, with no reply-to, and never reaches the outbound tree, so
+INV-8's bar is not engaged. O1, O3 and O5 apply unchanged. O2 is amended for this kind only:
+
+- Exactly seven keys: `kind`, `businessName`, `trade` (the trade's label), `city`, `state` (a two letter
+  code or null), `link`, `receivedAt`. No phone number, email, owner name, license number, notes,
+  `business_facts` text or Google Business Profile content. The validator refuses any other key.
+- Each text field is one plain line within the form's caps, with no `@`, no control character and no
+  `://`. The caller turns line breaks into spaces, `@` into " at " and drops `://` before building it.
+- `link` is exactly `https://<host>/ops/intake`: no token, no query, no path beyond that.
+
+Every other kind keeps O2 as written. Still owed: Brendan confirms this amendment with one line in the
+journal; a deletion request (handled by hand today) covers both request tables by email, so a
+customer's kept request is deleted with their account (Privacy's "Your account" row); the
+Privacy effective date moves in the commit that publishes the retention rows; migration 0034 is
+applied before the purge cron deploys.
+
 **Note 2026-09-29 (sprint kk).** One message, a preview link sent once to the address a visitor typed on
 our own form asking for it, may be carried by the transactional stack as a new template in the closed
 union. It is solicited, not cold. It still carries INV-25's duties apart from the advertisement label,
