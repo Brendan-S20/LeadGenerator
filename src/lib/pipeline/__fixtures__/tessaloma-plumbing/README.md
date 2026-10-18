@@ -13,13 +13,13 @@
 
 SG2 names Michigan's LARA searches. This sample is in Arizona, so the record uses Arizona's own registers, as issue #43 lists them. Name checked: "Tessaloma Plumbing", and the town name "Tessaloma".
 
-1. Web search, exact phrase: Done 2026-10-17, as recorded in issue #43. That record was not readable from this session, so its result is not copied here. Copy it here word for word before the flag flips.
+1. Web search, exact phrase: Done 2026-10-17 (issue #43). Exact-phrase searches for "Tessaloma" alone, with "Arizona" and with "plumbing" returned no US place and no business. The only hit was a Dutch dressage horse named Tessaloma, which is not a business.
 2. Arizona Corporation Commission business entity search (exact and near spellings, trade names included): To run before the flag flips.
 3. Arizona Registrar of Contractors licence search, business name, all licence classes: To run before the flag flips.
 4. USGS GNIS, to confirm no real place is named Tessaloma: To run before the flag flips.
-5. Web search for the name with "Arizona" and with "plumbing": To run before the flag flips.
+5. Web search for the name with "Arizona" and with "plumbing": Done 2026-10-17 as part of item 1.
 
-Result: not cleared yet. Items 2 to 5 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
+Result: not cleared yet. Items 2 to 4 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
 
 ## SG3 street check
 

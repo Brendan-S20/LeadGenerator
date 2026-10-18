@@ -14,13 +14,13 @@
 
 SG2 names Michigan's LARA searches. This sample is in Georgia, so the record uses Georgia's own registers, as issue #43 lists them. Name checked: "Cobbanridge Roofing", and the town name "Cobbanridge".
 
-1. Web search, exact phrase: Done 2026-10-17, as recorded in issue #43. That record was not readable from this session, so its result is not copied here. Copy it here word for word before the flag flips.
+1. Web search, exact phrase: Done 2026-10-17 (issue #43). Exact-phrase searches for "Cobbanridge" alone, with "Georgia" and with "roofing" returned no US place and no business.
 2. Georgia Secretary of State business entity search (exact and near spellings, trade names included): To run before the flag flips.
 3. Georgia roofing licence lookup (the state licensing board's verification search, business name): To run before the flag flips.
 4. USGS GNIS, to confirm no real place is named Cobbanridge: To run before the flag flips.
-5. Web search for the name with "Georgia" and with "roofing": To run before the flag flips.
+5. Web search for the name with "Georgia" and with "roofing": Done 2026-10-17 as part of item 1.
 
-Result: not cleared yet. Items 2 to 5 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
+Result: not cleared yet. Items 2 to 4 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
 
 ## SG3 street check
 

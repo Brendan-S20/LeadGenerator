@@ -13,13 +13,13 @@
 
 SG2 names Michigan's LARA searches. This sample is in Vermont, so the record uses Vermont's own registers, as issue #43 lists them. Name checked: "Halvernook Heating and Cooling", and the town name "Halvernook".
 
-1. Web search, exact phrase: Done 2026-10-17, as recorded in issue #43. That record was not readable from this session, so its result is not copied here. Copy it here word for word before the flag flips.
+1. Web search, exact phrase: Done 2026-10-17 (issue #43). Exact-phrase searches for "Halvernook" alone, with "Vermont" and with "heating and cooling" returned no US place and no business.
 2. Vermont Secretary of State business entity search (exact and near spellings, trade names included): To run before the flag flips.
 3. Vermont Office of Professional Regulation licence lookup, business name, all professions: To run before the flag flips.
 4. USGS GNIS, to confirm no real place is named Halvernook: To run before the flag flips.
-5. Web search for the name with "Vermont" and with "heating": To run before the flag flips.
+5. Web search for the name with "Vermont" and with "heating and cooling": Done 2026-10-17 as part of item 1.
 
-Result: not cleared yet. Items 2 to 5 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
+Result: not cleared yet. Items 2 to 4 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
 
 ## SG3 street check
 
