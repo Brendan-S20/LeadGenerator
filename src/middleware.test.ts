@@ -819,3 +819,24 @@ describe("/samples on the control host (SG5)", () => {
     expect(isSamplePagePath("/samplesx/y")).toBe(false);
   });
 });
+
+/**
+ * Issue #20: Vercel Web Analytics loads `/_vercel/insights/script.js` and posts
+ * to `/_vercel/insights/view`. The middleware must not rewrite or refuse them,
+ * and excluding `_vercel` must not drop any path the middleware decides.
+ */
+describe("matcher and /_vercel", () => {
+  const re = new RegExp(`^${config.matcher[0]}$`);
+
+  it("does not match the Web Analytics paths", () => {
+    expect(re.test("/_vercel/insights/script.js")).toBe(false);
+    expect(re.test("/_vercel/insights/view")).toBe(false);
+  });
+
+  it("still matches /_media, /_fonts, /_icon and /favicon.ico", () => {
+    expect(re.test("/_media/abc/640.webp")).toBe(true);
+    expect(re.test(`/_fonts/${"a".repeat(64)}.woff2`)).toBe(true);
+    expect(re.test("/_icon/v1/harbor-blue-VR.svg")).toBe(true);
+    expect(re.test("/favicon.ico")).toBe(true);
+  });
+});

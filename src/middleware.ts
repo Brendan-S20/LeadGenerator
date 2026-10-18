@@ -51,8 +51,10 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN?.trim().toLowerCase() || "cus
 // (`isIconFilePath`). `favicon.ico` is NOT excluded: it is the product's icon,
 // and excluding it served our mark on every tenant host. It is decided in code
 // (control host: served; any other host: refused).
+// `_vercel` is excluded so Web Analytics (`/_vercel/insights/*`) reaches
+// Vercel untouched. Only the root layout loads it, which tenant pages never use.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api/).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/|_vercel).*)"],
 };
 
 /** The tenant-host path stock variants are served from (ADR-0020 decision 5). */

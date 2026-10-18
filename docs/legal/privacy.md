@@ -10,7 +10,8 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 - We collect what you type into our forms, what you send us, and what we need to bill you.
 - We do not sell your information. We do not use it for ads.
-- Our pages load no ads, no analytics and no tracking scripts.
+- Our pages load no ads. They use Vercel Web Analytics to count visits. It sets no cookies and gives us nothing that identifies you.
+- The business sites we build load no analytics and no tracking scripts.
 - Your card number goes to Stripe. We never see it.
 - Ask us to delete your information and we will, except for records we need to keep for legal, security, billing, consent, suppression or operational reasons.
 
@@ -89,6 +90,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 |---|---|
 | Supabase | Stores our database and your photos |
 | Vercel | Hosts our website and your site |
+| Vercel Web Analytics | Counts page views and referring sites on our own pages, in aggregate and with no cookies. Never on your site |
 | Stripe | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
 | Google | Finds your business listing when you look it up |
