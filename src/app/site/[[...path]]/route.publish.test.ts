@@ -56,7 +56,7 @@ async function seedBuilt(): Promise<string> {
 
 async function publish(): Promise<void> {
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
-  expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), now: () => AT })).toMatchObject({ ok: true });
+  expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
 }
 
 describe("/site on a published host", () => {

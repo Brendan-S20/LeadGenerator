@@ -1,8 +1,9 @@
-import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { PUBLISH_LIVE } from "@/app/control/_components/launch-flags";
+import type { PublishLineCode } from "./copy";
 import { defaultPublishSource, readPublishable, type PublishableSite } from "./pages";
-import { isLiveForOwner } from "./publish";
+import { isLiveForOwner, publishSite, type PublishDeps } from "./publish";
 import { publishStore, type PublishStore } from "./store";
 
 /**
@@ -78,6 +79,38 @@ export async function ownerPublishView(
   } catch {
     return { kind: "unavailable" };
   }
+}
+
+/**
+ * The owner's "Confirm and publish": the box must be ticked, the plan must be
+ * active, then the confirmation is recorded and the publish is tried. Under
+ * the launch hold the confirmation still records and the publish refuses
+ * `launch_hold`, so the owner's review is kept for the day publishing opens.
+ * Returns the code the page turns into its line.
+ */
+export async function ownerPublish(
+  slug: string,
+  who: { readonly accountId: string; readonly email: string },
+  attested: boolean,
+  deps: PublishDeps = {},
+): Promise<PublishLineCode> {
+  if (!attested) return "review_needed";
+  let sub: SubscriptionRecord;
+  try {
+    sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
+  } catch {
+    return "unavailable";
+  }
+  if (sub.state !== "active") return "plan_not_active";
+  const confirmed = await confirmReview(slug, who, {
+    ...(deps.store ? { store: deps.store } : {}),
+    ...(deps.source ? { source: deps.source } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  if (confirmed === "no_site") return "no_site";
+  if (confirmed === "unavailable") return "unavailable";
+  const outcome = await publishSite(slug, `owner:${who.accountId}`.slice(0, 128), { ...deps, subscription: async () => sub });
+  return outcome.ok ? "live" : outcome.reason;
 }
 
 export type ConfirmOutcome = "recorded" | "already_current" | "no_site" | "unavailable";

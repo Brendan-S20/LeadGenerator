@@ -1,6 +1,7 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { PAUSE_UNKNOWN, pauseOf, type PauseRead } from "@/app/_lib/accounts/tenant-state";
 import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { PUBLISH_LIVE, PUBLISH_TEST_MODE_ALLOWED } from "@/app/control/_components/launch-flags";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
@@ -20,7 +21,8 @@ import { publishStore, type PublishStore } from "./store";
  *   2. the launch hold, `PUBLISH_LIVE` (issue #1): false refuses every tenant;
  *   3. the tenant is not already live and not closed;
  *   4. an active plan: `state === "active"` and `live === true`, or a
- *      test-mode plan only while `PUBLISH_TEST_MODE_ALLOWED` (false);
+ *      test-mode plan only while `PUBLISH_TEST_MODE_ALLOWED` (false); and
+ *      not paused at the provider (`pauseOf`; a read that fails refuses);
  *   5. the owner's facts are confirmed (`FACT_CONFIRM_STEP_ENABLED`, the
  *      same gate checkout uses);
  *   6. the publishable pages exist (`readPublishable`);
@@ -49,6 +51,7 @@ export type PublishRefusal =
   | "already_live"
   | "plan_not_active"
   | "test_mode"
+  | "plan_paused"
   | "facts_unconfirmed"
   | "no_site"
   | "facts_changed"
@@ -70,6 +73,8 @@ export interface PublishDeps {
   readonly source?: ServedGateAuditSource;
   readonly subscription?: (slug: string) => Promise<SubscriptionRecord>;
   readonly factsGate?: (slug: string) => Promise<FactsGate>;
+  /** Omitted, `pauseOf`: the provider's own read. */
+  readonly pause?: (slug: string) => Promise<PauseRead>;
   readonly now?: () => Date;
 }
 
@@ -111,6 +116,11 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     const sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
     const plan = planRefusal(sub, deps.allowTestMode ?? PUBLISH_TEST_MODE_ALLOWED);
     if (plan) return refuse(plan);
+    // A pause is the provider's (ADR-0025): the record still reads active.
+    // Paused refuses; a read that fails cannot tell, so it refuses too.
+    const pause = await (deps.pause ?? ((s: string) => pauseOf(s)))(slug);
+    if (pause === PAUSE_UNKNOWN) return refuse("unavailable");
+    if (pause !== null) return refuse("plan_paused");
 
     const gate = await (deps.factsGate ?? ((s: string) => loadFactsGate(s)))(slug);
     if (!checkoutAllowed(gate)) return refuse("facts_unconfirmed");

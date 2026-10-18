@@ -41,6 +41,7 @@ function setup(opts: { record?: ProspectRecord; served?: ServedSite | null } = {
     source,
     subscription: async (s) => activePlan(s),
     factsGate: async () => ({ kind: "off" }),
+    pause: async () => null,
     now: () => AT,
     ...patch,
   });
@@ -139,6 +140,14 @@ describe("publishSite: preview -> publishing -> live", () => {
     const { store, deps } = setup();
     await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
     expect(await publishSite(SLUG, "owner:acct_alpha", deps({ subscription: async (s) => activePlan(s, patch) }))).toMatchObject({ ok: false, reason });
+    expect((await store.state(SLUG)).status).toBe("preview");
+  });
+
+  it("a plan paused at the provider is refused, and so is a pause read that failed", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ pause: async () => ({ paused: true, resumesAt: null }) }))).toMatchObject({ ok: false, reason: "plan_paused" });
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ pause: async () => "unknown" }))).toMatchObject({ ok: false, reason: "unavailable" });
     expect((await store.state(SLUG)).status).toBe("preview");
   });
 

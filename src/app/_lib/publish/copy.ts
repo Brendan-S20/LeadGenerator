@@ -30,6 +30,7 @@ export const PUBLISH_LINES = Object.freeze({
   review_stale: "Your site changed since you confirmed it. Look over the pages again.",
   plan_not_active: "Publishing opens once your plan is active.",
   test_mode: "A test plan can't publish. Your site stays at the private link.",
+  plan_paused: "Your plan is paused, so your site can't go public yet. It stays at the private link.",
   facts_unconfirmed: "Confirm the facts on your site first.",
   no_site: "Your site can't publish right now. Nothing went public.",
   facts_changed: "Your business facts changed since this site was built, so it can't publish yet. Nothing went public.",

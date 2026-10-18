@@ -48,7 +48,7 @@ describe("PUBLIC_SITES_INDEXABLE on", () => {
     await saveSubscription(activePlan(SLUG));
     await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" });
     // PUBLISH_LIVE is mocked on, so the committed default path is the one that publishes.
-    expect(await publishSite(SLUG, "owner:acct_alpha", { factsGate: async () => ({ kind: "off" }) })).toMatchObject({ ok: true });
+    expect(await publishSite(SLUG, "owner:acct_alpha", { factsGate: async () => ({ kind: "off" }), pause: async () => null })).toMatchObject({ ok: true });
 
     const live = await GET(request("/", { [INDEXABLE_HEADER]: "1" }), { params: Promise.resolve({}) });
     expect(live.status).toBe(200);
