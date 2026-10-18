@@ -35,7 +35,8 @@ const ENV_KEYS = [
   "PREVIEW_SHARE_SECRET",
   "DATA_BACKEND",
 ] as const;
-const OPS_INBOX = "support@customerready.app";
+/** A stand-in for the support inbox: the real address is spelled only where issue #26's scan allows. */
+const OPS_INBOX = "ops@thenorth.example";
 const OWNER = "owner@acme.test";
 
 let dir: string;

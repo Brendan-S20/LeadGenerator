@@ -174,10 +174,11 @@ All six SMTP lines go in together; a partial set is treated as no sender at all,
 
 Two more for the operator alert. Every 6 hours a Vercel cron checks for owner-photo actions whose
 customer email has not gone out within 36 hours and emails you a list (identifiers only, never a
-customer address). It needs the address to send to and a secret so nobody else can trigger it:
+customer address). The Stripe webhook uses the same address for a paid duplicate checkout (section
+5a). It needs the address to send to and a secret so nobody else can trigger the cron:
 
 ```
-OPS_ALERT_TO=brendan@customerready.app
+OPS_ALERT_TO=support@customerready.app
 CRON_SECRET=<output of: openssl rand -base64 48>
 ```
 
@@ -259,13 +260,33 @@ but have never run against Stripe; this run is their first proof. Keep the Strip
     delete `src/app/api/billing/webhook/` and its tests in its own PR. The signed
     `/api/billing/stripe` is the only billing webhook from then on.
 
-**A duplicate purchase.** Choose Foundation reuses an open checkout and refuses a second one for a
-plan that exists, but a duplicate can still reach Stripe (two browsers at once, say). The webhook
-never lets it replace or move the real plan: it logs `duplicate_checkout` (the second checkout) or
-`foreign_subscription_event` (that subscription's cancel, failed charge or paid invoice), with the
-tenant slug, the duplicate's session id and the event id. **Ops must refund and cancel a duplicate
-by hand in Stripe:** find the subscription started by that session, cancel it immediately, and
-refund its payment in full. Canceling it cannot touch the real plan. Note it in the journal.
+**A duplicate purchase.** Checkout is guarded three ways (issue #38). Choose Foundation refuses a
+tenant whose plan exists, and any tenant of the same business while another of its tenants has an
+active, past-due or paused plan. Same business means the same owner email (case and spaces aside),
+or the same Google place id when both tenants have one. An open checkout for the tenant is reused.
+Two clicks at the same moment send one Stripe idempotency key, so Stripe opens one session. A
+duplicate can still be paid in a rare case (two clicks that straddle a 10 minute key window, or an
+old checkout link paid later). The webhook never lets it replace or move the real plan: it logs
+`duplicate_checkout` (the second checkout) or `foreign_subscription_event` (that subscription's
+cancel, failed charge or paid invoice), with the tenant slug, the duplicate's session id and the
+event id.
+
+A paid duplicate also emails one ops alert to `OPS_ALERT_TO` (support@customerready.app) from the
+webhook itself, within seconds. Its subject reads "CustomerReady ops alert: a second paid checkout
+for `<tenant>`", and it names the tenant, the plan's checkout session (keep it) and the second
+checkout session (refund and cancel it). A replay of the event sends no second alert. If the alert
+cannot be sent (no `OPS_ALERT_TO`, no SMTP), the webhook answers 500 so Stripe retries it and the
+failed delivery shows on the endpoint page.
+
+**Brendan refunds and cancels a duplicate, by hand, in the Stripe dashboard, the same day:**
+
+1. Payments, search the second session id from the alert (`cs_...`). Open the payment.
+2. Refund it in full. Reason: duplicate.
+3. From the same payment, open its subscription. Cancel it now (not at period end), with no
+   prorated credit and no final invoice.
+4. Check that the plan's own subscription (the "keep" session) still reads active. Canceling the
+   second one cannot touch it; the webhook ignores that subscription's events.
+5. Note it in the journal: the date, the tenant, both session ids, the refund id.
 
 The past-due path (a failed renewal, then a paid retry) is proven by the route tests ("failed
 payment: ..."), not yet against Stripe. It needs a test clock and joins the card-update proof owed under ADR-0025's
@@ -296,6 +317,14 @@ Billing runs on test keys today. When you are ready to charge:
    checks this on every card-update request and refuses if anything else is on.
 5. Settings, Billing, Subscriptions and emails, "after the last retry": tell the queen which you
    pick (cancel, mark unpaid, or leave past due). Each needs its own reviewed wording before live.
+5b. **Receipts (issue #38).** Our app sends one receipt after a live checkout: the amount Stripe
+   reports paid, the plan, the next charge date in the business's time zone, and the cancel line.
+   It sends none for renewals. Stripe's own receipts cover every renewal: in live mode, Settings,
+   Business, Customer emails, turn on "Successful payments" (and leave "Refunds" on). Stripe then
+   emails a receipt for each paid invoice to the email the buyer typed at checkout, the first
+   charge included, so a new customer gets two receipts for the first month: ours and Stripe's.
+   This setting is the record of how renewals are receipted; if it is ever turned off, renewals
+   get no receipt at all. Check it again after any Stripe account change.
 6. Webhook endpoint: in live mode, add the same endpoint as section 5a, item 4, with the same four
    events, and put its live signing secret in `STRIPE_WEBHOOK_SECRET`. Live mode has its own
    endpoint and its own secret. The old `/api/billing/webhook` route is a local test stand-in that

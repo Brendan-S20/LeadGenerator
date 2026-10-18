@@ -1,13 +1,14 @@
 import { buildDuplicateCheckoutAlert, transactionalEmailFromEnv, type EmailMessage } from "@/lib/providers/email";
 import { appendProcessedEventKey, defaultStoreRoot, loadSubscription, type StoreRoot } from "@/app/_lib/billing/store";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { thrownKind } from "./write-audit";
 
 /**
  * Issue #38: a second checkout for one tenant was paid while its plan was
  * active or past due. The webhook refuses to apply it (`duplicate_checkout`,
  * `src/app/_lib/billing/webhook.ts`), so no plan moves, but the money was
- * taken. This sends one `ops_alert` to `OPS_ALERT_TO` (support@customerready.app)
- * naming the tenant and both checkout session ids, from the webhook delivery
+ * taken. This sends one `ops_alert` to `OPS_ALERT_TO` (the support inbox,
+ * docs/12-go-live.md 3e) naming the tenant and both checkout session ids, from the webhook delivery
  * itself, so it goes out within seconds of Stripe's event. Brendan refunds and
  * cancels the second one in Stripe (docs/12-go-live.md, 5a).
  *
@@ -84,6 +85,9 @@ export async function alertDuplicateCheckout(finding: DuplicateCheckoutFinding, 
     deps.log(`[billing] duplicate checkout alert not sent: no transactional sender (${finding.slug} ${finding.duplicateSessionId})`);
     return { status: "no_sender" };
   }
+  // SG1: no alert about a made-up sample. The webhook refused its events
+  // before this point already.
+  refuseSampleTenant(finding.slug, "transactional_email");
   try {
     await sender.send(message);
   } catch (err) {

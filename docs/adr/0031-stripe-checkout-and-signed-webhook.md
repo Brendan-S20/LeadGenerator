@@ -108,3 +108,35 @@ forged request move a plan, double-apply an event, or charge in the wrong mode.
   `/api/billing/webhook` can be deleted once the signed path has run.
 - **Reversible:** all of it. The flag `STRIPE_CHECKOUT_BUILT` is on; it changes nothing a visitor
   sees until the gate reads `live`.
+
+## Addendum, 2026-10-17: billing safety before live mode (issue #38)
+
+Approved by Brendan (Oct 17, 2026, 9:00 PM ET). Billing stays in test mode.
+
+1. **One plan per business, not per slug.** "Same business" is a shared owner email (trimmed,
+   lowercased) or a shared Google place id when both tenants have one
+   (`src/app/_lib/billing/same-business.ts`). Choose Foundation, and Continue to Payment, refuse a
+   tenant while another tenant of its business is active or past due (a Stripe pause stays active
+   on our record). The read is `subscriptions.planHeldElsewhere`, which answers yes or no and
+   returns no other tenant's row. Name, phone and address never count.
+2. **One Stripe session for simultaneous clicks.** The checkout create sends an Idempotency-Key
+   derived from the tenant, tier, price, return URL, the record's last session and a 10 minute
+   window (`checkoutIdempotencyKey`). Every input is hashed, so one key never carries two sets of
+   parameters. Two clicks that straddle a window edge can still open two sessions; the recent
+   session read and decision 3 cover that.
+3. **A paid duplicate alerts ops at once.** The webhook sends one `ops_alert` of kind
+   `duplicate_checkout` to `OPS_ALERT_TO`, naming the tenant and both sessions. Dedupe key
+   `ops_alert:duplicate_checkout:<session>` in `processedEventKeys`, written after the send. A
+   failed send answers 500 so Stripe retries. Refund and cancel stay manual (docs/12, 5a).
+4. **A live checkout gets our receipt; renewals get Stripe's.** After a live `checkout.completed`
+   the webhook sends one `receipt` (approved wording, live branch) with the amount, paid time and
+   next charge read from Stripe (`checkoutReceiptFacts`). Dedupe key `receipt_email:<session>`,
+   written after the send. Renewals: Stripe's "Successful payments" emails (docs/12, section 5,
+   5b). Chosen because it adds no new money-stating email path and no new wording; our record's
+   `currentPeriodEnd` is not moved by renewals today, so a renewal receipt of ours would need new
+   period reads first.
+
+Pinned by: `same-business.test.ts`, `account/business-checkout.test.ts`,
+`stripe-dedupe-receipt.test.ts`, `email/ops-alert.test.ts` (duplicate kind),
+`billing/live-receipt.test.ts`, `api/billing/stripe/route.test.ts` (paid duplicate, live receipt),
+`db/postgres.test.ts` (planHeldElsewhere).

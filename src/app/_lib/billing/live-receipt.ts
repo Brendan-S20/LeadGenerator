@@ -1,6 +1,7 @@
 import type { BillingEvent } from "@/lib/providers/billing";
 import type { EmailMessage } from "@/lib/providers/email";
 import { buildLiveCheckoutReceiptMessage, type LiveCheckoutCharge, type NoticeRefusal } from "@/app/_lib/accounts/customer-notices";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { holdsPlan } from "./same-business";
 import { appendProcessedEventKey, defaultStoreRoot, loadSubscription, type StoreRoot } from "./store";
 
@@ -61,6 +62,9 @@ export async function sendLiveCheckoutReceipt(event: BillingEvent, deps: LiveRec
     ...(deps.now ? { now: deps.now } : {}),
   });
   if (!built.ok) return { status: "refused", reason: built.reason };
+  // SG1: a made-up sample never gets a receipt. The webhook refused it before
+  // this point already; the send port's real sender refuses it again.
+  refuseSampleTenant(event.tenantSlug, "transactional_email");
   if (!(await deps.send(event.tenantSlug, built.message))) return { status: "refused", reason: "email_unavailable" };
   await appendProcessedEventKey(event.tenantSlug, key, root);
   return { status: "sent" };
