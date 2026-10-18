@@ -23,6 +23,8 @@ import {
   hoursInWeekOrder,
   jsonForScript,
   renderSite,
+  SAMPLE_REVIEWS_LEAD,
+  SAMPLE_REVIEWS_TEXT,
   wrappedLines,
 } from "./html";
 
@@ -255,6 +257,35 @@ describe("the reviews section with no data in the feed", () => {
       previewBanner: true,
     });
     expect(html).toContain('class="review-empty"');
+  });
+
+  it("issue #43: on a sample, the same plate says the reviews are coming soon, with no star, preview or not", () => {
+    for (const previewBanner of [true, false]) {
+      const html = renderSite({
+        facts: { ...facts, sample: true },
+        plan,
+        pages,
+        activePath: "/",
+        siteUrl: "https://example.test",
+        proof: emptyProof,
+        previewBanner,
+      });
+      expect(html).toContain('class="review-empty"');
+      expect(html).toContain(`<strong>${SAMPLE_REVIEWS_LEAD}</strong> ${SAMPLE_REVIEWS_TEXT}`);
+      expect(SAMPLE_REVIEWS_LEAD).toBe("Reviews (coming soon).");
+      expect(SAMPLE_REVIEWS_TEXT).toBe(
+        "This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.",
+      );
+      expect(html).not.toContain("Nothing here yet.");
+      expect(html).not.toContain("★");
+      // Issue #43: the tap-to-call bar is upcoming, so a sample leaves it out.
+      expect(html).not.toContain('<div class="callbar">');
+    }
+    // A real preview keeps today's plate and its call bar.
+    const real = renderSite({ facts, plan, pages, activePath: "/", siteUrl: "https://example.test", proof: emptyProof, previewBanner: true });
+    expect(real).toContain("Nothing here yet.");
+    expect(real).not.toContain(SAMPLE_REVIEWS_LEAD);
+    if (facts.phone) expect(real).toContain('<div class="callbar">');
   });
 });
 
