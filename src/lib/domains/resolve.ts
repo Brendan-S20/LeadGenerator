@@ -38,6 +38,16 @@ export function clearDomainCache(): void {
   cache.clear();
 }
 
+/**
+ * Forget one host's cached answer (ADR-0001's explicit invalidation). Called
+ * when the owner or an operator removes a domain, so this isolate looks it up
+ * again on the next request. Other isolates still age out within
+ * POSITIVE_TTL_MS; the site route's own domain check closes that window.
+ */
+export function forgetCustomDomain(host: string): void {
+  cache.delete(host);
+}
+
 function remember(host: string, slug: string | null, now: number): void {
   if (cache.size >= CACHE_MAX) {
     const first = cache.keys().next().value;
