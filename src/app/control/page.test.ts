@@ -2497,7 +2497,7 @@ const shotOf = (slug: string, name: string): SampleShot => {
   };
 };
 /** Planted shots, the way the flip commit will list them. Test data only: none exists, and none is served (MM1-F2). */
-const PLANTED: SampleShot[] = [shotOf(HERO_SAMPLE_SLUG, "Thornquay Auto Repair"), shotOf("wendlecote-plumbing", "Wendlecote Plumbing")];
+const PLANTED: SampleShot[] = [shotOf(HERO_SAMPLE_SLUG, "Tessaloma Plumbing"), shotOf("cobbanridge-roofing", "Cobbanridge Roofing")];
 const WITH_SHOTS: Partial<LandingState> = { samplesGallery: true, sampleShots: PLANTED };
 /** Names, not sentences, that a shot puts on the page: the trade, the made-up name, the alt texts and the address. */
 const SHOT_LABELS = PLANTED.flatMap((s) => [s.trade, s.name, heroShotAlt(s.trade), thumbnailAlt(s.trade), sampleAddress(s.slug)]);

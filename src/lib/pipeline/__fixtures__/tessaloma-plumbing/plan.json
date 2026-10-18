@@ -1,0 +1,74 @@
+{
+  "tone": "plainspoken",
+  "theme": "dispatch",
+  "pack": "trades_emergency",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Tessaloma Plumbing",
+      "navLabel": "Home",
+      "purpose": "Get a Tessaloma homeowner with a leak or a backed-up drain to call now, and show when a plumber will come.",
+      "sections": [
+        "hero",
+        "trust_bar",
+        "availability",
+        "services",
+        "reviews",
+        "service_area",
+        "process",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/leaks-and-burst-pipes",
+      "title": "Leaks and Burst Pipes",
+      "navLabel": "Leaks",
+      "purpose": "The caller with water on the floor. What to do now and what it costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/clogged-drains",
+      "title": "Clogged Drains",
+      "navLabel": "Drains",
+      "purpose": "The caller with a slow or backed-up drain or main line.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/water-heaters",
+      "title": "Water Heaters",
+      "navLabel": "Water Heaters",
+      "purpose": "No hot water. Repair or replace, and what each costs.",
+      "sections": [
+        "hero",
+        "services",
+        "pricing",
+        "faq",
+        "cta"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "Contact",
+      "navLabel": "Contact",
+      "purpose": "Phone, hours and the town served.",
+      "sections": [
+        "hero",
+        "contact",
+        "service_area"
+      ]
+    }
+  ]
+}

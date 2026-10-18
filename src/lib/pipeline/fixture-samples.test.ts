@@ -13,7 +13,16 @@ import { PACKS } from "@/lib/industry/packs";
 import { generateSite, type GenerationResult } from "./run";
 import { runQaGate } from "./qa";
 import { gateRenderedSite } from "./qa-rendered";
-import { SAMPLE_FIXTURES, SAMPLE_FIXTURE_ROOT, gateSample, loadSampleFixture } from "./fixture-samples";
+import {
+  SAMPLE_FIXTURES,
+  SAMPLE_FIXTURE_ROOT,
+  TEST_SAMPLE_FIXTURES,
+  gateSample,
+  isSampleSlug,
+  isServedSampleSlug,
+  loadSampleFixture,
+  servedSampleFactProblems,
+} from "./fixture-samples";
 
 /**
  * The public sample gallery's fixtures. docs/03 INV-10, ruling 2026-09-29
@@ -44,10 +53,23 @@ const noCalls: ModelProvider = {
 
 const blockers = <F extends { severity: string }>(findings: F[]): F[] => findings.filter((f) => f.severity === "blocker");
 
+/** Every fixture that carries the flag: the three served samples and the six kept as test fixtures. */
+const EVERY_SAMPLE = [...SAMPLE_FIXTURES, ...TEST_SAMPLE_FIXTURES];
+const served = (slug: string) => SAMPLE_FIXTURES.some((s) => s.slug === slug);
+
 describe("the sample list and the SG1 flag agree", () => {
-  it("lists six to eight samples, as Brendan approved", () => {
-    expect(SAMPLE_FIXTURES.length).toBeGreaterThanOrEqual(6);
-    expect(SAMPLE_FIXTURES.length).toBeLessThanOrEqual(8);
+  it("serves exactly the three demo samples of issue #43, as Brendan approved", () => {
+    expect(SAMPLE_FIXTURES.map((s) => s.slug)).toEqual(["tessaloma-plumbing", "cobbanridge-roofing", "halvernook-heating-cooling"]);
+    expect(SAMPLE_FIXTURES.map((s) => s.trade)).toEqual(["plumbing", "roofing", "heating and cooling"]);
+  });
+
+  it("keeps the six earlier samples as test fixtures only, never in the served list", () => {
+    expect(TEST_SAMPLE_FIXTURES).toHaveLength(6);
+    for (const t of TEST_SAMPLE_FIXTURES) {
+      expect(isSampleSlug(t.slug), t.slug).toBe(true);
+      expect(isServedSampleSlug(t.slug), t.slug).toBe(false);
+      expect(SAMPLE_FIXTURES.some((s) => (s.slug as string) === t.slug), t.slug).toBe(false);
+    }
   });
 
   it("flags every listed sample, and lists every flagged fixture", () => {
@@ -55,31 +77,58 @@ describe("the sample list and the SG1 flag agree", () => {
       .filter((d) => existsSync(join(SAMPLE_FIXTURE_ROOT, d, "facts.json")))
       .filter((d) => (JSON.parse(readFileSync(join(SAMPLE_FIXTURE_ROOT, d, "facts.json"), "utf8")) as { sample?: unknown }).sample === true)
       .sort();
-    expect(flagged).toEqual(SAMPLE_FIXTURES.map((s) => s.slug).sort());
+    expect(flagged).toEqual(EVERY_SAMPLE.map((s) => s.slug).sort());
   });
 
   it("never lists the private roofing fixture, which fails SG2", () => {
-    expect(SAMPLE_FIXTURES.map((s) => s.slug)).not.toContain("vandenberg-roofing");
+    expect(EVERY_SAMPLE.map((s) => s.slug)).not.toContain("vandenberg-roofing");
   });
 
-  it("spreads the samples across the rotation packs, with no medical or dental sample", () => {
-    const packs = new Set(SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).plan.pack));
-    expect(packs.has("medical_dental")).toBe(false);
-    // No trades_replacement sample: that pack requires a licence line, a
-    // builder or M&A licence line requires a street (INV-11), and a sample
-    // carries no street. docs/03 INV-10, status kk3.
-    for (const p of ["trades_emergency", "showroom_retail", "auto_marine", "professional_b2b"]) {
-      expect(packs.has(p as never)).toBe(true);
+  it("serves the two trade packs, with no medical or dental sample", () => {
+    const packs = SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).plan.pack);
+    expect(packs).toEqual(["trades_emergency", "trades_replacement", "trades_emergency"]);
+  });
+
+  it("serves samples in real states, with the made-up town as the only place named", () => {
+    const regions = SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).facts.region);
+    expect(regions).toEqual(["AZ", "GA", "VT"]);
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const f = loadSampleFixture(slug).facts;
+      expect(f.serviceArea, slug).toEqual([f.city]);
+      expect(f.postalCode, slug).toBeUndefined();
+      expect(f.street, slug).toBeUndefined();
+      expect(f.licenses, slug).toEqual([]);
+      expect(f.people, slug).toEqual([]);
+      expect(f.certifications, slug).toEqual([]);
+      expect(f.brands, slug).toEqual([]);
+      expect(f.insuranceAccepted, slug).toEqual([]);
     }
   });
 
   it("uses a different phone line for every sample", () => {
-    const phones = SAMPLE_FIXTURES.map((s) => loadSampleFixture(s.slug).facts.phone);
+    const phones = EVERY_SAMPLE.map((s) => loadSampleFixture(s.slug).facts.phone);
     expect(new Set(phones).size).toBe(phones.length);
   });
 });
 
-describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug) => {
+describe("issue #43: a served sample states no tenure and no job count", () => {
+  it.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("%s carries neither", (slug) => {
+    const facts = loadSampleFixture(slug).facts;
+    expect(servedSampleFactProblems(facts)).toEqual([]);
+    expect(facts.yearFounded).toBeUndefined();
+    expect(facts.jobsCompleted).toBeUndefined();
+  });
+
+  it("the check fails a sample with a founding year or a job count", () => {
+    const facts = loadSampleFixture(SAMPLE_FIXTURES[0].slug).facts;
+    expect(servedSampleFactProblems({ ...facts, yearFounded: 2014 })).toEqual([expect.stringMatching(/^yearFounded/)]);
+    expect(servedSampleFactProblems({ ...facts, jobsCompleted: 3106 })).toEqual([expect.stringMatching(/^jobsCompleted/)]);
+    // The six test fixtures carry both, which is why they are no longer served.
+    expect(servedSampleFactProblems(loadSampleFixture("wendlecote-plumbing").facts)).toHaveLength(2);
+  });
+});
+
+describe.each(EVERY_SAMPLE.map((s) => [s.slug] as const))("sample %s", (slug) => {
   const dir = join(SAMPLE_FIXTURE_ROOT, slug);
   let result: GenerationResult;
 
@@ -92,7 +141,7 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug)
   it("SG9 scan: SG3 values are fictional by construction", () => {
     const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
     expect(sampleFactViolations(facts)).toEqual([]);
-    expect(facts.phone).toMatch(/^\((313|248|947|586|734)\) 555-01\d\d$/);
+    expect(facts.phone).toMatch(/^\([2-9]\d\d\) 555-01\d\d$/);
     expect(facts.email ?? "a@example.com").toMatch(/@(example\.(com|net|org)|[a-z0-9-]+\.example)$/);
     for (const l of facts.licenses) if (l.number) expect(l.number).toMatch(/^SAMPLE-\d+$/);
     expect(facts.certifications).toEqual([]);
@@ -106,10 +155,25 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug)
     expect(text).toContain("SG2");
     expect(text).toContain(facts.displayName);
     expect(text).toMatch(/2026-\d\d-\d\d/);
-    expect(text).toMatch(/LARA licensee search/i);
     expect(text).toMatch(/business entity search/i);
     expect(text).toMatch(/web search/i);
     expect(text).toMatch(/^Result: /m);
+    if (served(slug)) {
+      // Issue #43: SG2 adapted to the sample's own state. What this session
+      // could not run is marked as owed, never written as a result.
+      const registers: Record<string, RegExp[]> = {
+        AZ: [/Arizona Corporation Commission/, /Registrar of Contractors/],
+        GA: [/Georgia Secretary of State/, /Georgia roofing licence lookup/],
+        VT: [/Vermont Secretary of State/, /Office of Professional Regulation/],
+      };
+      for (const r of registers[facts.region ?? ""] ?? [/no register list for this state/]) expect(text).toMatch(r);
+      expect(text).toMatch(/USGS GNIS/);
+      expect(text).toMatch(/exact phrase: Done 2026-10-17/);
+      expect(text).toMatch(/To run before the flag flips/);
+      expect(text).toMatch(/^Result: not cleared yet\./m);
+    } else {
+      expect(text).toMatch(/LARA licensee search/i);
+    }
     // SG3, the street: removed from every sample rather than checked against
     // city records (queen, sprint kk; docs/03 INV-10 G2's alternative).
     expect(facts.street).toBeUndefined();
@@ -132,9 +196,14 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("sample %s", (slug)
     }
   });
 
-  it("SG8: passes the QA gate against its own facts, with no blocker and no warning", () => {
+  it("SG8: passes the QA gate against its own facts, with no blocker and no warning but the state licence reminder", () => {
     expect(blockers(result.qa.findings)).toEqual([]);
-    expect(result.qa.findings).toEqual([]);
+    // The one warning a sample may carry is the gate's own INV-11 reminder in a
+    // state with no rule for a pack some state has one for (the GA roofer). It
+    // is the warning a real roofer there gets, so it is not suppressed (kk3).
+    const reminder = (f: { rule: string; severity: string }) => f.rule === "INV-11 state-license-display" && f.severity === "warning";
+    expect(result.qa.findings.filter((f) => !reminder(f))).toEqual([]);
+    expect(result.qa.findings.some(reminder)).toBe(slug === "cobbanridge-roofing");
     expect(result.qa.passed).toBe(true);
   });
 
@@ -295,13 +364,23 @@ describe("SG1 refusals on the pipeline", () => {
  * object by hand still gets the fixture's own contract.
  */
 describe("gateSample gates at the fixture's claims contract (ADR-0026)", () => {
-  it("loads each sample's recorded contract, 1 today, and gates exactly as runQaGate at 1", () => {
-    for (const { slug } of SAMPLE_FIXTURES) {
+  it("loads each test sample's recorded contract, 1, and gates exactly as runQaGate at 1", () => {
+    for (const { slug } of TEST_SAMPLE_FIXTURES) {
       const sample = loadSampleFixture(slug);
       expect({ slug, contract: sample.claimsContract }).toEqual({ slug, contract: 1 });
       const report = gateSample(sample);
       expect(report.passed).toBe(true);
       expect(report.findings).toEqual(runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview").findings);
+    }
+  });
+
+  it("loads each served sample's recorded contract, 2 (handoff recordings since ADR-0026), and gates at 2", () => {
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const sample = loadSampleFixture(slug);
+      expect({ slug, contract: sample.claimsContract }).toEqual({ slug, contract: 2 });
+      const report = gateSample(sample);
+      expect(report.passed).toBe(true);
+      expect(report.findings).toEqual(runQaGate(sample.pages, sample.facts, sample.plan.pack, sample.proof, "preview", undefined, 2).findings);
     }
   });
 

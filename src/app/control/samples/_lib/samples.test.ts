@@ -5,7 +5,7 @@ import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { buildSample, readySamples, samplePage, type BuiltSample } from "./build";
 import { SAMPLE_BAR_HTML, sampleDocument, sampleDocumentProblems, sampleFormProblems } from "./document";
 import { LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
-import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
+import { loadSampleFixture, SAMPLE_FIXTURES, TEST_SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { sampleRegistry } from "./registry";
 import { syntheticSample, vandenbergAsIs } from "./testing";
 
@@ -197,10 +197,31 @@ describe("the registry matches the recorded sample fixtures", () => {
     })
     .sort();
 
-  it("the registry is SAMPLE_FIXTURES, and every recorded sample fixture is in it, nothing else", () => {
+  it("the registry is SAMPLE_FIXTURES, and every recorded sample fixture is in it or is a test sample, nothing else", () => {
     const slugs = sampleRegistry().map((e) => e.slug);
     expect(slugs).toEqual(SAMPLE_FIXTURES.map((s) => s.slug));
-    expect([...slugs].sort()).toEqual(recorded);
+    const tests = TEST_SAMPLE_FIXTURES.map((s) => s.slug as string);
+    expect([...slugs].sort()).toEqual(recorded.filter((r) => !tests.includes(r)));
+    expect(recorded.filter((r) => tests.includes(r))).toEqual([...tests].sort());
+  });
+
+  it("issue #43: no test sample can be served, even handed to the build directly", () => {
+    for (const { slug } of TEST_SAMPLE_FIXTURES) {
+      expect(sampleRegistry().some((e) => e.slug === slug), slug).toBe(false);
+      expect(samplePage(slug, "/"), slug).toBeNull();
+      const f = loadSampleFixture(slug);
+      const b = buildSample({ slug, trade: f.trade, facts: f.facts, plan: f.plan, pages: f.pages, ...(f.proof ? { proof: f.proof } : {}) }, CONTROL);
+      expect(b.status, slug).toBe("refused");
+      if (b.status === "refused") expect(b.reasons.join("\n"), slug).toMatch(/test sample fixture/);
+    }
+  });
+
+  it("issue #43: a served sample with a founding year or a job count is refused", () => {
+    const base = syntheticSample();
+    for (const extra of [{ yearFounded: 2014 }, { jobsCompleted: 3106 }]) {
+      const b = buildSample({ ...base, facts: { ...(base.facts as object), ...extra } }, CONTROL);
+      expect(b.status, JSON.stringify(extra)).toBe("refused");
+    }
   });
 
   it("every registered entry loaded through the pipeline's loader, with its trade", () => {
@@ -222,6 +243,54 @@ describe("the registry matches the recorded sample fixtures", () => {
     const b = buildSample({ slug: "wendlecote-plumbing", trade: "plumbing", facts: null, plan: null, pages: [], loadError: "boom" }, CONTROL);
     expect(b.status).toBe("refused");
     if (b.status === "refused") expect(b.reasons.join("")).toContain("boom");
+  });
+});
+
+/**
+ * Issue #43: every page of the three demo samples, as the route serves them.
+ * Hunter sends these to prospects, so each page is checked here and not only
+ * the synthetic one.
+ */
+describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("issue #43 demo %s", (slug) => {
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+  const sample = ready(buildSample(entry, CONTROL));
+  const pages = Object.entries(sample.pages);
+  const SAMPLE_REVIEWS =
+    '<p><strong>Reviews (coming soon).</strong> This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.</p>';
+
+  it("builds every planned page, home first", () => {
+    expect(pages.length).toBeGreaterThanOrEqual(4);
+    expect(pages[0]?.[0]).toBe("/");
+  });
+
+  it.each(pages)("%s: bar first, Sample: prefixes, noindex, no canonical, no JSON-LD, inert forms, no link out", (_path, html) => {
+    expect(sampleDocumentProblems(html, slug)).toEqual([]);
+    const body = /<body\b[^>]*>/.exec(html)!;
+    expect(html.slice(body.index + body[0].length).trimStart().startsWith(SAMPLE_BAR_HTML)).toBe(true);
+    expect(html).toMatch(/<title>Sample: /);
+    expect(html).toMatch(/<meta property="og:title" content="Sample: /);
+    expect(html).toMatch(/<meta property="og:description" content="Sample: /);
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(html).not.toMatch(/rel="canonical"|ld\+json|schema\.org/i);
+    expect(sampleFormProblems(html)).toEqual([]);
+    const forms = (html.replace(/<style\b[\s\S]*?<\/style>/gi, "").match(/<form\b/g) ?? []).length;
+    expect(html.split("This is a sample. Nothing you type here is sent.").length - 1).toBe(forms);
+    expect(html).not.toMatch(/\/claim\b|checkout|\/photos?\/|\/_lead\b/i);
+    expect(html).not.toMatch(/\s(?:href|src)=["']https?:/i);
+  });
+
+  it.each(pages)("%s: no review content, no star, no call bar, no text link", (_path, html) => {
+    expect(html).not.toContain("★");
+    expect(html).not.toMatch(/class="(?:review|stars|rev-summary)"/);
+    expect(html).not.toContain('<div class="callbar">');
+    expect(html).not.toMatch(/href="sms:/);
+    expect(html).not.toContain("Nothing here yet.");
+  });
+
+  it("the home page carries the sample reviews placeholder in the dashed plate", () => {
+    const home = sample.pages["/"]!;
+    expect(home).toContain(`<div class="review-empty">`);
+    expect(home).toContain(SAMPLE_REVIEWS);
   });
 });
 

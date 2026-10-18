@@ -1,0 +1,163 @@
+{
+  "path": "/water-heaters",
+  "title": "Water Heaters in Tessaloma, AZ",
+  "metaDescription": "No hot water in Tessaloma? Tank water heaters repaired or replaced, gas or electric. A new 40 gallon heater: $1,350 to $2,400.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Repair or replacement, gas or electric.",
+        "A new 40 gallon heater: $1,350 to $2,400.",
+        "Haul-away of the old one is included."
+      ],
+      "eyebrow": "Tessaloma, AZ",
+      "heading": "No hot water? We repair or replace tank heaters.",
+      "body": "We work on tank water heaters, gas or electric. A new 40 gallon heater costs $1,350 to $2,400, with haul-away of the old one.",
+      "claims": [
+        {
+          "text": "water heaters",
+          "sourceField": "services"
+        },
+        {
+          "text": "$1,350 to $2,400",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "water-heaters-detail",
+      "actions": [
+        {
+          "label": "Call Now (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "Repair or replace",
+      "claims": [
+        {
+          "text": "repair or replacement",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Repair",
+          "text": "Tank water heaters, gas or electric.",
+          "honest": false
+        },
+        {
+          "title": "Replace",
+          "text": "A new tank heater, with the connections and haul-away of the old one.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Water heater replaced, 40 gallon",
+          "low": 1350,
+          "high": 2400,
+          "includes": "Heater, connections, and haul-away of the old one"
+        },
+        {
+          "label": "Service call and first half hour",
+          "low": 89,
+          "high": 160,
+          "includes": "$89 on weekdays before 6 p.m. and $160 in the evening or on Sunday"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Do you take the old heater away?",
+          "text": "Yes. Haul-away of the old one is part of the price.",
+          "honest": false
+        },
+        {
+          "title": "Do you work on gas and electric heaters?",
+          "text": "Yes, both, for tank water heaters.",
+          "honest": false
+        },
+        {
+          "title": "Can I relight the pilot myself?",
+          "text": "Often, yes. The steps are printed on a label on the heater. If it will not stay lit, call us.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about your water heater",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

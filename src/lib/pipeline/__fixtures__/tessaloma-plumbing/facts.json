@@ -1,0 +1,71 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000111",
+  "sample": true,
+  "legalName": "Tessaloma Plumbing",
+  "displayName": "Tessaloma Plumbing",
+  "phone": "(520) 555-0141",
+  "email": "office@example.com",
+  "city": "Tessaloma",
+  "region": "AZ",
+  "serviceArea": ["Tessaloma"],
+  "hours": {
+    "mon": "7:00-18:00",
+    "tue": "7:00-18:00",
+    "wed": "7:00-18:00",
+    "thu": "7:00-18:00",
+    "fri": "7:00-18:00",
+    "sat": "8:00-14:00",
+    "sun": "emergency calls only"
+  },
+  "services": [
+    {
+      "name": "Leaks and burst pipes",
+      "description": "Find the leak, shut off the water, and replace the bad section of pipe."
+    },
+    {
+      "name": "Clogged drains",
+      "description": "Kitchen, tub and toilet drains, and main sewer lines, cleared with a cable machine."
+    },
+    {
+      "name": "Water heaters",
+      "description": "Repair, or replacement of tank water heaters, gas or electric."
+    },
+    {
+      "name": "Toilets and faucets",
+      "description": "Running toilets, dripping faucets and stuck shutoff valves fixed or replaced."
+    }
+  ],
+  "description": "Plumbing shop in Tessaloma. Most calls are leaks, clogged drains and water heaters that stop working.",
+  "responsePromise": "We answer the phone from 6 a.m. to 10 p.m., seven days a week. For a burst pipe or a sewer backup in Tessaloma, a plumber is at your door within 2 hours.",
+  "priceRanges": [
+    {
+      "label": "Service call and first half hour",
+      "low": 89,
+      "high": 160,
+      "includes": "$89 on weekdays before 6 p.m. and $160 in the evening or on Sunday"
+    },
+    {
+      "label": "Drain cleared",
+      "low": 150,
+      "high": 325,
+      "includes": "Cable machine through the drain or the cleanout"
+    },
+    {
+      "label": "Water heater replaced, 40 gallon",
+      "low": 1350,
+      "high": 2400,
+      "includes": "Heater, connections, and haul-away of the old one"
+    },
+    {
+      "label": "Toilet replaced",
+      "low": 325,
+      "high": 650,
+      "includes": "Toilet, wax ring, supply line, and haul-away"
+    }
+  ],
+  "priceDrivers": [
+    "Evening and Sunday calls cost more to send a plumber out",
+    "Pipe inside a wall or under a slab takes longer to reach",
+    "A main line clog takes longer to clear than a sink drain"
+  ]
+}

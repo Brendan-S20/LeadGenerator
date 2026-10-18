@@ -10,17 +10,32 @@ import { checkPlanFit, runQaGate, type QaReport } from "./qa";
  * The public sample gallery's fixtures. docs/03 INV-10, ruling 2026-09-29
  * (sprint kk), SG1 to SG9.
  *
- * Six made-up businesses, recorded through the handoff channel (ADR-0009)
- * behind the same schemas and QA gate as any other fixture. Each carries
- * `sample: true`, SG3's fictional values, no review of any kind, and an SG2
- * name check in its README.md. This list is the only way a fixture becomes a
- * sample: a directory whose facts carry the flag but is not listed here, or a
- * listed one whose facts do not, fails `fixture-samples.test.ts`.
+ * Three made-up trade businesses, the demo samples of issue #43, recorded
+ * through the handoff channel (ADR-0009) behind the same schemas and QA gate
+ * as any other fixture. Each carries `sample: true`, SG3's fictional values,
+ * no review of any kind, no tenure or job count, and an SG2 name check in its
+ * README.md. This list is the only way a fixture becomes a served sample: the
+ * gallery's registry reads it and nothing else.
  *
  * `trade` is the plain word SG4(c)'s thumbnail alt text uses: "Sample site for
  * a made-up {trade} business".
  */
 export const SAMPLE_FIXTURES = [
+  { slug: "tessaloma-plumbing", trade: "plumbing" },
+  { slug: "cobbanridge-roofing", trade: "roofing" },
+  { slug: "halvernook-heating-cooling", trade: "heating and cooling" },
+] as const satisfies ReadonlyArray<{ slug: string; trade: string }>;
+
+/**
+ * The six samples the gallery listed before issue #43, kept as test fixtures.
+ * They still carry `sample: true`, so every money and mail path refuses them
+ * by flag and by slug (`isSampleSlug`), and the suites that exercise SG1 to
+ * SG9 still load them. They are never served: the registry reads
+ * `SAMPLE_FIXTURES` only, and `buildSample` refuses these slugs by name.
+ * A directory whose facts carry the flag and is in neither list, or a listed
+ * one whose facts do not, fails `fixture-samples.test.ts`.
+ */
+export const TEST_SAMPLE_FIXTURES = [
   { slug: "wendlecote-plumbing", trade: "plumbing" },
   { slug: "varrowmere-electric", trade: "electrical" },
   { slug: "thornquay-auto-repair", trade: "auto repair" },
@@ -29,12 +44,36 @@ export const SAMPLE_FIXTURES = [
   { slug: "quarrenby-marine", trade: "marine repair" },
 ] as const satisfies ReadonlyArray<{ slug: string; trade: string }>;
 
-export type SampleSlug = (typeof SAMPLE_FIXTURES)[number]["slug"];
+export type ServedSampleSlug = (typeof SAMPLE_FIXTURES)[number]["slug"];
+export type SampleSlug = ServedSampleSlug | (typeof TEST_SAMPLE_FIXTURES)[number]["slug"];
+
+const ALL_SAMPLE_FIXTURES: ReadonlyArray<{ readonly slug: SampleSlug; readonly trade: string }> = [
+  ...SAMPLE_FIXTURES,
+  ...TEST_SAMPLE_FIXTURES,
+];
 
 export const SAMPLE_FIXTURE_ROOT = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 
+/** A served sample's slug or a test sample's: the slugs every money and mail path refuses (SG1). */
 export function isSampleSlug(value: string): value is SampleSlug {
+  return ALL_SAMPLE_FIXTURES.some((s) => s.slug === value);
+}
+
+/** Only the slugs the gallery may serve. */
+export function isServedSampleSlug(value: string): value is ServedSampleSlug {
   return SAMPLE_FIXTURES.some((s) => s.slug === value);
+}
+
+/**
+ * Issue #43: a served sample states no tenure and no job count. A made-up
+ * "since 2009" or "3,106 jobs" on a page sent to a prospect reads as a track
+ * record, and nobody can check it. Empty means the facts carry neither.
+ */
+export function servedSampleFactProblems(facts: { readonly yearFounded?: number; readonly jobsCompleted?: number }): string[] {
+  const out: string[] = [];
+  if (facts.yearFounded !== undefined) out.push("yearFounded: a served sample states no founding year (issue #43).");
+  if (facts.jobsCompleted !== undefined) out.push("jobsCompleted: a served sample states no job count (issue #43).");
+  return out;
 }
 
 export interface SampleFixture {
@@ -66,8 +105,8 @@ function readJson(file: string): unknown {
  * unknown slug rather than falling back to any other fixture.
  */
 export function loadSampleFixture(slug: string, root: string = SAMPLE_FIXTURE_ROOT): SampleFixture {
-  const entry = SAMPLE_FIXTURES.find((s) => s.slug === slug);
-  if (!entry) throw new Error(`"${slug}" is not a sample fixture. Samples: ${SAMPLE_FIXTURES.map((s) => s.slug).join(", ")}.`);
+  const entry = ALL_SAMPLE_FIXTURES.find((s) => s.slug === slug);
+  if (!entry) throw new Error(`"${slug}" is not a sample fixture. Samples: ${ALL_SAMPLE_FIXTURES.map((s) => s.slug).join(", ")}.`);
   const dir = join(root, entry.slug);
   const facts = SampleBusinessFacts.parse(readJson(join(dir, "facts.json")));
   const plan = SitePlan.parse(readJson(join(dir, "plan.json")));

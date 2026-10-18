@@ -1,0 +1,183 @@
+{
+  "path": "/heat-pumps",
+  "title": "Heat Pumps in Halvernook, VT",
+  "metaDescription": "Ductless heat pumps put in or repaired in Halvernook. One room runs $4,200 to $6,500 for the indoor and outdoor units and startup.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "One room: $4,200 to $6,500.",
+        "Indoor and outdoor units, line set, and startup.",
+        "Repairs when a heat pump stops heating or cooling."
+      ],
+      "eyebrow": "Halvernook, VT",
+      "heading": "Ductless heat pumps, put in or repaired",
+      "body": "We put in ductless heat pumps, and repair ones that stop heating or cooling. One room runs $4,200 to $6,500.",
+      "claims": [
+        {
+          "text": "heat pumps",
+          "sourceField": "services"
+        },
+        {
+          "text": "$4,200 to $6,500",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "heat-pumps-detail",
+      "actions": [
+        {
+          "label": "Call Now (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "Put in or repair",
+      "claims": [
+        {
+          "text": "heat pumps",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "New heat pump",
+          "text": "Indoor and outdoor units, line set, and startup.",
+          "honest": false
+        },
+        {
+          "title": "Repair",
+          "text": "Ductless heat pumps that stop heating or cooling.",
+          "honest": false
+        },
+        {
+          "title": "Spring check",
+          "text": "A heat pump check as part of our yearly tune-ups.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Ductless heat pump put in, one room",
+          "low": 4200,
+          "high": 6500,
+          "includes": "Indoor and outdoor units, line set, and startup"
+        },
+        {
+          "label": "Service call and first hour",
+          "low": 129,
+          "high": 225,
+          "includes": "$129 on weekdays and $225 on nights and weekends"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "A heat pump costs more when the outdoor unit sits far from the indoor one"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Why does the price range move?",
+          "text": "It costs more when the outdoor unit sits far from the indoor one.",
+          "honest": false
+        },
+        {
+          "title": "What does the price include?",
+          "text": "Indoor and outdoor units, the line set, and startup.",
+          "honest": false
+        },
+        {
+          "title": "Do you repair heat pumps too?",
+          "text": "Yes. We repair ductless heat pumps that stop heating or cooling.",
+          "honest": false
+        },
+        {
+          "title": "Should I keep my furnace or boiler?",
+          "text": "Many homes keep both. The old system can stay as backup heat for the coldest days.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call about a heat pump",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

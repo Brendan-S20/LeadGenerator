@@ -1,0 +1,175 @@
+{
+  "path": "/tune-ups",
+  "title": "Yearly Furnace and Boiler Tune-Ups in Halvernook, VT",
+  "metaDescription": "Furnace and boiler tune-ups in Halvernook before winter: cleaning, a new nozzle and filter, and a safety check. $189 to $269.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Tune-up: $189 to $269.",
+        "Cleaning, new nozzle and filter, and a safety check.",
+        "Heat pump checks in spring."
+      ],
+      "eyebrow": "Halvernook, VT",
+      "heading": "A tune-up before winter",
+      "body": "We clean furnaces and boilers before winter, and check heat pumps in spring. A furnace or boiler tune-up runs $189 to $269.",
+      "claims": [
+        {
+          "text": "yearly tune-ups",
+          "sourceField": "services"
+        },
+        {
+          "text": "$189 to $269",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "tune-ups-detail",
+      "actions": [
+        {
+          "label": "Call Now (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What a tune-up includes",
+      "claims": [
+        {
+          "text": "tune-ups",
+          "sourceField": "services"
+        },
+        {
+          "text": "what the price includes",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Cleaning",
+          "text": "The furnace or boiler is cleaned.",
+          "honest": false
+        },
+        {
+          "title": "New nozzle and filter",
+          "text": "Both are replaced.",
+          "honest": false
+        },
+        {
+          "title": "Safety check",
+          "text": "Part of every tune-up.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Furnace or boiler tune-up",
+          "low": 189,
+          "high": 269,
+          "includes": "Cleaning, new nozzle and filter, and a safety check"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "tune-ups",
+          "sourceField": "services"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "When should I book a tune-up?",
+          "text": "Before winter for a furnace or boiler, and in spring for a heat pump.",
+          "honest": false
+        },
+        {
+          "title": "What does it include?",
+          "text": "Cleaning, a new nozzle and filter, and a safety check.",
+          "honest": false
+        },
+        {
+          "title": "What does it cost?",
+          "text": "$189 to $269 for a furnace or boiler.",
+          "honest": false
+        },
+        {
+          "title": "Is there anything I can do myself?",
+          "text": "Yes. Keep the area around the furnace or boiler clear, and keep snow off the outdoor heat pump unit.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call to set up a tune-up",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}
