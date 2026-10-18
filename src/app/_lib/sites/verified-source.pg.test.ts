@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
-import { PRACTICE_AREA_SOURCES } from "./practice-area-sources";
+import { LEGACY_PRACTICE_AREA_SOURCES, PRACTICE_AREA_SOURCES, STORED_PRACTICE_AREA_SOURCES } from "./practice-area-sources";
 
 // Migration 0023 (docs/03 rulings kk27 item 2, kk28 part 3): the source an
 // operator checked, recorded on a practice-area report's resolution. Proven
-// against a scratch cluster with every migration applied: the six sources and
+// against a scratch cluster with every migration applied: the six sources
+// (state-neutral since 0031, which also keeps the three legacy names) and
 // nothing else; only on a report naming practiceArea; only in the update that
 // resolves it (never at insert, never on an open row, never after); the
 // precondition refuses a second run; the reverse refuses while a source is
@@ -67,6 +68,21 @@ describe.skipIf(!config)("scratch Postgres: the verified source on a resolution 
     for (const bad of ["Google", "owner note", "lara", ""]) {
       expect(await rejects(() => s.sqlAs("service_role", resolve(r, bad))), bad).toMatch(/fact_corrections_verified_source_check/);
     }
+  });
+
+  it("0031: still admits the three legacy Michigan names, so rows stored before it stay valid (issue #40)", async () => {
+    const s = stack();
+    const id = await tenant(s, "pb-firm");
+    for (const legacy of Object.keys(LEGACY_PRACTICE_AREA_SOURCES)) {
+      const r = await report(s, id, "array['practiceArea']");
+      await s.sqlAs("service_role", resolve(r, legacy));
+      const [row] = await s.sql<{ verified_source: string }>(`select verified_source from fact_corrections where id = '${r}'`);
+      expect(row!.verified_source).toBe(legacy);
+    }
+    const [def] = await s.sql<{ def: string }>(
+      "select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'fact_corrections_verified_source_check' and conrelid = 'public.fact_corrections'::regclass",
+    );
+    for (const name of STORED_PRACTICE_AREA_SOURCES) expect(def!.def).toContain(`'${name}'`);
   });
 
   it("a report that does not name practiceArea takes no source", async () => {

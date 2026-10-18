@@ -1573,20 +1573,50 @@ export const FACT_CORRECTION_RESOLUTIONS = ["facts_updated", "no_change_needed"]
 export type FactCorrectionResolution = (typeof FACT_CORRECTION_RESOLUTIONS)[number];
 
 /**
- * 0023's closed CHECK on `fact_corrections.verified_source` (docs/03 rulings
+ * The sources written to `fact_corrections.verified_source` (docs/03 rulings
  * kk27 item 2 and kk28): the one source an operator checked before setting a
- * practice area, by name, never page content or free text. The same list as
- * the app's `PRACTICE_AREA_SOURCES`, pinned by `fact-confirm-fake.test.ts`.
+ * practice area, by name, never page content or free text. State-neutral
+ * since 0031 (issue #40). The same list as the app's `PRACTICE_AREA_SOURCES`,
+ * pinned by `fact-confirm-fake.test.ts`.
  */
 export const FACT_CORRECTION_VERIFIED_SOURCES = [
   "own website",
-  "State Bar of Michigan directory",
-  "DIFS licence lookup",
+  "State bar directory",
+  "State insurance regulator lookup",
   "FINRA BrokerCheck",
   "SEC adviser search",
-  "LARA",
+  "State licensing agency lookup",
 ] as const;
 export type FactCorrectionVerifiedSource = (typeof FACT_CORRECTION_VERIFIED_SOURCES)[number];
+
+/**
+ * The Michigan names 0023 shipped with and the name each reads as. 0031's
+ * CHECK still admits them so rows stored before it stay valid; the adapter
+ * maps them on read and never writes them. The same map as the app's
+ * `LEGACY_PRACTICE_AREA_SOURCES`.
+ */
+export const FACT_CORRECTION_LEGACY_SOURCES = {
+  "State Bar of Michigan directory": "State bar directory",
+  "DIFS licence lookup": "State insurance regulator lookup",
+  LARA: "State licensing agency lookup",
+} as const satisfies Record<string, FactCorrectionVerifiedSource>;
+
+/**
+ * 0031's closed CHECK on `fact_corrections.verified_source`, in its order:
+ * the written list, then the legacy names. Pinned by `fact-confirm-fake.test.ts`.
+ */
+export const FACT_CORRECTION_STORED_SOURCES = [
+  ...FACT_CORRECTION_VERIFIED_SOURCES,
+  "State Bar of Michigan directory",
+  "DIFS licence lookup",
+  "LARA",
+] as const;
+export type FactCorrectionStoredSource = (typeof FACT_CORRECTION_STORED_SOURCES)[number];
+
+/** A stored source, legacy or current, as the current name. */
+export function currentVerifiedSource(stored: FactCorrectionStoredSource): FactCorrectionVerifiedSource {
+  return (FACT_CORRECTION_LEGACY_SOURCES as Record<string, FactCorrectionVerifiedSource>)[stored] ?? (stored as FactCorrectionVerifiedSource);
+}
 
 /** One `fact_attestations` row of a confirmation, as written. */
 export interface FactAttestationInsert {

@@ -8,7 +8,14 @@ import type { AttestationStore, FactCorrectionRecord } from "./attestations";
 import { runFactCorrectionsCli } from "./attestations-cli";
 import { runImportCli } from "./import-cli";
 import * as postgres from "./postgres";
-import { PRACTICE_AREA_RULE_LINES, PRACTICE_AREA_SOURCES, verifiedSourceOf } from "./practice-area-sources";
+import {
+  currentPracticeAreaSource,
+  LEGACY_PRACTICE_AREA_SOURCES,
+  PRACTICE_AREA_RULE_LINES,
+  PRACTICE_AREA_SOURCES,
+  STORED_PRACTICE_AREA_SOURCES,
+  verifiedSourceOf,
+} from "./practice-area-sources";
 import type { StoreRoots } from "./store";
 
 /**
@@ -32,15 +39,33 @@ describe("the sources", () => {
   it("are the ruling's list, matched by name, case blind, never free text", () => {
     expect(PRACTICE_AREA_SOURCES).toEqual([
       "own website",
-      "State Bar of Michigan directory",
-      "DIFS licence lookup",
+      "State bar directory",
+      "State insurance regulator lookup",
       "FINRA BrokerCheck",
       "SEC adviser search",
-      "LARA",
+      "State licensing agency lookup",
     ]);
-    expect(verifiedSourceOf("lara")).toBe("LARA");
+    expect(verifiedSourceOf("state BAR directory")).toBe("State bar directory");
     expect(verifiedSourceOf("  Own Website ")).toBe("own website");
     for (const bad of ["", "the owner said so", "note", "Google", "LinkedIn"]) expect(verifiedSourceOf(bad), bad).toBeNull();
+  });
+
+  it("no source on the list names one state (issue #40)", () => {
+    for (const source of PRACTICE_AREA_SOURCES) expect(source, source).not.toMatch(/Michigan|DIFS|LARA|licence/);
+    for (const line of PRACTICE_AREA_RULE_LINES) expect(line).not.toMatch(/Michigan|DIFS|LARA/);
+  });
+
+  it("reads each legacy Michigan name as its state-neutral name, case blind (0031)", () => {
+    expect(LEGACY_PRACTICE_AREA_SOURCES).toEqual({
+      "State Bar of Michigan directory": "State bar directory",
+      "DIFS licence lookup": "State insurance regulator lookup",
+      LARA: "State licensing agency lookup",
+    });
+    expect([...STORED_PRACTICE_AREA_SOURCES]).toEqual([...PRACTICE_AREA_SOURCES, ...Object.keys(LEGACY_PRACTICE_AREA_SOURCES)]);
+    expect(verifiedSourceOf("lara")).toBe("State licensing agency lookup");
+    expect(verifiedSourceOf(" state bar of michigan directory")).toBe("State bar directory");
+    expect(verifiedSourceOf("DIFS licence lookup")).toBe("State insurance regulator lookup");
+    for (const source of PRACTICE_AREA_SOURCES) expect(currentPracticeAreaSource(source)).toBe(source);
   });
 
   it("is written into docs/11 and both commands' help", async () => {
@@ -108,11 +133,17 @@ describe("import-prospect", () => {
 
   it("imports a released area with a named source and a named operator, prints both, and writes one ops_audit row first", async () => {
     seed("pb-books", "accounting");
+    // A legacy Michigan name is taken as its state-neutral name: only the new name is printed and written (0031).
     expect(await run(["--verified-source", "LARA", "--operator", "Brendan North", "pb-books"])).toBe(0);
-    expect(out).toEqual(["imported        pb-books  practice area accounting, verified against LARA, by Brendan North"]);
+    expect(out).toEqual(["imported        pb-books  practice area accounting, verified against State licensing agency lookup, by Brendan North"]);
     expect((await postgres.loadProspect(db, "pb-books"))?.facts.practiceArea).toBe("accounting");
     expect(audits).toEqual([
-      { operatorId: "op-1", action: "prospect.practice_area", target: "pb-books", detail: { field: "practiceArea", value: "accounting", source: "LARA", operator: "Brendan North" } },
+      {
+        operatorId: "op-1",
+        action: "prospect.practice_area",
+        target: "pb-books",
+        detail: { field: "practiceArea", value: "accounting", source: "State licensing agency lookup", operator: "Brendan North" },
+      },
     ]);
   });
 
@@ -218,10 +249,18 @@ describe("facts:corrections resolve, a report naming practiceArea", () => {
   it("with a named source: resolved, and the source (canonical name) is passed to the store with the resolution (0023)", async () => {
     const err: string[] = [];
     const out: string[] = [];
-    expect(await runFactCorrectionsCli(argv(["--verified-source", "lara"]), { out: (l) => out.push(l), err: (l) => err.push(l) }, { store: store(report(["practiceArea", "phone"])) })).toBe(0);
+    expect(await runFactCorrectionsCli(argv(["--verified-source", "state licensing agency lookup"]), { out: (l) => out.push(l), err: (l) => err.push(l) }, { store: store(report(["practiceArea", "phone"])) })).toBe(0);
     expect(resolved).toHaveLength(1);
-    expect(resolved[0]).toMatchObject({ resolvedBy: "Brendan North", resolution: "facts_updated", verifiedSource: "LARA" });
-    expect(out.join("\n")).toContain("verified against LARA");
+    expect(resolved[0]).toMatchObject({ resolvedBy: "Brendan North", resolution: "facts_updated", verifiedSource: "State licensing agency lookup" });
+    expect(out.join("\n")).toContain("verified against State licensing agency lookup");
+  });
+
+  it("a legacy Michigan name is taken as its state-neutral name, and only the new name reaches the store (0031)", async () => {
+    const out: string[] = [];
+    expect(await runFactCorrectionsCli(argv(["--verified-source", "lara"]), { out: (l) => out.push(l), err: () => {} }, { store: store(report(["practiceArea"])) })).toBe(0);
+    expect(resolved[0]).toMatchObject({ verifiedSource: "State licensing agency lookup" });
+    expect(out.join("\n")).toContain("verified against State licensing agency lookup");
+    expect(out.join("\n")).not.toContain("LARA");
   });
 
   it("a report not naming practiceArea passes no source to the store", async () => {
@@ -251,7 +290,7 @@ describe("the files store records the source with the resolution", () => {
       const store = guardedAttestationStore(filesAttestationStore(dir));
       const r = await store.corrections.insert("pb-books", { factsVersion: "a".repeat(64), fields: ["phone"], note: "", reportedBy: "acct_x", reportedAt: "2026-10-01T09:00:00.000Z" });
       await expect(
-        store.corrections.resolve("pb-books", r.id, { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated", verifiedSource: "LARA" }),
+        store.corrections.resolve("pb-books", r.id, { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated", verifiedSource: "State licensing agency lookup" }),
       ).rejects.toThrow(/practiceArea/);
       await expect(
         store.corrections.resolve("pb-books", r.id, { resolvedBy: "Brendan North", resolvedAt: "2026-10-01T10:00:00.000Z", resolution: "facts_updated", verifiedSource: "Google" as never }),
