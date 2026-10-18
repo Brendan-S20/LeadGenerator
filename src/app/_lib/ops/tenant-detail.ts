@@ -11,6 +11,8 @@ import type { PracticeArea } from "@/lib/schemas/site";
 import { PRACTICE_AREA_LABELS } from "@/app/_lib/accounts/fact-confirm-copy";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { PRACTICE_AREA_AUDIT_ACTION, verifiedSourceOf } from "@/app/_lib/sites/practice-area-sources";
+import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
+import type { PublishEventRow, PublishReviewRow, TenantStatus } from "@/lib/providers/db/types";
 import { lifecycleLedger, type LifecycleLedger } from "./customer-write";
 
 /**
@@ -94,7 +96,20 @@ export interface TenantExtras {
   /** Null in files mode: the stock library is database only (no rows to read). */
   readonly stockPhotos: readonly StockPlacementView[] | null;
   readonly actions: readonly SitePhotoActionRow[];
+  /** ADR-0034. Optional only so a hand-built view still compiles; `loadTenantExtras` always sets it. */
+  readonly publishing?: PublishingView;
 }
+
+export type PublishingView =
+  | {
+      readonly kind: "read";
+      readonly status: TenantStatus;
+      readonly publishedAt: string | null;
+      readonly last: Pick<PublishEventRow, "action" | "result" | "rules" | "actor" | "at"> | null;
+      readonly review: Pick<PublishReviewRow, "accountId" | "ownerEmail" | "siteRef" | "confirmedAt"> | null;
+    }
+  /** The store could not be read (postgres before 0032 is applied, a read error). */
+  | { readonly kind: "unread" };
 
 export interface TenantExtrasDeps {
   readonly backend?: DataBackend;
@@ -106,6 +121,8 @@ export interface TenantExtrasDeps {
   readonly practiceArea?: (slug: string) => Promise<PracticeArea | null>;
   /** The ops_audit reader. Defaults to `lifecycleLedger()` (postgres only; null in files mode). */
   readonly ledger?: LifecycleLedger | null;
+  /** The publish record. Defaults to `publishStore()`. */
+  readonly publish?: PublishStore;
 }
 
 function safeTier(id: TierId | null): Tier | null {
@@ -176,8 +193,29 @@ export async function loadTenantExtras(slug: string, deps: TenantExtrasDeps = {}
   const actions = [...(await siteActions(slug))].sort((a, b) => b.performedAt.localeCompare(a.performedAt) || b.id.localeCompare(a.id));
 
   const practiceArea = await practiceAreaView(slug, deps);
+  const publishing = await publishingView(slug, deps.publish ?? publishStore());
 
-  return { backend, subscription, ownerPhotos, stockPhotos, actions, practiceArea };
+  return { backend, subscription, ownerPhotos, stockPhotos, actions, practiceArea, publishing };
+}
+
+/**
+ * ADR-0034: where the tenant stands on publishing, for the operator. The
+ * last ledger row carries a refusal's code and its QA blocker rule ids, so
+ * ops sees why a publish stopped. Rule ids only, never finding text.
+ */
+async function publishingView(slug: string, store: PublishStore): Promise<PublishingView> {
+  try {
+    const [state, last, review] = await Promise.all([store.state(slug), store.latestEvent(slug), store.latestReview(slug)]);
+    return {
+      kind: "read",
+      status: state.status,
+      publishedAt: state.publishedAt,
+      last: last ? { action: last.action, result: last.result, rules: last.rules, actor: last.actor, at: last.at } : null,
+      review: review ? { accountId: review.accountId, ownerEmail: review.ownerEmail, siteRef: review.siteRef, confirmedAt: review.confirmedAt } : null,
+    };
+  } catch {
+    return { kind: "unread" };
+  }
 }
 
 async function practiceAreaView(slug: string, deps: TenantExtrasDeps): Promise<PracticeAreaView> {

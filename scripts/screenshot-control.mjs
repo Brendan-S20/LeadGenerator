@@ -58,6 +58,8 @@ const env = {
   NORTHLIGHT_CHECKOUT_CONTEXT_DIR: `${RUN_ROOT}/subscriptions/checkout`,
   NORTHLIGHT_ACCOUNTS_DIR: `${RUN_ROOT}/accounts`,
   NORTHLIGHT_SESSIONS_DIR: `${RUN_ROOT}/accounts/sessions`,
+  // ADR-0034: the publish record (status, review, ledger), kept in the run too.
+  NORTHLIGHT_PUBLISH_DIR: `${RUN_ROOT}/publish`,
 };
 
 async function waitForServer() {

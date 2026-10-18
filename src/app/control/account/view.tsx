@@ -9,6 +9,7 @@ import { contactInbox } from "@/app/control/_components/launch-flags";
 import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
+import { publicAddressLine } from "@/app/_lib/publish/copy";
 import { FactsStep } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
 
@@ -81,6 +82,15 @@ export interface AccountViewProps {
   readonly statusPanel?: ReactNode;
   /** The business's own zone (`ownerTimeZone`, ADR-0033) for the confirm step's date. Eastern when absent. */
   readonly timeZone?: string;
+  /**
+   * ADR-0034: the site's public address (the verified custom domain, or
+   * `<slug>.customerready.app`), only while the site is live. Set, the
+   * published panel names it in place of the private link line. Null or
+   * omitted, the panel is exactly as before.
+   */
+  readonly publicAddress?: string | null;
+  /** The review step (`PublishSection`), already rendered, under the status card. */
+  readonly publish?: ReactNode;
 }
 
 export function AccountView({
@@ -105,6 +115,8 @@ export function AccountView({
   changeRequests,
   statusPanel,
   timeZone,
+  publicAddress,
+  publish,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -157,7 +169,7 @@ export function AccountView({
           </div>
         ) : null}
         {subscription.state === "active" || subscription.state === "past_due" ? (
-          <PublishedPanel subscription={subscription} previewLink={previewLink} renewal={renewal} />
+          <PublishedPanel subscription={subscription} previewLink={previewLink} renewal={renewal} publicAddress={publicAddress ?? null} />
         ) : (
           previewLink && (
             <p className="preview-link np-small">
@@ -166,6 +178,8 @@ export function AccountView({
           )
         )}
       </section>
+
+      {publish ?? null}
 
       {step && confirmFactsAction && reportFactsAction ? (
         <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} timeZone={timeZone} />
@@ -243,27 +257,36 @@ function PublishedPanel({
   subscription,
   previewLink,
   renewal,
+  publicAddress,
 }: {
   subscription: SubscriptionRecord;
   previewLink: string | null;
   renewal: string | null;
+  publicAddress: string | null;
 }) {
   const tier = subscription.tier ? tierById(subscription.tier) : null;
+  // ADR-0034: the real address only while the site is live; until then the
+  // private link line and the private link, exactly as before.
+  const siteHref = publicAddress ? `https://${publicAddress}` : previewLink;
   return (
     <div className="published">
       {/* INV-28 ruling 2026-09-27 (sprint gg) item 3: only with a link to
           point at. `safePreviewLink` is null when PREVIEW_SHARE_SECRET is
           unset, and "the link below" would then name nothing. */}
-      {previewLink ? <p className="np-body">{ACCOUNT_PRIVATE_LINK_LINE}</p> : null}
+      {publicAddress ? (
+        <p className="np-body">{publicAddressLine(publicAddress)}</p>
+      ) : previewLink ? (
+        <p className="np-body">{ACCOUNT_PRIVATE_LINK_LINE}</p>
+      ) : null}
       {tier ? <p className="np-disclosure">{disclosureFee(tier)}</p> : null}
       {/* No renewal date while paused (collection is paused with behavior
           void, so the page does not announce a charge that will not happen),
           nor when the read failed, since that could be a pause; the live
           line also drops for a scheduled cancel, past due or no charge. */}
       {renewal ? <p className="np-small renewal">{renewal}</p> : null}
-      {previewLink ? (
+      {siteHref ? (
         <p className="preview-link np-small">
-          Your site: <a href={previewLink}>{previewLink}</a>
+          Your site: <a href={siteHref}>{siteHref}</a>
         </p>
       ) : null}
     </div>

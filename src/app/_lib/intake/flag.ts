@@ -14,7 +14,7 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * records the compliance officer's review of the consent line and the words
  * beside the button (docs/03, ruling 2026-09-29 sprint kk, F1, R1 to R8) in
  * the journal. Issue #39 adds: (c) migration 0034 applied, so the daily
- * request purge can delete (ADR-0034), and (d) Brendan has confirmed that
+ * request purge can delete (ADR-0036), and (d) Brendan has confirmed that
  * the support inbox receives the new request alert.
  *
  * Turning it on also retires the home page waitlist (issue #39): the

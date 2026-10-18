@@ -30,6 +30,10 @@ import { billingGateOf } from "@/lib/providers/billing";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { StatusPanelSection } from "./status-panel-view";
+import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
+import { publishLine } from "@/app/_lib/publish/copy";
+import { PublishSection } from "./publish";
+import { publishAction } from "./publish-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -38,13 +42,15 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
  * (synthetic), a cancel button, and receipts. Publish semantics are stated
  * honestly: a paid site stays at the private share-token link, noindex, and
  * the published panel says exactly that (INV-28 ruling 2026-09-27, sprint gg,
- * item 3), only when there is a link to point at. No stronger claim than
- * that appears anywhere on this page.
+ * item 3), only when there is a link to point at. The panel names the public
+ * address only once the site is live (ADR-0034); the review step sits under
+ * the status card until then. No stronger claim than that appears anywhere
+ * on this page.
  */
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -67,7 +73,8 @@ export default async function AccountPage({
   // Every date and time on this page reads in the business's own zone, from
   // its state; Eastern when the facts name none (ADR-0033).
   const timeZone = ownerTimeZone(prospect?.facts.region);
-  const previewLink = await safePreviewLink(session.slug);
+  const previewToken = await safePreviewToken(session.slug);
+  const previewLink = previewToken ? `https://${session.slug}.${TENANT_ROOT}/?k=${previewToken}` : null;
   // One provider read (`subscriptions.inspect`) for an active or past-due
   // plan: the pause (an operator pause, slice 6d, active only), the live
   // renewal line's next charge, and the past-due retry date. A failed read is
@@ -113,6 +120,14 @@ export default async function AccountPage({
   // so this answers inert, and with the switch off it reads nothing. The day
   // public serving ships, this surface changes with it.
   const quoteForm = await leadFormState(session.slug, defaultEligibilityDeps("preview")).catch(() => null);
+  // ADR-0034: the review step and the live address. The step shows only on
+  // an active, unpaused plan; a paused or unreadable plan cannot publish.
+  const publishRead = await ownerPublishView(session.slug, subscription, { root: TENANT_ROOT, token: previewToken }).catch(
+    (): OwnerPublishView => ({ kind: "unavailable" }),
+  );
+  const publishView: OwnerPublishView = publishRead.kind === "live" || model.displayState === "active" ? publishRead : { kind: "hidden" };
+  const verifiedDomain = domainView.kind === "connected" && domainView.row.status === "verified" ? domainView.row.domain : null;
+  const publicAddress = publishView.kind === "live" ? (verifiedDomain ?? `${session.slug}.${TENANT_ROOT}`) : null;
   // The "Your site" panel, from the reads above and nothing else.
   const panel = statusPanel({
     subscription,
@@ -125,6 +140,8 @@ export default async function AccountPage({
     quoteFormLive: quoteForm?.live === true,
     change: changeView,
     paymentConfirming: confirming,
+    publicHost: publicAddress,
+    reviewNeeded: publishView.kind === "review" && publishView.confirmedAt === null,
   });
 
   return (
@@ -148,6 +165,8 @@ export default async function AccountPage({
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
       timeZone={timeZone}
+      publicAddress={publicAddress}
+      publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       leadCounts={
         <>
           <LeadCountSection weeks={leadWeeks} notRequestControl={notRequestControl} />
@@ -206,10 +225,9 @@ function heldLineOf(hold: Extract<SaleHold, { held: true }>): string {
   return hold.why === "pack_held" ? PACK_HELD_LINE : CLAIMED_FACTS_LINES.unavailable;
 }
 
-async function safePreviewLink(slug: string): Promise<string | null> {
+async function safePreviewToken(slug: string): Promise<string | null> {
   try {
-    const token = await mintPreviewToken(slug);
-    return `https://${slug}.${TENANT_ROOT}/?k=${token}`;
+    return await mintPreviewToken(slug);
   } catch {
     // PREVIEW_SHARE_SECRET unset in this environment. Not fatal to the
     // account page, just nothing to link to yet.
