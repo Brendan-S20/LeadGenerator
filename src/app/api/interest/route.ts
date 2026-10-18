@@ -7,6 +7,7 @@ import {
   INTEREST_PER_CLIENT_PER_HOUR,
   INTEREST_PER_EMAIL_PER_HOUR,
 } from "./limits";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { STATE_ERROR } from "@/app/_lib/intake/schema";
 import { US_STATE_CODES } from "@/lib/geo/us-states";
 import { canStoreInterestEmail } from "./privacy-gate";
@@ -116,6 +117,9 @@ function throttleRules(client: string, email: string): readonly ThrottleRule[] {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // Issue #39: with /start live the waitlist is retired. Nothing is read or
+  // stored; rows already stored stay until the 180 day purge covers them.
+  if (START_FORM_LIVE) return NextResponse.json({ ok: false, error: "retired", use: "/start" }, { status: 410 });
   if (!canStoreInterestEmail()) return NextResponse.json({ ok: false, error: "privacy_page_not_live" }, { status: 404 });
 
   const contentType = (req.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();

@@ -13,7 +13,12 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * Turn on only in a commit that (a) has migration 0028 applied, and (b)
  * records the compliance officer's review of the consent line and the words
  * beside the button (docs/03, ruling 2026-09-29 sprint kk, F1, R1 to R8) in
- * the journal.
+ * the journal. Issue #39 adds: (c) migration 0034 applied, so the daily
+ * request purge can delete (ADR-0034), and (d) Brendan has confirmed that
+ * the support inbox receives the new request alert.
+ *
+ * Turning it on also retires the home page waitlist (issue #39): the
+ * landing's form band links to /start and `/api/interest` answers 410.
  */
 export const START_FORM_LIVE = false as boolean;
 

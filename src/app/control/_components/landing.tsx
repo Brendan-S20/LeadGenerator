@@ -102,7 +102,8 @@ import {
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
-import { WAITLIST_HREF } from "@/app/_lib/intake/flag";
+import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
+import { START_HEADING } from "../start/copy";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -405,10 +406,12 @@ export function Landing({ state }: { state: LandingState }) {
           </div>
         </section>
 
-        {/* Band 18 (12.11 version T). `/api/interest` redirects to `/?sent=1#get-started`. */}
+        {/* Band 18 (12.11 version T). `/api/interest` redirects to `/?sent=1#get-started`.
+            Issue #39: once START_FORM_LIVE is on, the waitlist form is retired and
+            this band links to /start (and /api/interest answers 410). */}
         <section className="np-section on-ink" id="get-started">
           <div className="np-container ask-grid">
-            {state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}
+            {START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}
           </div>
         </section>
       </main>
@@ -472,6 +475,27 @@ function InterestForm({ privacyLink }: { privacyLink: boolean }) {
         ) : null}
       </form>
     </>
+  );
+}
+
+/**
+ * Issue #39: the band once /start is live, when WAITLIST_HREF is /start. No
+ * new words: the form's own heading, button and fine print, and the start
+ * form's heading as the lead, so nothing here needs a fresh copy review.
+ */
+function StartLink() {
+  return (
+    <div className="ask">
+      <p className="np-eyebrow">Get started</p>
+      <h2 className="np-h1">{FORM_HEADING}</h2>
+      <p className="np-lead">{START_HEADING}</p>
+      <p>
+        <a className="np-btn np-btn-on-ink" href={WAITLIST_HREF}>
+          {FORM_BUTTON}
+        </a>
+      </p>
+      <p className="np-small fine">{FORM_FINE_PRINT}</p>
+    </div>
   );
 }
 

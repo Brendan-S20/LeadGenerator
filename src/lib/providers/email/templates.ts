@@ -477,8 +477,46 @@ export interface DuplicateCheckoutAlertData {
   readonly detectedAt: Date;
 }
 
+/**
+ * The new request kind (issue #39): someone sent the /start form and it was
+ * stored. Approved by Brendan 2026-10-17 as the one ops_alert kind that names
+ * a business: its name, trade, city and state as the sender typed them, and
+ * the link to the operator's intake list. Never the phone number, the email,
+ * the owner's name or the license number; there is no key for one.
+ */
+export interface IntakeReceivedAlertData {
+  readonly kind: "intake_received";
+  readonly businessName: string;
+  /** The trade's label, e.g. `Roofing`. */
+  readonly trade: string;
+  readonly city: string;
+  /** Two letter code, or null. */
+  readonly state: string | null;
+  /** `https://<control host>/ops/intake`, exactly. */
+  readonly link: string;
+  readonly receivedAt: Date;
+}
+
+/**
+ * The request purge kind (issue #39): the daily purge of home page waitlist
+ * requests and start form requests did not run. COUNTS ONLY, and here not
+ * even a count: why, and when. `no_delete_grant` means migration 0034 is not
+ * applied (or was reversed), so the purge refused to start.
+ */
+export interface IntakePurgeAlertData {
+  readonly kind: "intake_purge_unfinished";
+  readonly checkedAt: Date;
+  readonly reason: "no_delete_grant" | "failed";
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
-export type OpsAlertPayload = OpsAlertData | OwnerLedgerAlertData | LeadPurgeAlertData | DuplicateCheckoutAlertData;
+export type OpsAlertPayload =
+  | OpsAlertData
+  | OwnerLedgerAlertData
+  | LeadPurgeAlertData
+  | DuplicateCheckoutAlertData
+  | IntakeReceivedAlertData
+  | IntakePurgeAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -531,6 +569,23 @@ export function buildLeadPurgeAlert(
  * in `src/app/_lib/ops`, where the O3 scan allows it.
  */
 export function buildDuplicateCheckoutAlert(data: DuplicateCheckoutAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The new request alert (issue #39), under the same O1 and O3 rules: the
+ * recipient is `OPS_ALERT_TO` and nowhere else, no reply-to. Null when the
+ * variable is unset or malformed. The caller lives in `src/app/_lib/ops`.
+ */
+export function buildIntakeReceivedAlert(data: IntakeReceivedAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The request purge alert (issue #39), under the same O1 to O3 rules. Null
+ * when `OPS_ALERT_TO` is unset or malformed. The caller is the cron route.
+ */
+export function buildIntakePurgeAlert(data: IntakePurgeAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 

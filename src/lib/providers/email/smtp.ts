@@ -37,7 +37,16 @@
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
-import type { DuplicateCheckoutAlertData, EmailMessage, LeadPurgeAlertData, OpsAlertData, OpsAlertPayload, OwnerLedgerAlertData } from "./templates";
+import type {
+  DuplicateCheckoutAlertData,
+  EmailMessage,
+  IntakePurgeAlertData,
+  IntakeReceivedAlertData,
+  LeadPurgeAlertData,
+  OpsAlertData,
+  OpsAlertPayload,
+  OwnerLedgerAlertData,
+} from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -219,11 +228,15 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
  * per row the action_log id, tenant slug, action class and time, or for GP5
  * per version the tenant slug, version ref, finish time and unlogged count.
  * No address, no link, no photo, no customer words. It goes to The North,
- * never a customer.
+ * never a customer. One exception, approved by Brendan for issue #39: the new
+ * request kind names the business, its trade, city and state, and links to
+ * the ops intake list.
  */
 function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
   if (data.kind === "lead_purge_unfinished") return renderLeadPurgeAlert(data);
   if (data.kind === "duplicate_checkout") return renderDuplicateCheckoutAlert(data);
+  if (data.kind === "intake_received") return renderIntakeReceivedAlert(data);
+  if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
 }
 
@@ -242,6 +255,42 @@ function renderDuplicateCheckoutAlert(data: DuplicateCheckoutAlertData): { subje
     `Found at ${data.detectedAt.toISOString()}.`,
     "",
     "Brendan acts on this in the Stripe dashboard: refund the second payment in full and cancel the second subscription now. Canceling it cannot touch the real plan. Steps: docs/12-go-live.md, section 5a, A duplicate purchase.",
+  ];
+  return { subject, text: lines.join("\n") };
+}
+
+/** Issue #39. The business name, trade, city and state, and the intake list. No phone, email, owner name or license. */
+function renderIntakeReceivedAlert(data: IntakeReceivedAlertData): { subject: string; text: string } {
+  const place = data.state === null ? data.city : `${data.city}, ${data.state}`;
+  const subject = `CustomerReady: new start form request from ${data.businessName}`;
+  const lines = [
+    "A business sent the start form. The request is saved.",
+    "",
+    `Business: ${data.businessName}`,
+    `Trade: ${data.trade}`,
+    `Where: ${place}`,
+    `Received at ${data.receivedAt.toISOString()}.`,
+    "",
+    `Read it and reply from the intake list: ${data.link}`,
+    "",
+    "This email leaves out the phone number, email address and license number. They are in the intake list.",
+  ];
+  return { subject, text: lines.join("\n") };
+}
+
+/** Issue #39. Why and when only: no business, no requester, no count. */
+function renderIntakePurgeAlert(data: IntakePurgeAlertData): { subject: string; text: string } {
+  const subject = "CustomerReady ops alert: the request purge did not run";
+  const why =
+    data.reason === "no_delete_grant"
+      ? "The database does not let the app delete these requests yet. Migration 0034_intake_retention.sql is not applied, so the purge refused to start and deleted nothing."
+      : "A step of the purge failed. Some requests past their date may still be stored.";
+  const lines = [
+    `The daily purge of home page waitlist requests and start form requests did not finish. ${why} A request is deleted 180 days after it is sent, unless the sender became a customer.`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "This alert names no business and no requester.",
   ];
   return { subject, text: lines.join("\n") };
 }
