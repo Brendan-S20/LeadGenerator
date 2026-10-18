@@ -1,0 +1,325 @@
+{
+  "path": "/",
+  "title": "Plumber in Tessaloma, AZ | Tessaloma Plumbing",
+  "metaDescription": "Leak, burst pipe or clogged drain? We answer 6 a.m. to 10 p.m. every day. A plumber within 2 hours for urgent calls in Tessaloma.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Tessaloma, AZ",
+      "heading": "Water on the floor? We answer from 6 a.m. to 10 p.m.",
+      "body": "For a burst pipe or a sewer backup in Tessaloma, a plumber is at your door within 2 hours. Our prices are on this page, so you know the range before you call.",
+      "claims": [
+        {
+          "text": "6 a.m. to 10 p.m., within 2 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "prices on this page",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-van",
+      "actions": [
+        {
+          "label": "Call Now (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "What you can count on",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "2 hours",
+          "label": "to your door for a burst pipe",
+          "sourceField": "responsePromise"
+        },
+        {
+          "value": "6 a.m. to 10 p.m.",
+          "label": "phones answered, seven days",
+          "sourceField": "responsePromise"
+        },
+        {
+          "value": "$89",
+          "label": "weekday service call",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "availability",
+      "takeaways": [],
+      "eyebrow": "Hours",
+      "heading": "When we answer, and how fast we come",
+      "body": "If water is spraying, shut off the main water valve if you can find it. Then call.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        },
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "Monday to Friday",
+          "text": "Shop open 7 a.m. to 6 p.m. Phones answered 6 a.m. to 10 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Saturday",
+          "text": "Shop open 8 a.m. to 2 p.m. Phones answered 6 a.m. to 10 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Sunday",
+          "text": "Emergency calls only. Phones answered 6 a.m. to 10 p.m.",
+          "honest": false
+        },
+        {
+          "title": "Burst pipe or sewer backup",
+          "text": "A plumber at your door within 2 hours in Tessaloma.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "What we come out for",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Leaks and burst pipes",
+          "text": "Find the leak, shut off the water, and replace the bad section of pipe.",
+          "meta": "From $89",
+          "honest": false
+        },
+        {
+          "title": "Clogged drains",
+          "text": "Kitchen, tub and toilet drains, and main sewer lines.",
+          "meta": "$150 to $325",
+          "honest": false
+        },
+        {
+          "title": "Water heaters",
+          "text": "Repair, or a new tank heater, gas or electric.",
+          "meta": "$1,350 to $2,400",
+          "honest": false
+        },
+        {
+          "title": "Toilets and faucets",
+          "text": "Running toilets, dripping faucets and stuck shutoff valves.",
+          "meta": "$325 to $650 new toilet",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "takeaways": [],
+      "eyebrow": "Reviews",
+      "heading": "Reviews",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Where we work",
+      "body": "We work in Tessaloma. For a burst pipe or a sewer backup there, a plumber is at your door within 2 hours.",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        },
+        {
+          "text": "within 2 hours",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Tessaloma"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "What happens after you call",
+      "claims": [
+        {
+          "text": "phones answered",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "A person answers",
+          "text": "From 6 a.m. to 10 p.m., seven days a week.",
+          "honest": false
+        },
+        {
+          "title": "A plumber comes out",
+          "text": "Within 2 hours for a burst pipe or a sewer backup.",
+          "honest": false
+        },
+        {
+          "title": "You know the range first",
+          "text": "Our price ranges are on this site, before anyone comes out.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "What people ask before they call",
+      "claims": [
+        {
+          "text": "response promise",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [
+        {
+          "title": "How fast can you get here?",
+          "text": "For a burst pipe or a sewer backup in Tessaloma, a plumber is at your door within 2 hours.",
+          "honest": false
+        },
+        {
+          "title": "What does a service call cost?",
+          "text": "$89 on weekdays before 6 p.m. and $160 in the evening or on Sunday. That covers the first half hour.",
+          "honest": false
+        },
+        {
+          "title": "Do you work on Sundays?",
+          "text": "Sunday is for emergency calls only. We answer the phone from 6 a.m. to 10 p.m.",
+          "honest": false
+        },
+        {
+          "title": "What makes a job cost more?",
+          "text": "Evening and Sunday calls cost more. So does pipe inside a wall or under a slab, which takes longer to reach.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Water on the floor right now? Call us.",
+      "body": "A person answers from 6 a.m. to 10 p.m., seven days a week.",
+      "claims": [
+        {
+          "text": "6 a.m. to 10 p.m.",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call Now (520) 555-0141",
+          "href": "tel:+15205550141",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

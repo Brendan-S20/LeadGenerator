@@ -1,0 +1,91 @@
+{
+  "path": "/contact",
+  "title": "Contact Cobbanridge Roofing | (706) 555-0164",
+  "metaDescription": "Call Cobbanridge Roofing at (706) 555-0164, or ask for an estimate. Open weekdays 7:30 a.m. to 5:30 p.m. in Cobbanridge, GA.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Contact",
+      "heading": "Ask for an estimate",
+      "body": "Call us on weekdays from 7:30 a.m. to 5:30 p.m., or Saturday from 8 a.m. to noon.",
+      "claims": [
+        {
+          "text": "hours",
+          "sourceField": "hours"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "contact",
+      "takeaways": [],
+      "eyebrow": "Phone and hours",
+      "heading": "Cobbanridge Roofing",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Where we work",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Cobbanridge"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call when you are ready",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

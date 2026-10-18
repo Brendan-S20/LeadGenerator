@@ -1,0 +1,61 @@
+{
+  "channel": "handoff",
+  "costUsd": 0,
+  "ms": 0,
+  "authoredBy": "One agent working session (Helm, Claude Opus 5.5, 2026-10-17, issue #43) wrote the facts, every reply and the code around them. No human ran the prompts, and no prompt got a fresh session of its own, as the prompts ask. The schemas and the QA gate ran unchanged at ingest. Treat the copy as a demo recording, not as representative model output for prompt tuning.",
+  "note": "Recorded through the handoff channel: an agent session answered these prompts (see authoredBy), so there is no metered API call behind them. The cost and duration are zero because nothing was measured, not because generation is free. The Phase 1 live-run milestone still needs one real API run. The artifacts here are the parsed values, so schema defaults are filled in and key order is the schema's: the same normalization the API path applies before anything downstream sees it. The raw replies stay in the round directory under out/. See ADR-0009.",
+  "slug": "tessaloma-plumbing",
+  "recordedAt": "2026-10-18T02:13:07.633Z",
+  "factsSource": "facts.json",
+  "qaPassed": true,
+  "claimsContract": 2,
+  "modelExpectation": {
+    "floor": "at least as capable as the MODEL_WRITE tier (unset here: use the strongest model your session offers, never a small or fast one)",
+    "freshContext": false,
+    "enforcedBy": "the pipeline's zod schemas and the QA gate, applied by the ingest with no override. The tier and the fresh context are stated to the human and cannot be verified from a JSON file."
+  },
+  "calls": [
+    {
+      "index": 1,
+      "id": "01-plan",
+      "stage": "plan",
+      "promptHash": "9279cd4e9757f842",
+      "responseFile": "01-plan.response.json"
+    },
+    {
+      "index": 2,
+      "id": "02-write-home",
+      "stage": "write",
+      "promptHash": "1e88be7a306dd907",
+      "responseFile": "02-write-home.response.json"
+    },
+    {
+      "index": 3,
+      "id": "03-write-leaks-and-burst-pipes",
+      "stage": "write",
+      "promptHash": "6ac8b502e438f3f2",
+      "responseFile": "03-write-leaks-and-burst-pipes.response.json"
+    },
+    {
+      "index": 4,
+      "id": "04-write-clogged-drains",
+      "stage": "write",
+      "promptHash": "294be229c5de3d92",
+      "responseFile": "04-write-clogged-drains.response.json"
+    },
+    {
+      "index": 5,
+      "id": "05-write-water-heaters",
+      "stage": "write",
+      "promptHash": "80b51c70d0a883cc",
+      "responseFile": "05-write-water-heaters.response.json"
+    },
+    {
+      "index": 6,
+      "id": "06-write-contact",
+      "stage": "write",
+      "promptHash": "48133e799f1c7f60",
+      "responseFile": "06-write-contact.response.json"
+    }
+  ]
+}

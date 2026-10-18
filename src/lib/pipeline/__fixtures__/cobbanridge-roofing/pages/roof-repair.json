@@ -1,0 +1,181 @@
+{
+  "path": "/roof-repair",
+  "title": "Roof Repair in Cobbanridge, GA",
+  "metaDescription": "Missing shingles, a leak around a vent or chimney, or storm damage in Cobbanridge? Most leak repairs run $350 to $1,200.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Leak repair: $350 to $1,200.",
+        "Vents, chimneys, missing shingles, storm damage.",
+        "Not every leak needs a new roof."
+      ],
+      "eyebrow": "Cobbanridge, GA",
+      "heading": "A leak does not always mean a new roof",
+      "body": "We fix missing shingles, leaks around vents and chimneys, and storm damage. A leak repair runs $350 to $1,200.",
+      "claims": [
+        {
+          "text": "roof repair",
+          "sourceField": "services"
+        },
+        {
+          "text": "$350 to $1,200",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "roof-repair-detail",
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we fix",
+      "claims": [
+        {
+          "text": "roof repair",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Missing shingles",
+          "text": "Replaced to match the roof around them.",
+          "honest": false
+        },
+        {
+          "title": "Leaks around vents and chimneys",
+          "text": "Damaged shingles and flashing replaced.",
+          "honest": false
+        },
+        {
+          "title": "Storm damage",
+          "text": "Fixed, where the rest of the roof is sound.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Leak repair",
+          "low": 350,
+          "high": 1200,
+          "includes": "Find the leak, replace the damaged shingles and flashing"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you ask for an estimate",
+      "claims": [
+        {
+          "text": "repair work",
+          "sourceField": "services"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "What does a leak repair include?",
+          "text": "We find the leak, then replace the damaged shingles and flashing.",
+          "honest": false
+        },
+        {
+          "title": "Can you fix storm damage?",
+          "text": "Yes. We fix storm damage, along with missing shingles and leaks.",
+          "honest": false
+        },
+        {
+          "title": "What if the whole roof is worn out?",
+          "text": "Then a repair may not last. A new shingle roof on a typical house runs $9,500 to $17,000.",
+          "honest": false
+        },
+        {
+          "title": "Should I get a second opinion?",
+          "text": "If someone says you need a new roof, a second look is a fair ask. It costs you a phone call.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Ask for an estimate on a repair",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

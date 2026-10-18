@@ -1,7 +1,7 @@
 import { derivePresentation } from "@/lib/design/derive";
 import { composePages } from "@/lib/pipeline/dress";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
-import { gateSample, type SampleFixture } from "@/lib/pipeline/fixture-samples";
+import { gateSample, servedSampleFactProblems, TEST_SAMPLE_FIXTURES, type SampleFixture } from "@/lib/pipeline/fixture-samples";
 import { defaultControlUrl } from "@/lib/render/html";
 import { SampleBusinessFacts } from "@/lib/schemas/sample";
 import { SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
@@ -24,7 +24,9 @@ import { sampleRegistry, type SampleEntry } from "./registry";
  *
  *   - the facts parse through `SampleBusinessFacts`, which refuses a record
  *     without `sample: true` or with any SG3 value that could reach a real
- *     line, inbox, licence or mark;
+ *     line, inbox, licence or mark, and a served sample carries no founding
+ *     year and no job count (issue #43, `servedSampleFactProblems`);
+ *   - a test sample fixture (`TEST_SAMPLE_FIXTURES`) is refused by slug;
  *   - no preview banner and no owner block (`previewBanner: false`): a sample
  *     is nobody's preview and has no owner, and SG6 bars the claim path;
  *   - no stock and no owner photos: nothing places them, so owner slots draw
@@ -59,12 +61,16 @@ export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSampl
   const refused = (reasons: string[]): BuiltSample => ({ status: "refused", slug, reasons });
   if (!SAMPLE_SLUG.test(slug)) return refused([`slug "${slug}" is not a fixture name`]);
   if (entry.loadError !== undefined) return refused([`the pipeline's loader refused it: ${entry.loadError}`]);
+  // Issue #43: the six earlier samples are test fixtures now, never served.
+  if (TEST_SAMPLE_FIXTURES.some((s) => s.slug === slug)) return refused([`"${slug}" is a test sample fixture and is not served (issue #43)`]);
 
   const factsParsed = SampleBusinessFacts.safeParse(entry.facts);
   if (!factsParsed.success) {
     return refused(factsParsed.error.issues.map((i) => `facts ${i.path.join(".") || "(root)"}: ${i.message}`));
   }
   const facts = factsParsed.data;
+  const tenure = servedSampleFactProblems(facts);
+  if (tenure.length > 0) return refused(tenure.map((p) => `facts ${p}`));
 
   const planParsed = SitePlan.safeParse(entry.plan);
   if (!planParsed.success) return refused(planParsed.error.issues.map((i) => `plan ${i.path.join(".")}: ${i.message}`));

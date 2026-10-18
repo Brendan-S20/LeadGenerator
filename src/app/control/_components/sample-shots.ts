@@ -38,9 +38,12 @@ export const SAMPLE_SHOTS: readonly SampleShot[] = [];
 /**
  * The one sample the hero shows (FX2: one shot, one caption; C2 refused the
  * strip). A constant, not a rotation. A change of hero sample goes back to
- * the office (C8).
+ * the office (C8). Issue #43 retired `thornquay-auto-repair` from the
+ * gallery, and the landing row is always a subset of what the gallery serves
+ * (C7), so the hero moved to a served demo. Nothing renders it until the
+ * flip, and the flip commit brings this choice to the office.
  */
-export const HERO_SAMPLE_SLUG = "thornquay-auto-repair";
+export const HERO_SAMPLE_SLUG = "tessaloma-plumbing";
 
 /** FX2's laptop alt text, with the sample's trade (docs/03, F2, FX2). */
 export function heroShotAlt(trade: string): string {

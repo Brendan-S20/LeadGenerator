@@ -1,0 +1,182 @@
+{
+  "path": "/furnace-and-boiler-repair",
+  "title": "Furnace and Boiler Repair in Halvernook, VT",
+  "metaDescription": "Oil or propane furnace or boiler quit in Halvernook? From October to April, a technician within 4 hours. Service call $129 on weekdays.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [
+        "Within 4 hours for no heat, October to April.",
+        "Oil and propane furnaces and boilers.",
+        "Service call: $129 weekdays, $225 nights and weekends."
+      ],
+      "eyebrow": "Halvernook, VT",
+      "heading": "No heat is a 4 hour call",
+      "body": "If your furnace or boiler quit between October and April, a technician is at your door within 4 hours in Halvernook. We work on oil and propane systems.",
+      "claims": [
+        {
+          "text": "within 4 hours",
+          "sourceField": "responsePromise"
+        },
+        {
+          "text": "furnace and boiler repair",
+          "sourceField": "services"
+        },
+        {
+          "text": "$129 and $225",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "furnace-and-boiler-repair-detail",
+      "actions": [
+        {
+          "label": "Call Now (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "The work",
+      "heading": "What we fix",
+      "claims": [
+        {
+          "text": "furnace and boiler repair",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "Will not start",
+          "text": "Oil and propane furnaces and boilers that do not fire.",
+          "honest": false
+        },
+        {
+          "title": "Short cycling",
+          "text": "Systems that turn on and off over and over.",
+          "honest": false
+        },
+        {
+          "title": "Cold rooms",
+          "text": "Heat that runs but leaves rooms cold.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What it costs",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Service call and first hour",
+          "low": 129,
+          "high": 225,
+          "includes": "$129 on weekdays and $225 on nights and weekends"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "Night and weekend calls cost more to send a technician out",
+        "Older furnaces and boilers often need parts that take longer to find"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "Questions before you call",
+      "claims": [
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "phones answered",
+          "sourceField": "responsePromise"
+        }
+      ],
+      "items": [
+        {
+          "title": "Why does an old boiler take longer?",
+          "text": "Older furnaces and boilers often need parts that take longer to find.",
+          "honest": false
+        },
+        {
+          "title": "Can I call at night?",
+          "text": "We answer the phone from 7 a.m. to 9 p.m., seven days a week.",
+          "honest": false
+        },
+        {
+          "title": "Do you work on oil and propane?",
+          "text": "Yes. We repair oil and propane furnaces and boilers.",
+          "honest": false
+        },
+        {
+          "title": "What should I check before I call?",
+          "text": "Check that the thermostat is set to heat and the power switch is on. Check the oil tank or propane level too. If all of that looks right, call us.",
+          "honest": true
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Call now about your heat",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Call (802) 555-0183",
+          "href": "tel:+18025550183",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
+import { SAMPLES_INTRO_V5 } from "../_components/landing-copy";
 import { SAMPLE_BAR_HTML, sampleFormProblems } from "./_lib/document";
 
 /**
@@ -89,7 +90,39 @@ describe("/samples, the gallery, SG4(c) and SG8", () => {
     expect(html).not.toContain('data-sample="vandenberg-roofing"');
     expect(html).toContain(`<p class="sample-label">${SAMPLE_LABEL}</p>`);
     expect(html).toContain('href="/samples/test-sample-roofing"');
-    expect(html).toContain("Auto repair");
+    expect(html).toContain("Plumbing");
+  });
+
+  it("uses the approved V5-S1 intro, not the 12.4 line G3 found untrue", async () => {
+    const html = await gallery();
+    expect(html).toContain(SAMPLES_INTRO_V5);
+    expect(html).not.toContain("We built each site the way we build a real one");
+  });
+
+  it("draws no thumbnail before the flip (MM1-F2), and SG4(c)'s alt text once a shot is listed", async () => {
+    expect(await gallery()).not.toContain('class="sample-thumb"');
+    const shots = await import("../_components/sample-shots");
+    expect(shots.thumbnailAlt("plumbing")).toBe("Sample site for a made-up plumbing business");
+    expect(shots.thumbnailAlt("roofing")).toBe("Sample site for a made-up roofing business");
+    expect(shots.thumbnailAlt("heating and cooling")).toBe("Sample site for a made-up heating and cooling business");
+    vi.resetModules();
+    vi.doMock("../_components/sample-shots", async (orig) => ({
+      ...(await orig<typeof import("../_components/sample-shots")>()),
+      SAMPLE_SHOTS: [
+        {
+          slug: "test-sample-roofing",
+          trade: "plumbing",
+          name: "x",
+          laptop: { w640: "/marketing/samples/t-640.webp", w1280: "/marketing/samples/t.webp" },
+          phone: { w240: "/marketing/samples/t-p-240.webp", w390: "/marketing/samples/t-p.webp" },
+        },
+      ],
+    }));
+    const { default: Page } = await import("./page");
+    const html = renderToStaticMarkup(Page());
+    vi.doUnmock("../_components/sample-shots");
+    expect(html).toContain('alt="Sample site for a made-up plumbing business"');
+    expect(html).toContain(`<p class="sample-label">${SAMPLE_LABEL}</p>`);
   });
 
   it("calls no sample a customer, client, launch, result or case study, and quotes nobody (SG8)", async () => {

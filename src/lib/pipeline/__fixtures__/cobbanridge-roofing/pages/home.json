@@ -1,0 +1,356 @@
+{
+  "path": "/",
+  "title": "Roofer in Cobbanridge, GA | Cobbanridge Roofing",
+  "metaDescription": "Shingle roofs, leak repairs and seamless gutters in Cobbanridge. A typical new roof costs $9,500 to $17,000. See the price ranges first.",
+  "sections": [
+    {
+      "kind": "hero",
+      "takeaways": [],
+      "eyebrow": "Cobbanridge, GA",
+      "heading": "A new shingle roof, with the price range up front",
+      "body": "Most of our jobs are full shingle replacements on houses in Cobbanridge. A typical house runs $9,500 to $17,000. We also fix leaks and put up gutters.",
+      "claims": [
+        {
+          "text": "full shingle replacements, leaks and gutters",
+          "sourceField": "description"
+        },
+        {
+          "text": "$9,500 to $17,000",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "imageSlot": "hero-roof",
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    },
+    {
+      "kind": "trust_bar",
+      "takeaways": [],
+      "heading": "Prices, before anyone climbs a ladder",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [
+        {
+          "value": "$9,500 to $17,000",
+          "label": "shingle roof, typical house",
+          "sourceField": "priceRanges"
+        },
+        {
+          "value": "$350 to $1,200",
+          "label": "leak repair",
+          "sourceField": "priceRanges"
+        },
+        {
+          "value": "$9 to $15",
+          "label": "per foot, seamless gutters",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "services",
+      "takeaways": [],
+      "eyebrow": "Services",
+      "heading": "Three kinds of roof work",
+      "claims": [
+        {
+          "text": "services",
+          "sourceField": "services"
+        },
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "Roof replacement",
+          "text": "Old shingles off down to the deck, bad decking replaced, and a new shingle roof.",
+          "meta": "$9,500 to $17,000",
+          "honest": false
+        },
+        {
+          "title": "Roof repair",
+          "text": "Missing shingles, leaks around vents and chimneys, and storm damage.",
+          "meta": "$350 to $1,200",
+          "honest": false
+        },
+        {
+          "title": "Gutters",
+          "text": "Seamless aluminum gutters and downspouts put up, and old ones taken down.",
+          "meta": "$9 to $15 per foot",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "gallery",
+      "takeaways": [],
+      "eyebrow": "Past jobs",
+      "heading": "Recent jobs, and where",
+      "claims": [
+        {
+          "text": "gallery",
+          "sourceField": "gallery"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [
+        {
+          "caption": "Full tear-off and new architectural shingles on a two-story house",
+          "town": "Cobbanridge"
+        },
+        {
+          "caption": "Leak around a chimney fixed with new flashing",
+          "town": "Cobbanridge"
+        },
+        {
+          "caption": "Old gutters taken down and new seamless gutters put up",
+          "town": "Cobbanridge"
+        }
+      ],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "reviews",
+      "takeaways": [],
+      "eyebrow": "Reviews",
+      "heading": "Reviews",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "pricing",
+      "takeaways": [],
+      "eyebrow": "Prices",
+      "heading": "What a roof costs here",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        }
+      ],
+      "items": [],
+      "bullets": [],
+      "prices": [
+        {
+          "label": "Shingle roof replaced, typical house",
+          "low": 9500,
+          "high": 17000,
+          "includes": "Tear-off, new underlayment, architectural shingles, cleanup and haul-away"
+        },
+        {
+          "label": "Leak repair",
+          "low": 350,
+          "high": 1200,
+          "includes": "Find the leak, replace the damaged shingles and flashing"
+        },
+        {
+          "label": "Seamless gutters",
+          "low": 9,
+          "high": 15,
+          "unit": "per foot",
+          "includes": "Gutters and downspouts, put up and sealed"
+        }
+      ],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [
+        "The size and pitch of the roof",
+        "How many layers of old shingles come off",
+        "How much rotted decking we find under them"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "process",
+      "takeaways": [],
+      "eyebrow": "How it works",
+      "heading": "How a new roof goes on",
+      "claims": [
+        {
+          "text": "roof replacement steps",
+          "sourceField": "services"
+        },
+        {
+          "text": "what the price includes",
+          "sourceField": "priceRanges"
+        }
+      ],
+      "items": [
+        {
+          "title": "The old roof comes off",
+          "text": "We tear off the old shingles down to the deck.",
+          "honest": false
+        },
+        {
+          "title": "Bad decking is replaced",
+          "text": "Rotted decking under the shingles gets cut out and replaced.",
+          "honest": false
+        },
+        {
+          "title": "The new roof goes on",
+          "text": "New underlayment, then architectural shingles.",
+          "honest": false
+        },
+        {
+          "title": "We clean up",
+          "text": "Cleanup and haul-away are part of the price.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "service_area",
+      "takeaways": [],
+      "eyebrow": "Service area",
+      "heading": "Where we work",
+      "body": "We work on houses in Cobbanridge.",
+      "claims": [
+        {
+          "text": "service area",
+          "sourceField": "serviceArea"
+        }
+      ],
+      "items": [],
+      "bullets": [
+        "Cobbanridge"
+      ],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "faq",
+      "takeaways": [],
+      "eyebrow": "Questions",
+      "heading": "What people ask before they call",
+      "claims": [
+        {
+          "text": "price ranges",
+          "sourceField": "priceRanges"
+        },
+        {
+          "text": "price drivers",
+          "sourceField": "priceDrivers"
+        },
+        {
+          "text": "services",
+          "sourceField": "services"
+        }
+      ],
+      "items": [
+        {
+          "title": "What does a new roof cost?",
+          "text": "A shingle roof on a typical house runs $9,500 to $17,000. That covers tear-off, new underlayment, shingles, cleanup and haul-away.",
+          "honest": false
+        },
+        {
+          "title": "What makes the price go up?",
+          "text": "The size and pitch of the roof, how many layers of old shingles come off, and how much rotted decking we find under them.",
+          "honest": false
+        },
+        {
+          "title": "Do I need a whole new roof?",
+          "text": "Not always. A leak around a vent or a chimney can often be fixed for $350 to $1,200.",
+          "honest": true
+        },
+        {
+          "title": "Do you do gutters too?",
+          "text": "Yes. Seamless aluminum gutters and downspouts, $9 to $15 per foot.",
+          "honest": false
+        }
+      ],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": []
+    },
+    {
+      "kind": "cta",
+      "takeaways": [],
+      "heading": "Roof leaking, or just old?",
+      "body": "Ask for an estimate, or call us.",
+      "claims": [],
+      "items": [],
+      "bullets": [],
+      "prices": [],
+      "gallery": [],
+      "people": [],
+      "signals": [],
+      "priceDrivers": [],
+      "actions": [
+        {
+          "label": "Get My Estimate",
+          "href": "/contact",
+          "kind": "form"
+        },
+        {
+          "label": "Call (706) 555-0164",
+          "href": "tel:+17065550164",
+          "kind": "call"
+        }
+      ]
+    }
+  ]
+}
