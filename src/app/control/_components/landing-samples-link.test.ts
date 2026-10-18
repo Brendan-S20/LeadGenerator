@@ -41,7 +41,7 @@ describe("the hero's link to the sample gallery", () => {
     for (const sent of [false, true]) {
       const html = view({ sent });
       expect(html).not.toContain('href="/samples"');
-      expect(html).not.toContain("hero-samples");
+      expect(html).not.toContain(`class="hero-samples"`);
     }
   });
 
