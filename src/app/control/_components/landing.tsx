@@ -264,6 +264,12 @@ export function Landing({ state }: { state: LandingState }) {
                   <span className="hero-price-lead">{priceLead}</span> <span>{priceRest}</span>
                 </p>
               </div>
+              {/* Issue #26: the gallery link, under SAMPLES_GALLERY_APPROVED only, shots or not. */}
+              {state.samplesGallery ? (
+                <p className="hero-samples">
+                  <a href="/samples">{SAMPLES_HEADING}</a>
+                </p>
+              ) : null}
             </div>
             <div className="hero-visual">{heroShot ? <HeroShot shot={heroShot} /> : <HeroArt />}</div>
           </div>
@@ -1389,6 +1395,7 @@ export const LANDING_CSS = minifyCss(`
 .hero-ask{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap}
 .lp .hero-cta{min-height:56px;padding:0 28px;font-size:17px}
 .hero-cta::after{content:"";width:8px;height:8px;margin-left:2px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
+.hero-samples{margin:20px 0 0;font-size:var(--np-body)}.hero-samples a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:var(--np-accent)}
 .hero-price{margin:0;font-size:var(--np-small);line-height:1.45;color:var(--np-ink-muted)}
 .hero-price-lead{display:block;font-size:var(--np-h3);font-weight:700;color:var(--np-ink);letter-spacing:-.005em}
 .hero-disclosure{margin-top:24px;max-width:60ch}
