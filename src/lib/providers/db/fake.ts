@@ -1185,6 +1185,17 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         [...subscriptions.values()]
           .map(subscriptionRow)
           .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
+      // Owner email only: the fake keeps no place id (TenantRow has none).
+      planHeldElsewhere: async (slug, ownerEmails) => {
+        const ownId = tenants.get(slug)?.id ?? null;
+        const emails = new Set(ownerEmails.map((e) => e.trim().toLowerCase()).filter((e) => e !== ""));
+        for (const record of subscriptions.values()) {
+          if (record.tenantId === ownId) continue;
+          if (record.state !== "active" && record.state !== "past_due") continue;
+          if (record.ownerEmail !== null && emails.has(record.ownerEmail.trim().toLowerCase())) return true;
+        }
+        return false;
+      },
     },
 
     accounts: {

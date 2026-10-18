@@ -148,6 +148,7 @@
  * and never a customer's name, email or card.
  */
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { BillingProvider, CheckoutSessionResult, CheckoutSessionStatus } from "../types";
 import type { BillingEvent, BillingEventHandler, InvoicePaidEvent } from "./events";
@@ -281,6 +282,22 @@ export interface StripeBillingProvider extends BillingProvider {
    */
   recentCheckoutsFor(tenantSlug: string): Promise<StripeCheckoutContext[]>;
   /**
+   * Issue #38: what a completed, paid checkout charged, for the owner's
+   * receipt. Read from Stripe under our key, never from a webhook body:
+   *   GET /v1/checkout/sessions/:cs?expand[]=subscription  (status, payment
+   *       status, the first invoice id, the subscription)
+   *   GET /v1/invoices/:in   (status `paid`, `amount_paid`, `currency`,
+   *       `status_transitions.paid_at`)
+   *   GET /v1/subscriptions/:sub   only when the expand did not come back
+   * The next charge is the subscription's period end while it is active or
+   * trialing, not paused and not set to cancel; otherwise null and the
+   * receipt drops that line. Gated as the status read is. Refusals, all
+   * `BillingError`: `invalid_request` for a session that is not complete and
+   * paid or has no invoice yet; `malformed_response` when the answers
+   * disagree on mode or the invoice is not paid.
+   */
+  checkoutReceiptFacts(sessionId: string): Promise<CheckoutReceiptFacts>;
+  /**
    * One signed webhook delivery: verify, map, hand the mapped event to the
    * handler `onEvent` registered. See `StripeWebhookOutcome`. Throws (the
    * route answers 500, so Stripe retries) on a read that failed, a signed
@@ -294,6 +311,41 @@ export interface StripeCheckoutArgs {
   readonly tenantSlug: string;
   readonly tier: TierId;
   readonly returnUrl?: string;
+  /**
+   * Issue #38: one Stripe session for simultaneous requests. When set, the
+   * create's Idempotency-Key is derived (`checkoutIdempotencyKey`) from the
+   * tenant, the tier, the price, the return URL, this scope and the current
+   * `CHECKOUT_DEDUPE_WINDOW_S` window. Two requests that agree on all of them
+   * get Stripe's one saved answer, the same session, even when both started
+   * before either finished. The caller passes the record's last checkout
+   * session id (or "none"), so a buyer who canceled and buys again inside
+   * the window gets a new session.
+   */
+  readonly dedupeScope?: string;
+}
+
+/** The window one derived checkout key covers. Stripe keeps a key's answer for 24 hours, far longer. */
+export const CHECKOUT_DEDUPE_WINDOW_S = 10 * 60;
+
+/**
+ * The Idempotency-Key for a checkout create (issue #38): a sha256 over every
+ * input that shapes the request, plus the window number. Every input is in
+ * the hash, so two requests with one key always send the same parameters
+ * (Stripe refuses a reused key with different ones). Two requests that
+ * straddle a window edge get two keys; the recent-session read before the
+ * create and the paid-duplicate alert cover that case.
+ */
+export function checkoutIdempotencyKey(args: {
+  readonly tenantSlug: string;
+  readonly tier: TierId;
+  readonly price: string;
+  readonly returnUrl: string;
+  readonly scope: string;
+  readonly at: Date;
+}): string {
+  const window = Math.floor(args.at.getTime() / 1000 / CHECKOUT_DEDUPE_WINDOW_S);
+  const material = ["checkout.v1", args.tenantSlug, args.tier, args.price, args.returnUrl, args.scope, String(window)].join("\n");
+  return `cr_checkout_${createHash("sha256").update(material, "utf8").digest("hex")}`;
 }
 
 export interface StripeCheckoutContext {
@@ -307,6 +359,20 @@ export interface StripeCheckoutContext {
   /** Stripe's hosted page while the session is open, else null. A bearer link: never logged. */
   readonly hostedUrl: string | null;
   readonly createdAt: Date;
+}
+
+/** A completed checkout's first charge, as Stripe reports it. No customer name, email or card. */
+export interface CheckoutReceiptFacts {
+  readonly sessionId: string;
+  readonly live: boolean;
+  readonly invoiceId: string;
+  /** `amount_paid`, integer minor units. */
+  readonly amountPaidCents: number;
+  /** Lowercase ISO 4217 code. */
+  readonly currency: string;
+  readonly paidAt: Date;
+  /** The subscription's next scheduled charge, or null when none is scheduled. */
+  readonly nextChargeAt: Date | null;
 }
 
 export interface StripeWebhookDelivery {
@@ -389,6 +455,16 @@ const ContextSessionBody = z.object({
   created: z.number().int().nonnegative(),
   client_reference_id: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.string()).nullable().optional(),
+});
+
+/** The receipt read (issue #38): status, payment status, the first invoice and the subscription. No customer field is kept. */
+const ReceiptSessionBody = z.object({
+  id: z.string(),
+  livemode: z.boolean(),
+  status: z.enum(["open", "complete", "expired"]),
+  payment_status: z.string().nullable().optional(),
+  invoice: z.union([z.string().regex(/^in_[A-Za-z0-9_]{1,200}$/), z.object({ id: z.string().regex(/^in_[A-Za-z0-9_]{1,200}$/) })]).nullable().optional(),
+  subscription: z.union([z.string().regex(/^sub_[A-Za-z0-9_]+$/), SubscriptionBody]).nullable(),
 });
 
 /** The portal session read needs the customer and the mode only. */
@@ -493,6 +569,8 @@ interface Call {
   readonly notFound?: BillingErrorKind;
   /** After a failure whose answer may have been lost, decides whether the call already took effect. */
   readonly reconcile?: () => Promise<unknown | null>;
+  /** POST only: a key the caller derived, used instead of a fresh one (the checkout create, issue #38). */
+  readonly idempotencyKey?: string;
 }
 
 export function stripeBillingProvider(options: StripeBillingOptions = {}): StripeBillingProvider {
@@ -526,7 +604,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
    * identifier; its message is never read into anything that is kept.
    */
   async function request<T>(key: string, mode: "test" | "live", call: Call, parse: z.ZodType<T>): Promise<T> {
-    const idempotencyKey = call.method === "POST" ? newIdempotencyKey() : null;
+    const idempotencyKey = call.method === "POST" ? (call.idempotencyKey ?? newIdempotencyKey()) : null;
     const query = call.method !== "POST" && call.params && [...call.params].length > 0 ? `?${call.params.toString()}` : "";
     const url = `${STRIPE_API}${call.path}${query}`;
     const base = { op: call.op, sessionId: call.sessionId, mode };
@@ -857,7 +935,16 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       ["success_url", `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}checkout_session={CHECKOUT_SESSION_ID}`],
       ["cancel_url", returnUrl],
     ]);
-    const session = await request(key, mode, { op: "createCheckoutSession", method: "POST", path: "/v1/checkout/sessions", params }, CreatedSessionBody);
+    const idempotencyKey =
+      typeof args.dedupeScope === "string" && args.dedupeScope !== ""
+        ? checkoutIdempotencyKey({ tenantSlug, tier, price, returnUrl, scope: args.dedupeScope, at: now() })
+        : undefined;
+    const session = await request(
+      key,
+      mode,
+      { op: "createCheckoutSession", method: "POST", path: "/v1/checkout/sessions", params, ...(idempotencyKey ? { idempotencyKey } : {}) },
+      CreatedSessionBody,
+    );
     if (session.livemode && !liveOn) throw liveDisabled();
     if (session.livemode !== (mode === "live")) throw new BillingError("malformed_response", "Stripe opened the checkout in a mode other than the key's.", { sessionId: session.id });
     if (session.client_reference_id !== tenantSlug) throw new BillingError("malformed_response", "Stripe opened a checkout for a different tenant reference.", { sessionId: session.id });
@@ -921,6 +1008,43 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       after = last.id;
     }
     throw new BillingError("invalid_request", "Too many recent checkout sessions to read. No checkout was created.");
+  }
+
+  async function checkoutReceiptFacts(sessionIdArg: string): Promise<CheckoutReceiptFacts> {
+    const sessionId = assertSessionId(sessionIdArg);
+    const e = env();
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const liveOn = liveBillingEnabled(e);
+    if (sessionId.startsWith("cs_live_") && !liveOn) throw liveDisabled();
+    const op: Op = "readCheckoutReceipt";
+    const session = await request(
+      key,
+      mode,
+      { op, method: "GET", path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, params: new URLSearchParams([["expand[]", "subscription"]]), sessionId, notFound: "unknown_session" },
+      ReceiptSessionBody,
+    );
+    if (session.livemode && !liveOn) throw liveDisabled();
+    if (session.id !== sessionId) throw new BillingError("malformed_response", "Stripe answered for a different checkout session.", { sessionId });
+    const paid = session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required");
+    if (!paid) refuse(sessionId, "not_paid", "That checkout is not complete and paid. No receipt was read.", op, mode);
+    const invoiceId = typeof session.invoice === "string" ? session.invoice : session.invoice?.id;
+    if (!invoiceId) refuse(sessionId, "no_invoice", "That checkout names no invoice yet. No receipt was read.", op, mode);
+    if (session.subscription === null) refuse(sessionId, "no_subscription", "That checkout session started no subscription. No receipt was read.", op, mode);
+
+    const invoice = await request(key, mode, { op, method: "GET", path: `/v1/invoices/${invoiceId}`, sessionId }, StripeInvoiceBody);
+    if (invoice.id !== invoiceId) throw new BillingError("malformed_response", "Stripe answered for a different invoice.", { sessionId });
+    if (invoice.livemode !== session.livemode) throw new BillingError("malformed_response", "Stripe reported the checkout and its invoice in different modes.", { sessionId });
+    if (invoice.status !== "paid") throw new BillingError("malformed_response", "Stripe does not report the checkout's invoice as paid.", { sessionId });
+    const paidAt = invoice.status_transitions.paid_at;
+    if (typeof paidAt !== "number") throw new BillingError("malformed_response", "Stripe named no paid time for a paid invoice.", { sessionId });
+
+    const sub = typeof session.subscription === "string" ? await readSubscription(key, mode, sessionId, session.subscription, op) : session.subscription;
+    if (sub.livemode !== session.livemode) throw new BillingError("malformed_response", "Stripe reported the checkout and its subscription in different modes.", { sessionId });
+    const charging = (sub.status === "active" || sub.status === "trialing") && !sub.pause_collection && !cancelScheduledOf(sub);
+    const ends = (sub.items?.data ?? []).map((item) => item.current_period_end).filter((v): v is number => typeof v === "number");
+    const nextChargeAt = charging && ends.length > 0 ? new Date(Math.max(...ends) * 1000) : null;
+
+    return { sessionId, live: session.livemode, invoiceId, amountPaidCents: invoice.amount_paid, currency: invoice.currency, paidAt: new Date(paidAt * 1000), nextChargeAt };
   }
 
   /** The one price on a completed checkout's lines, or null for none, several, or a cut-short list. */
@@ -1394,6 +1518,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     },
     checkoutSessionContext,
     recentCheckoutsFor,
+    checkoutReceiptFacts,
     receiveWebhook,
     checkoutSessionStatus,
     invoicePaidEvent,

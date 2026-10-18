@@ -81,7 +81,9 @@ export type BillingRefusalCode =
   | "draft_invoice"
   | "pending_charges"
   | "no_customer"
-  | "portal_misconfigured";
+  | "portal_misconfigured"
+  | "not_paid"
+  | "no_invoice";
 
 export interface BillingErrorOptions {
   status?: number;

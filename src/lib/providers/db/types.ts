@@ -602,6 +602,16 @@ export interface SubscriptionsTable {
   appendReceipt(slug: string, receipt: ReceiptRow): Promise<{ appended: boolean }>;
   /** OPS ONLY. Every subscription row, ordered by slug. */
   listForOps(): Promise<SubscriptionRow[]>;
+  /**
+   * Issue #38: whether another tenant of the same business holds a plan
+   * (state `active` or `past_due`). Same business: an owner email equal to
+   * one of `ownerEmails` (trimmed, lowercased, compared without case), or a
+   * `tenants.place_id` equal to this slug's own when both are set
+   * (`src/app/_lib/billing/same-business.ts`). The slug's own row never
+   * counts. A cross-tenant read that answers yes or no and returns no row,
+   * slug or address, so it does not widen what a tenant can see.
+   */
+  planHeldElsewhere(slug: string, ownerEmails: readonly string[]): Promise<boolean>;
 }
 
 // ------------------------------------------------ accounts, account_sessions
