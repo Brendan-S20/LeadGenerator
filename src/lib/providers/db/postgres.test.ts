@@ -326,6 +326,56 @@ describe("postgresDb: subscriptions ledger append", () => {
   });
 });
 
+describe("postgresDb: subscriptions.planHeldElsewhere (issue #38)", () => {
+  const OTHER_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const PLACE = "ChIJplaceForTestsOnly";
+
+  function scripted(opts: { placeId: string | null; byEmail: boolean; twins: string[]; heldTwins: boolean }) {
+    return harness((req) => {
+      if (req.table === "tenants" && req.params.has("slug")) return json({ id: TENANT_ID, place_id: opts.placeId });
+      if (req.table === "tenants" && req.params.has("place_id")) return json(opts.twins.map((id) => ({ id })));
+      if (req.table === "subscriptions" && req.params.has("owner_email")) return json(opts.byEmail ? [{ tenant_id: OTHER_ID }] : []);
+      if (req.table === "subscriptions" && req.params.has("tenant_id")) return json(opts.heldTwins ? [{ tenant_id: OTHER_ID }] : []);
+      return json({ message: "unexpected" }, 500);
+    });
+  }
+
+  it("by owner email: the normalized address, a held state, never the slug's own row; answers yes or no only", async () => {
+    const { db, requests } = scripted({ placeId: null, byEmail: true, twins: [], heldTwins: false });
+    expect(await db.subscriptions.planHeldElsewhere("acme-roofing", ["  Owner@Acme.TEST "])).toBe(true);
+    const read = requests.find((r) => r.table === "subscriptions")!;
+    expect(read.method).toBe("GET");
+    expect(read.params.get("owner_email")).toBe("eq.owner@acme.test");
+    expect(read.params.get("state")).toBe("in.(active,past_due)");
+    expect(read.params.get("tenant_id")).toBe(`neq.${TENANT_ID}`);
+    expect(read.params.get("select")).toBe("tenant_id");
+    expect(read.params.get("limit")).toBe("1");
+  });
+
+  it("by place id: only when this tenant has one, and only another tenant with the same id and a held plan", async () => {
+    let h = scripted({ placeId: PLACE, byEmail: false, twins: [OTHER_ID], heldTwins: true });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", ["owner@acme.test"])).toBe(true);
+    const twins = h.requests.find((r) => r.table === "tenants" && r.params.has("place_id"))!;
+    expect(twins.params.get("place_id")).toBe(`eq.${PLACE}`);
+    expect(twins.params.get("id")).toBe(`neq.${TENANT_ID}`);
+    const held = h.requests.filter((r) => r.table === "subscriptions").at(-1)!;
+    expect(held.params.get("tenant_id")).toBe(`in.(${OTHER_ID})`);
+    expect(held.params.get("state")).toBe("in.(active,past_due)");
+
+    h = scripted({ placeId: PLACE, byEmail: false, twins: [OTHER_ID], heldTwins: false });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", [])).toBe(false);
+    h = scripted({ placeId: PLACE, byEmail: false, twins: [], heldTwins: true });
+    expect(await h.db.subscriptions.planHeldElsewhere("acme-roofing", [])).toBe(false);
+  });
+
+  it("no place id on this tenant: the place rule is never asked", async () => {
+    const { db, requests } = scripted({ placeId: null, byEmail: false, twins: [OTHER_ID], heldTwins: true });
+    expect(await db.subscriptions.planHeldElsewhere("acme-roofing", ["owner@acme.test", ""])).toBe(false);
+    expect(requests.some((r) => r.params.has("place_id"))).toBe(false);
+    expect(requests.filter((r) => r.params.has("owner_email"))).toHaveLength(1);
+  });
+});
+
 describe("postgresDb: sessions", () => {
   it("a malformed session id never reaches the database", async () => {
     const { db, requests } = harness(() => json(null));
