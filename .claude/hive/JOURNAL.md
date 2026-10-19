@@ -3593,3 +3593,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - New: `src/lib/domains/` (host rules, edge resolver), `src/lib/providers/domains/` (Vercel REST adapter and fake), `Db.tenantDomains`, owner Domain section on /account, `/ops/domains` (read only; operator remove waits on an INV-28 amendment), ADR-0030.
 - Verified: typecheck, style, new suites (host, resolver, middleware custom domain, Vercel adapter, owner flow, media gate) pass; full vitest has no failures beyond the base 109.
 - Next: Brendan reviews; then scratch-pg run of 0027, apply, set VERCEL_API_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID. Purge guard and `tenantDomainOf` still read `tenants.custom_domain`.
+
+### 2026-10-18, Helm: launch copy, branch helm/launch-copy (Brendan's go on PR #50, comment 6256409578)
+- "Coming soon" about the product as a whole is gone: `OG_LINE` reads "Websites for local trade businesses across the US.", `HERO_HEADLINE` reads "Websites for local trade businesses.", and `PRICING_LINE` (K3-P1) drops its "being built now" opener; docs/03 12.7 carries the amendment with the new Approved line.
+- Kept: Growth and Command stay Coming soon and not for sale; every unbuilt feature keeps its Coming soon or Planned tag; "Join the waitlist" and the "When we open" lines stay, because the waitlist is still the action until START_FORM_LIVE.
+- Verified: tsc clean, style scan clean, full vitest 6183 passed (fold.test.ts 11 passed with CHROMIUM_PATH set), next build clean. Before and after shots at 1440 and 390 plus the OG image in /workspace/shared/customerready/launch/.
+- Not done: SAMPLES_GALLERY_APPROVED stays false. It is a code constant, and G1 (the AZ, GA and VT registry and GNIS checks in each demo README) is still owed by a person before the flip.

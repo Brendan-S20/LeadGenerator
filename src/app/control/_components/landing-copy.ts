@@ -98,9 +98,10 @@ export const HERO_EYEBROW = "For contractors and local shops across the US";
  * The hero headline. It replaced K3-H2's "See your finished website before you
  * pay for it." (issue #26, Keeper's review of PR #27): the hero button lands on
  * the waitlist form, so no visitor can see a site before paying today. K3-H2
- * returns only when a visitor can get a preview from this page.
+ * returns only when a visitor can get a preview from this page. "Coming soon." came off
+ * on Brendan's go of 2026-10-18 (PR #50): the product no longer calls itself coming soon.
  */
-export const HERO_HEADLINE = "Websites for local trade businesses. Coming soon.";
+export const HERO_HEADLINE = "Websites for local trade businesses.";
 
 /** K3-H3, the changed subhead. Not "facts you confirm", not "No contract." */
 export const HERO_SUBHEAD =
@@ -164,9 +165,12 @@ export const STEP_AFTER = {
   cancel: "You can cancel from your account any time, with no fee and no notice period.",
 } as const;
 
-/** K3-P1. Withdrawn in any T3 commit. */
-export const PRICING_LINE =
-  "CustomerReady is being built now. This is the plan lineup we are building toward, and each plan opens for sale when its items work.";
+/**
+ * K3-P1, without its "being built now" opener (PR #50, Brendan, 2026-10-18): the
+ * product no longer calls itself coming soon. The plan-level rule stays.
+ * Withdrawn in any T3 commit.
+ */
+export const PRICING_LINE = "Each plan opens for sale when its items work.";
 
 /** 12.8 heading. */
 export const WILL_NOT_HEADING = "What we will not do";

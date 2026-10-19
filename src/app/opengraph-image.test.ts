@@ -10,9 +10,9 @@ describe("the share image route", () => {
   it("is 1200 x 630 PNG, with the approved line and alt text", () => {
     expect(size).toEqual({ width: 1200, height: 630 });
     expect(contentType).toBe("image/png");
-    expect(OG_LINE).toBe("Websites for local trade businesses across the US. Coming soon.");
+    expect(OG_LINE).toBe("Websites for local trade businesses across the US.");
     expect(alt).toBe(OG_ALT);
-    expect(alt).toBe("CustomerReady. Websites for local trade businesses across the US. Coming soon.");
+    expect(alt).toBe("CustomerReady. Websites for local trade businesses across the US.");
     for (const code of [0x2013, 0x2014]) expect(`${OG_LINE} ${alt}`).not.toContain(String.fromCharCode(code));
   });
 
