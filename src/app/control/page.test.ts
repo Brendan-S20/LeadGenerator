@@ -1402,7 +1402,7 @@ const ISSUE_26_LINES: string[] = [
 const ISSUE_26_PINNED: string[] = [
   "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
   "Join the waitlist",
-  "Websites for local trade businesses. Coming soon.",
+  "Websites for local trade businesses.",
   "A website written from what is public about your business. No made-up reviews, awards or licenses.",
   "When we open, we build your site first.",
   "We will put together a real site for your business, before anyone talks to you.",
