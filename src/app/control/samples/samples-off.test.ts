@@ -1,18 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
+import { describe, expect, it, vi } from "vitest";
 import { GET, generateStaticParams } from "./[slug]/[[...path]]/route";
 import SamplesPage from "./page";
 
+vi.mock("../_components/launch-flags", async (orig) => ({
+  ...(await orig<typeof import("../_components/launch-flags")>()),
+  SAMPLES_GALLERY_APPROVED: false,
+}));
+
 /**
  * SG9's last line: "The route is reviewed here under rule 6 with screenshots
- * at 390 and 1280 before it serves." Until that review turns the flag on, the
- * gallery and every sample page are the plain 404, noindex included.
+ * at 390 and 1280 before it serves." Keep the closed-gate behavior covered
+ * with an explicit mock even after the committed flag turns on.
  */
 describe("the sample routes while SAMPLES_GALLERY_APPROVED is off", () => {
-  it("the flag is off in the committed code", () => {
-    expect(SAMPLES_GALLERY_APPROVED).toBe(false);
-  });
-
   it("every sample page is the plain 404, with the noindex header", async () => {
     for (const [slug, path] of [
       ["tessaloma-plumbing", undefined],

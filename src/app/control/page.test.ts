@@ -1089,11 +1089,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html.slice(html.indexOf('<footer class="np-footer">'))).not.toContain(DISCLOSURE_GBP);
   });
 
-  it("privacy and terms are linked while samples stays off", async () => {
+  it("privacy, terms and the approved samples gallery are linked", async () => {
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain('href="/privacy"');
       expect(html).toContain('href="/terms"');
-      expect(html).not.toContain('href="/samples"');
+      expect(html).toContain('href="/samples"');
     }
   });
 

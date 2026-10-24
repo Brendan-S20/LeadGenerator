@@ -42,8 +42,8 @@ describe("header", () => {
     expect(html).toContain("<summary>Menu</summary>");
     expect(html).toContain('<a href="/account" class="np-signin">Sign in</a>');
     expect(html).not.toMatch(/<script|<button|onClick/i);
-    // Flags off today: no link to the gallery.
-    expect(html).not.toContain('href="/samples"');
+    // The approved gallery is linked in both responsive menus.
+    expect(html).toContain('href="/samples"');
     expect(html.match(/href="\/#pricing"/g)).toHaveLength(2);
   });
 });
@@ -78,7 +78,7 @@ describe("footer", () => {
     expect(html).not.toMatch(/\[[A-Z][A-Z ,]+\]/);
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/terms"');
-    expect(html).not.toContain('href="/samples"');
+    expect(html).toContain('href="/samples"');
     // K3-G1 (docs/03, ruling kk3): "It may render now, with the first line and the links."
     expect(html).toContain(`<p class="np-footer-google">${FOOTER_NOT_GOOGLE}</p>`);
     expect(html.indexOf(FOOTER_NOT_GOOGLE)).toBeGreaterThan(html.indexOf("np-footer-links"));

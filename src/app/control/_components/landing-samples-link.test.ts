@@ -9,7 +9,7 @@ import { HERO_SAMPLE_SLUG, SAMPLE_SHOT_ROOT, type SampleShot } from "./sample-sh
 
 /**
  * Issue #26: the home page links to `/samples` from the hero, and only while
- * `SAMPLES_GALLERY_APPROVED` is on, so the live page is unchanged today.
+ * `SAMPLES_GALLERY_APPROVED` is on. The committed state exposes the approved gallery.
  */
 
 const BASE: LandingState = landingStateFromEnv({ sent: false }, {});
@@ -35,13 +35,13 @@ const SHOT: SampleShot = {
 };
 
 describe("the hero's link to the sample gallery", () => {
-  it("the committed flag is off, and the committed state renders no link to /samples anywhere", () => {
-    expect(SAMPLES_GALLERY_APPROVED).toBe(false);
-    expect(BASE.samplesGallery).toBe(false);
+  it("the committed flag is on, and the committed state links to /samples", () => {
+    expect(SAMPLES_GALLERY_APPROVED).toBe(true);
+    expect(BASE.samplesGallery).toBe(true);
     for (const sent of [false, true]) {
       const html = view({ sent });
-      expect(html).not.toContain('href="/samples"');
-      expect(html).not.toContain(`class="hero-samples"`);
+      expect(hero(html)).toContain(LINK);
+      expect(html.match(/class="hero-samples"/g)).toHaveLength(1);
     }
   });
 
@@ -61,7 +61,9 @@ describe("the hero's link to the sample gallery", () => {
   });
 
   it("with the flag off, a planted shot changes nothing", () => {
-    expect(view({ samplesGallery: false, sampleShots: [SHOT] })).not.toContain('href="/samples"');
+    const html = view({ samplesGallery: false, sampleShots: [SHOT] });
+    expect(hero(html)).not.toContain('href="/samples"');
+    expect(html).not.toContain('class="hero-samples"');
   });
 
   it("the link's words are the gallery's own heading, not a new line", () => {

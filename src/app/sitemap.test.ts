@@ -23,12 +23,13 @@ describe("sitemap.xml on the control host", () => {
   });
 
   it("the served file follows the committed flags, with absolute URLs on the product domain", () => {
+    expect(SAMPLES_GALLERY_APPROVED).toBe(true);
     const urls = sitemap().map((e) => e.url);
     expect(urls).toEqual([
       "https://customerready.app/",
       "https://customerready.app/privacy",
       "https://customerready.app/terms",
-      ...(SAMPLES_GALLERY_APPROVED ? ["https://customerready.app/samples"] : []),
+      "https://customerready.app/samples",
     ]);
   });
 
