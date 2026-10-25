@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
-import { TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
+import { billingGateOf, TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
   FEATURE_CONDITIONS,
   FEATURE_TAG_LABELS,
   GROWTH_RECOMMENDATION_LABEL,
   mayRecommend,
+  openStatusLabel,
   PRICING_PAGE,
   tierButtonLabel,
   tierLineup,
@@ -35,8 +36,8 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  *     submit button posting a hidden `tier` field. The interactive picker,
  *     `/account` in state "claimed" or "canceled".
  *   - `anchorTo`: an anonymous visitor has nothing to submit yet. Renders
- *     "Join the waitlist" (issue #26: it lands on the waitlist form, not a
- *     purchase) as a plain anchor styled like the same button, per the
+ *     `WAITLIST_BUTTON_LABEL` (issue #26: it lands on the waitlist form, not a
+ *     purchase; issue #53: /start once that is live) as a plain anchor styled like the same button, per the
  *     queen's routing decision (docs/copy-funnel-spec.md section 8.4): the
  *     front-house landing page's ladder scrolls to `#get-started` rather
  *     than posting anywhere.
@@ -69,7 +70,8 @@ export function TierLadder({
   conditions?: FeatureConditions;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
-  void gate;
+  // Issue #53: the open pill reads "For sale now" only while live billing is on.
+  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live");
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
   // cards even when one pitch runs longer than the others.
@@ -95,7 +97,7 @@ export function TierLadder({
               <div className="tier-heading">
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
-                  <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : PRICING_PAGE.statusOpen}</span>
+                  <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : openLabel}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}

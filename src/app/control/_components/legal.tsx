@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
+import { billingGateOf, type BillingEnv } from "@/lib/providers/billing";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { contactInbox } from "./launch-flags";
 
 /**
@@ -22,6 +24,14 @@ import { contactInbox } from "./launch-flags";
  * bracket, so the page 404s rather than serve without an address or with a
  * fallback one.
  *
+ * Issue #53: a line that is true only on one side of a launch switch sits in
+ * a block between `<!-- if CONDITION -->` (or `<!-- if not CONDITION -->`)
+ * and `<!-- end if -->`, each on its own line. `resolveLegal` keeps or drops
+ * the block from `legalConditions`, so the page never says "test mode" once
+ * billing is live, or "waitlist" once /start is. Blocks do not nest. An
+ * unknown condition or an unclosed block is a problem, like a bracket. The
+ * pages are static, so a switch takes effect on the next deploy.
+ *
  * Blockquotes that begin `**Note` are draft notes and never published: they
  * are dropped here, whatever they say.
  *
@@ -40,14 +50,79 @@ export function readLegal(name: LegalName): string {
 /** Where the drafts name the contact inbox. Filled only by `resolveLegal`, only while the inbox is live. */
 export const INBOX_TOKEN = "{{CONTACT_INBOX}}";
 
-/** The file with the inbox token filled, or unchanged while `inbox` is null. There is no fallback address. */
-export function resolveLegal(md: string, inbox: string | null = contactInbox()): string {
-  return inbox ? md.split(INBOX_TOKEN).join(inbox) : md;
+/** The launch switches a legal file may key a block on (issue #53). */
+export type LegalCondition = "start_form_live" | "billing_live";
+export type LegalConditions = Readonly<Record<LegalCondition, boolean>>;
+
+/** Today's switches: `START_FORM_LIVE`, and the billing gate at `live`. */
+export function legalConditions(env: BillingEnv = process.env): LegalConditions {
+  return { start_form_live: START_FORM_LIVE, billing_live: billingGateOf(env) === "live" };
+}
+
+const BLOCK_OPEN = /^<!-- if (not )?([a-z_]+) -->$/;
+const BLOCK_CLOSE = "<!-- end if -->";
+
+function isCondition(name: string): name is LegalCondition {
+  return name === "start_form_live" || name === "billing_live";
+}
+
+/** Problems with the file's conditional blocks: unknown names, nesting, a stray or missing end. */
+function blockProblems(md: string): string[] {
+  const out: string[] = [];
+  let open = false;
+  for (const raw of md.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    const m = BLOCK_OPEN.exec(line);
+    if (m) {
+      if (open) out.push("a conditional block opens inside another");
+      if (!isCondition(m[2] as string)) out.push(`unknown condition ${m[2]}`);
+      open = true;
+    } else if (line === BLOCK_CLOSE) {
+      if (!open) out.push("an end if with no open block");
+      open = false;
+    } else if (line.startsWith("<!--")) {
+      out.push("an HTML comment that is not a conditional block");
+    }
+  }
+  if (open) out.push("a conditional block is never closed");
+  return out;
+}
+
+/** The file with its conditional blocks kept or dropped, and their marker lines removed. */
+export function resolveBlocks(md: string, conditions: LegalConditions = legalConditions()): string {
+  const out: string[] = [];
+  let keep = true;
+  for (const raw of md.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    const m = BLOCK_OPEN.exec(line);
+    if (m) {
+      const name = m[2] as string;
+      const value = isCondition(name) ? conditions[name] : false;
+      keep = m[1] ? !value : value;
+      continue;
+    }
+    if (line === BLOCK_CLOSE) {
+      keep = true;
+      continue;
+    }
+    if (keep) out.push(raw);
+  }
+  // A dropped block can leave two blank lines; the parser treats them as one, but keep the text tidy.
+  return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * The file with its blocks resolved and the inbox token filled, or the token
+ * left while `inbox` is null. There is no fallback address.
+ */
+export function resolveLegal(md: string, inbox: string | null = contactInbox(), conditions: LegalConditions = legalConditions()): string {
+  const resolved = resolveBlocks(md, conditions);
+  return inbox ? resolved.split(INBOX_TOKEN).join(inbox) : resolved;
 }
 
 /** Everything that keeps the file from publishing. Empty means it may serve (behind its flag). */
 export function legalProblems(md: string, inbox: string | null = contactInbox()): string[] {
-  const out: string[] = [];
+  const out: string[] = blockProblems(md);
   if (md.includes(INBOX_TOKEN) && !inbox) out.push("the contact inbox is not live (KK10-C1)");
   if (/\{\{(?!CONTACT_INBOX\}\})[^}]*\}\}/.test(md)) out.push("unknown {{token}}");
   for (const m of md.matchAll(/\[[A-Z][A-Z0-9 ,.'&/-]*\]/g)) out.push(`unfilled bracket ${m[0]}`);

@@ -1,8 +1,9 @@
-import { TIERS } from "@/lib/providers/billing";
+import { billingGateOf, TIERS, type BillingGate } from "@/lib/providers/billing";
 import {
   compareGroups,
   FEATURE_CONDITIONS,
   FEATURE_TAG_LABELS,
+  openStatusLabel,
   PRICING_PAGE,
   type CompareCell,
   type FeatureConditions,
@@ -16,7 +17,15 @@ import {
  * `compareGroups`, the same conditions the cards read, so a cell never says
  * included what the card tags Coming soon (PS6).
  */
-export function PricingCompare({ conditions = FEATURE_CONDITIONS }: { conditions?: FeatureConditions }) {
+export function PricingCompare({
+  conditions = FEATURE_CONDITIONS,
+  gate,
+}: {
+  conditions?: FeatureConditions;
+  /** The billing gate the caller already read (issue #53: the open pill). Defaults to the env's. */
+  gate?: BillingGate;
+}) {
+  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live");
   return (
     <div className="pc">
       <style>{CSS}</style>
@@ -33,7 +42,7 @@ export function PricingCompare({ conditions = FEATURE_CONDITIONS }: { conditions
                   <span className="pc-plan-name">{tier.name}</span>
                   <span className="pc-plan-price">${tier.priceUsd}/mo</span>
                   <span className={tier.available ? "pc-status pc-status-open" : "pc-status"}>
-                    {tier.available ? PRICING_PAGE.statusOpen : "Coming soon"}
+                    {tier.available ? openLabel : "Coming soon"}
                   </span>
                 </th>
               ))}

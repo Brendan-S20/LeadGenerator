@@ -26,6 +26,7 @@ import {
   mayRecommend,
   PRIVATE_LINK_ONLY as BILLING_PRIVATE_LINK_ONLY,
   TIER_LINEUPS,
+  TIER_SUMMARIES,
   PRICING_PAGE,
   pricingPageLines,
   tierButtonLabel,
@@ -40,6 +41,7 @@ import { PricingCompare } from "./_components/pricing-compare";
 import { TierLadder } from "./_components/tier-ladder";
 import { AccountStatusLine, stateLine } from "./account/status";
 import * as COPY from "./_components/landing-copy";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import {
   FAQ_AI,
   FAQ_CALLS,
@@ -453,16 +455,18 @@ const CONDITION_SETS: FeatureConditions[] = Array.from({ length: 1 << CONDITION_
 const ALL_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, true])) as unknown as FeatureConditions;
 const NO_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, false])) as unknown as FeatureConditions;
 /** Each Foundation line that waits on a switch, and the switch. */
-const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [
-  ["Your own domain", "domain_flow"],
-  ["Quote request form with an email for each request", "leads_reach_owner"],
-  ["Request list with CSV export", "leads_reach_owner"],
-  ["Photos from your phone, checked before they go up", "photo_links"],
-  ["Written only from facts you confirm", "fact_confirm"],
-  ["Fast on phones, with a tap-to-call bar", "phone_every_page"],
-];
+const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [["Written only from facts you confirm", "fact_confirm"]];
 /** Foundation lines that are not built and have no switch yet. */
-const NOT_BUILT_ITEMS = ["Preview of your finished site before you pay", "Search-ready schema and sitemap"];
+const NOT_BUILT_ITEMS = ["Preview of your finished site before you pay"];
+/** Issue #53 (Brendan, 2026-10-18): unbuilt items taken off Foundation, the card and every table row, rather than tagged. */
+const REMOVED_ITEMS = [
+  "Your own domain",
+  "Fast on phones, with a tap-to-call bar",
+  "Quote request form with an email for each request",
+  "Request list with CSV export",
+  "Photos from your phone, checked before they go up",
+  "Search-ready schema and sitemap",
+];
 /** Waiting today with the flags as they are. */
 const WAITING_ITEMS = CONDITIONAL_ITEMS.filter(([, c]) => !FEATURE_CONDITIONS[c]).map(([label]) => label);
 
@@ -499,13 +503,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
   it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {
     const lineup = tierLineup("foundation");
     const tag = (label: string) => lineup.features.find((f) => f.text === label)?.tag;
-    expect(WAITING_ITEMS).toEqual([
-      "Your own domain",
-      "Quote request form with an email for each request",
-      "Request list with CSV export",
-      "Photos from your phone, checked before they go up",
-      "Fast on phones, with a tap-to-call bar",
-    ]);
+    expect(WAITING_ITEMS).toEqual([]);
     for (const label of [...WAITING_ITEMS, ...NOT_BUILT_ITEMS]) expect(tag(label), label).toBe("coming_soon");
     for (const label of [
       "Written only from facts you confirm",
@@ -543,17 +541,36 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(compact(NO_CONDITIONS_MET)).not.toContain("Your domain is yours");
   });
 
-  it("the sitemap line stays Coming soon under every condition: nothing serves a sitemap", () => {
-    const sources = filesContaining("sitemapXml(").filter((f) => !f.endsWith(".test.ts"));
-    expect(sources, "a caller of sitemapXml exists: the line may come off notBuilt in that commit").toEqual([
-      join(process.cwd(), "src/lib/seo/index.ts"),
-    ]);
+  it("the preview line stays Coming soon under every condition, and the five unbuilt features are off every card and row", () => {
     for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
       for (const label of NOT_BUILT_ITEMS) {
         expect(tierLineup("foundation", conditions).features.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
         expect(compareRow(compareHtml(conditions), label), label).toContain(FOUNDATION_COMING_CELL);
       }
+      const card = ladderHtml(conditions);
+      const table = compareHtml(conditions);
+      for (const label of REMOVED_ITEMS) {
+        expect(card, label).not.toContain(label);
+        expect(table, label).not.toContain(label);
+      }
     }
+    const everyLine = [...Object.values(TIER_LINEUPS).flatMap((l) => l.features.map((f) => f.text)), ...PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label))];
+    for (const label of REMOVED_ITEMS) expect(everyLine, label).not.toContain(label);
+  });
+
+  it("issue #53: the open pill reads For sale now only while live billing is on", () => {
+    const pill = (label: string) => `<span class="status-pill status-open">${label}</span>`;
+    const live = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", gate: "live" })));
+    expect(live).toContain(pill("For sale now"));
+    for (const gate of ["test", "live_disabled", "unconfigured"] as const) {
+      const card = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", gate })));
+      expect(card, gate).toContain(pill(PRICING_PAGE.statusOpen));
+      expect(renderToStaticMarkup(createElement(PricingCompare, { gate })), gate).toContain(PRICING_PAGE.statusOpen);
+    }
+    expect(renderToStaticMarkup(createElement(PricingCompare, { gate: "live" }))).toContain("For sale now");
+    // Beside a real Choose button the pill stays Open in every mode.
+    const choosing = foundationCard(renderToStaticMarkup(createElement(TierLadder, { onAction: async () => undefined, gate: "live" })));
+    expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
   });
 
   it("the Foundation pill matches its button: Waitlist open beside the waitlist anchor, Open beside Choose", async () => {
@@ -599,21 +616,24 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     const promise = tierLineup("foundation").promise;
     expect(promise).toBe("A site written from the facts you confirm, hosted by us.");
     expect(promise).not.toMatch(/request/i);
+    // Issue #53: a call-only launch never sends requests, so the fallback became the promise.
+    expect(TIER_LINEUPS.foundation.promise).toBe(promise);
+    expect(TIER_LINEUPS.foundation.promiseUntil).toBeUndefined();
     const card = foundationCard(await landing());
     expect(card).toContain(`<p class="np-small promise">${promise}</p>`);
-    expect(card).not.toContain(TIER_LINEUPS.foundation.promise);
     expect(card).not.toMatch(/sends you every request/);
   });
 
   it("today's landing card renders the Coming soon tag on its key waiting items, and today's table on all three", async () => {
     const html = await landing();
     const card = foundationCard(html);
-    expect(card).toContain('<span class="feature-text">Your own domain<span class="planned-tag coming-tag">Coming soon</span></span>');
     expect(card).toContain(
-      '<span class="feature-text">Quote request form with an email for each request<span class="planned-tag coming-tag">Coming soon</span></span>',
+      '<span class="feature-text">Preview of your finished site before you pay<span class="planned-tag coming-tag">Coming soon</span></span>',
     );
+    for (const label of REMOVED_ITEMS) expect(card, label).not.toContain(label);
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
-    for (const label of WAITING_ITEMS) {
+    for (const label of REMOVED_ITEMS) expect(table, label).not.toContain(label);
+    for (const label of [...WAITING_ITEMS, ...NOT_BUILT_ITEMS]) {
       const row = compareRow(table, label);
       expect(row, label).toContain(FOUNDATION_COMING_CELL);
       expect(row, label).not.toContain('aria-label="Included"');
@@ -621,7 +641,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(compareRow(table, "Hosting and SSL")).toContain(FOUNDATION_INCLUDED_CELL);
   });
 
-  it("with every condition met, everything but the unbuilt line renders as included and the request promise returns", () => {
+  it("with every condition met, everything but the unbuilt line renders as included", () => {
     const lineup = tierLineup("foundation", ALL_CONDITIONS_MET);
     expect(lineup.promise).toBe(TIER_LINEUPS.foundation.promise);
     for (const feature of lineup.features) expect(feature.tag, feature.text).toBe(NOT_BUILT_ITEMS.includes(feature.text) ? "coming_soon" : null);
@@ -676,15 +696,14 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
         expect(row?.liveWhen, feature.text).toBe(feature.liveWhen);
         expect(row?.notBuilt, feature.text).toBe(feature.notBuilt);
       }
-      expect(/request/i.test(lineup.promise), JSON.stringify(conditions)).toBe(conditions.leads_reach_owner);
+      expect(/request/i.test(lineup.promise), JSON.stringify(conditions)).toBe(false);
     }
   });
 
-  it("every Foundation item that mentions requests waits on requests reaching the owner", () => {
-    for (const feature of TIER_LINEUPS.foundation.features.filter((f) => /request/i.test(f.text))) {
-      expect(feature.liveWhen, feature.text).toBe("leads_reach_owner");
-    }
-    expect(TIER_LINEUPS.foundation.features.find((f) => f.text === "Your own domain")?.liveWhen).toBe("domain_flow");
+  it("issue #53: a call-only launch, so no Foundation item or promise mentions requests or a domain", () => {
+    for (const feature of TIER_LINEUPS.foundation.features) expect(feature.text, feature.text).not.toMatch(/request|domain/i);
+    expect(TIER_LINEUPS.foundation.promise).not.toMatch(/request/i);
+    expect(TIER_SUMMARIES.foundation.coming).toBeNull();
   });
 
   it("Growth and Command are unchanged by the conditions", () => {
@@ -1414,8 +1433,13 @@ const ISSUE_26_PINNED: string[] = [
   "When we open, you will check each fact your site is built from before you pay.",
 ];
 
+/** Issue #53: the lines keyed on START_FORM_LIVE, both sides, quoted as Approved in the kk3 amendments. */
+const ISSUE_53_LINES: string[] = [COPY.HERO_BUTTON_WAITLIST, COPY.HERO_BUTTON_START, COPY.FORM_WAITLIST, COPY.FORM_START];
+const ISSUE_53_PINNED: string[] = ["Join the waitlist", "Get your site started", "Join the waitlist", "Tell us about your business"];
+
 const CORPUS = [
   ...ISSUE_26_LINES,
+  ...ISSUE_53_LINES,
   ...V6_LINES,
   ...SAMPLE_LINES,
   ...V5_LINES,
@@ -1535,6 +1559,14 @@ describe("kk3: the approved list itself", () => {
       if (/before you pay/i.test(line)) expect(line, line).toMatch(/^(When we open|You will)/);
       expect(line, line).not.toMatch(/finished (site|website)|not a proposal|you can see all of it/i);
     }
+  });
+
+  it("issue #53: both sides of the START_FORM_LIVE lines are pinned and quoted in the ruling as Approved", () => {
+    expect(ISSUE_53_LINES).toEqual(ISSUE_53_PINNED);
+    for (const line of ISSUE_53_LINES) expect(PINNED, line).toContain(line);
+    expect(COPY.HERO_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.HERO_BUTTON_WAITLIST);
+    expect(COPY.FORM_HEADING).toBe(START_FORM_LIVE ? COPY.FORM_START : COPY.FORM_WAITLIST);
+    expect(COPY.FORM_BUTTON).toBe(COPY.FORM_HEADING);
   });
 
   it("the hero price line is pinned at today's Foundation price, so a price change fails until it is ruled", () => {
@@ -2589,10 +2621,9 @@ describe("mm1 ruling: landing v6", () => {
       [ALL_ON, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
     ] as [Partial<LandingState>, string, string][]) {
       const html = text(view(state));
-      // Issue #26: tagged Coming soon while the pricing table tags the tap-to-call bar (phone_every_page).
-      const tag = state.phoneEveryPageConfirmed ? "" : '<span class="ph-soon">Coming soon</span>';
+      // Issue #53: the tap-to-call row left the pricing table, so the label carries no tag in any state.
       expect(html).toContain(
-        `<p class="np-eyebrow ph-label">${COPY.PHONE_BUTTONS_LABEL}${tag}</p><ul class="ph-rows"><li><p>${d3}</p></li><li><p>${p3}</p></li><li><p>${COPY.PHONE_TEXT}</p></li></ul>`,
+        `<p class="np-eyebrow ph-label">${COPY.PHONE_BUTTONS_LABEL}</p><ul class="ph-rows"><li><p>${d3}</p></li><li><p>${p3}</p></li><li><p>${COPY.PHONE_TEXT}</p></li></ul>`,
       );
       expect(html.split(COPY.PHONE_BUTTONS_LABEL)).toHaveLength(2);
     }
