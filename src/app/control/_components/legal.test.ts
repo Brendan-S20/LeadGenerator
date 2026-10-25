@@ -40,8 +40,9 @@ describe("the legal pages are published from final files", () => {
   it("/privacy and /terms render the final markdown", () => {
     const privacy = renderToStaticMarkup(createElement(PrivacyPage));
     const terms = renderToStaticMarkup(createElement(TermsPage));
-    // Privacy moved on 2026-10-18 with the request retention rows (issue #39); Terms did not change.
-    expect(privacy).toContain(`Effective date: October 18, 2026`);
+    // Privacy moved on 2026-10-23 (issue #55): it names the Terms acceptance kept at checkout. Terms did not change.
+    expect(privacy).toContain(`Effective date: October 23, 2026`);
+    expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     expect(terms).toContain(`Effective date: October 12, 2026`);
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);

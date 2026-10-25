@@ -3599,3 +3599,10 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Kept: Growth and Command stay Coming soon and not for sale; every unbuilt feature keeps its Coming soon or Planned tag; "Join the waitlist" and the "When we open" lines stay, because the waitlist is still the action until START_FORM_LIVE.
 - Verified: tsc clean, style scan clean, full vitest 6183 passed (fold.test.ts 11 passed with CHROMIUM_PATH set), next build clean. Before and after shots at 1440 and 390 plus the OG image in /workspace/shared/customerready/launch/.
 - Not done: SAMPLES_GALLERY_APPROVED stays false. It is a code constant, and G1 (the AZ, GA and VT registry and GNIS checks in each demo README) is still owed by a person before the flip.
+
+### 2026-10-23, Helm: Terms acceptance before payment, issue #55 (branch claude/leadgenerator-issues-52-57-m309pu-55)
+- Checkout shows "By paying you agree to our Terms and Privacy notice." with both links, directly above the pay button in every mode with a button. The Stripe session asks for `consent_collection[terms_of_service]=required` only while `STRIPE_TERMS_URL_SET` is exactly `true`.
+- `consent.terms_of_service` rides on `checkout.completed`; the webhook writes session, completion time, `TERMS_VERSION` (the /terms effective date, pinned by test) and mode to `terms_acceptances` before saving the plan, so a failed write makes Stripe retry. New table, not subscription columns, so no subscription read depends on the migration.
+- Migration 0036_terms_acceptances.sql (NOT APPLIED; apply before setting the flag). Privacy "When you pay" names the record; docs/03 carries the wording as pending Brendan.
+- Verified: tsc, style scan, full vitest, checkout shots at 390, 820, 1024, 1440 with no overflow. Sandbox 4242 run not done here: no Stripe key in this session.
+- Merge note: #52 and #53 also move the Terms date; whichever lands second moves `TERMS_VERSION` with it (the test fails until it does).

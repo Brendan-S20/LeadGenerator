@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { tierById } from "@/lib/providers/billing";
 import {
+  checkoutTermsConsentText,
   CANCEL_TERMS_LINE,
   CHECKOUT_BUTTON_LABEL,
   FAKE_CHECKOUT_BUTTON_LABEL,
@@ -64,17 +65,22 @@ describe("CheckoutView", () => {
     expectSummary(html);
   });
 
-  it("the cancel line sits directly above the button, in every mode with a button, and not without one", () => {
+  it("the cancel line, then the Terms consent line, sit directly above the button, in every mode with a button, and not without one", () => {
     expect(CANCEL_TERMS_LINE).toBe("Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.");
+    // Issue #55: the buyer is told before the button that paying is agreeing, with both pages linked.
+    const consent =
+      '<p class="np-small terms-consent">By paying you agree to our <a href="https://customerready.app/terms">Terms</a> and <a href="https://customerready.app/privacy">Privacy notice</a>.</p>';
+    expect(checkoutTermsConsentText()).toBe("By paying you agree to our Terms and Privacy notice.");
     for (const html of [render(false), render(false, { hosted: false }), render(true)]) {
       const line = html.indexOf(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>`);
       expect(line).toBeGreaterThan(-1);
       const form = html.indexOf("<form");
       expect(form).toBeGreaterThan(line);
-      // Nothing but the line sits between it and the form.
-      expect(html.slice(line, form)).toBe(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>`);
+      // Nothing but the two lines sits between the cancel line and the form.
+      expect(html.slice(line, form)).toBe(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>${consent}`);
     }
     expect(render(null)).not.toContain(CANCEL_TERMS_LINE);
+    expect(render(null)).not.toContain("By paying you agree");
   });
 
   it("live: banner A in body colors (not the warning banner) and Continue to Payment; no TEST wording, no card-fields line", () => {
