@@ -42,7 +42,8 @@ describe("the legal pages are published from final files", () => {
     const terms = renderToStaticMarkup(createElement(TermsPage));
     // Privacy moved on 2026-10-18 with the request retention rows (issue #39); Terms did not change.
     expect(privacy).toContain(`Effective date: October 18, 2026`);
-    expect(terms).toContain(`Effective date: October 12, 2026`);
+    // Issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
+    expect(terms).toContain(`Effective date: October 23, 2026`);
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
       expect(html).toContain(OPERATOR_ADDRESS_LINE_1);

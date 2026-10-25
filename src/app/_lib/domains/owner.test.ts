@@ -51,7 +51,9 @@ describe("owner domains", () => {
     expect(domainsAvailable(live, { status: "preview", publishedAt: null })).toBe(false);
     expect(domainsAvailable(live, { status: "paused", publishedAt: PUBLISHED.publishedAt })).toBe(false);
     expect(domainsAvailable(live, { status: "live", publishedAt: null })).toBe(false);
-    expect(domainsAvailable({ ...live, state: "past_due" }, PUBLISHED)).toBe(false);
+    // Issue #52 (0035): a past due site is still served while Stripe retries, so the gate matches.
+    expect(domainsAvailable({ ...live, state: "past_due" }, PUBLISHED)).toBe(true);
+    expect(domainsAvailable({ ...live, state: "canceled" }, PUBLISHED)).toBe(false);
     expect(domainsAvailable({ ...live, live: false }, PUBLISHED)).toBe(false);
     expect(domainsAvailable({ ...live, live: null }, PUBLISHED)).toBe(false);
   });

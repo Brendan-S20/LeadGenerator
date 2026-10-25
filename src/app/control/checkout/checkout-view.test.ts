@@ -65,7 +65,10 @@ describe("CheckoutView", () => {
   });
 
   it("the cancel line sits directly above the button, in every mode with a button, and not without one", () => {
-    expect(CANCEL_TERMS_LINE).toBe("Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.");
+    // Issue #52: the cancel runs to the end of the paid month.
+    expect(CANCEL_TERMS_LINE).toBe(
+      "Cancel anytime from your account. Your plan and your site run to the end of the month you paid for. We do not refund any part of a month you already paid for.",
+    );
     for (const html of [render(false), render(false, { hosted: false }), render(true)]) {
       const line = html.indexOf(`<p class="np-body cancel-terms">${CANCEL_TERMS_LINE}</p>`);
       expect(line).toBeGreaterThan(-1);

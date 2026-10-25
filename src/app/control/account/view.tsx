@@ -2,7 +2,15 @@ import type { ReactNode } from "react";
 import { tierById } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
-import { ACCOUNT_PRIVATE_LINK_LINE, cancelConfirmation, PORTAL_FAILED_LINE, UPDATE_CARD_BUTTON, UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
+import {
+  ACCOUNT_PRIVATE_LINK_LINE,
+  CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_PENDING_CHARGES_LINE,
+  cancelConfirmation,
+  PORTAL_FAILED_LINE,
+  UPDATE_CARD_BUTTON,
+  UPDATE_CARD_LINE,
+} from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { contactInbox } from "@/app/control/_components/launch-flags";
@@ -39,6 +47,12 @@ export interface AccountViewProps {
   /** The receipt rows that render, each chosen by its own receipt's flag (`receiptRows`). */
   readonly receiptRows: readonly ReceiptRowView[];
   readonly statusView: AccountStatusView;
+  /**
+   * Issue #52: the plan is set to cancel at the end of the paid period. The
+   * approved `site_line.takedown_scheduled` line with the date; set, it
+   * renders in the status card and no second cancel button renders.
+   */
+  readonly cancelScheduledLine?: string | null;
   readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string };
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
@@ -101,6 +115,7 @@ export function AccountView({
   renewal,
   receiptRows,
   statusView,
+  cancelScheduledLine,
   query,
   cancelAction,
   chooseTierAction,
@@ -154,6 +169,7 @@ export function AccountView({
 
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
+        {cancelScheduledLine ? <p className="np-body cancel-scheduled">{cancelScheduledLine}</p> : null}
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
             ruling): past due only, under the state line, the same in both
             modes and never waiting on the live flag or the read. The action
@@ -209,7 +225,7 @@ export function AccountView({
         </section>
       )}
 
-      {(subscription.state === "active" || subscription.state === "past_due") && (
+      {(subscription.state === "active" || subscription.state === "past_due") && !cancelScheduledLine && (
         <section className="cancel">
           <form action={cancelAction}>
             <button type="submit" className="np-btn np-btn-ghost cancel-btn">
@@ -217,8 +233,7 @@ export function AccountView({
             </button>
           </form>
           <p className="np-small fine">
-            Immediate. Month to month, no retention offer, no fee for canceling. Billing stops the
-            moment you confirm.
+            {CANCEL_BUTTON_FINE_PRINT}
           </p>
         </section>
       )}
@@ -317,6 +332,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   checkout_not_open: checkoutNotOpenLine(),
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
+  // Issue #52: Stripe refuses a cancel at period end while invoice items wait to be billed (L6).
+  cancel_pending_charges: CANCEL_PENDING_CHARGES_LINE,
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.
   portal_unavailable: PORTAL_FAILED_LINE,
   // L10-kk2, placeholders, only while FACT_CONFIRM_STEP_ENABLED is true

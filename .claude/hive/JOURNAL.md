@@ -3599,3 +3599,10 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Kept: Growth and Command stay Coming soon and not for sale; every unbuilt feature keeps its Coming soon or Planned tag; "Join the waitlist" and the "When we open" lines stay, because the waitlist is still the action until START_FORM_LIVE.
 - Verified: tsc clean, style scan clean, full vitest 6183 passed (fold.test.ts 11 passed with CHROMIUM_PATH set), next build clean. Before and after shots at 1440 and 390 plus the OG image in /workspace/shared/customerready/launch/.
 - Not done: SAMPLES_GALLERY_APPROVED stays false. It is a code constant, and G1 (the AZ, GA and VT registry and GNIS checks in each demo README) is still owed by a person before the flip.
+
+### 2026-10-23, Helm: cancel at period end and serve through retries, issue #52 (branch claude/leadgenerator-issues-52-57-m309pu-52)
+- The account cancel schedules `timing: "at_period_end"` through whichever provider opened the session and fires no event; the record stays active and `customer.subscription.deleted` at the period end cancels and unpublishes, as before. `pending_charges` gets its own line. While a cancel is scheduled the account page shows `site_line.takedown_scheduled` with Stripe's `cancel_at` and no second cancel button.
+- Migration 0035_serve_past_due.sql (NOT APPLIED) widens `resolve_published_tenant` and `resolve_custom_domain` to `s.state in ('active', 'past_due')`, nothing else; `servesPlanState` in publish.ts is the TypeScript reading, used by `isLiveForOwner` and `domainGate`.
+- Terms 8 and 9, `CANCEL_TERMS_LINE`, the cancel button fine print and the ops cancel line say the same thing as the code; docs/03 L10-gg6 carries the amendment. `AFTER_LAST_RETRY` stays null.
+- Open: no email at the click now (the canceled notice composes only for a canceled record). Sandbox and test-clock acceptance not run here: no Stripe key in this session.
+- Verified: tsc, style scan, full vitest. Not merged: approval: legal, billing, migration.

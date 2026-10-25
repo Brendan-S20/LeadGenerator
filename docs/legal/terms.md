@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: October 12, 2026**
+**Effective date: October 23, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -90,15 +90,13 @@ Our software, our designs and our tools stay ours. You may keep using the design
 
 ## 8. Canceling
 
-Cancel from your account page, any time. No fee, no notice period. Billing stops the moment you confirm.
+Cancel from your account page, any time. No fee, no notice period. You are not charged again. Your plan and your site stay up until the end of the period you already paid for, then your site comes down.
 
 There is no money-back guarantee. We do not refund any part of a month you already paid for.
 
-When you cancel, your site stays up for now. If that changes, we email you before it comes down.
-
 ## 9. If a payment fails
 
-If a charge fails, Stripe tries again. We will email you before anything on your site changes.
+If a charge fails, Stripe tries again for about 2 weeks. Your site stays up while it does. Update your card from your account page to stop the retries. If the last try fails, your plan ends and your site comes down.
 
 ## 10. Things you agree not to do
 
