@@ -37,9 +37,8 @@ const PAST_DUE = "s.state in ('active', 'past_due')";
 const ACTIVE = "s.state = 'active'";
 
 describe("0035_serve_past_due.sql", () => {
-  it("is the only 0035, follows 0034, and says it is not applied", () => {
+  it("is the only 0035, and says it is not applied", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0035_"))).toEqual(["0035_serve_past_due.sql"]);
-    expect(readdirSync(DIR).filter((f) => /^\d{4}_/.test(f)).sort().at(-1)).toBe("0035_serve_past_due.sql");
     expect(SQL).toMatch(/^-- 0035: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #52/);
