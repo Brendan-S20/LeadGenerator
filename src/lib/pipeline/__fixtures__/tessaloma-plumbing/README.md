@@ -9,17 +9,16 @@
 - Reviews: none. `proof.json` is an empty feed, so the gate can see it is empty (SG7). The page shows the sample reviews placeholder instead.
 - Recorded 2026-10-17 through the handoff channel (ADR-0009): `npm run handoff:emit` and `npm run handoff:ingest`, three rounds, the schemas and the QA gate unchanged, gate PASS with no finding. Claims contract 2 (ADR-0026). One agent working session (Helm) wrote the facts and answered every prompt, not a person and not a fresh session per prompt. `handoff.json` says so in `authoredBy`. Treat the copy as a demo recording, not as representative model output for prompt tuning. Cost and latency: not measured.
 
-## SG2 name check
+## SG2 / G1 name and license check, 2026-10-24
 
-SG2 names Michigan's LARA searches. This sample is in Arizona, so the record uses Arizona's own registers, as issue #43 lists them. Name checked: "Tessaloma Plumbing", and the town name "Tessaloma".
+Checked by Codex using live web search, following Brendan's task instruction that G1 is the demo business name and license collision check. Public-gallery approval: [PR #50, comment 6256409578](https://github.com/Brendan-S20/LeadGenerator/pull/50#issuecomment-6256409578), Oct 18, 2026, 7:18 PM ET.
 
-1. Web search, exact phrase: Done 2026-10-17 (issue #43). Exact-phrase searches for "Tessaloma" alone, with "Arizona" and with "plumbing" returned no US place and no business. The only hit was a Dutch dressage horse named Tessaloma, which is not a business.
-2. Arizona Corporation Commission business entity search (exact and near spellings, trade names included): To run before the flag flips.
-3. Arizona Registrar of Contractors licence search, business name, all licence classes: To run before the flag flips.
-4. USGS GNIS, to confirm no real place is named Tessaloma: To run before the flag flips.
-5. Web search for the name with "Arizona" and with "plumbing": Done 2026-10-17 as part of item 1.
+- Business: **Tessaloma Plumbing**. Stated town: **Tessaloma, Arizona** (the fixture's invented town). Trade: **plumbing**.
+- Exact queries: `"Tessaloma Plumbing" Arizona`; `"Tessaloma Plumbing" "Tessaloma" Arizona plumbing`. No results for either query; no matching real business found.
+- Broader query: `Tessaloma Arizona plumber plumbing business`. Returned unrelated businesses/directories, with no matching name or town. No collision found; no rename needed.
+- License numbers: **none** in `facts.json`, recorded copy, or the rendered demo. No fictional license is needed because the line is omitted. Existing schema and QA checks remain in force.
 
-Result: not cleared yet. Items 2 to 4 are owed by a person in a browser, with the date, the queries and the result written here, before `SAMPLES_GALLERY_APPROVED` flips. This session had no web access, so nothing above is a search result it ran.
+Result: G1 checked under the current task's web-search and license criteria. This is a web-search finding, not a claim of exhaustive registry clearance. The earlier state entity, contractor-register and GNIS checks were not run; the current task specifies the web-search check instead of those earlier manual-browser steps. The historical 2026-10-17 search record is superseded by this dated check.
 
 ## SG3 street check
 

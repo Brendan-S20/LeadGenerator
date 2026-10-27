@@ -155,23 +155,20 @@ describe.each(EVERY_SAMPLE.map((s) => [s.slug] as const))("sample %s", (slug) =>
     expect(text).toContain("SG2");
     expect(text).toContain(facts.displayName);
     expect(text).toMatch(/2026-\d\d-\d\d/);
-    expect(text).toMatch(/business entity search/i);
     expect(text).toMatch(/web search/i);
-    expect(text).toMatch(/^Result: /m);
     if (served(slug)) {
-      // Issue #43: SG2 adapted to the sample's own state. What this session
-      // could not run is marked as owed, never written as a result.
-      const registers: Record<string, RegExp[]> = {
-        AZ: [/Arizona Corporation Commission/, /Registrar of Contractors/],
-        GA: [/Georgia Secretary of State/, /Georgia roofing licence lookup/],
-        VT: [/Vermont Secretary of State/, /Office of Professional Regulation/],
-      };
-      for (const r of registers[facts.region ?? ""] ?? [/no register list for this state/]) expect(text).toMatch(r);
-      expect(text).toMatch(/USGS GNIS/);
-      expect(text).toMatch(/exact phrase: Done 2026-10-17/);
-      expect(text).toMatch(/To run before the flag flips/);
-      expect(text).toMatch(/^Result: not cleared yet\./m);
+      // Brendan's current G1 criteria: web-search the stated name, town and
+      // trade; credentials must be fake or absent. Keep the dated evidence pinned.
+      expect(text).toContain("2026-10-24");
+      expect(text).toContain(facts.city);
+      expect(text).toMatch(/Exact queries:/);
+      expect(text).toMatch(/No results for either query/);
+      expect(text).toMatch(/No collision found; no rename needed/);
+      expect(text).toMatch(/License numbers: \*\*none\*\*/);
+      expect(text).toMatch(/^Result: G1 checked/m);
     } else {
+      expect(text).toMatch(/business entity search/i);
+      expect(text).toMatch(/^Result: /m);
       expect(text).toMatch(/LARA licensee search/i);
     }
     // SG3, the street: removed from every sample rather than checked against
