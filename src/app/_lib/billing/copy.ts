@@ -2,6 +2,7 @@ import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/provide
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 
 /**
@@ -146,7 +147,8 @@ function pageCapCell(tier: TierId, kind: "servicePages" | "townPages"): string {
 export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
   foundation: {
     ship: `A site written for your business from the facts you confirm. We host it. ${FOUNDATION_PHOTO_SENTENCE}`,
-    coming: `${COMING_PREFIX} your Google Business Profile kept current and posted to, review requests to your customers, and a report of your calls and clicks.`,
+    // Issue #53: Foundation is the only plan for sale, so its card lists no upcoming items. Brendan confirms on the PR.
+    coming: null,
   },
   growth: {
     ship: "Everything in Foundation.",
@@ -160,24 +162,20 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
 
 export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
   foundation: {
-    promise: "A site written from your facts that sends you every request.",
-    promiseUntil: { liveWhen: "leads_reach_owner", text: "A site written from the facts you confirm, hosted by us." },
+    // Issue #53: launch is call-only, so "sends you every request" cannot become true. The fallback is the promise.
+    promise: "A site written from the facts you confirm, hosted by us.",
     leadIn: null,
     features: [
       // Issue #26: the waitlist form builds nothing, so no visitor sees a preview before paying yet.
       { text: "Preview of your finished site before you pay", key: true, notBuilt: true },
       { text: "Written only from facts you confirm", key: true, liveWhen: "fact_confirm" },
       { text: pageCapFeature("foundation"), key: true },
-      { text: "Your own domain", key: true, liveWhen: "domain_flow" },
-      { text: "Hosting and SSL" },
-      { text: "Fast on phones, with a tap-to-call bar", liveWhen: "phone_every_page" },
-      { text: "Quote request form with an email for each request", key: true, liveWhen: "leads_reach_owner" },
-      { text: "Request list with CSV export", liveWhen: "leads_reach_owner" },
+      // Issue #53 (Brendan, 2026-10-18): own domain, tap-to-call bar, quote form, request list, photos and
+      // schema with sitemap are not built, so they are off Foundation rather than tagged Coming soon.
+      // Keyed so the card keeps five key items once the unbuilt ones came off.
+      { text: "Hosting and SSL", key: true },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
-      { text: "Photos from your phone, checked before they go up", liveWhen: "photo_links" },
-      // No route serves a sitemap: `sitemapXml` in src/lib/seo has no caller, and a paid site is noindex at a private link.
-      { text: "Search-ready schema and sitemap", notBuilt: true },
       { text: "One change a quarter, done by us within 5 business days", key: true },
       // The domain clause left with the private link: there is no domain to own until `domain_flow`.
       { text: "Month to month, no setup fee" },
@@ -291,8 +289,13 @@ export function tierButtonLabel(tierName: string): string {
   return `Choose ${tierName}`;
 }
 
-/** Issue #26: the landing card's button only scrolls to the waitlist form, so it says that. */
-export const WAITLIST_BUTTON_LABEL = "Join the waitlist";
+/**
+ * Issue #26: the landing card's button only scrolls to the waitlist form, so it says that.
+ * Issue #53: once `START_FORM_LIVE` is on it opens /start, so it says that instead.
+ */
+export const WAITLIST_BUTTON_WAITLIST = "Join the waitlist";
+export const WAITLIST_BUTTON_START = "Get your site started";
+export const WAITLIST_BUTTON_LABEL = START_FORM_LIVE ? WAITLIST_BUTTON_START : WAITLIST_BUTTON_WAITLIST;
 
 /** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
 export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";
@@ -371,6 +374,10 @@ export const PRICING_PAGE = {
   compareFirstColumn: "Feature",
   // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
   statusOpen: "Waitlist open",
+  // Issue #53: the open plan's pill once live billing is on. Chosen by `openStatusLabel`.
+  statusForSaleNow: "For sale now",
+  // Issue #75: the open plan's pill while the start form is live and billing is not. Chosen by `openStatusLabel`.
+  statusTakingRequests: "Taking requests",
   statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",
@@ -409,13 +416,10 @@ export const PRICING_PAGE = {
         },
         { label: "Preview of your finished site before you pay", cells: all, notBuilt: true },
         { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
-        { label: "Your own domain", cells: all, liveWhen: "domain_flow" },
+        // Issue #53: the five unbuilt Foundation items came off with their card lines. Each row was `cells: all`.
         { label: "Hosting and SSL", cells: all },
-        { label: "Fast on phones, with a tap-to-call bar", cells: all, liveWhen: "phone_every_page" },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        { label: "Photos from your phone, checked before they go up", cells: all, liveWhen: "photo_links" },
-        { label: "Search-ready schema and sitemap", cells: all, notBuilt: true },
         { label: "Before and after gallery from your real jobs", cells: fromGrowth, notBuilt: true },
         { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
         { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, notBuilt: true },
@@ -425,8 +429,6 @@ export const PRICING_PAGE = {
     {
       title: "Requests and calls",
       rows: [
-        { label: "Quote request form with an email for each request", cells: all, liveWhen: "leads_reach_owner" },
-        { label: "Request list with CSV export", cells: all, liveWhen: "leads_reach_owner" },
         { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth, notBuilt: true },
         { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
         { label: "Local tracking number with a log of every call", cells: commandOnly, notBuilt: true },
@@ -474,6 +476,18 @@ export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS
   }));
 }
 
+/**
+ * The open plan's status pill beside the landing's anchor button and over the
+ * comparison table: "For sale now" only while live billing is on (issue #53).
+ * Otherwise "Taking requests" once `START_FORM_LIVE` is on, so the pill never
+ * says waitlist beside "Get your site started" (issue #75), and the shipped
+ * "Waitlist open" while it is off.
+ */
+export function openStatusLabel(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  if (billingLive) return PRICING_PAGE.statusForSaleNow;
+  return startFormLive ? PRICING_PAGE.statusTakingRequests : PRICING_PAGE.statusOpen;
+}
+
 /** The trust row a surface renders: an item whose condition is unmet is left out. */
 export function trustItems(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly string[] {
   return PRICING_PAGE.trust.filter((item) => !item.liveWhen || conditions[item.liveWhen]).map((item) => item.text);
@@ -485,6 +499,8 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.compareHeading,
     PRICING_PAGE.compareFirstColumn,
     PRICING_PAGE.statusOpen,
+    PRICING_PAGE.statusForSaleNow,
+    PRICING_PAGE.statusTakingRequests,
     PRICING_PAGE.statusForSale,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,
