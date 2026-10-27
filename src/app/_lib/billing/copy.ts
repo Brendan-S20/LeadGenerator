@@ -376,6 +376,8 @@ export const PRICING_PAGE = {
   statusOpen: "Waitlist open",
   // Issue #53: the open plan's pill once live billing is on. Chosen by `openStatusLabel`.
   statusForSaleNow: "For sale now",
+  // Issue #75: the open plan's pill while the start form is live and billing is not. Chosen by `openStatusLabel`.
+  statusTakingRequests: "Taking requests",
   statusForSale: "Open",
   included: "Included",
   notIncluded: "Not included",
@@ -476,11 +478,14 @@ export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS
 
 /**
  * The open plan's status pill beside the landing's anchor button and over the
- * comparison table: "For sale now" only while live billing is on, otherwise
- * the shipped "Waitlist open" (issue #53).
+ * comparison table: "For sale now" only while live billing is on (issue #53).
+ * Otherwise "Taking requests" once `START_FORM_LIVE` is on, so the pill never
+ * says waitlist beside "Get your site started" (issue #75), and the shipped
+ * "Waitlist open" while it is off.
  */
-export function openStatusLabel(billingLive: boolean): string {
-  return billingLive ? PRICING_PAGE.statusForSaleNow : PRICING_PAGE.statusOpen;
+export function openStatusLabel(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  if (billingLive) return PRICING_PAGE.statusForSaleNow;
+  return startFormLive ? PRICING_PAGE.statusTakingRequests : PRICING_PAGE.statusOpen;
 }
 
 /** The trust row a surface renders: an item whose condition is unmet is left out. */
@@ -495,6 +500,7 @@ export function pricingPageLines(): string[] {
     PRICING_PAGE.compareFirstColumn,
     PRICING_PAGE.statusOpen,
     PRICING_PAGE.statusForSaleNow,
+    PRICING_PAGE.statusTakingRequests,
     PRICING_PAGE.statusForSale,
     PRICING_PAGE.included,
     PRICING_PAGE.notIncluded,

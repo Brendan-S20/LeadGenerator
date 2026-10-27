@@ -8,6 +8,7 @@ import {
   type CompareCell,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 
 /**
  * The landing band's full comparison table and pricing questions, under the
@@ -25,7 +26,7 @@ export function PricingCompare({
   /** The billing gate the caller already read (issue #53: the open pill). Defaults to the env's. */
   gate?: BillingGate;
 }) {
-  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live");
+  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live", START_FORM_LIVE);
   return (
     <div className="pc">
       <style>{CSS}</style>

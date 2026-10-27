@@ -14,6 +14,7 @@ import {
   WAITLIST_BUTTON_LABEL,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 
 /**
@@ -70,8 +71,8 @@ export function TierLadder({
   conditions?: FeatureConditions;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
-  // Issue #53: the open pill reads "For sale now" only while live billing is on.
-  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live");
+  // Issue #53: the open pill reads "For sale now" only while live billing is on; #75: "Taking requests" once the start form is live.
+  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live", START_FORM_LIVE);
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
   // cards even when one pitch runs longer than the others.
