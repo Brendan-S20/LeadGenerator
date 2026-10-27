@@ -12,16 +12,12 @@ import {
   isTierId,
   sessionOpenedByFake,
   stripeBillingProvider,
-  type SubscriptionCancelResult,
+  type SubscriptionControls,
 } from "@/lib/providers/billing";
-import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import { accountReturnUrl, openCardUpdate } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
 import { ACCOUNT_SESSION_COOKIE, destroySession } from "@/app/_lib/accounts/session";
 import { originFromHeaders } from "@/app/_lib/origin";
-import { buildCanceledMessage } from "@/app/_lib/accounts/customer-notices";
-import { loadProspect } from "@/app/_lib/sites/store";
 import { currentFakeBilling, ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
 import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
@@ -150,9 +146,24 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   redirect(publicPath(hosted ? `/checkout/${encodeURIComponent(result.sessionId)}` : result.redirectPath));
 }
 
-/** Cancel: immediate, no retention tricks. Legal from "active" and
- * "past_due"; month to month is honored by there being no penalty and no
- * confirmation dark pattern, just a guarded transition and a plain result. */
+/**
+ * Cancel: at the end of the paid period, no retention tricks (issue #52,
+ * Brendan 2026-10-18). Legal from "active" and "past_due"; month to month is
+ * honored by there being no penalty and no confirmation dark pattern, just a
+ * guarded transition and a plain result.
+ *
+ * The click only schedules the cancel (`timing: "at_period_end"`). It fires
+ * no `subscription.canceled`: the record stays as it is, the site stays up,
+ * and Stripe sends `customer.subscription.deleted` when the paid period ends,
+ * which the webhook turns into the cancel and the unpublish. The account page
+ * then reads the scheduled cancel from the provider and shows the date the
+ * site comes down (`site_line.takedown_scheduled`) in place of the button.
+ *
+ * No email is sent from the click: `buildCanceledMessage` composes only for a
+ * canceled record, which this no longer is. Whether the approved notice's
+ * `at_period_end` branch goes out at the click is Brendan's and the
+ * compliance officer's call (issue #52 PR).
+ */
 export async function cancelAction(): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
@@ -167,66 +178,41 @@ export async function cancelAction(): Promise<void> {
     throw err;
   }
 
-  // The provider that opened the session stops it (L10-gg6): a fake session
-  // through the fake, any other through the Stripe adapter and its gate,
-  // whatever checkout uses now.
+  // The provider that opened the session schedules it (L10-gg6): a fake
+  // session through the fake, any other through the Stripe adapter and its
+  // gate, whatever checkout uses now.
   const sessionId = subscription.activeSessionId;
+  let outcome: CancelOutcome;
   if (sessionOpenedByFake(sessionId)) {
     // Issue #32: a fake session is never moved through the fake where the fake is not allowed.
     if (!checkoutFakeAllowed(process.env)) redirect(publicPath("/account?error=cancel_failed"));
-    await currentFakeBilling().cancelSubscription(sessionId);
-  } else if (!(await cancelOnStripe(session.slug, sessionId, subscription.tier))) {
-    redirect(publicPath("/account?error=cancel_failed"));
+    outcome = await scheduleCancel(currentFakeBilling().subscriptions, sessionId);
+  } else {
+    outcome = await scheduleCancel(stripeBillingProvider().subscriptions, sessionId);
   }
-
-  // The customer's own cancel notice, the approved `subscription_canceled`
-  // wording (INV-28 ruling 2026-09-27 item 6). Sent from here and nowhere
-  // else: never from a billing webhook. The cancel stands whether or not it
-  // can be sent (no watched reply-to, a missing fact, no sender in this
-  // deployment: `email_unavailable`, security review 2026-09-28 M2); the page
-  // itself states the canceled plan either way and never says it emailed.
-  const updated = await loadSubscription(session.slug);
-  const prospect = await loadProspect(session.slug);
-  if (prospect) {
-    const built = await buildCanceledMessage(updated, {
-      to: session.email,
-      businessName: prospect.facts.displayName,
-      tier: updated.tier,
-      test: true,
-    });
-    if (built.ok) await sendCustomerEmail(session.slug, built.message);
-  }
-
-  redirect(publicPath("/account?canceled=1"));
+  if (outcome === "pending_charges") redirect(publicPath("/account?error=cancel_pending_charges"));
+  if (outcome === "failed") redirect(publicPath("/account?error=cancel_failed"));
+  redirect(publicPath("/account?cancel=scheduled"));
 }
 
+export type CancelOutcome = "scheduled" | "pending_charges" | "failed";
+
 /**
- * The customer's own cancel of a Stripe subscription: ends it now
- * (`immediately`, ADR-0025 decision 3: no final invoice, no proration, open
- * invoices voided), then moves the record through the webhook's own handler
- * with the date Stripe reports the subscription ended. The webhook's later
- * `customer.subscription.deleted` carries that same date, so it finds the
- * event already applied. False on any billing refusal or error (the gate,
- * `invoices_not_voided`, a failed read): no record change, no notice, and a
- * repeat click finishes the job.
+ * Schedules the cancel at the end of the paid period. A repeat click on a
+ * scheduled cancel is answered unchanged by the provider and reads as
+ * scheduled. `pending_charges` (L6: Stripe would collect pending invoice items
+ * at the period end) is its own outcome, so the page says why instead of a
+ * generic failure; every other billing refusal or error is `failed`, with
+ * nothing changed.
  */
-async function cancelOnStripe(slug: string, sessionId: string, tier: Parameters<typeof handleBillingEvent>[0]["tier"] | null): Promise<boolean> {
-  let result: SubscriptionCancelResult;
+export async function scheduleCancel(controls: Pick<SubscriptionControls, "cancel">, sessionId: string): Promise<CancelOutcome> {
   try {
-    result = await stripeBillingProvider().subscriptions.cancel({ sessionId, timing: "immediately" });
+    await controls.cancel({ sessionId, timing: "at_period_end" });
+    return "scheduled";
   } catch (err) {
-    if (isBillingError(err)) return false;
+    if (isBillingError(err)) return err.code === "pending_charges" ? "pending_charges" : "failed";
     throw err;
   }
-  // Every active record has its tier; without one the webhook moves it instead.
-  if (tier === null) return true;
-  try {
-    await handleBillingEvent({ type: "subscription.canceled", sessionId, tenantSlug: slug, tier, occurredAt: result.effectiveAt, test: result.test });
-  } catch (err) {
-    // The webhook got there first: the record is already canceled.
-    if (!(err instanceof IllegalTransitionError)) throw err;
-  }
-  return true;
 }
 
 /**

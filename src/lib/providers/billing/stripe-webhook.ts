@@ -94,6 +94,12 @@ export const CheckoutCompletedObject = z.object({
   payment_status: z.string(),
   client_reference_id: z.string().nullable().optional(),
   metadata: Metadata,
+  // Issue #55: what the buyer agreed to on Stripe's page. `terms_of_service` is "accepted" only when the session required it.
+  consent: z
+    .object({ terms_of_service: z.string().nullable().optional() })
+    .passthrough()
+    .nullable()
+    .optional(),
 });
 
 export const SubscriptionDeletedObject = z.object({

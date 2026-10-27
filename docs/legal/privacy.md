@@ -62,6 +62,8 @@ If you look your business up by name in our confirm step, we send the name you t
 
 Stripe handles your card. You enter it on Stripe's page, and we never see or store the card number. We keep your plan, the dates it started, renews or ended, the amounts you paid, and the IDs Stripe gives your account and your payments. If you update your card, you do that on a Stripe page too.
 
+When you pay, we keep a record that you agreed to our Terms: the checkout it was part of, the time, and the date of the Terms you were shown.
+
 <!-- if not billing_live -->
 Billing runs in test mode today. No real card is charged.
 <!-- end if -->

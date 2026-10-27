@@ -6134,6 +6134,43 @@ and 1280 reviewed here:**
 - **L10-gg6, ROSCA (3).** The customer's own cancel, `cancelAction`, stops the subscription through the
   same adapter and gate the live key uses, proven in Stripe test mode, so "Billing stops the moment you
   confirm" is true on the first live charge.
+- **L10-gg6 and L10-gg5, amended 2026-10-23 on Brendan's decisions of 2026-10-18 (issue #52; he
+  signs off on the wording and migration 0035 on the PR, and this office reviews before merge).** The
+  owner's cancel now runs to the end of the paid period: `cancelAction` schedules
+  `timing: "at_period_end"` through the same adapter and gate, fires no `subscription.canceled`, and
+  the site comes down when Stripe's `customer.subscription.deleted` arrives at the period end and the
+  webhook unpublishes. "Billing stops the moment you confirm" is retired everywhere it stood. On a
+  failed payment the site stays up while Stripe retries (0035 lets both serving functions answer for
+  `past_due`), so L10-gg5's "Nothing on your site changes while we retry." is now true by the serving
+  rule. The lines that say so, kept in step (X1):
+  - Terms section 8: "Cancel from your account page, any time. No fee, no notice period. You are not
+    charged again. Your plan and your site stay up until the end of the period you already paid for,
+    then your site comes down." The no-refund line stays as it was.
+  - Terms section 9: "If a charge fails, Stripe tries again for about 2 weeks. Your site stays up while
+    it does. Update your card from your account page to stop the retries. If the last try fails, your
+    plan ends and your site comes down."
+  - `CANCEL_TERMS_LINE` at checkout: "Cancel anytime from your account. Your plan and your site run to
+    the end of the month you paid for. We do not refund any part of a month you already paid for."
+  - Under the account page's cancel button: "Month to month, no retention offer, no fee for canceling.
+    You are not charged again. Your plan and your site stay up until the end of the period you already
+    paid for."
+  - While a cancel is scheduled, the account page shows the approved `site_line.takedown_scheduled`
+    line ("Your site stays up until {site_off_on}.") with Stripe's `cancel_at` date, and no second
+    cancel button.
+  - `AFTER_LAST_RETRY` stays null until Brendan sets "cancel" in the Stripe Dashboard and records the
+    date.
+  - Open for this office: the `subscription_canceled` notice composes only for a canceled record, so
+    no email goes out at the click any more. Whether its approved `at_period_end` and
+    `takedown_scheduled` branches go out at the click is a separate decision.
+- **Checkout Terms acceptance, added 2026-10-23 (issue #55; Brendan signs off on the wording and
+  migration 0036 on the PR).** Directly above the pay button, whenever there is one, in every mode:
+  "By paying you agree to our Terms and Privacy notice." with both words linked to
+  customerready.app/terms and /privacy. Stripe's own required Terms checkbox
+  (`consent_collection[terms_of_service]=required`) is asked for only while `STRIPE_TERMS_URL_SET` is
+  `true`, which is set only after the Terms URL is in the Stripe account's public details. The webhook
+  stores `consent.terms_of_service`, the checkout's completion time and the Terms version (the
+  effective date printed on /terms) in `terms_acceptances` before it saves the plan. Privacy "When you
+  pay" names the record.
 
 **What blocks.** Item 2, in the next platform commit to `src/app/control/page.tsx` and before sprint gg
 closes. Everything else waits on L10, not on a merge.

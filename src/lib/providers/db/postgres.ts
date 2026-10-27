@@ -38,6 +38,7 @@ import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
 import { postgresPublishing } from "./publishing-postgres";
+import { postgresTermsAcceptances } from "./terms-acceptances-postgres";
 import {
   CALENDAR_DATE,
   byOpsSlug,
@@ -1289,6 +1290,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   const changeRequests = postgresChangeRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const publishing = postgresPublishing({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const termsAcceptances = postgresTermsAcceptances({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -2140,6 +2142,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     changeRequests,
     tenantDomains,
     publishing,
+    termsAcceptances,
   };
 }
 

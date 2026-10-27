@@ -11,7 +11,7 @@ import {
   receiptRowLive,
   receiptRowLiveNoTier,
 } from "./copy";
-import { noticeDate, RECEIPT_NOTICE } from "./notices";
+import { canceledSiteLine, noticeDate, RECEIPT_NOTICE } from "./notices";
 
 /**
  * Which account page line renders, for the live billing lines and the
@@ -164,3 +164,15 @@ export function receiptRows(receipts: readonly ReceiptLine[], now: Date = new Da
 
 /** The pinned receipt's `paid_line.live`, for the test that proves the no-tier row is it. */
 export const RECEIPT_PAID_LINE_LIVE = PAID_LINE_LIVE;
+
+/**
+ * Issue #52: while the plan is set to cancel at the end of the paid period,
+ * the approved `site_line.takedown_scheduled` line with Stripe's `cancel_at`
+ * date. Null without a read, or with no cancel scheduled; a failed read says
+ * nothing and the cancel button stays, since a repeat click is answered
+ * unchanged.
+ */
+export function scheduledCancelLine(read: BillingRead | null, now: Date, timeZone: string): string | null {
+  if (!read || read.kind !== "read" || !read.inspection.cancelScheduled || !read.inspection.cancelAt) return null;
+  return canceledSiteLine({ kind: "takedown_scheduled", offOn: read.inspection.cancelAt }, now, timeZone);
+}

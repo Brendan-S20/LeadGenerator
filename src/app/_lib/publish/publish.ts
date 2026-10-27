@@ -178,7 +178,17 @@ export async function unpublishTenant(
   }
 }
 
-/** Whether the tenant reads as live to the owner: status live, published, on an active plan. */
+/**
+ * The plan states a published site is served on: active, and past due while
+ * Stripe retries a failed payment (issue #52, Brendan 2026-10-18). The same
+ * test as `s.state in ('active', 'past_due')` in `resolve_published_tenant`
+ * and `resolve_custom_domain` (migration 0035). A canceled plan is never served.
+ */
+export function servesPlanState(state: SubscriptionRecord["state"]): boolean {
+  return state === "active" || state === "past_due";
+}
+
+/** Whether the tenant reads as live to the owner: status live, published, on a plan the site is served on. */
 export function isLiveForOwner(state: { status: TenantStatus; publishedAt: string | null }, sub: Pick<SubscriptionRecord, "state">): boolean {
-  return state.status === "live" && state.publishedAt !== null && sub.state === "active";
+  return state.status === "live" && state.publishedAt !== null && servesPlanState(sub.state);
 }

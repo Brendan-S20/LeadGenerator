@@ -12,6 +12,7 @@ import {
   type StoreRoot,
   type SubscriptionRecord,
 } from "./store";
+import { recordTermsAcceptance, TERMS_VERSION } from "./terms-acceptance";
 
 /**
  * The subscription's own webhook handler. Registered with
@@ -137,6 +138,16 @@ export async function handleBillingEvent(
       // (past_due to active is legal, but only through a paid invoice).
       if (protectsPlan(record)) throw new IllegalTransitionError(record.state, "active");
       assertTransition(record.state, "active");
+      // Issue #55: the buyer's Terms acceptance, stored before the record is
+      // saved. A failed write throws, nothing is saved, and Stripe retries the
+      // event; a retry writes the same session's row once.
+      if (event.termsOfService === "accepted") {
+        await recordTermsAcceptance(
+          event.tenantSlug,
+          { sessionId: event.sessionId, termsOfService: "accepted", acceptedAt: event.occurredAt, termsVersion: TERMS_VERSION, live: eventLive },
+          root,
+        );
+      }
       applyCheckoutCompleted(record, event);
       break;
     }
