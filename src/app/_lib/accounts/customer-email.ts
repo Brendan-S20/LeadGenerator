@@ -2,6 +2,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
+import { alertProductionError } from "@/app/_lib/ops/error-alert";
 
 /**
  * The sender for every email a customer receives from the control app: the
@@ -43,7 +44,17 @@ export async function sendCustomerEmail(
   sender: CustomerEmailSender | null = customerEmailSender(),
 ): Promise<CustomerSendResult> {
   refuseSampleTenant(slug, "transactional_email");
-  if (!sender) return { ok: false, reason: "email_unavailable" };
-  await sender.send(message);
+  // Issue #57: a sign-in or receipt email that cannot send reaches ops, at most once an hour per kind.
+  const watched = message.template === "magic_link" ? "magic_link_email" : message.template === "receipt" ? "receipt_email" : null;
+  if (!sender) {
+    if (watched) await alertProductionError({ failure: watched, route: "/email/customer", slug, error: "email_unavailable" });
+    return { ok: false, reason: "email_unavailable" };
+  }
+  try {
+    await sender.send(message);
+  } catch (err) {
+    if (watched) await alertProductionError({ failure: watched, route: "/email/customer", slug, error: err });
+    throw err;
+  }
   return { ok: true };
 }

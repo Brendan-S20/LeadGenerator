@@ -39,6 +39,7 @@ import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
 import type {
   DuplicateCheckoutAlertData,
+  ProductionErrorAlertData,
   EmailMessage,
   IntakePurgeAlertData,
   IntakeReceivedAlertData,
@@ -235,9 +236,42 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
 function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
   if (data.kind === "lead_purge_unfinished") return renderLeadPurgeAlert(data);
   if (data.kind === "duplicate_checkout") return renderDuplicateCheckoutAlert(data);
+  if (data.kind === "production_error") return renderProductionErrorAlert(data);
   if (data.kind === "intake_received") return renderIntakeReceivedAlert(data);
   if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
+}
+
+/** What each production failure is, in words, for the subject and the first line. */
+const PRODUCTION_FAILURE_LABELS: Readonly<Record<ProductionErrorAlertData["failure"], string>> = {
+  stripe_webhook: "the Stripe webhook failed after its signature check",
+  generation: "a site generation failed",
+  publish: "a publish failed",
+  unpublish: "an unpublish failed",
+  magic_link_email: "a sign-in email did not send",
+  receipt_email: "a receipt email did not send",
+  cron: "a scheduled job did not answer 200",
+};
+
+/** Issue #57. Identifiers only: the failure, the route, the tenant slug if any, the error class, the time in Eastern. */
+function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: string; text: string } {
+  const label = PRODUCTION_FAILURE_LABELS[data.failure];
+  const eastern = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    dateStyle: "medium",
+    timeStyle: "long",
+  }).format(data.at);
+  const lines = [
+    `In production, ${label}.`,
+    "",
+    `Route: ${data.route}`,
+    `Tenant: ${data.slug ?? "none"}`,
+    `Error: ${data.errorClass}`,
+    `When: ${eastern}`,
+    "",
+    "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
+  ];
+  return { subject: `CustomerReady ops alert: ${label}`, text: lines.join("\n") };
 }
 
 /** Issue #38. Identifiers only: the tenant, the two sessions, the event and the mode. The runbook says who acts. */

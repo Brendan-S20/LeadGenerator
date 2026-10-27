@@ -7,6 +7,7 @@ import { IllegalTransitionError } from "@/app/_lib/billing/state";
 import { BillingModeMismatchError, ForeignSubscriptionEventError, handleBillingEvent } from "@/app/_lib/billing/webhook";
 import { controlDomainOf } from "@/app/_lib/origin";
 import { alertDuplicateCheckout, defaultDuplicateAlertDeps } from "@/app/_lib/ops/duplicate-checkout-alert";
+import { alertProductionError } from "@/app/_lib/ops/error-alert";
 
 /**
  * The signed Stripe webhook (ADR-0031). Stripe POSTs here; nothing else can
@@ -127,6 +128,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       ms: 0,
       reason: typeof kind === "string" && /^[a-z_]{1,40}$/.test(kind) ? kind : err instanceof Error ? err.name.replace(/[^A-Za-z]/g, "").slice(0, 40) : "unknown",
     });
+    // Issue #57: a 5xx after the signature check reaches ops, at most once an hour.
+    await alertProductionError({ failure: "stripe_webhook", route: "/api/billing/stripe", error: err });
     return new NextResponse(null, { status: 500 });
   }
 }

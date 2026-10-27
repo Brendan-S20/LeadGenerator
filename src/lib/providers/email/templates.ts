@@ -509,6 +509,36 @@ export interface IntakePurgeAlertData {
   readonly reason: "no_delete_grant" | "failed";
 }
 
+/**
+ * Issue #57: a production failure ops would otherwise only see in the Vercel
+ * logs. IDENTIFIERS ONLY: which failure from a closed list, the route or job,
+ * the tenant slug when there is one, the error's class (never its message,
+ * which could carry anything), and the time. At most one per failure kind per
+ * hour, decided by the caller before this is built.
+ */
+export const PRODUCTION_ERROR_FAILURES = [
+  "stripe_webhook",
+  "generation",
+  "publish",
+  "unpublish",
+  "magic_link_email",
+  "receipt_email",
+  "cron",
+] as const;
+export type ProductionErrorFailure = (typeof PRODUCTION_ERROR_FAILURES)[number];
+
+export interface ProductionErrorAlertData {
+  readonly kind: "production_error";
+  readonly failure: ProductionErrorFailure;
+  /** The route or job, a fixed path such as `/api/billing/stripe`. Never a URL with a query. */
+  readonly route: string;
+  /** The tenant's slug, or null. No other customer data. */
+  readonly slug: string | null;
+  /** The thrown value's class (and a billing error's kind), or a status like `http_500`. */
+  readonly errorClass: string;
+  readonly at: Date;
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
 export type OpsAlertPayload =
   | OpsAlertData
@@ -516,7 +546,8 @@ export type OpsAlertPayload =
   | LeadPurgeAlertData
   | DuplicateCheckoutAlertData
   | IntakeReceivedAlertData
-  | IntakePurgeAlertData;
+  | IntakePurgeAlertData
+  | ProductionErrorAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -586,6 +617,16 @@ export function buildIntakeReceivedAlert(data: IntakeReceivedAlertData, env: Rea
  * when `OPS_ALERT_TO` is unset or malformed. The caller is the cron route.
  */
 export function buildIntakePurgeAlert(data: IntakePurgeAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The production failure alert (issue #57), under the same O1 to O3 rules:
+ * the recipient is `OPS_ALERT_TO` and nowhere else, identifiers only, no
+ * reply-to. Null when the variable is unset or malformed. The caller lives in
+ * `src/app/_lib/ops`.
+ */
+export function buildProductionErrorAlert(data: ProductionErrorAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 

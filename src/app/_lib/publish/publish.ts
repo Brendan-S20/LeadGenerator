@@ -8,6 +8,7 @@ import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
 import { publishStore, type PublishStore } from "./store";
+import { alertProductionError } from "@/app/_lib/ops/error-alert";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -143,7 +144,9 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     await store.setState(slug, { status: "live", publishedAt });
     await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
     return { ok: true, publishedAt, ref: site.ref };
-  } catch {
+  } catch (err) {
+    // Issue #57: a publish that threw (never a refusal) reaches ops, at most once an hour.
+    await alertProductionError({ failure: "publish", route: "/publish", slug, error: err });
     return refuse("unavailable");
   }
 }
@@ -169,7 +172,8 @@ export async function unpublishTenant(
     await store.setState(slug, { status: STATUS_FOR[cause] });
     await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
     return "unpublished";
-  } catch {
+  } catch (err) {
+    await alertProductionError({ failure: "unpublish", route: "/publish/unpublish", slug, error: err });
     return "failed";
   }
 }

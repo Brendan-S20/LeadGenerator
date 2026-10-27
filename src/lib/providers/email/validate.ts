@@ -23,6 +23,7 @@ import {
   isStockRemovedPositionId,
   isStockWithdrawReason,
   OPS_ALERT_MAX_ROWS,
+  PRODUCTION_ERROR_FAILURES,
   OPS_ALERT_TO_ENV,
   opsAlertRecipient,
   requiresReplyTo,
@@ -238,6 +239,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (kind === "duplicate_checkout") return duplicateCheckoutAlertProblemOf(data, invalid);
   if (kind === "intake_received") return intakeReceivedAlertProblemOf(data, invalid);
   if (kind === "intake_purge_unfinished") return intakePurgeAlertProblemOf(data, invalid);
+  if (kind === "production_error") return productionErrorAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -259,6 +261,27 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
     if (typeof r.actionClass !== "string" || !ACTION_CLASS.test(r.actionClass)) return invalid("row classes are action_class values");
     if (!isDate(r.performedAt)) return invalid("row times are valid times");
   }
+  return null;
+}
+
+const PRODUCTION_ERROR_KEYS = ["at", "errorClass", "failure", "kind", "route", "slug"];
+/** A fixed path: letters, digits, slashes, hyphens, underscores and brackets. No query, no host. */
+const ROUTE_PATH = /^\/[A-Za-z0-9/_\-[\]]{1,120}$/;
+const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9_.]{0,63}$/;
+
+/**
+ * The production failure kind (issue #57): identifiers only. Exactly its six
+ * keys; a failure from the closed list; a route path; a tenant slug or null;
+ * an error class; a time.
+ */
+function productionErrorAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, PRODUCTION_ERROR_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { failure: unknown; route: unknown; slug: unknown; errorClass: unknown; at: unknown };
+  if (typeof d.failure !== "string" || !(PRODUCTION_ERROR_FAILURES as readonly string[]).includes(d.failure)) return invalid("names a failure from the closed list");
+  if (typeof d.route !== "string" || !ROUTE_PATH.test(d.route)) return invalid("names a route path");
+  if (d.slug !== null && (typeof d.slug !== "string" || !SLUG.test(d.slug))) return invalid("names a tenant slug or null");
+  if (typeof d.errorClass !== "string" || !ERROR_CLASS.test(d.errorClass)) return invalid("names an error class, never a message");
+  if (!isDate(d.at)) return invalid("needs the time it failed");
   return null;
 }
 
