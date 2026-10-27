@@ -6,10 +6,19 @@
  * link, beside the button, before submission). ADR-0032 decision 7.
  */
 
-export const START_EYEBROW = "Join the waitlist";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+
+/**
+ * Issue #53: the eyebrow, lead and page title are keyed on `START_FORM_LIVE`,
+ * so the form never says "waitlist" once it is the real way in, and never says
+ * "we build your site" while it is not.
+ */
+export const START_EYEBROW = START_FORM_LIVE ? "Get your site started" : "Join the waitlist";
 export const START_HEADING = "Tell us about your business";
-export const START_LEAD =
-  "We are not building sites yet. When we are, we build yours from these answers. A person reads every request and replies by email. Sending it is free.";
+export const START_LEAD = START_FORM_LIVE
+  ? "We build your site from these answers. A person reads every request and replies by email. Sending it is free."
+  : "We are not building sites yet. When we are, we build yours from these answers. A person reads every request and replies by email. Sending it is free.";
+export const START_TITLE = START_FORM_LIVE ? "Get your site started | CustomerReady" : "Join the waitlist | CustomerReady";
 
 export const START_SECTIONS = {
   business: "Your business",

@@ -103,7 +103,6 @@ import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } 
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
 import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
-import { START_HEADING } from "../start/copy";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
 import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
@@ -369,7 +368,7 @@ export function Landing({ state }: { state: LandingState }) {
               <p className="np-lead sec-lead">{PRICING_LINE}</p>
             </div>
             <TierLadder anchorTo={WAITLIST_HREF} gate={state.gate} compact />
-            <PricingCompare />
+            <PricingCompare gate={state.gate} />
           </div>
         </section>
 
@@ -494,7 +493,6 @@ function StartLink() {
     <div className="ask">
       <p className="np-eyebrow">Get started</p>
       <h2 className="np-h1">{FORM_HEADING}</h2>
-      <p className="np-lead">{START_HEADING}</p>
       <p>
         <a className="np-btn np-btn-on-ink" href={WAITLIST_HREF}>
           {FORM_BUTTON}
@@ -947,11 +945,8 @@ function OnAPhone({ state, wireFull }: { state: LandingState; wireFull: boolean 
         <div className={`ph-cols ph-cols-${cols}`}>
           <div className="ph-col">
             <PhoneDrawing full={wireFull} />
-            {/* Issue #26: the pricing table tags the tap-to-call bar Coming soon under the same flag, so this column does too. */}
-            <p className="np-eyebrow ph-label">
-              {PHONE_BUTTONS_LABEL}
-              {state.phoneEveryPageConfirmed ? null : <span className="ph-soon">Coming soon</span>}
-            </p>
+            {/* Issue #53: the tap-to-call row left the pricing table, so this column no longer carries its tag. */}
+            <p className="np-eyebrow ph-label">{PHONE_BUTTONS_LABEL}</p>
             <ul className="ph-rows">
               {callRows.map((t) => (
                 <li key={t}>
@@ -1590,7 +1585,6 @@ export const LANDING_CSS = minifyCss(`
 .ph-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ph-col{display:grid;gap:12px;align-content:start}
 .ph-label{margin-top:12px}
-.ph-soon{display:inline-block;margin-left:8px;vertical-align:1px;padding:1px 7px;border:1px dashed var(--np-ink-muted);border-radius:var(--np-radius-pill);color:var(--np-ink-muted);font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.02em;text-transform:none;white-space:nowrap}
 .ph-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--np-line)}
 .ph-rows li{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--np-line)}
 .ph-rows li::before{content:"";flex:0 0 auto;width:8px;height:8px;margin-top:.62em;border-radius:50%;background:var(--np-accent)}

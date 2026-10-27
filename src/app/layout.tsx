@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/next";
 import { DEFAULT_CONTROL_DOMAIN } from "./_lib/origin";
+import { START_FORM_LIVE } from "./_lib/intake/flag";
 
-const DESCRIPTION =
+/**
+ * Issue #53: the waitlist line goes with the waitlist. Once `START_FORM_LIVE`
+ * is on, the description states the offer and no longer says we are building.
+ */
+const DESCRIPTION_WAITLIST =
   "CustomerReady is building websites for local trade businesses anywhere in the US. Join the waitlist.";
+const DESCRIPTION_START =
+  "Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.";
+const DESCRIPTION = START_FORM_LIVE ? DESCRIPTION_START : DESCRIPTION_WAITLIST;
 
 /**
  * `og:image` comes from `./opengraph-image.tsx` (issue #26); Next adds it to
