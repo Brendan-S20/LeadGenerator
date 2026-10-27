@@ -2740,6 +2740,18 @@ shows nothing a real tenant with the same facts would not get today:
   North.
 - No Coming feature is shown as working.
 
+**Amendment 2026-10-27, issue #82, the three served samples carry stock hero photos.** Brendan's GO in
+writing (issue #82, Oct 27 2026) makes one exception to the second and third bullets above, for
+`tessaloma-plumbing`, `cobbanridge-roofing` and `halvernook-heating-cooling` only. Each page whose hero
+already has an image slot draws one Pexels photo through the owner hero position, alt beginning "Stock
+photo:", with no face in close up and no brand or product mark, and `/samples` says the photos are
+stock. Cobbanridge's gallery stays empty, cards and before and after pair: a photo over a card that
+names a job is fake job proof. All photo-free pages still pass one unchanged `gateServedBytes` call
+together; each photo page is then gated again on its own, and only the two INV-29 S5 position findings
+for that page's own photo are let through. Real tenants,
+the test sample fixtures and any other sample are unchanged. Record and limits:
+`docs/adr/0037-samples-stock-photo-exception.md`.
+
 **SG8, INV-9 in spirit.** Each sample passes the QA gate against its own facts. Nothing on the gallery,
 the landing page or outbound calls a sample a customer, client, launch, result or case study, counts
 samples as sites built, or quotes a sample's owner about CustomerReady.
