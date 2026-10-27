@@ -94,10 +94,10 @@ describe("the webhook stores the acceptance with the plan", () => {
 describe("Db.termsAcceptances (fake)", () => {
   it("records per tenant, one row per session, newest last, and refuses a bad row", async () => {
     const db = fakeDb({ seed: { tenants: [{ slug: SLUG }, { slug: "other-co" }] } });
-    const input = { sessionId: SESSION, termsOfService: "accepted" as const, acceptedAt: new Date("2026-10-23T18:00:00.000Z"), termsVersion: "2026-10-12", live: true };
+    const input = { sessionId: SESSION, termsOfService: "accepted" as const, acceptedAt: new Date("2026-10-23T18:00:00.000Z"), termsVersion: "2026-10-23", live: true };
     await db.termsAcceptances.record(SLUG, input);
     await db.termsAcceptances.record(SLUG, input);
-    expect(await db.termsAcceptances.latest(SLUG)).toMatchObject({ sessionId: SESSION, live: true, termsVersion: "2026-10-12" });
+    expect(await db.termsAcceptances.latest(SLUG)).toMatchObject({ sessionId: SESSION, live: true, termsVersion: "2026-10-23" });
     expect(await db.termsAcceptances.latest("other-co")).toBeNull();
     for (const bad of [{ sessionId: "sub_1" }, { termsVersion: "October 12" }, { acceptedAt: new Date("nope") }]) {
       await expect(db.termsAcceptances.record(SLUG, { ...input, ...bad }), JSON.stringify(bad)).rejects.toMatchObject({ kind: "invalid_request" });

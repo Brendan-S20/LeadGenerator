@@ -17,6 +17,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## What we collect, and why
 
+<!-- if not start_form_live -->
 ### When you join the waitlist on our home page
 
 We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.
@@ -28,6 +29,14 @@ To stop the form being flooded, we count requests per hour from each network add
 We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.
 
 To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.
+<!-- end if -->
+<!-- if start_form_live -->
+### When you send us the form at /start
+
+We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.
+
+To stop the form being flooded, we count requests per hour from each network address and each email. Our server log keeps only the time.
+<!-- end if -->
 
 ### When we build a preview for a business that did not ask
 
@@ -55,7 +64,9 @@ Stripe handles your card. You enter it on Stripe's page, and we never see or sto
 
 When you pay, we keep a record that you agreed to our Terms: the checkout it was part of, the time, and the date of the Terms you were shown.
 
+<!-- if not billing_live -->
 Billing runs in test mode today. No real card is charged.
+<!-- end if -->
 
 ### When you send us photos
 
@@ -96,6 +107,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Stripe | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
 | Google | Finds your business listing when you look it up |
+| Google | Sends our email, including sign-in links |
 | Email providers | Send email about your account and our service |
 
 We also use a free photo library for some photos on sites. We download those photos to our own storage, so the library never learns who visits your site.
