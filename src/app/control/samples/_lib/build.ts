@@ -142,12 +142,12 @@ export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSampl
   const blockers: string[] = [];
   const blockersOf = (gate: ReturnType<typeof gateServedBytes>) =>
     gate.qa.findings.filter((f) => f.severity === "blocker").map((f) => `QA ${f.rule} at ${f.where}: ${f.detail}`);
+  // Every page first renders and gates exactly as before #82: no photos, all
+  // pages in one `gateServedBytes` call (so the cross-page checks see the
+  // whole site), the full gate, nothing skipped or relaxed (docs/03, kk3).
+  for (const page of inputs.pages) rendered[page.path] = renderSite(renderInputFor(inputs, ctx, page.path));
+  blockers.push(...blockersOf(gateServedBytes({ inputs, pages: { ...rendered }, ...ctx })));
   for (const page of inputs.pages) {
-    // Every page first renders and gates exactly as before: no photos, the
-    // full gate, nothing skipped or relaxed (docs/03, kk3).
-    const plate = renderSite(renderInputFor(inputs, ctx, page.path));
-    blockers.push(...blockersOf(gateServedBytes({ inputs, pages: { [page.path]: plate }, ...ctx })));
-    rendered[page.path] = plate;
     // Issue #82: a served sample's page with a stock hero photo renders again
     // with it and runs the same full gate on those bytes. The only findings
     // let through are the two INV-29 S5 position findings the exception
