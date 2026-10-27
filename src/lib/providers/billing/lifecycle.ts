@@ -283,6 +283,19 @@ export function liveBillingEnabled(env: BillingEnv): boolean {
   return env[BILLING_LIVE_ENABLED_ENV]?.trim() === "true";
 }
 
+/**
+ * Issue #55: Stripe's own required Terms checkbox (`consent_collection
+ * [terms_of_service]=required`) needs a Terms URL in the Stripe account's
+ * public details, and a session asked for it without one fails. So the
+ * checkbox is asked for only once someone has set that URL in the account the
+ * key belongs to and then set this to exactly `true`.
+ */
+export const STRIPE_TERMS_URL_SET_ENV = "STRIPE_TERMS_URL_SET";
+
+export function stripeTermsUrlSet(env: BillingEnv): boolean {
+  return env[STRIPE_TERMS_URL_SET_ENV]?.trim() === "true";
+}
+
 function keyMode(key: string): "test" | "live" | null {
   if (/^(sk|rk)_test_[A-Za-z0-9]+/.test(key)) return "test";
   if (/^(sk|rk)_live_[A-Za-z0-9]+/.test(key)) return "live";

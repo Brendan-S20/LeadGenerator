@@ -159,6 +159,7 @@ import {
   assertSessionId,
   gatedSecretKey,
   liveBillingEnabled,
+  stripeTermsUrlSet,
   liveDisabled,
   SUBSCRIPTION_STATUSES,
   type BillingEnv,
@@ -935,6 +936,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       ["success_url", `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}checkout_session={CHECKOUT_SESSION_ID}`],
       ["cancel_url", returnUrl],
     ]);
+    // Issue #55: Stripe's own required Terms checkbox, only once the account has a Terms URL (`STRIPE_TERMS_URL_SET`).
+    if (stripeTermsUrlSet(e)) params.append("consent_collection[terms_of_service]", "required");
     const idempotencyKey =
       typeof args.dedupeScope === "string" && args.dedupeScope !== ""
         ? checkoutIdempotencyKey({ tenantSlug, tier, price, returnUrl, scope: args.dedupeScope, at: now() })
@@ -1139,7 +1142,10 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (!isAvailableTierId(tier)) return { ignore: "tier_not_for_sale" };
         const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
         if (PRICE_ID.test(expectedPrice) && (await checkoutLinePrice(e, session.id)) !== expectedPrice) return { ignore: "price_mismatch" };
-        return { event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
+        const termsOfService = session.consent?.terms_of_service === "accepted" ? "accepted" : null;
+        return {
+          event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId, termsOfService },
+        };
       }
       case "customer.subscription.deleted": {
         const sub = parseObject(SubscriptionDeletedObject, event);

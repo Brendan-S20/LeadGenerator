@@ -4,6 +4,7 @@ import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
+import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
 
 /**
  * Funnel copy for billing and checkout. Canonical source:
@@ -273,10 +274,33 @@ export const FAKE_CHECKOUT_BUTTON_LABEL = "Confirm Plan, Test Mode";
 
 /**
  * Above the checkout button in every mode (Keeper's copy QA on PR #28, item
- * 4). Cancel is immediate with no proration (ADR-0025 decision 3), and Terms
- * section 8 refunds no part of a paid month.
+ * 4). Issue #52 (Brendan, 2026-10-18): the owner's cancel runs to the end of
+ * the paid period, and Terms section 8 refunds no part of a paid month.
  */
-export const CANCEL_TERMS_LINE = "Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.";
+export const CANCEL_TERMS_LINE =
+  "Cancel anytime from your account. Your plan and your site run to the end of the month you paid for. We do not refund any part of a month you already paid for.";
+
+/**
+ * Issue #55: directly above the pay button whenever there is one, so the
+ * buyer is told before paying that paying is agreeing. Both links are the
+ * product domain's own pages, so the words match what Stripe's required box
+ * points to once `STRIPE_TERMS_URL_SET` is on.
+ */
+export const CHECKOUT_TERMS_CONSENT = {
+  before: "By paying you agree to our ",
+  terms: "Terms",
+  between: " and ",
+  privacy: "Privacy notice",
+  after: ".",
+  termsHref: `https://${DEFAULT_CONTROL_DOMAIN}/terms`,
+  privacyHref: `https://${DEFAULT_CONTROL_DOMAIN}/privacy`,
+} as const;
+
+/** The consent line as one sentence, for tests and any plain-text surface. */
+export function checkoutTermsConsentText(): string {
+  const c = CHECKOUT_TERMS_CONSENT;
+  return `${c.before}${c.terms}${c.between}${c.privacy}${c.after}`;
+}
 
 /** Verbatim, section 2: "Growth labeled 'Our recommendation' (attributed to
  * us, never dressed as a customer count)." Rendered only where `mayRecommend`

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
-import { unpublishTenant } from "@/app/_lib/publish/publish";
+import { isLiveForOwner, unpublishTenant } from "@/app/_lib/publish/publish";
 import { emptySubscription, saveSubscription, type StoreRoot } from "./store";
 import { handleBillingEvent } from "./webhook";
 
@@ -48,9 +48,40 @@ describe("handleBillingEvent and publishing", () => {
     expect(seen).toEqual([]);
   });
 
-  it("a failed payment leaves the tenant live: the SQL rule stops serving while past due, and a recovery serves again", async () => {
-    await handleBillingEvent(event("payment.failed"), root, { unpublish });
+  it("a failed payment leaves the tenant live and served while Stripe retries (issue #52, 0035)", async () => {
+    const failed = await handleBillingEvent(event("payment.failed"), root, { unpublish });
+    expect(failed.record.state).toBe("past_due");
     expect((await store.state(SLUG)).status).toBe("live");
+    expect(isLiveForOwner(await store.state(SLUG), failed.record)).toBe(true);
+    expect(await store.latestEvent(SLUG)).toBeNull();
+  });
+
+  it("a recovered payment moves past due back to active with no change to the site", async () => {
+    await handleBillingEvent(event("payment.failed"), root, { unpublish });
+    const before = await store.state(SLUG);
+    const paid = {
+      type: "invoice.paid",
+      sessionId: "cs_live_1",
+      tenantSlug: SLUG,
+      invoiceId: "in_1recovered",
+      amountPaidCents: 29900,
+      currency: "usd",
+      tier: "growth",
+      billingReason: "subscription_cycle",
+      occurredAt: new Date("2026-10-20T12:00:00.000Z"),
+      test: false,
+    } as BillingEvent;
+    const recovered = await handleBillingEvent(paid, root, { unpublish });
+    expect(recovered.record.state).toBe("active");
+    expect(await store.state(SLUG)).toEqual(before);
+    expect(await store.latestEvent(SLUG)).toBeNull();
+  });
+
+  it("the site comes down only when the subscription cancels after the last retry", async () => {
+    await handleBillingEvent(event("payment.failed"), root, { unpublish });
+    await handleBillingEvent(event("subscription.canceled"), root, { unpublish });
+    expect((await store.state(SLUG)).status).toBe("offboarding");
+    expect(isLiveForOwner(await store.state(SLUG), { state: "canceled" })).toBe(false);
   });
 
   it("a failed unpublish never fails the billing event", async () => {

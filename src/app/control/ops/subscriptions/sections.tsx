@@ -205,7 +205,8 @@ const WHAT: Readonly<Record<CustomerWriteAction, string>> = {
   pause:
     "Pause stops billing collection at the provider: invoices made while paused are voided, so the customer owes nothing for the paused time. The site stays up. The customer is sent the approved pause notice after the provider confirms.",
   cancel:
-    "Cancel ends the subscription at the provider. Immediately voids its open invoices; at period end lets the paid period run out. The site stays up. The customer is sent the approved cancel notice after the provider confirms.",
+    // Issue #52: each timing says what happens to the site. The webhook unpublishes on the provider's cancel event.
+    "Cancel ends the subscription at the provider. Immediately: it ends now, its open invoices are voided, and the site comes down now. At period end: the paid period runs out, the site stays up until then, and it comes down when the period ends. The customer is sent the approved cancel notice after the provider confirms.",
   resend:
     "Sends the approved sign-in email to the account address on file. You never see the address or the link. At most 1 per account per 10 minutes and 3 per 24 hours.",
 };

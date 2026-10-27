@@ -1,5 +1,6 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import { servesPlanState } from "@/app/_lib/publish/publish";
 import { PREVIEW_STATE, publishStore, type PublishState } from "@/app/_lib/publish/store";
 import { ownerDomainInput } from "@/lib/domains/host";
 import { forgetCustomDomain, resolveCustomDomain } from "@/lib/domains/resolve";
@@ -56,7 +57,7 @@ export type DomainGate = { ok: true } | { ok: false; reason: "not_live" | "plan"
 
 /** The same conditions `resolve_custom_domain` (0027) serves on, from the tenant's publish state and its plan. */
 export function domainGate(sub: DomainSub, publish: PublishState): DomainGate {
-  if (!(publish.status === "live" && publish.publishedAt !== null && sub.state === "active")) return { ok: false, reason: "not_live" };
+  if (!(publish.status === "live" && publish.publishedAt !== null && servesPlanState(sub.state))) return { ok: false, reason: "not_live" };
   if (sub.live !== true) return { ok: false, reason: "plan" };
   return { ok: true };
 }

@@ -45,6 +45,8 @@ export {
   SUBSCRIPTION_CANCEL_TIMINGS,
   billingGateOf,
   liveBillingEnabled,
+  stripeTermsUrlSet,
+  STRIPE_TERMS_URL_SET_ENV,
   type BillingEnv,
   type BillingGate,
   SUBSCRIPTION_STATUSES,

@@ -4,7 +4,7 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
 import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
-import type { BillingRead } from "@/app/_lib/accounts/billing-lines";
+import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
@@ -93,6 +93,8 @@ export default async function AccountPage({
   const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
   const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
+  // Issue #52: a cancel the owner scheduled, read from the same provider read.
+  const cancelScheduledLine = scheduledCancelLine(read, new Date(), timeZone);
   const baseView = await statusViewFor(session.slug, model.displayState, model.line, timeZone);
   // Back from Stripe's success page before the webhook landed: one Stripe
   // read of that session (paid, ours) shows the confirming line in place of
@@ -154,6 +156,7 @@ export default async function AccountPage({
       renewal={model.renewal}
       receiptRows={model.receiptRows}
       statusView={statusView}
+      cancelScheduledLine={cancelScheduledLine}
       statusPanel={<StatusPanelSection panel={panel} />}
       query={q}
       cancelAction={cancelAction}

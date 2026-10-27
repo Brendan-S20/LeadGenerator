@@ -165,12 +165,35 @@ describe("receiveWebhook: the mapping", () => {
   it("checkout.session.completed is checkout.completed from the signed object, at the event's created time, after one read of its line price", async () => {
     const { billing, requests, delivered } = stripe();
     const outcome = await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession())));
-    const expected: BillingEvent = { type: "checkout.completed", sessionId: SESSION, tenantSlug: SLUG, tier: "foundation", occurredAt: new Date(CREATED * 1000), test: true, providerEventId: "evt_test_hook1" };
+    const expected: BillingEvent = {
+      type: "checkout.completed",
+      sessionId: SESSION,
+      tenantSlug: SLUG,
+      tier: "foundation",
+      occurredAt: new Date(CREATED * 1000),
+      test: true,
+      providerEventId: "evt_test_hook1",
+      // Issue #55: the session asked for no Terms box.
+      termsOfService: null,
+    };
     expect(outcome).toEqual({ outcome: "delivered", eventId: "evt_test_hook1", type: "checkout.session.completed", event: expected });
     expect(delivered).toEqual([expected]);
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET /v1/checkout/sessions/${SESSION}/line_items`]);
     // No customer field rides on the event.
     expect(JSON.stringify(delivered)).not.toContain("private.example");
+  });
+
+  it("issue #55: Stripe's consent.terms_of_service rides on the event as accepted, and anything else as null", async () => {
+    for (const [consent, expected] of [
+      [{ terms_of_service: "accepted", promotions: null }, "accepted"],
+      [{ terms_of_service: null }, null],
+      [null, null],
+      [{ terms_of_service: "something_new" }, null],
+    ] as const) {
+      const { billing, delivered } = stripe();
+      await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession({ consent }))));
+      expect(delivered[0], JSON.stringify(consent)).toMatchObject({ type: "checkout.completed", termsOfService: expected });
+    }
   });
 
   it("the webhook side tier check: Growth and Command are ignored before any read, whatever the session says", async () => {
