@@ -18,6 +18,7 @@ export {
   type PhotoLinkEmailData,
   type PhotosUpEmailData,
   type SiteRebuiltEmailData,
+  type PreviewLinkEmailData,
   type StockPhotoRemovedEmailData,
   type StockWithdrawReason,
   type StockRemovedPositionId,

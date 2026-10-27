@@ -3599,3 +3599,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Kept: Growth and Command stay Coming soon and not for sale; every unbuilt feature keeps its Coming soon or Planned tag; "Join the waitlist" and the "When we open" lines stay, because the waitlist is still the action until START_FORM_LIVE.
 - Verified: tsc clean, style scan clean, full vitest 6183 passed (fold.test.ts 11 passed with CHROMIUM_PATH set), next build clean. Before and after shots at 1440 and 390 plus the OG image in /workspace/shared/customerready/launch/.
 - Not done: SAMPLES_GALLERY_APPROVED stays false. It is a code constant, and G1 (the AZ, GA and VT registry and GNIS checks in each demo README) is still owed by a person before the flip.
+
+### 2026-10-23, Helm: a /start request to a preview from the console, issue #56 (branch claude/leadgenerator-issues-52-57-m309pu-56)
+- New named write route `/ops/intake/act` (INV-28 clause 5 allowlist addition, pending the compliance officer; docs/03 records it): `create_prospect` (intake row button; typed facts into preview facts, unconfirmed, empty proof feed, idempotent per business), `preview_link` (prospect page button once a site is ready; the link shown once, no-store, never in a URL or log), `send_preview_email` (new `preview_link` transactional template; refused while `PREVIEW_LINK_EMAIL_APPROVED` is false). One ops_audit row each, slug and request id only.
+- "Generate site" is the existing regenerate control, which runs a first generation through `requestSite` when nothing is served; cost and duration already show on /ops/prospects.
+- Not done here: the first real production generation (needs a live run by an operator) and taking the tag off "Preview of your finished site before you pay", which the issue holds until this works end to end.
+- Verified: tsc, style scan, INV-28 and fence scans, full vitest; shots of the three new surfaces at 390, 820, 1024, 1440 with no overflow.

@@ -107,7 +107,8 @@ describe("/ops/intake page", () => {
   const source = readFileSync(join(process.cwd(), "src/app/control/ops/intake/page.tsx"), "utf8");
 
   it("starts with the operator gate, like its siblings", () => {
-    expect(source).toMatch(/export default async function OpsIntakePage\(\) \{\n {2}await requireOperator\(\);/);
+    // Issue #56: the page reads ?create= for its refusal line; the gate is still the first statement.
+    expect(source).toMatch(/export default async function OpsIntakePage\([\s\S]*?\) \{\n {2}await requireOperator\(\);/);
   });
 
   it("is linked from the ops overview", () => {

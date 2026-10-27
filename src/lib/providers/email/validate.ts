@@ -386,6 +386,10 @@ export function replyToProblemOf(message: EmailMessage): string | null {
   if (/[\r\n]/.test(data.subject)) return `The ${message.template} template's subject is one line.`;
   // The G1 notice exists to hand the owner his site link (ADR-0023 decision 5).
   if (message.template === "site_rebuilt" && !isWebUrl(data.siteUrl)) return "The site_rebuilt template needs a site link that is an http or https URL.";
+  // Issue #56: the preview email exists to hand over its link, and the body must carry it.
+  if (message.template === "preview_link" && (!isWebUrl(data.siteUrl) || !data.text.includes(data.siteUrl as string))) {
+    return "The preview_link template needs its http or https link, in the text.";
+  }
   // A sign-in email exists to carry its link, and the body must carry it too.
   if (message.template === "magic_link" && (!isWebUrl(data.linkUrl) || !data.text.includes(data.linkUrl as string))) {
     return "The magic_link template needs its http or https link, in the text.";

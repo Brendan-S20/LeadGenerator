@@ -660,6 +660,11 @@ It then writes only the operator's `secret_scrypt` and `password_changed_at`, re
 
 `revoke_failed` is reported truthfully: the password changed, and the other sessions did not end. The page names the CLI step that ends them. That is accepted.
 
+**The /start request to a preview, `/ops/intake/act` (clause 5 allowlist addition, issue #56): PENDING this office's review.** Added to the scan's named write routes and form targets on 2026-10-23. The handler runs `requireWriteOperator` first, then a same-origin check and the session CSRF token, before it reads a field. Three actions, each with one `ops_audit` row that names the slug and the request id and never a link, token, address or fact value:
+- `create_prospect` copies the request's typed facts into a preview tenant (`tenants.preview_facts`), unconfirmed, with an empty proof feed. The confirm step stays in front of `business_facts` (ADR-0003, INV-9). A second click on the same business makes nothing new.
+- `preview_link` mints the share link with `npm run preview:link`'s recipe and answers it once, in a `no-store`, `no-referrer` page. It is never put in a URL, a log line or the audit row.
+- `send_preview_email` sends that link to the address on the matching /start request, from the support inbox, only on the operator's click, through a new `preview_link` transactional template. It refuses while `PREVIEW_LINK_EMAIL_APPROVED` is false. This office rules the draft words (`src/app/_lib/ops/preview-link-email.ts`) and whether a preview the requester asked for is transactional (F1) before Brendan turns it on.
+
 **Password rules (ADR-0029 decision 2): met in the route and in all three CLI verbs.**
 - Length is 15 to 128, after NFC and trim.
 - There are no composition rules and no expiry.
