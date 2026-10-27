@@ -44,7 +44,7 @@ export interface PlanChangePreview {
   readonly direction: "upgrade" | "downgrade";
   /** Charged to the card on file when the change runs, integer minor units. 0 for a downgrade. */
   readonly chargeNowCents: number;
-  /** Credited to the next bill, integer minor units. 0 for an upgrade. */
+  /** Account credit used on later bills, integer minor units. 0 for an upgrade. */
   readonly creditCents: number;
   /** Lowercase ISO 4217. */
   readonly currency: string;

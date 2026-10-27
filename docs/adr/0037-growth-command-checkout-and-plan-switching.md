@@ -78,4 +78,4 @@ today, so "test mode may sell it" alone would put Growth and Command buttons on 
   2026-10-27). They are pinned by `stripe-plan-change.test.ts` against a scripted `fetch` and are
   unexercised against Stripe until the sandbox run in docs/12, step 10a.
 - Terms section 8 says no part of a paid month is refunded. A downgrade's account credit is
-  not a refund, but legal should confirm that the Terms wording covers plan changes.
+  not a refund. Brendan APPROVE Helm widget t554s2869 (kept exact §8 via t562s2903); Terms §8 + plan-change UI cover account credit on later bills.
