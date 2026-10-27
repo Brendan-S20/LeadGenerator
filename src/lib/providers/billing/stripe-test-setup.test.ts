@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ensureFoundationTestPrice, FOUNDATION_LOOKUP_KEY, StripeTestSetupError, testSetupEnvLines } from "./stripe-test-setup";
+import {
+  allTierEnvLines,
+  ensureAllTierTestPrices,
+  ensureFoundationTestPrice,
+  FOUNDATION_LOOKUP_KEY,
+  STRIPE_SANDBOX_ACCOUNT_ID,
+  StripeTestSetupError,
+  testSetupEnvLines,
+} from "./stripe-test-setup";
 import { STRIPE_API_VERSION } from "./stripe";
 
 /** The test-mode setup behind scripts/stripe-test-setup.ts, against a scripted `fetch`. No key is real. */
@@ -78,5 +86,58 @@ describe("ensureFoundationTestPrice", () => {
     const err: unknown = await ensureFoundationTestPrice({ secretKey: TEST_KEY, fetchImpl }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(StripeTestSetupError);
     expect((err as Error).message).not.toContain(TEST_KEY);
+  });
+});
+
+describe("ensureAllTierTestPrices (issue #62)", () => {
+  const SANDBOX = "acct_1UKhfyHgpa5ZYxD4";
+
+  function allTiers(accountId: string) {
+    const calls: { method: string; path: string; query: string; body: string }[] = [];
+    let n = 0;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body = String(init?.body ?? "");
+      calls.push({ method, path: url.pathname, query: url.searchParams.toString(), body });
+      if (method === "GET" && url.pathname === "/v1/account") return json({ id: accountId, object: "account" });
+      if (method === "GET" && url.pathname === "/v1/prices") return json({ object: "list", data: [] });
+      if (method === "POST" && url.pathname === "/v1/products") return json({ id: `prod_T${(n += 1)}`, object: "product", livemode: false });
+      if (method === "POST" && url.pathname === "/v1/prices") {
+        const sent = new URLSearchParams(body);
+        return json({ id: `price_${sent.get("metadata[tier]")}`, object: "price", livemode: false, active: true, currency: "usd", unit_amount: Number(sent.get("unit_amount")), recurring: { interval: "month", interval_count: 1 }, product: sent.get("product") });
+      }
+      return json({}, 404);
+    }) as typeof fetch;
+    return { fetchImpl, calls };
+  }
+
+  it("checks the account, then creates Foundation $149, Growth $299 and Command $549 monthly, each under its own lookup key", async () => {
+    const { fetchImpl, calls } = allTiers(SANDBOX);
+    const results = await ensureAllTierTestPrices({ secretKey: TEST_KEY, fetchImpl, expectAccount: SANDBOX });
+    expect(calls[0]).toMatchObject({ method: "GET", path: "/v1/account" });
+    const prices = calls.filter((c) => c.method === "POST" && c.path === "/v1/prices").map((c) => new URLSearchParams(c.body));
+    expect(prices.map((p) => [p.get("metadata[tier]"), p.get("unit_amount"), p.get("lookup_key"), p.get("recurring[interval]")])).toEqual([
+      ["foundation", "14900", "customerready_foundation_monthly", "month"],
+      ["growth", "29900", "customerready_growth_monthly", "month"],
+      ["command", "54900", "customerready_command_monthly", "month"],
+    ]);
+    expect(allTierEnvLines(results)).toEqual(["STRIPE_PRICE_FOUNDATION=price_foundation", "STRIPE_PRICE_GROWTH=price_growth", "STRIPE_PRICE_COMMAND=price_command"]);
+  });
+
+  it("a key of any other account creates nothing", async () => {
+    const { fetchImpl, calls } = allTiers("acct_1UKgrIH8Ua6iBnJU");
+    await expect(ensureAllTierTestPrices({ secretKey: TEST_KEY, fetchImpl, expectAccount: SANDBOX })).rejects.toThrow(/other than acct_1UKhfyHgpa5ZYxD4/);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/account"]);
+  });
+
+  it("a live key is refused before any request, the account read included", async () => {
+    const { fetchImpl, calls } = allTiers(SANDBOX);
+    await expect(ensureAllTierTestPrices({ secretKey: "sk_live_51abc", fetchImpl, expectAccount: SANDBOX })).rejects.toBeInstanceOf(StripeTestSetupError);
+    expect(calls).toEqual([]);
+  });
+
+  it("the script's pinned account is the sandbox", () => {
+    expect(STRIPE_SANDBOX_ACCOUNT_ID).toBe(SANDBOX);
   });
 });

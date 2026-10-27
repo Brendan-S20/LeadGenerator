@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fakeBillingProvider } from "./fake";
 import { isBillingError } from "./errors";
-import { TIER_PAGE_CAPS, TIERS, isAvailableTierId, isTierId, pageCapsForTier, tierById, tierIdOrDefault } from "./tiers";
+import { tierSaleOf } from "./lifecycle";
+import { TIER_PAGE_CAPS, TIERS, isAvailableTierId, isTierId, pageCapsForTier, tierById, tierIdOrDefault, tierRank, tierSellable } from "./tiers";
 
 describe("TIERS", () => {
   it("is the full ladder at approved prices, all month to month with no setup fee", () => {
@@ -58,9 +59,23 @@ describe("TIERS", () => {
     expect(tierIdOrDefault("enterprise")).toBe("foundation");
   });
 
-  it("checkout creation refuses an unavailable tier", async () => {
+  it("issue #62: live sells only an available tier; every_tier sells all three; tierRank orders the ladder", () => {
+    expect(TIERS.filter((t) => tierSellable(t.id, "available_only")).map((t) => t.id)).toEqual(["foundation"]);
+    expect(TIERS.filter((t) => tierSellable(t.id, "every_tier")).map((t) => t.id)).toEqual(["foundation", "growth", "command"]);
+    expect(tierSellable("enterprise", "every_tier")).toBe(false);
+    expect(["foundation", "growth", "command"].map((id) => tierRank(id as "foundation"))).toEqual([0, 1, 2]);
+  });
+
+  it("issue #62: tierSaleOf opens every tier only for a test key with BILLING_TEST_TIERS_OPEN exactly true", () => {
+    expect(tierSaleOf({}, "test")).toBe("available_only");
+    expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "1" }, "test")).toBe("available_only");
+    expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true" }, "test")).toBe("every_tier");
+    expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true" }, "live")).toBe("available_only");
+  });
+
+  it("the fake's checkout refuses an unknown tier", async () => {
     await expect(
-      fakeBillingProvider().createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "growth" }),
-    ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "invalid_request");
+      fakeBillingProvider().createCheckoutSession({ tenantSlug: "alpha-roofing", tier: "enterprise" as never }),
+    ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "unknown_tier");
   });
 });

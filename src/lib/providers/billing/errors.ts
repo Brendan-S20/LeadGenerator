@@ -83,7 +83,11 @@ export type BillingRefusalCode =
   | "no_customer"
   | "portal_misconfigured"
   | "not_paid"
-  | "no_invoice";
+  | "no_invoice"
+  | "plan_not_changeable"
+  | "same_tier"
+  | "tier_not_for_sale"
+  | "payment_failed";
 
 export interface BillingErrorOptions {
   status?: number;

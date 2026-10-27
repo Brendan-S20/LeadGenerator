@@ -144,6 +144,8 @@ vi.mock("@/lib/providers/billing", async (orig) => {
   return {
     ...real,
     checkoutUsesStripe: () => state.stripe,
+    // The real rule, on this suite's env: Stripe reads the key's gate, files mode the fake's every tier.
+    checkoutTierSale: () => real.checkoutTierSale(state.stripe ? { ...state.env, DATA_BACKEND: "postgres" } : state.env),
     stripeBillingProvider: (opts: Parameters<typeof real.stripeBillingProvider>[0] = {}) =>
       real.stripeBillingProvider({ ...opts, env: state.env, fetchImpl, logger: () => {}, sleep: async () => {} }),
   };
@@ -270,10 +272,30 @@ describe("chooseTierAction", () => {
     });
   });
 
-  it("Growth stays refused before any provider", async () => {
+  it("Growth stays refused before any provider on a test key without BILLING_TEST_TIERS_OPEN", async () => {
     state.stripe = true;
     const form = new FormData();
     form.set("tier", "growth");
+    expect(await redirectOf(() => chooseTierAction(form))).toBe("/account?error=cannot_choose_tier");
+    expect(state.calls).toEqual([]);
+  });
+
+  it("issue #62: a test key with BILLING_TEST_TIERS_OPEN=true opens a Growth test session at STRIPE_PRICE_GROWTH", async () => {
+    state.stripe = true;
+    state.env = { ...state.env, BILLING_TEST_TIERS_OPEN: "true", STRIPE_PRICE_GROWTH: "price_1TESTgrowth299" };
+    const form = new FormData();
+    form.set("tier", "growth");
+    expect(await redirectOf(() => chooseTierAction(form))).toBe(`/checkout/${STRIPE_SESSION}`);
+    const sent = new URLSearchParams(state.calls[1]!.body ?? "");
+    expect(sent.get("line_items[0][price]")).toBe("price_1TESTgrowth299");
+    expect(sent.get("metadata[tier]")).toBe("growth");
+  });
+
+  it("issue #62: a live key refuses Command even with BILLING_TEST_TIERS_OPEN=true and live billing on", async () => {
+    state.stripe = true;
+    state.env = { STRIPE_SECRET_KEY: LIVE_KEY, BILLING_LIVE_ENABLED: "true", BILLING_TEST_TIERS_OPEN: "true", STRIPE_PRICE_COMMAND: "price_1LIVEcommand549" };
+    const form = new FormData();
+    form.set("tier", "command");
     expect(await redirectOf(() => chooseTierAction(form))).toBe("/account?error=cannot_choose_tier");
     expect(state.calls).toEqual([]);
   });

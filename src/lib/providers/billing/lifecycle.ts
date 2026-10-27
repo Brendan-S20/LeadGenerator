@@ -22,6 +22,7 @@
  */
 
 import { BillingError } from "./errors";
+import type { TierSale } from "./tiers";
 
 /**
  * When a cancel takes effect. There is no default on purpose: an operator
@@ -294,6 +295,19 @@ export const STRIPE_TERMS_URL_SET_ENV = "STRIPE_TERMS_URL_SET";
 
 export function stripeTermsUrlSet(env: BillingEnv): boolean {
   return env[STRIPE_TERMS_URL_SET_ENV]?.trim() === "true";
+}
+
+/**
+ * Issue #62 (ADR-0037): set to exactly `true`, a TEST-mode key may sell and
+ * switch to every tier, Growth and Command included, so their checkout and
+ * plan changes can be proven against the Stripe sandbox. Ignored for a live
+ * key: live mode sells only an `available` tier, whatever this says.
+ */
+export const BILLING_TEST_TIERS_OPEN_ENV = "BILLING_TEST_TIERS_OPEN";
+
+/** The tiers a call in `mode` may sell (`tierSellable`). Never `every_tier` for live. */
+export function tierSaleOf(env: BillingEnv, mode: "test" | "live"): TierSale {
+  return mode === "test" && env[BILLING_TEST_TIERS_OPEN_ENV]?.trim() === "true" ? "every_tier" : "available_only";
 }
 
 function keyMode(key: string): "test" | "live" | null {

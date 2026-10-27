@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { billingGateOf, TIERS, type BillingGate, type Tier } from "@/lib/providers/billing";
+import { billingGateOf, tierSellable, TIERS, type BillingGate, type Tier, type TierSale } from "@/lib/providers/billing";
 import {
   DISCLOSURE_GBP,
   FEATURE_CONDITIONS,
@@ -50,6 +50,12 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * displayed a discounted price next to a crossed out one and does not start
  * here.
  *
+ * Issue #62: `sale` (with `onAction` only) is which tiers this deployment
+ * sells (`checkoutTierSale`). A tier that is not `available` but is sold here,
+ * which happens only in Stripe test mode with BILLING_TEST_TIERS_OPEN or the
+ * local fake, gets a real Choose button and a "Test mode" pill in place of
+ * Coming soon. Without `onAction` (the landing, /claim) nothing changes.
+ *
  * Items and the promise come from `tierLineup`, which tags an item Coming
  * soon while the condition that makes it true is unmet (PS1, PS6), in the
  * place and style of the Planned tag.
@@ -60,6 +66,7 @@ export function TierLadder({
   gate,
   compact = false,
   conditions = FEATURE_CONDITIONS,
+  sale = "available_only",
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
@@ -69,6 +76,8 @@ export function TierLadder({
   compact?: boolean;
   /** Today's flags by default; tests pass their own. */
   conditions?: FeatureConditions;
+  /** Which tiers `onAction` may choose. Defaults to the available ones. */
+  sale?: TierSale;
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
   // Issue #53: the open pill reads "For sale now" only while live billing is on; #75: "Taking requests" once the start form is live.
@@ -85,7 +94,8 @@ export function TierLadder({
           const recommended = mayRecommend(tier);
           const lineup = tierLineup(tier.id, conditions);
           const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
-          const classes = ["tier", recommended ? "tier-highlight" : "", tier.available ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
+          const testOnly = !tier.available && onAction !== undefined && !anchorTo && tierSellable(tier.id, sale);
+          const classes = ["tier", recommended ? "tier-highlight" : "", tier.available || testOnly ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
           return (
             <li key={tier.id} className={classes} data-tier={tier.id}>
               {recommended ? (
@@ -99,6 +109,8 @@ export function TierLadder({
                 <h3 className="np-h3">{tier.name}</h3>
                 {tier.available ? (
                   <span className="status-pill status-open">{onAction && !anchorTo ? PRICING_PAGE.statusForSale : openLabel}</span>
+                ) : testOnly ? (
+                  <span className="status-pill soon-pill">{PRICING_PAGE.statusTestOnly}</span>
                 ) : (
                   <span className="status-pill soon-pill">Coming soon</span>
                 )}
@@ -110,7 +122,9 @@ export function TierLadder({
                 </p>
               </div>
               <p className="np-small promise">{lineup.promise}</p>
-              {!tier.available ? (
+              {testOnly && onAction ? (
+                <TierChooseForm tier={tier} onAction={onAction} />
+              ) : !tier.available ? (
                 <button type="button" className="np-btn np-btn-ghost np-btn-block tier-unavailable" disabled>
                   Coming soon
                 </button>

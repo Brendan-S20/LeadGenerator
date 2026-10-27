@@ -20,13 +20,18 @@
  *                                                          `metadata.tier`
  *   customer.subscription.deleted   subscription.canceled  `id`, `livemode`,
  *                                                          `ended_at` or `canceled_at`,
- *                                                          `metadata.tier`, else the
- *                                                          one item price's tier
+ *                                                          the one item price's tier,
+ *                                                          else `metadata.tier`
+ *   customer.subscription.updated   subscription.updated   `id`, `livemode`,
+ *                                                          `pending_update` (a change
+ *                                                          still waiting is ignored),
+ *                                                          the one item price's tier
+ *                                                          (issue #62, plan switching)
  *   invoice.payment_failed          payment.failed         `id`, `livemode`,
  *                                                          `parent.subscription_details`
- *                                                          (`subscription`, `metadata.tier`),
- *                                                          else the subscription
- *                                                          line price's tier
+ *                                                          (`subscription`), the
+ *                                                          subscription line price's
+ *                                                          tier, else `metadata.tier`
  *   invoice.paid                    invoice.paid           the envelope only, handed to
  *                                                          `invoicePaidEvent`, which
  *                                                          re-reads the invoice (INV-28,
@@ -62,10 +67,11 @@ const ref = (pattern: RegExp) => z.union([z.string().regex(pattern), z.object({ 
 const idOf = (value: string | { id: string }): string => (typeof value === "string" ? value : value.id);
 const Metadata = z.record(z.string(), z.string()).nullable().optional();
 
-/** The four types this route acts on. Any other type is answered 200 and changes nothing. */
+/** The five types this route acts on. Any other type is answered 200 and changes nothing. */
 export const HANDLED_STRIPE_EVENT_TYPES = Object.freeze([
   "checkout.session.completed",
   "customer.subscription.deleted",
+  "customer.subscription.updated",
   "invoice.payment_failed",
   "invoice.paid",
 ] as const);
@@ -111,6 +117,11 @@ export const SubscriptionDeletedObject = z.object({
   items: z
     .object({ data: z.array(z.object({ price: ref(PRICE_ID).nullable().optional() })), has_more: z.boolean().optional() })
     .optional(),
+});
+
+/** Issue #62: a plan change lands as an update whose one item carries the new price. */
+export const SubscriptionUpdatedObject = SubscriptionDeletedObject.extend({
+  pending_update: z.unknown().nullable().optional(),
 });
 
 export const PaymentFailedObject = z.object({

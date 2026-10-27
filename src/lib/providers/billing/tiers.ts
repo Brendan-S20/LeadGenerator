@@ -76,6 +76,27 @@ export function isAvailableTierId(value: string): value is TierId {
   return isTierId(value) && tierById(value).available;
 }
 
+/**
+ * Which tiers a deployment may sell, or switch a plan to (issue #62,
+ * ADR-0037). `available_only` is the default everywhere and the only answer
+ * in live mode: Growth and Command stay off the live price list until the
+ * commit that ships the last feature on their card flips `available`.
+ * `every_tier` is test mode with BILLING_TEST_TIERS_OPEN=true, or the fake in
+ * local development and tests, so checkout, the webhook and plan switching
+ * can be proven end to end while no real money moves. `tierSaleOf`
+ * (`./lifecycle`) reads it from the environment.
+ */
+export type TierSale = "available_only" | "every_tier";
+
+export function tierSellable(value: string, sale: TierSale): value is TierId {
+  return isTierId(value) && (sale === "every_tier" || tierById(value).available);
+}
+
+/** The ladder's order, low to high: an upgrade moves to a higher rank. */
+export function tierRank(id: TierId): number {
+  return TIERS.findIndex((tier) => tier.id === id);
+}
+
 /** Throws rather than returning `undefined`: a `TierId` that has no row here is a defect in this file, not a caller mistake. */
 export function tierById(id: TierId): Tier {
   const tier = BY_ID.get(id);

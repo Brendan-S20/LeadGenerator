@@ -220,20 +220,25 @@ but have never run against Stripe; this run is their first proof. Keep the Strip
 **Test mode** (the toggle at the top right) the whole time.
 
 1. **Test key.** Developers, API keys: copy the test secret key (`sk_test_`).
-2. **Product and price.** On your machine, from the repo:
+2. **Products and prices.** On your machine, from the repo:
    `STRIPE_SECRET_KEY=sk_test_... npx tsx scripts/stripe-test-setup.ts`
-   It refuses a live key, creates "CustomerReady Foundation" at $149 a month (or reuses it on a
-   second run), and prints the `STRIPE_PRICE_FOUNDATION=price_...` line.
+   It refuses a live key, stops with nothing created unless the key belongs to the sandbox account
+   `acct_1UKhfyHgpa5ZYxD4`, creates "CustomerReady Foundation" at $149, "CustomerReady Growth" at
+   $299 and "CustomerReady Command" at $549 a month (or reuses them on a second run), and prints the
+   three `STRIPE_PRICE_...=price_...` lines.
 3. **Account settings (test mode).** Settings, Business: the public business name and the statement
    descriptor read CustomerReady. Settings, Billing, Customer portal: as in section 5, item 4.
 4. **Webhook endpoint.** Developers, Webhooks, Add endpoint:
    - URL: `https://<CONTROL_DOMAIN>/api/billing/stripe` (today `https://customerready.app/api/billing/stripe`).
-   - Events, exactly these four: `checkout.session.completed`, `customer.subscription.deleted`,
+   - Events, exactly these five: `checkout.session.completed`, `customer.subscription.deleted`,
+     `customer.subscription.updated` (issue #62: a plan change moves the tier on it),
      `invoice.payment_failed`, `invoice.paid`.
    - After saving, reveal the signing secret (`whsec_`).
 5. **Vercel environment** (Preview and Production): `STRIPE_SECRET_KEY` (the test key),
-   `STRIPE_PRICE_FOUNDATION`, `STRIPE_WEBHOOK_SECRET`. `DATA_BACKEND=postgres` is already set.
-   Leave `BILLING_LIVE_ENABLED` unset. Redeploy so the new values load.
+   `STRIPE_PRICE_FOUNDATION`, `STRIPE_PRICE_GROWTH`, `STRIPE_PRICE_COMMAND`, `STRIPE_WEBHOOK_SECRET`.
+   `DATA_BACKEND=postgres` is already set. Leave `BILLING_LIVE_ENABLED` unset. To prove Growth and
+   Command (issue #62), also set `BILLING_TEST_TIERS_OPEN=true`, on Preview only: with it a test key
+   sells and switches to every tier; a live key never does. Redeploy so the new values load.
 6. **Buy it.** Use a real tenant you claimed yourself, never a sample. Sign in at `/account`,
    confirm the facts if that step shows, press Choose Foundation. Our summary page shows the TEST
    MODE banner naming Stripe's test page, the cancel and no-refund line, and "Continue to Payment,
@@ -251,6 +256,13 @@ but have never run against Stripe; this run is their first proof. Keep the Strip
 9. **Check `/ops`.** The tenant's row shows the subscription active, test.
 10. **Replay.** On the endpoint page, open the `checkout.session.completed` delivery and Resend it.
     It answers 200 and nothing on `/account` or `/ops` changes.
+10a. **Growth, Command and plan changes (issue #62, Preview with `BILLING_TEST_TIERS_OPEN=true`).**
+    On a second claimed tenant, Choose Growth and pay with the 4242 card: `/account` reads active
+    on Growth. Under "Change your plan", Switch to Command: the confirm page states $549 a month,
+    today's prorated charge and the rule, with the TEST marker. Change to Command: within one webhook
+    (`customer.subscription.updated`, 200) `/account` reads Command, and the change request box
+    reads "0 of 4 used this month". Switch down to Foundation: the confirm page states the credit, and after the
+    change the box reads "0 of 1 used this quarter". Screenshot each confirm page at 390 and 1280.
 11. **Cancel.** On `/account`, cancel. The page shows the canceled plan. In Stripe the subscription
     reads canceled, and its `customer.subscription.deleted` delivery answers 200 with nothing
     further changing (the record already moved when you pressed cancel).

@@ -63,7 +63,8 @@ import {
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
-import { isAvailableTierId, isTierId, tierById, type TierId } from "./tiers";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange } from "./plan-change";
+import { isTierId, tierById, tierRank, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
 interface StoredSubscription {
@@ -87,7 +88,8 @@ interface StoredSubscription {
 interface StoredSession {
   readonly sessionId: string;
   readonly tenantSlug: string;
-  readonly tier: TierId;
+  /** Moves on a plan change (issue #62), as the Stripe subscription's price does. */
+  tier: TierId;
   status: CheckoutSessionStatus;
   completedAt: Date | null;
   subscription: StoredSubscription | null;
@@ -103,7 +105,7 @@ export interface FakeBillingOptions {
 }
 
 export interface FakeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls & SubscriptionPortal;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange;
   /** The session's status now: `open` until `completeCheckout` (or `expireCheckout`). Unknown id `unknown_session`. */
   checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
   /** Test-only: an open session expires unpaid, as a Stripe session does after its expiry time. */
@@ -252,7 +254,66 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     throw new BillingError("invalid_request", message, { sessionId, code });
   }
 
-  const lifecycle: SubscriptionControls & SubscriptionPortal = {
+  /**
+   * Issue #62: the conditions the Stripe adapter checks before a plan change,
+   * on the fake's own state, refused by the same codes.
+   */
+  function openPlanChange(args: { readonly sessionId: string; readonly tier: TierId }, op: "previewPlanChange" | "changePlan") {
+    const session = requireSession(assertSessionId(args.sessionId));
+    const sub = session.subscription;
+    const sessionId = session.sessionId;
+    const refuse = (code: "plan_not_changeable" | "same_tier" | "tier_not_for_sale", message: string): never => {
+      log({ event: "billing.error", op, attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+      throw new BillingError("invalid_request", message, { sessionId, code });
+    };
+    if (session.status !== "complete" || !sub) return refuse("plan_not_changeable", "That checkout session started no subscription. The plan was not changed.");
+    if (sub.paused?.resumesAt && sub.paused.resumesAt.getTime() <= now().getTime()) sub.paused = null;
+    if (sub.state !== "active" || sub.paused !== null || sub.openInvoices > 0 || sub.draftInvoices > 0 || sub.pendingItems > 0) {
+      return refuse("plan_not_changeable", "The subscription cannot change plans right now. The plan was not changed.");
+    }
+    if (!isTierId(args.tier)) return refuse("tier_not_for_sale", "That plan cannot be bought today. The plan was not changed.");
+    if (args.tier === session.tier) return refuse("same_tier", "The subscription is already on that plan. Nothing was changed.");
+    return { session, fromTier: session.tier, toTier: args.tier };
+  }
+
+  /** The prorated difference, by the second, over the current paid month: the same rule Stripe applies. */
+  function netProrationCents(session: StoredSession, fromTier: TierId, toTier: TierId, at: Date): number {
+    const end = periodEnd(session);
+    const start = new Date(end.getTime());
+    start.setUTCMonth(start.getUTCMonth() - 1);
+    const left = Math.max(0, end.getTime() - at.getTime()) / (end.getTime() - start.getTime());
+    return Math.round((tierById(toTier).priceUsd - tierById(fromTier).priceUsd) * 100 * left);
+  }
+
+  const lifecycle: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange = {
+    async previewPlanChange(args): Promise<PlanChangePreview> {
+      const { session, fromTier, toTier } = openPlanChange(args, "previewPlanChange");
+      const prorationDate = new Date(Math.floor(now().getTime() / 1000) * 1000);
+      log({ event: "billing.ok", op: "previewPlanChange", attempt: 1, ms: 0, sessionId: session.sessionId, mode: "test" });
+      return {
+        sessionId: session.sessionId,
+        fromTier,
+        toTier,
+        direction: tierRank(toTier) > tierRank(fromTier) ? "upgrade" : "downgrade",
+        ...splitProration(netProrationCents(session, fromTier, toTier, prorationDate)),
+        currency: "usd",
+        prorationDate,
+        test: true,
+      };
+    },
+
+    /** Applies the change and delivers `subscription.updated`, as Stripe's `customer.subscription.updated` webhook would. */
+    async changePlan(args): Promise<PlanChangeResult> {
+      assertProrationDate(args.prorationDate, now());
+      const { session, toTier } = openPlanChange(args, "changePlan");
+      session.tier = toTier;
+      log({ event: "billing.ok", op: "changePlan", attempt: 1, ms: 0, sessionId: session.sessionId, mode: "test" });
+      if (handler) {
+        await deliver({ type: "subscription.updated", sessionId: session.sessionId, tenantSlug: session.tenantSlug, tier: toTier, occurredAt: now(), test: true });
+      }
+      return { sessionId: session.sessionId, tier: toTier, test: true };
+    },
+
     /**
      * A completed session has a customer, so it gets a portal, whatever its
      * subscription's state, as at Stripe. An open session has none and is
@@ -390,10 +451,8 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         log({ event: "billing.error", op: "createCheckoutSession", attempt: 1, ms: Date.now() - started, errorKind: "unknown_tier" });
         throw new BillingError("unknown_tier", `Unknown tier: ${String(tier)}`);
       }
-      if (!isAvailableTierId(tier)) {
-        log({ event: "billing.error", op: "createCheckoutSession", attempt: 1, ms: Date.now() - started, errorKind: "invalid_request" });
-        throw new BillingError("invalid_request", `Tier ${tier} is not available for checkout`);
-      }
+      // Issue #62: the fake sells every tier. It runs only in local
+      // development and tests (`checkoutFakeAllowed`), where no money moves.
       const sessionId = nextId();
       sessions.set(sessionId, { sessionId, tenantSlug: trimmedSlug, tier, status: "open", completedAt: null, subscription: null });
       log({

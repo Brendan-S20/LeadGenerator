@@ -103,6 +103,8 @@ function eventKey(event: BillingEvent): string {
   // A webhook event is keyed by Stripe's own id: two different events can
   // share a type, a session and a second, and must not dedupe each other.
   if (typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId)) return `stripe_event:${event.providerEventId}`;
+  // Issue #62: two plan changes in the same second are two events, told apart by the tier they move to.
+  if (event.type === "subscription.updated") return `${event.type}:${event.sessionId}:${event.tier}:${event.occurredAt.toISOString()}`;
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
 }
 
@@ -155,6 +157,16 @@ export async function handleBillingEvent(
       assertTransition(record.state, "canceled");
       record.state = "canceled";
       record.canceledAt = event.occurredAt.toISOString();
+      break;
+    }
+    case "subscription.updated": {
+      // Issue #62: the plan Stripe holds now. Only a running plan's own
+      // subscription moves the tier (the foreign check above refuses any
+      // other); the page cap and the change allowance read `record.tier`, so
+      // they follow on this one event. An update for a claimed or canceled
+      // record (Stripe's own update while a checkout settles, or after a
+      // cancel) changes nothing but the processed key. No state moves here.
+      if (protectsPlan(record)) record.tier = event.tier;
       break;
     }
     case "payment.failed": {

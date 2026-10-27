@@ -14,8 +14,11 @@ export {
   pageCapsForTier,
   tierById,
   tierIdOrDefault,
+  tierRank,
+  tierSellable,
   type Tier,
   type TierId,
+  type TierSale,
   type TierPageCaps,
 } from "./tiers";
 
@@ -25,6 +28,7 @@ export {
   type BillingEventHandler,
   type CheckoutCompletedEvent,
   type SubscriptionCanceledEvent,
+  type SubscriptionUpdatedEvent,
   type PaymentFailedEvent,
   type InvoicePaidEvent,
   type InvoiceBillingReason,
@@ -41,6 +45,8 @@ export {
 
 export {
   BILLING_LIVE_ENABLED_ENV,
+  BILLING_TEST_TIERS_OPEN_ENV,
+  tierSaleOf,
   STRIPE_SECRET_KEY_ENV,
   SUBSCRIPTION_CANCEL_TIMINGS,
   billingGateOf,
@@ -73,7 +79,17 @@ export {
   type SubscriptionPortal,
 } from "./portal";
 
-export { billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
+export {
+  PLAN_CHANGE_PREVIEW_TTL_MS,
+  assertProrationDate,
+  splitProration,
+  type PlanChangeArgs,
+  type PlanChangePreview,
+  type PlanChangeResult,
+  type SubscriptionPlanChange,
+} from "./plan-change";
+
+export { billingPlanChangeFromEnv, checkoutTierSale, planChangeTierSale, billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";
 
 export {
   defaultBillingLogger,

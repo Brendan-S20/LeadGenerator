@@ -11,8 +11,9 @@
  *                subscription_data[metadata][slug] and [tier],
  *                cancel_url = the account page, success_url = the account
  *                page with checkout_session={CHECKOUT_SESSION_ID}
- *           The gate first; only an available tier (`isAvailableTierId`), so
- *           Growth and Command refuse. `redirectPath` is the session's
+ *           The gate first; only a tier this mode sells (`tierSellable`,
+ *           issue #62): a live key only an available tier, a test key every
+ *           tier with BILLING_TEST_TIERS_OPEN=true. `redirectPath` is the session's
  *           hosted `url`, never logged. CONTRACT: `client_reference_id` is
  *           the tenant slug; `invoicePaidEvent` and the webhook find the
  *           tenant through it.
@@ -32,6 +33,8 @@
  *           GET  /v1/checkout/sessions?subscription=:sub&limit=1  for a
  *                canceled subscription or a failed invoice (the session id
  *                and our slug).
+ *           customer.subscription.updated (issue #62) maps to
+ *           `subscription.updated`, the tier of the one item's price.
  *           GET  /v1/checkout/sessions/:cs/line_items  for a completed
  *                checkout while the tier's STRIPE_PRICE_* is set: one line,
  *                that price, or the event is ignored (`price_mismatch`).
@@ -122,6 +125,20 @@
  *           Verified against docs.stripe.com/api/customer_portal on
  *           2026-09-27; unexercised against Stripe.
  *
+ *   plan    (`./plan-change`, issue #62, ADR-0037) the session read, then
+ *           the open, draft and pending item reads (each refuses
+ *           `plan_not_changeable` when any exists), then
+ *           POST /v1/invoices/create_preview  subscription, subscription_details
+ *                [items][0][id|price], [proration_behavior]=always_invoice,
+ *                [proration_date]   (preview: Stripe changes nothing)
+ *           POST /v1/subscriptions/:sub  items[0][id|price],
+ *                proration_behavior=always_invoice, proration_date (the
+ *                preview's), payment_behavior=pending_if_incomplete, under a
+ *                derived Idempotency-Key. A `pending_update` in the answer is
+ *                `payment_failed`: Stripe kept the old price.
+ *           Shapes from docs.stripe.com/billing/subscriptions/prorations,
+ *           read 2026-10-27; unexercised against Stripe.
+ *
  * Invoice items have no subscription filter (docs.stripe.com/api/invoiceitems/list,
  * read 2026-09-27: `customer`, `invoice`, `pending`, `created`, paging), and a
  * customer's pending items ride on that customer's next invoice, so the
@@ -162,6 +179,7 @@ import {
   stripeTermsUrlSet,
   liveDisabled,
   SUBSCRIPTION_STATUSES,
+  tierSaleOf,
   type BillingEnv,
   type SubscriptionCancelResult,
   type SubscriptionControls,
@@ -204,9 +222,11 @@ import {
   subscriptionEndOf,
   subscriptionItemPrice,
   SubscriptionDeletedObject,
+  SubscriptionUpdatedObject,
   type StripeEvent,
 } from "./stripe-webhook";
-import { isAvailableTierId, type TierId } from "./tiers";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange } from "./plan-change";
+import { tierRank, tierSellable, type TierId, type TierSale } from "./tiers";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeSignature, type WebhookSignatureProblem } from "./webhook-signature";
 
 /** The API version every request pins. Stripe's current version on 2026-09-27 (docs.stripe.com/api/versioning). */
@@ -244,7 +264,7 @@ export interface StripeBillingOptions {
 
 /** The Stripe adapter's own type: `subscriptions` is always present here, with its read and the card update portal. */
 export interface StripeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls & SubscriptionPortal;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange;
   /** The checkout session's status now. Gated as the lifecycle is. */
   checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
   /**
@@ -413,7 +433,21 @@ const SubscriptionBody = z.object({
   canceled_at: Unix.nullable().optional(),
   ended_at: Unix.nullable().optional(),
   pause_collection: z.object({ behavior: z.string(), resumes_at: Unix.nullable().optional() }).nullable().optional(),
-  items: z.object({ data: z.array(z.object({ current_period_end: Unix.optional() })) }).optional(),
+  items: z
+    .object({
+      data: z.array(
+        z.object({
+          current_period_end: Unix.optional(),
+          /** Read by plan switching only: the item whose price changes, and that price. */
+          id: z.string().regex(/^si_[A-Za-z0-9_]+$/).optional(),
+          price: z.union([z.string().regex(PRICE_ID), z.object({ id: z.string().regex(PRICE_ID) })]).nullable().optional(),
+        }),
+      ),
+      has_more: z.boolean().optional(),
+    })
+    .optional(),
+  /** Set while a `pending_if_incomplete` change waits on its payment. Read by plan switching only. */
+  pending_update: z.unknown().nullable().optional(),
   /** The id, or the object when expanded. Read only for the pending invoice item read. */
   customer: z.union([z.string().regex(/^cus_[A-Za-z0-9_]+$/), z.object({ id: z.string().regex(/^cus_[A-Za-z0-9_]+$/) })]).optional(),
 });
@@ -530,6 +564,28 @@ const InvoicePreview = z.object({
   amount_due: z.number().int(),
   next_payment_attempt: Unix.nullable().optional(),
 });
+/**
+ * A plan change's preview (issue #62): the mode, the currency and each line's
+ * amount and whether it is a proration. Only the proration lines are summed;
+ * no customer field is kept.
+ */
+const PlanChangePreviewBody = z.object({
+  livemode: z.boolean(),
+  currency: z.string().regex(/^[a-z]{3}$/),
+  lines: z.object({
+    data: z.array(
+      z.object({
+        amount: z.number().int(),
+        parent: z
+          .object({ type: z.string(), subscription_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional() })
+          .nullable()
+          .optional(),
+      }),
+    ),
+    has_more: z.boolean().optional(),
+  }),
+});
+
 /** How many open invoices inspect reads for the earliest retry. A monthly plan with more is a case for a person. */
 const INSPECT_OPEN_LIMIT = 10;
 
@@ -908,8 +964,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     const tenantSlug = tenantSlugOf(args.tenantSlug);
     if (tenantSlug === null) throw new BillingError("invalid_request", "A checkout needs a tenant slug.");
     const tier = args.tier;
-    // Growth and Command are not for sale today: refused here as well as on the form.
-    if (typeof tier !== "string" || !isAvailableTierId(tier)) throw new BillingError("invalid_request", "That tier cannot be bought today. No checkout was created.");
+    // Issue #62: live mode sells only an available tier; test mode sells every
+    // tier once BILLING_TEST_TIERS_OPEN=true. Refused here as well as on the form.
+    if (typeof tier !== "string" || !tierSellable(tier, tierSaleOf(e, mode))) {
+      throw new BillingError("invalid_request", "That tier cannot be bought today. No checkout was created.", { code: "tier_not_for_sale" });
+    }
     const priceEnv = STRIPE_PRICE_ENV[tier];
     const price = e[priceEnv]?.trim() ?? "";
     if (!PRICE_ID.test(price)) throw new BillingError("not_configured", `${priceEnv} is not set to a Stripe Price id (price_). No checkout was created.`);
@@ -1113,6 +1172,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
 
   type Mapped = { readonly event: BillingEvent } | { readonly ignore: string };
 
+  /** The tiers an event's own mode sells: a live event only an available tier, whatever the key. */
+  function saleOfEvent(event: StripeEvent, e: BillingEnv): TierSale {
+    return event.livemode ? "available_only" : tierSaleOf(e, "test");
+  }
+
   function parseObject<T>(shape: z.ZodType<T>, event: StripeEvent): T {
     const parsed = shape.safeParse(event.data.object);
     if (!parsed.success) throw new BillingError("malformed_response", `A signed ${event.type} event carried an object that is not the shape expected.`);
@@ -1135,11 +1199,12 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         }
         const tier = metadataTier(session.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A checkout of ours names no tier.", { sessionId: session.id });
-        // Growth and Command are refused here too, and a session that did not
-        // sell the tier's own price never activates it (product review on PR
-        // #28). Only someone inside the Stripe account could make either; a
-        // retry cannot change it, so it is logged and answered 200.
-        if (!isAvailableTierId(tier)) return { ignore: "tier_not_for_sale" };
+        // A tier this mode does not sell is refused here too (issue #62: live
+        // mode sells only an available tier), and a session that did not sell
+        // the tier's own price never activates it (product review on PR #28).
+        // Only someone inside the Stripe account could make either; a retry
+        // cannot change it, so it is logged and answered 200.
+        if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
         const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
         if (PRICE_ID.test(expectedPrice) && (await checkoutLinePrice(e, session.id)) !== expectedPrice) return { ignore: "price_mismatch" };
         const termsOfService = session.consent?.terms_of_service === "accepted" ? "accepted" : null;
@@ -1151,7 +1216,9 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         const sub = parseObject(SubscriptionDeletedObject, event);
         const owner = await sessionOfSubscription(e, sub.id, event.livemode);
         if (owner === null) return { ignore: "not_ours" };
-        const tier = metadataTier(sub.metadata) ?? tierOfPrice(subscriptionItemPrice(sub), e);
+        // The price first: a plan change (issue #62) moves the price, and the
+        // checkout's metadata keeps the tier the plan started on.
+        const tier = tierOfPrice(subscriptionItemPrice(sub), e) ?? metadataTier(sub.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A canceled subscription of ours names no tier.", { sessionId: owner.sessionId });
         return { event: { type: "subscription.canceled", ...owner, tier, occurredAt: subscriptionEndOf(sub, event.created), test, providerEventId } };
       }
@@ -1161,9 +1228,23 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (subscriptionId === null) return { ignore: "no_subscription" };
         const owner = await sessionOfSubscription(e, subscriptionId, event.livemode);
         if (owner === null) return { ignore: "not_ours" };
-        const tier = metadataTier(invoice.parent?.subscription_details?.metadata) ?? tierOfPrice(failedInvoicePrice(invoice), e);
+        const tier = tierOfPrice(failedInvoicePrice(invoice), e) ?? metadataTier(invoice.parent?.subscription_details?.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A failed invoice of ours names no tier.", { sessionId: owner.sessionId });
         return { event: { type: "payment.failed", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
+      }
+      case "customer.subscription.updated": {
+        // Issue #62: the plan Stripe holds now, by its one item's price. A
+        // change still waiting on its payment (`pending_update`) has not
+        // happened. Every other update (a renewal, a pause, a scheduled
+        // cancel) maps to the same tier and changes nothing in the handler.
+        const sub = parseObject(SubscriptionUpdatedObject, event);
+        if (sub.pending_update) return { ignore: "pending_update" };
+        const owner = await sessionOfSubscription(e, sub.id, event.livemode);
+        if (owner === null) return { ignore: "not_ours" };
+        const tier = tierOfPrice(subscriptionItemPrice(sub), e);
+        if (tier === null) return { ignore: "price_unmapped" };
+        if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
+        return { event: { type: "subscription.updated", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
       }
       case "invoice.paid": {
         // The envelope only (INV-28, sprint hh condition): the invoice and its
@@ -1367,8 +1448,122 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return dateOf(preview.next_payment_attempt);
   }
 
-  const subscriptions: SubscriptionControls & SubscriptionPortal = {
+  // ------------------------------------------------------- plan switching
+
+  function planRefusal(sessionId: string, op: Op, mode: "test" | "live", code: BillingRefusalCode, message: string): never {
+    refuse(sessionId, code, message, op, mode);
+  }
+
+  /**
+   * The gate, the session and its subscription, then every condition a plan
+   * change needs (`./plan-change`), each refused by name before any write:
+   * active, not paused, no cancel scheduled, no change already waiting, one
+   * item on a price of ours, no open or draft invoice, no pending item, a
+   * different tier, and one this subscription's mode sells with its price set.
+   */
+  async function openPlanChange(args: { readonly sessionId: string; readonly tier: TierId }, op: Op) {
+    const { key, mode, sessionId, sub } = await open(args.sessionId, op);
+    const e = env();
+    const notChangeable = (why: string): never => planRefusal(sessionId, op, mode, "plan_not_changeable", `${why} The plan was not changed.`);
+    if (sub.status !== "active") return notChangeable("The subscription is not active.");
+    if (sub.pause_collection) return notChangeable("The subscription's collection is paused.");
+    if (cancelScheduledOf(sub)) return notChangeable("The subscription is set to cancel.");
+    if (sub.pending_update) return notChangeable("A plan change is already waiting on its payment.");
+    const items = sub.items?.data ?? [];
+    const item = items[0];
+    if (sub.items?.has_more || items.length !== 1 || !item?.id || !item.price) return notChangeable("The subscription does not have exactly one priced item.");
+    const fromPrice = typeof item.price === "string" ? item.price : item.price.id;
+    const fromTier = tierOfPrice(fromPrice, e);
+    if (fromTier === null) return notChangeable("The subscription's price is none of the three plan prices.");
+    const toTier = args.tier;
+    if (typeof toTier !== "string" || !tierSellable(toTier, sub.livemode ? "available_only" : tierSaleOf(e, mode))) {
+      return planRefusal(sessionId, op, mode, "tier_not_for_sale", "That plan cannot be bought today. The plan was not changed.");
+    }
+    if (toTier === fromTier) return planRefusal(sessionId, op, mode, "same_tier", "The subscription is already on that plan. Nothing was changed.");
+    const toPriceEnv = STRIPE_PRICE_ENV[toTier];
+    const toPrice = e[toPriceEnv]?.trim() ?? "";
+    if (!PRICE_ID.test(toPrice)) throw new BillingError("not_configured", `${toPriceEnv} is not set to a Stripe Price id (price_). The plan was not changed.`, { sessionId });
+    if ((await openInvoices(key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has an unpaid invoice.");
+    if ((await invoicesIn("draft", key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has a draft invoice.");
+    if (await hasPendingItems(key, mode, sessionId, sub, op)) return notChangeable("The customer has pending charges.");
+    return { key, mode, sessionId, sub, itemId: item.id, fromTier, toTier, toPrice };
+  }
+
+  async function previewPlanChange(args: { readonly sessionId: string; readonly tier: TierId }): Promise<PlanChangePreview> {
+    const op: Op = "previewPlanChange";
+    const { key, mode, sessionId, sub, itemId, fromTier, toTier, toPrice } = await openPlanChange(args, op);
+    const prorationDate = new Date(Math.floor(now().getTime() / 1000) * 1000);
+    const preview = await request(
+      key,
+      mode,
+      {
+        op,
+        method: "POST",
+        path: "/v1/invoices/create_preview",
+        params: new URLSearchParams([
+          ["subscription", sub.id],
+          ["subscription_details[items][0][id]", itemId],
+          ["subscription_details[items][0][price]", toPrice],
+          ["subscription_details[proration_behavior]", "always_invoice"],
+          ["subscription_details[proration_date]", String(prorationDate.getTime() / 1000)],
+        ]),
+        sessionId,
+      },
+      PlanChangePreviewBody,
+    );
+    if (preview.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe previewed the plan change in a mode other than the subscription's.", { sessionId });
+    if (preview.lines.has_more) throw new BillingError("malformed_response", "Stripe's plan change preview has more lines than it returned. Nothing was changed.", { sessionId });
+    const net = preview.lines.data.filter((line) => line.parent?.subscription_item_details?.proration === true).reduce((sum, line) => sum + line.amount, 0);
+    return {
+      sessionId,
+      fromTier,
+      toTier,
+      direction: tierRank(toTier) > tierRank(fromTier) ? "upgrade" : "downgrade",
+      ...splitProration(net),
+      currency: preview.currency,
+      prorationDate,
+      test: mode === "test" && !sub.livemode,
+    };
+  }
+
+  async function changePlan(args: { readonly sessionId: string; readonly tier: TierId; readonly prorationDate: Date }): Promise<PlanChangeResult> {
+    const op: Op = "changePlan";
+    const prorationDate = assertProrationDate(args.prorationDate, now());
+    const { key, mode, sessionId, sub, itemId, toTier, toPrice } = await openPlanChange(args, op);
+    const unix = String(Math.floor(prorationDate.getTime() / 1000));
+    // A double click sends one key, so Stripe answers both with the one change.
+    const idempotencyKey = `cr_plan_${createHash("sha256").update(["plan.v1", sub.id, itemId, toPrice, unix].join("\n"), "utf8").digest("hex")}`;
+    const updated = await request(
+      key,
+      mode,
+      {
+        op,
+        method: "POST",
+        path: `/v1/subscriptions/${sub.id}`,
+        params: new URLSearchParams([
+          ["items[0][id]", itemId],
+          ["items[0][price]", toPrice],
+          ["proration_behavior", "always_invoice"],
+          ["proration_date", unix],
+          // An upgrade whose charge fails is not applied: Stripe keeps the old price.
+          ["payment_behavior", "pending_if_incomplete"],
+        ]),
+        sessionId,
+        idempotencyKey,
+      },
+      SubscriptionBody,
+    );
+    if (updated.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe changed the plan in a mode other than the subscription's.", { sessionId });
+    if (updated.pending_update) return planRefusal(sessionId, op, mode, "payment_failed", "The charge for the plan change did not go through. The plan was not changed.");
+    const price = updated.items?.data[0]?.price;
+    if ((typeof price === "string" ? price : price?.id) !== toPrice) throw new BillingError("malformed_response", "Stripe did not confirm the new plan's price.", { sessionId });
+    return { sessionId, tier: toTier, test: mode === "test" && !updated.livemode };
+  }
+
+  const subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange = {
     portalSession,
+    previewPlanChange,
+    changePlan,
 
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);

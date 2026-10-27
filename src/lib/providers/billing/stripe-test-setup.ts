@@ -1,6 +1,7 @@
 /**
- * The Foundation product and its monthly price, created in Stripe TEST mode
- * for `scripts/stripe-test-setup.ts` (docs/12-go-live.md, 5a). Here, not in
+ * Each tier's product and monthly price, created in Stripe TEST mode for
+ * `scripts/stripe-test-setup.ts` (docs/12-go-live.md, 5a; issue #62 added
+ * Growth at $299 and Command at $549 beside Foundation at $149). Here, not in
  * the script, so the Stripe requests stay inside `src/lib/providers` and are
  * tested against a scripted `fetch`.
  *
@@ -8,13 +9,19 @@
  * `rk_test_`): a live key is refused by name before any request, whatever
  * BILLING_LIVE_ENABLED says. Every answer must say `livemode: false`.
  *
+ * Issue #62: `ensureAllTierTestPrices` reads `GET /v1/account` first and
+ * stops, with nothing created, unless the key belongs to the account named
+ * (the CustomerReady sandbox, `STRIPE_SANDBOX_ACCOUNT_ID`). A test key of any
+ * other account, a live account included, creates nothing.
+ *
  * Safe to run twice. The price carries a fixed `lookup_key`; when an active
  * price with it exists and matches the ladder (the tier's `priceUsd` in USD
  * cents, monthly), it is reused and nothing is created. One that does not
  * match is refused, never edited: archive it in the Dashboard and run again.
  *
- *   GET  /v1/prices?lookup_keys[]=customerready_foundation_monthly&active=true&limit=1
- *   POST /v1/products  name=CustomerReady Foundation, metadata[tier]=foundation
+ *   GET  /v1/account   (all tiers only: the id must be the sandbox's)
+ *   GET  /v1/prices?lookup_keys[]=customerready_<tier>_monthly&active=true&limit=1
+ *   POST /v1/products  name=CustomerReady <Tier>, metadata[tier]=<tier>
  *   POST /v1/prices    product, unit_amount, currency=usd,
  *                      recurring[interval]=month, lookup_key, metadata[tier]
  *
@@ -24,9 +31,16 @@
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "./stripe";
 import { STRIPE_PRICE_ENV } from "./stripe-invoice";
-import { tierById } from "./tiers";
+import { TIERS, tierById, type TierId } from "./tiers";
 
-export const FOUNDATION_LOOKUP_KEY = "customerready_foundation_monthly";
+/** The CustomerReady Stripe sandbox (issue #62, Brendan 2026-10-24): the one account this setup may create prices in. */
+export const STRIPE_SANDBOX_ACCOUNT_ID = "acct_1UKhfyHgpa5ZYxD4";
+
+export function tierLookupKey(tier: TierId): string {
+  return `customerready_${tier}_monthly`;
+}
+
+export const FOUNDATION_LOOKUP_KEY = tierLookupKey("foundation");
 
 const PriceBody = z.object({
   id: z.string().regex(/^price_[A-Za-z0-9_]+$/),
@@ -39,8 +53,9 @@ const PriceBody = z.object({
 });
 const PriceList = z.object({ data: z.array(PriceBody) });
 const ProductBody = z.object({ id: z.string().regex(/^prod_[A-Za-z0-9_]+$/), livemode: z.boolean() });
+const AccountBody = z.object({ id: z.string().regex(/^acct_[A-Za-z0-9]+$/) });
 
-export interface FoundationTestPrice {
+export interface TierTestPrice {
   readonly productId: string;
   readonly priceId: string;
   /** True when an existing matching price was found and nothing was created. */
@@ -65,12 +80,42 @@ function testKeyOf(raw: string | undefined): string {
   return key;
 }
 
-export async function ensureFoundationTestPrice(options: TestSetupOptions): Promise<FoundationTestPrice> {
+/** Kept for the name the go-live doc used: Foundation only. */
+export type FoundationTestPrice = TierTestPrice;
+
+export function ensureFoundationTestPrice(options: TestSetupOptions): Promise<FoundationTestPrice> {
+  return ensureTierTestPrice("foundation", options);
+}
+
+export type AllTierTestPrices = Readonly<Record<TierId, TierTestPrice>>;
+
+/**
+ * Issue #62: all three tiers, in ladder order, after checking the key's
+ * account is `expectAccount`. Stops at the first failure; tiers before it may
+ * exist and are reused on the next run.
+ */
+export async function ensureAllTierTestPrices(options: TestSetupOptions & { readonly expectAccount: string }): Promise<AllTierTestPrices> {
+  const key = testKeyOf(options.secretKey);
+  const doFetch = options.fetchImpl ?? fetch;
+  const res = await doFetch("https://api.stripe.com/v1/account", { method: "GET", headers: { Authorization: `Bearer ${key}`, "Stripe-Version": STRIPE_API_VERSION }, cache: "no-store" });
+  if (!res.ok) throw new StripeTestSetupError(`Stripe answered ${res.status} to GET /v1/account. Nothing was created.`);
+  const account = AccountBody.safeParse(await res.json());
+  if (!account.success) throw new StripeTestSetupError("Stripe's answer to GET /v1/account was not the shape expected. Nothing was created.");
+  if (account.data.id !== options.expectAccount) {
+    throw new StripeTestSetupError(`STRIPE_SECRET_KEY belongs to a Stripe account other than ${options.expectAccount}. Nothing was created.`);
+  }
+  const out: Partial<Record<TierId, TierTestPrice>> = {};
+  for (const tier of TIERS) out[tier.id] = await ensureTierTestPrice(tier.id, options);
+  return out as AllTierTestPrices;
+}
+
+export async function ensureTierTestPrice(tierId: TierId, options: TestSetupOptions): Promise<TierTestPrice> {
   const key = testKeyOf(options.secretKey);
   const doFetch = options.fetchImpl ?? fetch;
   const newKey = options.idempotencyKey ?? (() => globalThis.crypto.randomUUID());
-  const tier = tierById("foundation");
+  const tier = tierById(tierId);
   const cents = tier.priceUsd * 100;
+  const lookupKey = tierLookupKey(tier.id);
 
   async function call<T>(method: "GET" | "POST", path: string, params: URLSearchParams, shape: z.ZodType<T>): Promise<T> {
     const headers: Record<string, string> = { Authorization: `Bearer ${key}`, "Stripe-Version": STRIPE_API_VERSION };
@@ -91,7 +136,7 @@ export async function ensureFoundationTestPrice(options: TestSetupOptions): Prom
     "GET",
     "/v1/prices",
     new URLSearchParams([
-      ["lookup_keys[]", FOUNDATION_LOOKUP_KEY],
+      ["lookup_keys[]", lookupKey],
       ["active", "true"],
       ["limit", "1"],
     ]),
@@ -103,7 +148,7 @@ export async function ensureFoundationTestPrice(options: TestSetupOptions): Prom
     const matches = found.active && found.currency === "usd" && found.unit_amount === cents && found.recurring?.interval === "month" && found.recurring.interval_count === 1;
     if (!matches) {
       throw new StripeTestSetupError(
-        `A test price with lookup key ${FOUNDATION_LOOKUP_KEY} exists but is not $${tier.priceUsd} a month in USD. Archive it in the Stripe Dashboard (test mode) and run again.`,
+        `A test price with lookup key ${lookupKey} exists but is not $${tier.priceUsd} a month in USD. Archive it in the Stripe Dashboard (test mode) and run again.`,
       );
     }
     return { productId: typeof found.product === "string" ? found.product : found.product.id, priceId: found.id, reused: true };
@@ -126,7 +171,7 @@ export async function ensureFoundationTestPrice(options: TestSetupOptions): Prom
       ["unit_amount", String(cents)],
       ["currency", "usd"],
       ["recurring[interval]", "month"],
-      ["lookup_key", FOUNDATION_LOOKUP_KEY],
+      ["lookup_key", lookupKey],
       ["metadata[tier]", tier.id],
     ]),
     PriceBody,
@@ -137,4 +182,9 @@ export async function ensureFoundationTestPrice(options: TestSetupOptions): Prom
 /** The environment lines to set, in order. Ids only: no key, no secret. */
 export function testSetupEnvLines(result: FoundationTestPrice): string[] {
   return [`${STRIPE_PRICE_ENV.foundation}=${result.priceId}`];
+}
+
+/** All three tiers' lines, in ladder order. Ids only. */
+export function allTierEnvLines(results: AllTierTestPrices): string[] {
+  return TIERS.map((tier) => `${STRIPE_PRICE_ENV[tier.id]}=${results[tier.id].priceId}`);
 }
