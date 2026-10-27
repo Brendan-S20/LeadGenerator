@@ -13,6 +13,10 @@ describe("the approved samples with the committed flag and real fixtures", () =>
     const html = renderToStaticMarkup(SamplesPage());
     expect(html.match(/data-sample=/g)).toHaveLength(3);
     for (const slug of SLUGS) expect(html).toContain(`data-sample="${slug}"`);
+    // Issue #82 (MM1-F2): every card carries its committed thumbnail, with SG4(c)'s alt.
+    expect(html.match(/<img class="sample-thumb"/g)).toHaveLength(3);
+    for (const slug of SLUGS) expect(html).toContain(`src="/marketing/samples/${slug}/laptop-640.webp"`);
+    expect(html).toContain('alt="Sample site for a made-up heating and cooling business"');
   });
 
   it("generates and serves every approved demo page with its label and noindex", async () => {

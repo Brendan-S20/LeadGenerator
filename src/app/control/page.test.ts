@@ -1280,6 +1280,9 @@ const LABELS = new Set<string>([
   "4",
   "5",
   "6",
+  // MM1-F2, issue #82: the names a committed shot puts on the page today
+  // (trade, made-up name, the two alt texts, the address), not sentences.
+  ...SAMPLE_SHOTS.flatMap((shot) => [shot.trade, shot.name, heroShotAlt(shot.trade), thumbnailAlt(shot.trade), sampleAddress(shot.slug)]),
 ]);
 
 /** Every kk4 line the page renders or may render, each a constant in landing-copy.ts. */
@@ -1479,6 +1482,9 @@ const ALL_ON: LandingState = {
   photoLinks: true,
 };
 
+/** The landing as it was before MM1-F2 flipped (issue #82): no shot listed, so the hero keeps the wireframe and band 4 does not render. */
+const NO_SHOTS: Partial<LandingState> = { sampleShots: [] };
+
 function view(state: Partial<LandingState> = {}): string {
   return renderToStaticMarkup(createElement(Landing, { state: { ...BASE, ...state } }));
 }
@@ -1672,8 +1678,8 @@ describe("kk3: the page, section by section", () => {
     expect(panel.match(/<\/dt><dd>/g)).toHaveLength(2);
   });
 
-  it("FX2: no sample row and no product shot while the gallery is closed; the only image is the logo", async () => {
-    for (const html of [await landing(), await landing("1")]) {
+  it("FX2: no sample row and no product shot while the gallery is closed; the only image is the logo", () => {
+    for (const html of [view({ samplesGallery: false }), view({ samplesGallery: false, sent: true })]) {
       expect(html).not.toContain('id="samples"');
       expect(html).not.toContain("Look at this sample");
       expect(html).not.toContain("Every business below is made up.");
@@ -1990,13 +1996,14 @@ function styleBlocks(html: string): string[] {
 
 describe("kk5 W1: the hero art is a wireframe, never a product shot", () => {
   it("renders no text node, no image, picture or svg text, and stays aria-hidden, in every branch and both form states", async () => {
-    for (const html of [await landing(), await landing("1"), view(ALL_ON), view({ ...ALL_ON, sent: true })]) {
+    // Today the hero is the sample shot (MM1-F2, issue #82); every state without a listed shot keeps the wireframe.
+    for (const html of [view(NO_SHOTS), view({ ...NO_SHOTS, sent: true }), view({ samplesGallery: false }), view(ALL_ON), view({ ...ALL_ON, sent: true })]) {
       expect(heroArtViolations(html)).toEqual([]);
     }
   });
 
   it("the check bites: a word, a digit, an image, svg text, a label, or a dropped aria-hidden is caught", () => {
-    const html = view();
+    const html = view(NO_SHOTS);
     const inside = (s: string) => html.replace(HERO_ART_OPEN, HERO_ART_OPEN + s);
     expect(heroArtViolations(inside("<i>Roofing</i>"))).toEqual(["text node: Roofing"]);
     expect(heroArtViolations(inside("<i>5</i>"))).toEqual(["text node: 5"]);
@@ -2422,7 +2429,9 @@ describe("ll1 ruling: landing v5", () => {
       for (const line of V5_NOW) expect(html, line).toContain(line);
       // V5-Q8, re-cut in future tense (issue #26), renders today in its place.
       expect(html).toContain(COPY.FAQ_TIME.checkFacts);
-      for (const line of [...V5_GATED, ...V5_LEADS]) expect(html, line).not.toContain(line);
+      // MM1-F2 flipped (issue #82): band 4 renders today, and V5-S1 with it.
+      expect(html).toContain(COPY.SAMPLES_INTRO_V5);
+      for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5), ...V5_LEADS]) expect(html, line).not.toContain(line);
       expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
     }
   });
@@ -2601,9 +2610,10 @@ describe("mm1 ruling: landing v6", () => {
     for (const html of [await landing(), await landing("1")]) {
       for (const line of V6_NOW) expect(html, line).toContain(line);
       for (const line of V6_GATED) expect(html, line).not.toContain(line);
-      expect(html).not.toContain('id="samples"');
+      // MM1-F2 flipped (issue #82): the sample row and the one hero shot render today.
+      expect(html).toContain('id="samples"');
+      expect(html.match(/<figure class="shot">/g)).toHaveLength(1);
       expect(html).not.toContain('id="requests"');
-      expect(html).not.toContain('<figure class="shot"');
       expect(html.match(/<div class="own-row">/g)).toHaveLength(2);
     }
   });
@@ -2735,7 +2745,7 @@ describe("mm1 ruling: landing v6", () => {
   });
 
   it("the drawing check bites: a word, a digit, an image, svg text, a label, a link or a dropped aria-hidden is caught", () => {
-    const html = view();
+    const html = view(NO_SHOTS);
     const open = '<div class="lp-draw d-phone" aria-hidden="true">';
     expect(html).toContain(open);
     const inside = (s: string) => html.replace(open, open + s);
@@ -2771,11 +2781,13 @@ describe("mm1 ruling: landing v6", () => {
     }
   });
 
-  it("MM1-F1: today's hero keeps the wireframe and its rings; with the sample shot the hero has no rings, and no band pairs rings with a sample image", async () => {
-    const today = await landing();
-    const hero = bands(today)[0]?.body ?? "";
+  it("MM1-F1: with no shot the hero keeps the wireframe and its rings; with the sample shot (today) the hero has no rings, and no band pairs rings with a sample image", async () => {
+    const hero = bands(view(NO_SHOTS))[0]?.body ?? "";
     expect(hero).toContain(HERO_ART_OPEN);
     expect(hero).toContain('<i class="hv-rings">');
+    const today = bands(await landing())[0]?.body ?? "";
+    expect(today).toContain('<figure class="shot">');
+    expect(today).not.toMatch(/rings/);
     for (const branch of V6_BRANCHES) {
       for (const band of bands(view(branch))) {
         if (/<img /.test(band.body)) expect(band.body, `${JSON.stringify(Object.keys(branch))} ${band.id || band.cls}`).not.toMatch(/rings/);
@@ -2790,14 +2802,26 @@ describe("mm1 ruling: landing v6", () => {
     expect(/<img /.test(planted) && /rings/.test(planted)).toBe(true);
   });
 
-  it("MM1-F2: no sample image is in a served path, and nothing under src/app/control imports one", () => {
-    expect(SAMPLE_SHOTS).toEqual([]);
-    expect(BASE.sampleShots).toEqual([]);
-    expect(existsSync(join(process.cwd(), "public", SAMPLE_SHOT_ROOT))).toBe(false);
+  it("MM1-F2, flipped by issue #82: one shot per served sample, every file present, sample images only under the shot root, and nothing under src/app/control imports one", () => {
+    expect(SAMPLE_SHOTS.map((s) => s.slug)).toEqual(SAMPLE_FIXTURES.map((f) => f.slug));
+    expect(BASE.sampleShots).toEqual(SAMPLE_SHOTS);
+    expect(SAMPLE_SHOTS.some((s) => s.slug === HERO_SAMPLE_SLUG)).toBe(true);
+    for (const shot of SAMPLE_SHOTS) {
+      const fixture = SAMPLE_FIXTURES.find((f) => f.slug === shot.slug);
+      expect(shot.trade).toBe(fixture?.trade);
+      for (const path of [shot.laptop.w640, shot.laptop.w1280, shot.phone.w240, shot.phone.w390]) {
+        expect(path.startsWith(`${SAMPLE_SHOT_ROOT}${shot.slug}/`), path).toBe(true);
+        expect(path.endsWith(".webp"), path).toBe(true);
+        expect(existsSync(join(process.cwd(), "public", path)), path).toBe(true);
+      }
+    }
     const publicFiles = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? publicFiles(join(dir, n)) : [join(dir, n)]));
+    const root = join(process.cwd(), "public", SAMPLE_SHOT_ROOT);
     for (const file of publicFiles(join(process.cwd(), "public"))) {
-      for (const f of SAMPLE_FIXTURES) expect(file, f.slug).not.toContain(f.slug);
+      for (const f of SAMPLE_FIXTURES) if (file.includes(f.slug)) expect(file.startsWith(join(root, f.slug) + "/"), file).toBe(true);
+      // Only served samples have images; a test fixture has none.
+      if (file.startsWith(root)) expect(SAMPLE_FIXTURES.some((f) => file.startsWith(join(root, f.slug) + "/")), file).toBe(true);
     }
     const imports = sourceFiles(join(process.cwd(), "src/app/control"))
       .filter((f) => !/\.test\.tsx?$/.test(f))
