@@ -12,7 +12,8 @@ import type { BillingEvent } from "@/lib/providers/billing";
  *   Cancel             goes to whichever provider opened the session: a fake
  *                      `cs_test_fake_` session to the fake, any other to the
  *                      Stripe adapter and its gate (L10-gg6), whatever
- *                      checkout uses now.
+ *                      checkout uses now. Issue #52: it schedules the cancel
+ *                      at the end of the paid period and fires no event.
  *
  * The real Stripe adapter runs against a scripted `fetch`; no request leaves
  * the process and the key is a fixed fake.
@@ -40,6 +41,13 @@ const state = vi.hoisted(() => ({
   handled: [] as unknown[],
   handlerError: null as Error | null,
   fakeCanceled: [] as string[],
+  /** Issue #52: the fake's `subscriptions.cancel` calls, and a refusal it should throw. */
+  fakeScheduled: [] as { sessionId: string; timing: string }[],
+  fakeRefusal: null as Error | null,
+  /** Pending invoice items Stripe reports for the customer (L6). */
+  pendingItems: [] as { id: string }[],
+  /** Whether Stripe already has the subscription set to cancel at period end. */
+  cancelAtPeriodEnd: false,
   fakeCreated: [] as string[],
   contextsSaved: [] as string[],
   /** What Stripe's session list answers: this tenant's recent sessions. */
@@ -84,6 +92,13 @@ vi.mock("@/app/_lib/billing/bootstrap", () => {
     async cancelSubscription(sessionId: string) {
       state.fakeCanceled.push(sessionId);
     },
+    subscriptions: {
+      async cancel(args: { sessionId: string; timing: string }) {
+        if (state.fakeRefusal) throw state.fakeRefusal;
+        state.fakeScheduled.push(args);
+        return { sessionId: args.sessionId, timing: args.timing, effectiveAt: new Date((ENDED_AT + 86_400) * 1000), voidedInvoices: 0, changed: true, test: true };
+      },
+    },
     onEvent() {},
   };
   return { ensureBillingProvider: () => {}, currentFakeBilling: () => fake, __fake: fake };
@@ -118,7 +133,10 @@ vi.mock("@/lib/providers/billing", async (orig) => {
       return json({ id: STRIPE_SESSION, object: "checkout.session", livemode: false, mode: "subscription", url: `https://checkout.stripe.com/c/pay/${STRIPE_SESSION}`, client_reference_id: sent.get("client_reference_id") });
     }
     if (method === "GET" && url.pathname === "/v1/checkout/sessions" && url.searchParams.has("created[gte]")) return json({ object: "list", data: state.recent, has_more: false });
-    if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}`) return json({ id: STRIPE_SESSION, livemode: false, subscription: subscription(), customer: "cus_PRIVATE" });
+    if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}`)
+      return json({ id: STRIPE_SESSION, livemode: false, subscription: subscription({ cancel_at_period_end: state.cancelAtPeriodEnd }), customer: "cus_PRIVATE" });
+    if (method === "GET" && url.pathname === "/v1/invoiceitems") return json({ object: "list", data: state.pendingItems, has_more: false });
+    if (method === "POST" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ cancel_at_period_end: true }));
     if (method === "DELETE" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ status: "canceled", ended_at: ENDED_AT, canceled_at: ENDED_AT }));
     if (method === "GET" && url.pathname === "/v1/invoices") return json({ object: "list", data: [], has_more: false });
     return json({ error: { type: "invalid_request_error", code: "resource_missing" } }, 404);
@@ -159,6 +177,10 @@ beforeEach(() => {
   state.handled = [];
   state.handlerError = null;
   state.fakeCanceled = [];
+  state.fakeScheduled = [];
+  state.fakeRefusal = null;
+  state.pendingItems = [];
+  state.cancelAtPeriodEnd = false;
   state.fakeCreated = [];
   state.contextsSaved = [];
   state.recent = [];
@@ -265,30 +287,60 @@ describe("chooseTierAction", () => {
   });
 });
 
-describe("cancelAction: the provider that opened the session stops it", () => {
-  it("a fake session is canceled through the fake, even when checkout now uses Stripe", async () => {
+describe("cancelAction: the provider that opened the session schedules it at the end of the paid period (issue #52)", () => {
+  it("a fake session is scheduled through the fake, at period end, even when checkout now uses Stripe", async () => {
     state.stripe = true;
     state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1", live: false } };
-    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
-    expect(state.fakeCanceled).toEqual(["cs_test_fake_old1"]);
+    expect(await redirectOf(() => cancelAction())).toBe("/account?cancel=scheduled");
+    expect(state.fakeScheduled).toEqual([{ sessionId: "cs_test_fake_old1", timing: "at_period_end" }]);
+    expect(state.fakeCanceled).toEqual([]);
     expect(state.calls).toEqual([]);
+    expect(state.handled).toEqual([]);
   });
 
-  it("a Stripe session is canceled at Stripe, immediately, and the record moves with the date Stripe reports", async () => {
+  it("a Stripe session is set to cancel_at_period_end at Stripe, and no event moves the record", async () => {
     state.stripe = false;
     state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
-    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
-    expect(state.fakeCanceled).toEqual([]);
-    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET /v1/checkout/sessions/${STRIPE_SESSION}`, `DELETE /v1/subscriptions/${SUB}`, "GET /v1/invoices"]);
-    expect(state.handled).toEqual([
-      { type: "subscription.canceled", sessionId: STRIPE_SESSION, tenantSlug: SLUG, tier: "foundation", occurredAt: new Date(ENDED_AT * 1000), test: true },
+    expect(await redirectOf(() => cancelAction())).toBe("/account?cancel=scheduled");
+    expect(state.fakeScheduled).toEqual([]);
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      `GET /v1/checkout/sessions/${STRIPE_SESSION}`,
+      "GET /v1/invoiceitems",
+      `POST /v1/subscriptions/${SUB}`,
     ]);
+    expect(state.calls.some((c) => c.method === "DELETE")).toBe(false);
+    expect(new URLSearchParams(state.calls.at(-1)!.body ?? "").get("cancel_at_period_end")).toBe("true");
+    // The record stays active and the site up; customer.subscription.deleted at the period end cancels it.
+    expect(state.handled).toEqual([]);
   });
 
-  it("when the webhook already canceled the record, the cancel still lands on the canceled page", async () => {
+  it("a past due plan schedules the same way", async () => {
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "past_due", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?cancel=scheduled");
+    expect(state.handled).toEqual([]);
+  });
+
+  it("a repeat click on a scheduled cancel changes nothing at Stripe and still lands on the scheduled page", async () => {
+    state.cancelAtPeriodEnd = true;
     state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
-    state.handlerError = new IllegalTransitionError("canceled", "canceled");
-    expect(await redirectOf(() => cancelAction())).toBe("/account?canceled=1");
+    expect(await redirectOf(() => cancelAction())).toBe("/account?cancel=scheduled");
+    expect(state.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("pending charges at Stripe: nothing changes and the page gets its own line, not a generic failure", async () => {
+    state.pendingItems = [{ id: "ii_1pending" }];
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_pending_charges");
+    expect(state.calls.some((c) => c.method === "POST")).toBe(false);
+    expect(state.handled).toEqual([]);
+  });
+
+  it("pending charges through the fake land on the same line", async () => {
+    state.stripe = true;
+    const { BillingError } = await import("@/lib/providers/billing");
+    state.fakeRefusal = new BillingError("invalid_request", "pending", { code: "pending_charges" });
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1", live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_pending_charges");
   });
 
   it("a refusal at Stripe (a live key while live billing is off) changes nothing and lands on an error line", async () => {

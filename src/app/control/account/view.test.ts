@@ -10,8 +10,10 @@ import {
   PORTAL_FAILED_LINE,
   UPDATE_CARD_BUTTON,
   UPDATE_CARD_LINE,
+  CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_PENDING_CHARGES_LINE,
 } from "@/app/_lib/accounts/copy";
-import type { AfterLastRetry, BillingRead } from "@/app/_lib/accounts/billing-lines";
+import { scheduledCancelLine, type AfterLastRetry, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import { emptySubscription, type ReceiptLine, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { accountModel } from "./model";
@@ -93,7 +95,7 @@ const noop = async () => undefined;
 function render(
   subscription: SubscriptionRecord,
   read: BillingRead | null,
-  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry } = {},
+  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry; cancelScheduledLine?: string | null } = {},
 ): string {
   const model = accountModel(subscription, read, NOW, opts.afterLastRetry);
   const html = renderToStaticMarkup(
@@ -105,6 +107,7 @@ function render(
       renewal: model.renewal,
       receiptRows: model.receiptRows,
       statusView: { state: model.displayState, line: model.line, canceledSiteLine: null, exportProfile: null, exportSite: null },
+      cancelScheduledLine: opts.cancelScheduledLine ?? null,
       query: opts.query ?? {},
       cancelAction: noop,
       chooseTierAction: noop,
@@ -114,7 +117,7 @@ function render(
   return html.replace(/&#x27;/g, "'");
 }
 
-const CANCEL_LINE = "Immediate. Month to month, no retention offer, no fee for canceling. Billing stops the moment you confirm.";
+const CANCEL_LINE = CANCEL_BUTTON_FINE_PRINT;
 const FEE = disclosureFee(tierById("growth"));
 
 /** What never waits on a flag, on any active or past-due page. */
@@ -337,5 +340,41 @@ describe("the published panel's private-link line", () => {
     const html = render(record(false), inspection());
     expect(html).not.toContain("goes live at your own domain");
     expect(html).not.toContain("once we finish connecting domains");
+  });
+});
+
+describe("issue #52: a cancel scheduled for the end of the paid period", () => {
+  const OFF_ON = new Date("2026-10-27T16:00:00.000Z");
+
+  it("reads the takedown line, with Stripe's cancel_at date, only from a read that says a cancel is scheduled", () => {
+    const scheduled = inspection({ cancelAtPeriodEnd: true, cancelAt: OFF_ON, cancelScheduled: true, nextChargeAt: null });
+    expect(scheduledCancelLine(scheduled, NOW, "America/New_York")).toBe("Your site stays up until Tuesday, October 27.");
+    expect(scheduledCancelLine(inspection(), NOW, "America/New_York")).toBeNull();
+    expect(scheduledCancelLine(UNKNOWN, NOW, "America/New_York")).toBeNull();
+    expect(scheduledCancelLine(null, NOW, "America/New_York")).toBeNull();
+    expect(scheduledCancelLine(inspection({ cancelScheduled: true, cancelAt: null }), NOW, "America/New_York")).toBeNull();
+  });
+
+  it("shows the line in the status card and offers no second cancel", () => {
+    const read = inspection({ cancelAtPeriodEnd: true, cancelAt: OFF_ON, cancelScheduled: true, nextChargeAt: null });
+    const line = scheduledCancelLine(read, NOW, "America/New_York");
+    const html = render(record(false), read, { cancelScheduledLine: line });
+    expect(html).toContain(`<p class="np-body cancel-scheduled">${line}</p>`);
+    expect(html).not.toContain("Cancel subscription");
+    expect(html).not.toContain(CANCEL_LINE);
+    // The plan is still active until the period ends.
+    expect(html).toContain(ACCOUNT_STATE_COPY.active);
+  });
+
+  it("without a scheduled cancel the button and its period-end line render", () => {
+    const html = render(record(false), inspection());
+    expect(html).toContain("Cancel subscription");
+    expect(html).toContain(CANCEL_LINE);
+    expect(CANCEL_LINE).not.toMatch(/Immediate|moment you confirm/);
+  });
+
+  it("a pending charges refusal gets its own plain line", () => {
+    const html = render(record(false), inspection(), { query: { error: "cancel_pending_charges" } });
+    expect(html).toContain(CANCEL_PENDING_CHARGES_LINE.replace(/'/g, "'"));
   });
 });

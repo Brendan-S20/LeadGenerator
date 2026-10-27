@@ -40,7 +40,7 @@ describe("the legal pages are published from final files", () => {
   it("/privacy and /terms render the final markdown", () => {
     const privacy = renderToStaticMarkup(createElement(PrivacyPage));
     const terms = renderToStaticMarkup(createElement(TermsPage));
-    // Both moved on 2026-10-23 (issue #53): the photo Coming line left Terms, and Google joined the Privacy processors as our sender.
+    // Both moved on 2026-10-23: issue #53 took the photo Coming line out of Terms and added Google to the Privacy processors as our sender; issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
     expect(privacy).toContain(`Effective date: October 23, 2026`);
     expect(terms).toContain(`Effective date: October 23, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");

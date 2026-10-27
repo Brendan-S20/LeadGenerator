@@ -122,6 +122,18 @@ export const CLAIMED_FACTS_LINES: Readonly<Record<"needs_confirmation" | "held" 
 export const PACK_HELD_LINE = "Plans are not open yet for businesses like yours.";
 export const PACK_HELD_TITLE = "Not open yet";
 
+/**
+ * Issue #52: under the cancel button. The cancel runs to the end of the paid
+ * period (Brendan, 2026-10-18), so the old "Immediate ... Billing stops the
+ * moment you confirm" is retired. Says what Terms section 8 says.
+ */
+export const CANCEL_BUTTON_FINE_PRINT =
+  "Month to month, no retention offer, no fee for canceling. You are not charged again. Your plan and your site stay up until the end of the period you already paid for.";
+
+/** Issue #52: the cancel was refused because invoice items are waiting to be billed (Stripe's L6 refusal). Nothing changed. */
+export const CANCEL_PENDING_CHARGES_LINE =
+  "We couldn't schedule your cancel because a charge is still waiting to be billed. Nothing was changed. Contact us and we will sort it out.";
+
 /** Verbatim, section 7, `{date}` filled from the subscription's `canceledAt`. */
 export function cancelConfirmation(date: string): string {
   return `Canceled, effective ${date}. No fee, no notice period. You're welcome to come back any time.`;
