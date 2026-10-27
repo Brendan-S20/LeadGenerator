@@ -14,6 +14,10 @@ import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/revie
 import { publishStore } from "@/app/_lib/publish/store";
 import { customDomainStillServes } from "@/app/_lib/domains/serving";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
+import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
+import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
+import { textingProgramOn } from "@/lib/compliance/texting";
+import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -129,6 +133,8 @@ export async function GET(
   if (outcome.status === "pending") return htmlResponse(pendingPageHtml(), 200);
   if (outcome.status === "failed") return htmlResponse(retryLaterPageHtml(), 503);
 
+  const legal = await legalPage(req, slug, activePath, outcome.pages["/"]);
+  if (legal !== undefined) return legal;
   const html = outcome.pages[activePath];
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   // Security review H1: the claim page requires the preview share token, and
@@ -141,7 +147,12 @@ export async function GET(
   // surface with the switch on. Today every request is a preview, so this
   // returns the page unchanged with form-action 'none'.
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl });
+  return htmlResponse(withTermsLink(served.html, slug), 200, { csp: served.csp, cacheControl: served.cacheControl });
+}
+
+/** Issue #74: the footer's Terms link, for a tenant whose texting program is on (`/terms` serves only then). */
+function withTermsLink(html: string, slug: string): string {
+  return textingProgramOn(slug) ? html.split(LEGAL_LINKS_HTML).join(LEGAL_LINKS_WITH_TERMS_HTML) : html;
 }
 
 async function onActivePlan(slug: string): Promise<boolean> {
@@ -178,19 +189,50 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
+  if (legal !== undefined) return legal;
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = PUBLIC_SITES_INDEXABLE;
-  return htmlResponse(withRobotsMeta(served.html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  return htmlResponse(withRobotsMeta(withTermsLink(served.html, slug), indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 
 /** The owner's review of one page as it will publish: the same bytes, on the preview host, never indexable. */
 async function servePublishView(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
   const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], false);
+  if (legal !== undefined) return legal;
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  return htmlResponse(withRobotsMeta(served.html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
+  return htmlResponse(withRobotsMeta(withTermsLink(served.html, slug), false), 200, { csp: served.csp, cacheControl: served.cacheControl });
+}
+
+/**
+ * Issue #74: `/privacy` on every client site, and `/terms` on one whose
+ * texting program is on, in the business's name, inside the home page's chrome. Undefined for any other path, so the
+ * caller serves its own page. Reaching here already means the visitor may see
+ * this site: on a preview the share token was checked upstream, and on a
+ * published host the page is public, as Twilio's reviewer needs it to be.
+ * `indexable` is undefined on the preview branch, whose home page already
+ * carries the preview's robots meta. No quote form is ever drawn on these
+ * pages, so the CSP keeps `form-action 'none'`.
+ */
+async function legalPage(req: NextRequest, slug: string, activePath: string, home: string | undefined, indexable?: boolean): Promise<NextResponse | undefined> {
+  const kind = tenantLegalKindOf(activePath);
+  if (kind === null) return undefined;
+  if (home === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  const site = req.headers.get("x-northlight-host") ?? req.headers.get("host") ?? "";
+  let html: string | null;
+  try {
+    html = await tenantLegalDocument(kind, activePath, { slug, home, site }, defaultTenantLegalDeps(surfaceOf(req.headers)));
+  } catch {
+    return htmlResponse(retryLaterPageHtml(), 503);
+  }
+  if (html === null) return htmlResponse(pageNotFoundHtml(), 404);
+  const linked = withTermsLink(html, slug);
+  if (indexable === undefined) return htmlResponse(linked, 200);
+  return htmlResponse(withRobotsMeta(linked, indexable), 200, undefined, indexable);
 }
