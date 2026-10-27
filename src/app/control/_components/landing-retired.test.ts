@@ -38,15 +38,23 @@ describe("the landing with the start form live", () => {
     }
   });
 
-  it("band 18 links to /start with the approved heading, lead, button and fine print", async () => {
+  it("band 18 links to /start with the approved heading, button and fine print", async () => {
     const section = band(await render(false));
+    // Issue #53: the heading is /start's own heading now, so the band does not repeat it as a lead.
+    expect(FORM_HEADING).toBe(START_HEADING);
     expect(section).toContain(`<h2 class="np-h1">${FORM_HEADING}</h2>`);
-    expect(section).toContain(`<p class="np-lead">${START_HEADING}</p>`);
+    expect(section).not.toContain('<p class="np-lead">');
     expect(section).toContain(`<a class="np-btn np-btn-on-ink" href="/start">${FORM_BUTTON}</a>`);
     expect(section).toContain(FORM_FINE_PRINT);
   });
 
   it("the hero button points at /start too", async () => {
     expect(await render(false)).toContain('class="np-btn np-btn-primary hero-cta" href="/start"');
+  });
+
+  it("issue #53: no button, heading or pill on the page says waitlist", async () => {
+    const html = await render(false);
+    expect(html).toContain('href="/start">Get your site started</a>');
+    expect(html).not.toMatch(/Join the waitlist/);
   });
 });

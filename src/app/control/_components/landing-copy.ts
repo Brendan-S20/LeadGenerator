@@ -1,3 +1,5 @@
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+
 /**
  * Landing page lines that compliance approved as re-cuts, one constant each so
  * the page renders them and `../page.test.ts` pins them against the ruling
@@ -70,6 +72,9 @@ export const RANKINGS_NOTHING_MOVES =
  * Coupling: neither line says "link", because under R5 the one message may
  * carry none. "Once" binds R2 from today. The live pair replaces these only
  * when R1 to R8 hold, drafted by growth and reviewed with the template.
+ *
+ * Issue #53: both retire with the old form. Once `START_FORM_LIVE` is on the
+ * form band links to /start and neither line renders.
  */
 export const INTEREST_BEFORE_SUBMIT =
   "Leave your business and your email. We're not building sites from this form yet. When we are, we'll email you once.";
@@ -120,8 +125,13 @@ export function heroPriceLine(foundationPriceUsd: number): string {
  * The hero button. It replaced K3-H5's "Ask for Yours" (issue #26): the button
  * lands on the waitlist form, which builds nothing yet, so it says that.
  * "See Yours First" returns only with version L of the form.
+ *
+ * Issue #53: keyed on `START_FORM_LIVE`, so the button never says "waitlist"
+ * once it opens a working form, and never offers a start before there is one.
  */
-export const HERO_BUTTON = "Join the waitlist";
+export const HERO_BUTTON_WAITLIST = "Join the waitlist";
+export const HERO_BUTTON_START = "Get your site started";
+export const HERO_BUTTON = START_FORM_LIVE ? HERO_BUTTON_START : HERO_BUTTON_WAITLIST;
 
 /** 12.5, heading approved as drafted. */
 export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
@@ -234,9 +244,14 @@ export const FAQ_TERMS = {
   a: "Yes. The terms and the privacy page are linked at the bottom of this page.",
 } as const;
 
-/** K3-F1 to K3-F4, form version T. Issue #26: the heading and button match the buttons that send people here. */
-export const FORM_HEADING = "Join the waitlist";
-export const FORM_BUTTON = "Join the waitlist";
+/**
+ * K3-F1 to K3-F4, form version T. Issue #26: the heading and button match the buttons that send people here.
+ * Issue #53: once `START_FORM_LIVE` is on, the band links to /start and both read `FORM_START`.
+ */
+export const FORM_WAITLIST = "Join the waitlist";
+export const FORM_START = "Tell us about your business";
+export const FORM_HEADING = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
+export const FORM_BUTTON = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
 export const FORM_FINE_PRINT = "Nobody will call you. No card, no contract.";
 export const FORM_SENT_HEADING = "Got it.";
 

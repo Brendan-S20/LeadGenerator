@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: October 12, 2026**
+**Effective date: October 23, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -17,10 +17,6 @@ When you pay for Foundation, you get:
 - Your site and your writing sent to you when you ask.
 
 Every plan, today: your site stays at a private link. Only people with the link can see it.
-
-Coming, not included yet:
-
-- A link to add photos from your phone.
 
 Growth and Command will open for sale when the things they add are built. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
@@ -52,7 +48,9 @@ Prices do not include taxes unless checkout says they are included.
 
 If we change a price, we email you before it applies to you. You can cancel before then.
 
+<!-- if not billing_live -->
 Billing runs in test mode today. No real card is charged.
+<!-- end if -->
 
 ## 3. A Google Business Profile is free
 

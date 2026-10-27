@@ -5,6 +5,7 @@ import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "../_components/launch-flags";
 import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { submitStartAction } from "./actions";
+import { START_TITLE } from "./copy";
 import { START_CSS } from "./start-css";
 import { StartForm } from "./start-form";
 import { StartSent } from "./start-form-view";
@@ -21,7 +22,7 @@ import { StartSent } from "./start-form-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Join the waitlist | CustomerReady",
+  title: START_TITLE,
   robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
 };
 
