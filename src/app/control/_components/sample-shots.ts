@@ -5,16 +5,16 @@ import { defaultControlUrl } from "@/lib/render/html";
  * sample row's thumbnails (band 4). docs/design/landing-v6-visuals.md 3.1, 3.2
  * and 4; docs/03 "Ruling 2026-10-01 (sprint mm1)".
  *
- * MM1-F2: no sample image is in a served path before the commit that flips
- * `SAMPLES_GALLERY_APPROVED`. A file in `public/` is served whether or not
- * anything links to it, and a static import counts as a served path. So this
- * list is empty, nothing here imports an image, and `../page.test.ts` holds
- * `public/marketing/samples/` absent. The flip commit adds the files, made by
- * the capture script (design section 4: rendered from `readySamples()`, the
- * SG4(a) bar asserted first and in frame), and one entry per sample here, with
- * the manifest the C8 drift test reads. Until then every surface that would
- * show a shot renders its flag-off state: the hero keeps the wireframe and its
- * rings, and band 4 does not render.
+ * MM1-F2, flipped by issue #82: the files are in `public/marketing/samples/`,
+ * made by `scripts/sample-shots.ts` (design section 4: rendered from
+ * `readySamples()`, the served bytes checked equal to the built bytes, the
+ * SG4(a) bar asserted first and in frame), one entry per served sample here,
+ * and `sample-shots.manifest.json` beside this file pins each set to the
+ * facts and the home page it shows (C8; `sample-shots.test.ts` fails when
+ * either changes, so a stale shot cannot ship). Nothing here imports an
+ * image: the pages name the paths, and the files serve from `public/` on the
+ * control host only. Every surface that shows a shot still renders its
+ * flag-off state while `SAMPLES_GALLERY_APPROVED` is false.
  */
 export interface SampleShot {
   /** A `SAMPLE_FIXTURES` slug, which the gallery serves at `/samples/<slug>`. */
@@ -29,19 +29,34 @@ export interface SampleShot {
   readonly phone: { readonly w240: string; readonly w390: string };
 }
 
-/** Where the flip commit puts the files. Every path in `SAMPLE_SHOTS` starts here. */
+/** Where the files are. Every path in `SAMPLE_SHOTS` starts here. */
 export const SAMPLE_SHOT_ROOT = "/marketing/samples/";
 
-/** Empty until the gallery flip (MM1-F2). */
-export const SAMPLE_SHOTS: readonly SampleShot[] = [];
+function shot(slug: string, trade: string, name: string): SampleShot {
+  const at = (file: string) => `${SAMPLE_SHOT_ROOT}${slug}/${file}.webp`;
+  return {
+    slug,
+    trade,
+    name,
+    laptop: { w640: at("laptop-640"), w1280: at("laptop-1280") },
+    phone: { w240: at("phone-240"), w390: at("phone-390") },
+  };
+}
+
+/** One per served sample, in `SAMPLE_FIXTURES` order (MM1-F2, issue #82). */
+export const SAMPLE_SHOTS: readonly SampleShot[] = [
+  shot("tessaloma-plumbing", "plumbing", "Tessaloma Plumbing"),
+  shot("cobbanridge-roofing", "roofing", "Cobbanridge Roofing"),
+  shot("halvernook-heating-cooling", "heating and cooling", "Halvernook Heating and Cooling"),
+];
 
 /**
  * The one sample the hero shows (FX2: one shot, one caption; C2 refused the
  * strip). A constant, not a rotation. A change of hero sample goes back to
  * the office (C8). Issue #43 retired `thornquay-auto-repair` from the
  * gallery, and the landing row is always a subset of what the gallery serves
- * (C7), so the hero moved to a served demo. Nothing renders it until the
- * flip, and the flip commit brings this choice to the office.
+ * (C7), so the hero moved to a served demo. Issue #82 is the flip that
+ * brings this choice to the office (C8: a change of hero sample comes back).
  */
 export const HERO_SAMPLE_SLUG = "tessaloma-plumbing";
 

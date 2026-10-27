@@ -2,13 +2,14 @@ import { derivePresentation } from "@/lib/design/derive";
 import { composePages } from "@/lib/pipeline/dress";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { gateSample, servedSampleFactProblems, TEST_SAMPLE_FIXTURES, type SampleFixture } from "@/lib/pipeline/fixture-samples";
-import { defaultControlUrl } from "@/lib/render/html";
 import { SampleBusinessFacts } from "@/lib/schemas/sample";
 import { SitePage, SitePlan, type ProofFeed } from "@/lib/schemas/site";
 import { factsDigest, proofDigest, SITE_INPUTS_SCHEMA, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
-import { renderFromInputs } from "@/app/_lib/sites/render";
+import { renderInputFor } from "@/app/_lib/sites/render";
+import { defaultControlUrl, renderSite } from "@/lib/render/html";
 import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import { sampleDocument, sampleDocumentProblems, SAMPLE_BASE } from "./document";
+import { rewriteSamplePhotoPaths, sampleOwnerPhotos, samplePhotoFindingAllowed } from "./photos";
 import { sampleRegistry, type SampleEntry } from "./registry";
 
 /**
@@ -18,7 +19,8 @@ import { sampleRegistry, type SampleEntry } from "./registry";
  *
  * The steps are the stored-site path's own (`src/app/_lib/sites/`): the
  * pipeline's DRESS composition over the recorded pages, the stored inputs a
- * real preview keeps, `renderFromInputs`, and `gateServedBytes` (the text
+ * real preview keeps, `renderInputFor` and `renderSite` (what
+ * `renderFromInputs` runs, here a page at a time), and `gateServedBytes` (the text
  * gate, plan fit, placed images and the rendered gate) over the exact bytes.
  * Differences from a real preview, each on purpose:
  *
@@ -29,8 +31,15 @@ import { sampleRegistry, type SampleEntry } from "./registry";
  *   - a test sample fixture (`TEST_SAMPLE_FIXTURES`) is refused by slug;
  *   - no preview banner and no owner block (`previewBanner: false`): a sample
  *     is nobody's preview and has no owner, and SG6 bars the claim path;
- *   - no stock and no owner photos: nothing places them, so owner slots draw
- *     the plate a buyer with no photos gets (SG7);
+ *   - no stock band and, for every sample but the three served ones, no owner
+ *     photos, so owner slots draw the plate a buyer with no photos gets
+ *     (SG7). Issue #82 is the one exception: `SAMPLE_FIXTURES` carry stock
+ *     photos from `./photos` in their existing hero slots, and nowhere
+ *     else (not the gallery: a photo over a job caption is job proof). Every page still passes the full gate without its
+ *     photo; the photo render is gated again in full, letting through only
+ *     the INV-29 S5 position findings for that page's own listed photo
+ *     (`samplePhotoFindingAllowed`). The paths move to the sample's photo
+ *     root after the gate;
  *   - the page then goes through `sampleDocument` (the SG4 bar and prefixes,
  *     SG5's noindex and no structured data) and `sampleDocumentProblems`.
  *
@@ -128,20 +137,42 @@ export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSampl
     // today) carries no field, so its bytes are what they were.
     ...(entry.claimsContract === 2 ? { claimsContract: 2 as const } : {}),
   };
-  const rendered = renderFromInputs(inputs, { facts, ...(proof ? { proof } : {}) });
-
-  const gate = gateServedBytes({ inputs, pages: rendered, facts, ...(proof ? { proof } : {}) });
-  if (!gate.passed) {
-    return refused(
-      gate.qa.findings.filter((f) => f.severity === "blocker").map((f) => `QA ${f.rule} at ${f.where}: ${f.detail}`),
-    );
+  const ctx = { facts, ...(proof ? { proof } : {}) };
+  const rendered: Record<string, string> = {};
+  const blockers: string[] = [];
+  const blockersOf = (gate: ReturnType<typeof gateServedBytes>) =>
+    gate.qa.findings.filter((f) => f.severity === "blocker").map((f) => `QA ${f.rule} at ${f.where}: ${f.detail}`);
+  // Every page first renders and gates exactly as before #82: no photos, all
+  // pages in one `gateServedBytes` call (so the cross-page checks see the
+  // whole site), the full gate, nothing skipped or relaxed (docs/03, kk3).
+  for (const page of inputs.pages) rendered[page.path] = renderSite(renderInputFor(inputs, ctx, page.path));
+  blockers.push(...blockersOf(gateServedBytes({ inputs, pages: { ...rendered }, ...ctx })));
+  for (const page of inputs.pages) {
+    // Issue #82: a served sample's page with a stock hero photo renders again
+    // with it and runs the same full gate on those bytes. The only findings
+    // let through are the two INV-29 S5 position findings the exception
+    // itself causes, for this page's own listed photo (`samplePhotoFindingAllowed`);
+    // any other finding refuses the sample.
+    const ownerPhotos = sampleOwnerPhotos(slug, page.path);
+    if (Object.keys(ownerPhotos).length > 0) {
+      const withPhoto: StoredSiteInputs = { ...inputs, ownerPhotos };
+      const html = renderSite(renderInputFor(withPhoto, ctx, page.path));
+      const gate = gateServedBytes({ inputs: withPhoto, pages: { [page.path]: html }, ...ctx, ownerPhotos });
+      blockers.push(
+        ...gate.qa.findings
+          .filter((f) => f.severity === "blocker" && !samplePhotoFindingAllowed(f, slug, page.path, html))
+          .map((f) => `QA ${f.rule} at ${f.where}: ${f.detail}`),
+      );
+      rendered[page.path] = html;
+    }
   }
+  if (blockers.length > 0) return refused([...new Set(blockers)]);
 
   const pagePaths = new Set(Object.keys(rendered));
   const finished: Record<string, string> = {};
   const problems: string[] = [];
   for (const [path, html] of Object.entries(rendered)) {
-    const doc = sampleDocument(html, { slug, pagePaths });
+    const doc = sampleDocument(rewriteSamplePhotoPaths(html, slug), { slug, pagePaths });
     for (const p of sampleDocumentProblems(doc, slug)) problems.push(`${path}: ${p}`);
     finished[path] = doc;
   }

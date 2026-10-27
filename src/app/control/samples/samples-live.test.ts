@@ -4,6 +4,7 @@ import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
 import { GET, generateStaticParams } from "./[slug]/[[...path]]/route";
 import SamplesPage from "./page";
 import { SAMPLE_BAR_HTML } from "./_lib/document";
+import { SAMPLES_PHOTO_NOTE } from "./_lib/copy";
 
 const SLUGS = ["tessaloma-plumbing", "cobbanridge-roofing", "halvernook-heating-cooling"];
 
@@ -13,6 +14,15 @@ describe("the approved samples with the committed flag and real fixtures", () =>
     const html = renderToStaticMarkup(SamplesPage());
     expect(html.match(/data-sample=/g)).toHaveLength(3);
     for (const slug of SLUGS) expect(html).toContain(`data-sample="${slug}"`);
+    // Issue #82 (MM1-F2): every card carries its committed thumbnail, with SG4(c)'s alt.
+    expect(html.match(/<img class="sample-thumb"/g)).toHaveLength(3);
+    for (const slug of SLUGS) expect(html).toContain(`src="/marketing/samples/${slug}/laptop-640.webp"`);
+    expect(html).toContain('alt="Sample site for a made-up heating and cooling business"');
+    // Issue #82, docs/03 SG7 amendment 2026-10-27: the gallery says the photos are stock, once, under the intro.
+    expect(SAMPLES_PHOTO_NOTE).toBe("The photos are stock photos, not pictures of a real business or its work.");
+    expect(html.split(SAMPLES_PHOTO_NOTE)).toHaveLength(2);
+    expect(html.indexOf(SAMPLES_PHOTO_NOTE)).toBeGreaterThan(html.indexOf('class="np-lead samples-intro"'));
+    expect(html.indexOf(SAMPLES_PHOTO_NOTE)).toBeLessThan(html.indexOf('class="samples-grid"'));
   });
 
   it("generates and serves every approved demo page with its label and noindex", async () => {

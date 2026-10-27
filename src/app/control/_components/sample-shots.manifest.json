@@ -1,0 +1,14 @@
+{
+  "tessaloma-plumbing": {
+    "factsSha256": "a1f7e3b7bd4010ef157f1bb6f6168c13f6ed8ad06193efdb77fafa209850db5b",
+    "homeSha256": "9916d1d8b2a4b7c6fc294ff2dd3c7532187a1bc4d108567a39e6aeea6517b597"
+  },
+  "cobbanridge-roofing": {
+    "factsSha256": "e538a2e2bf02ed6290cbb1db1df4f09053ee85748610e1b0f91203446bad8bc7",
+    "homeSha256": "6288faac10ff348b5ad411e50afcec5d42e30aa20f583db97c599434d7846e75"
+  },
+  "halvernook-heating-cooling": {
+    "factsSha256": "6e754926c58aa24b3fe6db1b4229372c503a5df350b4ba2bd7ec00317bed49ec",
+    "homeSha256": "073087e6c18717ec32c01ce14059975e7f93329883d1dd975c07b37e86829dcf"
+  }
+}
