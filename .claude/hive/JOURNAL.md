@@ -3600,6 +3600,12 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - Verified: tsc clean, style scan clean, full vitest 6183 passed (fold.test.ts 11 passed with CHROMIUM_PATH set), next build clean. Before and after shots at 1440 and 390 plus the OG image in /workspace/shared/customerready/launch/.
 - Not done: SAMPLES_GALLERY_APPROVED stays false. It is a code constant, and G1 (the AZ, GA and VT registry and GNIS checks in each demo README) is still owed by a person before the flip.
 
+### 2026-10-23, Helm: cancel at period end and serve through retries, issue #52 (branch claude/leadgenerator-issues-52-57-m309pu-52)
+- The account cancel schedules `timing: "at_period_end"` through whichever provider opened the session and fires no event; the record stays active and `customer.subscription.deleted` at the period end cancels and unpublishes, as before. `pending_charges` gets its own line. While a cancel is scheduled the account page shows `site_line.takedown_scheduled` with Stripe's `cancel_at` and no second cancel button.
+- Migration 0035_serve_past_due.sql (NOT APPLIED) widens `resolve_published_tenant` and `resolve_custom_domain` to `s.state in ('active', 'past_due')`, nothing else; `servesPlanState` in publish.ts is the TypeScript reading, used by `isLiveForOwner` and `domainGate`.
+- Terms 8 and 9, `CANCEL_TERMS_LINE`, the cancel button fine print and the ops cancel line say the same thing as the code; docs/03 L10-gg6 carries the amendment. `AFTER_LAST_RETRY` stays null.
+- Open: no email at the click now (the canceled notice composes only for a canceled record). Sandbox and test-clock acceptance not run here: no Stripe key in this session.
+- Verified: tsc, style scan, full vitest. Not merged: approval: legal, billing, migration.
 ### 2026-10-23, Helm: Terms acceptance before payment, issue #55 (branch claude/leadgenerator-issues-52-57-m309pu-55)
 - Checkout shows "By paying you agree to our Terms and Privacy notice." with both links, directly above the pay button in every mode with a button. The Stripe session asks for `consent_collection[terms_of_service]=required` only while `STRIPE_TERMS_URL_SET` is exactly `true`.
 - `consent.terms_of_service` rides on `checkout.completed`; the webhook writes session, completion time, `TERMS_VERSION` (the /terms effective date, pinned by test) and mode to `terms_acceptances` before saving the plan, so a failed write makes Stripe retry. New table, not subscription columns, so no subscription read depends on the migration.

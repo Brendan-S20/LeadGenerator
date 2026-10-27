@@ -274,10 +274,11 @@ export const FAKE_CHECKOUT_BUTTON_LABEL = "Confirm Plan, Test Mode";
 
 /**
  * Above the checkout button in every mode (Keeper's copy QA on PR #28, item
- * 4). Cancel is immediate with no proration (ADR-0025 decision 3), and Terms
- * section 8 refunds no part of a paid month.
+ * 4). Issue #52 (Brendan, 2026-10-18): the owner's cancel runs to the end of
+ * the paid period, and Terms section 8 refunds no part of a paid month.
  */
-export const CANCEL_TERMS_LINE = "Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.";
+export const CANCEL_TERMS_LINE =
+  "Cancel anytime from your account. Your plan and your site run to the end of the month you paid for. We do not refund any part of a month you already paid for.";
 
 /**
  * Issue #55: directly above the pay button whenever there is one, so the

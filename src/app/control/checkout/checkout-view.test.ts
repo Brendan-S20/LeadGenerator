@@ -66,7 +66,10 @@ describe("CheckoutView", () => {
   });
 
   it("the cancel line, then the Terms consent line, sit directly above the button, in every mode with a button, and not without one", () => {
-    expect(CANCEL_TERMS_LINE).toBe("Cancel anytime from your account. Canceling ends your plan right away. We do not refund any part of a month you already paid for.");
+    // Issue #52: the cancel runs to the end of the paid month.
+    expect(CANCEL_TERMS_LINE).toBe(
+      "Cancel anytime from your account. Your plan and your site run to the end of the month you paid for. We do not refund any part of a month you already paid for.",
+    );
     // Issue #55: the buyer is told before the button that paying is agreeing, with both pages linked.
     const consent =
       '<p class="np-small terms-consent">By paying you agree to our <a href="https://customerready.app/terms">Terms</a> and <a href="https://customerready.app/privacy">Privacy notice</a>.</p>';
