@@ -6162,6 +6162,15 @@ and 1280 reviewed here:**
   - Open for this office: the `subscription_canceled` notice composes only for a canceled record, so
     no email goes out at the click any more. Whether its approved `at_period_end` and
     `takedown_scheduled` branches go out at the click is a separate decision.
+- **Checkout Terms acceptance, added 2026-10-23 (issue #55; Brendan signs off on the wording and
+  migration 0036 on the PR).** Directly above the pay button, whenever there is one, in every mode:
+  "By paying you agree to our Terms and Privacy notice." with both words linked to
+  customerready.app/terms and /privacy. Stripe's own required Terms checkbox
+  (`consent_collection[terms_of_service]=required`) is asked for only while `STRIPE_TERMS_URL_SET` is
+  `true`, which is set only after the Terms URL is in the Stripe account's public details. The webhook
+  stores `consent.terms_of_service`, the checkout's completion time and the Terms version (the
+  effective date printed on /terms) in `terms_acceptances` before it saves the plan. Privacy "When you
+  pay" names the record.
 
 **What blocks.** Item 2, in the next platform commit to `src/app/control/page.tsx` and before sprint gg
 closes. Everything else waits on L10, not on a merge.

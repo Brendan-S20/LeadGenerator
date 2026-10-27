@@ -1925,6 +1925,43 @@ export interface Db {
   readonly tenantDomains: TenantDomainsTable;
   /** `publish_reviews` and `publish_events` (0032): owner review and the publish ledger. Tenant-keyed. */
   readonly publishing: PublishingTable;
+  /** `terms_acceptances` (0036, issue #55): the buyer's Terms acceptance at checkout. Tenant-keyed, append-only. */
+  readonly termsAcceptances: TermsAcceptancesTable;
+}
+
+// ------------------------------------------------------------ terms acceptances (0036)
+
+/**
+ * Issue #55: one checkout's Terms acceptance, as Stripe reported it on the
+ * completed session. `termsVersion` is the effective date of
+ * `docs/legal/terms.md` the buyer was shown (YYYY-MM-DD). No name, email or
+ * card rides on it.
+ */
+export interface TermsAcceptanceInput {
+  /** The checkout session (`cs_...`). One row per session. */
+  readonly sessionId: string;
+  readonly termsOfService: "accepted";
+  /** When the checkout completed: Stripe's event time. Stripe records no separate consent time. */
+  readonly acceptedAt: Date;
+  readonly termsVersion: string;
+  /** The session's own mode: true live, false test. */
+  readonly live: boolean;
+}
+
+export interface TermsAcceptanceRow {
+  readonly slug: string;
+  readonly sessionId: string;
+  readonly termsOfService: "accepted";
+  readonly acceptedAt: string;
+  readonly termsVersion: string;
+  readonly live: boolean;
+}
+
+export interface TermsAcceptancesTable {
+  /** Appends the session's acceptance. A second write for the same session is a no-op, so a retried webhook adds nothing. */
+  record(slug: string, input: TermsAcceptanceInput): Promise<void>;
+  /** The newest acceptance for this tenant, or null. */
+  latest(slug: string): Promise<TermsAcceptanceRow | null>;
 }
 
 // ------------------------------------------------------------ tenant domains (0027)

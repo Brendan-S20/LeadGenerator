@@ -43,6 +43,7 @@ import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
+import { fakeTermsAcceptances } from "./terms-acceptances-fake";
 import {
   CALENDAR_DATE,
   MEDIA_STOCK_STORAGE_PATTERN,
@@ -987,6 +988,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const changeRequests = fakeChangeRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf }, now);
   const domains = fakeTenantDomains({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
+  const terms = fakeTermsAcceptances({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
 
   // ------------------------------------------------------------- seeding
 
@@ -1086,6 +1088,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       changeRequests: changeRequests.count(),
       tenantDomains: domains.count(),
       publishing: publishing.count(),
+      termsAcceptances: terms.count(),
     }),
 
     organizations: {
@@ -1487,6 +1490,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     changeRequests: changeRequests.changeRequests,
     tenantDomains: domains.tenantDomains,
     publishing: publishing.publishing,
+    termsAcceptances: terms.termsAcceptances,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }

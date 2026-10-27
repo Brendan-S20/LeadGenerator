@@ -1,5 +1,5 @@
 import type { Tier } from "@/lib/providers/billing";
-import { CANCEL_TERMS_LINE, LADDER_LINE, disclosureFee, DISCLOSURE_GBP, type TierSummary } from "@/app/_lib/billing/copy";
+import { CANCEL_TERMS_LINE, CHECKOUT_TERMS_CONSENT, LADDER_LINE, disclosureFee, DISCLOSURE_GBP, type TierSummary } from "@/app/_lib/billing/copy";
 import { checkoutLines } from "@/app/_lib/billing/checkout-lines";
 import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
 
@@ -88,6 +88,19 @@ export function CheckoutView({ tier, summary, live, hosted, failed, leftLine, ac
             refunded (ADR-0025 decision 3, Terms section 8). */}
         {lines.button ? <p className="np-body cancel-terms">{CANCEL_TERMS_LINE}</p> : null}
 
+        {/* Issue #55: the buyer is told before the button that paying is
+            agreeing, with both pages linked. Stripe's own required box
+            follows on its page once STRIPE_TERMS_URL_SET is on. */}
+        {lines.button ? (
+          <p className="np-small terms-consent">
+            {CHECKOUT_TERMS_CONSENT.before}
+            <a href={CHECKOUT_TERMS_CONSENT.termsHref}>{CHECKOUT_TERMS_CONSENT.terms}</a>
+            {CHECKOUT_TERMS_CONSENT.between}
+            <a href={CHECKOUT_TERMS_CONSENT.privacyHref}>{CHECKOUT_TERMS_CONSENT.privacy}</a>
+            {CHECKOUT_TERMS_CONSENT.after}
+          </p>
+        ) : null}
+
         {lines.button ? (
           <form action={action}>
             <button type="submit" className="np-btn np-btn-primary np-btn-block">
@@ -110,5 +123,7 @@ export const CHECKOUT_CSS = `
 .summary .terms-coming{margin:0;color:var(--np-ink-muted)}
 .ownership-line{margin:20px 0 0;font-weight:700;padding-left:12px;border-left:3px solid var(--np-accent)}
 .cancel-terms{margin:16px 0 0;color:var(--np-ink)}
+.terms-consent{margin:8px 0 12px;color:var(--np-ink)}
+.terms-consent a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .checkout-body form{margin-top:16px}
 `;

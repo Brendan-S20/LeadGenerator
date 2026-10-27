@@ -111,6 +111,19 @@ describe("createCheckoutSession", () => {
     ]);
   });
 
+  it("issue #55: asks Stripe for its required Terms box only once STRIPE_TERMS_URL_SET is exactly true", async () => {
+    const body = async (env: Record<string, string | undefined>) => {
+      const { billing, requests } = harness(() => json(created()), { env: { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_PRICE_FOUNDATION: PRICE, ...env } });
+      await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation", returnUrl: RETURN });
+      return new URLSearchParams(requests[0]!.body ?? "");
+    };
+    expect((await body({ STRIPE_TERMS_URL_SET: "true" })).get("consent_collection[terms_of_service]")).toBe("required");
+    expect((await body({ STRIPE_TERMS_URL_SET: " true " })).get("consent_collection[terms_of_service]")).toBe("required");
+    for (const off of [{}, { STRIPE_TERMS_URL_SET: "" }, { STRIPE_TERMS_URL_SET: "True" }, { STRIPE_TERMS_URL_SET: "1" }]) {
+      expect((await body(off)).has("consent_collection[terms_of_service]"), JSON.stringify(off)).toBe(false);
+    }
+  });
+
   it("sends no trial, no promotion code field, no customer email and no add-on (INV-28 ROSCA (2) (c))", async () => {
     const { billing, requests } = harness(() => json(created()));
     await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation", returnUrl: RETURN });

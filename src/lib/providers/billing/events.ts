@@ -51,6 +51,12 @@ interface BillingEventBase {
 
 export interface CheckoutCompletedEvent extends BillingEventBase {
   readonly type: "checkout.completed";
+  /**
+   * Issue #55: Stripe's `consent.terms_of_service` on the completed session:
+   * "accepted" when the buyer ticked Stripe's required Terms box, null when
+   * the session did not ask. Absent from the fake, which asks nothing.
+   */
+  readonly termsOfService?: "accepted" | null;
 }
 
 export interface SubscriptionCanceledEvent extends BillingEventBase {
