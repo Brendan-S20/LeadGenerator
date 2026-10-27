@@ -15,7 +15,7 @@ import { PlanChangeView } from "./view";
  * of the record or the provider, shows the unavailable line and changes
  * nothing.
  */
-export default async function PlanChangePage({ searchParams }: { searchParams: Promise<{ tier?: string }> }) {
+export default async function PlanChangePage({ searchParams }: { searchParams: Promise<{ tier?: string; expired?: string }> }) {
   const q = await searchParams;
   const session = await currentSession();
   if (!session) {
@@ -42,5 +42,5 @@ export default async function PlanChangePage({ searchParams }: { searchParams: P
     }
   }
   const from = subscription.tier ? tierById(subscription.tier) : null;
-  return <PlanChangeView from={from} to={target ?? null} preview={preview} action={changePlanAction} />;
+  return <PlanChangeView from={from} to={target ?? null} preview={preview} action={changePlanAction} expired={q.expired === "1"} />;
 }

@@ -322,7 +322,11 @@ export async function changePlanAction(formData: FormData): Promise<void> {
   try {
     await controls.changePlan({ sessionId, tier: target.id, prorationDate });
   } catch (err) {
-    if (isBillingError(err)) redirect(publicPath(`/account?error=${err.code === "payment_failed" ? "plan_payment_failed" : "plan_change_failed"}`));
+    if (isBillingError(err)) {
+      // An old preview: back to the confirm page, which reads a fresh one and says why.
+      if (err.code === "preview_expired") redirect(publicPath(`/account/plan?tier=${target.id}&expired=1`));
+      redirect(publicPath(`/account?error=${err.code === "payment_failed" ? "plan_payment_failed" : "plan_change_failed"}`));
+    }
     throw err;
   }
   redirect(publicPath("/account?plan=changed"));

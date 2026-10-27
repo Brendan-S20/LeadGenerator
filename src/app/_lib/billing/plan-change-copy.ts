@@ -6,7 +6,8 @@ import type { PlanChangePreview, Tier } from "@/lib/providers/billing";
  * rule is stated in plain words on the confirm page, before the button, and
  * matches what the adapters send Stripe: the change takes effect now, the
  * rest of the billing month is prorated, an upgrade's difference is charged
- * today, a downgrade's unused part becomes a credit on the next bill, nothing
+ * today, a downgrade's unused part becomes an account credit used on the next
+ * bills until it runs out (it can be more than one bill), nothing
  * is refunded, and the billing date stays.
  */
 
@@ -32,7 +33,7 @@ export function planChangePriceLine(to: Tier): string {
 
 /** The rule, in the words the issue asks for. Same text for every change. */
 export const PLAN_CHANGE_RULE_LINE =
-  "The change takes effect now and your billing date stays the same. We prorate the rest of this billing month: moving up, you pay the difference today; moving down, the unused part of this month becomes a credit on your next bill. We do not refund any part of a month you already paid for.";
+  "The change takes effect now and your billing date stays the same. We prorate the rest of this billing month: moving up, you pay the difference today; moving down, the unused part of this month becomes a credit on your account, used on your next bills until it runs out. We do not refund any part of a month you already paid for.";
 
 function usd(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -44,7 +45,7 @@ export function planChangeAmountLine(preview: PlanChangePreview, to: Tier): stri
   if (preview.direction === "upgrade") {
     return `Today we charge ${usd(preview.chargeNowCents)} to your card on file for the rest of this billing month on ${to.name}. After that, ${to.name} is $${to.priceUsd} on your usual billing date.`;
   }
-  return `${usd(preview.creditCents)} for the unused part of this month comes off your next bill. After that, ${to.name} is $${to.priceUsd} on your usual billing date.`;
+  return `${usd(preview.creditCents)} for the unused part of this month becomes a credit on your account. It is used on your next bills until it runs out. ${to.name} is $${to.priceUsd} a month from your usual billing date.`;
 }
 
 /** Shown only on a move down. Nothing on the site is deleted by a plan change. */
@@ -59,6 +60,10 @@ export function planChangeButtonLabel(to: Tier): string {
 export const PLAN_CHANGE_TEST_LINE = "Stripe test mode. No real card is charged.";
 
 export const PLAN_CHANGE_BACK = "Keep my current plan";
+
+/** Above a fresh preview when the owner pressed the button on one older than 30 minutes. Nothing was changed. */
+export const PLAN_CHANGE_EXPIRED_LINE =
+  "That price check was more than 30 minutes old, so we did not change your plan. Here is an updated one. Check it, then press the button again.";
 
 /** The confirm page's refusal: the preview could not be made, or the plan cannot change now. */
 export const PLAN_CHANGE_UNAVAILABLE_LINE =

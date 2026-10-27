@@ -2,6 +2,7 @@ import type { PlanChangePreview, Tier } from "@/lib/providers/billing";
 import {
   PLAN_CHANGE_BACK,
   PLAN_CHANGE_DOWNGRADE_LINE,
+  PLAN_CHANGE_EXPIRED_LINE,
   PLAN_CHANGE_HEADING,
   PLAN_CHANGE_RULE_LINE,
   PLAN_CHANGE_TEST_LINE,
@@ -21,7 +22,20 @@ type FormAction = (formData: FormData) => void | Promise<void>;
  * with a preview in hand: the price and the proration are on the page before
  * anything can run.
  */
-export function PlanChangeView({ from, to, preview, action }: { from: Tier | null; to: Tier | null; preview: PlanChangePreview | null; action: FormAction }) {
+export function PlanChangeView({
+  from,
+  to,
+  preview,
+  action,
+  expired = false,
+}: {
+  from: Tier | null;
+  to: Tier | null;
+  preview: PlanChangePreview | null;
+  action: FormAction;
+  /** The owner pressed the button on a preview over 30 minutes old: this is a fresh one, and the line says so. */
+  expired?: boolean;
+}) {
   const ready = from !== null && to !== null && preview !== null && preview.toTier === to.id;
   return (
     <main className="account np-container-narrow">
@@ -33,6 +47,11 @@ export function PlanChangeView({ from, to, preview, action }: { from: Tier | nul
         </a>
         <h1 className="np-h1">{ready ? planChangeTitle(from, to) : PLAN_CHANGE_HEADING}</h1>
       </header>
+      {ready && expired ? (
+        <p className="np-error plan-expired" role="alert">
+          {PLAN_CHANGE_EXPIRED_LINE}
+        </p>
+      ) : null}
       {ready ? (
         <section className="np-card plan-change">
           {preview.test ? (
@@ -73,6 +92,7 @@ const PLAN_CSS = `
 .plan-price{font-weight:800}
 .plan-test{font-size:14px}
 .plan-rule{color:var(--np-ink-muted)}
+.plan-expired{margin:0 0 16px}
 .plan-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:6px}
 @media (max-width:640px){
   .plan-actions{flex-direction:column;align-items:stretch}

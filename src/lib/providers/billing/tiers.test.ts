@@ -71,6 +71,9 @@ describe("TIERS", () => {
     expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "1" }, "test")).toBe("available_only");
     expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true" }, "test")).toBe("every_tier");
     expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true" }, "live")).toBe("available_only");
+    // Production shares the test key with Preview: the flag is ignored there.
+    expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true", VERCEL_ENV: "production" }, "test")).toBe("available_only");
+    expect(tierSaleOf({ BILLING_TEST_TIERS_OPEN: "true", VERCEL_ENV: "preview" }, "test")).toBe("every_tier");
   });
 
   it("the fake's checkout refuses an unknown tier", async () => {

@@ -84,6 +84,23 @@ export class ForeignSubscriptionEventError extends Error {
   }
 }
 
+/**
+ * The time of the last `subscription.updated` applied to the tier, kept in the
+ * grow-only processed-key ledger as `tier_applied_at:<ISO time>` so no column
+ * or migration is needed. 0 when none was ever applied.
+ */
+const TIER_APPLIED_AT = "tier_applied_at:";
+
+function lastTierAppliedAt(record: SubscriptionRecord): number {
+  let last = 0;
+  for (const key of record.processedEventKeys) {
+    if (!key.startsWith(TIER_APPLIED_AT)) continue;
+    const at = Date.parse(key.slice(TIER_APPLIED_AT.length));
+    if (Number.isFinite(at) && at > last) last = at;
+  }
+  return last;
+}
+
 /** True while the record holds a plan that another subscription's events must not move. */
 function protectsPlan(record: SubscriptionRecord): boolean {
   return record.state === "active" || record.state === "past_due";
@@ -166,7 +183,12 @@ export async function handleBillingEvent(
       // they follow on this one event. An update for a claimed or canceled
       // record (Stripe's own update while a checkout settles, or after a
       // cancel) changes nothing but the processed key. No state moves here.
-      if (protectsPlan(record)) record.tier = event.tier;
+      // Stripe does not deliver in order: an update older than the last one
+      // applied is recorded as processed and moves nothing (PR #81 review).
+      if (protectsPlan(record) && event.occurredAt.getTime() >= lastTierAppliedAt(record)) {
+        record.tier = event.tier;
+        record.processedEventKeys.push(`${TIER_APPLIED_AT}${event.occurredAt.toISOString()}`);
+      }
       break;
     }
     case "payment.failed": {

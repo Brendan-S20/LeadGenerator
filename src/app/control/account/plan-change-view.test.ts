@@ -5,6 +5,7 @@ import { tierById, TIERS, type PlanChangePreview } from "@/lib/providers/billing
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import {
   PLAN_CHANGE_DOWNGRADE_LINE,
+  PLAN_CHANGE_EXPIRED_LINE,
   PLAN_CHANGE_FAILED_LINE,
   PLAN_CHANGE_PAYMENT_FAILED_LINE,
   PLAN_CHANGE_RULE_LINE,
@@ -129,9 +130,17 @@ describe("/account/plan: the confirm page", () => {
       preview: preview({ fromTier: "command", toTier: "foundation", direction: "downgrade", chargeNowCents: 0, creditCents: 26_000, test: false }),
       action: noop,
     });
-    expect(html).toContain("$260.00 for the unused part of this month comes off your next bill.");
+    expect(html).toContain("$260.00 for the unused part of this month becomes a credit on your account. It is used on your next bills until it runs out.");
+    expect(html).not.toContain("comes off your next bill");
     expect(html).toContain(PLAN_CHANGE_DOWNGRADE_LINE);
     expect(html).not.toContain("TEST");
+  });
+
+  it("an expired preview: the expired line above a fresh preview and its button", () => {
+    const html = render({ from: tierById("foundation"), to: tierById("growth"), preview: preview(), action: noop, expired: true });
+    expect(html).toContain(PLAN_CHANGE_EXPIRED_LINE);
+    expect(html.indexOf(PLAN_CHANGE_EXPIRED_LINE)).toBeLessThan(html.indexOf("Change to Growth"));
+    expect(render({ from: tierById("foundation"), to: tierById("growth"), preview: preview(), action: noop })).not.toContain(PLAN_CHANGE_EXPIRED_LINE);
   });
 
   it("no preview (refused or failed): the unavailable line and no button", () => {

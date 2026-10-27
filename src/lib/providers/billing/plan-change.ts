@@ -9,8 +9,8 @@
  * `src/app/_lib/billing/plan-change-copy.ts`): a change takes effect now. The
  * rest of this billing month is prorated by the second. Moving up, the
  * difference is charged to the card on file today. Moving down, the unused
- * part of this month at the higher price becomes a credit on the next bill;
- * nothing is refunded. Your billing date stays the same. Stripe terms: one
+ * part of this month at the higher price becomes an account credit used on
+ * the next bills until it runs out; nothing is refunded. Your billing date stays the same. Stripe terms: one
  * subscription item, its price swapped, `proration_behavior=always_invoice`,
  * the preview's `proration_date` sent again on the change so the amount
  * charged is the amount shown.
@@ -75,7 +75,7 @@ export function assertProrationDate(value: unknown, now: Date): Date {
   }
   const age = now.getTime() - value.getTime();
   if (age < -60_000 || age > PLAN_CHANGE_PREVIEW_TTL_MS) {
-    throw new BillingError("invalid_request", "That plan change preview is out of date. Nothing was changed.", { code: "plan_not_changeable" });
+    throw new BillingError("invalid_request", "That plan change preview is out of date. Nothing was changed.", { code: "preview_expired" });
   }
   return value;
 }

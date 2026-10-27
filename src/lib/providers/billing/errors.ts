@@ -87,7 +87,8 @@ export type BillingRefusalCode =
   | "plan_not_changeable"
   | "same_tier"
   | "tier_not_for_sale"
-  | "payment_failed";
+  | "payment_failed"
+  | "preview_expired";
 
 export interface BillingErrorOptions {
   status?: number;

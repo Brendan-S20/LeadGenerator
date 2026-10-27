@@ -3,12 +3,13 @@
  * every tier open, the "Change your plan" section on an active plan, and the
  * plan change confirm page (upgrade, downgrade, unavailable). Renders the real
  * views with the real CSS and the fake provider's own previews, then shoots
- * each at 390 and 1280 with Playwright. Exits nonzero if any page scrolls
+ * each at 390, 820, 1024 and 1440 with Playwright. Exits nonzero if any page scrolls
  * sideways. No network, no server, no secrets.
  *
  *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-plan-change.tsx
  *
- * Writes out/screenshots/plan-change/<state>.html and <state>-<width>.png.
+ * Writes .helm/screenshots/issue-62/<state>-<width>.png (checked in, PR #81)
+ * and out/screenshots/plan-change/<state>.html (not checked in).
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,8 +22,10 @@ import { AccountView } from "@/app/control/account/view";
 import { PlanChangeView } from "@/app/control/account/plan/view";
 
 const OUT = "out/screenshots/plan-change";
-const WIDTHS = [390, 1280] as const;
+const SHOTS = ".helm/screenshots/issue-62";
+const WIDTHS = [390, 820, 1024, 1440] as const;
 mkdirSync(OUT, { recursive: true });
+mkdirSync(SHOTS, { recursive: true });
 const noop = async () => {};
 
 async function previews(): Promise<{ up: PlanChangePreview; down: PlanChangePreview }> {
@@ -66,6 +69,7 @@ async function main(): Promise<void> {
     { name: "03-confirm-upgrade-growth-to-command", node: <PlanChangeView from={tierById("growth")} to={tierById("command")} preview={up} action={noop} /> },
     { name: "04-confirm-downgrade-growth-to-foundation", node: <PlanChangeView from={tierById("growth")} to={tierById("foundation")} preview={down} action={noop} /> },
     { name: "05-confirm-unavailable", node: <PlanChangeView from={tierById("growth")} to={tierById("command")} preview={null} action={noop} /> },
+    { name: "06-confirm-preview-expired", node: <PlanChangeView from={tierById("growth")} to={tierById("command")} preview={up} action={noop} expired /> },
   ];
   for (const s of shots) {
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Plan change ${s.name}</title><style>${PRODUCT_SURFACE_CSS}</style></head><body class="np">${renderToStaticMarkup(s.node)}</body></html>`;
@@ -81,7 +85,7 @@ async function main(): Promise<void> {
     await page.goto(`file://${join(process.cwd(), OUT, `${s.name}.html`)}`, { waitUntil: "load" });
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      await page.screenshot({ path: join(OUT, `${s.name}-${width}.png`), fullPage: true });
+      await page.screenshot({ path: join(SHOTS, `${s.name}-${width}.png`), fullPage: true });
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       console.log(`${s.name} ${width}: page scrollWidth=${scrollWidth}`);
       if (scrollWidth > width) process.exitCode = 1;

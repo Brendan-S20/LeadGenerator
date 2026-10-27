@@ -72,6 +72,27 @@ describe("handleBillingEvent, subscription.updated", () => {
     expect(await submitOwnerChangeRequest(SLUG, record, input, { store, now })).toEqual({ ok: false, reason: "limit" });
   });
 
+  it("an update older than the last one applied never moves the tier backward (out-of-order delivery)", async () => {
+    await activeOn("foundation");
+    const later = updated("command", { providerEventId: "evt_test_later", occurredAt: new Date("2026-10-27T12:05:00.000Z") });
+    const earlier = updated("growth", { providerEventId: "evt_test_earlier", occurredAt: new Date("2026-10-27T12:01:00.000Z") });
+    expect((await handleBillingEvent(later, root)).record.tier).toBe("command");
+    const stale = await handleBillingEvent(earlier, root);
+    expect(stale.applied).toBe(true);
+    expect(stale.record.tier).toBe("command");
+    // A newer one still applies.
+    const newer = updated("foundation", { providerEventId: "evt_test_newer", occurredAt: new Date("2026-10-27T12:09:00.000Z") });
+    expect((await handleBillingEvent(newer, root)).record.tier).toBe("foundation");
+  });
+
+  it("a downgrade unpublishes nothing: only a cancel takes a site down", async () => {
+    await activeOn("command");
+    const unpublished: string[] = [];
+    await handleBillingEvent(updated("foundation"), root, { unpublish: (async (slug: string) => { unpublished.push(slug); }) as never });
+    expect(unpublished).toEqual([]);
+    expect((await loadSubscription(SLUG, root)).state).toBe("active");
+  });
+
   it("a replay is a no-op", async () => {
     await activeOn("foundation");
     const event = updated("growth", { providerEventId: "evt_test_up1" });

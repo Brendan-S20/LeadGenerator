@@ -35,8 +35,11 @@ today, so "test mode may sell it" alone would put Growth and Command buttons on 
    The button sends the same `proration_date` back, so the amount charged is the amount shown.
 4. **The proration rule.** The change takes effect now and the billing date stays the same. The
    rest of the billing month is prorated by the second. Moving up, the difference is charged today
-   (`always_invoice`). Moving down, the unused part becomes a credit on the next bill (Stripe's
-   customer balance from the negative proration invoice). Nothing is refunded. `always_invoice` is
+   (`always_invoice`). Moving down, the unused part becomes an account credit (Stripe's customer
+   balance from the negative proration invoice), used on the next bills until it runs out. It can
+   be larger than one bill, so the page never says "your next bill". Nothing is refunded. A
+   preview older than 30 minutes is refused `preview_expired`, and the page shows a fresh one with
+   a line saying why. `always_invoice` is
    used both ways so that no pending invoice item is left behind. A pending item would make our
    cancel at period end refuse `pending_charges` (L6).
 5. **Only a clean plan changes.** Refused `plan_not_changeable` before any write: not active,
@@ -45,7 +48,9 @@ today, so "test mode may sell it" alone would put Growth and Command buttons on 
    (`payment_behavior=pending_if_incomplete`) and is refused `payment_failed`. The change POST
    carries an Idempotency-Key derived from the subscription, item, price and proration date, so a
    double click makes one change.
-6. **The tier moves on the webhook.** `customer.subscription.updated` maps to our
+6. **The tier moves on the webhook, in event order.** An update older than the last one applied
+   (a `tier_applied_at:` marker in the grow-only processed-event ledger, so no migration) is
+   recorded and moves nothing. `customer.subscription.updated` maps to our
    `subscription.updated`, with the tier taken from the subscription's one item price. A change
    still waiting on payment (`pending_update`) is ignored. The handler sets `record.tier` for the
    running plan's own session and moves no state. Every other update, such as a renewal, a pause
@@ -54,7 +59,10 @@ today, so "test mode may sell it" alone would put Growth and Command buttons on 
    both follow within that one event. The canceled and failed-payment mappings now read the price
    first and fall back to the metadata tier, because the checkout's metadata keeps the tier the
    plan started on.
-7. **A downgrade deletes nothing.** The owner's site stays as it is. Command-only resources
+7. **A downgrade deletes and unpublishes nothing.** The owner's site stays as it is. Only a cancel
+   unpublishes. Pages already over the new tier's cap stay up: the served gate checks a site
+   against the tier stored with that site when it was generated, not the subscription's. The new
+   cap applies the next time the site is generated. Command-only resources
    (tracking numbers #11, texting #12) do not exist yet. When they ship, each issue states its own
    release schedule on a downgrade. This ADR then gains that line.
 
@@ -69,5 +77,5 @@ today, so "test mode may sell it" alone would put Growth and Command buttons on 
 - Stripe request shapes come from docs.stripe.com/billing/subscriptions/prorations (read
   2026-10-27). They are pinned by `stripe-plan-change.test.ts` against a scripted `fetch` and are
   unexercised against Stripe until the sandbox run in docs/12, step 10a.
-- Terms section 8 says no part of a paid month is refunded. A downgrade credit on the next bill is
+- Terms section 8 says no part of a paid month is refunded. A downgrade's account credit is
   not a refund, but legal should confirm that the Terms wording covers plan changes.

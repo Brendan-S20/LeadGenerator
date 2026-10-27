@@ -252,7 +252,7 @@ describe("plan switching: preview (issue #62)", () => {
     expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/v1/invoices/create_preview"]);
   });
 
-  it("previews a downgrade as a credit on the next bill", async () => {
+  it("previews a downgrade as an account credit", async () => {
     const { billing } = stripe({ sub: { items: { data: [{ id: "si_1", price: PRICES.command, current_period_end: CREATED + 86_400 }] } }, previewLines: [prorationLine(-36_000), prorationLine(10_000)] });
     const preview = await billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "foundation" });
     expect(preview).toMatchObject({ fromTier: "command", toTier: "foundation", direction: "downgrade", chargeNowCents: 0, creditCents: 26_000 });
@@ -316,7 +316,7 @@ describe("plan switching: change (issue #62)", () => {
   it("a stale preview is refused before any request", async () => {
     const { billing, requests } = stripe();
     const stale = new Date(NOW.getTime() - 31 * 60 * 1000);
-    await expect(billing.subscriptions.changePlan({ sessionId: SESSION, tier: "growth", prorationDate: stale })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "plan_not_changeable");
+    await expect(billing.subscriptions.changePlan({ sessionId: SESSION, tier: "growth", prorationDate: stale })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "preview_expired");
     expect(requests).toEqual([]);
   });
 
