@@ -7,7 +7,7 @@ import { readySamples } from "./_lib/build";
 import { sampleHref } from "./_lib/document";
 import { SAMPLES_INTRO_V5 } from "../_components/landing-copy";
 import { SAMPLE_SHOTS, thumbnailAlt, type SampleShot } from "../_components/sample-shots";
-import { SAMPLES_HEADING, SAMPLE_CARD_LINK } from "./_lib/copy";
+import { SAMPLES_HEADING, SAMPLES_PHOTO_NOTE, SAMPLE_CARD_LINK } from "./_lib/copy";
 
 /**
  * `/samples`, the gallery. docs/03, INV-10, ruling 2026-09-29 (sprint kk):
@@ -50,6 +50,7 @@ export default function SamplesPage() {
           <div className="np-container">
             <h1 className="np-h1">{SAMPLES_HEADING}</h1>
             <p className="np-lead samples-intro">{SAMPLES_INTRO_V5}</p>
+            <p className="samples-photo-note">{SAMPLES_PHOTO_NOTE}</p>
             <ul className="samples-grid">
               {samples.map((s) => (
                 <li key={s.slug} className="np-card sample-card" data-sample={s.slug}>
@@ -84,7 +85,8 @@ export default function SamplesPage() {
 }
 
 const SAMPLES_CSS = `
-.samples-intro{margin:12px 0 28px;max-width:60ch}
+.samples-intro{margin:12px 0 10px;max-width:60ch}
+.samples-photo-note{margin:0 0 28px;max-width:60ch;font-size:15px;line-height:1.5;color:var(--np-ink)}
 .samples-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .sample-card{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .sample-card .np-h3{margin:0}
