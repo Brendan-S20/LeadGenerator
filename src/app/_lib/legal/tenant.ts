@@ -40,7 +40,7 @@ export const SMS_LINES = {
   TEXT_BACK_FREQUENCY: "How often depends on the conversation.",
 } as const;
 
-/** The support contact on every client legal page (issue #74: support@customerready.app everywhere). */
+/** The support contact on every client legal page: the operator address, the one issue #74 names for every surface. */
 export const TENANT_LEGAL_EMAIL = OPERATOR_EMAIL;
 
 /** When the client pages took effect. A wording change moves it. */

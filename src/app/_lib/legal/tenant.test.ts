@@ -61,16 +61,16 @@ describe("the texting lines are the same on every surface", () => {
         expect(text).toContain(SMS_LINES.TEXT_BACK_FREQUENCY);
         expect(text).toContain(SMS_LINES.RATES);
         expect(text).toContain(SMS_LINES.HELP_STOP);
-        expect(text).toContain("support@customerready.app");
+        expect(text).toContain(`${OPERATOR_EMAIL}`);
       }
       expect(textOf(tenantTermsPage(input))).toContain(SMS_LINES.CARRIERS);
     }
-    expect(TENANT_LEGAL_EMAIL).toBe("support@customerready.app");
+    expect(TENANT_LEGAL_EMAIL).toBe(`${OPERATOR_EMAIL}`);
   });
 
   it("no other support address appears on any of the four pages", () => {
     const all = [DOCS.privacy, DOCS.terms, textOf(tenantPrivacyPage(WITH_PHONE)), textOf(tenantTermsPage(WITH_PHONE))].join("\n");
-    for (const m of all.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]+/g)) expect(m[0]).toBe("support@customerready.app");
+    for (const m of all.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]+/g)) expect(m[0]).toBe(OPERATOR_EMAIL);
   });
 });
 
@@ -133,7 +133,7 @@ describe("a client site's /privacy", () => {
     expect(textOf(tenantPrivacyPage(WITH_PHONE))).toContain("Alpha Roofing: (616) 555-0142");
     const without = textOf(tenantPrivacyPage(WITHOUT_PHONE));
     expect(without).not.toMatch(/^Alpha Roofing: /m);
-    expect(without).toContain("CustomerReady: support@customerready.app");
+    expect(without).toContain(`CustomerReady: ${OPERATOR_EMAIL}`);
   });
 
   it("says nothing about a form while the form is not live, and carries the form notice's sections while it is", () => {
@@ -142,7 +142,7 @@ describe("a client site's /privacy", () => {
       business: "Alpha Roofing",
       phone: WITH_PHONE.phone,
       fields: ["name", "phone", "email", "message"],
-      inbox: "support@customerready.app",
+      inbox: `${OPERATOR_EMAIL}`,
       effectiveDate: "October 27, 2026",
       entityLines: noticeEntityLines(),
     });
@@ -169,7 +169,7 @@ describe("while a tenant's texting program is off (every tenant today)", () => {
     expect(text).toContain("Privacy for Alpha Roofing");
     expect(text).toContain(TENANT_LEGAL_COPY.PRIVACY_SITE);
     expect(text).toContain("Vercel hosts this site for CustomerReady.");
-    expect(text).toContain("CustomerReady: support@customerready.app");
+    expect(text).toContain(`CustomerReady: ${OPERATOR_EMAIL}`);
     for (const absent of ["Twilio", "press 1", "text", "Call logs", "recording", SMS_LINES.HELP_STOP, SMS_LINES.RATES]) expect(text.toLowerCase()).not.toContain(absent.toLowerCase());
   });
 
@@ -188,13 +188,13 @@ describe("a client site's /terms", () => {
     expect(text).toContain(
       "How often depends on the conversation. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Carriers are not liable for delayed or undelivered messages.",
     );
-    expect(text).toContain("Questions: (616) 555-0142, or CustomerReady, which runs this site for Alpha Roofing, at support@customerready.app.");
+    expect(text).toContain(`Questions: (616) 555-0142, or CustomerReady, which runs this site for Alpha Roofing, at ${OPERATOR_EMAIL}.`);
     expect(text).toContain("Privacy: alpha-roofing.customerready.app/privacy.");
   });
 
   it("without a phone on record, the question line names CustomerReady only", () => {
     const text = textOf(tenantTermsPage(WITHOUT_PHONE));
-    expect(text).toContain("Questions: CustomerReady, which runs this site for Alpha Roofing, at support@customerready.app.");
+    expect(text).toContain(`Questions: CustomerReady, which runs this site for Alpha Roofing, at ${OPERATOR_EMAIL}.`);
     expect(text).not.toContain("Questions: (");
   });
 });

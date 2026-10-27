@@ -10,6 +10,7 @@ import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { TEXTING_PROGRAM_TENANTS } from "@/lib/compliance/texting";
+import { OPERATOR_EMAIL } from "@/app/control/_components/landing-copy";
 import { GET } from "./route";
 
 /**
@@ -80,7 +81,7 @@ describe.each([["with a phone on record", true]])("a client site's legal pages, 
       const html = await res.text();
       expect(html).toContain(path === "/privacy" ? `Privacy for ${name.replace(/&/g, "&amp;")}` : `Texts from ${name.replace(/&/g, "&amp;")}`);
       expect(html).toContain("Reply HELP for help. Reply STOP to opt out.");
-      expect(html).toContain("support@customerready.app");
+      expect(html).toContain(`${OPERATOR_EMAIL}`);
       expect(html).not.toContain("CustomerReady Preview");
       expect(html).not.toContain("/claim/");
       expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
