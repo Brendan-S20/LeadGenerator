@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { CONTACT_INBOX, CONTACT_INBOX_LIVE, PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
 import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE } from "./landing-copy";
-import { INBOX_TOKEN, LegalDocument, legalProblems, parseLegal, resolveLegal } from "./legal";
+import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
 import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
 import TermsPage from "../terms/page";
@@ -40,10 +40,10 @@ describe("the legal pages are published from final files", () => {
   it("/privacy and /terms render the final markdown", () => {
     const privacy = renderToStaticMarkup(createElement(PrivacyPage));
     const terms = renderToStaticMarkup(createElement(TermsPage));
-    // Privacy moved on 2026-10-18 with the request retention rows (issue #39); Terms did not change.
-    expect(privacy).toContain(`Effective date: October 18, 2026`);
-    // Issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
+    // Both moved on 2026-10-23: issue #53 took the photo Coming line out of Terms and added Google to the Privacy processors as our sender; issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
+    expect(privacy).toContain(`Effective date: October 23, 2026`);
     expect(terms).toContain(`Effective date: October 23, 2026`);
+    for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
       expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
@@ -197,17 +197,71 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
     expect(DRAFTS.terms.replace(/\s+/g, " ")).toContain("These are the terms for CustomerReady. They are the whole deal.");
   });
 
-  it("terms section 1 sells only Foundation today and lists the photo link as coming", () => {
+  it("terms section 1 sells only Foundation today and no longer lists the photo link", () => {
     const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
     expect(section1).toContain("Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.");
     expect(section1).toContain("When you pay for Foundation, you get:");
     expect(section1).not.toMatch(/any plan|All three plans include/);
-    const today = section1.slice(0, section1.indexOf("Coming, not included yet:"));
-    const coming = section1.slice(section1.indexOf("Coming, not included yet:"));
-    expect(today).not.toContain("A link to add photos from your phone.");
-    expect(coming).toContain("A link to add photos from your phone.");
+    // Issue #53: the photo link came off Foundation, so Terms drops its Coming line with it.
+    expect(section1).not.toContain("A link to add photos from your phone.");
+    expect(section1.split("Coming, not included yet:")).toHaveLength(1);
     for (const price of ["| Foundation | $149 a month |", "| Growth | $299 a month |", "| Command | $549 a month |"]) {
       expect(DRAFTS.terms).toContain(price);
     }
+  });
+});
+
+/**
+ * Issue #53: a line true only on one side of a launch switch sits in a
+ * conditional block, so the pages never say "test mode" once billing is live
+ * or "waitlist" once /start is.
+ */
+describe("issue #53: the legal pages' conditional blocks", () => {
+  const OFF = { start_form_live: false, billing_live: false } as const;
+  const ON = { start_form_live: true, billing_live: true } as const;
+
+  it("keeps a block on its side of the switch and drops the marker lines", () => {
+    const md = "a\n\n<!-- if billing_live -->\nlive\n<!-- end if -->\n\n<!-- if not billing_live -->\ntest\n<!-- end if -->\n\nb\n";
+    expect(resolveBlocks(md, OFF)).toBe("a\n\ntest\n\nb\n");
+    expect(resolveBlocks(md, { ...OFF, billing_live: true })).toBe("a\n\nlive\n\nb\n");
+    expect(legalProblems(md)).toEqual([]);
+  });
+
+  it("refuses an unknown condition, a nested or unclosed block, a stray end and any other comment", () => {
+    expect(legalProblems("<!-- if lead_capture -->\nx\n<!-- end if -->\n")).toContain("unknown condition lead_capture");
+    expect(legalProblems("<!-- if billing_live -->\n<!-- if start_form_live -->\n<!-- end if -->\n")).toContain(
+      "a conditional block opens inside another",
+    );
+    expect(legalProblems("<!-- if billing_live -->\nx\n")).toContain("a conditional block is never closed");
+    expect(legalProblems("x\n<!-- end if -->\n")).toContain("an end if with no open block");
+    expect(legalProblems("<!-- a note -->\n")).toContain("an HTML comment that is not a conditional block");
+  });
+
+  it("today's switches are the committed flag and the billing gate", () => {
+    expect(legalConditions({})).toEqual({ start_form_live: false, billing_live: false });
+    expect(legalConditions({ STRIPE_SECRET_KEY: "sk_test_abc" }).billing_live).toBe(false);
+    expect(legalConditions({ STRIPE_SECRET_KEY: "sk_live_abc", BILLING_LIVE_ENABLED: "true" }).billing_live).toBe(true);
+  });
+
+  it("with both switches on, neither page says test mode or waitlist; with both off, today's lines stay", () => {
+    for (const name of ["privacy", "terms"] as const) {
+      const on = resolveLegal(DRAFTS[name], CONTACT_INBOX, ON);
+      const off = resolveLegal(DRAFTS[name], CONTACT_INBOX, OFF);
+      expect(on, name).not.toMatch(/test mode|waitlist|is building|<!--/i);
+      expect(off, name).toContain("Billing runs in test mode today. No real card is charged.");
+      expect(off, name).not.toContain("<!--");
+      expect(legalProblems(DRAFTS[name], CONTACT_INBOX), name).toEqual([]);
+    }
+    const privacyOn = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, ON);
+    expect(privacyOn).toContain("### When you send us the form at /start");
+    expect(privacyOn).not.toContain("### When you join the waitlist on our home page");
+    expect(privacyOn).not.toContain("when we open");
+    const privacyOff = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, OFF);
+    expect(privacyOff).toContain("### When you join the waitlist on our home page");
+    expect(privacyOff).not.toContain("### When you send us the form at /start");
+  });
+
+  it("the privacy processor table names Google as our sender", () => {
+    expect(DRAFTS.privacy).toContain("| Google | Sends our email, including sign-in links |");
   });
 });
