@@ -398,6 +398,8 @@ export const PRICING_PAGE = {
   compareFirstColumn: "Feature",
   // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
   statusOpen: "Waitlist open",
+  // Issue #62: a plan sold in Stripe test mode only, on /account, while it is not for sale live.
+  statusTestOnly: "Test mode",
   // Issue #53: the open plan's pill once live billing is on. Chosen by `openStatusLabel`.
   statusForSaleNow: "For sale now",
   // Issue #75: the open plan's pill while the start form is live and billing is not. Chosen by `openStatusLabel`.

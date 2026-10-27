@@ -11,6 +11,9 @@
  *   ----                    ----------------------
  *   checkout.completed      checkout.session.completed
  *   subscription.canceled   customer.subscription.deleted
+ *   subscription.updated    customer.subscription.updated   (issue #62: the
+ *                           tier of the subscription's one item price, after
+ *                           a plan change or any other update)
  *   payment.failed          invoice.payment_failed
  *   invoice.paid            invoice.paid   (sprint 2026-09-27-hh; the invoice
  *                           object read against docs.stripe.com/api/invoices/object
@@ -19,7 +22,7 @@
  *                           `parent.subscription_details.subscription`, and
  *                           each line's `pricing.price_details.price`)
  *
- * The signed webhook route (`/api/billing/stripe`) maps all four, in
+ * The signed webhook route (`/api/billing/stripe`) maps all five, in
  * `./stripe-webhook.ts` and `stripeBillingProvider().receiveWebhook`.
  *
  * `test` mirrors Stripe's own `livemode` field on the object each event
@@ -31,7 +34,7 @@
 
 import type { TierId } from "./tiers";
 
-export type BillingEventType = "checkout.completed" | "subscription.canceled" | "payment.failed" | "invoice.paid";
+export type BillingEventType = "checkout.completed" | "subscription.canceled" | "subscription.updated" | "payment.failed" | "invoice.paid";
 
 interface BillingEventBase {
   readonly sessionId: string;
@@ -61,6 +64,16 @@ export interface CheckoutCompletedEvent extends BillingEventBase {
 
 export interface SubscriptionCanceledEvent extends BillingEventBase {
   readonly type: "subscription.canceled";
+}
+
+/**
+ * Issue #62: the subscription's plan as the provider holds it now, `tier`
+ * read from its one item's price. Sent after a plan change, and also after
+ * any other update (a renewal, a pause, a scheduled cancel), where the tier
+ * is unchanged and the handler changes nothing.
+ */
+export interface SubscriptionUpdatedEvent extends BillingEventBase {
+  readonly type: "subscription.updated";
 }
 
 export interface PaymentFailedEvent extends BillingEventBase {
@@ -102,6 +115,6 @@ export interface InvoicePaidEvent {
   readonly providerEventId?: string;
 }
 
-export type BillingEvent = CheckoutCompletedEvent | SubscriptionCanceledEvent | PaymentFailedEvent | InvoicePaidEvent;
+export type BillingEvent = CheckoutCompletedEvent | SubscriptionCanceledEvent | SubscriptionUpdatedEvent | PaymentFailedEvent | InvoicePaidEvent;
 
 export type BillingEventHandler = (event: BillingEvent) => void | Promise<void>;

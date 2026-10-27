@@ -26,7 +26,8 @@ import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
-import { billingGateOf } from "@/lib/providers/billing";
+import { billingGateOf, checkoutTierSale } from "@/lib/providers/billing";
+import { planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { StatusPanelSection } from "./status-panel-view";
@@ -50,7 +51,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -170,6 +171,9 @@ export default async function AccountPage({
       reportFactsAction={reportFactsAction}
       timeZone={timeZone}
       publicAddress={publicAddress}
+      tierSale={checkoutTierSale(process.env)}
+      // A paused plan cannot move (the provider refuses it too), so its section does not render.
+      planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       leadCounts={
         <>

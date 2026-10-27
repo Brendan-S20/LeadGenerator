@@ -84,6 +84,23 @@ export class ForeignSubscriptionEventError extends Error {
   }
 }
 
+/**
+ * The time of the last `subscription.updated` applied to the tier, kept in the
+ * grow-only processed-key ledger as `tier_applied_at:<ISO time>` so no column
+ * or migration is needed. 0 when none was ever applied.
+ */
+const TIER_APPLIED_AT = "tier_applied_at:";
+
+function lastTierAppliedAt(record: SubscriptionRecord): number {
+  let last = 0;
+  for (const key of record.processedEventKeys) {
+    if (!key.startsWith(TIER_APPLIED_AT)) continue;
+    const at = Date.parse(key.slice(TIER_APPLIED_AT.length));
+    if (Number.isFinite(at) && at > last) last = at;
+  }
+  return last;
+}
+
 /** True while the record holds a plan that another subscription's events must not move. */
 function protectsPlan(record: SubscriptionRecord): boolean {
   return record.state === "active" || record.state === "past_due";
@@ -103,6 +120,8 @@ function eventKey(event: BillingEvent): string {
   // A webhook event is keyed by Stripe's own id: two different events can
   // share a type, a session and a second, and must not dedupe each other.
   if (typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId)) return `stripe_event:${event.providerEventId}`;
+  // Issue #62: two plan changes in the same second are two events, told apart by the tier they move to.
+  if (event.type === "subscription.updated") return `${event.type}:${event.sessionId}:${event.tier}:${event.occurredAt.toISOString()}`;
   return `${event.type}:${event.sessionId}:${event.occurredAt.toISOString()}`;
 }
 
@@ -155,6 +174,21 @@ export async function handleBillingEvent(
       assertTransition(record.state, "canceled");
       record.state = "canceled";
       record.canceledAt = event.occurredAt.toISOString();
+      break;
+    }
+    case "subscription.updated": {
+      // Issue #62: the plan Stripe holds now. Only a running plan's own
+      // subscription moves the tier (the foreign check above refuses any
+      // other); the page cap and the change allowance read `record.tier`, so
+      // they follow on this one event. An update for a claimed or canceled
+      // record (Stripe's own update while a checkout settles, or after a
+      // cancel) changes nothing but the processed key. No state moves here.
+      // Stripe does not deliver in order: an update older than the last one
+      // applied is recorded as processed and moves nothing (PR #81 review).
+      if (protectsPlan(record) && event.occurredAt.getTime() >= lastTierAppliedAt(record)) {
+        record.tier = event.tier;
+        record.processedEventKeys.push(`${TIER_APPLIED_AT}${event.occurredAt.toISOString()}`);
+      }
       break;
     }
     case "payment.failed": {

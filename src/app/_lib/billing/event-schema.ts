@@ -11,7 +11,7 @@ import { isTierId } from "@/lib/providers/billing";
  * check belongs.
  */
 const RawBillingEvent = z.object({
-  type: z.enum(["checkout.completed", "subscription.canceled", "payment.failed"]),
+  type: z.enum(["checkout.completed", "subscription.canceled", "subscription.updated", "payment.failed"]),
   sessionId: z.string().min(1),
   tenantSlug: z.string().min(1),
   tier: z.string().refine(isTierId, "unknown tier"),

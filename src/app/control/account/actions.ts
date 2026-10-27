@@ -6,10 +6,11 @@ import { providers } from "@/lib/providers";
 import {
   billingPortalFromEnv,
   checkoutFakeAllowed,
+  checkoutTierSale,
   checkoutUsesStripe,
-  isAvailableTierId,
   isBillingError,
   isTierId,
+  tierSellable,
   sessionOpenedByFake,
   stripeBillingProvider,
   type SubscriptionControls,
@@ -26,6 +27,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
+import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -48,7 +50,9 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   refuseSampleTenant(session.slug, "checkout");
   const tier = String(formData.get("tier") ?? "");
   if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
-  if (!isAvailableTierId(tier)) redirect(publicPath("/account?error=cannot_choose_tier"));
+  // Issue #62: a tier this deployment sells (`checkoutTierSale`): live mode
+  // only an available tier, test mode every tier with BILLING_TEST_TIERS_OPEN.
+  if (!tierSellable(tier, checkoutTierSale(process.env))) redirect(publicPath("/account?error=cannot_choose_tier"));
 
   // PB1: no checkout for a held tenant (every professional_b2b tenant, or one
   // whose pack cannot be shown), before the facts step, the subscription or
@@ -293,4 +297,37 @@ export async function reportFactsAction(formData: FormData): Promise<void> {
   });
   if (!result.ok) redirect(publicPath(`/account?error=${result.error}`));
   redirect(publicPath("/account?facts=reported"));
+}
+
+/**
+ * The plan change confirm page's button (issue #62, ADR-0037). The slug and
+ * the session id are the signed-in account's own; the form carries only the
+ * tier and the preview's proration date, so the amount charged is the amount
+ * the page showed. The record's tier moves on the webhook, not here.
+ */
+export async function changePlanAction(formData: FormData): Promise<void> {
+  const session = await currentSession();
+  if (!session) redirect(publicPath("/account?error=signed_out"));
+  refuseSampleTenant(session.slug, "checkout");
+
+  const tier = String(formData.get("tier") ?? "");
+  const prorationDate = new Date(String(formData.get("prorationDate") ?? ""));
+  const subscription = await loadSubscription(session.slug);
+  const target = planChangeTargets(subscription).find((t) => t.id === tier);
+  const sessionId = subscription.activeSessionId;
+  if (!target || !sessionId) redirect(publicPath("/account?error=plan_change_failed"));
+  const controls = planChangeControlsFor(sessionId);
+  if (!controls) redirect(publicPath("/account?error=plan_change_failed"));
+
+  try {
+    await controls.changePlan({ sessionId, tier: target.id, prorationDate });
+  } catch (err) {
+    if (isBillingError(err)) {
+      // An old preview: back to the confirm page, which reads a fresh one and says why.
+      if (err.code === "preview_expired") redirect(publicPath(`/account/plan?tier=${target.id}&expired=1`));
+      redirect(publicPath(`/account?error=${err.code === "payment_failed" ? "plan_payment_failed" : "plan_change_failed"}`));
+    }
+    throw err;
+  }
+  redirect(publicPath("/account?plan=changed"));
 }

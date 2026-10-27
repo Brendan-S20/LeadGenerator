@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { tierById } from "@/lib/providers/billing";
+import { tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import {
@@ -12,6 +12,13 @@ import {
   UPDATE_CARD_LINE,
 } from "@/app/_lib/accounts/copy";
 import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
+import {
+  PLAN_CHANGE_DONE_LINE,
+  PLAN_CHANGE_FAILED_LINE,
+  PLAN_CHANGE_PAYMENT_FAILED_LINE,
+  PLAN_CHANGE_SECTION,
+  planChangeLinkLabel,
+} from "@/app/_lib/billing/plan-change-copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
@@ -53,7 +60,11 @@ export interface AccountViewProps {
    * renders in the status card and no second cancel button renders.
    */
   readonly cancelScheduledLine?: string | null;
-  readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string };
+  readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string; readonly plan?: string };
+  /** Issue #62: which tiers the plan buttons may choose (`checkoutTierSale`). Omitted, the available ones. */
+  readonly tierSale?: TierSale;
+  /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
+  readonly planTargets?: readonly Tier[];
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
   /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
@@ -132,6 +143,8 @@ export function AccountView({
   timeZone,
   publicAddress,
   publish,
+  tierSale,
+  planTargets,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -161,6 +174,11 @@ export function AccountView({
       {query.canceled && subscription.canceledAt ? (
         <p className="confirm" role="status">
           {cancelConfirmation(new Date(subscription.canceledAt).toLocaleDateString())}
+        </p>
+      ) : null}
+      {query.plan === "changed" ? (
+        <p className="confirm" role="status">
+          {PLAN_CHANGE_DONE_LINE}
         </p>
       ) : null}
       {errorMessage(query.error)}
@@ -213,7 +231,7 @@ export function AccountView({
         <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {plansOpen ? (
-            <TierLadder onAction={chooseTierAction} />
+            <TierLadder onAction={chooseTierAction} sale={tierSale} />
           ) : (
             <>
               {/* L10-kk2: the ladder stays informational, with no button,
@@ -224,6 +242,23 @@ export function AccountView({
           )}
         </section>
       )}
+
+      {/* Issue #62: an active plan with somewhere to move, and no cancel scheduled. */}
+      {subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
+        <section className="plan-switch" id="change-plan">
+          <h2 className="np-h2">{PLAN_CHANGE_SECTION.heading}</h2>
+          <p className="np-small">{PLAN_CHANGE_SECTION.intro}</p>
+          <ul>
+            {planTargets.map((tier) => (
+              <li key={tier.id}>
+                <a className="np-btn np-btn-ghost" href={`/account/plan?tier=${tier.id}`}>
+                  {planChangeLinkLabel(tier)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {(subscription.state === "active" || subscription.state === "past_due") && !cancelScheduledLine && (
         <section className="cancel">
@@ -336,6 +371,9 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   cancel_pending_charges: CANCEL_PENDING_CHARGES_LINE,
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.
   portal_unavailable: PORTAL_FAILED_LINE,
+  // Issue #62: plan switching.
+  plan_change_failed: PLAN_CHANGE_FAILED_LINE,
+  plan_payment_failed: PLAN_CHANGE_PAYMENT_FAILED_LINE,
   // L10-kk2, placeholders, only while FACT_CONFIRM_STEP_ENABLED is true
   // (KK6-M2): with the flag off a facts code typed into the address bar gets
   // the generic line it always got, never unapproved text.
@@ -378,6 +416,9 @@ export const ACCOUNT_CSS = `
 .pick h2, .receipts h2{margin:28px 0 12px}
 .plans-wait{margin:0 0 12px}
 .cancel{margin-top:24px}
+.plan-switch h2{margin:28px 0 8px}
+.plan-switch ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+@media (max-width:640px){.plan-switch ul{flex-direction:column}.plan-switch .np-btn{display:block;text-align:center}}
 .cancel-btn{border-color:var(--np-danger);color:var(--np-danger)}
 .cancel .fine{margin-top:8px}
 .update-card{margin:4px 0 14px}

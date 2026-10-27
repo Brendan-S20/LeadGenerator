@@ -31,6 +31,8 @@ export interface BillingLogRecord {
     | "listCheckoutSessions"
     | "readCheckoutLines"
     | "readCheckoutReceipt"
+    | "previewPlanChange"
+    | "changePlan"
     | "receiveWebhook";
   readonly attempt: number;
   readonly ms: number;
