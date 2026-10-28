@@ -80,8 +80,9 @@ import {
  *       presence or owner photos, so no consent grant applies or is invented.
  *   L8  resend goes only to the stored account address, from the approved
  *       `magic_link` issue path; the operator never types, sees or chooses an
- *       address and never sees the link. 1 per account per 10 minutes and 3
- *       per rolling 24 hours, counted from ops_audit.
+ *       address and never sees the link. 1 per account per 2 minutes and 10
+ *       per rolling 24 hours, counted from ops_audit sends that went out
+ *       (issue #103; a `send_failed` row does not count).
  *   L10 is the provider's (`BILLING_LIVE_ENABLED`, read at call time); the
  *       preflight's `billing_not_live` sits in front of it.
  *
@@ -153,10 +154,15 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY_BYTES = 4096;
 const MAX_PAUSE_DAYS = 366;
-const TEN_MINUTES_MS = 10 * 60 * 1000;
+const TWO_MINUTES_MS = 2 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const RESEND_PER_10_MIN = 1;
-export const RESEND_PER_24_H = 3;
+/**
+ * The ops sign-in link limit (issue #103): loose enough that a lost or closed
+ * link is never a dead end, tight enough that the inbox is not flooded. Only
+ * sends that went out count (`detail.notice === "sent"`).
+ */
+export const RESEND_PER_2_MIN = 1;
+export const RESEND_PER_24_H = 10;
 
 // ------------------------------------------------------------------ ledger
 
@@ -409,7 +415,8 @@ function seeOther(req: NextRequest, path: string): NextResponse {
 }
 
 const listPath = (params: Record<string, string>) => `/ops/subscriptions?${new URLSearchParams(params).toString()}`;
-const refusedPath = (slug: string, code: LifecycleRefusal) => listPath({ life: "refused", code, slug });
+const refusedPath = (slug: string, code: LifecycleRefusal, extra: Record<string, string> = {}) =>
+  listPath({ life: "refused", code, slug, ...extra });
 const confirmPath = (action: CustomerWriteAction, slug: string, extra: Record<string, string> = {}) =>
   `/ops/subscriptions/confirm?${new URLSearchParams({ action, slug, ...extra }).toString()}`;
 
@@ -562,9 +569,7 @@ export async function lifecyclePreflight(
     if (!deps.approvals.magicLink) return "notice_unapproved";
     const businessName = await deps.businessName(slug);
     if (!businessName) return "notice_facts_missing";
-    const recent = await ledger.list({ actions: [LIFECYCLE_AUDIT_ACTIONS.resend], target: slug, since: new Date(now.getTime() - DAY_MS) });
-    const lastTen = recent.filter((r) => Date.parse(r.at) > now.getTime() - TEN_MINUTES_MS);
-    if (recent.length >= RESEND_PER_24_H || lastTen.length >= RESEND_PER_10_MIN) return "rate_limited";
+    if ((await resendRetryAfter(ledger, slug, now)) !== null) return "rate_limited";
     return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, inspection: null };
   }
 
@@ -645,6 +650,55 @@ function cancelSiteLine(site: SubscriptionCanceledByOperatorEmailData["site"]): 
   throw new Error("site_line branch not wired");
 }
 
+// -------------------------------------------------------- resend limit
+
+/**
+ * How long until one more sign-in link may go out, in milliseconds, or null
+ * when one may go now. Only rows whose send went out count: a `send_failed`
+ * row (an SMTP refusal, a sender misconfigured) never uses the quota, so a
+ * day of debugging cannot strand the account. When limited, the wait is the
+ * later of the next free 2-minute slot and the 24-hour window dropping under
+ * its limit, so the banner's "about N minutes" is when a send is allowed.
+ */
+export function resendRetryAfterMs(rows: readonly LedgerRow[], now: Date): number | null {
+  const nowMs = now.getTime();
+  const sent = rows
+    .filter((r) => r.detail?.notice === "sent")
+    .map((r) => Date.parse(r.at))
+    .filter((t) => Number.isFinite(t) && t > nowMs - DAY_MS)
+    .sort((a, b) => a - b);
+  const waits: number[] = [];
+  for (const [limit, windowMs] of [
+    [RESEND_PER_2_MIN, TWO_MINUTES_MS],
+    [RESEND_PER_24_H, DAY_MS],
+  ] as const) {
+    const inWindow = sent.filter((t) => t > nowMs - windowMs);
+    // The window drops under its limit when its (count - limit)th oldest row ages out.
+    if (inWindow.length >= limit) waits.push((inWindow[inWindow.length - limit] as number) + windowMs - nowMs);
+  }
+  return waits.length === 0 ? null : Math.max(1, ...waits);
+}
+
+/** The ledger read behind `resendRetryAfterMs`. */
+async function resendRetryAfter(ledger: LifecycleLedger, slug: string, now: Date): Promise<number | null> {
+  const recent = await ledger.list({ actions: [LIFECYCLE_AUDIT_ACTIONS.resend], target: slug, since: new Date(now.getTime() - DAY_MS) });
+  return resendRetryAfterMs(recent, now);
+}
+
+/** The wait for a refusal's text, read again after a `rate_limited` preflight. Null when the read fails or nothing waits. */
+async function resendLimitWait(deps: CustomerWriteDeps, slug: string): Promise<number | null> {
+  const ledger = deps.ledger();
+  if (ledger === null) return null;
+  try {
+    return await resendRetryAfter(ledger, slug, deps.now());
+  } catch {
+    return null;
+  }
+}
+
+/** Whole minutes, rounded up, for the refusal's "about N minutes". */
+const retryMinutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
+
 // ------------------------------------------------------------ confirm view
 
 /** What the confirm page shows before the operator types anything. No address, no link. */
@@ -666,6 +720,8 @@ export interface LifecycleConfirmView {
    * at period end, `reason_unavailable`) can still arrive on submit.
    */
   readonly preflight: LifecycleRefusal | null;
+  /** With a `rate_limited` preflight: whole minutes until a sign-in link may go out. */
+  readonly retryMinutes?: number;
 }
 
 export async function lifecycleConfirmView(
@@ -704,7 +760,8 @@ export async function lifecycleConfirmView(
   } catch {
     preflight = "billing_error";
   }
-  return { state: record.state, tierName, pastDue, held, preflight };
+  const wait = preflight === "rate_limited" ? await resendLimitWait(deps, slug) : null;
+  return { state: record.state, tierName, pastDue, held, preflight, ...(wait !== null ? { retryMinutes: retryMinutes(wait) } : {}) };
 }
 
 // ----------------------------------------------------------------- notices
@@ -838,7 +895,14 @@ export async function applyCustomerWrite(
 
   const controls = fields.action === "resend" ? null : deps.lifecycle(deps.env);
   const pre = await lifecyclePreflight(fields, slug, deps, controls);
-  if (typeof pre === "string") return seeOther(req, refusedPath(slug, pre));
+  if (typeof pre === "string") {
+    if (pre === "rate_limited") {
+      // Issue #103: the banner says when to try again. A failed second read only drops the number.
+      const wait = await resendLimitWait(deps, slug);
+      if (wait !== null) return seeOther(req, refusedPath(slug, pre, { retry: String(retryMinutes(wait)) }));
+    }
+    return seeOther(req, refusedPath(slug, pre));
+  }
 
   const operatorId = gate.operator.id;
   const audit = (action: string, detail: Record<string, unknown>) =>
@@ -972,8 +1036,8 @@ async function resend(
   try {
     await pre.sender.send(message);
   } catch (err) {
-    // A send that threw may still have been accepted upstream, so the attempt
-    // is recorded and counts against the rate limit.
+    // The attempt is recorded, but only a send that went out counts against
+    // the rate limit (issue #103), so a failing sender never uses up the day.
     notice = "send_failed";
     noticeError = thrownKind(err);
   }

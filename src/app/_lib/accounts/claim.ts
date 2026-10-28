@@ -30,7 +30,9 @@ import { claimHeadline } from "./copy";
 
 export type RequestMagicLinkResult =
   | { ok: true; email: string }
-  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "rate_limited" | "email_unavailable" };
+  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "email_unavailable" }
+  /** When the spent window turns over, so the form can say when to try again (issue #103). */
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds?: number };
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const EMAIL_MAX = 254;
@@ -95,7 +97,9 @@ export async function requestMagicLink(
     now,
     ...(opts.throttleStore !== undefined ? { store: opts.throttleStore } : {}),
   });
-  if (!throttle.ok) return { ok: false, reason: "rate_limited" };
+  if (!throttle.ok) {
+    return { ok: false, reason: "rate_limited", ...(throttle.retryAfterSeconds !== undefined ? { retryAfterSeconds: throttle.retryAfterSeconds } : {}) };
+  }
 
   // The approved magic_link wording (INV-28 ruling 2026-09-27 item 4), with
   // the business name from the prospect's confirmed facts.

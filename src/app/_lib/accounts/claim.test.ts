@@ -201,7 +201,8 @@ describe("requestMagicLink: throttled per slug and per email (H1)", () => {
       expect(r.ok).toBe(true);
     }
     const over = await requestMagicLink("vandenberg-roofing", "late@example.com", { origin: ORIGIN, saleHold: open, previewToken: await mintPreviewToken("vandenberg-roofing", { now }), sender: sender(), now });
-    expect(over).toEqual({ ok: false, reason: "rate_limited" });
+    // 10:05 in an hourly window: it turns over at 11:00, 55 minutes on.
+    expect(over).toEqual({ ok: false, reason: "rate_limited", retryAfterSeconds: 55 * 60 });
     expect(outboxFiles()).toHaveLength(MAGIC_LINKS_PER_SLUG_PER_HOUR);
     // The next hour's window opens again.
     const later = new Date("2026-09-28T11:00:01Z");
@@ -219,6 +220,6 @@ describe("requestMagicLink: throttled per slug and per email (H1)", () => {
       expect((await requestMagicLink(slug, "inbox@example.com", { origin: ORIGIN, saleHold: open, previewToken: k, sender: sender(), now: new Date(now.getTime() + i) })).ok).toBe(true);
     }
     const over = await requestMagicLink("second-roofing", "inbox@example.com", { origin: ORIGIN, saleHold: open, previewToken: second, sender: sender(), now });
-    expect(over).toEqual({ ok: false, reason: "rate_limited" });
+    expect(over).toEqual({ ok: false, reason: "rate_limited", retryAfterSeconds: 55 * 60 });
   });
 });

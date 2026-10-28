@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMagicLink } from "@/app/_lib/accounts/claim";
 import { claimPath } from "@/app/_lib/accounts/claim-access";
+import { retryMinutesOf } from "@/app/_lib/accounts/copy";
 import { originFromHeaders } from "@/app/_lib/origin";
 
 /**
@@ -31,6 +32,11 @@ export async function requestMagicLinkAction(slug: string, token: string, formDa
 
   if (!result.ok) {
     if (result.reason === "unknown_slug") redirect(publicPath(`/claim/${encodeURIComponent(slug)}`));
+    if (result.reason === "rate_limited") {
+      // Issue #103: the page says when to try again.
+      const minutes = retryMinutesOf(result.retryAfterSeconds);
+      redirect(publicPath(claimPath(slug, token, { error: "rate_limited", ...(minutes !== null ? { retry: String(minutes) } : {}) })));
+    }
     redirect(publicPath(claimPath(slug, token, { error: result.reason })));
   }
   redirect(publicPath(claimPath(slug, token, { sent: "1" })));

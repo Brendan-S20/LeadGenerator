@@ -11,7 +11,9 @@ import {
   EMAIL_ASK_LABEL,
   PACK_HELD_LINE,
   PACK_HELD_TITLE,
+  parseRetryMinutes,
   SEND_LINK_BUTTON,
+  tooManyRequestsLine,
 } from "@/app/_lib/accounts/copy";
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
@@ -50,7 +52,7 @@ export default async function ClaimPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ sent?: string; error?: string; k?: string | string[] }>;
+  searchParams: Promise<{ sent?: string; error?: string; retry?: string; k?: string | string[] }>;
 }) {
   const { slug } = await params;
   const q = await searchParams;
@@ -159,7 +161,7 @@ export default async function ClaimPage({
         </p>
       ) : null}
 
-      {errorMessage(q.error)}
+      {errorMessage(q.error, q.retry)}
 
       <form className="claim-form np-card" action={boundAction}>
         <div className="np-field">
@@ -182,10 +184,12 @@ export default async function ClaimPage({
   );
 }
 
-function errorMessage(error: string | undefined) {
+function errorMessage(error: string | undefined, retry?: string) {
   if (!error) return null;
   const text =
-    error === "invalid_email"
+    error === "rate_limited"
+      ? tooManyRequestsLine(parseRetryMinutes(retry))
+      : error === "invalid_email"
       ? "That doesn't look like an email address."
       : error === "email_mismatch"
         ? "This site is already claimed under a different email. If that's a mistake, contact us."

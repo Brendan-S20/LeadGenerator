@@ -1,8 +1,10 @@
-import type { LifecycleOutcome, LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { aboutMinutes, parseRetryMinutes } from "@/app/_lib/accounts/copy";
+import { RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
 
 /**
  * What /ops/subscriptions says after a lifecycle act (slice 6d). The redirect
- * carries only identifiers (`life`, `code`, `notice`, `slug`, `audit`); every
+ * carries only identifiers (`life`, `code`, `notice`, `slug`, `audit`, and
+ * `retry`, whole minutes, for a rate limit); every
  * sentence is fixed here, so nothing from the URL is echoed but a slug that
  * passed the slug pattern. Never an address, never a link.
  */
@@ -15,6 +17,20 @@ export interface LifecycleBanner {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+/** The ops sign-in link limit in words, from the constants it enforces (issue #103). */
+const RESEND_LIMITS = `(${RESEND_PER_2_MIN} per 2 minutes, ${RESEND_PER_24_H} per 24 hours)`;
+
+/**
+ * A refusal's sentence. A `rate_limited` refusal with a wait says when a
+ * sign-in link may go out again; without one, the fixed line.
+ */
+export function refusalText(code: LifecycleRefusal, retryMinutes?: number | null): string {
+  if (code === "rate_limited" && typeof retryMinutes === "number") {
+    return `Sign-in link limit reached for this account. Try again in ${aboutMinutes(retryMinutes)} ${RESEND_LIMITS}.`;
+  }
+  return REFUSAL_TEXT[code];
+}
 
 /** Each refusal, by name. Every one wrote no row and sent nothing. */
 export const REFUSAL_TEXT: Readonly<Record<LifecycleRefusal, string>> = {
@@ -39,7 +55,7 @@ export const REFUSAL_TEXT: Readonly<Record<LifecycleRefusal, string>> = {
   pending_charges:
     "The customer has pending charges that are not on an invoice yet, which Stripe would collect at period end, so \"You won't be charged after that\" would be false. Nothing here removes them.",
   outstanding_notice: "A notice is still owed to this customer. Repeat the act that is held to send it first.",
-  rate_limited: "Sign-in link limit reached for this account: 1 per 10 minutes and 3 per 24 hours. There is no override.",
+  rate_limited: `Sign-in link limit reached for this account. Try again in a few minutes ${RESEND_LIMITS}.`,
   open_invoice: "The subscription has an open invoice, which Stripe keeps retrying through a pause, so the pause notice would be false.",
   draft_invoice:
     "The subscription has a draft invoice made before the pause, which can still finalize and charge for the paused time, so the pause notice would be false. Nothing here deletes or voids it.",
@@ -73,19 +89,19 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
     case "signin_sent":
       return sent
         ? { tone: "ok", text: `A sign-in link was sent to ${slug}'s account address on file.` }
-        : { tone: "warn", text: `The sign-in link to ${slug} did not send. The attempt counts against the limit.` };
+        : { tone: "warn", text: `The sign-in link to ${slug} did not send. A failed send does not count against the limit.` };
   }
 }
 
 const OUTCOMES: ReadonlySet<string> = new Set<LifecycleOutcome>(["paused", "canceled", "held", "notice_sent", "unchanged", "signin_sent"]);
 
 /** The banner for the redirect's query, or null when there is nothing (or nothing valid) to say. */
-export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string }): LifecycleBanner | null {
+export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string; retry?: string }): LifecycleBanner | null {
   const slug = typeof q.slug === "string" && SLUG.test(q.slug) ? q.slug : null;
   if (q.life === "refused") {
     const code = q.code ?? "";
     if (!Object.prototype.hasOwnProperty.call(REFUSAL_TEXT, code)) return null;
-    const text = REFUSAL_TEXT[code as LifecycleRefusal];
+    const text = refusalText(code as LifecycleRefusal, parseRetryMinutes(q.retry));
     const tail = code === "billing_error" ? "" : " Nothing was changed.";
     return { tone: "bad", text: `Refused${slug ? ` for ${slug}` : ""} (${code}). ${text}${tail}` };
   }

@@ -10,6 +10,7 @@ import { BusinessFacts } from "@/lib/schemas/site";
 import {
   ACCOUNT_LINKS_PER_CLIENT_PER_HOUR,
   ACCOUNT_LINKS_PER_EMAIL_PER_HOUR,
+  admitAccountLink,
   requestAccountLink,
   type AccountLinkOptions,
 } from "./account-link";
@@ -149,13 +150,31 @@ describe("requestAccountLink: who gets a link", () => {
 });
 
 describe("requestAccountLink: throttles", () => {
+  it("issue #103: 5 per address per hour, the claim form's, and 10 per client", () => {
+    expect(ACCOUNT_LINKS_PER_EMAIL_PER_HOUR).toBe(5);
+    expect(ACCOUNT_LINKS_PER_CLIENT_PER_HOUR).toBe(10);
+  });
+
+  it("admission decides the throttle before any lookup or send", async () => {
+    const { sent, sender } = recorder();
+    let looked = 0;
+    const admission = await admitAccountLink("owner@acme.test", opts({ sender, ownedSlugs: async () => (looked++, ["acme-roofing"]) }));
+    expect(admission.kind).toBe("admitted");
+    expect(looked).toBe(0);
+    expect(sent).toHaveLength(0);
+    if (admission.kind === "admitted") expect(await admission.run()).toEqual({ kind: "done", sent: ["acme-roofing"] });
+    expect(sent).toHaveLength(1);
+    expect(await admitAccountLink("not-an-email", opts({ sender }))).toEqual({ kind: "invalid_email" });
+  });
+
   it("per address: over the limit, nothing is sent, from any client", async () => {
     const { sent, sender } = recorder();
     for (let i = 0; i < ACCOUNT_LINKS_PER_EMAIL_PER_HOUR; i += 1) {
       await requestAccountLink("owner@acme.test", opts({ sender, client: `198.51.100.${i}` }));
     }
     expect(sent).toHaveLength(ACCOUNT_LINKS_PER_EMAIL_PER_HOUR);
-    expect(await requestAccountLink("owner@acme.test", opts({ sender, client: "198.51.100.99" }))).toEqual({ kind: "rate_limited" });
+    // 15:00 exactly, the start of an hourly window: the next opens in 3600 seconds.
+    expect(await requestAccountLink("owner@acme.test", opts({ sender, client: "198.51.100.99" }))).toEqual({ kind: "rate_limited", retryAfterSeconds: 3600 });
     expect(sent).toHaveLength(ACCOUNT_LINKS_PER_EMAIL_PER_HOUR);
     // The next hour opens again.
     const later = new Date(NOW.getTime() + 3600 * 1000);
@@ -167,13 +186,13 @@ describe("requestAccountLink: throttles", () => {
     for (let i = 0; i < ACCOUNT_LINKS_PER_CLIENT_PER_HOUR; i += 1) {
       await requestAccountLink(`probe${i}@example.com`, opts({ sender }));
     }
-    expect(await requestAccountLink("owner@acme.test", opts({ sender }))).toEqual({ kind: "rate_limited" });
+    expect(await requestAccountLink("owner@acme.test", opts({ sender }))).toEqual({ kind: "rate_limited", retryAfterSeconds: 3600 });
     expect(sent).toHaveLength(0);
   });
 
   it("no throttle store: fails closed, nothing is sent", async () => {
     const { sent, sender } = recorder();
-    expect(await requestAccountLink("owner@acme.test", opts({ sender, throttleStore: null }))).toEqual({ kind: "rate_limited" });
+    expect(await requestAccountLink("owner@acme.test", opts({ sender, throttleStore: null }))).toEqual({ kind: "rate_limited", retryAfterSeconds: 3600 });
     expect(sent).toHaveLength(0);
   });
 });
