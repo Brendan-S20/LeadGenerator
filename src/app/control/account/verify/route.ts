@@ -44,15 +44,31 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return redirectWithError(req, "email_mismatch");
   }
 
+  // The account is resolved before the link's use is recorded: it is
+  // idempotent and grants nothing on its own, and a store failure here must
+  // not burn a link that signed nobody in (issue #102).
+  let account: Awaited<ReturnType<typeof getOrCreateAccount>>;
+  try {
+    account = await getOrCreateAccount(verdict.email);
+  } catch {
+    return redirectWithError(req, "sign_in_failed");
+  }
+
   const use = await consumeMagicLink(token, verdict.expiresAt);
   if (!use.ok) return redirectWithError(req, use.reason);
 
-  const account = await getOrCreateAccount(verdict.email);
-  if (!subscription.ownerEmail) {
-    const owner = await claimOwnerIfUnowned({ slug: verdict.slug, email: verdict.email, accountId: account.id });
-    if (!owner.ok) return redirectWithError(req, owner.reason);
+  let session: Awaited<ReturnType<typeof createSession>>;
+  try {
+    if (!subscription.ownerEmail) {
+      const owner = await claimOwnerIfUnowned({ slug: verdict.slug, email: verdict.email, accountId: account.id });
+      if (!owner.ok) return redirectWithError(req, owner.reason);
+    }
+    session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
+  } catch {
+    // The use is recorded and stays recorded: un-recording it would reopen a
+    // replay window. The copy sends the owner for a fresh link.
+    return redirectWithError(req, "sign_in_failed");
   }
-  const session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
 
   const res = NextResponse.redirect(new URL("/account", req.url), 303);
   res.cookies.set({
