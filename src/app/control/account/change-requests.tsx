@@ -82,6 +82,7 @@ export function ChangeRequestsSection({
                   <p className="np-small">
                     {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
                   </p>
+                  {row.dueAt ? <p className="np-small change-due">Due by {FMT.format(new Date(row.dueAt))}</p> : null}
                   {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
                 </div>
                 <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>

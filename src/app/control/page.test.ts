@@ -736,6 +736,16 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
   });
 
+  // Issue #63 built these: the counts and turnaround read as included on both cards and in the table.
+  const BUILT_CHANGE_LINES = {
+    growth: "Two changes a month within 3 business days",
+    command: "Four changes a month within 2 business days",
+  } as const;
+  const BUILT_CHANGE_CELLS = {
+    "Changes done by us": { growth: "2 a month", command: "4 a month" },
+    Turnaround: { growth: "3 business days", command: "2 business days" },
+  } as const;
+
   it("Keeper on PR #27: neither unsold plan promises results or calls, and no Growth or Command item reads as included", () => {
     expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
     expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
@@ -743,11 +753,16 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       expect(tierById(id).available, id).toBe(false);
       const promise = tierLineup(id, ALL_CONDITIONS_MET).promise;
       expect(promise, id).not.toMatch(/jobs|customers|calls?\b|caught|counted|leads?\b|rank/i);
-      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition.
+      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition,
+      // except the change allowance and turnaround, which issue #63 built.
       const cap = `Up to ${TIER_PAGE_CAPS[id].servicePages} service pages and ${TIER_PAGE_CAPS[id].townPages} town pages`;
       for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
         for (const item of tierLineup(id, conditions).features) {
           if (item.text === cap) continue;
+          if (item.text === BUILT_CHANGE_LINES[id]) {
+            expect(item.tag, `${id}: ${item.text}`).toBeNull();
+            continue;
+          }
           expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
         }
       }
@@ -760,6 +775,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
         if (row.label === "Service pages" || row.label === "Town pages") continue;
         if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
+        if (row.label in BUILT_CHANGE_CELLS) {
+          expect(row.cells, row.label).toMatchObject(BUILT_CHANGE_CELLS[row.label as keyof typeof BUILT_CHANGE_CELLS]);
+          continue;
+        }
         for (const id of ["growth", "command"] as const) {
           expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);
         }

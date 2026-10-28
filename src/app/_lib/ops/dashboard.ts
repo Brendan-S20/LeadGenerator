@@ -18,6 +18,7 @@ import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/pro
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
 import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
 import { redactLiveLinks } from "./outbox";
+import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-request-queue";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -111,6 +112,11 @@ export interface NeedsAttentionView {
    * compiles without it.
    */
   readonly factCorrections?: AttentionGroup;
+  /**
+   * Owner change requests late or due within one business day (issue #63).
+   * Optional for the same reason as `factCorrections`.
+   */
+  readonly changeRequests?: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
@@ -164,6 +170,8 @@ export interface DashboardDeps {
    * the attestation store's per-tenant read.
    */
   readonly factCorrectionsFor?: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null;
+  /** The open change request queue with due states. Defaults to `listOpenChangeRequests`. */
+  readonly openChangeRequests?: (now: Date) => Promise<readonly OpsChangeRequestRow[]>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -365,6 +373,36 @@ async function factCorrectionsGroup(
       ? null
       : `The fact reports of ${unread.length} tenant${unread.length === 1 ? "" : "s"} could not be read (${unread.join(", ")}), so an open report there cannot be ruled out. Nothing listed does not mean none.`;
   return { modeled: true, rows, problem };
+}
+
+/**
+ * Issue #63: the ops alert for change requests. Every open request that is
+ * late or one business day from due, soonest due first. The row names the
+ * tenant, the request and the due date; acting on it is the change request
+ * queue, never a control here (INV-28 clause 5).
+ */
+export async function changeRequestsGroup(
+  read: (now: Date) => Promise<readonly OpsChangeRequestRow[]>,
+  now: Date,
+): Promise<AttentionGroup> {
+  let open: readonly OpsChangeRequestRow[];
+  try {
+    open = await read(now);
+  } catch {
+    return { modeled: true, rows: [], problem: "The change request queue could not be read, so a late request cannot be ruled out." };
+  }
+  const rows: AttentionRow[] = open
+    .filter((r) => r.dueState !== "on_time")
+    .map(({ request, dueAt, dueState }) => ({
+      slug: request.slug,
+      primary: request.slug,
+      secondary: `${dueState === "late" ? "Late" : "Due within 1 business day"}: "${request.summary}" on ${request.pagePath}, due ${dueAt.slice(0, 10)}`,
+      at: request.requestedAt,
+      href: "/ops/change-requests",
+      hrefLabel: "queue",
+      cli: "make the change, then Mark done in the change request queue",
+    }));
+  return { modeled: true, rows };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -589,8 +627,9 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
           }
         })();
   const factCorrections = await factCorrectionsGroup(prospects, correctionsRead, now);
+  const changeRequests = await changeRequestsGroup(deps.openChangeRequests ?? ((at) => listOpenChangeRequests({ now: at })), now);
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, unnotified];
+  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, changeRequests, unnotified];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
@@ -600,6 +639,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     ownerLedger,
     stockTakedown,
     factCorrections,
+    changeRequests,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };

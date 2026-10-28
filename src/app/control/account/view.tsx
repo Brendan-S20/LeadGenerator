@@ -450,6 +450,7 @@ export const ACCOUNT_CSS = `
 .change-history li:last-child{border-bottom:none}
 .change-summary{margin:0 0 4px;font-weight:800}
 .change-detail-text{margin:6px 0 0;white-space:pre-wrap}
+.change-due{margin:4px 0 0;font-weight:700}
 .change-status{align-self:start;white-space:nowrap;border:1px solid var(--np-line);border-radius:999px;padding:4px 8px;
   font-size:12px;font-weight:800}
 .change-status-received{color:var(--np-ink-muted)}

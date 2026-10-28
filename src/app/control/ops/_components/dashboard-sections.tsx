@@ -231,6 +231,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Each row says how long the report has held checkout. Not modeled where the backend cannot read the fact tables."
         />
       ) : null}
+      {needsAttention.changeRequests ? (
+        <AttentionTable
+          id="attn-change-requests"
+          title="Change requests late or due within 1 business day"
+          group={needsAttention.changeRequests}
+          note="Owner change requests still open with one business day or less before the plan's turnaround runs out: Foundation 5 business days, Growth 3, Command 2. Weekends are skipped; holidays are not. The full queue is at /ops/change-requests."
+        />
+      ) : null}
       <AttentionTable
         id="attn-inv2"
         title="Action log unnotified past 36 hours"

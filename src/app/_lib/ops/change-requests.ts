@@ -1,29 +1,13 @@
 import type { NextRequest } from "next/server";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { changeRequestStore } from "@/app/_lib/change-requests/store";
-import { businessDayDueDate } from "@/app/_lib/change-requests/allowance";
-import { loadSubscription } from "@/app/_lib/billing/store";
 import { opsSessionCookieValue } from "./write-session";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { recordOpsAudit, withAuditFlag } from "./write-audit";
-import type { ChangeRequestRow, ChangeRequestStatus } from "@/lib/providers/db";
+import type { ChangeRequestStatus } from "@/lib/providers/db";
 import { isChangeRequestStatus, validChangeRequestId } from "@/lib/providers/db/change-requests";
 
-export interface OpsChangeRequestRow {
-  readonly request: ChangeRequestRow;
-  readonly dueAt: string;
-}
-
-export async function listOpenChangeRequests(): Promise<OpsChangeRequestRow[]> {
-  const rows = await changeRequestStore().listForOpsOpen();
-  return Promise.all(
-    rows.map(async (request) => {
-      const sub = await loadSubscription(request.slug);
-      const tier = sub.tier ?? "foundation";
-      return { request, dueAt: businessDayDueDate(new Date(request.requestedAt), tier).toISOString() };
-    }),
-  );
-}
+export { listOpenChangeRequests, type OpenChangeRequestDeps, type OpsChangeRequestRow } from "./change-request-queue";
 
 export function changeRequestRefusal(): Response {
   return new Response("Change request action refused.", { status: 400 });
