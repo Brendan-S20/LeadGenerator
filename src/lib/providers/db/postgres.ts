@@ -36,6 +36,7 @@ import { postgresPhotoTables } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
+import { postgresSiteOffers } from "./site-offers-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
 import { postgresPublishing } from "./publishing-postgres";
 import { postgresTermsAcceptances } from "./terms-acceptances-postgres";
@@ -1293,6 +1294,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const publishing = postgresPublishing({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const termsAcceptances = postgresTermsAcceptances({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const siteOffers = postgresSiteOffers({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -2158,6 +2160,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     tenantDomains,
     publishing,
     termsAcceptances,
+    siteOffers,
   };
 }
 

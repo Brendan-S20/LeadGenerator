@@ -67,6 +67,9 @@ const DEFINERS: ReadonlyMap<string, ReadonlySet<Fenced>> = new Map<string, Reado
   // prospect directories to find expired previews. Its outputs are counts on
   // the cron route and slugs only on the operator's command line.
   [join(SRC, "app/_lib/sites/purge-files.ts"), new Set<Fenced>(["listProspectSlugs"])],
+  // Issue #67: the files backend's in-process offer store implements the
+  // table's listForOps; only src/app/_lib/ops/site-offers.ts calls it.
+  [join(SRC, "app/_lib/site-offers/memory.ts"), new Set<Fenced>(["listForOps"])],
 ]);
 
 const SOURCE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;

@@ -18,6 +18,7 @@ import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
 import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
+import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -147,7 +148,8 @@ export async function GET(
   // surface with the switch on. Today every request is a preview, so this
   // returns the page unchanged with form-action 'none'.
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  return htmlResponse(withTermsLink(served.html, slug), 200, { csp: served.csp, cacheControl: served.cacheControl });
+  // Issue #67: the owner's offer banner, added per response and never stored.
+  return htmlResponse(await serveWithOfferBanner(withTermsLink(served.html, slug), slug), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
 /** Issue #74: the footer's Terms link, for a tenant whose texting program is on (`/terms` serves only then). */
@@ -195,7 +197,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = PUBLIC_SITES_INDEXABLE;
-  return htmlResponse(withRobotsMeta(withTermsLink(served.html, slug), indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  const html = await serveWithOfferBanner(withTermsLink(served.html, slug), slug);
+  return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 
 /** The owner's review of one page as it will publish: the same bytes, on the preview host, never indexable. */
@@ -207,7 +210,8 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  return htmlResponse(withRobotsMeta(withTermsLink(served.html, slug), false), 200, { csp: served.csp, cacheControl: served.cacheControl });
+  const html = await serveWithOfferBanner(withTermsLink(served.html, slug), slug);
+  return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
 /**
@@ -232,7 +236,7 @@ async function legalPage(req: NextRequest, slug: string, activePath: string, hom
     return htmlResponse(retryLaterPageHtml(), 503);
   }
   if (html === null) return htmlResponse(pageNotFoundHtml(), 404);
-  const linked = withTermsLink(html, slug);
+  const linked = await serveWithOfferBanner(withTermsLink(html, slug), slug);
   if (indexable === undefined) return htmlResponse(linked, 200);
   return htmlResponse(withRobotsMeta(linked, indexable), 200, undefined, indexable);
 }

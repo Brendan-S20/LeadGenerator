@@ -43,6 +43,9 @@ import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/revi
 import { publishLine } from "@/app/_lib/publish/copy";
 import { PublishSection } from "./publish";
 import { publishAction } from "./publish-actions";
+import { dayIn, ownerOfferView } from "@/app/_lib/site-offers/store";
+import { OFFER_CSS, OfferBannerSection, offerDraft, offerMessage } from "./offer-banner";
+import { removeOfferAction, saveOfferAction } from "./offer-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -59,7 +62,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -138,6 +141,8 @@ export default async function AccountPage({
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
+  // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
+  const offerView = await ownerOfferView(session.slug, subscription, dayIn(timeZone, new Date())).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -218,6 +223,14 @@ export default async function AccountPage({
             view={changeView}
             submitAction={submitChangeRequestAction}
             message={changeRequestMessage(q.change)}
+          />
+          <style>{OFFER_CSS}</style>
+          <OfferBannerSection
+            view={offerView}
+            saveAction={saveOfferAction}
+            removeAction={removeOfferAction}
+            message={offerMessage(q.offer, q.offer_why)}
+            draft={offerDraft(q)}
           />
         </>
       }

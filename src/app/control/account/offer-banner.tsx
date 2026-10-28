@@ -1,0 +1,141 @@
+import type { ReactElement } from "react";
+import type { OwnerOfferView, OfferStatus } from "@/app/_lib/site-offers/store";
+import { isOfferReason, OFFER_REASONS, type OfferReason } from "@/lib/pipeline/offer-banner";
+import { SITE_OFFER_MAX_DAYS, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX } from "@/lib/providers/db/site-offers";
+import { offerDayLabel } from "@/app/_lib/site-offers/banner";
+
+type Action = (formData: FormData) => Promise<void>;
+
+const STATUS_LABEL: Readonly<Record<OfferStatus, string>> = {
+  showing: "Showing now",
+  scheduled: "Scheduled",
+  ended: "Ended",
+};
+
+export interface OfferMessage {
+  readonly tone: "ok" | "error";
+  readonly lines: readonly string[];
+}
+
+/** The line for `?offer=` and the reasons for `?offer_why=`, from fixed copy only. */
+export function offerMessage(value: string | undefined, why: string | undefined): OfferMessage | undefined {
+  if (value === "saved") return { tone: "ok", lines: ["Offer saved. It shows on every page of your site on the dates you set."] };
+  if (value === "removed") return { tone: "ok", lines: ["Offer taken down. Your site no longer shows it."] };
+  if (value === "unavailable") return { tone: "error", lines: ["The offer banner comes with the Growth and Command plans."] };
+  if (value === "length") {
+    return { tone: "error", lines: [`Keep the offer to ${SITE_OFFER_TEXT_MAX} characters and the terms to ${SITE_OFFER_TERMS_MAX}, each on one line.`] };
+  }
+  if (value === "dates") {
+    return { tone: "error", lines: [`Pick an end date that is today or later, on or after the start date, and within ${SITE_OFFER_MAX_DAYS} days of it.`] };
+  }
+  if (value === "claims") {
+    const codes = (why ?? "").split(",").filter(isOfferReason);
+    const lines = [...new Set<OfferReason>(codes)].map((c) => OFFER_REASONS[c]);
+    return { tone: "error", lines: ["We can't put that offer on your site yet.", ...lines] };
+  }
+  return undefined;
+}
+
+export const OFFER_CSS = `
+.offer{margin:24px 0}
+.offer .np-eyebrow{margin:0 0 4px;color:var(--np-accent)}
+.offer .np-h2{margin:0 0 8px}
+.offer-intro{margin:0 0 14px}
+.offer-current{border:1px solid var(--np-line);border-radius:var(--np-radius-s);padding:14px;margin:0 0 16px;display:grid;gap:6px}
+.offer-current p{margin:0}
+.offer-current .offer-text{font-weight:800;font-size:17px}
+.offer-current form{margin-top:6px}
+.offer-status{justify-self:start;border:1px solid var(--np-line);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:800}
+.offer-status-showing{border-color:var(--np-accent);color:var(--np-accent)}
+.offer-status-ended{color:var(--np-ink-muted)}
+.offer-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.offer-form label{display:grid;gap:6px;font-weight:800;font-size:14px}
+.offer-form input{width:100%;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);padding:10px 12px;font:inherit;background:var(--np-surface)}
+.offer-form .offer-wide{grid-column:1 / -1}
+.offer-form .np-small{grid-column:1 / -1;margin:0}
+.offer-form button{justify-self:start}
+.offer-msg{margin:0 0 14px;padding:10px 12px;border-radius:var(--np-radius-s);border:1px solid var(--np-line)}
+.offer-msg p{margin:0}
+.offer-msg p+p{margin-top:6px}
+.offer-msg-ok{border-color:var(--np-accent)}
+.offer-msg-error{border-color:var(--np-danger)}
+@media (max-width:640px){.offer-form{grid-template-columns:1fr}}
+`;
+
+export function OfferBannerSection({
+  view,
+  saveAction,
+  removeAction,
+  message,
+}: {
+  view: OwnerOfferView | null;
+  saveAction: Action;
+  removeAction: Action;
+  message?: OfferMessage;
+}): ReactElement | null {
+  if (view === null) return null;
+  const offer = view.offer;
+  return (
+    <section className="offer np-card" id="offer" aria-labelledby="offer-h">
+      <p className="np-eyebrow">Site offer</p>
+      <h2 className="np-h2" id="offer-h">
+        Offer banner
+      </h2>
+      <p className="np-body offer-intro">
+        Type one short offer and pick the dates. It shows at the top of every page of your site from the start date through the end
+        date, then comes down by itself.
+      </p>
+
+      {message ? (
+        <div className={`offer-msg offer-msg-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>
+          {message.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      ) : null}
+
+      {offer && view.status ? (
+        <div className="offer-current">
+          <span className={`offer-status offer-status-${view.status}`}>{STATUS_LABEL[view.status]}</span>
+          <p className="offer-text">{offer.offerText}</p>
+          {offer.terms ? <p className="np-small">{offer.terms}</p> : null}
+          <p className="np-small">
+            {offerDayLabel(offer.startsOn)} through {offerDayLabel(offer.endsOn)}
+          </p>
+          {view.status !== "ended" ? (
+            <form action={removeAction}>
+              <button type="submit" className="np-btn np-btn-ghost">
+                Take it down now
+              </button>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
+
+      <form action={saveAction} className="offer-form">
+        <label className="offer-wide">
+          <span>{offer ? "New offer (replaces the one above)" : "Your offer"}</span>
+          <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="$50 off a furnace tune-up" />
+        </label>
+        <label className="offer-wide">
+          <span>Terms (optional)</span>
+          <input name="terms" maxLength={SITE_OFFER_TERMS_MAX} placeholder="One per household. Not with other discounts." />
+        </label>
+        <label>
+          <span>First day</span>
+          <input name="startsOn" type="date" required defaultValue={view.today} min={view.today} />
+        </label>
+        <label>
+          <span>Last day</span>
+          <input name="endsOn" type="date" required min={view.today} />
+        </label>
+        <p className="np-small">
+          State the amount. Leave out &quot;up to&quot;, asterisks and financing. Write any condition out in the terms line.
+        </p>
+        <button type="submit" className="np-btn np-btn-primary">
+          Save offer
+        </button>
+      </form>
+    </section>
+  );
+}
