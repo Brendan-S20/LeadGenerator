@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
-import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import { OWNED_SLUGS_LIMIT, type SubscriptionFields, type SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { holdsPlan, normalizeOwnerEmail, sameBusiness } from "./same-business";
 import type { SubscriptionState } from "./state";
@@ -207,6 +207,23 @@ export async function listSubscriptionSlugs(root: StoreRoot = defaultStoreRoot()
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     .map((entry) => entry.name.slice(0, -".json".length))
     .sort();
+}
+
+/**
+ * Issue #85: every slug whose owner is this address, sorted, at most
+ * `OWNED_SLUGS_LIMIT`. The signed-out sign-in link form's read and nothing
+ * else's. Postgres: `subscriptions.slugsOwnedBy` (slugs only). Files: every
+ * record, by its stored owner email. Pass the address normalized.
+ */
+export async function subscriptionSlugsOwnedBy(ownerEmail: string, root: StoreRoot = defaultStoreRoot()): Promise<string[]> {
+  const email = normalizeOwnerEmail(ownerEmail);
+  if (email === null) return [];
+  if (BACKEND === "postgres") return storeDb().subscriptions.slugsOwnedBy(email);
+  const owned: string[] = [];
+  for (const slug of await listSubscriptionSlugs(root)) {
+    if (normalizeOwnerEmail((await loadSubscription(slug, root)).ownerEmail) === email) owned.push(slug);
+  }
+  return owned.slice(0, OWNED_SLUGS_LIMIT);
 }
 
 /**

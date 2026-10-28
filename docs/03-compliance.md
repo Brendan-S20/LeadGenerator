@@ -5755,6 +5755,19 @@ unchanged. In addition, each by test:
   tenant-surface export switch and the account lines below land; the billing-initiated cancel notice
   is reviewed; and the `receipt` and `subscription_canceled` payload copy is wired with its pins.
 
+**The signed-out `/account` sign-in link form, 2026-10-28 (issue #85, Brendan approved building it
+2026-10-27): owed this office's review before merge.** A returning owner types an address and asks
+for a link; there is no other customer path back in without the claim email. Who gets a link: only an
+address that is already the stored `owner_email` of a claimed site, one approved `magic_link` per
+owned site, to that address and no other, skipping samples (SG1) and held sites (PB1). It never
+writes an owner; `/account/verify` alone does that, unchanged. The reply is one line for every
+address ("If that email owns a CustomerReady site, a sign-in link is on its way." plus the wired
+works-once sentence), with one redirect, and the lookup and send run after the response, so neither
+the words, the status, the target nor the time says whether an address owns a site. Throttles: three
+requests per address and ten per client address per hour, on the claim form's insert-if-absent store;
+over either, nothing is looked up or sent. The link is unchanged: 15 minutes, single use, the owner
+check in verify. L8 above is not changed by this: the operator resend keeps its own limits.
+
 **The account page lines in `src/app/_lib/accounts/copy.ts`.** Growth is right on both.
 `ACCOUNT_STATE_COPY.canceled`, "We've stopped writing, posting, and watching your profile.", is
 false: no posting or profile work exists before Phase 3, and none was ever done for any tenant. It

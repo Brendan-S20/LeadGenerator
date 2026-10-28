@@ -7,9 +7,17 @@ import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf }
 import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
-import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
+import {
+  ACCOUNT_LINK_BUTTON,
+  ACCOUNT_LINK_EMAIL_LABEL,
+  ACCOUNT_SIGNED_OUT_LINE,
+  CLAIMED_FACTS_LINES,
+  PACK_HELD_LINE,
+  accountLinkSentLine,
+} from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
+import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
 import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
@@ -51,7 +59,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -62,8 +70,22 @@ export default async function AccountPage({
         <style>{ACCOUNT_CSS}</style>
         <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not signed in</h1>
-        <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
+        <p className="np-body">{ACCOUNT_SIGNED_OUT_LINE}</p>
         {errorMessage(q.error)}
+        {q.link === "sent" ? (
+          <p className="np-body confirm" role="status">
+            {accountLinkSentLine()}
+          </p>
+        ) : null}
+        <form className="np-card account-link-form" action={requestAccountLinkAction}>
+          <div className="np-field">
+            <label htmlFor="email">{ACCOUNT_LINK_EMAIL_LABEL}</label>
+            <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@yourbusiness.com" className="np-input" />
+          </div>
+          <button type="submit" className="np-btn np-btn-primary np-btn-block">
+            {ACCOUNT_LINK_BUTTON}
+          </button>
+        </form>
       </main>
     );
   }

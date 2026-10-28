@@ -51,6 +51,24 @@ export function claimSentLine(ttlSeconds?: number): string {
 }
 
 /**
+ * The signed-out `/account` page (issue #85): one email field and one button
+ * that mails a sign-in link to an address that already owns a site.
+ * `docs/copy-funnel-spec.md` section 6.3.
+ */
+export const ACCOUNT_SIGNED_OUT_LINE = "Enter the email you claimed your site with. We'll send you a link to sign in.";
+export const ACCOUNT_LINK_EMAIL_LABEL = "Your email";
+export const ACCOUNT_LINK_BUTTON = "Send me a sign-in link";
+
+/**
+ * Shown after every request, whatever the address: it never says whether the
+ * address owns a site. The second sentence is the wired `magic_link` version
+ * 2's works-once sentence, as on the claim page, so the page and the email agree.
+ */
+export function accountLinkSentLine(ttlSeconds?: number): string {
+  return `If that email owns a CustomerReady site, a sign-in link is on its way. ${magicLinkWorksOnceLine(ttlSeconds)}`;
+}
+
+/**
  * The account page's published panel, INV-28 ruling 2026-09-27 (sprint gg)
  * item 3. Renders only when the preview link is non-null: without it, "the
  * private link below" points at nothing. Its second sentence is the ladder
