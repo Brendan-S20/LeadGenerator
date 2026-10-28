@@ -3651,3 +3651,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - `.env.example` lists all three HOSTING_ names and no longer says the app never reads them. ADR-0030 item 9 amended to match.
 - Verified: tsc, style scan, full vitest; four new tests cover new names, old names, new wins when both set, missing is not_configured.
 - Needs Brendan (#58): confirm token scope and set `HOSTING_VERCEL_TEAM_ID` if the project is team owned. No production env changed here.
+### 2026-10-28, magic-link redeem account fix, issue #102 (branch claude/magic-link-redeem-account-fix-f2tdvg)
+- `getOrCreateAccount` (postgres) returns the existing row for the email, whatever its id, before inserting; an `accounts_email_idx` conflict from a concurrent insert resolves to that row. `findAccountByEmail` reads by email in postgres. Files backend unchanged.
+- `/account/verify` resolves the account before recording the link's use, so a store failure there leaves the link usable; any store throw before or after the use redirects to `/account?error=sign_in_failed` instead of a 500. Copy added in view.tsx.
+- Verified: tsc, style scan, full vitest (421 files pass). New tests in accounts/postgres.test.ts and verify/route.postgres.test.ts fail on the old code and pass now. The 23 failures under `DATA_BACKEND=postgres` in control/account are identical on the base commit.
+- No prod data touched; the account rematch was done separately.

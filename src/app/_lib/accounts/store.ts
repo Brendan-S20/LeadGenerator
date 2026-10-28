@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { isDbError } from "@/lib/providers/db";
 // The leaf module, not the outbound index: this is a transactional path, and
 // INV-8 keeps the outbound client out of it. Only the pure function comes in.
 import { normalizeEmail } from "@/lib/providers/outbound/normalize";
@@ -12,10 +13,11 @@ import { normalizeEmail } from "@/lib/providers/outbound/normalize";
  * subscription record something stable to point at across magic-link
  * sign-ins.
  *
- * The id is deterministic from the normalized email (`acct_` plus a truncated
- * sha256, not reversible in practice but not treated as a secret either), so
- * `getOrCreateAccount` is naturally idempotent in both backends and the id is
- * the same row whichever backend wrote it.
+ * A new account's id is deterministic from the normalized email (`acct_` plus
+ * a truncated sha256, not reversible in practice but not treated as a secret
+ * either). In postgres an existing row may carry another id (issue #102), so
+ * there the email, unique in the table, is what finds the account, and
+ * `getOrCreateAccount` returns that row rather than inventing a second id.
  *
  * Backends (ADR-0017; `DATA_BACKEND` is read once, at module load; `root` is
  * the files backend's configuration and is ignored in postgres mode):
@@ -66,9 +68,13 @@ function readFile(id: string, root: StoreRoot): Account | null {
 }
 
 export async function findAccountByEmail(email: string, root: StoreRoot = defaultAccountsRoot()): Promise<Account | null> {
-  // By recomputing the id in both backends, never by scanning or by a second
-  // index: the id is the one identity of an account.
-  return findAccountById(accountIdForEmail(email), root);
+  // Files: by recomputing the id, the only id that backend ever writes.
+  // Postgres: by the email column (unique, `accounts_email_idx`), because a
+  // row there can carry an id that is not `accountIdForEmail` (a legacy or
+  // manual claim, issue #102), and the email is what identifies it.
+  if (BACKEND === "files") return readFile(accountIdForEmail(email), root);
+  const row = await storeDb().accounts.getByEmail(normalizeEmail(email));
+  return row ? { id: row.id, email: row.email, createdAt: row.createdAt } : null;
 }
 
 export async function getOrCreateAccount(email: string, root: StoreRoot = defaultAccountsRoot()): Promise<Account> {
@@ -79,9 +85,23 @@ export async function getOrCreateAccount(email: string, root: StoreRoot = defaul
   };
 
   if (BACKEND === "postgres") {
-    // Idempotent by id: a second call returns the row the first one wrote.
-    const result = await storeDb().accounts.insert(account);
-    return { id: result.account.id, email: result.account.email, createdAt: result.account.createdAt };
+    // The existing row for this email wins, whatever its id: inserting the
+    // derived id beside it would break `accounts_email_idx` (issue #102).
+    const existing = await findAccountByEmail(account.email, root);
+    if (existing) return existing;
+    try {
+      // Idempotent by id: a second call returns the row the first one wrote.
+      const result = await storeDb().accounts.insert(account);
+      return { id: result.account.id, email: result.account.email, createdAt: result.account.createdAt };
+    } catch (err) {
+      // A concurrent insert of this email under another id landed between the
+      // read and the insert: that row is the account.
+      if (isDbError(err) && err.kind === "conflict" && err.constraint === "accounts_email_idx") {
+        const raced = await findAccountByEmail(account.email, root);
+        if (raced) return raced;
+      }
+      throw err;
+    }
   }
 
   const existing = readFile(account.id, root);

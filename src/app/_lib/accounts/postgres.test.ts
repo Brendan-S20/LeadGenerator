@@ -44,6 +44,31 @@ describe("accounts, postgres", () => {
     expect(db.counts().accounts).toBe(1);
   });
 
+  it("an existing row whose id is not derived from its email is the account: no second id is inserted (issue #102)", async () => {
+    const legacy = "acct_d061eef1617d2fd74f6c3333";
+    expect(legacy).not.toBe(accountIdForEmail("owner@example.com"));
+    await db.accounts.insert({ id: legacy, email: "owner@example.com" });
+
+    const account = await getOrCreateAccount("  Owner@Example.COM ");
+    expect(account.id).toBe(legacy);
+    expect(await findAccountByEmail("owner@example.com")).toEqual(account);
+    expect(db.counts().accounts).toBe(1);
+  });
+
+  it("a concurrent insert of the same email under another id: the email conflict resolves to that row", async () => {
+    const legacy = "acct_d061eef1617d2fd74f6c3333";
+    // The read misses, then the other writer's row lands before this insert.
+    const getByEmail = db.accounts.getByEmail.bind(db.accounts);
+    vi.spyOn(db.accounts, "getByEmail").mockImplementationOnce(async () => {
+      await db.accounts.insert({ id: legacy, email: "owner@example.com" });
+      return null;
+    }).mockImplementation(getByEmail);
+
+    const account = await getOrCreateAccount("owner@example.com");
+    expect(account.id).toBe(legacy);
+    expect(db.counts().accounts).toBe(1);
+  });
+
   it("returns null for an unknown email or id", async () => {
     expect(await findAccountByEmail("nobody@example.com")).toBeNull();
     expect(await findAccountById("acct_000000000000000000000000")).toBeNull();

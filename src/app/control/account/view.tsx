@@ -359,6 +359,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   expired: "That link expired. Ask for a new one from your claim page.",
   used: "That link was already used. Ask for a new one from your claim page.",
   single_use_unavailable: "Sign-in isn't working right now. Try your link again later.",
+  // Issue #102: a store failure while signing in, after the link checked out.
+  sign_in_failed: "Sign-in didn't finish. Try your link again, or ask for a new one from your claim page.",
   bad_signature: "That link isn't valid.",
   malformed: "That link isn't valid.",
   cannot_choose_tier: "That action isn't available for your subscription's current state.",
