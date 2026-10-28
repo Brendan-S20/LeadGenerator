@@ -1889,6 +1889,45 @@ export interface ChangeRequestsTable {
   updateStatus(slug: string, id: string, status: ChangeRequestStatus, at: Date): Promise<boolean>;
 }
 
+// ------------------------------------------------------------ site offers (0037)
+//
+// Issue #67: the owner's one seasonal offer. One row per tenant; saving
+// replaces it and the owner may take it down. Dates are calendar days in the
+// business's own time zone, inclusive at both ends.
+
+export interface SiteOfferInput {
+  readonly offerText: string;
+  readonly terms: string | null;
+  /** YYYY-MM-DD. */
+  readonly startsOn: string;
+  /** YYYY-MM-DD, the last day the banner shows. */
+  readonly endsOn: string;
+  /** The signed-in account id. */
+  readonly setBy: string;
+  readonly at: Date;
+}
+
+export interface SiteOfferRow {
+  readonly slug: string;
+  readonly offerText: string;
+  readonly terms: string | null;
+  readonly startsOn: string;
+  readonly endsOn: string;
+  readonly setBy: string;
+  readonly updatedAt: string;
+}
+
+export interface SiteOffersTable {
+  /** This tenant's offer, or null. An unknown slug is null. */
+  get(slug: string): Promise<SiteOfferRow | null>;
+  /** Sets this tenant's offer, replacing any earlier one. `not_found` for an unknown slug. */
+  put(slug: string, input: SiteOfferInput): Promise<SiteOfferRow>;
+  /** Takes this tenant's offer down. False when there was none. */
+  remove(slug: string): Promise<boolean>;
+  /** The ops view: every tenant's offer, soonest end first. Offer text and dates only. */
+  listForOps(): Promise<SiteOfferRow[]>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -1942,6 +1981,8 @@ export interface Db {
   readonly publishing: PublishingTable;
   /** `terms_acceptances` (0036, issue #55): the buyer's Terms acceptance at checkout. Tenant-keyed, append-only. */
   readonly termsAcceptances: TermsAcceptancesTable;
+  /** `site_offers` (0037, issue #67): the owner's one seasonal offer banner. Tenant-keyed; listForOps is the ops view. */
+  readonly siteOffers: SiteOffersTable;
 }
 
 // ------------------------------------------------------------ terms acceptances (0036)

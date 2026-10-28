@@ -562,8 +562,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly eight deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions and one tenant-keyed domain removal", () => {
-  it("no namespace has a delete-shaped method other than the ten named", () => {
+describe("the interface exposes exactly nine deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions, one tenant-keyed domain removal and one tenant-keyed offer removal", () => {
+  it("no namespace has a delete-shaped method other than the eleven named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -585,6 +585,8 @@ describe("the interface exposes exactly eight deletes and two delete probes: thr
       // requester's requests on one tenant (ll1 retention); both tenant-keyed.
       "siteLeads.deleteForRequester",
       "siteLeads.deleteForTenant",
+      // The owner takes down their own offer banner (0037, issue #67), tenant-keyed.
+      "siteOffers.remove",
       // The tenant's own domain row, keyed by slug and domain, after Vercel detaches it (ADR-0030).
       "tenantDomains.remove",
       "tradeIntake.canDelete",
@@ -616,6 +618,8 @@ describe("the interface exposes exactly eight deletes and two delete probes: thr
       // One tenant's quote requests for its owner (INV-27), and its undelivered ids (LF3); slug first, LF7 fenced.
       "siteLeads.listForTenant",
       "siteLeads.listUndelivered",
+      // The ops view of owner offer banners (0037): offer text and dates, no customer contact.
+      "siteOffers.listForOps",
       // One tenant's site_photos action_log rows, slug first (INV-1 amendment).
       "sitePhotoActions.listBySlug",
       // The B3 unnotified alert's read: id, slug, class and time only (INV-8 O6), fenced (ADR-0017).
