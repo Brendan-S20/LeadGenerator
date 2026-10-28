@@ -34,6 +34,8 @@ export interface FakeFactConfirmTables {
   counts(): { factAttestations: number; factCorrections: number };
   /** 0019's `fact_attestations` purge blocker for one tenant (a correction is not one: 0021's restrict FK refuses the delete instead). */
   purgeBlockersOf(tenantId: string): string[];
+  /** How many attestations one tenant holds, for 0038's settle exception count. */
+  attestationCountOf(tenantId: string): number;
 }
 
 type AttestationRecord = FactAttestationRow & { readonly tenantId: string };
@@ -57,6 +59,8 @@ export function fakeFactConfirmTables(ctx: FakeFactConfirmContext): FakeFactConf
     counts: () => ({ factAttestations: attestations.length, factCorrections: corrections.size }),
 
     purgeBlockersOf: (tenantId) => (attestations.some((a) => a.tenantId === tenantId) ? ["fact_attestations"] : []),
+
+    attestationCountOf: (tenantId) => attestations.filter((a) => a.tenantId === tenantId).length,
 
     factAttestations: {
       async insertConfirmation(slug, input) {

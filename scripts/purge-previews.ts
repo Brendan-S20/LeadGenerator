@@ -9,11 +9,14 @@
  * 0019's purge_unclaimed_previews through Db.previewPurge, and refuses (exit
  * 3, nothing read or deleted) until the db provider carries that method. The
  * database guard refuses any claimed, subscribed, paused or paying tenant
- * whatever this script asks. Prints outcomes, slugs and blocker labels only.
+ * whatever this script asks. --execute against the production database is
+ * refused (exit 4, #96): the allowlisted path there is purge-fixtures.ts.
+ * Prints outcomes, slugs and blocker labels only.
  * Logic and tests: src/app/_lib/sites/purge-cli.ts.
  */
 import { runPurgeCli } from "../src/app/_lib/sites/purge-cli";
 import { runPreviewPurge } from "../src/app/_lib/sites/purge";
+import { targetsProductionDb } from "../src/app/_lib/sites/prod-guard";
 
 runPurgeCli(
   process.argv.slice(2),
@@ -21,7 +24,7 @@ runPurgeCli(
     out: (line) => process.stdout.write(`${line}\n`),
     err: (line) => process.stderr.write(`${line}\n`),
   },
-  { run: (options) => runPreviewPurge(options) },
+  { run: (options) => runPreviewPurge(options), production: () => targetsProductionDb() },
 ).then(
   (code) => process.exit(code),
   (err: unknown) => {
