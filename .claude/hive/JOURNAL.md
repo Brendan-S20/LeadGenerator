@@ -3646,3 +3646,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - `checkOfferBanner` runs the page copy rules plus no "up to", no unstated conditions and no financing; refusals come back as fixed reason codes. Re-checked at serve, so a withdrawn fact takes the banner down. Ops view at /ops/offers.
 - Migration 0037_site_offers.sql (NOT APPLIED). Billing copy keeps the line `notBuilt`: the unsold-plan test and #73 leave that to #72.
 - Verified: tsc, style scan, full vitest, shots at 390 and 1280 (scripts/screenshot-offer.tsx) with no sideways scroll.
+### 2026-10-28, domain adapter env names, issue #95 (branch claude/hosting-vercel-env-fallback-xepdx0)
+- `src/lib/providers/domains/vercel.ts` reads `HOSTING_VERCEL_TOKEN`, `HOSTING_VERCEL_PROJECT_ID`, `HOSTING_VERCEL_TEAM_ID` first, each falling back to `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID`; a blank new value falls through. `not_configured` names the HOSTING_ vars. No other behavior change.
+- `.env.example` lists all three HOSTING_ names and no longer says the app never reads them. ADR-0030 item 9 amended to match.
+- Verified: tsc, style scan, full vitest; four new tests cover new names, old names, new wins when both set, missing is not_configured.
+- Needs Brendan (#58): confirm token scope and set `HOSTING_VERCEL_TEAM_ID` if the project is team owned. No production env changed here.

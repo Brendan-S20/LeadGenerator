@@ -43,8 +43,10 @@ the visitor trusts.
    asked to attach; if Vercel refuses, the row is removed. Attach is limited to 5 an hour and Check
    to 30 an hour per tenant. Every attach, check and remove appends to `tenant_domain_events`.
    Removal detaches at Vercel first and deletes the row only after Vercel lets go.
-9. **Token handling.** `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID` and optional `VERCEL_TEAM_ID` are read
-   at call time from the environment. The adapter refuses to run without them, sends the token only
+9. **Token handling.** `HOSTING_VERCEL_TOKEN`, `HOSTING_VERCEL_PROJECT_ID` and optional
+   `HOSTING_VERCEL_TEAM_ID` are read at call time from the environment, each falling back to
+   `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID` and `VERCEL_TEAM_ID` when unset (#95: Vercel's dashboard
+   refuses user variables with the `VERCEL_` prefix). The adapter refuses to run without them, sends the token only
    in the Authorization header, never puts it in a URL, and never rethrows a fetch error (which can
    carry the request); it throws its own `DomainProviderError` with a fixed message. Files mode and
    tests use the fake provider.
