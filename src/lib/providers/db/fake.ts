@@ -37,6 +37,7 @@ import { normalizeEmail } from "../outbound/normalize";
 import { DbError } from "./errors";
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { previewPurgeArgs } from "./preview-purge";
+import { SETTLE_EXCEPTION, fixturePurgeArgs, fixtureSlugRefusal, FIXTURE_PURGE_ALLOWLIST } from "./fixture-purge";
 import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
@@ -1390,6 +1391,31 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
             outcome: reasons.length > 0 ? ("skipped" as const) : ("would_purge" as const),
             reasons,
           };
+        });
+      },
+    },
+
+    // 0038's fixture purge, as a dry run always, for the same reason as
+    // previewPurge: the fake never deletes a tenant. Same lists, same order,
+    // same labels and the same settle exception as purge_allowlisted_fixtures.
+    // The fake keeps no tenant_purges, so a missing slug is `not_found`.
+    fixturePurge: {
+      run: async (args) => {
+        const { slugs } = fixturePurgeArgs("fixturePurge.run", args);
+        return (slugs ?? [...FIXTURE_PURGE_ALLOWLIST]).map((slug) => {
+          const refusal = fixtureSlugRefusal(slug);
+          if (refusal !== null) return { slug, tenantId: null, outcome: "refused" as const, reasons: [refusal] };
+          const t = [...tenants.values()].find((x) => x.slug === slug);
+          if (!t) return { slug, tenantId: null, outcome: "absent" as const, reasons: ["not_found"] };
+          const reasons = fakePurgeBlockers(t);
+          if (slug === SETTLE_EXCEPTION.slug && reasons.length === 1 && reasons[0] === SETTLE_EXCEPTION.blocker) {
+            const n = facts.attestationCountOf(t.id);
+            if (n === SETTLE_EXCEPTION.attestations) {
+              return { slug, tenantId: t.id, outcome: "would_purge" as const, reasons: [`exception:${SETTLE_EXCEPTION.blocker}:${n}`] };
+            }
+            reasons.push(`exception_count_mismatch:${n}`);
+          }
+          return { slug, tenantId: t.id, outcome: reasons.length > 0 ? ("skipped" as const) : ("would_purge" as const), reasons };
         });
       },
     },

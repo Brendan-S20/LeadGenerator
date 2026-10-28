@@ -1527,6 +1527,44 @@ export interface PreviewPurgeTable {
   run(args?: PreviewPurgeArgs): Promise<readonly PreviewPurgeRow[]>;
 }
 
+// ------------------------------------------------------ fixture purge (#96)
+//
+// Migration 0038. One RPC to `purge_allowlisted_fixtures(p_execute, p_slugs)`,
+// the operator's path for the nine fixture tenants Brendan approved on #96.
+// The allowlist, the keep list and the settle-roofing attestation exception
+// are the database's; this interface adds no delete of its own.
+
+export type FixturePurgeOutcome = "would_purge" | "purged" | "skipped" | "refused" | "absent" | "failed";
+
+/** One slug the function considered. `tenantId` is null when no tenant row was read (refused, absent). */
+export interface FixturePurgeRow {
+  readonly slug: string;
+  readonly tenantId: string | null;
+  readonly outcome: FixturePurgeOutcome;
+  /**
+   * `keep` or `not_allowlisted` (refused); `already_purged` or `not_found`
+   * (absent); blocker labels (skipped); `exception:fact_attestations:<n>`
+   * (the settle exception, would_purge or purged); `sqlstate:<code>` (failed).
+   */
+  readonly reasons: readonly string[];
+}
+
+export interface FixturePurgeArgs {
+  /** Deletes only when exactly `true`. Absent, false, or anything else is a dry run. */
+  readonly execute?: boolean;
+  /** Slugs to consider; absent means the whole allowlist. Each a lowercase slug, at most 20. */
+  readonly slugs?: readonly string[];
+}
+
+export interface FixturePurgeTable {
+  /**
+   * A dry run (the default) is a GET, read only and repeat safe. An execute
+   * is one POST, never retried; with any kept or unlisted slug in it the
+   * database refuses the whole call and deletes nothing.
+   */
+  run(args?: FixturePurgeArgs): Promise<readonly FixturePurgeRow[]>;
+}
+
 // ------------------------------------------------------- fact confirmation
 //
 // Migration 0021, compliance item L10-kk2, INV-9, ADR-0004's ledger
@@ -1967,6 +2005,8 @@ export interface Db {
   readonly magicLinkUses: MagicLinkUsesTable;
   /** INV-10's purge of unclaimed previews (0019), one RPC. Dry run unless `execute` is exactly true. */
   readonly previewPurge: PreviewPurgeTable;
+  /** #96's allowlisted fixture purge (0038), one RPC. Dry run unless `execute` is exactly true. */
+  readonly fixturePurge: FixturePurgeTable;
   /** `fact_attestations` rows that carry a fact version (0021): the owner's confirmations. Append-only. */
   readonly factAttestations: FactAttestationsTable;
   /** `fact_corrections` (0021): the owner's reports that a fact is wrong. Resolved once, never deleted. */

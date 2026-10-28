@@ -29,6 +29,7 @@ import { z } from "zod";
 import { normalizeEmail } from "../outbound/normalize";
 import { createDbClient, type DbClient, type DbClientOptions } from "./client";
 import { PURGE_UNCLAIMED_PREVIEWS_RPC, previewPurgeArgs, previewPurgeRowsFrom } from "./preview-purge";
+import { PURGE_ALLOWLISTED_FIXTURES_RPC, fixturePurgeArgs, fixturePurgeRowsFrom } from "./fixture-purge";
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
@@ -1958,6 +1959,25 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             execute ? client.rpc(PURGE_UNCLAIMED_PREVIEWS_RPC, params) : client.rpc(PURGE_UNCLAIMED_PREVIEWS_RPC, params, { get: true }),
           );
           return previewPurgeRowsFrom(op, execute, limit, data);
+        }),
+    },
+
+    // 0038, #96. The same request shape as previewPurge: a dry run is a GET
+    // (read only, retry safe), an execute one POST, never retried. p_slugs is
+    // omitted for the whole allowlist.
+    fixturePurge: {
+      run: (args) =>
+        run("fixturePurge.run", async () => {
+          const op = "fixturePurge.run";
+          const { execute, slugs } = fixturePurgeArgs(op, args);
+          const params = slugs === null ? { p_execute: execute } : { p_execute: execute, p_slugs: slugs };
+          const { data } = await exec(
+            op,
+            execute
+              ? client.rpc(PURGE_ALLOWLISTED_FIXTURES_RPC, params)
+              : client.rpc(PURGE_ALLOWLISTED_FIXTURES_RPC, params, { get: true }),
+          );
+          return fixturePurgeRowsFrom(op, execute, data);
         }),
     },
 

@@ -241,6 +241,37 @@ version, so clearing it touches no live site. It does exactly what deleting `fai
 records one `ops_audit` row (`generation.clear_failed`) naming the operator. Read-only sessions see
 no buttons and the write handler 404s them.
 
+### Purging tenants on production (operator runbook, #96, ADR-0038)
+
+Two purge commands exist. Against production (postgres mode on any hosted Supabase URL) only one
+of them deletes:
+
+- `scripts/purge-previews.ts`, 0019's INV-10 purge. A dry run works anywhere. `--execute` against
+  production is refused with exit 4 and nothing runs. Turning INV-10 execution on in production is
+  a separate, reviewed change.
+- `scripts/purge-fixtures.ts`, 0038's allowlisted purge of the nine #96 fixture tenants. The slugs
+  are fixed in the database function; `vandenberg-roofing` and `brendan-test-roofing` are refused by
+  the command and by the database, and an execute naming either deletes nothing at all.
+
+```bash
+# needs migration 0038 applied, DATA_BACKEND=postgres, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+npx tsx --env-file=.env.local scripts/purge-fixtures.ts                                   # dry run, all nine
+npx tsx --env-file=.env.local scripts/purge-fixtures.ts --slug settle-roofing             # dry run, one
+npx tsx --env-file=.env.local scripts/purge-fixtures.ts --execute --slug settle-roofing   # deletes
+```
+
+Or in the SQL editor, as the same function: `select * from purge_allowlisted_fixtures();` (dry run)
+and `select * from purge_allowlisted_fixtures(true, array['settle-roofing']);` (execute). A tenant
+already gone reads `absent already_purged` and nothing is written for it. settle-roofing purges
+only while its sole blocker is `fact_attestations` and it holds exactly 26 of them; its audit row
+in `tenant_purges` carries `attestations_deleted = 26` and the note `fixture cleanup for #96
+settle-roofing exception`. Check after: `select purge_path, attestations_deleted, note from
+tenant_purges where slug_sha256 = encode(sha256('settle-roofing'), 'hex');`.
+
+0038 also refuses any single statement that deletes more than one tenant
+(`tenants_bulk_delete_guard`), so a hand-written `delete from tenants where ...` that matches many
+rows fails whole.
+
 ### Regenerating a site (ADR-0023)
 
 The same page carries a "Regenerate site" button (typed-slug confirm, `ops_audit` action
