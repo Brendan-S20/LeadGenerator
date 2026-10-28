@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: October 23, 2026**
+**Effective date: October 27, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -33,6 +33,8 @@ You will not sell a request or share it with another business.
 When you reply by phone or text, you will follow the laws that cover calls and texts.
 
 We will delete requests on the schedule in your site's privacy notice. You will be responsible for the copies we email you.
+
+Texts and calls through your site's number follow section 14.
 
 ## 2. Price and billing
 
@@ -117,7 +119,23 @@ If we change these terms, we change the date at the top and email you before the
 
 These terms are governed by the laws of Michigan.
 
-## 14. Contact
+## 14. Texts and calls
+
+Text alerts and texts from your site's number are not available yet. When they are, this section applies.
+
+**Alerts to you.** If you turn on text alerts, CustomerReady texts you about missed calls, new texts and new requests for your business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
+
+**Texts to your customers.** If your plan texts your customers from your site's number, those texts go out in your business's name, and you agree that:
+
+- You text a customer only about the request they made, unless they agree in writing to anything else.
+- You do not send marketing or promotions from your site's number.
+- You do not turn off or work around STOP. Once someone opts out, nobody texts them from that number again.
+- You give us your business's correct legal name, tax ID and contact details so we can register your number with the carriers, and you tell us when they change.
+- You follow the laws that cover calls and texts where you and your customers are.
+
+**What we do.** Before your number sends texts, we register your business with the carriers, keep a record of each customer's agreement and opt-out, and block texts to anyone who opted out. We can pause texts from your number if a carrier asks or if these rules are broken.
+
+## 15. Contact
 
 The North Consulting LLC
 2222 West Grand River Avenue STE A

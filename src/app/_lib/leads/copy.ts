@@ -32,6 +32,10 @@ export const LEAD_COPY = {
   LABEL_TOWN_OR_ZIP: "Town or ZIP (optional)",
   LABEL_VEHICLE: "Year, make and model (optional)",
   // ll3: LC-C1, C2, LC-I1, S2.
+  // Issue #74 item 7: this line bundles calls, texts and email in one consent.
+  // It may stay only while the form sends no text. Twilio error 30925 needs a
+  // separate, unchecked box for texts, so a form PR that turns texting on
+  // replaces this line and adds that box; it never ships this line with texts.
   CONSENT_LINE:
     "By sending this, you let {business} call, text or email you about this request. CustomerReady runs this site for {business} and uses your details for nothing else.",
   NOTICE_LINK: "Privacy notice",
@@ -195,13 +199,28 @@ export interface PrivacyNotice {
   readonly version: string;
 }
 
-type Block = { readonly kind: "h1" | "h2" | "p"; readonly text: string };
+export type NoticeBlock = { readonly kind: "h1" | "h2" | "p"; readonly text: string };
+type Block = NoticeBlock;
 
 /**
  * LF1, ll3b P0 to P17: a fixed template from the record, no model. Null when
  * the PV1 inbox or the effective date is missing (a placeholder is a refusal).
  */
 export function privacyNotice(input: NoticeInput): PrivacyNotice | null {
+  const blocks = privacyNoticeBlocks(input);
+  if (blocks === null) return null;
+  const text = blocks.map((b) => b.text).join("\n");
+  const body = blocks.map((b) => `<${b.kind}>${escapeHtml(b.text)}</${b.kind}>`).join("");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(LEAD_COPY.NOTICE_TITLE)}</title></head><body><main data-nl-lead-notice>${body}<p><a href="/">${escapeHtml(LEAD_COPY.BACK_LINK)}</a></p></main></body></html>`;
+  return { text, html, version: createHash("sha256").update(text).digest("hex") };
+}
+
+/**
+ * The notice's blocks, in order, or null on the same refusals as
+ * `privacyNotice`. Issue #74: the site's own /privacy page carries them while
+ * the form is live, so the two can never say different things.
+ */
+export function privacyNoticeBlocks(input: NoticeInput): readonly NoticeBlock[] | null {
   if (input.inbox === null || input.effectiveDate === null) return null;
   const v = { business: input.business, "PV1 address": input.inbox, days: String(LEAD_THROTTLE_CODE_RETENTION_DAYS), date: input.effectiveDate };
   const p = (line: string): Block => ({ kind: "p", text: fill(line, v) });
@@ -237,10 +256,7 @@ export function privacyNotice(input: NoticeInput): PrivacyNotice | null {
     ...(input.phone ? [{ kind: "p" as const, text: fill(LEAD_COPY.NOTICE_CONTACT_BUSINESS, { business: input.business, phone: input.phone }) }] : []),
     p(LEAD_COPY.NOTICE_CONTACT_US),
   ];
-  const text = blocks.map((b) => b.text).join("\n");
-  const body = blocks.map((b) => `<${b.kind}>${escapeHtml(b.text)}</${b.kind}>`).join("");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(LEAD_COPY.NOTICE_TITLE)}</title></head><body><main data-nl-lead-notice>${body}<p><a href="/">${escapeHtml(LEAD_COPY.BACK_LINK)}</a></p></main></body></html>`;
-  return { text, html, version: createHash("sha256").update(text).digest("hex") };
+  return blocks;
 }
 
 // ------------------------------------------------------------- form_version
