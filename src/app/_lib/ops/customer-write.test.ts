@@ -23,6 +23,7 @@ import {
   lifecycleConfirmView,
   lifecycleNeedsAttention,
   recordingLedger,
+  RESEND_ATTEMPTS_PER_24_H,
   RESEND_PER_24_H,
   RESEND_PER_2_MIN,
   resendRetryAfterMs,
@@ -647,6 +648,7 @@ describe("L8: resend a sign-in link", () => {
   it("issue #103: the limit is 1 per 2 minutes and 10 per 24 hours", () => {
     expect(RESEND_PER_2_MIN).toBe(1);
     expect(RESEND_PER_24_H).toBe(10);
+    expect(RESEND_ATTEMPTS_PER_24_H).toBe(30);
   });
 
   it("1 per 2 minutes and 10 per rolling 24 hours, counted from ops_audit, with the wait in the redirect", async () => {
@@ -686,15 +688,30 @@ describe("L8: resend a sign-in link", () => {
     expect(rows).toEqual([]);
   });
 
-  it("a failed send is recorded but never counts against the limit: a day of SMTP failures strands no one", async () => {
+  it("a failed send is recorded but never counts against the quota: failures short of the ceiling strand no one", async () => {
     const res = await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender }));
     expect(location(res)).toContain("life=signin_sent&notice=send_failed");
     expect(rows[0]?.detail).toEqual({ notice: "send_failed", noticeError: "Error" });
-    for (let i = 1; i < 3 * RESEND_PER_24_H; i += 1) {
+    for (let i = 1; i < RESEND_ATTEMPTS_PER_24_H - 1; i += 1) {
       clock = new Date(T0.getTime() + i * 1_000);
       expect(location(await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender })))).toContain("notice=send_failed");
     }
-    expect(auditRows("account.signin_link")).toHaveLength(3 * RESEND_PER_24_H);
+    expect(auditRows("account.signin_link")).toHaveLength(RESEND_ATTEMPTS_PER_24_H - 1);
+    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent&notice=sent");
+  });
+
+  it("30 attempts in 24 hours, failed ones included, is a hard ceiling with the wait; the 31st goes once the oldest ages out", async () => {
+    for (let i = 0; i < RESEND_ATTEMPTS_PER_24_H; i += 1) {
+      clock = new Date(T0.getTime() + i * 1_000);
+      expect(location(await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender })))).toContain("notice=send_failed");
+    }
+    clock = new Date(T0.getTime() + 60 * 60_000);
+    const refused = location(await applyCustomerWrite(req(resend({ override: "1" })), gate, deps()));
+    expect(refused).toContain("code=rate_limited");
+    expect(refused).toContain(`retry=${23 * 60}`);
+    expect(sent).toHaveLength(0);
+    expect(auditRows("account.signin_link")).toHaveLength(RESEND_ATTEMPTS_PER_24_H);
+    clock = new Date(T0.getTime() + 24 * 3_600_000 + 1);
     expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent&notice=sent");
   });
 
@@ -714,9 +731,16 @@ describe("resendRetryAfterMs: sent rows only, the later of the two windows", () 
     at: new Date(now.getTime() - agoMs).toISOString(),
   });
 
-  it("nothing sent, or only failed sends: no wait", () => {
+  it("nothing sent, or failed sends under the ceiling: no wait", () => {
     expect(resendRetryAfterMs([], now)).toBeNull();
-    expect(resendRetryAfterMs(Array.from({ length: 50 }, (_, i) => row(i * 1_000, "send_failed")), now)).toBeNull();
+    expect(resendRetryAfterMs(Array.from({ length: RESEND_ATTEMPTS_PER_24_H - 1 }, (_, i) => row(i * 1_000, "send_failed")), now)).toBeNull();
+  });
+
+  it("the attempts ceiling counts every row: 30 failed sends wait for the oldest to age out", () => {
+    const rows = Array.from({ length: RESEND_ATTEMPTS_PER_24_H }, (_, i) => row((20 * 60 - i) * 60_000, "send_failed"));
+    // The oldest is 20 hours old: 4 hours to go.
+    expect(resendRetryAfterMs(rows, now)).toBe(4 * 3_600_000);
+    expect(resendRetryAfterMs(rows.slice(1), now)).toBeNull();
   });
 
   it("one sent 30 seconds ago: the 2-minute slot frees in 90 seconds", () => {

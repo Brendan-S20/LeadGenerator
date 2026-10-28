@@ -7,7 +7,7 @@ describe("rate_limited banner", () => {
   it("with a retry in the redirect, says about N minutes and the limits", () => {
     expect(lifecycleBanner({ life: "refused", code: "rate_limited", slug: "acme-roofing", retry: "7" })).toEqual({
       tone: "bad",
-      text: "Refused for acme-roofing (rate_limited). Sign-in link limit reached for this account. Try again in about 7 minutes (1 per 2 minutes, 10 per 24 hours). Nothing was changed.",
+      text: "Refused for acme-roofing (rate_limited). Sign-in link limit reached for this account. Try again in about 7 minutes (1 per 2 minutes, 10 per 24 hours, 30 attempts per 24 hours). Nothing was changed.",
     });
     expect(refusalText("rate_limited", 1)).toContain("Try again in about 1 minute (1 per 2 minutes");
   });
@@ -31,7 +31,7 @@ describe("rate_limited banner", () => {
 
   it("a failed sign-in send says it does not count against the limit", () => {
     expect(lifecycleBanner({ life: "signin_sent", notice: "send_failed", slug: "acme-roofing" })?.text).toBe(
-      "The sign-in link to acme-roofing did not send. A failed send does not count against the limit.",
+      "The sign-in link to acme-roofing did not send. A failed send does not count against the 10 a day, only toward the 30 attempts a day.",
     );
   });
 });

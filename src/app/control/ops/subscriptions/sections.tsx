@@ -208,7 +208,7 @@ const WHAT: Readonly<Record<CustomerWriteAction, string>> = {
     // Issue #52: each timing says what happens to the site. The webhook unpublishes on the provider's cancel event.
     "Cancel ends the subscription at the provider. Immediately: it ends now, its open invoices are voided, and the site comes down now. At period end: the paid period runs out, the site stays up until then, and it comes down when the period ends. The customer is sent the approved cancel notice after the provider confirms.",
   resend:
-    "Sends the approved sign-in email to the account address on file. You never see the address or the link. At most 1 per account per 2 minutes and 10 per 24 hours; a failed send does not count.",
+    "Sends the approved sign-in email to the account address on file. You never see the address or the link. At most 1 per account per 2 minutes and 10 per 24 hours; a failed send does not count toward those, only toward a ceiling of 30 attempts per 24 hours.",
 };
 
 /** The confirm page's body: pure, so the page and the screenshot render the same markup. */

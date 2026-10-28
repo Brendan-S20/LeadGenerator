@@ -7584,3 +7584,7 @@ Appends to the slice 6d L8 record and the #85 `/account` record above; the old t
   counted, so repeated clicks during a timeout-style failure could place many live links in the owner's
   inbox. Single use and the 15-minute expiry bound the harm. The fix is an attempts ceiling that counts
   every row (for example 30 per 24 hours) beside the sent-only limit.
+- Condition met (Product locked YES on PR #104, 2026-10-28): a hard ceiling of 30 attempts per rolling
+  24 hours counts every `account.signin_link` row, `send_failed` included, beside the sent-only quota.
+  Over it, the request is refused `rate_limited` with the same wait, and the banner names the ceiling.
+  No override. The postgres ledger read pages through every row, so no row cap sits under 30.

@@ -82,7 +82,8 @@ import {
  *       `magic_link` issue path; the operator never types, sees or chooses an
  *       address and never sees the link. 1 per account per 2 minutes and 10
  *       per rolling 24 hours, counted from ops_audit sends that went out
- *       (issue #103; a `send_failed` row does not count).
+ *       (issue #103; a `send_failed` row does not count), under a hard
+ *       ceiling of 30 attempts per rolling 24 hours that counts every row.
  *   L10 is the provider's (`BILLING_LIVE_ENABLED`, read at call time); the
  *       preflight's `billing_not_live` sits in front of it.
  *
@@ -163,6 +164,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const RESEND_PER_2_MIN = 1;
 export const RESEND_PER_24_H = 10;
+/**
+ * The hard ceiling beside it: every attempt, `send_failed` included, so a
+ * send that threw but was accepted upstream cannot put unbounded live links
+ * in the owner's inbox (compliance condition on #103, Product locked).
+ */
+export const RESEND_ATTEMPTS_PER_24_H = 30;
 
 // ------------------------------------------------------------------ ledger
 
@@ -654,25 +661,29 @@ function cancelSiteLine(site: SubscriptionCanceledByOperatorEmailData["site"]): 
 
 /**
  * How long until one more sign-in link may go out, in milliseconds, or null
- * when one may go now. Only rows whose send went out count: a `send_failed`
- * row (an SMTP refusal, a sender misconfigured) never uses the quota, so a
- * day of debugging cannot strand the account. When limited, the wait is the
- * later of the next free 2-minute slot and the 24-hour window dropping under
- * its limit, so the banner's "about N minutes" is when a send is allowed.
+ * when one may go now. The quota counts only rows whose send went out: a
+ * `send_failed` row (an SMTP refusal, a sender misconfigured) does not use
+ * it, so a day of debugging cannot strand the account. Every row, failed or
+ * not, counts toward the hard attempts ceiling. When limited, the wait is the
+ * latest of the next free 2-minute slot and each 24-hour window dropping
+ * under its limit, so the banner's "about N minutes" is when a send is allowed.
  */
 export function resendRetryAfterMs(rows: readonly LedgerRow[], now: Date): number | null {
   const nowMs = now.getTime();
-  const sent = rows
-    .filter((r) => r.detail?.notice === "sent")
-    .map((r) => Date.parse(r.at))
-    .filter((t) => Number.isFinite(t) && t > nowMs - DAY_MS)
-    .sort((a, b) => a - b);
+  const times = (rs: readonly LedgerRow[]) =>
+    rs
+      .map((r) => Date.parse(r.at))
+      .filter((t) => Number.isFinite(t) && t > nowMs - DAY_MS)
+      .sort((a, b) => a - b);
+  const sent = times(rows.filter((r) => r.detail?.notice === "sent"));
+  const attempts = times(rows);
   const waits: number[] = [];
-  for (const [limit, windowMs] of [
-    [RESEND_PER_2_MIN, TWO_MINUTES_MS],
-    [RESEND_PER_24_H, DAY_MS],
+  for (const [stamps, limit, windowMs] of [
+    [sent, RESEND_PER_2_MIN, TWO_MINUTES_MS],
+    [sent, RESEND_PER_24_H, DAY_MS],
+    [attempts, RESEND_ATTEMPTS_PER_24_H, DAY_MS],
   ] as const) {
-    const inWindow = sent.filter((t) => t > nowMs - windowMs);
+    const inWindow = stamps.filter((t) => t > nowMs - windowMs);
     // The window drops under its limit when its (count - limit)th oldest row ages out.
     if (inWindow.length >= limit) waits.push((inWindow[inWindow.length - limit] as number) + windowMs - nowMs);
   }
@@ -1036,8 +1047,8 @@ async function resend(
   try {
     await pre.sender.send(message);
   } catch (err) {
-    // The attempt is recorded, but only a send that went out counts against
-    // the rate limit (issue #103), so a failing sender never uses up the day.
+    // The attempt is recorded. Only a send that went out counts against the
+    // quota (issue #103); every attempt counts toward the 30-a-day ceiling.
     notice = "send_failed";
     noticeError = thrownKind(err);
   }

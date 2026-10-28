@@ -1,5 +1,5 @@
 import { aboutMinutes, parseRetryMinutes } from "@/app/_lib/accounts/copy";
-import { RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { RESEND_ATTEMPTS_PER_24_H, RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
 
 /**
  * What /ops/subscriptions says after a lifecycle act (slice 6d). The redirect
@@ -19,7 +19,7 @@ export interface LifecycleBanner {
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
 /** The ops sign-in link limit in words, from the constants it enforces (issue #103). */
-const RESEND_LIMITS = `(${RESEND_PER_2_MIN} per 2 minutes, ${RESEND_PER_24_H} per 24 hours)`;
+const RESEND_LIMITS = `(${RESEND_PER_2_MIN} per 2 minutes, ${RESEND_PER_24_H} per 24 hours, ${RESEND_ATTEMPTS_PER_24_H} attempts per 24 hours)`;
 
 /**
  * A refusal's sentence. A `rate_limited` refusal with a wait says when a
@@ -89,7 +89,7 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
     case "signin_sent":
       return sent
         ? { tone: "ok", text: `A sign-in link was sent to ${slug}'s account address on file.` }
-        : { tone: "warn", text: `The sign-in link to ${slug} did not send. A failed send does not count against the limit.` };
+        : { tone: "warn", text: `The sign-in link to ${slug} did not send. A failed send does not count against the 10 a day, only toward the ${RESEND_ATTEMPTS_PER_24_H} attempts a day.` };
   }
 }
 
