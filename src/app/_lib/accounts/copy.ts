@@ -1,6 +1,6 @@
 import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
 import { PRIVATE_LINK_ONLY } from "@/app/_lib/billing/copy";
-import { magicLinkWorksOnceLine } from "./notices";
+import { magicLinkTtlMinutes, magicLinkWorksOnceLine } from "./notices";
 
 /**
  * Funnel copy for the accounts flow. Canonical source:
@@ -67,6 +67,23 @@ export const EMAIL_ASK_LABEL = "Where should we send it?";
 export const EMAIL_ASK_HELP = "We send one link. No password to make up or remember.";
 /** Verbatim, section 2. */
 export const SEND_LINK_BUTTON = "Send My Link";
+
+/**
+ * Issue #85, the signed-out /account page: a returning owner asks for a
+ * sign-in link by email. Section 6.3 of docs/copy-funnel-spec.md.
+ */
+export const ACCOUNT_SIGNED_OUT_LINE = "Enter the email you claimed your site with. We will send you a sign-in link.";
+export const ACCOUNT_LINK_LABEL = "Your email";
+export const ACCOUNT_LINK_BUTTON = "Send me a sign-in link";
+
+/**
+ * The one reply to every request, whatever the address and whatever was
+ * sent, so the page never says whether an address owns a site. The minutes
+ * come from MAGIC_LINK_TTL_SECONDS through the composer's helper.
+ */
+export function accountLinkSentLine(): string {
+  return `If that email owns a CustomerReady site, a sign-in link is on its way. It works once, for ${magicLinkTtlMinutes()} minutes.`;
+}
 
 /**
  * Section 6, the account page's state line. `claimed` is compliance

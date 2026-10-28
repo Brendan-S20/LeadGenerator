@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
-import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import { OWNED_SITES_LIMIT, type SubscriptionFields, type SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { holdsPlan, normalizeOwnerEmail, sameBusiness } from "./same-business";
 import type { SubscriptionState } from "./state";
@@ -227,6 +227,24 @@ export async function businessPlanHeldElsewhere(slug: string, ownerEmails: reado
     if (emails.some((email) => sameBusiness({ ownerEmail: email, placeId: null }, { ownerEmail: record.ownerEmail, placeId: null }))) return true;
   }
   return false;
+}
+
+/**
+ * Issue #85: the slugs whose record names `email` as its owner, sorted, at
+ * most `OWNED_SITES_LIMIT`. Only a claimed site has an owner, so an address
+ * that owns nothing reads as no slugs. Postgres: `subscriptions.slugsOwnedBy`.
+ * Files: every record, by owner email.
+ */
+export async function subscriptionsByOwnerEmail(email: string, root: StoreRoot = defaultStoreRoot()): Promise<string[]> {
+  const owner = normalizeOwnerEmail(email);
+  if (owner === null) return [];
+  if (BACKEND === "postgres") return storeDb().subscriptions.slugsOwnedBy(owner);
+  const owned: string[] = [];
+  for (const slug of await listSubscriptionSlugs(root)) {
+    if (owned.length >= OWNED_SITES_LIMIT) break;
+    if (normalizeOwnerEmail((await loadSubscription(slug, root)).ownerEmail) === owner) owned.push(slug);
+  }
+  return owned;
 }
 
 /**

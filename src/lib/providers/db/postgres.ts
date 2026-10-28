@@ -60,6 +60,7 @@ import {
 } from "./rules";
 import {
   CUSTOMER_SUBSCRIPTION_STATES,
+  OWNED_SITES_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -300,6 +301,7 @@ const SubWithSlugRaw = SubRaw.extend({ tenants: z.object({ slug: z.string() }) }
 const PLAN_HELD = ["active", "past_due"] as const;
 const TenantPlaceRow = z.object({ id: z.string(), place_id: z.string().nullable() });
 const TenantIdRow = z.object({ tenant_id: z.string() });
+const OwnedSlugRow = z.object({ tenants: z.object({ slug: z.string() }) });
 /** Tenants read per shared place id. One business with more slugs than this is a case for a person. */
 const PLACE_TWIN_LIMIT = 50;
 
@@ -1574,6 +1576,20 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
               .limit(1),
           );
           return held.length > 0;
+        }),
+
+      // Issue #85. Owner emails are stored normalized (see above), so the
+      // exact match on the normalized address is the case-blind compare.
+      slugsOwnedBy: (email) =>
+        run("subscriptions.slugsOwnedBy", async () => {
+          const owner = normalizeEmail(email);
+          if (owner === "") return [];
+          const found = await rows(
+            "subscriptions.slugsOwnedBy",
+            OwnedSlugRow,
+            client.from("subscriptions").select("tenants!inner(slug)").eq("owner_email", owner).order("tenant_id", { ascending: true }).limit(OWNED_SITES_LIMIT),
+          );
+          return found.map((r) => r.tenants.slug).sort();
         }),
     },
 

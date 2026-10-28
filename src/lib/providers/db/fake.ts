@@ -83,6 +83,7 @@ import {
 } from "./rules";
 import {
   CUSTOMER_SUBSCRIPTION_STATES,
+  OWNED_SITES_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -1238,6 +1239,15 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
           if (record.ownerEmail !== null && emails.has(record.ownerEmail.trim().toLowerCase())) return true;
         }
         return false;
+      },
+      slugsOwnedBy: async (email) => {
+        const owner = email.trim().toLowerCase();
+        if (owner === "") return [];
+        return [...subscriptions.values()]
+          .filter((record) => record.ownerEmail !== null && record.ownerEmail.trim().toLowerCase() === owner)
+          .map((record) => subscriptionRow(record).slug)
+          .sort()
+          .slice(0, OWNED_SITES_LIMIT);
       },
     },
 

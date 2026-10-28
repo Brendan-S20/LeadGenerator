@@ -14,7 +14,7 @@ import type { DbLogRecord } from "./log";
 import { fakeDb } from "./fake";
 import { INTEREST_TABLE, OPS_SIGNIN_FAILURES_TABLE, postgresDb, TRADE_INTAKE_COLUMNS, TRADE_INTAKE_TABLE } from "./postgres";
 import { OPS_SIGNIN_FAILURE_WINDOW_MS } from "./rules";
-import { ACTION_LOG_CLASSES, type ReceiptRow, type SubscriptionFields } from "./types";
+import { ACTION_LOG_CLASSES, OWNED_SITES_LIMIT, type ReceiptRow, type SubscriptionFields } from "./types";
 
 const BASE = "https://abcdefghijklmnopqrst.supabase.co";
 const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
@@ -373,6 +373,26 @@ describe("postgresDb: subscriptions.planHeldElsewhere (issue #38)", () => {
     expect(await db.subscriptions.planHeldElsewhere("acme-roofing", ["owner@acme.test", ""])).toBe(false);
     expect(requests.some((r) => r.params.has("place_id"))).toBe(false);
     expect(requests.filter((r) => r.params.has("owner_email"))).toHaveLength(1);
+  });
+});
+
+describe("postgresDb: subscriptions.slugsOwnedBy (issue #85)", () => {
+  it("one read by the normalized address, capped, slugs only, sorted", async () => {
+    const { db, requests } = harness(() => json([{ tenants: { slug: "b-plumbing" } }, { tenants: { slug: "a-roofing" } }]));
+    expect(await db.subscriptions.slugsOwnedBy("  Owner@Acme.TEST ")).toEqual(["a-roofing", "b-plumbing"]);
+    expect(requests).toHaveLength(1);
+    const [read] = requests;
+    expect(read?.method).toBe("GET");
+    expect(read?.table).toBe("subscriptions");
+    expect(read?.params.get("owner_email")).toBe("eq.owner@acme.test");
+    expect(read?.params.get("select")).toBe("tenants!inner(slug)");
+    expect(read?.params.get("limit")).toBe(String(OWNED_SITES_LIMIT));
+  });
+
+  it("an empty address reads nothing", async () => {
+    const { db, requests } = harness(() => json([{ tenants: { slug: "a-roofing" } }]));
+    expect(await db.subscriptions.slugsOwnedBy("   ")).toEqual([]);
+    expect(requests).toHaveLength(0);
   });
 });
 

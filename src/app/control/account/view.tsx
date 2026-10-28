@@ -396,6 +396,8 @@ export const ACCOUNT_CSS = `
 /* Same as the claim page: accent, so the one way back reads as a link. */
 .account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
 .account h1{margin:0 0 4px}
+.link-sent{margin:16px 0 0;font-weight:700}
+.link-form{margin-top:20px}
 .signed-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .signed-in .signed-in-as{margin:0;overflow-wrap:anywhere}
 .sign-out-btn{min-height:44px;padding:8px 14px;font-size:14px}
