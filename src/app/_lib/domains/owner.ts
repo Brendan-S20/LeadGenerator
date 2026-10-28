@@ -35,6 +35,13 @@ function tableOf(deps: DomainDeps): TenantDomainsTable | null {
   return selectDataBackend() === "postgres" ? storeDb().tenantDomains : null;
 }
 
+/** The tenant's domain row, or "unsupported" without the postgres backend. No gate: /ops reads it for the operator. */
+export async function readTenantDomain(slug: string, deps: DomainDeps = {}): Promise<TenantDomainRow | null | "unsupported"> {
+  const table = tableOf(deps);
+  if (table === null) return "unsupported";
+  return table.getForTenant(slug);
+}
+
 /** An unreadable publish state reads as not published: the gate fails closed. */
 async function publishStateOf(slug: string, deps: DomainDeps): Promise<PublishState> {
   try {
@@ -141,6 +148,16 @@ export async function connectOwnerDomain(
 
 export async function checkOwnerDomain(slug: string, actor: string, sub: DomainSub, deps: DomainDeps = {}): Promise<DomainActionResult> {
   if (!domainsAvailable(sub, await publishStateOf(slug, deps))) return { ok: false, reason: "not_yet" };
+  return recheckTenantDomain(slug, actor, deps);
+}
+
+/**
+ * The Vercel verify, config and cert read behind Check again, for the owner
+ * after the live gate and for a write operator on /ops (issue #100). One
+ * hourly bucket per tenant: both log `check`, so an operator's checks count
+ * against the owner's 30 and the other way round.
+ */
+export async function recheckTenantDomain(slug: string, actor: string, deps: DomainDeps = {}): Promise<DomainActionResult> {
   const table = tableOf(deps);
   if (table === null) return { ok: false, reason: "unsupported" };
   const row = await table.getForTenant(slug);

@@ -11,6 +11,8 @@ import { auditFailedBanner } from "../../uploads/banners";
 import { GenerationControls } from "./generation-controls";
 import { generationBanner } from "./generation-banners";
 import { PreviewLinkControls, previewLinkResult } from "./preview-link-controls";
+import { tenantDomainForOps } from "@/app/_lib/ops/domains";
+import { DOMAIN_BLOCK_CSS, DomainBlock, domainResult } from "../../domains/domain-block";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -24,6 +26,9 @@ import { PreviewLinkControls, previewLinkResult } from "./preview-link-controls"
  *
  * Issue #56: under the generation controls, the preview link step
  * (`./preview-link-controls.tsx`), a form only for a write-capable session.
+ *
+ * Issue #100: the tenant's own domain, when it has one, with the same facts,
+ * records and operator controls as /ops/domains.
  *
  * No form, no action, no button that changes anything. The raw-token cookie
  * is acceptable only while `/ops` stays read only (STATE.md, and the ruling
@@ -56,6 +61,7 @@ export default async function OpsProspectDetailPage({
     intake?: string | string[];
     link?: string | string[];
     preview_email?: string | string[];
+    domain?: string | string[];
   }>;
 }) {
   await requireOperator();
@@ -77,6 +83,8 @@ export default async function OpsProspectDetailPage({
   const banner = generationBanner(q);
   const auditNote = auditFailedBanner(q.audit);
   const discard = await readRegenerateDiscard(detail.slug);
+  const domainRow = await tenantDomainForOps(detail.slug);
+  const domainLine = domainResult(q.domain);
 
   return (
     <main>
@@ -106,6 +114,17 @@ export default async function OpsProspectDetailPage({
         discard={discard}
       />
       <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
+      {domainRow || domainLine ? (
+        <div id="domain">
+          <style>{DOMAIN_BLOCK_CSS}</style>
+          {domainLine ? (
+            <p className="ops-dom-banner" role="status">
+              {domainLine}
+            </p>
+          ) : null}
+          {domainRow ? <DomainBlock row={domainRow} write={csrf ? { csrf } : null} from="prospect" showTenant={false} /> : null}
+        </div>
+      ) : null}
       <ProspectSummary row={detail.prospect} />
       <TenantExtrasSection slug={detail.slug} extras={extras} />
       <CandidatesSection view={detail.candidates} />

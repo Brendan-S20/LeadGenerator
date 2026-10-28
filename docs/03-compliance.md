@@ -665,6 +665,12 @@ It then writes only the operator's `secret_scrypt` and `password_changed_at`, re
 - `preview_link` mints the share link with `npm run preview:link`'s recipe and answers it once, in a `no-store`, `no-referrer` page. It is never put in a URL, a log line or the audit row.
 - `send_preview_email` sends that link to the address on the matching /start request, from the support inbox, only on the operator's click, through a new `preview_link` transactional template. It refuses while `PREVIEW_LINK_EMAIL_APPROVED` is false. This office rules the draft words (`src/app/_lib/ops/preview-link-email.ts`) and whether a preview the requester asked for is transactional (F1) before Brendan turns it on.
 
+**Operator Check again and Remove on a tenant's own domain, `/ops/domains/act` (clause 5 allowlist addition, issue #100, amendment 2026-10-28): PENDING this office's review.** Added to the scan's named write routes and form targets on 2026-10-28. The handler runs `requireWriteOperator` first, then a same-origin check and the session CSRF token, before it reads a field. Two actions, each acting only on the stored row's domain, never one from the form:
+- `check` runs the owner path's Vercel verify and cert read (`recheckTenantDomain`) under the owner's limit of 30 an hour per tenant, shared with the owner. It writes the row's status, records, `ssl_status` and `verified_at`, as the owner's check does.
+- `remove` requires the stored domain typed on `/ops/domains/confirm`. Vercel detaches first; the row goes only after it lets go (`removeTenantDomain`, `operator_remove`). No email is sent.
+
+Each write that reaches Vercel appends one `tenant_domain_events` row (actor `operator:<id>`) and one `ops_audit` row, `domain.check` or `domain.remove`, naming the slug, the domain and the result; it carries no token, address or record value. A refusal before Vercel writes neither. The read-only refusal is mutation-proven in `src/app/control/ops/domains/act/route.test.ts`. It touches no Google Business Profile, review, email, SMS or third-party cache, and no `action_log` row is owed: removing a domain the customer connected is not an action on their behalf at a third party under INV-1, the same reading as the owner's own remove. This office rules that reading.
+
 **Password rules (ADR-0029 decision 2): met in the route and in all three CLI verbs.**
 - Length is 15 to 128, after NFC and trim.
 - There are no composition rules and no expiry.

@@ -58,4 +58,28 @@ the visitor trusts.
 - Until live billing is on, no subscription has `live = true`, so no custom domain serves. That is
   intended: the domain line on the pricing card is not live until checkout is.
 - The middleware gains one network call per uncached custom-domain request, bounded by the deadline.
-- `/ops/domains` is read only. An operator remove action is a new ops write handler and needs an INV-28 amendment (docs/03) before it is added; until then an operator removes a domain with the owner, or by hand.
+- `/ops/domains` was read only until the amendment below. Before it, an operator removed a domain with the owner, or by hand.
+
+## Amendment 2026-10-28, issue #100: operator Check again and Remove
+
+`/ops/domains` and the domain block on `/ops/prospects/<slug>` now show, per tenant, the status,
+`ssl_status`, `verified_at`, last checked time and the DNS records Vercel returned. A write-capable
+named operator also gets two controls, both posted to `/ops/domains/act`:
+
+1. **Check again** runs `recheckTenantDomain`, the same Vercel verify, config and cert read the
+   owner's button runs. It logs `check` in `tenant_domain_events` with actor `operator:<id>`, so the
+   operator and the owner share one hourly bucket of 30 per tenant. It skips the owner's live-site
+   gate: a row exists only because the gate was once open, a check changes no mapping that
+   `resolve_custom_domain` does not already decide, and the operator needs to see a paused tenant's
+   domain state. Serving is unchanged.
+2. **Remove** runs `removeTenantDomain` with `operator_remove`: Vercel detaches the apex and www
+   first, and the row is deleted only after it lets go, exactly as for the owner. The operator must
+   type the stored domain on `/ops/domains/confirm`; anything else bounces back there with nothing
+   changed. The owner is not emailed.
+
+Both run behind `requireWriteOperator` first, then the same-origin check and the session CSRF token
+(ADR-0022 decision 4). A read-only session gets the 404 and Vercel is never called. Each write that
+reaches Vercel, success or provider error, writes one `tenant_domain_events` row and one `ops_audit`
+row (`domain.check` or `domain.remove`, target the slug, detail the domain and the result). A refusal
+before Vercel (rate limit, no row, files backend) writes neither. No migration: 0027 already allows
+`operator_remove`. The INV-28 clause 5 allowlist entry is in docs/03, pending that office's review.
