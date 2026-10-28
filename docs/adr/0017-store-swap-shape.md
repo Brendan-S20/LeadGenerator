@@ -163,3 +163,12 @@ on a code change. Unchanged and still forbidden to reverse: the fake is never se
 mode, and a half-set config never falls back to it. A sender alone flips neither U2 nor U7: both
 are code constants (`REAL_OWNER_LINK_CONDITIONS`) that change only after a delivery is seen and
 Brendan's written journal line that `NORTHLIGHT_REPLY_TO` is read.
+
+## Amendment, 2026-10-28: one cross-tenant read by owner address (issue #85)
+`subscriptions.slugsOwnedBy(ownerEmail)` returns the slugs whose `owner_email` is exactly that
+normalized address, sorted, at most `OWNED_SLUGS_LIMIT` (10). It crosses tenants without the
+`listForOps` name, so it is stated here as the third deliberate exception beside `sessions.getLive`
+and `sessions.deleteExpired`. It returns slugs only, never a row, state or other address, and its one
+caller (`src/app/_lib/accounts/account-link.ts`, the signed-out `/account` form) mails a sign-in link
+to that same address and shows the visitor nothing. It does not start with `list`, so the fence scan
+in `fake.test.ts` does not count it; a second caller that shows its result to anyone is a new review.

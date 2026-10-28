@@ -37,6 +37,9 @@
  *     rows takes the slug, its one cross-tenant read is named `listForOps`
  *     (the P3 takedown seed), and its one cross-tenant write,
  *     `markWithdrawn`, returns a count and never a row.
+ *   - `subscriptions.slugsOwnedBy` crosses tenants by owner address and
+ *     returns slugs only, for the sign-in link form (issue #85); its caller
+ *     mails that address and shows the visitor nothing.
  *
  * Deletes. There are exactly two deletes in this interface, both sweeps of
  * expired rows that take no key from a caller: `sessions.deleteExpired` and
@@ -612,7 +615,19 @@ export interface SubscriptionsTable {
    * slug or address, so it does not widen what a tenant can see.
    */
   planHeldElsewhere(slug: string, ownerEmails: readonly string[]): Promise<boolean>;
+  /**
+   * Issue #85: the slugs whose `owner_email` is exactly this address (pass
+   * it normalized), sorted, at most `OWNED_SLUGS_LIMIT`. The signed-out
+   * `/account` form's one read. Keyed by the address, like `accounts`, and
+   * returns slugs only: no row, state or other address. Its only caller mails
+   * a sign-in link to that same address and shows nothing back, so it gives
+   * no one a view of a tenant they could not already sign in to.
+   */
+  slugsOwnedBy(ownerEmail: string): Promise<string[]>;
 }
+
+/** Most slugs `slugsOwnedBy` returns. One owner with more than this is a case for a person. */
+export const OWNED_SLUGS_LIMIT = 10;
 
 // ------------------------------------------------ accounts, account_sessions
 
