@@ -37,10 +37,19 @@ vi.mock("next/server", async (orig) => ({
 }));
 vi.mock("@/app/_lib/accounts/account-link", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/accounts/account-link")>()),
-  requestAccountLink: async (email: string, opts: { origin: string; client: string }) => {
-    state.calls.push({ email, origin: opts.origin, client: opts.client });
-    if (email === "boom@acme.test") throw new Error("db down");
-    return email === "owner@acme.test" ? { kind: "done", sent: ["acme-roofing"] } : { kind: "done", sent: [] };
+  // The admission (address check, throttle) runs in the request; the lookup and send after it.
+  admitAccountLink: async (email: string, opts: { origin: string; client: string }) => {
+    if (email === "spam@acme.test") return { kind: "rate_limited", retryAfterSeconds: 7 * 60 + 5 };
+    if (email === "spent@acme.test") return { kind: "rate_limited" };
+    if (email === "not-an-email" || email === "") return { kind: "invalid_email" };
+    return {
+      kind: "admitted",
+      run: async () => {
+        state.calls.push({ email, origin: opts.origin, client: opts.client });
+        if (email === "boom@acme.test") throw new Error("db down");
+        return email === "owner@acme.test" ? { kind: "done", sent: ["acme-roofing"] } : { kind: "done", sent: [] };
+      },
+    };
   },
 }));
 vi.mock("@/app/_lib/accounts/current-session", () => ({
@@ -140,18 +149,32 @@ describe("signed-out /account: the sign-in link form", () => {
 });
 
 describe("requestAccountLinkAction: the same answer for every address", () => {
-  it("an owner, a stranger, a malformed and an empty address all redirect to the same place, and the work runs after the response", async () => {
+  it("an owner, a stranger, a malformed and an empty address all redirect to the same place, and the send runs after the response", async () => {
     const targets = new Set<string>();
     for (const email of ["owner@acme.test", "stranger@example.com", "not-an-email", ""]) {
       targets.add(await submit(email));
     }
     expect([...targets]).toEqual(["/account?link=sent"]);
-    // Nothing ran in the request itself.
+    // Nothing was looked up or sent in the request itself; only admitted addresses are scheduled.
     expect(state.calls).toHaveLength(0);
-    expect(state.scheduled).toHaveLength(4);
+    expect(state.scheduled).toHaveLength(2);
     for (const task of state.scheduled) await task();
-    expect(state.calls.map((c) => c.email)).toEqual(["owner@acme.test", "stranger@example.com", "not-an-email", ""]);
+    expect(state.calls.map((c) => c.email)).toEqual(["owner@acme.test", "stranger@example.com"]);
     expect(state.calls[0]).toMatchObject({ origin: "https://localhost:3000", client: "203.0.113.7" });
+  });
+
+  it("issue #103: a throttled request is told when to try again, never the sent line", async () => {
+    expect(await submit("spam@acme.test")).toBe("/account?link=wait&retry=8");
+    expect(await submit("spent@acme.test")).toBe("/account?link=wait");
+    expect(state.scheduled).toHaveLength(0);
+    const html = await page({ link: "wait", retry: "8" });
+    expect(html).toContain("Too many requests. Try again in about 8 minutes.");
+    expect(html).not.toContain(accountLinkSentLine());
+    expect(await page({ link: "wait", retry: "1" })).toContain("Too many requests. Try again in about 1 minute.");
+    // A retry that is not whole minutes is never echoed.
+    const odd = await page({ link: "wait", retry: "<b>9</b>" });
+    expect(odd).toContain("Too many requests. Try again in a few minutes.");
+    expect(odd).not.toContain("<b>9");
   });
 
   it("a failure after the response never reaches the visitor", async () => {

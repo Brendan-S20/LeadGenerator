@@ -80,6 +80,16 @@ describe("ClaimPage gate", () => {
   });
 });
 
+describe("issue #103: a throttled claim link says when to try again", () => {
+  it("rate_limited with a retry names the minutes, never 'Something went wrong'", async () => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    const html = await render("vandenberg-roofing", { k, error: "rate_limited", retry: "42" });
+    expect(html).toContain("Too many requests. Try again in about 42 minutes.");
+    expect(html).not.toContain("Something went wrong");
+    expect(await render("vandenberg-roofing", { k, error: "rate_limited" })).toContain("Too many requests. Try again in a few minutes.");
+  });
+});
+
 describe("PB1a: the claim page for a held tenant, after the share token verifies", () => {
   const withHold = async <T,>(value: typeof hold.value, run: () => Promise<T>): Promise<T> => {
     hold.value = value;

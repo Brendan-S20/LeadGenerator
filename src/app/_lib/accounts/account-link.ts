@@ -20,13 +20,16 @@ import { takeSlots, type ThrottleRule } from "./throttle";
  *     an owner (only `/account/verify`'s `claimOwnerIfUnowned` does), so an
  *     address that owns nothing gets nothing, and a stranger can only mail a
  *     link to the inbox that already owns the site.
- *   - The visitor's answer never depends on this: the action shows one line
- *     for every address and runs this after the response (`after()`), so
- *     neither the words, the redirect nor the time taken says whether the
- *     address owns a site, how many, or whether it was throttled.
+ *   - The visitor's answer never depends on ownership: the action shows one
+ *     line for every address it admits and runs the lookup and send after
+ *     the response (`after()`), so neither the words, the redirect nor the
+ *     time taken says whether the address owns a site or how many.
  *   - Throttled per client and per address (`accountLinkThrottle`), on the
  *     same insert-if-absent store as the claim form. Over either limit,
- *     nothing is looked up or sent.
+ *     nothing is looked up or sent. The throttle is decided before the
+ *     response (`admitAccountLink`) so a throttled visitor is told when to
+ *     try again (issue #103) instead of a success line. The throttle counts
+ *     requests, not owners, so that answer says nothing about ownership.
  *   - Samples and held sites are skipped (SG1, PB1), as the claim form
  *     refuses them. The link itself is unchanged: 15 minutes, single use
  *     through `magic_link_uses`, and `/account/verify` still checks the owner.
@@ -34,8 +37,8 @@ import { takeSlots, type ThrottleRule } from "./throttle";
  * The outcome it returns is for tests and the server log, never the visitor.
  */
 
-/** Requests per hour. Per address covers the inbox, per client covers a prober. */
-export const ACCOUNT_LINKS_PER_EMAIL_PER_HOUR = 3;
+/** Requests per hour. Per address covers the inbox (the claim form's 5, issue #103), per client covers a prober. */
+export const ACCOUNT_LINKS_PER_EMAIL_PER_HOUR = 5;
 export const ACCOUNT_LINKS_PER_CLIENT_PER_HOUR = 10;
 
 export function accountLinkThrottle(client: string, email: string): readonly ThrottleRule[] {
@@ -46,8 +49,16 @@ export function accountLinkThrottle(client: string, email: string): readonly Thr
 }
 
 export type AccountLinkOutcome =
-  | { readonly kind: "invalid_email" | "rate_limited" | "email_unavailable" }
+  | { readonly kind: "invalid_email" | "email_unavailable" }
+  /** When the spent window turns over, for the try-again line. */
+  | { readonly kind: "rate_limited"; readonly retryAfterSeconds?: number }
   | { readonly kind: "done"; readonly sent: readonly string[] };
+
+/** The verdict before the response: refused by name, or admitted with the lookup and send still to run. */
+export type AccountLinkAdmission =
+  | { readonly kind: "invalid_email" }
+  | { readonly kind: "rate_limited"; readonly retryAfterSeconds?: number }
+  | { readonly kind: "admitted"; readonly run: () => Promise<AccountLinkOutcome> };
 
 export interface AccountLinkOptions {
   /** From `originFromHeaders`, which pins it to the control host set. */
@@ -67,7 +78,8 @@ export interface AccountLinkOptions {
   readonly businessName?: (slug: string) => Promise<string | null>;
 }
 
-export async function requestAccountLink(rawEmail: string, opts: AccountLinkOptions): Promise<AccountLinkOutcome> {
+/** The address check and the throttle, which take a slot. Nothing is looked up or sent until `run` is called. */
+export async function admitAccountLink(rawEmail: string, opts: AccountLinkOptions): Promise<AccountLinkAdmission> {
   const now = opts.now ?? new Date();
   const email = normalizeEmail(rawEmail);
   if (email.length > EMAIL_MAX || !EMAIL_RE.test(email)) return { kind: "invalid_email" };
@@ -76,8 +88,19 @@ export async function requestAccountLink(rawEmail: string, opts: AccountLinkOpti
     now,
     ...(opts.throttleStore !== undefined ? { store: opts.throttleStore } : {}),
   });
-  if (!throttle.ok) return { kind: "rate_limited" };
+  if (!throttle.ok) {
+    return { kind: "rate_limited", ...(throttle.retryAfterSeconds !== undefined ? { retryAfterSeconds: throttle.retryAfterSeconds } : {}) };
+  }
+  return { kind: "admitted", run: () => sendAccountLinks(email, now, opts) };
+}
 
+/** Admission and send in one call, for tests and any caller with no response to answer first. */
+export async function requestAccountLink(rawEmail: string, opts: AccountLinkOptions): Promise<AccountLinkOutcome> {
+  const admission = await admitAccountLink(rawEmail, opts);
+  return admission.kind === "admitted" ? admission.run() : admission;
+}
+
+async function sendAccountLinks(email: string, now: Date, opts: AccountLinkOptions): Promise<AccountLinkOutcome> {
   const sender = opts.sender === undefined ? customerEmailSender() : opts.sender;
   if (!sender) return { kind: "email_unavailable" };
 

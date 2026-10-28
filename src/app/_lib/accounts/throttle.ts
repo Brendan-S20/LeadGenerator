@@ -38,7 +38,12 @@ export interface ThrottleRule {
   readonly windowSeconds: number;
 }
 
-export type ThrottleVerdict = { ok: true } | { ok: false; reason: "rate_limited" };
+/**
+ * A spent verdict says when the window turns over (issue #103), so a form can
+ * say "try again in about N minutes" instead of failing silently. Optional so
+ * a hand-built verdict (a test's, a caller's own) need not invent one.
+ */
+export type ThrottleVerdict = { ok: true } | { ok: false; reason: "rate_limited"; retryAfterSeconds?: number };
 
 /** Files mode: `NORTHLIGHT_THROTTLE_DIR`, else `throttle/` under the accounts root. */
 export function defaultThrottleDir(): string {
@@ -59,15 +64,16 @@ export async function takeSlot(
   opts: { now?: Date; store?: MagicLinkUseStore | null } = {},
 ): Promise<ThrottleVerdict> {
   const store = opts.store === undefined ? throttleStoreFor() : opts.store;
-  if (!store) return { ok: false, reason: "rate_limited" };
   const nowMs = (opts.now ?? new Date()).getTime();
   const windowMs = rule.windowSeconds * 1000;
   const window = Math.floor(nowMs / windowMs);
   const windowEnd = new Date((window + 1) * windowMs);
+  const spent = { ok: false, reason: "rate_limited", retryAfterSeconds: Math.max(1, Math.ceil((windowEnd.getTime() - nowMs) / 1000)) } as const;
+  if (!store) return spent;
   for (let slot = 0; slot < rule.limit; slot += 1) {
     if (await store.consume(slotHash(rule.key, window, slot), windowEnd)) return { ok: true };
   }
-  return { ok: false, reason: "rate_limited" };
+  return spent;
 }
 
 /**

@@ -23,7 +23,10 @@ import {
   lifecycleConfirmView,
   lifecycleNeedsAttention,
   recordingLedger,
+  RESEND_ATTEMPTS_PER_24_H,
   RESEND_PER_24_H,
+  RESEND_PER_2_MIN,
+  resendRetryAfterMs,
   type CustomerWriteDeps,
   type LedgerRow,
   type LifecycleLedger,
@@ -642,17 +645,33 @@ describe("L8: resend a sign-in link", () => {
     expect(location(res)).not.toContain("@");
   });
 
-  it("1 per 10 minutes and 3 per rolling 24 hours, counted from ops_audit, with no override", async () => {
+  it("issue #103: the limit is 1 per 2 minutes and 10 per 24 hours", () => {
+    expect(RESEND_PER_2_MIN).toBe(1);
+    expect(RESEND_PER_24_H).toBe(10);
+    expect(RESEND_ATTEMPTS_PER_24_H).toBe(30);
+  });
+
+  it("1 per 2 minutes and 10 per rolling 24 hours, counted from ops_audit, with the wait in the redirect", async () => {
     const at = (ms: number) => (clock = new Date(T0.getTime() + ms));
     expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent");
-    at(9 * 60_000);
-    expect(location(await applyCustomerWrite(req(resend({ override: "1" })), gate, deps()))).toContain("code=rate_limited");
-    at(11 * 60_000);
+    // A second link inside 2 minutes is refused, with the minutes left; an `override` field changes nothing.
+    at(60_000);
+    expect(location(await applyCustomerWrite(req(resend({ override: "1" })), gate, deps()))).toBe(
+      `http://localhost:3000/ops/subscriptions?life=refused&code=rate_limited&slug=${SLUG}&retry=1`,
+    );
+    // A lost or closed link: a second send goes out after 2 minutes, not 10.
+    at(2 * 60_000);
     expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent");
-    at(30 * 60_000);
-    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent");
+    for (let i = 2; i < RESEND_PER_24_H; i += 1) {
+      at(i * 3 * 60_000);
+      expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent");
+    }
+    expect(sent).toHaveLength(RESEND_PER_24_H);
+    // The eleventh in the day is refused until the first ages out of the window, about 24 hours from T0.
     at(60 * 60_000);
-    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("code=rate_limited");
+    const refused = location(await applyCustomerWrite(req(resend()), gate, deps()));
+    expect(refused).toContain("code=rate_limited");
+    expect(refused).toContain(`retry=${23 * 60}`);
     expect(auditRows("account.signin_link")).toHaveLength(RESEND_PER_24_H);
     expect(sent).toHaveLength(RESEND_PER_24_H);
     // The first falls out of the rolling window a day later.
@@ -669,11 +688,76 @@ describe("L8: resend a sign-in link", () => {
     expect(rows).toEqual([]);
   });
 
-  it("a failed send is recorded and still counts against the limit", async () => {
+  it("a failed send is recorded but never counts against the quota: failures short of the ceiling strand no one", async () => {
     const res = await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender }));
     expect(location(res)).toContain("life=signin_sent&notice=send_failed");
     expect(rows[0]?.detail).toEqual({ notice: "send_failed", noticeError: "Error" });
-    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("code=rate_limited");
+    for (let i = 1; i < RESEND_ATTEMPTS_PER_24_H - 1; i += 1) {
+      clock = new Date(T0.getTime() + i * 1_000);
+      expect(location(await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender })))).toContain("notice=send_failed");
+    }
+    expect(auditRows("account.signin_link")).toHaveLength(RESEND_ATTEMPTS_PER_24_H - 1);
+    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent&notice=sent");
+  });
+
+  it("30 attempts in 24 hours, failed ones included, is a hard ceiling with the wait; the 31st goes once the oldest ages out", async () => {
+    for (let i = 0; i < RESEND_ATTEMPTS_PER_24_H; i += 1) {
+      clock = new Date(T0.getTime() + i * 1_000);
+      expect(location(await applyCustomerWrite(req(resend()), gate, deps({ sender: () => failingSender })))).toContain("notice=send_failed");
+    }
+    clock = new Date(T0.getTime() + 60 * 60_000);
+    const refused = location(await applyCustomerWrite(req(resend({ override: "1" })), gate, deps()));
+    expect(refused).toContain("code=rate_limited");
+    expect(refused).toContain(`retry=${23 * 60}`);
+    expect(sent).toHaveLength(0);
+    expect(auditRows("account.signin_link")).toHaveLength(RESEND_ATTEMPTS_PER_24_H);
+    clock = new Date(T0.getTime() + 24 * 3_600_000 + 1);
+    expect(location(await applyCustomerWrite(req(resend()), gate, deps()))).toContain("life=signin_sent&notice=sent");
+  });
+
+  it("the confirm view names the wait with a rate_limited preflight", async () => {
+    await applyCustomerWrite(req(resend()), gate, deps());
+    clock = new Date(T0.getTime() + 30_000);
+    expect(await lifecycleConfirmView("resend", SLUG, deps())).toMatchObject({ preflight: "rate_limited", retryMinutes: 2 });
+  });
+});
+
+describe("resendRetryAfterMs: sent rows only, the later of the two windows", () => {
+  const now = new Date("2026-10-28T12:00:00.000Z");
+  const row = (agoMs: number, notice = "sent"): LedgerRow => ({
+    action: "account.signin_link",
+    target: SLUG,
+    detail: { notice },
+    at: new Date(now.getTime() - agoMs).toISOString(),
+  });
+
+  it("nothing sent, or failed sends under the ceiling: no wait", () => {
+    expect(resendRetryAfterMs([], now)).toBeNull();
+    expect(resendRetryAfterMs(Array.from({ length: RESEND_ATTEMPTS_PER_24_H - 1 }, (_, i) => row(i * 1_000, "send_failed")), now)).toBeNull();
+  });
+
+  it("the attempts ceiling counts every row: 30 failed sends wait for the oldest to age out", () => {
+    const rows = Array.from({ length: RESEND_ATTEMPTS_PER_24_H }, (_, i) => row((20 * 60 - i) * 60_000, "send_failed"));
+    // The oldest is 20 hours old: 4 hours to go.
+    expect(resendRetryAfterMs(rows, now)).toBe(4 * 3_600_000);
+    expect(resendRetryAfterMs(rows.slice(1), now)).toBeNull();
+  });
+
+  it("one sent 30 seconds ago: the 2-minute slot frees in 90 seconds", () => {
+    expect(resendRetryAfterMs([row(30_000)], now)).toBe(90_000);
+    expect(resendRetryAfterMs([row(120_000)], now)).toBeNull();
+  });
+
+  it("ten in 24 hours: waits for the oldest to age out, even when the 2-minute slot is free", () => {
+    const rows = Array.from({ length: RESEND_PER_24_H }, (_, i) => row((20 - i) * 3_600_000));
+    expect(resendRetryAfterMs(rows, now)).toBe(4 * 3_600_000);
+    expect(resendRetryAfterMs(rows.slice(1), now)).toBeNull();
+  });
+
+  it("both limited: the later wait", () => {
+    const rows = [...Array.from({ length: RESEND_PER_24_H - 1 }, (_, i) => row((23 - i) * 3_600_000 + 60_000)), row(10_000)];
+    // The 24-hour window frees when the oldest (23h01m ago) ages out: 59 minutes.
+    expect(resendRetryAfterMs(rows, now)).toBe(59 * 60_000);
   });
 });
 

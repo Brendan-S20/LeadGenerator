@@ -23,7 +23,8 @@ describe("takeSlot", () => {
     it(`${name}: limit slots per window, then refused, and a new window opens`, async () => {
       const store = make();
       for (let i = 0; i < RULE.limit; i += 1) expect(await takeSlot(RULE, { now: T, store })).toEqual({ ok: true });
-      expect(await takeSlot(RULE, { now: T, store })).toEqual({ ok: false, reason: "rate_limited" });
+      // 10:30 in an hourly window: the next opens at 11:00, 1800 seconds on.
+      expect(await takeSlot(RULE, { now: T, store })).toEqual({ ok: false, reason: "rate_limited", retryAfterSeconds: 1800 });
       expect(await takeSlot({ ...RULE, key: "t:other" }, { now: T, store })).toEqual({ ok: true });
       expect(await takeSlot(RULE, { now: new Date("2026-09-28T11:00:00Z"), store })).toEqual({ ok: true });
     });
@@ -36,6 +37,6 @@ describe("takeSlot", () => {
   }
 
   it("fails closed with no store", async () => {
-    expect(await takeSlot(RULE, { now: T, store: null })).toEqual({ ok: false, reason: "rate_limited" });
+    expect(await takeSlot(RULE, { now: T, store: null })).toEqual({ ok: false, reason: "rate_limited", retryAfterSeconds: 1800 });
   });
 });

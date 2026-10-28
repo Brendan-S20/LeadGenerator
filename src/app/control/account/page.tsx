@@ -14,6 +14,8 @@ import {
   CLAIMED_FACTS_LINES,
   PACK_HELD_LINE,
   accountLinkSentLine,
+  parseRetryMinutes,
+  tooManyRequestsLine,
 } from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
@@ -62,7 +64,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -78,6 +80,11 @@ export default async function AccountPage({
         {q.link === "sent" ? (
           <p className="np-body confirm" role="status">
             {accountLinkSentLine()}
+          </p>
+        ) : null}
+        {q.link === "wait" ? (
+          <p className="np-error" role="alert">
+            {tooManyRequestsLine(parseRetryMinutes(q.retry))}
           </p>
         ) : null}
         <form className="np-card account-link-form" action={requestAccountLinkAction}>

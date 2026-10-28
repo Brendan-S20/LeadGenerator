@@ -7575,3 +7575,21 @@ sentence as a promise ("They say the same thing this page does"). Growth replace
   TM1 to TM11**
 - [ ] **Check whether `business.manage` is a Sensitive or Restricted scope at OAuth submission. If it
   is, add the Limited Use statement to PV9 first**
+
+**Issue #103, 2026-10-28 (sign-in link limits, Product locked; compliance-officer PASS with one condition).**
+Appends to the slice 6d L8 record and the #85 `/account` record above; the old text stands as history.
+- Ops resend (L8): 1 per 2 minutes and 10 per rolling 24 hours, counted only from `ops_audit` rows whose
+  send went out (`detail.notice === "sent"`). A `send_failed` row is recorded and no longer counts. The
+  refusal states the wait ("about N minutes"). There is still no override: an `override` field is ignored.
+- Signed-out `/account`: 5 per address per hour (the claim form's), 10 per client. The throttle is decided
+  before the response; a throttled request redirects to `?link=wait&retry=N`. It counts requests, never
+  owners, so the answer says nothing about ownership.
+- Claim form: limits unchanged; a throttled request says when to try again.
+- Condition, open before the first real send: a `send_failed` that the provider actually accepted is not
+  counted, so repeated clicks during a timeout-style failure could place many live links in the owner's
+  inbox. Single use and the 15-minute expiry bound the harm. The fix is an attempts ceiling that counts
+  every row (for example 30 per 24 hours) beside the sent-only limit.
+- Condition met (Product locked YES on PR #104, 2026-10-28): a hard ceiling of 30 attempts per rolling
+  24 hours counts every `account.signin_link` row, `send_failed` included, beside the sent-only quota.
+  Over it, the request is refused `rate_limited` with the same wait, and the banner names the ceiling.
+  No override. The postgres ledger read pages through every row, so no row cap sits under 30.

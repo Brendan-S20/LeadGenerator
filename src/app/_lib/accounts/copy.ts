@@ -64,6 +64,32 @@ export const ACCOUNT_LINK_BUTTON = "Send me a sign-in link";
  * address owns a site. The second sentence is the wired `magic_link` version
  * 2's works-once sentence, as on the claim page, so the page and the email agree.
  */
+/**
+ * Issue #103: a throttled sign-in link request says when to try again,
+ * never a silent success and never "something went wrong". Minutes, rounded
+ * up, never below one.
+ */
+export function retryMinutesOf(retryAfterSeconds: number | undefined): number | null {
+  if (retryAfterSeconds === undefined || !Number.isFinite(retryAfterSeconds)) return null;
+  return Math.max(1, Math.ceil(retryAfterSeconds / 60));
+}
+
+/** A `retry` query value as whole minutes, or null when it is not one (1 to 1440). */
+export function parseRetryMinutes(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\d{1,4}$/.test(value)) return null;
+  const n = Number(value);
+  return n >= 1 && n <= 1440 ? n : null;
+}
+
+export function aboutMinutes(n: number): string {
+  return `about ${n} ${n === 1 ? "minute" : "minutes"}`;
+}
+
+/** The throttled line on `/account` and the claim form. Null minutes: no number to give. */
+export function tooManyRequestsLine(minutes: number | null): string {
+  return minutes === null ? "Too many requests. Try again in a few minutes." : `Too many requests. Try again in ${aboutMinutes(minutes)}.`;
+}
+
 export function accountLinkSentLine(ttlSeconds?: number): string {
   return `If that email owns a CustomerReady site, a sign-in link is on its way. ${magicLinkWorksOnceLine(ttlSeconds)}`;
 }
