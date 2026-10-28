@@ -36,6 +36,33 @@ export function offerMessage(value: string | undefined, why: string | undefined)
   return undefined;
 }
 
+/** The query keys a refusal sends the owner's entries back in: key, form field, longest kept. */
+export const OFFER_DRAFT_FIELDS = [
+  ["o_text", "offerText", SITE_OFFER_TEXT_MAX],
+  ["o_terms", "terms", SITE_OFFER_TERMS_MAX],
+  ["o_start", "startsOn", 10],
+  ["o_end", "endsOn", 10],
+] as const;
+
+export interface OfferDraft {
+  readonly offerText: string;
+  readonly terms: string;
+  readonly startsOn: string;
+  readonly endsOn: string;
+}
+
+/** The owner's entries from a refusal's query, or undefined. React escapes them as text and attribute values. */
+export function offerDraft(q: Readonly<Record<string, string | undefined>>): OfferDraft | undefined {
+  if (q.o_text === undefined) return undefined;
+  const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+  return {
+    offerText: (q.o_text ?? "").slice(0, SITE_OFFER_TEXT_MAX),
+    terms: (q.o_terms ?? "").slice(0, SITE_OFFER_TERMS_MAX),
+    startsOn: day(q.o_start),
+    endsOn: day(q.o_end),
+  };
+}
+
 export const OFFER_CSS = `
 .offer{margin:24px 0}
 .offer .np-eyebrow{margin:0 0 4px;color:var(--np-accent)}
@@ -67,11 +94,13 @@ export function OfferBannerSection({
   saveAction,
   removeAction,
   message,
+  draft,
 }: {
   view: OwnerOfferView | null;
   saveAction: Action;
   removeAction: Action;
   message?: OfferMessage;
+  draft?: OfferDraft;
 }): ReactElement | null {
   if (view === null) return null;
   const offer = view.offer;
@@ -115,19 +144,19 @@ export function OfferBannerSection({
       <form action={saveAction} className="offer-form">
         <label className="offer-wide">
           <span>{offer ? "New offer (replaces the one above)" : "Your offer"}</span>
-          <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="$50 off a furnace tune-up" />
+          <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="$50 off a furnace tune-up" defaultValue={draft?.offerText} />
         </label>
         <label className="offer-wide">
           <span>Terms (optional)</span>
-          <input name="terms" maxLength={SITE_OFFER_TERMS_MAX} placeholder="One per household. Not with other discounts." />
+          <input name="terms" maxLength={SITE_OFFER_TERMS_MAX} placeholder="One per household. Not with other discounts." defaultValue={draft?.terms} />
         </label>
         <label>
           <span>First day</span>
-          <input name="startsOn" type="date" required defaultValue={view.today} min={view.today} />
+          <input name="startsOn" type="date" required defaultValue={draft?.startsOn || view.today} min={view.today} />
         </label>
         <label>
           <span>Last day</span>
-          <input name="endsOn" type="date" required min={view.today} />
+          <input name="endsOn" type="date" required min={view.today} defaultValue={draft?.endsOn || undefined} />
         </label>
         <p className="np-small">
           State the amount. Leave out &quot;up to&quot;, asterisks and financing. Write any condition out in the terms line.

@@ -7,6 +7,7 @@ import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { dayIn, offerBannerAvailable, saveOwnerOffer, siteOfferStore } from "@/app/_lib/site-offers/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
+import { OFFER_DRAFT_FIELDS } from "./offer-banner";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -43,8 +44,11 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
     },
   );
   if (!result.ok) {
-    const why = result.reasons && result.reasons.length > 0 ? `&offer_why=${result.reasons.join(",")}` : "";
-    redirect(publicPath(`/account?offer=${result.reason}${why}#offer`));
+    const back = new URLSearchParams({ offer: result.reason });
+    if (result.reasons && result.reasons.length > 0) back.set("offer_why", result.reasons.join(","));
+    // The owner's own entries come back to the form, so a refusal costs no retyping.
+    for (const [key, field, max] of OFFER_DRAFT_FIELDS) back.set(key, String(formData.get(field) ?? "").slice(0, max));
+    redirect(publicPath(`/account?${back.toString()}#offer`));
   }
   redirect(publicPath("/account?offer=saved#offer"));
 }

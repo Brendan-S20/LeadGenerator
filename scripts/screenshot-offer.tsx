@@ -18,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
-import { OFFER_CSS, OfferBannerSection, offerMessage } from "@/app/control/account/offer-banner";
+import { OFFER_CSS, OfferBannerSection, offerDraft, offerMessage, type OfferDraft } from "@/app/control/account/offer-banner";
 import { serveWithOfferBanner, type OfferServeDeps } from "@/app/_lib/site-offers/banner";
 import { ownerOfferView, saveOwnerOffer } from "@/app/_lib/site-offers/store";
 import { fontFileForPath } from "@/lib/design/fonts/serve";
@@ -48,10 +48,10 @@ async function main(): Promise<void> {
   const deps: OfferServeDeps = { store: () => db.siteOffers, subscription: async () => growth, record: async () => ({ facts, packId: "trades_emergency" }) };
 
   const pages: { name: string; html: string }[] = [];
-  const account = (name: string, view: Awaited<ReturnType<typeof ownerOfferView>>, message?: ReturnType<typeof offerMessage>) => {
+  const account = (name: string, view: Awaited<ReturnType<typeof ownerOfferView>>, message?: ReturnType<typeof offerMessage>, draft?: OfferDraft) => {
     const body = renderToStaticMarkup(
       <main className="account np-container-narrow">
-        <OfferBannerSection view={view} saveAction={async () => {}} removeAction={async () => {}} message={message} />
+        <OfferBannerSection view={view} saveAction={async () => {}} removeAction={async () => {}} message={message} draft={draft} />
       </main>,
     );
     pages.push({
@@ -69,7 +69,12 @@ async function main(): Promise<void> {
     ctx,
   );
   if (refused.ok) throw new Error("the blocked offer was saved");
-  account("02-account-refused", await ownerOfferView(SLUG, growth, TODAY, db.siteOffers), offerMessage(refused.reason, refused.reasons?.join(",")));
+  account(
+    "02-account-refused",
+    await ownerOfferView(SLUG, growth, TODAY, db.siteOffers),
+    offerMessage(refused.reason, refused.reasons?.join(",")),
+    offerDraft({ o_text: "Up to $200 off a new furnace*", o_terms: "0% APR for 12 months", o_start: TODAY, o_end: "2026-11-30" }),
+  );
 
   // The owner's real offer, saved through the same function the server action calls.
   const saved = await saveOwnerOffer(
