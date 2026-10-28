@@ -43,7 +43,7 @@ export function ChangeRequestsSection({
       </div>
 
       <p className="np-body change-promise">
-        Included turnaround: {view.allowance.turnaroundBusinessDays} business days. {left} left in {view.periodLabel}.
+        Each change is done within {view.allowance.turnaroundBusinessDays} business days. {left} left in {view.periodLabel}.
       </p>
       {message ? (
         <p className="np-error" role="alert">
@@ -70,7 +70,7 @@ export function ChangeRequestsSection({
       </form>
 
       <div className="change-history">
-        <h3 className="np-h3">Past requests</h3>
+        <h3 className="np-h3">Your requests</h3>
         {view.rows.length === 0 ? (
           <p className="np-body">No change requests yet.</p>
         ) : (
@@ -80,8 +80,9 @@ export function ChangeRequestsSection({
                 <div>
                   <p className="change-summary">{row.summary}</p>
                   <p className="np-small">
-                    {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
+                    {row.pagePath}, sent {FMT.format(new Date(row.requestedAt))}
                   </p>
+                  {row.dueAt ? <p className="np-small change-due">Due {FMT.format(new Date(row.dueAt))}</p> : null}
                   {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
                 </div>
                 <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>

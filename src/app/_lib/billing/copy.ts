@@ -188,9 +188,9 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     leadIn: "Everything in Foundation, plus",
     features: [
       { text: pageCapFeature("growth"), key: true },
-      // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
+      // Issue #26: Growth is not for sale, so each unbuilt item past the page cap reads Coming soon. Issue #63 built the changes line.
       { text: "Before and after gallery from your real jobs", key: true, notBuilt: true },
-      { text: "Two changes a month within 3 business days", key: true, notBuilt: true },
+      { text: "Two changes a month within 3 business days", key: true },
       { text: "A text to you for each new request", key: true, planned: true },
       // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
       { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
@@ -205,8 +205,8 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     leadIn: "Everything in Growth, plus",
     features: [
       { text: pageCapFeature("command"), key: true },
-      // Issue #26: Command is not for sale, so each item past the page cap reads Coming soon.
-      { text: "Four changes a month within 2 business days", key: true, notBuilt: true },
+      // Issue #26: Command is not for sale, so each unbuilt item past the page cap reads Coming soon. Issue #63 built the changes line.
+      { text: "Four changes a month within 2 business days", key: true },
       // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
       { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
       { text: "A text back to callers you miss", key: true, planned: true },
@@ -473,9 +473,9 @@ export const PRICING_PAGE = {
     {
       title: "Changes and support",
       rows: [
-        // Issue #26: Growth's and Command's change counts are Coming soon on their cards, so the table says so too.
-        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "coming_soon", command: "coming_soon" } },
-        { label: "Turnaround", cells: { foundation: "5 business days", growth: "coming_soon", command: "coming_soon" } },
+        // Issue #63: the turnaround is built, so the change rows carry each tier's count and days, as the cards do.
+        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
+        { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
         { label: "A quarterly call with your named contact", cells: commandOnly, notBuilt: true },
       ],
     },

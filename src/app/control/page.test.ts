@@ -736,6 +736,11 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
   });
 
+  const BUILT_CHANGE_LINE = {
+    growth: "Two changes a month within 3 business days",
+    command: "Four changes a month within 2 business days",
+  } as const;
+
   it("Keeper on PR #27: neither unsold plan promises results or calls, and no Growth or Command item reads as included", () => {
     expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
     expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
@@ -743,11 +748,16 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       expect(tierById(id).available, id).toBe(false);
       const promise = tierLineup(id, ALL_CONDITIONS_MET).promise;
       expect(promise, id).not.toMatch(/jobs|customers|calls?\b|caught|counted|leads?\b|rank/i);
-      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition.
+      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition,
+      // except the change line issue #63 built.
       const cap = `Up to ${TIER_PAGE_CAPS[id].servicePages} service pages and ${TIER_PAGE_CAPS[id].townPages} town pages`;
       for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
         for (const item of tierLineup(id, conditions).features) {
           if (item.text === cap) continue;
+          if (item.text === BUILT_CHANGE_LINE[id]) {
+            expect(item.tag, `${id}: ${item.text}`).toBeNull();
+            continue;
+          }
           expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
         }
       }
@@ -759,12 +769,17 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       const source = PRICING_PAGE.groups.flatMap((g) => g.rows);
       for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
         if (row.label === "Service pages" || row.label === "Town pages") continue;
+        if (row.label === "Changes done by us" || row.label === "Turnaround") continue;
         if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
         for (const id of ["growth", "command"] as const) {
           expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);
         }
       }
     }
+    // Issue #63: the change rows state each plan's count and turnaround, matching the allowance.
+    const changes = Object.fromEntries(PRICING_PAGE.groups.flatMap((g) => g.rows).map((r) => [r.label, r.cells]));
+    expect(changes["Changes done by us"]).toEqual({ foundation: "1 a quarter", growth: "2 a month", command: "4 a month" });
+    expect(changes["Turnaround"]).toEqual({ foundation: "5 business days", growth: "3 business days", command: "2 business days" });
     const preview = "Preview of your finished site before you pay";
     expect(tierLineup("foundation", ALL_CONDITIONS_MET).features.find((f) => f.text === preview)?.tag).toBe("coming_soon");
     expect(compareRow(compareHtml(ALL_CONDITIONS_MET), preview)).toContain(FOUNDATION_COMING_CELL);

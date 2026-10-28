@@ -18,6 +18,7 @@ import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/pro
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
 import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
 import { redactLiveLinks } from "./outbox";
+import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-request-queue";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -111,6 +112,12 @@ export interface NeedsAttentionView {
    * compiles without it.
    */
   readonly factCorrections?: AttentionGroup;
+  /**
+   * Open owner change requests that are late or one business day from due
+   * (issue #63). Always set by `collectDashboard`; optional for the same
+   * reason as `factCorrections`.
+   */
+  readonly changeRequests?: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
@@ -164,6 +171,8 @@ export interface DashboardDeps {
    * the attestation store's per-tenant read.
    */
   readonly factCorrectionsFor?: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null;
+  /** Open change requests with due dates. Defaults to `listOpenChangeRequests`. */
+  readonly openChangeRequests?: (now: Date) => Promise<readonly OpsChangeRequestRow[]>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -221,6 +230,28 @@ function qaFailedRows(prospects: readonly ProspectRow[]): AttentionGroup {
       at: p.failure?.at ?? null,
       href: `/ops/prospects/${p.slug}`,
       cli: "see docs/11: clear a qa_failed generation (supersede), then regenerate",
+    }));
+  return { modeled: true, rows };
+}
+
+async function changeRequestGroup(now: Date, read: (now: Date) => Promise<readonly OpsChangeRequestRow[]>): Promise<AttentionGroup> {
+  let open: readonly OpsChangeRequestRow[];
+  try {
+    open = await read(now);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    return { modeled: true, rows: [], problem: `The change request read failed (${error}). Nothing here means none are due.` };
+  }
+  const rows: AttentionRow[] = open
+    .filter((r) => r.dueState !== "on_track")
+    .map((r) => ({
+      slug: r.request.slug,
+      primary: `${r.request.slug}: ${r.request.summary}`,
+      secondary: `${r.dueState === "late" ? "late, was due" : "due"} ${r.dueAt.slice(0, 10)} (${r.tier}, ${r.request.status === "in_progress" ? "in progress" : r.request.status})`,
+      at: r.dueAt,
+      href: "/ops/change-requests",
+      hrefLabel: "queue",
+      cli: "Change requests page: make the change, then Mark done",
     }));
   return { modeled: true, rows };
 }
@@ -590,7 +621,20 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
         })();
   const factCorrections = await factCorrectionsGroup(prospects, correctionsRead, now);
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, unnotified];
+  const changeRequests = await changeRequestGroup(now, deps.openChangeRequests ?? ((at) => listOpenChangeRequests({ now: at })));
+
+  const groups = [
+    stockPendingGroup,
+    ownerPendingGroup,
+    qaGroup,
+    lifecycle,
+    rebuiltNotices,
+    ownerLedger,
+    stockTakedown,
+    factCorrections,
+    changeRequests,
+    unnotified,
+  ];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
@@ -600,6 +644,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     ownerLedger,
     stockTakedown,
     factCorrections,
+    changeRequests,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };

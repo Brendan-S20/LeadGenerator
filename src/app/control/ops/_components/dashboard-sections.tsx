@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CHANGE_REQUEST_ALLOWANCE } from "@/app/_lib/change-requests/allowance";
 import type { AttentionGroup, AttentionRow, DashboardView } from "@/app/_lib/ops/dashboard";
 import { TableRegion } from "./table-region";
 
@@ -229,6 +230,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           title="Owner fact reports"
           group={needsAttention.factCorrections}
           note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Each row says how long the report has held checkout. Not modeled where the backend cannot read the fact tables."
+        />
+      ) : null}
+      {needsAttention.changeRequests ? (
+        <AttentionTable
+          id="attn-change-requests"
+          title="Change requests due or late"
+          group={needsAttention.changeRequests}
+          note={`Open owner change requests one business day from due, or past it. Turnaround is ${CHANGE_REQUEST_ALLOWANCE.foundation.turnaroundBusinessDays} business days on Foundation, ${CHANGE_REQUEST_ALLOWANCE.growth.turnaroundBusinessDays} on Growth and ${CHANGE_REQUEST_ALLOWANCE.command.turnaroundBusinessDays} on Command. Each row stays until the request is marked done.`}
         />
       ) : null}
       <AttentionTable
