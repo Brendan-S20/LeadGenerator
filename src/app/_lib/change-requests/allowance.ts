@@ -10,8 +10,8 @@ export interface ChangeRequestAllowance {
 
 export const CHANGE_REQUEST_ALLOWANCE: Readonly<Record<TierId, ChangeRequestAllowance>> = Object.freeze({
   foundation: Object.freeze({ limit: 1, period: "quarter", turnaroundBusinessDays: 5 }),
-  growth: Object.freeze({ limit: 2, period: "month", turnaroundBusinessDays: 5 }),
-  command: Object.freeze({ limit: 4, period: "month", turnaroundBusinessDays: 5 }),
+  growth: Object.freeze({ limit: 2, period: "month", turnaroundBusinessDays: 3 }),
+  command: Object.freeze({ limit: 4, period: "month", turnaroundBusinessDays: 2 }),
 });
 
 export function periodRange(tier: TierId, now: Date): { from: Date; to: Date; label: string } {
@@ -46,4 +46,17 @@ export function addBusinessDays(start: Date, days: number): Date {
 
 export function businessDayDueDate(requestedAt: Date, tier: TierId): Date {
   return addBusinessDays(requestedAt, CHANGE_REQUEST_ALLOWANCE[tier].turnaroundBusinessDays);
+}
+
+/**
+ * Where an open request stands against its due date (issue #63). Late once the
+ * due instant has passed. Due soon when one more business day from now reaches
+ * the due instant, so a Friday request due Monday is flagged on Friday.
+ */
+export type ChangeRequestUrgency = "late" | "due_soon" | "on_track";
+
+export function changeRequestUrgency(dueAt: Date, now: Date): ChangeRequestUrgency {
+  if (now.getTime() > dueAt.getTime()) return "late";
+  if (addBusinessDays(now, 1).getTime() >= dueAt.getTime()) return "due_soon";
+  return "on_track";
 }

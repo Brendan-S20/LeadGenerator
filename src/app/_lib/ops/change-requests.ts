@@ -1,28 +1,46 @@
 import type { NextRequest } from "next/server";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { changeRequestStore } from "@/app/_lib/change-requests/store";
-import { businessDayDueDate } from "@/app/_lib/change-requests/allowance";
+import { businessDayDueDate, changeRequestUrgency, type ChangeRequestUrgency } from "@/app/_lib/change-requests/allowance";
+import type { TierId } from "@/lib/providers/billing";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { opsSessionCookieValue } from "./write-session";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { recordOpsAudit, withAuditFlag } from "./write-audit";
-import type { ChangeRequestRow, ChangeRequestStatus } from "@/lib/providers/db";
+import type { ChangeRequestRow, ChangeRequestStatus, ChangeRequestsTable } from "@/lib/providers/db";
 import { isChangeRequestStatus, validChangeRequestId } from "@/lib/providers/db/change-requests";
 
 export interface OpsChangeRequestRow {
   readonly request: ChangeRequestRow;
+  readonly tier: TierId;
   readonly dueAt: string;
+  readonly urgency: ChangeRequestUrgency;
 }
 
-export async function listOpenChangeRequests(): Promise<OpsChangeRequestRow[]> {
-  const rows = await changeRequestStore().listForOpsOpen();
-  return Promise.all(
-    rows.map(async (request) => {
-      const sub = await loadSubscription(request.slug);
-      const tier = sub.tier ?? "foundation";
-      return { request, dueAt: businessDayDueDate(new Date(request.requestedAt), tier).toISOString() };
+export interface OpsChangeRequestDeps {
+  readonly now?: Date;
+  readonly store?: Pick<ChangeRequestsTable, "listForOpsOpen">;
+  /** The tenant's current tier, or null without one. Defaults to the subscription store. */
+  readonly tierFor?: (slug: string) => Promise<TierId | null>;
+}
+
+/**
+ * Every open request with its due date and urgency, soonest due first (issue
+ * #63). The due date counts business days from the received instant at the
+ * tenant's current tier; a tenant with no tier is held to Foundation's five.
+ */
+export async function listOpenChangeRequests(deps: OpsChangeRequestDeps = {}): Promise<OpsChangeRequestRow[]> {
+  const now = deps.now ?? new Date();
+  const tierFor = deps.tierFor ?? (async (slug: string) => (await loadSubscription(slug)).tier ?? null);
+  const rows = await (deps.store ?? changeRequestStore()).listForOpsOpen();
+  const out = await Promise.all(
+    rows.map(async (request): Promise<OpsChangeRequestRow> => {
+      const tier = (await tierFor(request.slug)) ?? "foundation";
+      const due = businessDayDueDate(new Date(request.requestedAt), tier);
+      return { request, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, now) };
     }),
   );
+  return out.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.request.requestedAt.localeCompare(b.request.requestedAt));
 }
 
 export function changeRequestRefusal(): Response {
