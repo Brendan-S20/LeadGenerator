@@ -7,9 +7,17 @@ import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf }
 import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
-import { CLAIMED_FACTS_LINES, PACK_HELD_LINE } from "@/app/_lib/accounts/copy";
+import {
+  ACCOUNT_LINK_BUTTON,
+  ACCOUNT_LINK_EMAIL_LABEL,
+  ACCOUNT_SIGNED_OUT_LINE,
+  CLAIMED_FACTS_LINES,
+  PACK_HELD_LINE,
+  accountLinkSentLine,
+} from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
+import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
 import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
@@ -26,7 +34,8 @@ import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
-import { billingGateOf } from "@/lib/providers/billing";
+import { billingGateOf, checkoutTierSale } from "@/lib/providers/billing";
+import { planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { StatusPanelSection } from "./status-panel-view";
@@ -34,6 +43,9 @@ import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/revi
 import { publishLine } from "@/app/_lib/publish/copy";
 import { PublishSection } from "./publish";
 import { publishAction } from "./publish-actions";
+import { dayIn, ownerOfferView } from "@/app/_lib/site-offers/store";
+import { OFFER_CSS, OfferBannerSection, offerDraft, offerMessage } from "./offer-banner";
+import { removeOfferAction, saveOfferAction } from "./offer-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -50,7 +62,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -61,8 +73,22 @@ export default async function AccountPage({
         <style>{ACCOUNT_CSS}</style>
         <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not signed in</h1>
-        <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
+        <p className="np-body">{ACCOUNT_SIGNED_OUT_LINE}</p>
         {errorMessage(q.error)}
+        {q.link === "sent" ? (
+          <p className="np-body confirm" role="status">
+            {accountLinkSentLine()}
+          </p>
+        ) : null}
+        <form className="np-card account-link-form" action={requestAccountLinkAction}>
+          <div className="np-field">
+            <label htmlFor="email">{ACCOUNT_LINK_EMAIL_LABEL}</label>
+            <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@yourbusiness.com" className="np-input" />
+          </div>
+          <button type="submit" className="np-btn np-btn-primary np-btn-block">
+            {ACCOUNT_LINK_BUTTON}
+          </button>
+        </form>
       </main>
     );
   }
@@ -115,6 +141,8 @@ export default async function AccountPage({
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
+  // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
+  const offerView = await ownerOfferView(session.slug, subscription, dayIn(timeZone, new Date())).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -170,6 +198,9 @@ export default async function AccountPage({
       reportFactsAction={reportFactsAction}
       timeZone={timeZone}
       publicAddress={publicAddress}
+      tierSale={checkoutTierSale(process.env)}
+      // A paused plan cannot move (the provider refuses it too), so its section does not render.
+      planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       leadCounts={
         <>
@@ -192,6 +223,14 @@ export default async function AccountPage({
             view={changeView}
             submitAction={submitChangeRequestAction}
             message={changeRequestMessage(q.change)}
+          />
+          <style>{OFFER_CSS}</style>
+          <OfferBannerSection
+            view={offerView}
+            saveAction={saveOfferAction}
+            removeAction={removeOfferAction}
+            message={offerMessage(q.offer, q.offer_why)}
+            draft={offerDraft(q)}
           />
         </>
       }

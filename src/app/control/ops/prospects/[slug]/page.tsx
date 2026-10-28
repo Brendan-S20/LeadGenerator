@@ -10,6 +10,7 @@ import { readRegenerateDiscard } from "@/app/_lib/sites/store";
 import { auditFailedBanner } from "../../uploads/banners";
 import { GenerationControls } from "./generation-controls";
 import { generationBanner } from "./generation-banners";
+import { PreviewLinkControls, previewLinkResult } from "./preview-link-controls";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -20,6 +21,9 @@ import { generationBanner } from "./generation-banners";
  * decides what may reach the screen: the crawled domain never does and a
  * source URL arrives as its path only (compliance ruling 2026-09-23d,
  * condition 4).
+ *
+ * Issue #56: under the generation controls, the preview link step
+ * (`./preview-link-controls.tsx`), a form only for a write-capable session.
  *
  * No form, no action, no button that changes anything. The raw-token cookie
  * is acceptable only while `/ops` stays read only (STATE.md, and the ruling
@@ -49,6 +53,9 @@ export default async function OpsProspectDetailPage({
     kept?: string | string[];
     takedown?: string | string[];
     audit?: string | string[];
+    intake?: string | string[];
+    link?: string | string[];
+    preview_email?: string | string[];
   }>;
 }) {
   await requireOperator();
@@ -98,6 +105,7 @@ export default async function OpsProspectDetailPage({
         auditNote={auditNote}
         discard={discard}
       />
+      <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
       <ProspectSummary row={detail.prospect} />
       <TenantExtrasSection slug={detail.slug} extras={extras} />
       <CandidatesSection view={detail.candidates} />

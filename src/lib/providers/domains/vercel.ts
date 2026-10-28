@@ -3,9 +3,13 @@ import { DEFAULT_APEX_IP, DEFAULT_CNAME } from "./fake";
 import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainState, type SslStatus } from "./types";
 
 /**
- * Vercel REST adapter (ADR-0030). Reads VERCEL_API_TOKEN, VERCEL_PROJECT_ID and
- * the optional VERCEL_TEAM_ID at call time, refuses to run without the first
- * two, and never puts the token in an error, a log line or a return value.
+ * Vercel REST adapter (ADR-0030). Reads HOSTING_VERCEL_TOKEN,
+ * HOSTING_VERCEL_PROJECT_ID and the optional HOSTING_VERCEL_TEAM_ID at call
+ * time, each falling back to VERCEL_API_TOKEN, VERCEL_PROJECT_ID and
+ * VERCEL_TEAM_ID when unset (Vercel's dashboard refuses user variables with
+ * the VERCEL_ prefix, so production carries the HOSTING_ names). Refuses to
+ * run without a token and a project, and never puts the token in an error, a
+ * log line or a return value.
  *
  *   POST   /v10/projects/{project}/domains                 attach (apex, then www redirect)
  *   GET    /v9/projects/{project}/domains/{domain}         verification state
@@ -53,6 +57,9 @@ export const CERT_PAGES_MAX = 10;
 const ErrorBody = z.object({ error: z.object({ code: z.string().optional() }).optional() });
 
 export interface VercelEnv {
+  readonly HOSTING_VERCEL_TOKEN?: string;
+  readonly HOSTING_VERCEL_PROJECT_ID?: string;
+  readonly HOSTING_VERCEL_TEAM_ID?: string;
   readonly VERCEL_API_TOKEN?: string;
   readonly VERCEL_PROJECT_ID?: string;
   readonly VERCEL_TEAM_ID?: string;
@@ -105,10 +112,10 @@ export function sslFromCerts(certs: readonly CertEntry[], apex: string, now: Dat
 export function vercelDomainProvider(deps: VercelDeps = {}): DomainProvider {
   function config(op: string) {
     const env = deps.env ?? (process.env as VercelEnv);
-    const token = env.VERCEL_API_TOKEN?.trim();
-    const project = env.VERCEL_PROJECT_ID?.trim();
-    if (!token || !project) throw new DomainProviderError("not_configured", op, "VERCEL_API_TOKEN and VERCEL_PROJECT_ID must be set.");
-    const team = env.VERCEL_TEAM_ID?.trim();
+    const token = env.HOSTING_VERCEL_TOKEN?.trim() || env.VERCEL_API_TOKEN?.trim();
+    const project = env.HOSTING_VERCEL_PROJECT_ID?.trim() || env.VERCEL_PROJECT_ID?.trim();
+    if (!token || !project) throw new DomainProviderError("not_configured", op, "HOSTING_VERCEL_TOKEN and HOSTING_VERCEL_PROJECT_ID must be set.");
+    const team = env.HOSTING_VERCEL_TEAM_ID?.trim() || env.VERCEL_TEAM_ID?.trim();
     return { token, project: encodeURIComponent(project), query: team ? `?teamId=${encodeURIComponent(team)}` : "" };
   }
 

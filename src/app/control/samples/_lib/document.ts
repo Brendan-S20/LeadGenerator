@@ -1,5 +1,6 @@
 import { SAMPLE_FORM_NOTE, SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
 import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
+import { samplePhotoRoot, samplePhotoSet } from "./photos";
 
 /**
  * A rendered tenant document, made into a sample page. docs/03, INV-10, ruling
@@ -51,6 +52,7 @@ const ROOT_RELATIVE_HREF = /(\shref=)(["'])(\/(?!\/)[^"']*)\2/g;
 const LD_JSON = /\n?<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 const CANONICAL = /\n?<link rel="canonical"[^>]*>/g;
 const ROBOTS_META = /\n?<meta name="robots"[^>]*>/g;
+const LEGAL_LINKS = /\n?\s*<p class="legal-links">[\s\S]*?<\/p>/g;
 
 function escAttr(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -95,6 +97,8 @@ export function sampleDocument(html: string, opts: SampleDocumentOptions): strin
   let out = html;
 
   out = out.replace(LD_JSON, "").replace(CANONICAL, "").replace(ROBOTS_META, "");
+  // Issue #74: a client site's own privacy and text terms. A fictional business has none.
+  out = out.replace(LEGAL_LINKS, "");
 
   out = out.replace(/<title>([\s\S]*?)<\/title>/, (_w, title: string) => {
     const text = prefixed(unescHtml(title));
@@ -168,9 +172,19 @@ export function sampleDocumentProblems(html: string, slug: string): string[] {
     }
     // Fonts and the favicon serve on every host from the path alone (INV-30 B3, BACKLOG 10c).
     if (v.startsWith(`${SAMPLE_BASE}/${slug}`) || v.startsWith("/_fonts/") || v.startsWith("/_icon/v1/")) continue;
+    // Issue #82: a served sample's own stock photos, from its own photo root only.
+    if (samplePhotoSet(slug) && photoLoad(v, slug)) continue;
     out.push(`SG6: a link or load outside the sample: ${v}`);
   }
   return out;
+}
+
+/** A src or srcset value made only of this sample's photo files. */
+function photoLoad(value: string, slug: string): boolean {
+  // The root is made of the slug (lower case words and hyphens) and slashes, nothing a pattern reads.
+  const file = new RegExp(`^${samplePhotoRoot(slug)}pexels-\\d+/(?:640|1280|1920)\\.(?:webp|avif)$`);
+  const urls = value.split(",").map((part) => part.trim().split(/\s+/)[0] ?? "");
+  return urls.length > 0 && urls.every((u) => file.test(u));
 }
 
 /** The end of the inert lead form, as the renderer writes it. */

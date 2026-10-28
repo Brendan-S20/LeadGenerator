@@ -660,6 +660,11 @@ It then writes only the operator's `secret_scrypt` and `password_changed_at`, re
 
 `revoke_failed` is reported truthfully: the password changed, and the other sessions did not end. The page names the CLI step that ends them. That is accepted.
 
+**The /start request to a preview, `/ops/intake/act` (clause 5 allowlist addition, issue #56): PENDING this office's review.** Added to the scan's named write routes and form targets on 2026-10-23. The handler runs `requireWriteOperator` first, then a same-origin check and the session CSRF token, before it reads a field. Three actions, each with one `ops_audit` row that names the slug and the request id and never a link, token, address or fact value:
+- `create_prospect` copies the request's typed facts into a preview tenant (`tenants.preview_facts`), unconfirmed, with an empty proof feed. The confirm step stays in front of `business_facts` (ADR-0003, INV-9). A second click on the same business makes nothing new.
+- `preview_link` mints the share link with `npm run preview:link`'s recipe and answers it once, in a `no-store`, `no-referrer` page. It is never put in a URL, a log line or the audit row.
+- `send_preview_email` sends that link to the address on the matching /start request, from the support inbox, only on the operator's click, through a new `preview_link` transactional template. It refuses while `PREVIEW_LINK_EMAIL_APPROVED` is false. This office rules the draft words (`src/app/_lib/ops/preview-link-email.ts`) and whether a preview the requester asked for is transactional (F1) before Brendan turns it on.
+
 **Password rules (ADR-0029 decision 2): met in the route and in all three CLI verbs.**
 - Length is 15 to 128, after NFC and trim.
 - There are no composition rules and no expiry.
@@ -2740,6 +2745,18 @@ shows nothing a real tenant with the same facts would not get today:
   North.
 - No Coming feature is shown as working.
 
+**Amendment 2026-10-27, issue #82, the three served samples carry stock hero photos.** Brendan's GO in
+writing (issue #82, Oct 27 2026) makes one exception to the second and third bullets above, for
+`tessaloma-plumbing`, `cobbanridge-roofing` and `halvernook-heating-cooling` only. Each page whose hero
+already has an image slot draws one Pexels photo through the owner hero position, alt beginning "Stock
+photo:", with no face in close up and no brand or product mark, and `/samples` says the photos are
+stock. Cobbanridge's gallery stays empty, cards and before and after pair: a photo over a card that
+names a job is fake job proof. All photo-free pages still pass one unchanged `gateServedBytes` call
+together; each photo page is then gated again on its own, and only the two INV-29 S5 position findings
+for that page's own photo are let through. Real tenants,
+the test sample fixtures and any other sample are unchanged. Record and limits:
+`docs/adr/0037-samples-stock-photo-exception.md`.
+
 **SG8, INV-9 in spirit.** Each sample passes the QA gate against its own facts. Nothing on the gallery,
 the landing page or outbound calls a sample a customer, client, launch, result or case study, counts
 samples as sites built, or quotes a sample's owner about CustomerReady.
@@ -2761,6 +2778,8 @@ The route is reviewed here under rule 6 with screenshots at 390 and 1280 before 
 
 **What must be true to flip `SAMPLES_GALLERY_APPROVED`, in one commit reviewed here:**
 - (G1) The SG2 LARA business entity search, run by a person in a browser, exact and near spellings and assumed names, for all six names. Each README records the date, the queries and the result.
+  - **2026-10-24, three-demo launch check:** Brendan's current task defines G1 as web-searching each demo business name in its stated city and trade and checking that licenses are plainly fake or absent. Codex ran exact name + state, exact name + town + state + trade, and broader town + state + trade searches for Tessaloma Plumbing (Tessaloma, AZ; plumbing), Cobbanridge Roofing (Cobbanridge, GA; roofing), and Halvernook Heating and Cooling (Halvernook, VT; HVAC). Exact queries returned no results; broader queries returned unrelated businesses/directories and no matching name or town. No collision found and no rename needed. All three omit license numbers in facts, recorded copy and served HTML. Each fixture README records the queries, date and findings. This completes the current task's G1 criteria; it does not claim the earlier state-register or GNIS searches were performed. The current instruction supersedes those earlier manual-browser steps for these three demos only. Other fixtures remain private. Gallery approval is [PR #50, comment 6256409578](https://github.com/Brendan-S20/LeadGenerator/pull/50#issuecomment-6256409578), Oct 18, 2026 at 7:18 PM ET. The flip commit enables the code constant and updates its pin tests; sample pages retain noindex, fictional-contact checks and the full QA gate.
+
 - (G2) The SG3 street check for Tinderwick Lane (Clawson), Ashmantle Avenue (Dearborn) and Cobblemere Street (Ferndale), run by a person against municipal or county street or parcel records, with no Maps Platform call, and recorded. Dropping the street from those facts is the alternative.
 - (G3) `SAMPLES_INTRO` loses "We built each site the way we build a real one". The READMEs say the copy was authored in an agent's working session, not by the production channel, so the line is untrue as recorded. Growth drafts a replacement (12.13 item 2) and this office rules on it.
 - (G4) At the flip build, every sample passes, fixture-samples and SG9 are green, and 390 and 1280 screenshots are retaken with the bar in frame.
@@ -5740,6 +5759,19 @@ unchanged. In addition, each by test:
   settings, with a written journal line; no agent sets it. It is not set before: the INV-26
   tenant-surface export switch and the account lines below land; the billing-initiated cancel notice
   is reviewed; and the `receipt` and `subscription_canceled` payload copy is wired with its pins.
+
+**The signed-out `/account` sign-in link form, 2026-10-28 (issue #85, Brendan approved building it
+2026-10-27): owed this office's review before merge.** A returning owner types an address and asks
+for a link; there is no other customer path back in without the claim email. Who gets a link: only an
+address that is already the stored `owner_email` of a claimed site, one approved `magic_link` per
+owned site, to that address and no other, skipping samples (SG1) and held sites (PB1). It never
+writes an owner; `/account/verify` alone does that, unchanged. The reply is one line for every
+address ("If that email owns a CustomerReady site, a sign-in link is on its way." plus the wired
+works-once sentence), with one redirect, and the lookup and send run after the response, so neither
+the words, the status, the target nor the time says whether an address owns a site. Throttles: three
+requests per address and ten per client address per hour, on the claim form's insert-if-absent store;
+over either, nothing is looked up or sent. The link is unchanged: 15 minutes, single use, the owner
+check in verify. L8 above is not changed by this: the operator resend keeps its own limits.
 
 **The account page lines in `src/app/_lib/accounts/copy.ts`.** Growth is right on both.
 `ACCOUNT_STATE_COPY.canceled`, "We've stopped writing, posting, and watching your profile.", is

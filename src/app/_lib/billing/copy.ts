@@ -190,7 +190,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: pageCapFeature("growth"), key: true },
       // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
       { text: "Before and after gallery from your real jobs", key: true, notBuilt: true },
-      { text: "Two changes a month within 3 business days", key: true, notBuilt: true },
+      { text: "Two changes a month within 3 business days", key: true },
       { text: "A text to you for each new request", key: true, planned: true },
       // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
       { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
@@ -206,7 +206,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     features: [
       { text: pageCapFeature("command"), key: true },
       // Issue #26: Command is not for sale, so each item past the page cap reads Coming soon.
-      { text: "Four changes a month within 2 business days", key: true, notBuilt: true },
+      { text: "Four changes a month within 2 business days", key: true },
       // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
       { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
       { text: "A text back to callers you miss", key: true, planned: true },
@@ -398,6 +398,8 @@ export const PRICING_PAGE = {
   compareFirstColumn: "Feature",
   // The pill matches the button beside it: the landing's anchor goes to the waitlist form; a real Choose button (/account) posts to checkout.
   statusOpen: "Waitlist open",
+  // Issue #62: a plan sold in Stripe test mode only, on /account, while it is not for sale live.
+  statusTestOnly: "Test mode",
   // Issue #53: the open plan's pill once live billing is on. Chosen by `openStatusLabel`.
   statusForSaleNow: "For sale now",
   // Issue #75: the open plan's pill while the start form is live and billing is not. Chosen by `openStatusLabel`.
@@ -471,9 +473,9 @@ export const PRICING_PAGE = {
     {
       title: "Changes and support",
       rows: [
-        // Issue #26: Growth's and Command's change counts are Coming soon on their cards, so the table says so too.
-        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "coming_soon", command: "coming_soon" } },
-        { label: "Turnaround", cells: { foundation: "5 business days", growth: "coming_soon", command: "coming_soon" } },
+        // Issue #63: the counts and turnaround match CHANGE_REQUEST_ALLOWANCE (allowance.ts); allowance.test.ts holds them together.
+        { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
+        { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
         { label: "A quarterly call with your named contact", cells: commandOnly, notBuilt: true },
       ],
     },

@@ -123,6 +123,21 @@ export interface SiteRebuiltEmailData {
 }
 
 /**
+ * Issue #56: the preview link an operator sends a /start requester, from the
+ * console, only when the operator clicks send. Payload copy like the site
+ * notice: `subject` and `text` come from the app's copy module
+ * (`src/app/_lib/ops/preview-link-email.ts`, held until compliance approves
+ * it) and ride through verbatim, and the text must carry `siteUrl`.
+ */
+export interface PreviewLinkEmailData {
+  readonly businessName: string;
+  /** The share link (tenant host plus token). A link, never page content. */
+  readonly siteUrl: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
+/**
  * The two operator lifecycle notices (ADR-0022 decision 6d; docs/03 INV-28
  * clause 5 amendment, condition 5: "A subscription cancel also sends the
  * customer the notification the change warrants"). Wording: growth's
@@ -655,6 +670,7 @@ export type EmailMessage =
   | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "site_rebuilt"; readonly data: SiteRebuiltEmailData }
+  | { readonly to: string; readonly replyTo: string; readonly template: "preview_link"; readonly data: PreviewLinkEmailData }
   | {
       readonly to: string;
       readonly replyTo: string;
@@ -686,6 +702,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "photo_link",
   "photos_up",
   "site_rebuilt",
+  "preview_link",
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
   "stock_photo_removed",
@@ -698,6 +715,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "photo_link",
   "photos_up",
   "site_rebuilt",
+  "preview_link",
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
   "stock_photo_removed",

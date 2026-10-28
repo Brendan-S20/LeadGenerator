@@ -155,13 +155,15 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the eleven INV-8 names, ten customer-facing and one internal", () => {
+  it("the transactional union is exactly the twelve INV-8 names, eleven customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
       "lead_received",
       "magic_link",
       "ops_alert",
       "photo_link",
       "photos_up",
+      // Issue #56: the preview link a /start requester asked for, sent on an operator's click. Pending this office's F1 ruling.
+      "preview_link",
       "receipt",
       "site_rebuilt",
       "stock_photo_removed",
@@ -169,6 +171,12 @@ describe("INV-8: no template crosses", () => {
       "subscription_canceled_by_operator",
       "subscription_paused_by_operator",
     ]);
+  });
+
+  it("preview_link both ways: not an outbound name, and never a literal in providers/outbound (the cold preview is preview_invite)", () => {
+    expect(outbound).not.toContain("preview_link");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("preview_link"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
   });
 
   it("stock_photo_removed both ways: not an outbound name, and never a literal in providers/outbound", () => {

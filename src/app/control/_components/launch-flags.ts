@@ -17,9 +17,11 @@ import { PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
  * kk), SG9: "The route is reviewed here under rule 6 with screenshots at 390
  * and 1280 before it serves." Turned on only in the commit that records that
  * review in the journal, with at least one sample recorded, registered and
- * passing its gate.
+ * passing its gate. Approved on PR #50, comment 6256409578 (2026-10-18);
+ * G1 web name and absent-license checks recorded 2026-10-24 in the three
+ * fixture READMEs and docs/03-compliance.md.
  */
-export const SAMPLES_GALLERY_APPROVED = false as boolean;
+export const SAMPLES_GALLERY_APPROVED = true as boolean;
 
 /**
  * `/privacy`. docs/03, ruling 2026-09-29 (sprint kk), "what the privacy and

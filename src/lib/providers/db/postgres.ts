@@ -36,6 +36,7 @@ import { postgresPhotoTables } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
+import { postgresSiteOffers } from "./site-offers-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
 import { postgresPublishing } from "./publishing-postgres";
 import { postgresTermsAcceptances } from "./terms-acceptances-postgres";
@@ -60,6 +61,7 @@ import {
 } from "./rules";
 import {
   CUSTOMER_SUBSCRIPTION_STATES,
+  OWNED_SLUGS_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -302,6 +304,7 @@ const TenantPlaceRow = z.object({ id: z.string(), place_id: z.string().nullable(
 const TenantIdRow = z.object({ tenant_id: z.string() });
 /** Tenants read per shared place id. One business with more slugs than this is a case for a person. */
 const PLACE_TWIN_LIMIT = 50;
+const OwnedSlugRow = z.object({ tenants: z.object({ slug: z.string() }) });
 
 function toSubscription(raw: z.infer<typeof SubRaw>, slug: string): SubscriptionRow {
   return {
@@ -1291,6 +1294,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   const tenantDomains = postgresTenantDomains({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const publishing = postgresPublishing({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const termsAcceptances = postgresTermsAcceptances({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const siteOffers = postgresSiteOffers({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -1574,6 +1578,19 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
               .limit(1),
           );
           return held.length > 0;
+        }),
+
+      // Issue #85. Exact match on the normalized address, as above; slugs only.
+      slugsOwnedBy: (ownerEmail) =>
+        run("subscriptions.slugsOwnedBy", async () => {
+          const email = normalizeEmail(ownerEmail);
+          if (email === "") return [];
+          const found = await rows(
+            "subscriptions.slugsOwnedBy",
+            OwnedSlugRow,
+            client.from("subscriptions").select("tenants!inner(slug)").eq("owner_email", email).limit(OWNED_SLUGS_LIMIT),
+          );
+          return [...new Set(found.map((r) => r.tenants.slug))].sort();
         }),
     },
 
@@ -2143,6 +2160,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     tenantDomains,
     publishing,
     termsAcceptances,
+    siteOffers,
   };
 }
 

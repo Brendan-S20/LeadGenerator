@@ -24,11 +24,19 @@ describe("fakeBillingProvider", () => {
     ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "unknown_tier");
   });
 
-  it("rejects an unavailable tier before minting a session", async () => {
+  it("issue #62: sells every tier, Growth and Command included, since it only runs where no money moves", async () => {
+    const billing = fakeBillingProvider();
+    for (const tier of ["growth", "command"] as const) {
+      const opened = await billing.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier });
+      expect(opened.live).toBe(false);
+    }
+  });
+
+  it("rejects an unknown tier before minting a session", async () => {
     const billing = fakeBillingProvider();
     await expect(
-      billing.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "growth" }),
-    ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "invalid_request");
+      billing.createCheckoutSession({ tenantSlug: "woodward-plumbing", tier: "enterprise" as never }),
+    ).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.kind === "unknown_tier");
   });
 
   it("rejects an empty tenantSlug", async () => {

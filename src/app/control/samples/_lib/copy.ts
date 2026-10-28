@@ -18,3 +18,11 @@
 export const SAMPLES_HEADING = "Sample sites";
 
 export const SAMPLE_CARD_LINK = "Look at this sample";
+
+/**
+ * Issue #82 (docs/03 SG7 amendment 2026-10-27, ADR-0037): the three served
+ * samples carry stock hero photos, so the gallery says so, once, under the
+ * intro. Plain words, and nothing that names a sample a customer or a
+ * result (SG8). Pending compliance re-review of the #82 revision.
+ */
+export const SAMPLES_PHOTO_NOTE = "The photos are stock photos, not pictures of a real business or its work.";

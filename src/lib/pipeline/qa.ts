@@ -1468,3 +1468,13 @@ export function checkPlanFit(plan: SitePlan): Finding[] {
     },
   ];
 }
+
+/**
+ * Issue #67: the text rules and the rating rule that hold for any copy a
+ * reader sees, for one owner-typed string outside a page (the offer banner).
+ * Same phrases and patterns as a page section, the pack's bans included.
+ */
+export function standaloneCopyFindings(text: string, where: string, packId?: PackId): Finding[] {
+  const banned = bannedPhrases(packId ? pack(packId).bannedCopy : []);
+  return [...textFindings(text, where, banned), ...ratingFinding(text, where)];
+}

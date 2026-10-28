@@ -94,6 +94,12 @@ const GENERATION_ACT_ROUTE = join(OPS_ROUTES, "generation/act/route.ts");
 const SUBSCRIPTIONS_ACT_ROUTE = join(OPS_ROUTES, "subscriptions/act/route.ts");
 const ACCOUNT_ACT_ROUTE = join(OPS_ROUTES, "account/act/route.ts");
 const CHANGE_REQUESTS_ACT_ROUTE = join(OPS_ROUTES, "change-requests/act/route.ts");
+/**
+ * Issue #56: a /start request to a prospect, its preview link, and the link
+ * emailed to the requester, one route (`intake/act/route.ts`). A clause 5
+ * allowlist addition, held for this office's review with the email's words.
+ */
+const INTAKE_ACT_ROUTE = join(OPS_ROUTES, "intake/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -101,6 +107,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   SUBSCRIPTIONS_ACT_ROUTE,
   ACCOUNT_ACT_ROUTE,
   CHANGE_REQUESTS_ACT_ROUTE,
+  INTAKE_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -136,6 +143,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/subscriptions/act",
   "/ops/account/act",
   "/ops/change-requests/act",
+  "/ops/intake/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);

@@ -43,7 +43,8 @@ export function ChangeRequestsSection({
       </div>
 
       <p className="np-body change-promise">
-        Included turnaround: {view.allowance.turnaroundBusinessDays} business days. {left} left in {view.periodLabel}.
+        We make each change within {view.allowance.turnaroundBusinessDays} business days of your request, not counting
+        weekends. {left} left in {view.periodLabel}.
       </p>
       {message ? (
         <p className="np-error" role="alert">
@@ -82,6 +83,7 @@ export function ChangeRequestsSection({
                   <p className="np-small">
                     {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
                   </p>
+                  {row.dueAt ? <p className="np-small change-due">Due {FMT.format(new Date(row.dueAt))}</p> : null}
                   {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
                 </div>
                 <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>

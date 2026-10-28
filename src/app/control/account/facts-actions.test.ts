@@ -82,9 +82,12 @@ beforeEach(() => {
 
 describe("chooseTierAction with the step on", () => {
   it("refuses an unavailable tier before the facts gate, subscription or billing is touched", async () => {
+    // A deployment (VERCEL set): no fake, so only an available tier sells (issue #62).
+    vi.stubEnv("VERCEL", "1");
     expect(await redirectOf(() => chooseTierAction(unavailableTierForm()))).toBe("/account?error=cannot_choose_tier");
     expect(loadSubscription).not.toHaveBeenCalled();
     expect(ensureBillingProvider).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 
   const refusals: Array<[FactsGate, string]> = [

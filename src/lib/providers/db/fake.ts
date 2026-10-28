@@ -41,6 +41,7 @@ import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
+import { fakeSiteOffers } from "./site-offers-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
 import { fakeTermsAcceptances } from "./terms-acceptances-fake";
@@ -83,6 +84,7 @@ import {
 } from "./rules";
 import {
   CUSTOMER_SUBSCRIPTION_STATES,
+  OWNED_SLUGS_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -203,7 +205,8 @@ export interface FakeDb extends Db {
     | "siteLeads"
     | "changeRequests"
     | "tenantDomains"
-    | "publishing",
+    | "publishing"
+    | "siteOffers",
     number
   >;
   /**
@@ -989,6 +992,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const domains = fakeTenantDomains({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const terms = fakeTermsAcceptances({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
+  const offers = fakeSiteOffers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
 
   // ------------------------------------------------------------- seeding
 
@@ -1089,6 +1093,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       tenantDomains: domains.count(),
       publishing: publishing.count(),
       termsAcceptances: terms.count(),
+      siteOffers: offers.count(),
     }),
 
     organizations: {
@@ -1238,6 +1243,16 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
           if (record.ownerEmail !== null && emails.has(record.ownerEmail.trim().toLowerCase())) return true;
         }
         return false;
+      },
+      slugsOwnedBy: async (ownerEmail) => {
+        const email = normalizeEmail(ownerEmail);
+        if (email === "") return [];
+        const slugs: string[] = [];
+        for (const [slug, tenant] of tenants) {
+          const owner = subscriptions.get(tenant.id)?.ownerEmail ?? null;
+          if (owner !== null && normalizeEmail(owner) === email) slugs.push(slug);
+        }
+        return slugs.sort().slice(0, OWNED_SLUGS_LIMIT);
       },
     },
 
@@ -1491,6 +1506,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     tenantDomains: domains.tenantDomains,
     publishing: publishing.publishing,
     termsAcceptances: terms.termsAcceptances,
+    siteOffers: offers.siteOffers,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };
 }

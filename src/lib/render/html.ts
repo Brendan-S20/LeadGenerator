@@ -2411,6 +2411,10 @@ footer p{font-size:14px;color:var(--ink-muted)}
    which ran 20px past the text column on both sides at every width. */
 .legal{margin-top:26px;font-size:13px}
 .legal::before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:18px}
+/* Issue #74: the site's own privacy page and text terms, on every page. Each
+   link is at least 24px tall, the WCAG 2.2 minimum target. */
+.legal-links{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px}
+.legal-links a{display:inline-flex;align-items:center;min-height:24px;color:var(--ink-muted);text-decoration:underline}
 /* The sticky call bar.
    It is sticky inside .tail, the block that begins where the hero ends,
    rather than fixed to the viewport. A sticky box cannot be pulled above its
@@ -2622,6 +2626,17 @@ function offerFor(id: Ctx["industry"]["id"], facts: BusinessFacts): Pick<Ctx, "o
   return cta.primaryTerms ? { offer: { label: cta.primary, terms: cta.primaryTerms } } : {};
 }
 
+/**
+ * Issue #74: the footer link to `/privacy`, which every client site serves in
+ * the business's name (`src/app/_lib/legal/tenant.ts`). `/terms` serves only
+ * for a tenant whose texting program is on, so the serve route swaps in
+ * `LEGAL_LINKS_WITH_TERMS_HTML` for that tenant; the renderer does not know
+ * the tenant. A sample on the control host drops this paragraph
+ * (`sampleDocument`).
+ */
+export const LEGAL_LINKS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a></p>';
+export const LEGAL_LINKS_WITH_TERMS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>';
+
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
   const found = pages.find((p) => p.path === activePath) ?? pages[0];
@@ -2774,6 +2789,7 @@ ${ownerBlockHtml}
   </div>
   <div class="wrap legal">
     <p>${esc(facts.legalName)}${licence ? ` &middot; ${esc(licence.kind)} #${esc(licence.number!)}` : ""}</p>
+    ${LEGAL_LINKS_HTML}
   </div>
 </footer>
 </body>

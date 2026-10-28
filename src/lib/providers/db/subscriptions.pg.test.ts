@@ -121,4 +121,14 @@ describe.skipIf(!config)("subscriptions.live and the receipts ledger on scratch 
     expect((await loadSubscription(SLUG)).live).toBeNull();
     expect(await s.sql("select live from subscriptions")).toEqual([{ live: null }]);
   });
+
+  it("issue #85: slugsOwnedBy returns the owner's slugs only, through the embedded tenant slug", async () => {
+    const s = stack();
+    for (const slug of [SLUG, "acme-plumbing", "other-roofing"]) await ensureTenant(slug, s.db);
+    await s.db.subscriptions.upsert(SLUG, { ...FIELDS, ownerEmail: "owner@acme.test" });
+    await s.db.subscriptions.upsert("acme-plumbing", { ...FIELDS, state: "claimed", ownerEmail: "owner@acme.test" });
+    await s.db.subscriptions.upsert("other-roofing", { ...FIELDS, ownerEmail: "someone@else.test" });
+    expect(await s.db.subscriptions.slugsOwnedBy("Owner@Acme.test")).toEqual(["acme-hvac", "acme-plumbing"]);
+    expect(await s.db.subscriptions.slugsOwnedBy("nobody@acme.test")).toEqual([]);
+  });
 });

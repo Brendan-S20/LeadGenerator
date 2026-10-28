@@ -865,6 +865,29 @@ It also needs its own email, because `subscription_canceled` covers only the cus
 long-lived, and one sentence is too thin for that. Growth recommends cancel: no invoice keeps piling
 up on a card that stopped working, which is the surprise this buyer expects from a vendor.
 
+## 6.3 Signed out (`/account`, no session)
+
+[added 2026-10-28, issue #85. Wired in `src/app/_lib/accounts/copy.ts`, rendered by
+`src/app/control/account/page.tsx`. Owed compliance review before merge (docs/03, INV-28, "The
+signed-out `/account` sign-in link form").]
+
+Heading, unchanged:
+> **Not signed in**
+
+Line (replaces "Use the link from your claim email, or claim your site again to get a fresh one."):
+> Enter the email you claimed your site with. We'll send you a link to sign in.
+
+Field label: **Your email**. Button: **Send me a sign-in link**.
+
+After every request, whatever the address:
+> If that email owns a CustomerReady site, a sign-in link is on its way. It works once and expires
+> in {ttl_minutes} minutes.
+
+The second sentence is the wired `magic_link` version 2's works-once sentence, through
+`magicLinkWorksOnceLine`, as on the claim page. The line never says whether the address owns a site,
+how many, or that the request was throttled. The existing error lines (`errorMessage`) still render
+above the form.
+
 ## 7. Cancel confirmation
 
 [changed 2026-09-22: the export pair added, because this is the screen where the buyer finds out

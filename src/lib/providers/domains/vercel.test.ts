@@ -42,6 +42,65 @@ describe("vercelDomainProvider", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  describe("environment names (#95)", () => {
+    const removeOk = () => routes({ "DELETE /v9/projects/prj_1/domains/www.example.com": { status: 200, body: {} }, "DELETE /v9/projects/prj_1/domains/example.com": { status: 200, body: {} } });
+    const seen = (f: ReturnType<typeof routes>) =>
+      f.mock.calls.map(([u, init]) => ({ url: new URL(String(u)), auth: new Headers(init.headers).get("authorization") }));
+
+    it("reads the HOSTING_VERCEL_* names", async () => {
+      const f = removeOk();
+      const hosting = { HOSTING_VERCEL_TOKEN: TOKEN, HOSTING_VERCEL_PROJECT_ID: "prj_1", HOSTING_VERCEL_TEAM_ID: "team_1" };
+      await vercelDomainProvider({ env: hosting, fetch: f as unknown as typeof fetch }).remove("example.com");
+      const calls = seen(f);
+      expect(calls).toHaveLength(2);
+      for (const c of calls) {
+        expect(c.auth).toBe(`Bearer ${TOKEN}`);
+        expect(c.url.pathname.startsWith("/v9/projects/prj_1/")).toBe(true);
+        expect(c.url.searchParams.get("teamId")).toBe("team_1");
+      }
+    });
+
+    it("still reads the old VERCEL_* names when the new ones are unset or blank", async () => {
+      const f = removeOk();
+      const old = { ...env, HOSTING_VERCEL_TOKEN: " ", HOSTING_VERCEL_PROJECT_ID: "" };
+      await vercelDomainProvider({ env: old, fetch: f as unknown as typeof fetch }).remove("example.com");
+      for (const c of seen(f)) {
+        expect(c.auth).toBe(`Bearer ${TOKEN}`);
+        expect(c.url.pathname.startsWith("/v9/projects/prj_1/")).toBe(true);
+        expect(c.url.searchParams.get("teamId")).toBe("team_1");
+      }
+    });
+
+    it("the HOSTING_VERCEL_* value wins when both are set", async () => {
+      const f = removeOk();
+      const both = {
+        HOSTING_VERCEL_TOKEN: TOKEN,
+        HOSTING_VERCEL_PROJECT_ID: "prj_1",
+        HOSTING_VERCEL_TEAM_ID: "team_new",
+        VERCEL_API_TOKEN: "old-token",
+        VERCEL_PROJECT_ID: "prj_old",
+        VERCEL_TEAM_ID: "team_old",
+      };
+      await vercelDomainProvider({ env: both, fetch: f as unknown as typeof fetch }).remove("example.com");
+      for (const c of seen(f)) {
+        expect(c.auth).toBe(`Bearer ${TOKEN}`);
+        expect(c.url.pathname.startsWith("/v9/projects/prj_1/")).toBe(true);
+        expect(c.url.searchParams.get("teamId")).toBe("team_new");
+      }
+    });
+
+    it("missing is not_configured, names the HOSTING_VERCEL_* vars and calls nothing", async () => {
+      const f = vi.fn();
+      const p = vercelDomainProvider({ env: { HOSTING_VERCEL_TEAM_ID: "team_1" }, fetch: f as unknown as typeof fetch });
+      const err = await p.check("example.com").catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(DomainProviderError);
+      expect(err).toMatchObject({ kind: "not_configured" });
+      expect((err as Error).message).toContain("HOSTING_VERCEL_TOKEN");
+      expect((err as Error).message).toContain("HOSTING_VERCEL_PROJECT_ID");
+      expect(f).not.toHaveBeenCalled();
+    });
+  });
+
   it("attaches apex then www, and reports the records and a TXT verification", async () => {
     const f = routes({
       "POST /v10/projects/prj_1/domains": { status: 200, body: { name: "example.com", verified: false } },

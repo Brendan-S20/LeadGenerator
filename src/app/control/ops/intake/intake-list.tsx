@@ -9,6 +9,11 @@ import { stateName } from "@/lib/geo/us-states";
  * first as the store returns them. The email is plain text: nothing here
  * sends anything (INV-8). An operator replies by hand from their own inbox
  * (ADR-0032 decision 7).
+ *
+ * Issue #56: for a write-capable named operator (`write` set, with the
+ * per-session CSRF token), each readable request carries one control, "Create
+ * prospect", posting to `/ops/intake/act`. It copies the typed facts into a
+ * preview tenant, unconfirmed; it sends nothing.
  */
 
 export const INTAKE_LIST_CSS = `
@@ -21,6 +26,9 @@ export const INTAKE_LIST_CSS = `
 .ix-fields dt{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--np-ink-muted)}
 .ix-fields dd{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-line}
 .ix-fields ul{margin:0;padding-left:18px}
+.ix-act{margin:14px 0 0}
+.ix-act button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);
+  border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 @media (min-width:900px){.ix-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ix-wide{grid-column:1/-1}}
 `;
 
@@ -56,7 +64,7 @@ function stamp(iso: string): string {
   return iso ? iso.replace("T", " ").replace(/\.\d+Z$/, "Z") : "";
 }
 
-export function IntakeItem({ row }: { row: StoredIntake }) {
+export function IntakeItem({ row, write = null }: { row: StoredIntake; write?: { readonly csrf: string } | null }) {
   if (row.error) {
     return (
       <li className="ix-item">
@@ -94,15 +102,23 @@ export function IntakeItem({ row }: { row: StoredIntake }) {
         </Field>
         <Field label="Email consent">{row.consentEmail ? "Agreed to email about this request" : "No"}</Field>
       </dl>
+      {write ? (
+        <form className="ix-act" action="/ops/intake/act" method="post">
+          <input type="hidden" name="action" value="create_prospect" />
+          <input type="hidden" name="request" value={row.id} />
+          <input type="hidden" name="csrf" value={write.csrf} />
+          <button type="submit">Create prospect</button>
+        </form>
+      ) : null}
     </li>
   );
 }
 
-export function IntakeList({ rows }: { rows: readonly StoredIntake[] }) {
+export function IntakeList({ rows, write = null }: { rows: readonly StoredIntake[]; write?: { readonly csrf: string } | null }) {
   return (
     <ol className="ix-list">
       {rows.map((row) => (
-        <IntakeItem key={row.id} row={row} />
+        <IntakeItem key={row.id} row={row} write={write} />
       ))}
     </ol>
   );

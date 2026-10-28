@@ -99,7 +99,7 @@ describe("/samples, the gallery, SG4(c) and SG8", () => {
     expect(html).not.toContain("We built each site the way we build a real one");
   });
 
-  it("draws no thumbnail before the flip (MM1-F2), and SG4(c)'s alt text once a shot is listed", async () => {
+  it("draws no thumbnail for a slug SAMPLE_SHOTS does not list, and SG4(c)'s alt text once a shot is listed", async () => {
     expect(await gallery()).not.toContain('class="sample-thumb"');
     const shots = await import("../_components/sample-shots");
     expect(shots.thumbnailAlt("plumbing")).toBe("Sample site for a made-up plumbing business");

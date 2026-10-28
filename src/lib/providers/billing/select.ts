@@ -34,8 +34,10 @@
  */
 
 import type { BillingEnv, SubscriptionControls } from "./lifecycle";
-import { billingGateOf, STRIPE_SECRET_KEY_ENV } from "./lifecycle";
+import { billingGateOf, STRIPE_SECRET_KEY_ENV, tierSaleOf } from "./lifecycle";
+import type { SubscriptionPlanChange } from "./plan-change";
 import type { SubscriptionPortal } from "./portal";
+import type { TierSale } from "./tiers";
 import { stripeBillingProvider, type StripeBillingOptions } from "./stripe";
 
 /**
@@ -109,4 +111,37 @@ export function billingPortalFromEnv(
 ): SubscriptionPortal {
   if (useStripe(env)) return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
   return devFallback();
+}
+
+/**
+ * Plan switching (issue #62), chosen exactly as the portal is: Stripe when a
+ * key is set or wherever the fake is not allowed, else `devFallback()`.
+ */
+export function billingPlanChangeFromEnv(
+  env: BillingEnv = process.env,
+  devFallback: () => SubscriptionPlanChange,
+  stripeOptions: Omit<StripeBillingOptions, "env"> = {},
+): SubscriptionPlanChange {
+  if (useStripe(env)) return stripeBillingProvider({ ...stripeOptions, env }).subscriptions;
+  return devFallback();
+}
+
+/**
+ * Which tiers the account page offers for a new checkout (issue #62,
+ * ADR-0037), decided as checkout itself decides: on Stripe, by the key's
+ * gate (a test key with BILLING_TEST_TIERS_OPEN=true sells every tier, a live
+ * key only an available one); on the fake, which only runs in local
+ * development and tests, every tier; with neither, only an available tier
+ * (checkout then refuses `checkout_not_open` anyway). The adapters hold the
+ * same rule on their own, so the page is never the only check.
+ */
+export function checkoutTierSale(env: BillingEnv = process.env): TierSale {
+  if (checkoutUsesStripe(env)) return billingGateOf(env) === "test" ? tierSaleOf(env, "test") : "available_only";
+  return checkoutFakeAllowed(env) ? "every_tier" : "available_only";
+}
+
+/** Which tiers a running plan may move to: by the session's own mode, a fake session's always every tier. */
+export function planChangeTierSale(sessionId: string, env: BillingEnv = process.env): TierSale {
+  if (sessionOpenedByFake(sessionId)) return checkoutFakeAllowed(env) ? "every_tier" : "available_only";
+  return sessionId.startsWith("cs_test_") ? tierSaleOf(env, "test") : "available_only";
 }
