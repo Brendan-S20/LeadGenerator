@@ -737,6 +737,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
   });
 
   it("Keeper on PR #27: neither unsold plan promises results or calls, and no Growth or Command item reads as included", () => {
+    const BUILT_CHANGE_LINES: Record<"growth" | "command", string> = {
+      growth: "Two changes a month within 3 business days",
+      command: "Four changes a month within 2 business days",
+    };
     expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
     expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
     for (const id of ["growth", "command"] as const) {
@@ -748,6 +752,11 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
         for (const item of tierLineup(id, conditions).features) {
           if (item.text === cap) continue;
+          // Issue #63 built the change turnaround; allowance.test.ts holds this line to CHANGE_REQUEST_ALLOWANCE.
+          if (item.text === BUILT_CHANGE_LINES[id]) {
+            expect(item.tag, `${id}: ${item.text}`).toBeNull();
+            continue;
+          }
           expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
         }
       }
@@ -759,6 +768,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       const source = PRICING_PAGE.groups.flatMap((g) => g.rows);
       for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
         if (row.label === "Service pages" || row.label === "Town pages") continue;
+        if (row.label === "Changes done by us" || row.label === "Turnaround") continue;
         if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
         for (const id of ["growth", "command"] as const) {
           expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);

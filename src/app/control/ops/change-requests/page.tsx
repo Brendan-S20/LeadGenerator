@@ -3,6 +3,7 @@ import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { listOpenChangeRequests } from "@/app/_lib/ops/change-requests";
 import { TableRegion } from "../_components/table-region";
+import type { ChangeRequestUrgency } from "@/app/_lib/change-requests/allowance";
 
 const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -14,12 +15,22 @@ const CSS = `
   background:var(--np-surface);font:inherit;font-weight:800;cursor:pointer}
 .change-ops-actions button.done{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
 .change-ops-detail{max-width:34ch;white-space:pre-wrap}
+.change-ops-flag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;
+  border:1px solid var(--np-line)}
+.change-ops-flag.late{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
 `;
+
+const URGENCY_LABEL: Readonly<Record<ChangeRequestUrgency, string | null>> = {
+  late: "Late",
+  due_soon: "Due within 1 business day",
+  on_track: null,
+};
 
 export default async function OpsChangeRequestsPage() {
   await requireOperator();
   const [rows, write, cookie] = await Promise.all([listOpenChangeRequests(), currentWriteSession(), opsSessionCookieValue()]);
   const csrf = write && cookie ? opsCsrfToken(cookie) : null;
+  const late = rows.filter((r) => r.urgency === "late").length;
 
   return (
     <main>
@@ -27,11 +38,12 @@ export default async function OpsChangeRequestsPage() {
       <div className="ops-head">
         <h1>Change requests</h1>
         <span className="ops-note" style={{ margin: 0 }}>
-          {rows.length} open
+          {rows.length} open, {late} late
         </span>
       </div>
       <p className="ops-note change-ops-summary">
-        Owner-submitted site changes. Due dates use business days from the received date. This view sends no email.
+        Owner-submitted site changes, soonest due first. Due dates count business days from the received date, skipping
+        Saturday and Sunday: Foundation 5, Growth 3, Command 2. This view sends no email.
       </p>
 
       {rows.length === 0 ? (
@@ -51,7 +63,7 @@ export default async function OpsChangeRequestsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ request, dueAt }) => (
+              {rows.map(({ request, tier, dueAt, urgency }) => (
                 <tr key={request.id}>
                   <td className="ops-wrap">
                     <a href={`/ops/prospects/${request.slug}`}>{request.slug}</a>
@@ -63,7 +75,15 @@ export default async function OpsChangeRequestsPage() {
                   <td className="ops-wrap">{request.pagePath}</td>
                   <td>{request.status === "in_progress" ? "in progress" : request.status}</td>
                   <td className="ops-num">{FMT.format(new Date(request.requestedAt))}</td>
-                  <td className="ops-num">{FMT.format(new Date(dueAt))}</td>
+                  <td className="ops-num">
+                    {FMT.format(new Date(dueAt))}
+                    <span className="ops-note" style={{ display: "block", margin: 0 }}>
+                      {tier}
+                    </span>
+                    {URGENCY_LABEL[urgency] ? (
+                      <span className={`change-ops-flag ${urgency === "late" ? "late" : ""}`}>{URGENCY_LABEL[urgency]}</span>
+                    ) : null}
+                  </td>
                   <td>
                     {write && csrf ? (
                       <div className="change-ops-actions">

@@ -2,7 +2,7 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { TierId } from "@/lib/providers/billing";
 import type { ChangeRequestRow, ChangeRequestsTable } from "@/lib/providers/db";
-import { CHANGE_REQUEST_ALLOWANCE, periodRange } from "./allowance";
+import { CHANGE_REQUEST_ALLOWANCE, businessDayDueDate, periodRange } from "./allowance";
 import { memoryChangeRequests } from "./memory";
 
 const BACKEND = selectDataBackend();
@@ -14,12 +14,17 @@ export function changeRequestStore(): ChangeRequestsTable {
   return BACKEND === "postgres" ? storeDb().changeRequests : memoryChangeRequests();
 }
 
+/** A request as the owner sees it: its due date while open, null once done (issue #63). */
+export interface OwnerChangeRequestRow extends ChangeRequestRow {
+  readonly dueAt: string | null;
+}
+
 export interface OwnerChangeRequestView {
   readonly tier: TierId;
   readonly allowance: (typeof CHANGE_REQUEST_ALLOWANCE)[TierId];
   readonly used: number;
   readonly periodLabel: string;
-  readonly rows: readonly ChangeRequestRow[];
+  readonly rows: readonly OwnerChangeRequestRow[];
 }
 
 export function changeRequestsAvailable(subscription: Pick<SubscriptionRecord, "state" | "tier">): boolean {
@@ -37,7 +42,13 @@ export async function ownerChangeRequestView(
   const range = periodRange(tier, now);
   const store = opts.store ?? changeRequestStore();
   const [used, rows] = await Promise.all([store.countForTenant(slug, range), store.listForTenant(slug)]);
-  return { tier, allowance: CHANGE_REQUEST_ALLOWANCE[tier], used, periodLabel: range.label, rows };
+  const withDue = rows.map(
+    (row): OwnerChangeRequestRow => ({
+      ...row,
+      dueAt: row.status === "done" ? null : businessDayDueDate(new Date(row.requestedAt), tier).toISOString(),
+    }),
+  );
+  return { tier, allowance: CHANGE_REQUEST_ALLOWANCE[tier], used, periodLabel: range.label, rows: withDue };
 }
 
 export type SubmitChangeRequestResult = { ok: true; row: ChangeRequestRow } | { ok: false; reason: "unavailable" | "limit" };
