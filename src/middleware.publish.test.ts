@@ -101,6 +101,20 @@ describe("a published subdomain (ADR-0034)", () => {
     expect(res.headers.get("cache-control")).toBe("no-store, private");
   });
 
+  it("/privacy and /terms are public on a published subdomain, so a carrier reviewer can open them (issue #74)", async () => {
+    for (const path of ["/privacy", "/terms"]) {
+      const res = await middleware(request("alpha-roofing.customerready.app", path));
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("x-middleware-rewrite"), path).toContain(`/site${path}`);
+      expect(res.headers.get(`x-middleware-request-${INDEXABLE_HEADER}`), path).toBe("1");
+    }
+  });
+
+  it("/privacy and /terms stay behind the share token while a subdomain is unpublished (issue #74)", async () => {
+    published["alpha-roofing"] = null;
+    for (const path of ["/privacy", "/terms"]) expectRefused(await middleware(request("alpha-roofing.customerready.app", path)));
+  });
+
   it("a test-mode plan is not public while the constant is false", async () => {
     expectRefused(await middleware(request("test-roofing.customerready.app")));
   });

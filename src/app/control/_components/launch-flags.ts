@@ -121,6 +121,22 @@ export const LEAD_COUNT_LIVE = false as boolean;
 export const PUBLISH_LIVE = false as boolean;
 
 /**
+ * Issue #74, compliance review F1. The tenants whose site has a number we run
+ * that texts back (#12), registered as their own 10DLC sender. Only these
+ * sites' /privacy carries the texts and calls section, Twilio and the call
+ * and text periods, and only these serve /terms and link it in the footer.
+ * Every other site says nothing about texts, because nothing about texts is
+ * true for it. A slug is added in a reviewed commit when that tenant's number
+ * and campaign are set up, before the brand is submitted to Twilio. INV-7:
+ * none is added before Brendan approves the per-client 10DLC plan.
+ */
+export const SMS_SENDER_TENANTS: ReadonlySet<string> = new Set<string>();
+
+export function isSmsSender(slug: string, senders: ReadonlySet<string> = SMS_SENDER_TENANTS): boolean {
+  return senders.has(slug);
+}
+
+/**
  * ADR-0034. While false, a published site (on its customerready.app address
  * or a custom domain) serves `noindex, nofollow` in its header and its
  * `<meta name="robots">`. True sends `index, follow`. Brendan approves

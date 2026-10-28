@@ -47,6 +47,11 @@ describe("SG9: every sample page", () => {
     expect(html).not.toMatch(/\.sample-bar\{[^}]*display:none/);
   });
 
+  it.each(docs)("%s: the footer's /privacy and /terms links are dropped, since a sample is no one's sender (issue #74)", (_path, html) => {
+    expect(html).not.toContain('class="legal-links"');
+    expect(html).not.toMatch(/href="\/(privacy|terms)"/);
+  });
+
   it.each(docs)("%s: SG4(b) title, og:title and og:description begin \"Sample: \"", (_path, html) => {
     expect(html).toMatch(/<title>Sample: [^<]+<\/title>/);
     expect(html).toMatch(/<meta property="og:title" content="Sample: [^"]+">/);

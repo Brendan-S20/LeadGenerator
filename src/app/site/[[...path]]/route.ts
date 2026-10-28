@@ -14,6 +14,7 @@ import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/revie
 import { publishStore } from "@/app/_lib/publish/store";
 import { customDomainStillServes } from "@/app/_lib/domains/serving";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
+import { withTextTermsLink } from "@/app/_lib/legal/client-page-route";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -140,7 +141,7 @@ export async function GET(
   // response only when the tenant is live, paid and published on a public
   // surface with the switch on. Today every request is a preview, so this
   // returns the page unchanged with form-action 'none'.
-  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  const served = await serveWithLeadForm(withTextTermsLink(page, slug), slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   return htmlResponse(served.html, 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
@@ -180,7 +181,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
-  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  const served = await serveWithLeadForm(withTextTermsLink(page, slug), slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = PUBLIC_SITES_INDEXABLE;
   return htmlResponse(withRobotsMeta(served.html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
@@ -191,6 +192,6 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
-  const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
+  const served = await serveWithLeadForm(withTextTermsLink(page, slug), slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   return htmlResponse(withRobotsMeta(served.html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }

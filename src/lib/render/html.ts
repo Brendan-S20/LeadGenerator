@@ -201,6 +201,18 @@ export const PRIVATE_LINK_ONLY = "Only people with the link can see it.";
 export const PREVIEW_BANNER_LINE = `Not public. ${PRIVATE_LINK_ONLY}`;
 
 /**
+ * Issue #74 item 6: every page's footer links the site's own /privacy
+ * (`src/app/site/privacy`). A tenant that is a registered texting sender also
+ * links its /terms: the site route swaps this paragraph for
+ * `LEGAL_LINKS_WITH_TERMS_HTML` per response (`withTextTermsLink`), since
+ * the stored page does not know. Twilio and CTIA look for both on the
+ * sender's own site. A sample has no sender, so the sample document drops
+ * this paragraph by its class (`samples/_lib/document.ts`).
+ */
+export const LEGAL_LINKS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a></p>';
+export const LEGAL_LINKS_WITH_TERMS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a></p>';
+
+/**
  * The export pair, docs/copy-funnel-spec.md section 0.1, single-sourced here
  * like DISCLOSURE_GBP. INV-26 rules: two separate sentences, profile first
  * where both appear, EXPORT_PROFILE never runs alone, and no time window is
@@ -2402,6 +2414,8 @@ ${
 }
 
 /* footer + call bar */
+.legal-links{margin-top:6px}
+.legal-links a{color:var(--ink-muted)}
 footer{position:relative;background:var(--surface-alt);border-top:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};padding:calc(44px + var(--edge-h)) 0 40px;font-size:14px}
 footer::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--edge-h);background:var(--edge)}
 .fgrid{display:grid;gap:22px}
@@ -2774,6 +2788,7 @@ ${ownerBlockHtml}
   </div>
   <div class="wrap legal">
     <p>${esc(facts.legalName)}${licence ? ` &middot; ${esc(licence.kind)} #${esc(licence.number!)}` : ""}</p>
+    ${LEGAL_LINKS_HTML}
   </div>
 </footer>
 </body>

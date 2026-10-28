@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: October 23, 2026**
+**Effective date: October 27, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -10,6 +10,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 - We collect what you type into our forms, what you send us, and what we need to bill you.
 - We do not sell your information. We do not use it for ads.
+- We never share your mobile number or your agreement to get texts for anyone's marketing.
 - Our pages load no ads. They use Vercel Web Analytics to count visits. It sets no cookies and gives us nothing that identifies you.
 - The business sites we build load no analytics and no tracking scripts.
 - Your card number goes to Stripe. We never see it.
@@ -84,6 +85,20 @@ We may email a business once to show it a preview we built. That email comes fro
 
 We keep that list for good, even if you ask us to delete everything else. Deleting it would put you back on our list.
 
+### Texts and calls
+
+If you have a Growth or Command plan and turn on text alerts in your account, CustomerReady texts you about your own business: a missed call to your site's number, a new text from a customer, and a new request from your site. We text only the mobile number you give us, and only after you tick the box that asks.
+
+How often: it depends on how many calls and messages your business gets. Up to 20 texts a day.
+
+Msg & data rates may apply.
+
+Reply HELP for help or STOP to opt out. STOP ends all texts from us. You can also turn them off in your account or by writing to support@customerready.app. We send one text to confirm you are opted out, and nothing after it.
+
+We keep a record of when you agreed, the exact words you agreed to, and when you opted out.
+
+If your plan includes a phone number for your site, we keep a log of calls to it: the time, how long, the caller's number, and whether it was answered. Calls are not recorded unless you turn recording on, and then the caller hears a notice first.
+
 ## Cookies
 
 We use four cookies. None is used for ads or tracking.
@@ -109,10 +124,13 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Google | Finds your business listing when you look it up |
 | Google | Sends our email, including sign-in links |
 | Email providers | Send email about your account and our service |
+| Twilio | Runs the phone numbers on our sites, connects calls, and sends and receives texts |
 
 We also use a free photo library for some photos on sites. We download those photos to our own storage, so the library never learns who visits your site.
 
 We do not sell your information to anyone, and we do not share it for ads. We will share it if the law makes us.
+
+We never share your mobile number, or your agreement to get texts, with any other company or affiliate for its marketing or promotions. The only companies that see them are the ones that deliver our texts and calls, listed above, and only to deliver them.
 
 ## How long we keep it
 
@@ -129,6 +147,11 @@ We do not sell your information to anyone, and we do not share it for ads. We wi
 | The facts you confirmed, and who confirmed them | For good |
 | Reports you sent us that a fact was wrong, and your note | For good |
 | The do-not-email list | For good |
+| Call logs (time, length, caller number, answered or missed) | 2 years, or until you ask us to delete your account |
+| Call recordings, only if you turned recording on | 90 days |
+| Texts sent and received through your site's number | 2 years, or until you ask us to delete your account |
+| Your agreement to get texts, and your opt-out | For good |
+| The do-not-text list | For good |
 
 ## What you can ask us to do
 
@@ -138,7 +161,7 @@ Write to support@customerready.app and ask us to:
 - fix something that is wrong
 - delete your information
 
-We answer as soon as we reasonably can. We delete everything except the records in the "for good" rows above and records we need to keep for legal, security, billing or operational reasons. We keep those because they prove what you agreed to or told us, or because they stop us emailing you again.
+We answer as soon as we reasonably can. We delete everything except the records in the "for good" rows above and records we need to keep for legal, security, billing or operational reasons. We keep those because they prove what you agreed to or told us, or because they stop us emailing or texting you again.
 
 ## How we protect it
 

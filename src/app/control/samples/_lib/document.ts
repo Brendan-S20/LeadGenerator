@@ -51,6 +51,7 @@ const ROOT_RELATIVE_HREF = /(\shref=)(["'])(\/(?!\/)[^"']*)\2/g;
 const LD_JSON = /\n?<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 const CANONICAL = /\n?<link rel="canonical"[^>]*>/g;
 const ROBOTS_META = /\n?<meta name="robots"[^>]*>/g;
+const LEGAL_LINKS = /\n?\s*<p class="legal-links">[\s\S]*?<\/p>/g;
 
 function escAttr(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -95,6 +96,10 @@ export function sampleDocument(html: string, opts: SampleDocumentOptions): strin
   let out = html;
 
   out = out.replace(LD_JSON, "").replace(CANONICAL, "").replace(ROBOTS_META, "");
+  // Issue #74: a sample is no one's sender, and its business is fictional, so
+  // the footer's /privacy and /terms links (which would leave the sample, SG6)
+  // are dropped.
+  out = out.replace(LEGAL_LINKS, "");
 
   out = out.replace(/<title>([\s\S]*?)<\/title>/, (_w, title: string) => {
     const text = prefixed(unescHtml(title));

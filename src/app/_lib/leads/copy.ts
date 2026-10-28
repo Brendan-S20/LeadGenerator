@@ -32,6 +32,11 @@ export const LEAD_COPY = {
   LABEL_TOWN_OR_ZIP: "Town or ZIP (optional)",
   LABEL_VEHICLE: "Year, make and model (optional)",
   // ll3: LC-C1, C2, LC-I1, S2.
+  // Issue #74 item 7: this line bundles calls, texts and email in one
+  // agreement. It may never ship on a form whose requests get texts: Twilio
+  // error 30925 needs a separate, unticked box for texts alone. The PR that
+  // turns texting on changes this line and adds that box; nothing changes
+  // while `LEAD_CAPTURE_LIVE` is false.
   CONSENT_LINE:
     "By sending this, you let {business} call, text or email you about this request. CustomerReady runs this site for {business} and uses your details for nothing else.",
   NOTICE_LINK: "Privacy notice",
@@ -195,7 +200,39 @@ export interface PrivacyNotice {
   readonly version: string;
 }
 
-type Block = { readonly kind: "h1" | "h2" | "p"; readonly text: string };
+export type NoticeBlock = { readonly kind: "h1" | "h2" | "p"; readonly text: string };
+type Block = NoticeBlock;
+
+/**
+ * The form's part of the notice, P3 to P13 with their headings: what it
+ * collects, why, who gets it, how long it is kept. Shared with the client
+ * site's `/privacy` (issue #74), which carries the same lines while the form
+ * is live, so the two never drift.
+ */
+export function noticeFormBlocks(business: string, fields: readonly LeadFieldKey[]): Block[] {
+  const v = { business, days: String(LEAD_THROTTLE_CODE_RETENTION_DAYS) };
+  const p = (line: string): Block => ({ kind: "p", text: fill(line, v) });
+  const h = (line: string): Block => ({ kind: "h2", text: line });
+  return [
+    h(LEAD_COPY.NOTICE_H_COLLECTS),
+    p(LEAD_COPY.NOTICE_P3),
+    p(LEAD_COPY.NOTICE_P4),
+    ...(fields.includes("town_or_zip") ? [p(LEAD_COPY.NOTICE_P5A)] : []),
+    ...(fields.includes("vehicle") ? [p(LEAD_COPY.NOTICE_P5B)] : []),
+    p(LEAD_COPY.NOTICE_P6),
+    p(LEAD_COPY.NOTICE_P7),
+    p(LEAD_COPY.NOTICE_P7B),
+    h(LEAD_COPY.NOTICE_H_WHY),
+    p(LEAD_COPY.NOTICE_P8),
+    h(LEAD_COPY.NOTICE_H_WHO),
+    p(LEAD_COPY.NOTICE_P9),
+    p(LEAD_COPY.NOTICE_P10),
+    p(LEAD_COPY.NOTICE_P11),
+    h(LEAD_COPY.NOTICE_H_KEPT),
+    p(LEAD_COPY.NOTICE_P12),
+    p(LEAD_COPY.NOTICE_P13),
+  ];
+}
 
 /**
  * LF1, ll3b P0 to P17: a fixed template from the record, no model. Null when
@@ -210,23 +247,7 @@ export function privacyNotice(input: NoticeInput): PrivacyNotice | null {
     { kind: "h1", text: LEAD_COPY.NOTICE_TITLE },
     p(LEAD_COPY.NOTICE_P1),
     ...input.entityLines.map((line) => ({ kind: "p" as const, text: line })),
-    h(LEAD_COPY.NOTICE_H_COLLECTS),
-    p(LEAD_COPY.NOTICE_P3),
-    p(LEAD_COPY.NOTICE_P4),
-    ...(input.fields.includes("town_or_zip") ? [p(LEAD_COPY.NOTICE_P5A)] : []),
-    ...(input.fields.includes("vehicle") ? [p(LEAD_COPY.NOTICE_P5B)] : []),
-    p(LEAD_COPY.NOTICE_P6),
-    p(LEAD_COPY.NOTICE_P7),
-    p(LEAD_COPY.NOTICE_P7B),
-    h(LEAD_COPY.NOTICE_H_WHY),
-    p(LEAD_COPY.NOTICE_P8),
-    h(LEAD_COPY.NOTICE_H_WHO),
-    p(LEAD_COPY.NOTICE_P9),
-    p(LEAD_COPY.NOTICE_P10),
-    p(LEAD_COPY.NOTICE_P11),
-    h(LEAD_COPY.NOTICE_H_KEPT),
-    p(LEAD_COPY.NOTICE_P12),
-    p(LEAD_COPY.NOTICE_P13),
+    ...noticeFormBlocks(input.business, input.fields),
     h(LEAD_COPY.NOTICE_H_CHOICES),
     p(LEAD_COPY.NOTICE_P14),
     h(LEAD_COPY.NOTICE_H_TRACKING),

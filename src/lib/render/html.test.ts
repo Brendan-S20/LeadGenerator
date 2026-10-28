@@ -26,6 +26,7 @@ import {
   SAMPLE_REVIEWS_LEAD,
   SAMPLE_REVIEWS_TEXT,
   wrappedLines,
+  LEGAL_LINKS_HTML,
 } from "./html";
 
 /**
@@ -685,6 +686,17 @@ describe("cross-page consistency", () => {
   ];
   const at = (activePath: string) =>
     renderSite({ facts, plan: multiPlan, pages: multiPages, activePath, siteUrl: "https://example.test" });
+
+  it("links the site's own /privacy in the footer of every page (issue #74)", () => {
+    for (const path of ["/", "/about"]) {
+      const html = at(path);
+      const footer = html.slice(html.indexOf("<footer>"), html.indexOf("</footer>"));
+      expect(footer, path).toContain(LEGAL_LINKS_HTML);
+      expect(LEGAL_LINKS_HTML).toContain('href="/privacy"');
+      // /terms is added per response for a registered sender only (client-page-route).
+      expect(LEGAL_LINKS_HTML).not.toContain('href="/terms"');
+    }
+  });
 
   it("points the call bar's section link at the page that carries the section", () => {
     expect(at("/")).toContain('<a href="#pricing">Prices</a>');
