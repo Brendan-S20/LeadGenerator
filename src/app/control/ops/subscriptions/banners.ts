@@ -89,7 +89,7 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
     case "signin_sent":
       return sent
         ? { tone: "ok", text: `A sign-in link was sent to ${slug}'s account address on file.` }
-        : { tone: "warn", text: `The sign-in link to ${slug} did not send. A failed send does not count against the 10 a day, only toward the ${RESEND_ATTEMPTS_PER_24_H} attempts a day.` };
+        : { tone: "warn", text: `The sign-in link to ${slug} did not send. A failed send does not count against the ${RESEND_PER_24_H} a day, only toward the ${RESEND_ATTEMPTS_PER_24_H} attempts a day.` };
   }
 }
 
