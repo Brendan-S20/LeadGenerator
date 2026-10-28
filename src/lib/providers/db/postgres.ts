@@ -60,6 +60,7 @@ import {
 } from "./rules";
 import {
   CUSTOMER_SUBSCRIPTION_STATES,
+  OWNER_SITES_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   STOCK_MEDIA_SLOT,
@@ -300,6 +301,7 @@ const SubWithSlugRaw = SubRaw.extend({ tenants: z.object({ slug: z.string() }) }
 const PLAN_HELD = ["active", "past_due"] as const;
 const TenantPlaceRow = z.object({ id: z.string(), place_id: z.string().nullable() });
 const TenantIdRow = z.object({ tenant_id: z.string() });
+const SlugJoinRow = z.object({ tenants: z.object({ slug: z.string() }) });
 /** Tenants read per shared place id. One business with more slugs than this is a case for a person. */
 const PLACE_TWIN_LIMIT = 50;
 
@@ -1574,6 +1576,26 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
               .limit(1),
           );
           return held.length > 0;
+        }),
+
+      // Issue #85. Same exact match on the normalized address as
+      // planHeldElsewhere; the join returns the slug and nothing else.
+      slugsByOwnerEmail: (ownerEmail) =>
+        run("subscriptions.slugsByOwnerEmail", async () => {
+          const op = "subscriptions.slugsByOwnerEmail";
+          const email = normalizeEmail(ownerEmail);
+          if (email === "") return [];
+          const raws = await rows(
+            op,
+            SlugJoinRow,
+            client
+              .from("subscriptions")
+              .select("tenants!inner(slug)")
+              .eq("owner_email", email)
+              .order("tenant_id", { ascending: true })
+              .limit(OWNER_SITES_LIMIT),
+          );
+          return raws.map((raw) => raw.tenants.slug).sort();
         }),
     },
 

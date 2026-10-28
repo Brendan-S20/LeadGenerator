@@ -247,6 +247,8 @@ reason.
 ### 4.1 `magic_link`
 
 Also used by the slice 6 operator "resend sign-in link" control.
+Also sent by the signed-out `/account` link request (issue #85), only to the address a claimed site
+already names as its owner, one link per owned site.
 
 **Subject:** `Your CustomerReady sign-in link`
 

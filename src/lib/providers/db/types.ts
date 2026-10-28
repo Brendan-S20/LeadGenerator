@@ -612,7 +612,18 @@ export interface SubscriptionsTable {
    * slug or address, so it does not widen what a tenant can see.
    */
   planHeldElsewhere(slug: string, ownerEmails: readonly string[]): Promise<boolean>;
+  /**
+   * Issue #85: the slugs whose subscription names `ownerEmail` as its owner
+   * (trimmed, lowercased, matched exactly), sorted, at most
+   * `OWNER_SITES_LIMIT`. Only the /account sign-in link request reads it, to
+   * mail each owned site's link to that same address; it returns slugs and
+   * nothing else, and the caller never shows them.
+   */
+  slugsByOwnerEmail(ownerEmail: string): Promise<string[]>;
 }
+
+/** The most sites one owner email is answered for (issue #85). */
+export const OWNER_SITES_LIMIT = 20;
 
 // ------------------------------------------------ accounts, account_sessions
 

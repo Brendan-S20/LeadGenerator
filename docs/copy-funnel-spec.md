@@ -865,6 +865,28 @@ It also needs its own email, because `subscription_canceled` covers only the cus
 long-lived, and one sentence is too thin for that. Growth recommends cancel: no invoice keeps piling
 up on a card that stopped working, which is the surprise this buyer expects from a vendor.
 
+## 6.3 Signed out, the sign-in link request (issue #85)
+
+**[DRAFTED 2026-10-28, issue #85. APPROVED AS DRAFTED by compliance 2026-10-28 (docs/03, INV-28,
+Amendment 2026-10-28).]** Wired in
+`src/app/_lib/accounts/copy.ts`, rendered by `src/app/control/account/sign-in-form.tsx`. The heading
+"Not signed in" and the error lines do not change. The old line "Use the link from your claim email,
+or claim your site again to get a fresh one." is replaced by the form.
+
+Intro:
+> Enter the email you used to claim your site. We'll send you a link to sign in.
+
+Field label: **Your email**. Button: **Send me a sign-in link**.
+
+The reply, the same for every request (an owned address, an unknown one, a malformed one, a
+throttled one, a deployment that cannot send):
+> If that email owns a CustomerReady site, a sign-in link is on its way. It works once and expires in
+> 15 minutes.
+
+The second sentence is `magicLinkWorksOnceLine()`, cut from the wired `magic_link` version 2, so the
+minutes come from `MAGIC_LINK_TTL_SECONDS` and are never typed. The email itself is the approved
+`magic_link`, unchanged. No password is mentioned or asked for.
+
 ## 7. Cancel confirmation
 
 [changed 2026-09-22: the export pair added, because this is the screen where the buyer finds out

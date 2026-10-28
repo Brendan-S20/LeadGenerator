@@ -6460,6 +6460,21 @@ commit that changes its card.**
 - **T5.** Proof that it was delivered to a test tenant end to end: a walkthrough or screenshots, per
   rule 5.
 
+**Amendment 2026-10-28, issue #85: the signed-out sign-in link request. Approved 2026-10-28 by this
+office, with condition 1 (the daily cap per address) built in.** A returning owner types an address on
+signed-out `/account` (`src/app/_lib/accounts/account-link.ts`). A link goes only to an address that a
+claimed site already names as `owner_email`, one approved `magic_link` per owned site, skipping a
+sample (SG1) and a held tenant (PB1). The path writes no owner; only `/account/verify` does, and its
+owner check, the 15-minute lifetime and single use through `magic_link_uses` are unchanged. Every
+request gets the same redirect and the same one reply, and the lookup and any send run after the
+response, so no address learns whether it owns a site from the words, the status or the timing.
+Throttled at 10 requests per client address and 3 per typed address per hour (`account-link:ip:`,
+`account-link:email:`), and at 6 per typed address per day (`account-link:email-day:`), so a stranger
+who knows an owner's address cannot make us mail that owner more than that; over any limit nothing is
+sent and the reply does not change. The client key is the first `x-forwarded-for` entry, which is
+trustworthy only on Vercel; hosting elsewhere reopens this clause. No password,
+no new secret, no new auth service. Nothing here loosens L8 or any clause above.
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.

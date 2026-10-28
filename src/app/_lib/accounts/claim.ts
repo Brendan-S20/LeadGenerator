@@ -32,8 +32,8 @@ export type RequestMagicLinkResult =
   | { ok: true; email: string }
   | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "rate_limited" | "email_unavailable" };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EMAIL_MAX = 254;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_MAX = 254;
 
 /** Links per hour. Per slug covers the prospect, per address covers the inbox. */
 export const MAGIC_LINKS_PER_SLUG_PER_HOUR = 5;

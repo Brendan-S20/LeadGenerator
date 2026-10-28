@@ -51,6 +51,25 @@ export function claimSentLine(ttlSeconds?: number): string {
 }
 
 /**
+ * Signed-out /account, issue #85: the one way back in without a claim link.
+ * docs/copy-funnel-spec.md section 6.3, approved as drafted by compliance
+ * 2026-10-28 (docs/03, INV-28, Amendment 2026-10-28).
+ */
+export const ACCOUNT_SIGN_IN_INTRO = "Enter the email you used to claim your site. We'll send you a link to sign in.";
+export const ACCOUNT_SIGN_IN_LABEL = "Your email";
+export const ACCOUNT_SIGN_IN_BUTTON = "Send me a sign-in link";
+
+/**
+ * The one reply to every request, whatever the address and whatever was
+ * sent, so the page never says whether an address owns a site. Its second
+ * sentence is the wired `magic_link` version 2's works-once sentence, so the
+ * page and the email agree on the minutes.
+ */
+export function accountLinkReplyLine(ttlSeconds?: number): string {
+  return `If that email owns a CustomerReady site, a sign-in link is on its way. ${magicLinkWorksOnceLine(ttlSeconds)}`;
+}
+
+/**
  * The account page's published panel, INV-28 ruling 2026-09-27 (sprint gg)
  * item 3. Renders only when the preview link is non-null: without it, "the
  * private link below" points at nothing. Its second sentence is the ladder

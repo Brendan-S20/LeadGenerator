@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
-import type { SubscriptionFields, SubscriptionRow } from "@/lib/providers/db/types";
+import { OWNER_SITES_LIMIT, type SubscriptionFields, type SubscriptionRow } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { holdsPlan, normalizeOwnerEmail, sameBusiness } from "./same-business";
 import type { SubscriptionState } from "./state";
@@ -227,6 +227,25 @@ export async function businessPlanHeldElsewhere(slug: string, ownerEmails: reado
     if (emails.some((email) => sameBusiness({ ownerEmail: email, placeId: null }, { ownerEmail: record.ownerEmail, placeId: null }))) return true;
   }
   return false;
+}
+
+/**
+ * Issue #85: the slugs whose record names `ownerEmail` as the owner, sorted,
+ * at most `OWNER_SITES_LIMIT`. For the /account sign-in link request only,
+ * which mails each one's link to that same address and shows nothing.
+ * Postgres: `subscriptions.slugsByOwnerEmail`. Files: every record, by owner
+ * email.
+ */
+export async function subscriptionSlugsByOwnerEmail(ownerEmail: string, root: StoreRoot = defaultStoreRoot()): Promise<string[]> {
+  if (BACKEND === "postgres") return storeDb().subscriptions.slugsByOwnerEmail(ownerEmail);
+  const email = normalizeOwnerEmail(ownerEmail);
+  if (email === null) return [];
+  const owned: string[] = [];
+  for (const slug of await listSubscriptionSlugs(root)) {
+    if (owned.length >= OWNER_SITES_LIMIT) break;
+    if (normalizeOwnerEmail((await loadSubscription(slug, root)).ownerEmail) === email) owned.push(slug);
+  }
+  return owned;
 }
 
 /**

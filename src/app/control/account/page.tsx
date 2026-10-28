@@ -35,6 +35,8 @@ import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/revi
 import { publishLine } from "@/app/_lib/publish/copy";
 import { PublishSection } from "./publish";
 import { publishAction } from "./publish-actions";
+import { SIGN_IN_CSS, SignedOutView } from "./sign-in-form";
+import { requestAccountLinkAction } from "./sign-in-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -51,7 +53,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string }>;
+  searchParams: Promise<{ error?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; link?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -60,10 +62,8 @@ export default async function AccountPage({
     return (
       <main className="account np-container-narrow">
         <style>{ACCOUNT_CSS}</style>
-        <p className="np-eyebrow">CustomerReady</p>
-        <h1 className="np-h1">Not signed in</h1>
-        <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
-        {errorMessage(q.error)}
+        <style>{SIGN_IN_CSS}</style>
+        <SignedOutView linkSent={q.link === "sent"} error={errorMessage(q.error)} action={requestAccountLinkAction} />
       </main>
     );
   }

@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { tierById } from "@/lib/providers/billing";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, saveSubscription, subscriptionSlugsByOwnerEmail } from "@/app/_lib/billing/store";
 import type { ReceiptRow, SubscriptionFields } from "./types";
 
 const pinnedBackend = vi.hoisted(() => {
@@ -120,5 +120,15 @@ describe.skipIf(!config)("subscriptions.live and the receipts ledger on scratch 
     await saveSubscription({ ...(await loadSubscription(SLUG)), live: null });
     expect((await loadSubscription(SLUG)).live).toBeNull();
     expect(await s.sql("select live from subscriptions")).toEqual([{ live: null }]);
+  });
+  it("issue #85: slugsByOwnerEmail returns the owned slugs only, by the normalized address, through the app's store too", async () => {
+    const s = stack();
+    for (const slug of ["acme-hvac", "acme-plumbing", "other-roofing"]) await ensureTenant(slug, s.db);
+    await s.db.subscriptions.upsert("acme-hvac", { ...FIELDS, ownerEmail: "owner@acme.test" });
+    await s.db.subscriptions.upsert("acme-plumbing", { ...FIELDS, ownerEmail: "owner@acme.test" });
+    await s.db.subscriptions.upsert("other-roofing", { ...FIELDS, ownerEmail: "someone@else.test" });
+    expect(await s.db.subscriptions.slugsByOwnerEmail(" Owner@ACME.test ")).toEqual(["acme-hvac", "acme-plumbing"]);
+    expect(await s.db.subscriptions.slugsByOwnerEmail("nobody@acme.test")).toEqual([]);
+    expect(await subscriptionSlugsByOwnerEmail("owner@acme.test")).toEqual(["acme-hvac", "acme-plumbing"]);
   });
 });
