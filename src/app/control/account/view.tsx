@@ -436,6 +436,7 @@ export const ACCOUNT_CSS = `
 .change-allowance{margin:0;padding:8px 10px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);
   font-size:13px;font-weight:800;text-align:right;min-width:160px}
 .change-promise{margin:0 0 14px}
+.change-due{font-weight:700}
 .change-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
 .change-form label{display:grid;gap:6px;font-weight:800;font-size:14px}
 .change-form input,.change-form textarea{width:100%;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);

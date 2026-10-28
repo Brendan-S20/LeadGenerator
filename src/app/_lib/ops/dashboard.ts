@@ -13,6 +13,7 @@ import { lifecycleLedger, lifecycleNeedsAttention, type LifecycleLedger } from "
 import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
 import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
+import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-requests";
 import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
@@ -112,6 +113,11 @@ export interface NeedsAttentionView {
    */
   readonly factCorrections?: AttentionGroup;
   readonly unnotified: AttentionGroup;
+  /**
+   * Open owner change requests one business day or less from due, or past it
+   * (issue #63). Always set by `collectDashboard`; optional for hand-built views.
+   */
+  readonly changeRequestsDue?: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
 }
@@ -164,6 +170,8 @@ export interface DashboardDeps {
    * the attestation store's per-tenant read.
    */
   readonly factCorrectionsFor?: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null;
+  /** Open change requests with due dates (issue #63). Defaults to the /ops queue's read. */
+  readonly changeRequestsOpen?: (now: Date) => Promise<readonly OpsChangeRequestRow[]>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -488,6 +496,36 @@ function activityFrom(
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, ACTIVITY_LIMIT);
 }
 
+/**
+ * Issue #63: an open change request one business day from due, or late, is an
+ * ops alert. A failed read says so rather than showing an empty queue.
+ */
+export async function changeRequestsDueGroup(
+  now: Date,
+  read: (now: Date) => Promise<readonly OpsChangeRequestRow[]>,
+): Promise<AttentionGroup> {
+  let open: readonly OpsChangeRequestRow[];
+  try {
+    open = await read(now);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return { modeled: true, rows: [], problem: `The change request read failed (${reason}), so due requests cannot be listed.` };
+  }
+  return {
+    modeled: true,
+    rows: open
+      .filter((row) => row.urgency !== "on_track")
+      .map((row) => ({
+        slug: row.request.slug,
+        primary: row.request.slug,
+        secondary: `${row.urgency === "late" ? "Late" : "Due within 1 business day"}: ${row.request.summary} (${row.tier}, due ${row.dueAt.slice(0, 10)})`,
+        at: row.dueAt,
+        href: "/ops/change-requests",
+        cli: "make the change, then Mark done in /ops/change-requests",
+      })),
+  };
+}
+
 export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps: DashboardDeps = {}): Promise<DashboardView> {
   const backend = deps.backend ?? selectDataBackend();
   const now = (deps.now ?? (() => new Date()))();
@@ -590,7 +628,20 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
         })();
   const factCorrections = await factCorrectionsGroup(prospects, correctionsRead, now);
 
-  const groups = [stockPendingGroup, ownerPendingGroup, qaGroup, lifecycle, rebuiltNotices, ownerLedger, stockTakedown, factCorrections, unnotified];
+  const changeRequestsDue = await changeRequestsDueGroup(now, deps.changeRequestsOpen ?? ((at) => listOpenChangeRequests({ now: at })));
+
+  const groups = [
+    stockPendingGroup,
+    ownerPendingGroup,
+    qaGroup,
+    lifecycle,
+    rebuiltNotices,
+    ownerLedger,
+    stockTakedown,
+    factCorrections,
+    changeRequestsDue,
+    unnotified,
+  ];
   const needsAttention: NeedsAttentionView = {
     stockPending: stockPendingGroup,
     ownerPending: ownerPendingGroup,
@@ -600,6 +651,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     ownerLedger,
     stockTakedown,
     factCorrections,
+    changeRequestsDue,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };
