@@ -209,6 +209,7 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "photo_link":
     case "photos_up":
     case "site_rebuilt":
+    case "preview_link":
     case "stock_photo_removed":
     case "lead_received":
       return { subject: message.data.subject, text: message.data.text };
