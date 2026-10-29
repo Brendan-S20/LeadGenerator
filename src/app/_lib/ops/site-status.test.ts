@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { SubscriptionState } from "@/app/_lib/billing/state";
 import type { PublishState, PublishStore } from "@/app/_lib/publish/store";
 import type { PublishEventRow, TenantDomainRow, TenantStatus } from "@/lib/providers/db/types";
 import { KpiTiles } from "@/app/control/ops/_components/dashboard-sections";
@@ -21,6 +22,8 @@ import {
 
 const AT = "2026-10-20T12:00:00.000Z";
 const state = (status: TenantStatus, publishedAt: string | null = null): PublishState => ({ status, publishedAt });
+/** A plan record: a paid state carries TEST mode unless told otherwise, as the store writes it. */
+const plan = (s: SubscriptionState, live: boolean | null = s === "none" || s === "claimed" ? null : false) => ({ state: s, live });
 
 function domain(slug: string, d: string, status: TenantDomainRow["status"]): TenantDomainRow {
   return { slug, domain: d, status, records: [], lastCheckedAt: null, verifiedAt: null, createdAt: AT, ssl: null };
@@ -28,31 +31,38 @@ function domain(slug: string, d: string, status: TenantDomainRow["status"]): Ten
 
 describe("publishStatusOf", () => {
   it("reads preview as preview", () => {
-    expect(publishStatusOf(state("preview"), "none", null)).toEqual({ bucket: "preview", cause: null, publishedAt: null });
+    expect(publishStatusOf(state("preview"), plan("none"), null)).toEqual({ bucket: "preview", cause: null, publishedAt: null });
   });
 
   it("reads live only when published and the plan serves", () => {
-    expect(publishStatusOf(state("live", AT), "active", null).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), "past_due", null).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), "canceled", null)).toEqual({ bucket: "offline", cause: "not served: plan canceled", publishedAt: AT });
-    expect(publishStatusOf(state("live", null), "active", null)).toMatchObject({ bucket: "offline", cause: "no publish date" });
+    expect(publishStatusOf(state("live", AT), plan("active"), null).bucket).toBe("live");
+    expect(publishStatusOf(state("live", AT), plan("past_due"), null).bucket).toBe("live");
+    expect(publishStatusOf(state("live", AT), plan("canceled"), null)).toEqual({ bucket: "offline", cause: "not served: plan canceled", publishedAt: AT });
+    expect(publishStatusOf(state("live", null), plan("active"), null)).toMatchObject({ bucket: "offline", cause: "no publish date" });
+  });
+
+  it("reads a paid plan with an unknown mode as offline, as 0035 and 0039 serve nothing then", () => {
+    expect(publishStatusOf(state("live", AT), plan("active", true), null).bucket).toBe("live");
+    expect(publishStatusOf(state("live", AT), plan("active", null), null)).toEqual({ bucket: "offline", cause: "not served: plan mode unknown", publishedAt: AT });
+    expect(publishStatusOf(state("live", AT), plan("past_due", null), null).bucket).toBe("offline");
+    expect(publishStatusOf(state("live", AT), plan("active", null), null, { result: "outreach" }).bucket).toBe("offline");
   });
 
   it("reads an unbought outreach publish as live, and a bought-then-canceled one as offline", () => {
-    expect(publishStatusOf(state("live", AT), "none", null, { result: "outreach" })).toEqual({ bucket: "live", cause: "outreach, not bought", publishedAt: AT });
-    expect(publishStatusOf(state("live", AT), "claimed", null, { result: "outreach" }).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), "canceled", null, { result: "outreach" }).bucket).toBe("offline");
-    expect(publishStatusOf(state("live", AT), "none", null, null).cause).toBe("not served: plan none");
+    expect(publishStatusOf(state("live", AT), plan("none"), null, { result: "outreach" })).toEqual({ bucket: "live", cause: "outreach, not bought", publishedAt: AT });
+    expect(publishStatusOf(state("live", AT), plan("claimed"), null, { result: "outreach" }).bucket).toBe("live");
+    expect(publishStatusOf(state("live", AT), plan("canceled"), null, { result: "outreach" }).bucket).toBe("offline");
+    expect(publishStatusOf(state("live", AT), plan("none"), null, null).cause).toBe("not served: plan none");
   });
 
   it("names the cause of every offline status", () => {
-    expect(publishStatusOf(state("paused", AT), "none", { result: "operator_hold" }).cause).toBe("operator hold");
-    expect(publishStatusOf(state("paused", AT), "none", { result: "owner_takedown_request" }).cause).toBe("take-down request");
-    expect(publishStatusOf(state("paused", AT), "active", null).cause).toBe("paused");
-    expect(publishStatusOf(state("publishing"), "active", null).cause).toBe("publish did not finish");
-    expect(publishStatusOf(state("closed", AT), "canceled", null).cause).toBe("closed");
-    expect(publishStatusOf(state("offboarding", AT), "canceled", { result: "canceled" }).cause).toBe("plan canceled");
-    expect(publishStatusOf(state("offboarding", AT), "canceled", null).cause).toBe("offboarding");
+    expect(publishStatusOf(state("paused", AT), plan("none"), { result: "operator_hold" }).cause).toBe("operator hold");
+    expect(publishStatusOf(state("paused", AT), plan("none"), { result: "owner_takedown_request" }).cause).toBe("take-down request");
+    expect(publishStatusOf(state("paused", AT), plan("active"), null).cause).toBe("paused");
+    expect(publishStatusOf(state("publishing"), plan("active"), null).cause).toBe("publish did not finish");
+    expect(publishStatusOf(state("closed", AT), plan("canceled"), null).cause).toBe("closed");
+    expect(publishStatusOf(state("offboarding", AT), plan("canceled"), { result: "canceled" }).cause).toBe("plan canceled");
+    expect(publishStatusOf(state("offboarding", AT), plan("canceled"), null).cause).toBe("offboarding");
   });
 });
 

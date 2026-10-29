@@ -1,5 +1,4 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { servesPlanState } from "@/app/_lib/publish/publish";
 import { OUTREACH_RESULT } from "@/app/_lib/publish/outreach";
 import { publishStore, type PublishState, type PublishStore } from "@/app/_lib/publish/store";
@@ -16,8 +15,8 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  *
  * "live" means the stored record says the public host serves the site: status
  * `live`, `published_at` set, and a plan state the serving functions accept
- * (`servesPlanState`, migration 0035), or an outreach publish nobody has
- * bought yet (0039's outreach branch). A `live` status whose plan no longer
+ * (`servesPlanState`, migration 0035) with a known mode (`live` not null), or
+ * an outreach publish nobody has bought yet (0039's outreach branch). A `live` status whose plan no longer
  * serves reads offline, with the plan as the cause, because that is what a
  * visitor gets.
  */
@@ -75,11 +74,12 @@ const OFFLINE_CAUSE: Readonly<Record<string, string>> = {
 /** The publish bucket and cause from the stored records. Pure. */
 export function publishStatusOf(
   state: PublishState,
-  planState: SubscriptionState,
+  plan: Pick<SubscriptionRecord, "state" | "live">,
   lastUnpublish: Pick<PublishEventRow, "result"> | null,
   lastPublish: Pick<PublishEventRow, "result"> | null = null,
 ): PublishStatus {
   const publishedAt = state.publishedAt;
+  const planState = plan.state;
   switch (state.status) {
     case "preview":
       return { bucket: "preview", cause: null, publishedAt };
@@ -89,6 +89,8 @@ export function publishStatusOf(
         return { bucket: "live", cause: "outreach, not bought", publishedAt };
       }
       if (!servesPlanState(planState)) return { bucket: "offline", cause: `not served: plan ${planState.replace("_", " ")}`, publishedAt };
+      // 0035 and 0039 serve a paid plan only with a known mode (`s.live is not null`).
+      if (plan.live === null) return { bucket: "offline", cause: "not served: plan mode unknown", publishedAt };
       return { bucket: "live", cause: null, publishedAt };
     case "publishing":
       return { bucket: "offline", cause: "publish did not finish", publishedAt };
@@ -179,7 +181,7 @@ export async function loadSiteStatuses(
       const lastUnpublish = offline ? await store.latestEvent(slug, "unpublish") : null;
       const lastPublish = state.status === "live" ? await store.latestEvent(slug, "publish") : null;
       bySlug.set(slug, {
-        publish: publishStatusOf(state, sub.state, lastUnpublish, lastPublish),
+        publish: publishStatusOf(state, sub, lastUnpublish, lastPublish),
         plan: planStatusOf(sub, state.status, lastUnpublish),
         domain,
       });
