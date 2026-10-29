@@ -1912,6 +1912,8 @@ export interface ChangeRequestRow {
   readonly requestedAt: string;
   readonly statusChangedAt: string | null;
   readonly createdAt: string;
+  /** 0040: the fact edit that closed this request, or null. */
+  readonly closedByEditId: string | null;
 }
 
 export interface ChangeRequestsTable {
@@ -1923,8 +1925,56 @@ export interface ChangeRequestsTable {
   listForTenant(slug: string): Promise<ChangeRequestRow[]>;
   /** Ops queue: every received or in-progress request, oldest first, across tenants. */
   listForOpsOpen(): Promise<ChangeRequestRow[]>;
-  /** Changes one row's status by tenant slug and id. False when the row is not this tenant's. */
-  updateStatus(slug: string, id: string, status: ChangeRequestStatus, at: Date): Promise<boolean>;
+  /** Ops view (0040): the most recently done requests across tenants, newest first, at most `limit`. */
+  listForOpsRecentDone(limit: number): Promise<ChangeRequestRow[]>;
+  /**
+   * Changes one row's status by tenant slug and id. False when the row is not
+   * this tenant's. `closedByEditId` (0040) records the fact edit that closed
+   * it: only with `done`, only once, only an edit of this tenant naming this
+   * request (`constraint` otherwise).
+   */
+  updateStatus(slug: string, id: string, status: ChangeRequestStatus, at: Date, closedByEditId?: string | null): Promise<boolean>;
+}
+
+// ------------------------------------------------------------ fact edits (0040)
+//
+// Issue #99, ADR-0039: an operator's fact edit from /ops, recorded. Field
+// names, stage, source and digests; never a value.
+
+export type FactEditStage = "pre_claim" | "post_claim";
+export type FactEditSource =
+  | "business_website"
+  | "public_registry"
+  | "business_request"
+  | "owner_correction"
+  | "owner_change_request"
+  | "owner_contact";
+
+export interface FactEditInsert {
+  readonly operatorId: string;
+  readonly operatorName: string;
+  readonly stage: FactEditStage;
+  readonly source: FactEditSource;
+  readonly fields: readonly string[];
+  /** sha256 of the canonical facts before and after (`factsDigest`). */
+  readonly factsBefore: string;
+  readonly factsAfter: string;
+  readonly correctionId: string | null;
+  readonly changeRequestId: string | null;
+  readonly createdAt: Date;
+}
+
+export interface FactEditRow extends Omit<FactEditInsert, "createdAt"> {
+  readonly id: string;
+  readonly slug: string;
+  readonly createdAt: string;
+}
+
+export interface FactEditsTable {
+  /** Records one edit for this tenant. `not_found` for an unknown slug; `constraint` for another tenant's report or request. */
+  insert(slug: string, input: FactEditInsert): Promise<FactEditRow>;
+  /** This tenant's edits, newest first. An unknown slug is an empty list. */
+  listBySlug(slug: string): Promise<FactEditRow[]>;
 }
 
 // ------------------------------------------------------------ site offers (0037)
@@ -2062,6 +2112,8 @@ export interface Db {
   readonly siteLeads: SiteLeadsTable;
   /** `change_requests` (0026): after-purchase owner site changes. Tenant-keyed. */
   readonly changeRequests: ChangeRequestsTable;
+  /** `fact_edits` (0040, issue #99): operator fact edits, recorded. Tenant-keyed, append-only. */
+  readonly factEdits: FactEditsTable;
   /** `tenant_domains` and `tenant_domain_events` (0027): the owner's own domain. Tenant-keyed; listForOps is fenced. */
   readonly tenantDomains: TenantDomainsTable;
   /** `publish_reviews` and `publish_events` (0032): owner review and the publish ledger. Tenant-keyed. */

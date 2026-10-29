@@ -112,6 +112,13 @@ const DOMAINS_ACT_ROUTE = join(OPS_ROUTES, "domains/act/route.ts");
  * allowlist addition, approved by Product's ruling of 2026-10-28 (docs/03).
  */
 const PUBLISHING_ACT_ROUTE = join(OPS_ROUTES, "publishing/act/route.ts");
+/**
+ * Issue #99, ADR-0039: an operator's fact edit and the browser resolution of an
+ * owner's fact report, one route (`facts/act/route.ts`). A clause 5 allowlist
+ * addition, held for this office's review with the INV-9 wording for edits
+ * before and after a claim.
+ */
+const FACTS_ACT_ROUTE = join(OPS_ROUTES, "facts/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -122,6 +129,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   INTAKE_ACT_ROUTE,
   DOMAINS_ACT_ROUTE,
   PUBLISHING_ACT_ROUTE,
+  FACTS_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -160,6 +168,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/intake/act",
   "/ops/domains/act",
   "/ops/publishing/act",
+  "/ops/facts/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);

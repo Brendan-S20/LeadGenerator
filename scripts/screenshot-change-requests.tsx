@@ -44,6 +44,7 @@ function row(slug: string, summary: string, requestedAt: string, status: ChangeR
     requestedAt,
     statusChangedAt: null,
     createdAt: requestedAt,
+    closedByEditId: null,
   };
 }
 
@@ -61,7 +62,7 @@ function ownerView(tier: TierId, rows: ChangeRequestRow[], used: number): OwnerC
 
 function opsRow(r: ChangeRequestRow, tier: TierId): OpsChangeRequestRow {
   const due = businessDayDueDate(new Date(r.requestedAt), tier);
-  return { request: r, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, NOW) };
+  return { request: r, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, NOW), edits: [] };
 }
 
 async function main(): Promise<void> {

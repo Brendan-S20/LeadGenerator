@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { DbError } from "./errors";
 import type { ChangeRequestRow, ChangeRequestsTable, ChangeRequestStatus, TenantRow } from "./types";
-import { validChangeRequestId, validChangeRequestInsert, validChangeRequestStatus } from "./change-requests";
+import { validChangeRequestId, validChangeRequestInsert, validChangeRequestStatus, validRecentLimit } from "./change-requests";
 
 export interface FakeChangeRequestsContext {
   tenantOrThrow(op: string, slug: string): TenantRow;
   tenantBySlug(slug: string): TenantRow | undefined;
   slugOf(tenantId: string): string;
+  /** 0040's link rule: the edit's tenant and the request it names, or null for no such edit. */
+  editLink?(editId: string): { tenantId: string; changeRequestId: string | null } | null;
 }
 
 interface ChangeRequestRecord {
@@ -20,11 +22,14 @@ interface ChangeRequestRecord {
   readonly requestedAt: number;
   readonly statusChangedAt: number | null;
   readonly createdAt: number;
+  readonly closedByEditId: string | null;
 }
 
 export interface FakeChangeRequests {
   readonly changeRequests: ChangeRequestsTable;
   count(): number;
+  /** The tenant id of a request, or null: 0040's same-tenant rule for fact edits. */
+  tenantOf(id: string): string | null;
 }
 
 export function fakeChangeRequests(ctx: FakeChangeRequestsContext, now: () => Date): FakeChangeRequests {
@@ -42,11 +47,13 @@ export function fakeChangeRequests(ctx: FakeChangeRequestsContext, now: () => Da
       requestedAt: new Date(record.requestedAt).toISOString(),
       statusChangedAt: record.statusChangedAt === null ? null : new Date(record.statusChangedAt).toISOString(),
       createdAt: new Date(record.createdAt).toISOString(),
+      closedByEditId: record.closedByEditId,
     };
   }
 
   return {
     count: () => rows.length,
+    tenantOf: (id) => rows.find((r) => r.id === id)?.tenantId ?? null,
     changeRequests: {
       async insert(slug, input) {
         const op = "changeRequests.insert";
@@ -63,6 +70,7 @@ export function fakeChangeRequests(ctx: FakeChangeRequestsContext, now: () => Da
           requestedAt: request.requestedAt.getTime(),
           statusChangedAt: null,
           createdAt: now().getTime(),
+          closedByEditId: null,
         };
         rows.push(record);
         return toRow(record);
@@ -92,21 +100,42 @@ export function fakeChangeRequests(ctx: FakeChangeRequestsContext, now: () => Da
           .map(toRow);
       },
 
-      async updateStatus(slug, id, statusInput, at) {
+      async listForOpsRecentDone(limit) {
+        const n = validRecentLimit("changeRequests.listForOpsRecentDone", limit);
+        return rows
+          .filter((r) => r.status === "done")
+          .sort((a, b) => (b.statusChangedAt ?? 0) - (a.statusChangedAt ?? 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+          .slice(0, n)
+          .map(toRow);
+      },
+
+      async updateStatus(slug, id, statusInput, at, closedByEditId = null) {
         const op = "changeRequests.updateStatus";
         const status = validChangeRequestStatus(op, statusInput);
         if (!validChangeRequestId(id)) return false;
+        if (closedByEditId !== null && !validChangeRequestId(closedByEditId)) {
+          throw new DbError("invalid_request", op, {}, "closedByEditId is not a uuid.");
+        }
         const tenant = ctx.tenantBySlug(slug);
         if (!tenant) return false;
         const changedAt = at.getTime();
         if (Number.isNaN(changedAt)) throw new DbError("invalid_request", op, {}, "at must be a valid instant.");
-        let hit = false;
-        rows = rows.map((r) => {
-          if (r.tenantId !== tenant.id || r.id !== id) return r;
-          hit = true;
-          return { ...r, status, statusChangedAt: changedAt };
-        });
-        return hit;
+        const current = rows.find((r) => r.tenantId === tenant.id && r.id === id);
+        if (!current) return false;
+        // 0040's trigger, mirrored: set once, with done, to an edit of this tenant naming this request.
+        if (current.closedByEditId !== null && closedByEditId !== null && closedByEditId !== current.closedByEditId) {
+          throw new DbError("constraint", op, { code: "23514" }, "The closing edit is set once.");
+        }
+        if (closedByEditId !== null && current.closedByEditId === null) {
+          const link = ctx.editLink?.(closedByEditId) ?? null;
+          if (status !== "done" || !link || link.tenantId !== tenant.id || link.changeRequestId !== id) {
+            throw new DbError("constraint", op, { code: "23514" }, "The closing edit is not an edit of this tenant naming this request.");
+          }
+        }
+        rows = rows.map((r) =>
+          r === current ? { ...r, status, statusChangedAt: changedAt, closedByEditId: r.closedByEditId ?? closedByEditId } : r,
+        );
+        return true;
       },
     },
   };

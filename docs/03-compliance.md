@@ -671,6 +671,11 @@ It then writes only the operator's `secret_scrypt` and `password_changed_at`, re
 
 Each write that reaches Vercel appends one `tenant_domain_events` row (actor `operator:<id>`) and one `ops_audit` row, `domain.check` or `domain.remove`, naming the slug, the domain and the result; it carries no token, address or record value. A refusal before Vercel writes neither. The read-only refusal is mutation-proven in `src/app/control/ops/domains/act/route.test.ts`. It touches no Google Business Profile, review, email, SMS or third-party cache, and no `action_log` row is owed: removing a domain the customer connected is not an action on their behalf at a third party under INV-1, the same reading as the owner's own remove. This office rules that reading.
 
+**The fact edit, `/ops/facts/act` (clause 5 allowlist addition, issue #99, ADR-0039): PENDING this office's review.** Added to the scan's named write routes and form targets on 2026-10-28. The handler runs `requireWriteOperator` first, then a same-origin check and the session CSRF token, before it reads a field; a read-only session gets the 404 and writes nothing (mutation-proven in `facts/act/route.test.ts`). Two actions, each with one `ops_audit` row that names the slug, the field names and the row ids and never a fact value or a note:
+- `edit` (`facts.edit`) changes fact fields on the tenant record behind the typed-slug confirm, after one `fact_edits` row (0040) is written with the field names, the stage, a source from a closed list and the facts digest before and after. The row goes first, so no edit lands without it. The INV-9 rules for it are under INV-9 below.
+- `resolve_correction` (`facts.resolve_correction`) closes an owner's report in the browser with the CLI's two outcomes, the operator's own name, and the named source on a report naming the practice area (ruling kk27 item 2). It confirms nothing for the owner. `npm run facts:corrections` stays as the fallback.
+`/ops/change-requests/act` gains one optional field, `editId`: Mark done may record the fact edit that closed the request, only an edit of the same tenant that names that request, set once (0040's trigger). Its audit row adds the edit id.
+
 **Password rules (ADR-0029 decision 2): met in the route and in all three CLI verbs.**
 - Length is 15 to 128, after NFC and trim.
 - There are no composition rules and no expiry.
@@ -2639,6 +2644,12 @@ qualifies.
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 
 Not a legal rule from an external body, a liability rule of ours. An invented certification, award, years-in-business, or license number on a customer's website is the customer's legal exposure and our reputational death. The QA gate traces every factual claim to a confirmed row or fails the build.
+
+**Operator fact edits, before and after a claim (issue #99, ADR-0039, ADR-0003): PROPOSED wording, PENDING this office's review.** An operator edits facts from `/ops/prospects/<slug>`. Nothing in this path writes `business_facts` or a confirmation, and nothing reads an edit as one.
+- **Before a claim** (subscription state `none`), the operator edits the preview record directly, and only facts a business publishes about itself: phone, email, address, service area, hours, services, description, year founded and licenses. Each edit names its source from a closed list: the business's own website, a public registry, or the business asking us to fix it. Never a Google value (INV-21). Proof claims (insurance, certifications, warranty, financing, response promise, diagnostic fee, specialties, brands, what sets them apart) cannot be edited before a claim, because only the owner states them.
+- **After a claim**, an edit is a recorded correction on the owner's word: the source names the owner's report, their change request, or their request by email or phone. Proof claims open here. The edit changes the facts digest, so the owner's confirmation no longer covers the facts and their account page asks them to confirm again; checkout and publish wait for that confirmation, and the owner's page review goes stale when the site is rebuilt (ADR-0034). The operator cannot confirm for the owner.
+- **The ledger** (`fact_edits`, 0040) records field names, stage, source, the operator, the report or request answered, and the facts digest before and after. Never a value.
+- **Known gap, for this office and Brendan:** for a paid tenant, KK6-F5 refuses a rebuild until the owner confirms the new facts, and the confirm step will not show facts the served site was not built from (`site_out_of_date`). After an edit on a paid tenant neither can move first. This existed for the CLI correction path too. The edit is not blocked on it; the ops page says the review is stale. A ruling on which step yields is owed before the first paid tenant's facts change.
 
 ## INV-10: Speculative previews are not public
 

@@ -604,10 +604,14 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
     expect(lists.sort()).toEqual([
       // Owner site change requests: one tenant's history, and the ops queue with request text.
       "changeRequests.listForOpsOpen",
+      // The ops view of done requests and the edit that closed each (0040): request text, no customer contact.
+      "changeRequests.listForOpsRecentDone",
       "changeRequests.listForTenant",
       // One tenant's confirmations and reports, slug first (0021).
       "factAttestations.listBySlug",
       "factCorrections.listBySlug",
+      // One tenant's operator fact edits, slug first (0040).
+      "factEdits.listBySlug",
       "interest.listForOps",
       // One link's photos, slug first (0012).
       "ownerMedia.listByRequest",
@@ -647,6 +651,7 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
     expect(db.siteLeads.listUndelivered.length).toBe(2);
     expect(db.siteLeads.listForTenant.length).toBe(1);
     expect(db.changeRequests.listForTenant.length).toBe(1);
+    expect(db.factEdits.listBySlug.length).toBe(1);
   });
 
   it("the stock tables add no delete: reject and withdraw are status moves", () => {

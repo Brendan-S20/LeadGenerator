@@ -62,3 +62,13 @@ export function validChangeRequestStatus(op: string, value: unknown): ChangeRequ
 export function validChangeRequestId(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
 }
+
+/** 0040's ops view of done requests: a whole number from 1 to this. */
+export const CHANGE_REQUEST_RECENT_DONE_MAX = 100;
+
+export function validRecentLimit(op: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > CHANGE_REQUEST_RECENT_DONE_MAX) {
+    throw new DbError("invalid_request", op, {}, "limit is outside its allowed range.");
+  }
+  return value;
+}

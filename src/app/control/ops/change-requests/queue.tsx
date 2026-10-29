@@ -1,6 +1,9 @@
 import { TableRegion } from "../_components/table-region";
 import type { ChangeRequestUrgency } from "@/app/_lib/change-requests/allowance";
-import type { OpsChangeRequestRow } from "@/app/_lib/ops/change-requests";
+import type { OpsChangeRequestRow, OpsDoneChangeRequestRow } from "@/app/_lib/ops/change-requests";
+import type { FactEditRow } from "@/lib/providers/db/types";
+import { FIELD_LABELS } from "@/app/_lib/ops/fact-edit";
+import type { FactEditField } from "@/lib/providers/db/fact-edits";
 
 const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -15,7 +18,16 @@ const CSS = `
 .change-ops-flag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;
   border:1px solid var(--np-line)}
 .change-ops-flag.late{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
+.change-ops-edit{margin:6px 0 0;font-size:13px;line-height:1.45}
+.change-ops-edit a{font-weight:800}
+.change-ops-done{margin-top:28px}
 `;
+
+/** "Edit 1a2b3c4d: Phone, Hours, Oct 28, 2026", for both tables. */
+export function editLine(edit: FactEditRow): string {
+  const fields = edit.fields.map((f) => FIELD_LABELS[f as FactEditField] ?? f).join(", ");
+  return `Edit ${edit.id.slice(0, 8)}: ${fields}, ${FMT.format(new Date(edit.createdAt))}, by ${edit.operatorName}`;
+}
 
 const URGENCY_LABEL: Readonly<Record<ChangeRequestUrgency, string | null>> = {
   late: "Late",
@@ -26,10 +38,13 @@ const URGENCY_LABEL: Readonly<Record<ChangeRequestUrgency, string | null>> = {
 /** The /ops change request queue, pure so scripts/screenshot-change-requests.tsx can render it. */
 export function ChangeRequestQueue({
   rows,
+  done = [],
   write,
   csrf,
 }: {
   rows: readonly OpsChangeRequestRow[];
+  /** Recently done requests and their closing edits (issue #99). */
+  done?: readonly OpsDoneChangeRequestRow[];
   write: boolean;
   csrf: string | null;
 }) {
@@ -66,7 +81,7 @@ export function ChangeRequestQueue({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ request, tier, dueAt, urgency }) => (
+              {rows.map(({ request, tier, dueAt, urgency, edits }) => (
                 <tr key={request.id}>
                   <td className="ops-wrap">
                     <a href={`/ops/prospects/${request.slug}`}>{request.slug}</a>
@@ -74,6 +89,16 @@ export function ChangeRequestQueue({
                   <td className="ops-wrap">
                     <strong>{request.summary}</strong>
                     {request.detail ? <p className="ops-note change-ops-detail">{request.detail}</p> : null}
+                    {edits.map((edit) => (
+                      <p key={edit.id} className="change-ops-edit">
+                        {editLine(edit)}
+                      </p>
+                    ))}
+                    {write ? (
+                      <p className="change-ops-edit">
+                        <a href={`/ops/prospects/${request.slug}?cr=${request.id}#facts`}>Edit facts for this request</a>
+                      </p>
+                    ) : null}
                   </td>
                   <td className="ops-wrap">{request.pagePath}</td>
                   <td>{request.status === "in_progress" ? "in progress" : request.status}</td>
@@ -93,7 +118,15 @@ export function ChangeRequestQueue({
                         {request.status !== "in_progress" ? (
                           <StatusForm slug={request.slug} id={request.id} status="in_progress" csrf={csrf} label="Mark in progress" />
                         ) : null}
-                        <StatusForm slug={request.slug} id={request.id} status="done" csrf={csrf} label="Mark done" done />
+                        <StatusForm
+                          slug={request.slug}
+                          id={request.id}
+                          status="done"
+                          csrf={csrf}
+                          label={edits[0] ? `Mark done with edit ${edits[0].id.slice(0, 8)}` : "Mark done"}
+                          editId={edits[0]?.id}
+                          done
+                        />
                       </div>
                     ) : (
                       <span className="ops-none">read only</span>
@@ -105,6 +138,48 @@ export function ChangeRequestQueue({
           </table>
         </TableRegion>
       )}
+
+      <section className="change-ops-done" aria-labelledby="change-done-head">
+        <h2 id="change-done-head" className="np-h3">
+          Recently done
+        </h2>
+        {done.length === 0 ? (
+          <p className="ops-empty">No request is marked done yet.</p>
+        ) : (
+          <TableRegion id="change-requests-done" note="The latest done requests and the fact edit that closed each one.">
+            <table className="ops-table">
+              <thead>
+                <tr>
+                  <th scope="col">Tenant</th>
+                  <th scope="col">Request</th>
+                  <th scope="col">Done</th>
+                  <th scope="col">Closed by</th>
+                </tr>
+              </thead>
+              <tbody>
+                {done.map(({ request, closedBy }) => (
+                  <tr key={request.id}>
+                    <td className="ops-wrap">
+                      <a href={`/ops/prospects/${request.slug}`}>{request.slug}</a>
+                    </td>
+                    <td className="ops-wrap">
+                      <strong>{request.summary}</strong>
+                    </td>
+                    <td className="ops-num">{request.statusChangedAt ? FMT.format(new Date(request.statusChangedAt)) : "not recorded"}</td>
+                    <td className="ops-wrap">
+                      {closedBy ? (
+                        <a href={`/ops/prospects/${request.slug}#edit-${closedBy.id}`}>{editLine(closedBy)}</a>
+                      ) : (
+                        <span className="ops-none">No fact edit recorded</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        )}
+      </section>
     </main>
   );
 }
@@ -116,6 +191,7 @@ function StatusForm({
   csrf,
   label,
   done,
+  editId,
 }: {
   slug: string;
   id: string;
@@ -123,12 +199,14 @@ function StatusForm({
   csrf: string;
   label: string;
   done?: boolean;
+  editId?: string;
 }) {
   return (
     <form action="/ops/change-requests/act" method="post">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
+      {editId ? <input type="hidden" name="editId" value={editId} /> : null}
       <input type="hidden" name="csrf" value={csrf} />
       <button type="submit" className={done ? "done" : undefined}>
         {label}

@@ -16,6 +16,8 @@ import { DOMAIN_BLOCK_CSS, DomainBlock, domainResult } from "../../domains/domai
 import { publishReadiness } from "@/app/_lib/publish/outreach";
 import { PublishingControls } from "./publishing-controls";
 import { publishingBanner } from "./publishing-copy";
+import { loadFactEditView } from "@/app/_lib/ops/fact-edit-view";
+import { FactEditSection, factEditBanner } from "./fact-edit-section";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -39,6 +41,10 @@ import { publishingBanner } from "./publishing-copy";
  * Every form here posts to an INV-28 clause 5 allowlisted act route and is
  * drawn only for a write-capable named session, with its per-session CSRF
  * token; a read-only session sees the same page with no form.
+ *
+ * Issue #99: the fact edit section (`./fact-edit-section.tsx`): the facts
+ * on record, the owner's open reports, the edit history, and for a
+ * write-capable session the edit form (POST `/ops/facts/act`, ADR-0039).
  *
  * The stored site view (`./site/[[...path]]/route.ts`) is linked from here
  * when the site store holds a ready site for the slug. It is a plain GET
@@ -69,6 +75,10 @@ export default async function OpsProspectDetailPage({
     domain?: string | string[];
     pub?: string | string[];
     requests?: string | string[];
+    facts?: string | string[];
+    edit?: string | string[];
+    cr?: string | string[];
+    correction?: string | string[];
   }>;
 }) {
   await requireOperator();
@@ -95,6 +105,9 @@ export default async function OpsProspectDetailPage({
   // Issue #98: the readiness dry run reads and never writes.
   const readiness = await publishReadiness(detail.slug).catch(() => null);
   const pubBanner = publishingBanner(q.pub, q.requests);
+  const factView = await loadFactEditView(detail.slug);
+  const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
+  const factsCode = one(q.facts);
 
   return (
     <main>
@@ -120,7 +133,7 @@ export default async function OpsProspectDetailPage({
         row={detail.prospect}
         write={csrf ? { csrf } : null}
         banner={banner}
-        auditNote={auditNote}
+        auditNote={factsCode ? null : auditNote}
         discard={discard}
       />
       <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
@@ -135,6 +148,16 @@ export default async function OpsProspectDetailPage({
           {domainRow ? <DomainBlock row={domainRow} write={csrf ? { csrf } : null} from="prospect" showTenant={false} /> : null}
         </div>
       ) : null}
+      <FactEditSection
+        slug={detail.slug}
+        view={factView}
+        write={csrf ? { csrf } : null}
+        banner={factEditBanner(factsCode)}
+        savedEditId={factsCode === "saved" ? one(q.edit) : null}
+        linkRequestId={one(q.cr)}
+        auditNote={factsCode ? auditNote : null}
+        correctionUnresolved={one(q.correction) === "unresolved"}
+      />
       <ProspectSummary row={detail.prospect} />
       <TenantExtrasSection
         slug={detail.slug}

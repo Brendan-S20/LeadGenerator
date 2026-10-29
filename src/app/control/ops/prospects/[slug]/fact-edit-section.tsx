@@ -1,0 +1,354 @@
+import type { FactEditView, OwnerReviewView } from "@/app/_lib/ops/fact-edit-view";
+
+/**
+ * The fact edit section on a prospect's detail page (issue #99, ADR-0039).
+ * Pure, so `scripts/screenshot-fact-edits.tsx` renders it with no store.
+ *
+ * The form renders ONLY for a write-capable named operator (`write` carries
+ * the per-session CSRF token); a read-only session sees the state, the open
+ * reports and the history, and a line saying why there is no form. The form
+ * POSTs to `/ops/facts/act` with the typed-slug confirm inline: a mismatch
+ * saves nothing. After a save it offers Regenerate, which goes through the
+ * generation console's own typed confirm.
+ */
+
+export const FACT_EDIT_CSS = `
+.ops-facts{margin:20px 0 8px;padding:16px;border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:var(--np-surface)}
+.ops-facts h2{margin:0 0 6px}
+.ops-facts h3{margin:20px 0 8px;font-size:16px}
+.ops-facts .ops-facts-stage{margin:0 0 12px;line-height:1.5}
+.ops-facts .ops-facts-banner{margin:0 0 12px;padding:10px 12px;border-left:4px solid var(--np-ink);font-weight:700;line-height:1.45}
+.ops-facts .ops-facts-banner.bad{border-left-color:var(--np-danger)}
+.ops-facts .ops-facts-owner{margin:0 0 12px;padding:12px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);line-height:1.5}
+.ops-facts .ops-facts-owner strong{display:block}
+.ops-facts .ops-facts-stale{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;background:var(--np-danger);color:#fff;
+  font-size:12px;font-weight:800}
+.ops-facts .ops-facts-ok{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;border:1px solid var(--np-line);
+  font-size:12px;font-weight:800}
+.ops-facts .ops-facts-grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:1024px){.ops-facts .ops-facts-grid{grid-template-columns:1fr 1fr}}
+.ops-facts label{display:block;font-weight:800;margin-bottom:4px}
+.ops-facts .ops-facts-hint{display:block;margin:0 0 4px;font-size:13px;line-height:1.4;color:var(--np-muted,inherit)}
+.ops-facts input[type=text],.ops-facts textarea,.ops-facts select{box-sizing:border-box;width:100%;min-height:40px;padding:8px 10px;
+  border:1px solid var(--np-line);border-radius:var(--np-radius-s);background:var(--np-surface);font:inherit;color:inherit}
+.ops-facts textarea{min-height:96px;resize:vertical}
+.ops-facts .ops-facts-wide{grid-column:1/-1}
+.ops-facts .ops-facts-row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:16px}
+.ops-facts .ops-facts-row>div{flex:1 1 220px;min-width:0}
+.ops-facts button{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border:2px solid var(--np-ink);
+  border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.ops-facts button.quiet{background:var(--np-surface);color:var(--np-ink)}
+.ops-facts form{margin:0}
+.ops-facts .ops-facts-report{margin:0 0 10px;padding:12px;border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
+.ops-facts .ops-facts-report p{margin:0 0 6px;line-height:1.45}
+.ops-facts .ops-facts-report .ops-facts-row{margin-top:8px}
+.ops-facts .ops-facts-check{display:flex;gap:8px;align-items:center;font-weight:700}
+.ops-facts .ops-facts-check input{width:20px;height:20px}
+.ops-facts ol.ops-facts-history{margin:0;padding-left:20px}
+.ops-facts ol.ops-facts-history li{margin:0 0 8px;line-height:1.45;overflow-wrap:anywhere}
+.ops-facts ol.ops-facts-history li.hit{font-weight:700}
+`;
+
+const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Detroit" });
+
+const BANNERS: Readonly<Record<string, { text: string; bad: boolean }>> = {
+  saved: { text: "Saved. The site still shows the old facts until it is regenerated.", bad: false },
+  confirm_mismatch: { text: "Nothing saved. The slug you typed did not match.", bad: true },
+  stale_form: { text: "Nothing saved. The facts changed after this page loaded. Reload and make the edit again.", bad: true },
+  no_change: { text: "Nothing saved. No field changed.", bad: true },
+  invalid_value: { text: "Nothing saved. A value is not in the form the hint asks for.", bad: true },
+  field_not_editable: { text: "Nothing saved. That fact changes only after the owner claims the site.", bad: true },
+  source_not_allowed: { text: "Nothing saved. Pick where the new facts came from.", bad: true },
+  correction_not_open: { text: "Nothing saved. That report is not open for this tenant.", bad: true },
+  correction_needs_source: { text: "That report names the practice area. Resolve it below with the source you checked.", bad: true },
+  change_request_not_open: { text: "Nothing saved. That change request is not open for this tenant.", bad: true },
+  ledger_failed: { text: "Nothing saved. The edit could not be recorded, so the facts were not changed.", bad: true },
+  facts_unsaved: { text: "The edit was recorded, but the facts did not save. The history marks it as not in the record. Try again.", bad: true },
+  unavailable: { text: "Nothing saved. The fact store could not be read.", bad: true },
+  resolve_unconfirmed: { text: "Nothing resolved. Tick the box to confirm.", bad: true },
+  resolved_no_change_needed: { text: "Report resolved: no change needed. The owner confirms the facts again on their account page.", bad: false },
+  resolved_facts_updated: { text: "Report resolved: facts updated. The owner confirms the new facts on their account page.", bad: false },
+};
+
+export function factEditBanner(code: string | null): { text: string; bad: boolean } | null {
+  return code ? (BANNERS[code] ?? null) : null;
+}
+
+function ownerLine(owner: OwnerReviewView): { stale: boolean; text: string } {
+  switch (owner.facts) {
+    case "confirmed":
+      return {
+        stale: false,
+        text: `The owner confirmed these facts${owner.confirmedAt ? ` on ${FMT.format(new Date(owner.confirmedAt))}` : ""}.`,
+      };
+    case "needs_rebuild":
+      return {
+        stale: true,
+        text: "The facts changed after the site was built, so the owner's review no longer holds. Regenerate the site; their account page then asks them to confirm the new facts.",
+      };
+    case "needs_owner":
+      return { stale: true, text: "The owner has not confirmed the facts on record. Their account page asks them to." };
+    case "held":
+      return { stale: true, text: "An owner report is open, so checkout and publishing wait. Resolve it below." };
+    case "off":
+      return { stale: false, text: "The owner confirm step is off." };
+    case "unavailable":
+      return { stale: true, text: "The owner's review could not be read." };
+  }
+}
+
+const PUBLISH_LINE: Readonly<Record<OwnerReviewView["publish"], string>> = {
+  current: "The owner's page review matches the served site.",
+  stale: "The owner's page review is for an earlier build. They review the pages again before publishing.",
+  none: "The owner has not reviewed the pages for publishing.",
+  unknown: "The owner's page review could not be read.",
+};
+
+const PLACEMENT: Readonly<Record<string, string>> = {
+  current: "in the current record",
+  replaced: "replaced by a later edit",
+  not_in_record: "not in the record",
+};
+
+export function FactEditSection({
+  slug,
+  view,
+  write,
+  banner,
+  savedEditId = null,
+  linkRequestId = null,
+  auditNote = null,
+  correctionUnresolved = false,
+}: {
+  slug: string;
+  view: FactEditView;
+  write: { readonly csrf: string } | null;
+  banner: { text: string; bad: boolean } | null;
+  savedEditId?: string | null;
+  /** `?cr=<id>` from the change request queue: preselects the request and the source. */
+  linkRequestId?: string | null;
+  auditNote?: string | null;
+  correctionUnresolved?: boolean;
+}) {
+  if (view.kind !== "ready") {
+    return (
+      <section id="facts" className="ops-facts" aria-label="Facts">
+        <style>{FACT_EDIT_CSS}</style>
+        <h2 className="np-h3">Facts</h2>
+        <p className="ops-note" style={{ margin: 0 }}>
+          {view.kind === "no_record" ? "No prospect record for this slug, so there are no facts to edit." : "The facts could not be read."}
+        </p>
+      </section>
+    );
+  }
+
+  const claimed = view.stage === "post_claim";
+  const requests = view.changeRequests ?? [];
+  const linked = linkRequestId && requests.some((r) => r.id === linkRequestId) ? linkRequestId : null;
+  const owner = view.owner ? ownerLine(view.owner) : null;
+  const saved = savedEditId ? view.history?.find((h) => h.edit.id === savedEditId) : undefined;
+
+  return (
+    <section id="facts" className="ops-facts" aria-label="Facts">
+      <style>{FACT_EDIT_CSS}</style>
+      <h2 className="np-h3">Facts</h2>
+      <p className="ops-facts-stage">
+        {claimed ? (
+          <>
+            <strong>Claimed.</strong> An edit here is a correction on the owner's word. It is recorded, and the owner confirms the new
+            facts on their account page before a plan or a publish. You cannot confirm for them.
+          </>
+        ) : (
+          <>
+            <strong>Before claim.</strong> Edit only what the business publishes about itself, and name where you found it. Never a
+            Google listing.
+          </>
+        )}
+      </p>
+
+      {banner ? (
+        <p className={`ops-facts-banner${banner.bad ? " bad" : ""}`} role={banner.bad ? "alert" : "status"}>
+          {banner.text}
+          {saved ? ` Changed: ${saved.fieldLabels.join(", ")}.` : ""}
+        </p>
+      ) : null}
+      {correctionUnresolved ? (
+        <p className="ops-facts-banner bad" role="alert">
+          The edit saved, but the owner's report did not resolve. Resolve it below.
+        </p>
+      ) : null}
+      {auditNote ? (
+        <p className="ops-facts-banner bad" role="alert">
+          {auditNote}
+        </p>
+      ) : null}
+      {saved && write ? (
+        <form action="/ops/generation/act" method="post" className="ops-facts-row" style={{ marginTop: 0, marginBottom: 12 }}>
+          <input type="hidden" name="action" value="regenerate" />
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="csrf" value={write.csrf} />
+          <button type="submit">Regenerate site</button>
+        </form>
+      ) : null}
+
+      {owner && view.owner ? (
+        <div className="ops-facts-owner" aria-label="Owner review">
+          <strong>Owner review</strong>
+          <span className={owner.stale ? "ops-facts-stale" : "ops-facts-ok"}>{owner.stale ? "Stale" : "Current"}</span>
+          {owner.text}
+          <br />
+          {PUBLISH_LINE[view.owner.publish]}
+        </div>
+      ) : null}
+
+      {view.corrections && view.corrections.length > 0 ? (
+        <>
+          <h3>Open owner reports</h3>
+          {view.corrections.map((c) => (
+            <div key={c.id} className="ops-facts-report">
+              <p>
+                <strong>Reported {FMT.format(new Date(c.reportedAt))}</strong>: {c.fields.length > 0 ? c.fields.join(", ") : "no fact named"}
+              </p>
+              {c.note ? <p className="ops-note">{c.note}</p> : null}
+              {write ? (
+                <form action="/ops/facts/act" method="post" className="ops-facts-row">
+                  <input type="hidden" name="action" value="resolve_correction" />
+                  <input type="hidden" name="slug" value={slug} />
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="csrf" value={write.csrf} />
+                  <div>
+                    <label htmlFor={`res-${c.id}`}>Outcome</label>
+                    <select id={`res-${c.id}`} name="resolution" defaultValue="no_change_needed">
+                      <option value="no_change_needed">I checked: no change needed</option>
+                      <option value="facts_updated">The facts were updated</option>
+                    </select>
+                  </div>
+                  {c.namesArea ? (
+                    <div>
+                      <label htmlFor={`src-${c.id}`}>Source you checked</label>
+                      <select id={`src-${c.id}`} name="verifiedSource" defaultValue="">
+                        <option value="" disabled>
+                          Pick one
+                        </option>
+                        {view.practiceAreaSources.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  <label className="ops-facts-check">
+                    <input type="checkbox" name="confirm" value="1" /> Resolve this report
+                  </label>
+                  <button type="submit" className="quiet">
+                    Resolve
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ))}
+        </>
+      ) : null}
+
+      {write ? (
+        <form action="/ops/facts/act" method="post" aria-label="Edit facts">
+          <input type="hidden" name="action" value="edit" />
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="csrf" value={write.csrf} />
+          <input type="hidden" name="factsVersion" value={view.factsVersion} />
+          <h3>Edit facts</h3>
+          <div className="ops-facts-grid">
+            {view.fields.map((f) => (
+              <div key={f.key} className={f.key === "description" || f.key === "services" ? "ops-facts-wide" : undefined}>
+                <label htmlFor={`f-${f.key}`}>{f.label}</label>
+                {f.hint ? (
+                  <span className="ops-facts-hint" id={`h-${f.key}`}>
+                    {f.hint}
+                  </span>
+                ) : null}
+                {f.multiline ? (
+                  <textarea id={`f-${f.key}`} name={`f_${f.key}`} defaultValue={f.value} aria-describedby={f.hint ? `h-${f.key}` : undefined} />
+                ) : (
+                  <input type="text" id={`f-${f.key}`} name={`f_${f.key}`} defaultValue={f.value} aria-describedby={f.hint ? `h-${f.key}` : undefined} />
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="ops-facts-row">
+            <div>
+              <label htmlFor="fact-source">Where the new facts came from</label>
+              <select id="fact-source" name="source" defaultValue={linked ? "owner_change_request" : ""} required>
+                <option value="" disabled>
+                  Pick one
+                </option>
+                {view.sources.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {claimed ? (
+              <>
+                <div>
+                  <label htmlFor="fact-correction">Owner report this answers</label>
+                  <select id="fact-correction" name="correctionId" defaultValue="">
+                    <option value="">None</option>
+                    {(view.corrections ?? [])
+                      .filter((c) => !c.namesArea)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {FMT.format(new Date(c.reportedAt))}: {c.fields.join(", ") || "no fact named"}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="fact-request">Change request this answers</label>
+                  <select id="fact-request" name="changeRequestId" defaultValue={linked ?? ""}>
+                    <option value="">None</option>
+                    {requests.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.summary}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : null}
+          </div>
+          <div className="ops-facts-row">
+            <div>
+              <label htmlFor="fact-typed-slug">Type the slug to save</label>
+              <input type="text" id="fact-typed-slug" name="typedSlug" autoComplete="off" spellCheck={false} placeholder={slug} />
+            </div>
+            <button type="submit">Save facts</button>
+          </div>
+        </form>
+      ) : (
+        <p className="ops-note">Sign in as a named operator to edit facts or resolve a report. This session is read only.</p>
+      )}
+
+      <h3>Edit history</h3>
+      {view.history === null ? (
+        <p className="ops-note">The edit history could not be read.</p>
+      ) : view.history.length === 0 ? (
+        <p className="ops-note">No fact edits yet.</p>
+      ) : (
+        <ol className="ops-facts-history">
+          {view.history.map((h) => (
+            <li key={h.edit.id} id={`edit-${h.edit.id}`} className={h.edit.id === savedEditId ? "hit" : undefined}>
+              {FMT.format(new Date(h.edit.createdAt))}, {h.edit.operatorName}: {h.fieldLabels.join(", ")}. Source: {h.sourceLabel}.{" "}
+              {h.edit.changeRequestId ? "Answers a change request. " : ""}
+              {h.edit.correctionId ? "Answers an owner report. " : ""}
+              <span className="ops-note">
+                Edit {h.edit.id.slice(0, 8)}, {PLACEMENT[h.placement]}.
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
