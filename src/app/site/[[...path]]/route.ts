@@ -21,6 +21,7 @@ import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/te
 import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
+import { serveWithOwnerGallery } from "@/app/_lib/owner-gallery/serve";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -151,7 +152,11 @@ export async function GET(
   // returns the page unchanged with form-action 'none'.
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   // Issue #67: the owner's offer banner, added per response and never stored.
-  return htmlResponse(await serveWithOfferBanner(withTermsLink(served.html, slug), slug), 200, { csp: served.csp, cacheControl: served.cacheControl });
+  // Issue #66: the owner's before and after gallery, the same way (ADR-0040).
+  return htmlResponse(await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(served.html, slug), slug), slug), 200, {
+    csp: served.csp,
+    cacheControl: served.cacheControl,
+  });
 }
 
 /** Issue #74: the footer's Terms link, for a tenant whose texting program is on (`/terms` serves only then). */
@@ -202,7 +207,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
   const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
-  const html = await serveWithOfferBanner(withTermsLink(noticed, slug), slug);
+  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(noticed, slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 
@@ -215,7 +220,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const page = read.site.pages[activePath];
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(withTermsLink(served.html, slug), slug);
+  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(served.html, slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 

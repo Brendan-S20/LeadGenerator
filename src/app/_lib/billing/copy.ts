@@ -189,7 +189,9 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     features: [
       { text: pageCapFeature("growth"), key: true },
       // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
-      { text: "Before and after gallery from your real jobs", key: true, notBuilt: true },
+      // Issue #66: the gallery is built (pairs in /account, drawn as the site is served). It reaches a real
+      // owner only once the photo link may be minted for one (U2, U7, #58), so it waits on `photo_links`.
+      { text: "Before and after gallery from your real jobs", key: true, liveWhen: "photo_links" },
       { text: "Two changes a month within 3 business days", key: true },
       { text: "A text to you for each new request", key: true, planned: true },
       // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
@@ -446,7 +448,8 @@ export const PRICING_PAGE = {
         { label: "Hosting and SSL", cells: all },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        { label: "Before and after gallery from your real jobs", cells: fromGrowth, notBuilt: true },
+        // Issue #66: built; waits on the photo link reaching a real owner (U2, U7, #58), as the card item.
+        { label: "Before and after gallery from your real jobs", cells: fromGrowth, liveWhen: "photo_links" },
         { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
         { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, notBuilt: true },
         { label: "Landing pages for your ad campaigns", cells: commandOnly, notBuilt: true },

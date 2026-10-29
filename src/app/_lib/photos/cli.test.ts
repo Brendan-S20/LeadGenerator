@@ -292,7 +292,7 @@ describe("the link email (U2: the watched reply-to on the send; U7: spec 9.7's r
   });
 
   it("U2 and U7 stay unmet while no provider sender carries the template, so the real-owner refusal holds", () => {
-    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false });
+    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: false });
   });
 });
 

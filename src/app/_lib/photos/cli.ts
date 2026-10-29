@@ -292,7 +292,8 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
       .map(([name]) => name)
       .join(", ");
     io.err(`refused   a link against the database may reach a real owner, and the INV-14 ruling's conditions are unmet: ${unmet}.`);
-    io.err("          They are met only when a live transactional adapter delivers the link email (a provider key and sending domain, Brendan-side).");
+    io.err("          They are met only when a live transactional adapter delivers the link email (a provider key and sending domain, Brendan-side),");
+    io.err("          and a gallery photo's takedown writes its ledger row and notice (G1, issue #66).");
     io.err("          For a test tenant, rerun with --not-a-real-owner.");
     return 1;
   }

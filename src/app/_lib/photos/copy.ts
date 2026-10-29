@@ -57,6 +57,15 @@ export const REAL_OWNER_LINK_CONDITIONS = {
   u2WatchedReplyTo: false,
   /** U7: the recommended link email (spec 9.7) is the one really delivered. */
   u7RecommendedLinkEmail: false,
+  /**
+   * G1, the compliance review of #66 (finding 1): a photo that shows only
+   * through the owner's gallery (`owner_gallery_pairs`, issue #66) and is
+   * then withdrawn or loses its grant writes its `site_photos` action_log row
+   * and sends the B5 removal email, with the pair line for its partner, as a
+   * served photo does. Until the withdraw path treats a gallery photo as
+   * served, no real owner may have one. Flipped in the commit that does that.
+   */
+  g1GalleryTakedownLedger: false,
 } as const;
 
 export function realOwnerConditionsMet(): boolean {

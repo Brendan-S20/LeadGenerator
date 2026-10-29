@@ -660,7 +660,7 @@ function closeActions(ctx: Ctx, section: Section): Section {
  * Everything else is lazy. The slot's own CSS box sets the aspect and the
  * image covers it from the centre; a focal point is a Phase 2 operator field.
  */
-function ownerPicture(photo: OwnerPhotoRender, sizes: string, eager: boolean): string {
+export function ownerPicture(photo: OwnerPhotoRender, sizes: string, eager: boolean): string {
   const srcset = (set: OwnerVariantSet) =>
     ownerVariantWidthsIn(set)
       .map((w) => `${esc(set[w]!)} ${w}w`)
