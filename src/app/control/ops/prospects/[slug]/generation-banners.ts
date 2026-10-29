@@ -38,6 +38,8 @@ const REFUSED: Readonly<Record<RegenerateRefusal, string>> = {
   pin_refused: "Refused before any model call. The pipeline would not keep the live site's theme and presentation.",
   facts_unconfirmed:
     "Refused before any model call. This tenant has paid, and the owner has not confirmed the facts on record now. Ask the owner to confirm them on the account page, then regenerate (KK6-F5).",
+  owner_photo_change_pending:
+    "Refused before any model call. A photo the owner sent is on the live site and the owner asked for it to come down. Run the photos promote for this slug first so the takedown lands, then build the draft again. A draft never carries a takedown.",
   facts_confirm_unavailable:
     "Refused before any model call. This tenant has paid, and its subscription or fact confirmations could not be read, so the facts cannot be shown to be confirmed (KK6-F5). Try again when the store answers.",
   fixture_replay_unchanged:
@@ -119,6 +121,15 @@ export function generationBanner(q: GenerationQuery): string | null {
       ...(kept === null ? [] : [`It carries the ${kept} owner photo${kept === 1 ? "" : "s"} the live site showed.`]),
       ...(takedown ? [takedown] : []),
       notice ?? "The rebuild notice outcome was not reported.",
+    ].join(" ");
+  }
+  if (gen === "drafted") {
+    const kept = countOf(q.kept);
+    return [
+      "The facts edit draft passed the full QA gate and was saved as an unpublished version. The live site was not changed and still serves the last version the owner confirmed.",
+      spendLine(q.spent),
+      ...(kept === null ? [] : [`It carries the ${kept} owner photo${kept === 1 ? "" : "s"} the live site showed.`]),
+      "The owner's account page now asks them to confirm the new facts. When they confirm, the draft replaces the live site.",
     ].join(" ");
   }
   if (gen === "discarded_qa_failed") {

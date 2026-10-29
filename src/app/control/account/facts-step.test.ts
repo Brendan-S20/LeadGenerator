@@ -17,6 +17,12 @@ import {
   FACTS_REPORTED_LINE,
   FACTS_STEP_HEADING,
   FACTS_UNAVAILABLE_LINE,
+  FACTS_DRAFT_CONFIRM_BUTTON,
+  FACTS_DRAFT_HEADING,
+  FACTS_DRAFT_INTRO,
+  FACTS_DRAFT_PUBLISH_BUTTON,
+  FACTS_DRAFT_PUBLISHED_LINE,
+  FACTS_DRAFT_WAITING_LINE,
 } from "@/app/_lib/accounts/fact-confirm-copy";
 import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
@@ -27,7 +33,8 @@ import { AccountView, type AccountViewProps } from "./view";
  * `AccountView`. With no gate or an `off` gate the page is byte for byte what
  * it was before the step existed. With the step on, the plan buttons render
  * only for confirmed facts; otherwise the ladder is informational under the
- * wait line. The step never renders on a paid plan.
+ * wait line. On a paid plan the step renders only for an operator's update
+ * with an unpublished draft waiting (ADR-0041).
  */
 
 const noop = async () => {};
@@ -128,9 +135,36 @@ describe("the account page with the step on", () => {
     expect(tierButtons(html)).toBe(0);
   });
 
-  it("never renders on a paid plan", () => {
+  it("never renders on a paid plan without a waiting draft", () => {
     const html = render({ kind: "needs_confirmation", factsVersion: VERSION, rows }, {}, { state: "active", tier: "foundation", activeSessionId: "cs_test_1", live: false });
     expect(html).not.toContain(FACTS_STEP_HEADING);
+    expect(html).not.toContain(FACTS_DRAFT_HEADING);
+  });
+
+  it.each(["active", "past_due"] as const)("ADR-0041, %s: a draft waiting shows the updated facts, says live stays, and confirms to publish", (state) => {
+    const html = render(
+      { kind: "needs_confirmation", factsVersion: VERSION, rows, draft: true },
+      {},
+      { state, tier: "foundation", activeSessionId: "cs_test_1", live: false },
+    );
+    expect(html).toContain(FACTS_DRAFT_HEADING);
+    expect(html).toContain(esc(FACTS_DRAFT_INTRO));
+    expect(html).toContain(FACTS_DRAFT_CONFIRM_BUTTON);
+    expect(html).toContain(esc(FACTS_ATTEST_LABEL));
+    expect(html).toContain(`name="factsVersion" value="${VERSION}"`);
+    expect(html).not.toContain(FACTS_STEP_HEADING);
+    // The plan ladder is a claimed or canceled owner's; a paying owner sees none here.
+    expect(tierButtons(html)).toBe(0);
+  });
+
+  it("ADR-0041: confirmed but not yet live offers the publish again; the result lines render", () => {
+    const paid = { state: "active" as const, tier: "foundation" as const, activeSessionId: "cs_test_1", live: false };
+    const waiting = render({ kind: "confirmed", factsVersion: VERSION, confirmedAt: "2026-10-29T12:00:00.000Z", rows, draft: true }, { query: { facts: "publish_waiting" } }, paid);
+    expect(waiting).toContain(FACTS_DRAFT_PUBLISH_BUTTON);
+    expect(waiting).toContain(esc(FACTS_DRAFT_WAITING_LINE));
+    expect(waiting).not.toContain('name="attest"');
+    const published = render({ kind: "confirmed", factsVersion: VERSION, confirmedAt: "2026-10-29T12:00:00.000Z", rows }, { query: { facts: "published" } });
+    expect(published).toContain(esc(FACTS_DRAFT_PUBLISHED_LINE));
   });
 
   it("every refusal code has its line", () => {

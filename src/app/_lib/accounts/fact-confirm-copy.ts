@@ -185,3 +185,36 @@ export const DAY_NAMES: Readonly<Record<string, string>> = {
   sat: "Saturday",
   sun: "Sunday",
 };
+
+/**
+ * ADR-0041 (docs/03 INV-9, ruled 2026-10-29, Option 1): the step when an
+ * operator updated a paid owner's facts and an unpublished draft of the site
+ * was built from them. The owner confirms against the draft; the live site
+ * keeps the facts they confirmed before until then. PENDING the compliance
+ * office's string review: the ruling approved the order, not these words.
+ * The attestation stays `FACTS_ATTEST_LABEL`, word for word.
+ */
+export const FACT_DRAFT_COPY_STATUS = "pending_compliance_review" as "pending_compliance_review" | "approved";
+
+/** The step's heading while a draft waits. */
+export const FACTS_DRAFT_HEADING = "Check your updated facts";
+
+/** Under the heading while a draft waits. */
+export const FACTS_DRAFT_INTRO =
+  "We updated your business facts. Your live site has not changed. It shows the facts you confirmed before until you confirm these. When you confirm, the new version of your site goes live.";
+
+/** The confirm button while a draft waits. */
+export const FACTS_DRAFT_CONFIRM_BUTTON = "Confirm and Publish";
+
+/** Confirmed, and the draft did not go live yet. */
+export const FACTS_DRAFT_PUBLISH_LINE = "You confirmed these facts. The new version of your site is not live yet.";
+
+/** The button that tries the publish again. */
+export const FACTS_DRAFT_PUBLISH_BUTTON = "Publish the New Version";
+
+/** After a confirmation that put the draft live (`?facts=published`). */
+export const FACTS_DRAFT_PUBLISHED_LINE = "Your site now shows the facts you confirmed.";
+
+/** After a confirmation whose publish did not land (`?facts=publish_waiting`). */
+export const FACTS_DRAFT_WAITING_LINE =
+  "You confirmed these facts. The new version did not go live, so your site still shows your earlier facts. Try again later.";

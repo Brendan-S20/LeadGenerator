@@ -7,6 +7,8 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { REGENERATE_DISCARD_REASONS, type RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { parseStoredInputs } from "./inputs";
 import type {
+  FactDraft,
+  FactDraftInput,
   FailureRecord,
   GenerationRecord,
   GenerationStart,
@@ -208,6 +210,46 @@ export function promoteServedSite(slug: string, args: PromoteInput, roots: Store
   } finally {
     rmSync(lock, { force: true });
   }
+}
+
+// ------------------------------------------------------- the fact-edit draft
+//
+// ADR-0041: `draft/` beside the served files, never read by the request path
+// or generate-on-request. `draft.json` (the served ref it was built beside and
+// when) is written last, so a draft without it is a write in progress. The
+// draft's own ref is a digest of its files, like the served ref.
+
+export function writeFactDraft(slug: string, draft: FactDraftInput, roots: StoreRoots): FactDraft {
+  const dir = join(siteDir(slug, roots), "draft");
+  mkdirSync(dir, { recursive: true });
+  rmSync(join(dir, "draft.json"), { force: true });
+  const createdAt = new Date().toISOString();
+  writeAtomically(join(dir, "inputs.json"), JSON.stringify(draft.site.inputs));
+  writeAtomically(join(dir, "pages.json"), JSON.stringify(draft.site.pages));
+  writeAtomically(join(dir, "generation.json"), JSON.stringify(draft.site.generation, null, 2));
+  writeAtomically(join(dir, "draft.json"), JSON.stringify({ basedOn: draft.basedOn, createdAt }));
+  const written = readFactDraft(slug, roots);
+  if (!written) throw new Error(`The draft for ${slug} was not readable after its write.`);
+  return written;
+}
+
+export function readFactDraft(slug: string, roots: StoreRoots): FactDraft | null {
+  const dir = join(siteDir(slug, roots), "draft");
+  const metaFile = join(dir, "draft.json");
+  const ref = fileRef(dir);
+  if (!existsSync(metaFile) || !ref) return null;
+  const meta = JSON.parse(readFileSync(metaFile, "utf8")) as { basedOn?: unknown; createdAt?: unknown };
+  if (typeof meta.basedOn !== "string" || typeof meta.createdAt !== "string") return null;
+  const inputsFile = join(dir, "inputs.json");
+  const inputs = existsSync(inputsFile) ? parseStoredInputs(JSON.parse(readFileSync(inputsFile, "utf8")) as unknown) : null;
+  return {
+    ref: createHash("sha256").update(ref).update("\n").update(readFileSync(metaFile)).digest("hex"),
+    basedOn: meta.basedOn,
+    pages: JSON.parse(readFileSync(join(dir, "pages.json"), "utf8")) as Record<string, string>,
+    generation: JSON.parse(readFileSync(join(dir, "generation.json"), "utf8")) as GenerationRecord,
+    inputs,
+    createdAt: meta.createdAt,
+  };
 }
 
 /**

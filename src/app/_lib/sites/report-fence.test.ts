@@ -78,6 +78,8 @@ const READERS: ReadonlySet<string> = new Set([
   "src/app/control/ops/prospects/[slug]/fact-edit-section.tsx",
   // Its screenshot script seeds and resolves one report in a temp files store.
   "scripts/screenshot-fact-edits.tsx",
+  // Issue #118, ADR-0041: its screenshot script renders the owner's step with a no-op report action.
+  "scripts/screenshot-fact-drafts.tsx",
 ]);
 
 /** Modules that read the report as behavior; a forbidden path may not import one. */

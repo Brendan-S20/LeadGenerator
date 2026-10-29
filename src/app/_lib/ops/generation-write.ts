@@ -15,6 +15,7 @@ import {
   promoteServedSite,
   readServedSite,
   recordRegenerateDiscard,
+  writeFactDraft,
   type StoreRoots,
 } from "@/app/_lib/sites/store";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -196,6 +197,8 @@ function sharedDeps(roots: StoreRoots | undefined, env: Env, backend: DataBacken
     readServed: (slug) => readServedSite(slug, roots),
     promote: (slug, args) => promoteServedSite(slug, args, roots),
     recordDiscard: (slug, discard) => recordRegenerateDiscard(slug, discard, roots),
+    // ADR-0041: a paid tenant's unconfirmed facts build an unpublished draft.
+    writeDraft: (slug, draft) => writeFactDraft(slug, draft, roots),
     // ADR-0023 decision 5: claimed means the subscription state is not `none`.
     // The one check, shared with a first generation's photo source (GP2).
     claimed: tenantClaimed,
@@ -452,6 +455,20 @@ function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: str
         },
       };
     }
+    case "drafted":
+      // ADR-0041: a draft written beside the served site; nothing served changed.
+      return {
+        path: `${base}?gen=drafted&spent=${spent(outcome.costUsd)}${outcome.ownerPhotosKept ? `&kept=${outcome.ownerPhotosKept.length}` : ""}`,
+        detail: {
+          slug,
+          outcome: "drafted",
+          costUsd: outcome.costUsd,
+          ms: outcome.ms,
+          draftRef: outcome.ref,
+          basedOn: outcome.basedOn,
+          ...(outcome.ownerPhotosKept ? { ownerPhotosKept: outcome.ownerPhotosKept } : {}),
+        },
+      };
     case "discarded":
       return {
         path: `${base}?gen=discarded_${outcome.reason}&spent=${spent(outcome.costUsd)}`,

@@ -236,6 +236,8 @@ export function nextStep(input: StatusPanelInput): NextStep {
   }
   if (subscription.state === "past_due") return step("update_card", "Update your card", PANEL_ANCHORS.updateCard);
   if (subscription.state !== "active") return NONE;
+  // ADR-0041: an operator updated the facts and a draft waits for the owner.
+  if (facts === "needs_confirmation") return step("confirm_facts", "Confirm your facts", PANEL_ANCHORS.facts);
   if (input.reviewNeeded === true) return step("review_site", "Review your site and publish it", PANEL_ANCHORS.publish);
   if (domain.kind === "none") return step("connect_domain", "Connect your domain", PANEL_ANCHORS.domain);
   if (domain.kind === "connected" && liveDomainOf(domain) === null) {

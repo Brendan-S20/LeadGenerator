@@ -13,6 +13,7 @@ import type { AttestationStore, FactCorrectionRecord } from "@/app/_lib/sites/at
 import type { ChangeRequestRow } from "@/lib/providers/db/types";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
+import { FACT_EDIT_DRAFTS_ENABLED } from "@/app/_lib/sites/fact-draft-flag";
 
 /**
  * Operator fact edits from /ops/prospects/<slug> (issue #99, ADR-0039). The
@@ -30,6 +31,12 @@ import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
  * covers the facts (`currentConfirmation`) and /account asks them again; the
  * publish review goes stale when the site is rebuilt. Nothing here records
  * a confirmation, and nothing reads an edit as one (ADR-0003, INV-9).
+ *
+ * A PAID TENANT (`active`, `past_due`, `canceled`) follows INV-9's
+ * 2026-10-29 Option 1 order (ADR-0041): the edit is the same post-claim
+ * correction, the live site keeps serving the last confirmed build, the
+ * regenerate writes an unpublished draft from the new facts, and the owner's
+ * confirmation of the draft's facts promotes it.
  *
  * Every edit is one `fact_edits` row (field names, stage, source, the facts
  * digest before and after, never a value) written BEFORE the facts, so no
@@ -92,14 +99,15 @@ export const LONG_TEXT_MAX = 2000;
 export const LINES_MAX = 40;
 
 /**
- * INV-9 ruled A (Brendan, 2026-10-28): every fact edit on a paid tenant
- * (`active`, `past_due`, `canceled`) is held until the rebuild and confirm
- * order is designed. KK6-F5 refuses the rebuild until the owner confirms, and
- * the confirm step refuses facts the served site was not built from, so an
- * edit there would strand the tenant. Unclaimed and claimed-unpaid ship.
+ * Whether a paid tenant's fact edit is refused. INV-9 ruled A (2026-10-28)
+ * held every one; Option 1 (2026-10-29, ADR-0041) lifts the hold now that the
+ * draft rebuild and confirm-against-draft path exists. The hold returns only
+ * if `FACT_EDIT_DRAFTS_ENABLED` is turned off, because without the draft path
+ * an edit would strand the tenant (KK6-F5 refuses the rebuild, and the
+ * confirm step refuses facts the served site was not built from).
  */
-export function paidTenantHeld(state: SubscriptionState): boolean {
-  return isPaidState(state);
+export function paidTenantHeld(state: SubscriptionState, draftsEnabled: boolean = FACT_EDIT_DRAFTS_ENABLED): boolean {
+  return isPaidState(state) && !draftsEnabled;
 }
 
 export function stageOf(claimed: boolean): FactEditStage {

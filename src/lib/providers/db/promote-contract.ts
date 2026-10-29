@@ -1,7 +1,8 @@
 /**
  * One behavioural contract for the site promote (`sites.getServed`,
  * `sites.promote`, `sites.recordPromoteFailure`,
- * `sites.recordRegenerateDiscard`; migration 0013, ADR-0023), run
+ * `sites.recordRegenerateDiscard`, `sites.recordDraft`, `sites.getDraft`;
+ * migration 0013, ADR-0023, ADR-0041), run
  * against both implementations: `promote-fake.test.ts` over `fakeDb`, and
  * `promote.pg.test.ts` over the real `postgresDb` on scratch Postgres with
  * 0013 applied. A case that passes on one and fails on the other is a parity
@@ -12,6 +13,7 @@
 import { expect, it } from "vitest";
 import { DbError } from "./errors";
 import {
+  FACT_DRAFT_CHANNEL,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   REGENERATE_DISCARD_REASONS,
@@ -324,5 +326,46 @@ export function promoteContract(setup: PromoteContractSetup): void {
     }
     expect(await statuses(db, A)).toBe("1/1:ready");
     expect((await db.sites.getServed(A))!.id).toBe(v1.id);
+  });
+  it("recordDraft writes the third mark with its pages, getDraft reads the newest one, and the served row is untouched (ADR-0041)", async () => {
+    const db = await fresh();
+    const v1 = await served(db);
+    const before = await db.sites.getServed(A);
+    expect(await db.sites.getDraft(A)).toBeNull();
+
+    const first = await db.sites.recordDraft(A, output("draft-1", { qaReport: { passed: true, findings: [], draft: { basedOn: v1.id, channel: "api" } } }));
+    expect(first).toMatchObject({ slug: A, version: 2, status: "superseded", channel: FACT_DRAFT_CHANNEL });
+    const read = await db.sites.getDraft(A);
+    expect(read).toMatchObject({ id: first.id, channel: FACT_DRAFT_CHANNEL, qaReport: { draft: { basedOn: v1.id, channel: "api" } } });
+    expect(read!.pages.map((p) => [p.path, p.renderedHtml])).toEqual([
+      ["/", "<html>draft-1 home</html>"],
+      ["/about", "<html>draft-1 about</html>"],
+    ]);
+    expect(read!.planJson).toMatchObject({ marker: "draft-1" });
+
+    // Never served, never a failure, never generating.
+    expect(await db.sites.getServed(A)).toEqual(before);
+    expect(await db.sites.getLatestFailure(A)).toBeNull();
+    const [ops] = (await db.tenants.listForOps()).filter((t) => t.slug === A);
+    expect(ops).toMatchObject({ generation: "ready", latestFailure: null });
+
+    const second = await db.sites.recordDraft(A, output("draft-2"));
+    expect((await db.sites.getDraft(A))!.id).toBe(second.id);
+    expect(await db.sites.getDraft(B)).toBeNull();
+
+    // The draft's output is promotable as is, through the compare and set.
+    const next = await db.sites.promote(A, { replaces: v1.id, output: output("draft-2") });
+    expect(next.outcome).toBe("promoted");
+    expect((await db.sites.getServed(A))!.pages.map((p) => p.renderedHtml)).toEqual(["<html>draft-2 home</html>", "<html>draft-2 about</html>"]);
+  });
+
+  it("recordDraft refuses an unknown slug (not_found) and an output the promote would refuse (invalid_request, 22023), writing nothing", async () => {
+    const db = await fresh();
+    await served(db);
+    await refusal(() => db.sites.recordDraft("nobody-here", output("x")), "not_found");
+    const error = await refusal(() => db.sites.recordDraft(A, output("x", { pages: [] })), "invalid_request");
+    expect(error.code).toBe("22023");
+    expect(await statuses(db, A)).toBe("1/1:ready");
+    expect(await db.sites.getDraft(A)).toBeNull();
   });
 }

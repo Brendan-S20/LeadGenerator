@@ -55,6 +55,7 @@ import {
   opsSigninFailureHorizon,
   pickLatestFailure,
   pickReady,
+  promoteOutputProblem,
   RECEIPT_ROW,
   receiptRowProblem,
   regenerateDiscardError,
@@ -68,6 +69,7 @@ import {
   OWNED_SLUGS_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
+  FACT_DRAFT_CHANNEL,
   STOCK_MEDIA_SLOT,
   type AccountRow,
   type Db,
@@ -1128,6 +1130,54 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   }
 
   /**
+   * The third mark (types.ts `recordDraft`, ADR-0041): the marked row, then
+   * its pages. A row whose pages did not all land has no stored inputs that
+   * parse, so it can never read as a current draft and is never promoted.
+   */
+  async function recordDraft(slug: string, output: GenerationOutput): Promise<SiteRow> {
+    const op = "sites.recordDraft";
+    const tenantId = await tenantIdFor(op, slug);
+    const problem = promoteOutputProblem(output);
+    if (problem) throw new DbError("invalid_request", op, { code: "22023" }, problem);
+    const id = await insertMarkedRow(op, tenantId, { ...generationColumns(output), channel: FACT_DRAFT_CHANNEL });
+    await exec(
+      op,
+      client.from("site_pages").upsert(
+        output.pages.map((page) => ({
+          id: randomUUID(),
+          site_id: id,
+          path: page.path,
+          title: page.title,
+          meta: page.meta ?? {},
+          sections: page.sections,
+          rendered_html: page.renderedHtml,
+        })),
+        { onConflict: "site_id,path", ignoreDuplicates: true },
+      ),
+    );
+    const row = await siteById(op, tenantId, id, slug);
+    if (!row) throw new DbError("malformed_response", op, {}, "The draft row was not returned.");
+    return row;
+  }
+
+  async function draftRow(op: string, slug: string): Promise<ServedSiteRow | null> {
+    const raw = await one(
+      op,
+      ServedSiteRaw,
+      client
+        .from("sites")
+        .select(`${SITE_COLS}, plan_json, tenants!inner(slug), site_pages(path, title, meta, sections, rendered_html)`)
+        .eq("tenants.slug", slug)
+        .eq("channel", FACT_DRAFT_CHANNEL)
+        .order("version", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    );
+    if (!raw) return null;
+    return { ...toSite(raw, slug), pages: storedPages(raw.site_pages), planJson: raw.plan_json ?? null };
+  }
+
+  /**
    * Supersede the tenant's `qa_failed` rows (types.ts, `supersedeFailed`): the
    * audited status move behind the generation console's clear-failed control.
    * Filtered on `(tenant_id, status = 'qa_failed')` and returning the ids it
@@ -1460,6 +1510,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
       recordPromoteFailure: (slug, failure) => run("sites.recordPromoteFailure", () => recordPromoteFailure(slug, failure)),
       recordRegenerateDiscard: (slug, discard) => run("sites.recordRegenerateDiscard", () => recordRegenerateDiscard(slug, discard)),
+      recordDraft: (slug, output) => run("sites.recordDraft", () => recordDraft(slug, output)),
+      getDraft: (slug) => run("sites.getDraft", () => draftRow("sites.getDraft", slug)),
 
       getLatestFailure: (slug) =>
         run("sites.getLatestFailure", async () => {

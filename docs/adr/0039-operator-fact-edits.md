@@ -50,11 +50,10 @@ ADR-0034's page review) has to keep meaning what it says.
 - Until 0040 is applied, postgres mode refuses every edit (the ledger insert fails before the facts
   are touched) and `/ops/change-requests` fails its read of `closed_by_edit_id`. Prod has 0 change
   requests today.
-- **Paid tenants are held (INV-9 ruled 2026-10-28, Option A).** KK6-F5 refuses a paid tenant's
-  rebuild until the owner confirms the new facts, and the confirm step refuses to show facts the
-  served site was not built from, so after an edit neither could move first. `/ops/facts/act`
-  refuses an edit on an `active`, `past_due` or `canceled` tenant before any ledger row or fact
-  write, and the page draws no form. Unclaimed and claimed-unpaid ship. Change requests exist only
-  on paid plans, so decision 6's link is built and tested but not reachable until the hold lifts.
-  The order is designed in issue #112.
+- **Paid tenants: superseded by ADR-0041 (INV-9 ruled 2026-10-29, Option 1).** The 2026-10-28
+  Option A hold refused every edit on an `active`, `past_due` or `canceled` tenant, because KK6-F5
+  refused the rebuild and the confirm step refused facts the served site was not built from. Option 1
+  lifts it: the regenerate writes an unpublished draft from the new facts, the owner confirms against
+  the draft, and the confirmation promotes it. The hold returns only if `FACT_EDIT_DRAFTS_ENABLED` is
+  turned off. Decision 6's change request link is reachable now.
 - Free-form page or section editing, hand edits of generated copy and theme changes remain out.

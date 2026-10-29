@@ -1,7 +1,7 @@
 /**
  * Visual proof for issue #99: the fact edit section on /ops/prospects/<slug>
  * (the form before a claim, the saved state with Regenerate, a claimed tenant
- * whose owner review went stale, a paying customer held under INV-9 = A) and
+ * whose owner review went stale, a paying customer under INV-9 Option 1) and
  * the /ops change request queue with the
  * edit that answers a request and the done table naming the edit that closed it.
  *
@@ -171,7 +171,7 @@ async function main(): Promise<void> {
     node: <ChangeRequestQueue rows={await listOpenChangeRequests({ tierFor })} done={await listRecentDoneChangeRequests()} write csrf="shot" />,
   });
 
-  // 7. A paying customer: the edit is held (INV-9 = A), so no form is drawn.
+  // 7. A paying customer: since INV-9 Option 1 (ADR-0041) the form is drawn; issue #118's script shows the draft states.
   const PAID = "settle-roofing";
   await saveProspect({ slug: PAID, facts: { ...fixture, displayName: "Settle Roofing", legalName: "Settle Roofing LLC" } });
   await saveSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid" });
@@ -181,7 +181,7 @@ async function main(): Promise<void> {
   const paidGate = (s: string) =>
     loadFactsGate(s, { readServedSite: async () => ({ ref: "r1", pages: {}, generation: {} as never, inputs: { factsSha256: paidVersion } as never }) });
   shots.push({
-    name: "07-paid-tenant-held",
+    name: "07-paid-tenant-form",
     node: <FactEditSection slug={PAID} view={await loadFactEditView(PAID, { gate: paidGate, publish: async () => "current" })} write={csrf} banner={null} />,
   });
 

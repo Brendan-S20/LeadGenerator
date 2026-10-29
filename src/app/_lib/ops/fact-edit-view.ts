@@ -11,7 +11,9 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import { PRACTICE_AREA_SOURCES } from "@/app/_lib/sites/practice-area-sources";
-import { loadProspect, readServedSite, type ProspectRecord } from "@/app/_lib/sites/store";
+import { loadProspect, readFactDraft, readRegenerateDiscard, readServedSite, type ProspectRecord } from "@/app/_lib/sites/store";
+import { factDraftStatus, type FactDraftStatus } from "@/app/_lib/sites/fact-draft";
+import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
 import { editableFields, FIELD_HINTS, FIELD_LABELS, formatField, isMultiline, paidTenantHeld, SOURCE_LABELS, stageOf } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
 import { redactLiveLinks } from "./outbox";
@@ -73,8 +75,17 @@ export type FactEditView =
   | {
       readonly kind: "ready";
       readonly stage: FactEditStage;
-      /** INV-9 = A: a paid tenant's facts are not edited here yet. The form is not drawn. */
+      /** The 2026-10-28 hold, back only while `FACT_EDIT_DRAFTS_ENABLED` is off. The form is not drawn. */
       readonly held: boolean;
+      /** A paying customer (`active`, `past_due`, `canceled`): edits follow INV-9 Option 1 (ADR-0041). */
+      readonly paid: boolean;
+      /**
+       * ADR-0041, paid tenants only: where the edit stands. `ready` is
+       * awaiting the owner's confirmation with a draft built; `failed` means
+       * the draft did not pass and the live site stays; null when it cannot
+       * be read or the tenant has not paid.
+       */
+      readonly draft: FactDraftStatus | null;
       readonly factsVersion: string;
       readonly fields: readonly FactFieldView[];
       readonly sources: ReadonlyArray<{ readonly value: string; readonly label: string }>;
@@ -129,6 +140,12 @@ export interface FactEditViewDeps {
   readonly edits?: (slug: string) => Promise<FactEditRow[]>;
   readonly gate?: (slug: string) => Promise<FactsGate>;
   readonly publish?: (slug: string) => Promise<OwnerReviewView["publish"]>;
+  readonly draftStatus?: (slug: string, factsVersion: string, lastEditAt: string | null) => Promise<FactDraftStatus>;
+}
+
+async function draftStatusOf(slug: string, factsVersion: string, lastEditAt: string | null): Promise<FactDraftStatus> {
+  const [served, draft, discard] = await Promise.all([readServedSite(slug), readFactDraft(slug), readRegenerateDiscard(slug)]);
+  return factDraftStatus({ factsVersion, served, draft, discard, lastEditAt });
 }
 
 async function publishReviewState(slug: string): Promise<OwnerReviewView["publish"]> {
@@ -190,10 +207,17 @@ export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}
   ]);
 
   const places = edits ? placements(edits, factsVersion) : [];
+  const paid = isPaidState(state);
+  // The edit that made the facts on record; a draft attempt older than it was for other facts.
+  const lastEdit = edits?.find((_, i) => places[i] === "current");
+  const lastEditAt = lastEdit ? new Date(lastEdit.createdAt).toISOString() : null;
+  const draft = paid ? await soft(() => (deps.draftStatus ?? draftStatusOf)(slug, factsVersion, lastEditAt)) : null;
   return {
     kind: "ready",
     stage,
     held: paidTenantHeld(state),
+    paid,
+    draft,
     factsVersion,
     fields: editableFields(stage).map((key) => ({
       key,

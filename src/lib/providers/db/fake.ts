@@ -91,6 +91,7 @@ import {
   OWNED_SLUGS_LIMIT,
   PROMOTE_FAILURE_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
+  FACT_DRAFT_CHANNEL,
   STOCK_MEDIA_SLOT,
   type RetentionPurgeCounts,
   type AccountInsert,
@@ -647,6 +648,38 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       qaReport: clone(discard.qaReport ?? null),
       lastError: regenerateDiscardError(discard),
     });
+    return siteRow(record);
+  }
+
+  /** The third mark (types.ts `recordDraft`, ADR-0041): born superseded, channel `fact_edit_draft`, with its pages. */
+  function recordDraft(slug: string, output: GenerationOutput): SiteRow {
+    const op = "sites.recordDraft";
+    const tenant = tenantOrThrow(op, slug);
+    const problem = promoteOutputProblem(output);
+    if (problem) throw new DbError("invalid_request", op, { code: "22023" }, problem);
+    const record = insertMarkedRow(tenant, {
+      planJson: {},
+      channel: null,
+      costUsd: null,
+      ms: null,
+      startedAt: null,
+      finishedAt: null,
+      qaReport: null,
+      lastError: null,
+    });
+    applyOutput(op, record, output);
+    record.channel = FACT_DRAFT_CHANNEL;
+    const paths = new Map<string, PageRecord>();
+    for (const page of output.pages) {
+      paths.set(page.path, {
+        path: page.path,
+        title: page.title,
+        meta: clone(page.meta ?? {}),
+        sections: clone(page.sections),
+        renderedHtml: page.renderedHtml,
+      });
+    }
+    pages.set(record.id, paths);
     return siteRow(record);
   }
 
@@ -1221,6 +1254,18 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       promote: async (slug, input) => promoteSite(slug, input.replaces, input.output),
       recordPromoteFailure: async (slug, failure) => recordPromoteFailure(slug, failure),
       recordRegenerateDiscard: async (slug, discard) => recordRegenerateDiscard(slug, discard),
+      recordDraft: async (slug, output) => recordDraft(slug, output),
+      getDraft: async (slug) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) return null;
+        let newest: SiteRecord | null = null;
+        for (const site of sitesOf(tenant.id)) {
+          if (site.channel === FACT_DRAFT_CHANNEL && (newest === null || site.version > newest.version)) newest = site;
+        }
+        if (!newest) return null;
+        const row: ServedSiteRow = { ...siteRow(newest), pages: pagesOf(newest.id), planJson: clone(newest.planJson) };
+        return row;
+      },
       getLatest: async (slug) => {
         const tenant = tenants.get(slug);
         if (!tenant) return null;

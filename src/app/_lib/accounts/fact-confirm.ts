@@ -3,7 +3,15 @@ import { licensedTitleInNameUnsupported } from "@/lib/industry/offers";
 import { formatHours, hoursInWeekOrder } from "@/lib/render/html";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { factsDigest } from "@/app/_lib/sites/inputs";
-import { loadProspect as loadProspectFromStore, readServedSite as readServedFromStore, type ProspectRecord, type ServedSite } from "@/app/_lib/sites/store";
+import {
+  loadProspect as loadProspectFromStore,
+  readFactDraft as readFactDraftFromStore,
+  readServedSite as readServedFromStore,
+  type FactDraft,
+  type ProspectRecord,
+  type ServedSite,
+} from "@/app/_lib/sites/store";
+import { draftIsCurrent, FACT_EDIT_DRAFTS_ENABLED, type DraftPromoteOutcome } from "@/app/_lib/sites/fact-draft";
 import {
   attestationStoreFor,
   cleanCorrectionNote,
@@ -20,7 +28,7 @@ import { DAY_NAMES, FACT_LABELS, FACTS_ACCEPTS_TEXTS_LINE, FACTS_ATTEST_LABEL, F
 import { FACT_CONFIRM_STEP_ENABLED } from "./fact-confirm-flag";
 import type { FactRow, FactsGate, FactsUnavailableReason } from "./fact-confirm-gate";
 
-export { checkoutAllowed, checkoutRefusal, type FactRow, type FactsGate, type FactsUnavailableReason } from "./fact-confirm-gate";
+export { checkoutAllowed, checkoutRefusal, draftPending, type FactRow, type FactsGate, type FactsUnavailableReason } from "./fact-confirm-gate";
 
 /**
  * The confirm step's logic (L10-kk2): what the owner is shown, whether a plan
@@ -35,18 +43,34 @@ export { checkoutAllowed, checkoutRefusal, type FactRow, type FactsGate, type Fa
  * differ, or there is no built site, or the store cannot be read, the step
  * shows one unavailable line and checkout refuses. Fail closed throughout:
  * nothing here ever answers "confirmed" from a read it could not make.
+ *
+ * THE DRAFT (docs/03 INV-9, ruled 2026-10-29, Option 1; ADR-0041). When an
+ * operator edited a paid tenant's facts, the served site still states the
+ * last confirmed facts and an unpublished draft is built from the new ones.
+ * Then the step checks the facts against that draft: shown only when the
+ * draft is current (built beside what is served now, from the facts on record
+ * now, `draftIsCurrent`), and `site_out_of_date` does not apply. With no
+ * current draft (none built yet, or its build failed) the step stays
+ * unavailable, so the owner is never asked to confirm facts no site was
+ * built from. A confirmation of a draft's facts promotes the draft.
  */
 
 export interface FactsGateDeps {
   /** Defaults to `FACT_CONFIRM_STEP_ENABLED`. */
   readonly enabled?: boolean;
   readonly loadProspect?: (slug: string) => Promise<ProspectRecord | null>;
-  readonly readServedSite?: (slug: string) => Promise<Pick<ServedSite, "inputs"> | null>;
+  /** `ref` is read only to tell whether a draft was built beside this version (ADR-0041). */
+  readonly readServedSite?: (slug: string) => Promise<(Pick<ServedSite, "inputs"> & Partial<Pick<ServedSite, "ref">>) | null>;
   /** The guarded store; null is postgres without the provider tables. Defaults to `attestationStoreFor()`. */
   readonly store?: AttestationStore | null;
   readonly now?: () => Date;
   /** The keys a confirmation must cover; defaults to `CONFIRMABLE_FACT_KEYS` (see `currentConfirmation`). */
   readonly confirmableKeys?: readonly string[];
+  /** Defaults to `FACT_EDIT_DRAFTS_ENABLED`. */
+  readonly draftsEnabled?: boolean;
+  readonly readFactDraft?: (slug: string) => Promise<Pick<FactDraft, "basedOn" | "inputs"> | null>;
+  /** The promote after a confirmation of a draft's facts. Defaults to `promoteFactDraftNow`. */
+  readonly promoteDraft?: (slug: string) => Promise<DraftPromoteOutcome>;
 }
 
 // ------------------------------------------------------------ display rows
@@ -135,15 +159,25 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
     const served = await (deps.readServedSite ?? ((s: string) => readServedFromStore(s)))(slug);
     if (!served) return unavailable("no_site");
     if (!served.inputs) return unavailable("site_without_inputs");
-    if (served.inputs.factsSha256 !== factsVersion) return unavailable("site_out_of_date");
+    let draft = false;
+    if (served.inputs.factsSha256 !== factsVersion) {
+      // ADR-0041: the facts of a current unpublished draft, or nothing.
+      if (!(deps.draftsEnabled ?? FACT_EDIT_DRAFTS_ENABLED)) return unavailable("site_out_of_date");
+      const candidate = await (deps.readFactDraft ?? ((s: string) => readFactDraftFromStore(s)))(slug);
+      if (!draftIsCurrent(candidate, served.ref ? { ref: served.ref } : null, factsVersion)) {
+        return unavailable("site_out_of_date");
+      }
+      draft = true;
+    }
 
     const rows = factRows(facts);
     const confirmation = currentConfirmation(await store.attestations.listBySlug(slug), facts, factsVersion, deps.confirmableKeys);
     const resolved = { facts, factsVersion, store };
+    const marker = draft ? ({ draft: true } as const) : {};
     if (confirmation) {
-      return { gate: { kind: "confirmed", factsVersion, confirmedAt: confirmation.confirmedAt, rows }, resolved };
+      return { gate: { kind: "confirmed", factsVersion, confirmedAt: confirmation.confirmedAt, rows, ...marker }, resolved };
     }
-    return { gate: { kind: "needs_confirmation", factsVersion, rows }, resolved };
+    return { gate: { kind: "needs_confirmation", factsVersion, rows, ...marker }, resolved };
   } catch {
     return unavailable("read_failed");
   }
@@ -157,7 +191,17 @@ export async function loadFactsGate(slug: string, deps: FactsGateDeps = {}): Pro
 
 // ------------------------------------------------------------------ acts
 
-export type FactsActResult = { readonly ok: true } | { readonly ok: false; readonly error: FactsErrorCode };
+export type FactsActResult =
+  | {
+      readonly ok: true;
+      /**
+       * ADR-0041, only when the confirmed facts were a draft's: `promoted` when
+       * the draft replaced the live site, `not_promoted` when it did not (the
+       * confirmation stands; the live site is unchanged).
+       */
+      readonly published?: "promoted" | "not_promoted";
+    }
+  | { readonly ok: false; readonly error: FactsErrorCode };
 
 function refusalOf(gate: FactsGate): FactsErrorCode {
   if (gate.kind === "held") return "facts_held";
@@ -169,6 +213,11 @@ function refusalOf(gate: FactsGate): FactsErrorCode {
  * The owner confirms the facts they were shown. Refused unless the step is
  * waiting for a confirmation, the version the page showed is still current,
  * and the box was ticked. Writes one row per stated fact, naming the account.
+ *
+ * ADR-0041: when the facts are a current draft's, the confirmation is written
+ * first and then the draft is promoted (`promoteDraft`, which checks KK6-F5
+ * again). Confirming a draft's facts that are already confirmed retries the
+ * promote. A promote that does not land leaves the live site as it was.
  */
 export async function confirmFacts(
   slug: string,
@@ -178,7 +227,9 @@ export async function confirmFacts(
   refuseSampleTenant(slug, "claim");
   if (!(deps.enabled ?? FACT_CONFIRM_STEP_ENABLED)) return { ok: false, error: "facts_unavailable" };
   const { gate, resolved } = await resolve(slug, deps);
-  if (gate.kind === "confirmed" && gate.factsVersion === input.factsVersion) return { ok: true };
+  if (gate.kind === "confirmed" && gate.factsVersion === input.factsVersion) {
+    return gate.draft ? { ok: true, published: await promoteQuietly(slug, deps) } : { ok: true };
+  }
   if (gate.kind !== "needs_confirmation" || !resolved) return { ok: false, error: refusalOf(gate) };
   if (input.factsVersion !== gate.factsVersion) return { ok: false, error: "facts_changed" };
   if (!input.attested) return { ok: false, error: "facts_not_attested" };
@@ -194,7 +245,17 @@ export async function confirmFacts(
     },
     resolved.store,
   );
-  return { ok: true };
+  return gate.draft ? { ok: true, published: await promoteQuietly(slug, deps) } : { ok: true };
+}
+
+/** The draft promote after a confirmation. A throw is `not_promoted`: the confirmation already stands. */
+async function promoteQuietly(slug: string, deps: FactsGateDeps): Promise<"promoted" | "not_promoted"> {
+  try {
+    const promote = deps.promoteDraft ?? (async (s: string) => (await import("@/app/_lib/sites/fact-draft-wiring")).promoteFactDraftNow(s));
+    return (await promote(slug)).kind === "promoted" ? "promoted" : "not_promoted";
+  } catch {
+    return "not_promoted";
+  }
 }
 
 /**

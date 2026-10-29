@@ -29,8 +29,24 @@ export type FactsGate =
   | { readonly kind: "off" }
   | { readonly kind: "unavailable"; readonly reason: FactsUnavailableReason }
   | { readonly kind: "held"; readonly factsVersion: string; readonly reportedAt: string }
-  | { readonly kind: "needs_confirmation"; readonly factsVersion: string; readonly rows: readonly FactRow[] }
-  | { readonly kind: "confirmed"; readonly factsVersion: string; readonly confirmedAt: string; readonly rows: readonly FactRow[] };
+  | { readonly kind: "needs_confirmation"; readonly factsVersion: string; readonly rows: readonly FactRow[]; readonly draft?: true }
+  | {
+      readonly kind: "confirmed";
+      readonly factsVersion: string;
+      readonly confirmedAt: string;
+      readonly rows: readonly FactRow[];
+      /**
+       * ADR-0041: the facts are a paid tenant's edit and a current unpublished
+       * draft was built from them. The live site still serves the last
+       * confirmed build until a confirmation promotes the draft.
+       */
+      readonly draft?: true;
+    };
+
+/** ADR-0041: true when the step is checking the facts of an unpublished draft, not of the live site. */
+export function draftPending(gate: FactsGate): boolean {
+  return (gate.kind === "needs_confirmation" || gate.kind === "confirmed") && gate.draft === true;
+}
 
 /** Whether a plan may be chosen: the flag is off, or the current facts are confirmed. */
 export function checkoutAllowed(gate: FactsGate): boolean {

@@ -217,6 +217,22 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
     });
   });
 
+  it("drafted (ADR-0041): an unpublished draft is a recorded write, audited with its ref and the version it was built beside", async () => {
+    const res = await applyGenerationWrite(regenerateReq(), GATE, () =>
+      answering({ kind: "drafted", ref: "draft-1", basedOn: "served-1", costUsd: 0.45, ms: 1, ownerPhotosKept: ["m-1"] }),
+    );
+    expect(location(res)).toBe(at("gen=drafted&spent=0.4500&kept=1"));
+    expect(audit[0]?.detail).toEqual({
+      slug: SLUG,
+      outcome: "drafted",
+      costUsd: 0.45,
+      ms: 1,
+      draftRef: "draft-1",
+      basedOn: "served-1",
+      ownerPhotosKept: ["m-1"],
+    });
+  });
+
   it("discarded under ruling B1: the named reason is on the redirect", async () => {
     const res = await applyGenerationWrite(regenerateReq(), GATE, () =>
       answering({ kind: "discarded", reason: "owner_photo_unplaceable", costUsd: 0.45, ms: 1, blockers: 2 }),
