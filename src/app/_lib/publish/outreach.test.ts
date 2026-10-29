@@ -147,9 +147,11 @@ describe("publishOutreach", () => {
     expect(await spy.store.state(SLUG)).toEqual({ status: "preview", publishedAt: null });
   });
 
-  it("the default reads the real flag, which is false in this commit", async () => {
+  it("the default reads the real PUBLISH_LIVE flag (true in this commit)", async () => {
     const { live: _ignored, ...rest } = deps(bare, bareServed);
-    expect(await publishOutreach(SLUG, ACTOR, rest)).toMatchObject({ ok: false, reason: "launch_hold" });
+    // Omitting `live` must follow launch-flags.ts. With PUBLISH_LIVE true, a
+    // clean unclaimed site publishes the same way as deps(..., { live: true }).
+    expect(await publishOutreach(SLUG, ACTOR, rest)).toEqual({ ok: true, publishedAt: AT.toISOString(), ref: "v1" });
   });
 
   it("publishes an unclaimed, gated site with no plan and no review, and records operator and cause", async () => {
