@@ -11,6 +11,8 @@ import { factsDigest } from "@/app/_lib/sites/inputs";
 import type { ProspectRecord } from "@/app/_lib/sites/store";
 import type { AttestationStore, FactCorrectionRecord } from "@/app/_lib/sites/attestations";
 import type { ChangeRequestRow } from "@/lib/providers/db/types";
+import type { SubscriptionState } from "@/app/_lib/billing/state";
+import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
 
 /**
  * Operator fact edits from /ops/prospects/<slug> (issue #99, ADR-0039). The
@@ -88,6 +90,17 @@ const LONG_FIELDS = new Set<FactEditField>(["description"]);
 export const TEXT_MAX = 300;
 export const LONG_TEXT_MAX = 2000;
 export const LINES_MAX = 40;
+
+/**
+ * INV-9 ruled A (Brendan, 2026-10-28): every fact edit on a paid tenant
+ * (`active`, `past_due`, `canceled`) is held until the rebuild and confirm
+ * order is designed. KK6-F5 refuses the rebuild until the owner confirms, and
+ * the confirm step refuses facts the served site was not built from, so an
+ * edit there would strand the tenant. Unclaimed and claimed-unpaid ship.
+ */
+export function paidTenantHeld(state: SubscriptionState): boolean {
+  return isPaidState(state);
+}
 
 export function stageOf(claimed: boolean): FactEditStage {
   return claimed ? "post_claim" : "pre_claim";
@@ -224,7 +237,8 @@ export type FactEditRefusal =
   | "correction_needs_source"
   | "change_request_not_open"
   | "ledger_failed"
-  | "facts_unsaved";
+  | "facts_unsaved"
+  | "paid_tenant_held";
 
 export interface FactEditPlan {
   readonly fields: readonly FactEditField[];

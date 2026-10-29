@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { attestationStoreFor, CORRECTION_RESOLUTIONS, type AttestationStore, type CorrectionResolution } from "@/app/_lib/sites/attestations";
-import { tenantClaimed } from "@/app/_lib/sites/claimed";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { verifiedSourceOf } from "@/app/_lib/sites/practice-area-sources";
 import { loadProspect, saveProspect } from "@/app/_lib/sites/store";
 import { changeRequestStore } from "@/app/_lib/change-requests/store";
 import { FACT_EDIT_FIELDS } from "@/lib/providers/db/fact-edits";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
-import { applyFactEdit, stageOf, type FactEditDeps } from "./fact-edit";
+import { applyFactEdit, paidTenantHeld, stageOf, type FactEditDeps } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
@@ -81,7 +82,8 @@ async function readForm(req: NextRequest): Promise<URLSearchParams | null> {
 }
 
 export interface FactWriteDeps extends Omit<FactEditDeps, "now"> {
-  readonly claimed: (slug: string) => Promise<boolean>;
+  /** The tenant's subscription state: `none` is before a claim; a paid state holds the edit (INV-9 = A). */
+  readonly subscriptionState: (slug: string) => Promise<SubscriptionState>;
   readonly now?: () => Date;
 }
 
@@ -92,7 +94,7 @@ export function defaultFactWriteDeps(): FactWriteDeps {
     ledger: factEditStore(),
     attestations: attestationStoreFor(),
     changeRequests: (slug) => changeRequestStore().listForTenant(slug),
-    claimed: tenantClaimed,
+    subscriptionState: async (slug) => (await loadSubscription(slug)).state,
   };
 }
 
@@ -131,14 +133,18 @@ export async function applyFactWrite(
     }
 
     let deps: FactWriteDeps;
-    let claimed: boolean;
+    let state: SubscriptionState;
     try {
       deps = resolveDeps();
-      claimed = await deps.claimed(slug);
+      state = await deps.subscriptionState(slug);
     } catch {
       return back("facts=unavailable");
     }
-    const stage = stageOf(claimed);
+    // INV-9 = A (Brendan, 2026-10-28): a paid tenant's facts are not edited
+    // until the rebuild and confirm order is designed. Refused before any
+    // ledger row or fact write.
+    if (paidTenantHeld(state)) return back("facts=paid_tenant_held");
+    const stage = stageOf(state !== "none");
     const outcome = await applyFactEdit(
       {
         slug,

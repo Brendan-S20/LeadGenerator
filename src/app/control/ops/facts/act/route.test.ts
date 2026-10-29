@@ -367,9 +367,35 @@ describe("after a claim: a recorded correction, and the owner's review goes stal
   });
 });
 
+describe("INV-9 = A: a paid tenant's facts are held", () => {
+  it.each(["active", "past_due", "canceled"] as const)("refuses an edit on a %s tenant before any ledger row or fact write", async (state) => {
+    await saveSubscription({ ...emptySubscription(SLUG), state, tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    const before = await digestNow();
+    const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_contact" }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toContain(`/ops/prospects/${SLUG}?facts=paid_tenant_held#facts`);
+    expect(await digestNow()).toBe(before);
+    expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
+    expect(auditRows).toEqual([]);
+    const view = await loadFactEditView(SLUG);
+    expect(view.kind === "ready" && view.held).toBe(true);
+  });
+
+  it("a claimed-unpaid tenant is not held", async () => {
+    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" });
+    const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_contact" }));
+    expect(res.headers.get("location")).toContain("facts=saved");
+    const view = await loadFactEditView(SLUG);
+    expect(view.kind === "ready" && view.held).toBe(false);
+  });
+});
+
+// The link is exercised on a claimed-unpaid tenant. In production a change
+// request exists only on an active or past-due plan, so until the paid hold
+// is designed out, this path is built and tested but not reachable.
 describe("a change request, the edit that answers it, and Mark done", () => {
   it("links the request to the edit, and Mark done records which edit closed it", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
     const request = await memoryChangeRequests().insert(SLUG, {
       requestedBy: "acct_owner",
       summary: "Our phone number changed",
@@ -401,7 +427,7 @@ describe("a change request, the edit that answers it, and Mark done", () => {
   });
 
   it("a change request of another tenant is not a link", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
     const theirs = await memoryChangeRequests().insert(OTHER, { requestedBy: "acct_other", summary: "Change hours", pagePath: "/", detail: null, requestedAt: new Date() });
     const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_change_request", changeRequestId: theirs.id }));
     expect(res.headers.get("location")).toContain("facts=change_request_not_open");

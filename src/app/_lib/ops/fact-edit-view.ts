@@ -7,11 +7,12 @@ import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { changeRequestStore } from "@/app/_lib/change-requests/store";
 import { publishStore } from "@/app/_lib/publish/store";
 import { attestationStoreFor, CONFIRMABLE_FACT_KEYS, type AttestationStore } from "@/app/_lib/sites/attestations";
-import { tenantClaimed } from "@/app/_lib/sites/claimed";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import { PRACTICE_AREA_SOURCES } from "@/app/_lib/sites/practice-area-sources";
 import { loadProspect, readServedSite, type ProspectRecord } from "@/app/_lib/sites/store";
-import { editableFields, FIELD_HINTS, FIELD_LABELS, formatField, isMultiline, SOURCE_LABELS, stageOf } from "./fact-edit";
+import { editableFields, FIELD_HINTS, FIELD_LABELS, formatField, isMultiline, paidTenantHeld, SOURCE_LABELS, stageOf } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
 import { redactLiveLinks } from "./outbox";
 
@@ -72,6 +73,8 @@ export type FactEditView =
   | {
       readonly kind: "ready";
       readonly stage: FactEditStage;
+      /** INV-9 = A: a paid tenant's facts are not edited here yet. The form is not drawn. */
+      readonly held: boolean;
       readonly factsVersion: string;
       readonly fields: readonly FactFieldView[];
       readonly sources: ReadonlyArray<{ readonly value: string; readonly label: string }>;
@@ -120,7 +123,7 @@ export function fieldLabel(key: string): string {
 
 export interface FactEditViewDeps {
   readonly load?: (slug: string) => Promise<ProspectRecord | null>;
-  readonly claimed?: (slug: string) => Promise<boolean>;
+  readonly subscriptionState?: (slug: string) => Promise<SubscriptionState>;
   readonly attestations?: AttestationStore | null;
   readonly changeRequests?: (slug: string) => Promise<ChangeRequestRow[]>;
   readonly edits?: (slug: string) => Promise<FactEditRow[]>;
@@ -136,15 +139,16 @@ async function publishReviewState(slug: string): Promise<OwnerReviewView["publis
 
 export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}): Promise<FactEditView> {
   let record: ProspectRecord | null;
-  let claimed: boolean;
+  let state: SubscriptionState;
   try {
     record = await (deps.load ?? loadProspect)(slug);
     if (!record) return { kind: "no_record" };
-    claimed = await (deps.claimed ?? tenantClaimed)(slug);
+    state = await (deps.subscriptionState ?? (async (s: string) => (await loadSubscription(s)).state))(slug);
   } catch {
     return { kind: "unavailable" };
   }
   const facts: BusinessFacts = record.facts;
+  const claimed = state !== "none";
   const stage = stageOf(claimed);
   const factsVersion = factsDigest(facts);
   const soft = async <T,>(read: () => Promise<T>): Promise<T | null> => {
@@ -189,6 +193,7 @@ export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}
   return {
     kind: "ready",
     stage,
+    held: paidTenantHeld(state),
     factsVersion,
     fields: editableFields(stage).map((key) => ({
       key,

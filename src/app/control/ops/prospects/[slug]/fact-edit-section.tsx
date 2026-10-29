@@ -65,6 +65,7 @@ const BANNERS: Readonly<Record<string, { text: string; bad: boolean }>> = {
   ledger_failed: { text: "Nothing saved. The edit could not be recorded, so the facts were not changed.", bad: true },
   facts_unsaved: { text: "The edit was recorded, but the facts did not save. The history marks it as not in the record. Try again.", bad: true },
   unavailable: { text: "Nothing saved. The fact store could not be read.", bad: true },
+  paid_tenant_held: { text: "Nothing saved. Fact edits on a paying customer are on hold for now.", bad: true },
   resolve_unconfirmed: { text: "Nothing resolved. Tick the box to confirm.", bad: true },
   resolved_no_change_needed: { text: "Report resolved: no change needed. The owner confirms the facts again on their account page.", bad: false },
   resolved_facts_updated: { text: "Report resolved: facts updated. The owner confirms the new facts on their account page.", bad: false },
@@ -153,7 +154,12 @@ export function FactEditSection({
       <style>{FACT_EDIT_CSS}</style>
       <h2 className="np-h3">Facts</h2>
       <p className="ops-facts-stage">
-        {claimed ? (
+        {view.held ? (
+          <>
+            <strong>Paying customer.</strong> Fact edits are on hold here. The owner can still report a wrong fact, and you can
+            resolve the report below.
+          </>
+        ) : claimed ? (
           <>
             <strong>Claimed.</strong> An edit here is a correction on the owner's word. It is recorded, and the owner confirms the new
             facts on their account page before a plan or a publish. You cannot confirm for them.
@@ -251,7 +257,11 @@ export function FactEditSection({
         </>
       ) : null}
 
-      {write ? (
+      {view.held ? (
+        <p className="ops-facts-banner" role="note">
+          Fact edits on a paying customer are on hold until the rebuild and confirm order is worked out (INV-9, ruled 2026-10-28).
+        </p>
+      ) : write ? (
         <form action="/ops/facts/act" method="post" aria-label="Edit facts">
           <input type="hidden" name="action" value="edit" />
           <input type="hidden" name="slug" value={slug} />

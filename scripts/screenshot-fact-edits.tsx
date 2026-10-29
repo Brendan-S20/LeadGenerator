@@ -1,7 +1,8 @@
 /**
  * Visual proof for issue #99: the fact edit section on /ops/prospects/<slug>
  * (the form before a claim, the saved state with Regenerate, a claimed tenant
- * whose owner review went stale) and the /ops change request queue with the
+ * whose owner review went stale, a paying customer held under INV-9 = A) and
+ * the /ops change request queue with the
  * edit that answers a request and the done table naming the edit that closed it.
  *
  * Real stores, files mode, in a temp directory: the Vandenberg fixture is
@@ -93,7 +94,8 @@ async function main(): Promise<void> {
   });
 
   // 3. Claimed, active, owner confirmed; a change request and an owner report arrive; the edit answers the request.
-  await saveSubscription({ ...emptySubscription(CLAIMED), state: "active", tier: "growth", ownerEmail: "owner@example.invalid" });
+  // Claimed, not paid: the path that ships under INV-9 = A.
+  await saveSubscription({ ...emptySubscription(CLAIMED), state: "claimed", ownerEmail: "owner@example.invalid" });
   const claimedFacts = (await loadProspect(CLAIMED))!.facts;
   const builtFrom = factsDigest(claimedFacts);
   await recordConfirmation(CLAIMED, { facts: claimedFacts, factsVersion: builtFrom, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
@@ -167,6 +169,20 @@ async function main(): Promise<void> {
   shots.push({
     name: "06-queue-done-closed-by-edit",
     node: <ChangeRequestQueue rows={await listOpenChangeRequests({ tierFor })} done={await listRecentDoneChangeRequests()} write csrf="shot" />,
+  });
+
+  // 7. A paying customer: the edit is held (INV-9 = A), so no form is drawn.
+  const PAID = "settle-roofing";
+  await saveProspect({ slug: PAID, facts: { ...fixture, displayName: "Settle Roofing", legalName: "Settle Roofing LLC" } });
+  await saveSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid" });
+  const paidFacts = (await loadProspect(PAID))!.facts;
+  const paidVersion = factsDigest(paidFacts);
+  await recordConfirmation(PAID, { facts: paidFacts, factsVersion: paidVersion, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
+  const paidGate = (s: string) =>
+    loadFactsGate(s, { readServedSite: async () => ({ ref: "r1", pages: {}, generation: {} as never, inputs: { factsSha256: paidVersion } as never }) });
+  shots.push({
+    name: "07-paid-tenant-held",
+    node: <FactEditSection slug={PAID} view={await loadFactEditView(PAID, { gate: paidGate, publish: async () => "current" })} write={csrf} banner={null} />,
   });
 
   const css = `${PRODUCT_SURFACE_CSS}${OPS_CSS}${SECTION_CSS}`;
