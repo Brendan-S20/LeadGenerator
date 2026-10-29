@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { OPS_CSS } from "./_components/ops-surface";
+import { OPS_NAV } from "./_components/ops-nav";
 
 /**
  * The back house. Read only and operator gated, reading the stores behind
@@ -32,17 +33,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const NAV: ReadonlyArray<{ href: string; label: string }> = [
-  { href: "/ops", label: "Overview" },
-  { href: "/ops/prospects", label: "Prospects" },
-  { href: "/ops/subscriptions", label: "Subscriptions" },
-  { href: "/ops/interest", label: "Interest" },
-  { href: "/ops/outbox", label: "Outbox" },
-  { href: "/ops/stock", label: "Stock" },
-  { href: "/ops/uploads", label: "Uploads" },
-  { href: "/ops/account", label: "Account" },
-];
-
 export default async function OpsLayout({ children }: { children: ReactNode }) {
   await requireOperator();
   return (
@@ -51,7 +41,7 @@ export default async function OpsLayout({ children }: { children: ReactNode }) {
       <div className="ops-bar">
         <nav aria-label="Back house">
           <ul className="ops-nav">
-            {NAV.map((item) => (
+            {OPS_NAV.map((item) => (
               <li key={item.href}>
                 <a href={item.href}>{item.label}</a>
               </li>
