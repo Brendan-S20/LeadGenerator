@@ -59,9 +59,18 @@ function spyStore(inner: PublishStore = tempPublishStore()): { store: PublishSto
     writes,
     store: {
       ...inner,
-      setState: async (slug, patch) => (writes.push(`setState:${patch.status}`), inner.setState(slug, patch)),
-      recordReview: async (slug, input) => (writes.push("recordReview"), inner.recordReview(slug, input)),
-      logEvent: async (slug, event) => (writes.push(`logEvent:${event.action}`), inner.logEvent(slug, event)),
+      setState: async (slug, patch) => {
+        writes.push(`setState:${patch.status}`);
+        await inner.setState(slug, patch);
+      },
+      recordReview: async (slug, input) => {
+        writes.push("recordReview");
+        return await inner.recordReview(slug, input);
+      },
+      logEvent: async (slug, event) => {
+        writes.push(`logEvent:${event.action}`);
+        await inner.logEvent(slug, event);
+      },
     },
   };
 }

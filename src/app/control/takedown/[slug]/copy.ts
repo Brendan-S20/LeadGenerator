@@ -19,7 +19,7 @@ export const TAKEDOWN_COPY = {
   sentHeading: "Request received",
   sentBody: "Thank you. We will check that the request is from the business, take the site down, and email you when it is done.",
   limited: "Too many requests from here in the last hour. Please try again later.",
-  failed: "We could not save your request. Please try again, or email support@customerready.app.",
+  failed: "We could not save your request. Please try again in a few minutes.",
   errors: {
     name: "Enter your name.",
     email: "Enter an email address we can reply to.",

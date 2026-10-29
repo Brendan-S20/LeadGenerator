@@ -232,7 +232,10 @@ describe("Publish", () => {
     const outreachCalls: string[] = [];
     const deps: PublishWriteDeps = {
       ...defaultPublishWriteDeps,
-      outreach: async (slug, actor) => (outreachCalls.push(slug), publishOutreach(slug, actor, { live: true, store, source })),
+      outreach: async (slug, actor) => {
+        outreachCalls.push(slug);
+        return await publishOutreach(slug, actor, { live: true, store, source });
+      },
       owner: (slug, actor) =>
         publishSite(slug, actor, { live: true, store, source, subscription: async (s) => activePlan(s), factsGate: async () => ({ kind: "off" }), pause: async () => null }),
       ownerPhone: async () => true,
