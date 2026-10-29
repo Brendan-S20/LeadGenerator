@@ -356,6 +356,21 @@ export interface SitePromoteTable {
    * `regenerateDiscardProblem` refuses, with nothing written.
    */
   recordRegenerateDiscard(slug: string, discard: RegenerateDiscard): Promise<SiteRow>;
+  /**
+   * A paid tenant's unpublished fact-edit draft (INV-9, ruled 2026-10-29,
+   * Option 1; ADR-0041), recorded without touching what is served. The same
+   * marked row mechanism as the two marks above, with the third mark: status
+   * `superseded` (never served, never a failure, never `generating`), channel
+   * `FACT_DRAFT_CHANNEL`, at the tenant's next version, carrying `output`'s
+   * plan and pages so the draft can later be promoted as is. `output.channel`
+   * is not stored in `channel` (the mark is); a caller that wants it keeps it
+   * in `qaReport`. `not_found` for an unknown slug; `invalid_request` (code
+   * 22023) for an output the promote would refuse (`promoteOutputProblem`),
+   * with nothing written.
+   */
+  recordDraft(slug: string, output: GenerationOutput): Promise<SiteRow>;
+  /** The tenant's newest `FACT_DRAFT_CHANNEL` row with its plan and pages, or null. Current or stale is the caller's call. */
+  getDraft(slug: string): Promise<ServedSiteRow | null>;
 }
 
 /**
@@ -374,6 +389,13 @@ export const PROMOTE_FAILURE_CHANNEL = "promote_failed";
  * in `qaReport`.
  */
 export const REGENERATE_DISCARD_CHANNEL = "regenerate_discarded";
+
+/**
+ * The channel an unpublished fact-edit draft carries (ADR-0041), the third
+ * mark with `superseded`. Never served: the only way its pages reach the live
+ * host is `promote`, after the owner confirms the facts it was built from.
+ */
+export const FACT_DRAFT_CHANNEL = "fact_edit_draft";
 
 /**
  * Why a regenerate candidate was discarded (ADR-0023 decision 4, and

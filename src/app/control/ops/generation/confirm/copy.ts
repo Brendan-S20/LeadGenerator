@@ -20,6 +20,7 @@ export const REGENERATE_COST_AND_UPTIME =
 export const REGENERATE_CASES: readonly string[] = [
   "Claimed tenant: the colors and fonts are kept, and the customer is emailed only if the new version replaces the old one. If that email cannot be sent, the regenerate is refused before any spend.",
   "Nothing served yet: this runs a first generation instead, and clears any recorded failure first.",
+  "Paying customer whose facts were edited and not yet confirmed: this builds an unpublished draft instead (INV-9, ruled 2026-10-29). Nothing live changes and no email is sent. The owner confirms the new facts on their account page, and only then does the draft replace the live site.",
   "The live site shows the owner's own photos: the new version carries every one still approved. One the owner asked to take down (withdrawn) comes off, is logged on its grant, and he is emailed. If the new version has no place for a photo he did not ask to take down, it is discarded and the live site keeps the photo.",
 ];
 

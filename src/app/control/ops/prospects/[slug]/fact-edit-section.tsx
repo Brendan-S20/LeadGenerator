@@ -1,4 +1,5 @@
 import type { FactEditView, OwnerReviewView } from "@/app/_lib/ops/fact-edit-view";
+import type { FactDraftStatus } from "@/app/_lib/sites/fact-draft";
 
 /**
  * The fact edit section on a prospect's detail page (issue #99, ADR-0039).
@@ -10,6 +11,12 @@ import type { FactEditView, OwnerReviewView } from "@/app/_lib/ops/fact-edit-vie
  * POSTs to `/ops/facts/act` with the typed-slug confirm inline: a mismatch
  * saves nothing. After a save it offers Regenerate, which goes through the
  * generation console's own typed confirm.
+ *
+ * A paying customer (ADR-0041, INV-9 Option 1): the form is drawn, and the
+ * section shows where the edit stands: awaiting the owner's confirmation,
+ * with the unpublished draft needed, ready or failed. While the draft is
+ * needed or failed it offers Build draft, the same regenerate act, which for
+ * unconfirmed paid facts writes a draft and never touches the live site.
  */
 
 export const FACT_EDIT_CSS = `
@@ -53,6 +60,10 @@ const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", y
 
 const BANNERS: Readonly<Record<string, { text: string; bad: boolean }>> = {
   saved: { text: "Saved. The site still shows the old facts until it is regenerated.", bad: false },
+  saved_paid: {
+    text: "Saved. The live site keeps the facts the owner last confirmed. Build the draft next; the owner then confirms it on their account page, and only then does it go live.",
+    bad: false,
+  },
   confirm_mismatch: { text: "Nothing saved. The slug you typed did not match.", bad: true },
   stale_form: { text: "Nothing saved. The facts changed after this page loaded. Reload and make the edit again.", bad: true },
   no_change: { text: "Nothing saved. No field changed.", bad: true },
@@ -105,6 +116,26 @@ const PUBLISH_LINE: Readonly<Record<OwnerReviewView["publish"], string>> = {
   unknown: "The owner's page review could not be read.",
 };
 
+/** ADR-0041: a paid tenant's edit, after the save. */
+const DRAFT_LINE: Readonly<Record<FactDraftStatus, { label: string; text: string; stale: boolean }>> = {
+  not_needed: { label: "Live matches", text: "The live site was built from the facts on record. No draft is waiting.", stale: false },
+  needed: {
+    label: "Awaiting owner confirm",
+    text: "The facts changed and no draft of them is built yet. Build the draft; the live site keeps the facts the owner last confirmed.",
+    stale: true,
+  },
+  ready: {
+    label: "Awaiting owner confirm",
+    text: "Draft ready. It is unpublished and no host serves it. The owner's account page asks them to confirm the new facts; when they do, the draft replaces the live site.",
+    stale: true,
+  },
+  failed: {
+    label: "Draft failed",
+    text: "The last draft build since this edit was discarded (see Generation controls). The live site is unchanged and the owner is not asked to confirm. Fix the cause, then build the draft again.",
+    stale: true,
+  },
+};
+
 const PLACEMENT: Readonly<Record<string, string>> = {
   current: "in the current record",
   replaced: "replaced by a later edit",
@@ -148,6 +179,8 @@ export function FactEditSection({
   const linked = linkRequestId && requests.some((r) => r.id === linkRequestId) ? linkRequestId : null;
   const owner = view.owner ? ownerLine(view.owner) : null;
   const saved = savedEditId ? view.history?.find((h) => h.edit.id === savedEditId) : undefined;
+  const draft = view.paid && view.draft ? DRAFT_LINE[view.draft] : null;
+  const buildDraft = view.paid && (view.draft === "needed" || view.draft === "failed");
 
   return (
     <section id="facts" className="ops-facts" aria-label="Facts">
@@ -158,6 +191,12 @@ export function FactEditSection({
           <>
             <strong>Paying customer.</strong> Fact edits are on hold here. The owner can still report a wrong fact, and you can
             resolve the report below.
+          </>
+        ) : view.paid ? (
+          <>
+            <strong>Paying customer.</strong> An edit here is a correction on the owner's word. The live site keeps the facts the owner
+            last confirmed. After a save, build the draft: it is an unpublished version, and it replaces the live site only after the owner
+            confirms the new facts on their account page. You cannot confirm for them.
           </>
         ) : claimed ? (
           <>
@@ -188,13 +227,21 @@ export function FactEditSection({
           {auditNote}
         </p>
       ) : null}
-      {saved && write ? (
+      {write && (view.paid ? buildDraft : saved) ? (
         <form action="/ops/generation/act" method="post" className="ops-facts-row" style={{ marginTop: 0, marginBottom: 12 }}>
           <input type="hidden" name="action" value="regenerate" />
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="csrf" value={write.csrf} />
-          <button type="submit">Regenerate site</button>
+          <button type="submit">{view.paid ? "Build draft" : "Regenerate site"}</button>
         </form>
+      ) : null}
+
+      {draft ? (
+        <div className="ops-facts-owner" aria-label="Facts edit draft">
+          <strong>Facts edit</strong>
+          <span className={draft.stale ? "ops-facts-stale" : "ops-facts-ok"}>{draft.label}</span>
+          {draft.text}
+        </div>
       ) : null}
 
       {owner && view.owner ? (

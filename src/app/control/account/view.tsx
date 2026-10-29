@@ -23,7 +23,7 @@ import {
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fact-confirm-copy";
-import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
+import { checkoutAllowed, draftPending, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { publicAddressLine } from "@/app/_lib/publish/copy";
 import { FactsStep } from "./facts-step";
@@ -156,7 +156,11 @@ export function AccountView({
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
-  const step = choosable && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
+  // ADR-0041: on an active or past-due plan the step shows only for a paid
+  // owner's updated facts with a draft waiting (`page.tsx` passes `off` otherwise).
+  const draftWaiting = factsGate !== undefined && draftPending(factsGate) && paymentConfirming !== true;
+  const step =
+    (choosable || draftWaiting) && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
   // With the step on, a plan button renders only for confirmed facts.
   const plansOpen = !factsGate || checkoutAllowed(factsGate);
   return (

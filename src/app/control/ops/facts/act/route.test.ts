@@ -53,7 +53,7 @@ import { factsDigest } from "@/app/_lib/sites/inputs";
 import { attestationStoreFor, currentConfirmation, recordConfirmation } from "@/app/_lib/sites/attestations";
 import { factEditStore } from "@/app/_lib/ops/fact-edit-store";
 import { loadFactEditView } from "@/app/_lib/ops/fact-edit-view";
-import { formatField } from "@/app/_lib/ops/fact-edit";
+import { formatField, paidTenantHeld } from "@/app/_lib/ops/fact-edit";
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { memoryChangeRequests, installMemoryChangeRequestsForTests } from "@/app/_lib/change-requests/memory";
 import { listOpenChangeRequests, listRecentDoneChangeRequests } from "@/app/_lib/ops/change-requests";
@@ -367,32 +367,65 @@ describe("after a claim: a recorded correction, and the owner's review goes stal
   });
 });
 
-describe("INV-9 = A: a paid tenant's facts are held", () => {
-  it.each(["active", "past_due", "canceled"] as const)("refuses an edit on a %s tenant before any ledger row or fact write", async (state) => {
+describe("INV-9 Option 1 (2026-10-29): a paid tenant's edit saves, the live site waits on a draft and the owner", () => {
+  it.each(["active", "past_due", "canceled"] as const)("saves an edit on a %s tenant: one ledger row, no confirmation, the form drawn", async (state) => {
     await saveSubscription({ ...emptySubscription(SLUG), state, tier: "foundation", ownerEmail: "owner@vandenberg.example" });
-    const before = await digestNow();
+    const facts = (await loadProspect(SLUG))!.facts;
+    const before = factsDigest(facts);
+    await recordConfirmation(SLUG, { facts, factsVersion: before, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
+
     const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_contact" }));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toContain(`/ops/prospects/${SLUG}?facts=paid_tenant_held#facts`);
-    expect(await digestNow()).toBe(before);
-    expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
-    expect(auditRows).toEqual([]);
-    const view = await loadFactEditView(SLUG);
-    expect(view.kind === "ready" && view.held).toBe(true);
+    expect(res.headers.get("location")).toContain(`/ops/prospects/${SLUG}?facts=saved_paid&edit=`);
+    const after = await digestNow();
+    expect(after).not.toBe(before);
+    const [edit] = await factEditStore().listBySlug(SLUG);
+    expect(edit).toMatchObject({ stage: "post_claim", source: "owner_contact", fields: ["phone"], factsBefore: before, factsAfter: after });
+    expect(auditRows.at(-1)).toMatchObject({ action: "facts.edit", target: SLUG, detail: { applied: true } });
+    // Nothing confirms for the owner: the new facts are unconfirmed.
+    const now = (await loadProspect(SLUG))!.facts;
+    expect(currentConfirmation(await attestationStoreFor()!.attestations.listBySlug(SLUG), now, after)).toBeNull();
+
+    const view = await loadFactEditView(SLUG, { draftStatus: async () => "needed" });
+    expect(view.kind === "ready" && view.held).toBe(false);
+    expect(view.kind === "ready" && view.paid).toBe(true);
+    expect(view.kind === "ready" && view.draft).toBe("needed");
   });
 
-  it("a claimed-unpaid tenant is not held", async () => {
+  it("with the draft path off, the 2026-10-28 hold returns: refused before any ledger row or fact write", () => {
+    for (const state of ["active", "past_due", "canceled"] as const) {
+      expect(paidTenantHeld(state, false)).toBe(true);
+      expect(paidTenantHeld(state, true)).toBe(false);
+    }
+    expect(paidTenantHeld("claimed", false)).toBe(false);
+    expect(paidTenantHeld("none", false)).toBe(false);
+  });
+
+  it("resolving an owner's report on a paid tenant stays ungated: it changes no fact", async () => {
+    await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    const store = attestationStoreFor()!;
+    const before = await digestNow();
+    const report = await store.corrections.insert(SLUG, { factsVersion: before, fields: ["hours"], note: "", reportedBy: "acct_owner", reportedAt: new Date().toISOString() });
+    const res = await post({ action: "resolve_correction", slug: SLUG, id: report.id, resolution: "no_change_needed", confirm: "1", csrf: opsCsrfToken(writeCookie) as string });
+    expect(res.headers.get("location")).toContain("facts=resolved_no_change_needed");
+    expect(await digestNow()).toBe(before);
+    expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
+  });
+
+  it("a claimed-unpaid tenant is unchanged: saved, never paid, no draft (#110)", async () => {
     await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" });
     const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_contact" }));
-    expect(res.headers.get("location")).toContain("facts=saved");
+    expect(res.headers.get("location")).toContain("facts=saved&");
     const view = await loadFactEditView(SLUG);
     expect(view.kind === "ready" && view.held).toBe(false);
+    expect(view.kind === "ready" && view.paid).toBe(false);
+    expect(view.kind === "ready" && view.draft).toBeNull();
   });
 });
 
 // The link is exercised on a claimed-unpaid tenant. In production a change
-// request exists only on an active or past-due plan, so until the paid hold
-// is designed out, this path is built and tested but not reachable.
+// request exists only on an active or past-due plan, which Option 1
+// (2026-10-29) opened to edits, so this path is reachable now.
 describe("a change request, the edit that answers it, and Mark done", () => {
   it("links the request to the edit, and Mark done records which edit closed it", async () => {
     await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });

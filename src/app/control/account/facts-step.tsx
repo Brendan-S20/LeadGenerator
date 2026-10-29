@@ -12,6 +12,13 @@ import {
   FACTS_STEP_HEADING,
   FACTS_STEP_INTRO,
   FACTS_UNAVAILABLE_LINE,
+  FACTS_DRAFT_CONFIRM_BUTTON,
+  FACTS_DRAFT_HEADING,
+  FACTS_DRAFT_INTRO,
+  FACTS_DRAFT_PUBLISH_BUTTON,
+  FACTS_DRAFT_PUBLISH_LINE,
+  FACTS_DRAFT_PUBLISHED_LINE,
+  FACTS_DRAFT_WAITING_LINE,
   factsConfirmedLine,
 } from "@/app/_lib/accounts/fact-confirm-copy";
 import { noticeDate } from "@/app/_lib/accounts/notices";
@@ -28,6 +35,12 @@ import { CORRECTION_NOTE_MAX } from "@/app/_lib/sites/attestations";
  * never edit a fact here. Every string is a placeholder from
  * `fact-confirm-copy.ts`, and none of this renders while the flag is off
  * (`page.tsx` passes no gate then).
+ *
+ * ADR-0041: a gate with `draft` is a paid owner's updated facts, checked
+ * against an unpublished draft. The heading, intro and button say the live
+ * site stays as it is until they confirm, and confirming publishes. Once
+ * confirmed, if the draft is still not live, one button tries the publish
+ * again.
  */
 
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -44,12 +57,23 @@ export interface FactsStepProps {
 }
 
 export function FactsStep({ gate, confirmAction, reportAction, notice, now, timeZone }: FactsStepProps) {
+  const draft = (gate.kind === "needs_confirmation" || gate.kind === "confirmed") && gate.draft === true;
   return (
     <section className="facts np-card" aria-labelledby="facts-heading">
       <style>{FACTS_CSS}</style>
       <h2 id="facts-heading" className="np-h3">
-        {FACTS_STEP_HEADING}
+        {draft ? FACTS_DRAFT_HEADING : FACTS_STEP_HEADING}
       </h2>
+      {notice === "published" ? (
+        <p className="facts-notice" role="status">
+          {FACTS_DRAFT_PUBLISHED_LINE}
+        </p>
+      ) : null}
+      {notice === "publish_waiting" ? (
+        <p className="facts-notice" role="status">
+          {FACTS_DRAFT_WAITING_LINE}
+        </p>
+      ) : null}
       {gate.kind === "unavailable" ? <p className="np-body facts-line">{FACTS_UNAVAILABLE_LINE}</p> : null}
       {gate.kind === "held" ? (
         <>
@@ -61,14 +85,23 @@ export function FactsStep({ gate, confirmAction, reportAction, notice, now, time
           <p className="np-body facts-line">{FACTS_HELD_LINE}</p>
         </>
       ) : null}
-      {gate.kind === "confirmed" ? (
+      {gate.kind === "confirmed" && !draft ? (
         <p className="facts-notice" role="status">
           {factsConfirmedLine(noticeDate(new Date(gate.confirmedAt), now ?? new Date(), timeZone))}
         </p>
       ) : null}
+      {gate.kind === "confirmed" && draft ? (
+        <form action={confirmAction} className="facts-confirm">
+          {notice === "publish_waiting" ? null : <p className="np-body facts-line">{FACTS_DRAFT_PUBLISH_LINE}</p>}
+          <input type="hidden" name="factsVersion" value={gate.factsVersion} />
+          <button type="submit" className="np-btn np-btn-primary np-btn-block">
+            {FACTS_DRAFT_PUBLISH_BUTTON}
+          </button>
+        </form>
+      ) : null}
       {gate.kind === "needs_confirmation" ? (
         <>
-          <p className="np-body facts-intro">{FACTS_STEP_INTRO}</p>
+          <p className="np-body facts-intro">{draft ? FACTS_DRAFT_INTRO : FACTS_STEP_INTRO}</p>
           <dl className="facts-list">
             {gate.rows.map((row) => (
               <div className="facts-row" key={row.key}>
@@ -95,7 +128,7 @@ export function FactsStep({ gate, confirmAction, reportAction, notice, now, time
               <span>{FACTS_ATTEST_LABEL}</span>
             </label>
             <button type="submit" className="np-btn np-btn-primary np-btn-block">
-              {FACTS_CONFIRM_BUTTON}
+              {draft ? FACTS_DRAFT_CONFIRM_BUTTON : FACTS_CONFIRM_BUTTON}
             </button>
           </form>
 

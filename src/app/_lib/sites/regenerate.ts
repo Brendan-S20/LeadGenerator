@@ -27,13 +27,14 @@ import {
 import type { OwnerMediaRow } from "@/app/_lib/photos/tables";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
 import { paidFactsRefusal, type PaidFactsRefusal } from "./facts-confirmed";
+import { FACT_EDIT_DRAFTS_ENABLED } from "./fact-draft-flag";
 import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { FIXTURE_REPLAY_CHANNEL, LIVE_CHANNEL_ENV } from "./provider-bootstrap";
 import { renderFromInputs } from "./render";
 import { gateServedBytes } from "./served-gate";
-import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardRecord, ServedSite } from "./store";
+import type { FactDraft, FactDraftInput, PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardRecord, ServedSite } from "./store";
 
 /**
  * The operator regenerate. ADR-0023: a candidate is built beside the served
@@ -119,6 +120,21 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *     9. The G1 notice, only on `promoted` and only for a claimed tenant. A
  *        send that fails (or a fact the composer refuses) leaves the swap in
  *        place and comes back as the notice outcome, for the ops_audit row.
+ *   THE DRAFT BRANCH (INV-9, ruled 2026-10-29, Option 1; ADR-0041). When
+ *   KK6-F5 answers `facts_unconfirmed` (a paid tenant, facts edited since
+ *   the owner last confirmed) and `FACT_EDIT_DRAFTS_ENABLED` is on, the
+ *   regenerate does not refuse: it builds the candidate exactly as above
+ *   (steps 1 to 5, the notice preflight included, so the promote can tell
+ *   the owner) and writes it as an UNPUBLISHED draft (`writeDraft`) in place
+ *   of steps 6 to 9. Nothing served changes, nothing is swapped, no notice is
+ *   sent. The draft reaches the live host only through `./fact-draft.ts`'s
+ *   promote, after the owner confirms its facts, where KK6-F5 is checked
+ *   again. A served owner photo asked down refuses the draft
+ *   (`owner_photo_change_pending`): the photo change runs first, so a draft
+ *   never carries a takedown. `facts_confirm_unavailable` still refuses.
+ *   A draft that fails its gate or ruling B1 is a discard like any other,
+ *   and the live site stays as it was.
+ *
  *   A candidate that fails its gate or ruling B1, goes stale or is
  *   byte-equal is a DISCARD (decision 4): recorded with its spend through
  *   `recordDiscard`, never as `qa_failed`, so the served site keeps serving.
@@ -158,7 +174,9 @@ export type RegenerateRefusal =
    * cannot change copy or brand, so a regenerate here can never clear what the
    * live model would. Refused after the build, recorded as an `unchanged` discard.
    */
-  | "fixture_replay_unchanged";
+  | "fixture_replay_unchanged"
+  /** ADR-0041: a draft is asked for while a served owner photo is asked down. The photo change runs first. */
+  | "owner_photo_change_pending";
 
 export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "not_found",
@@ -176,6 +194,7 @@ export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "facts_unconfirmed",
   "facts_confirm_unavailable",
   "fixture_replay_unchanged",
+  "owner_photo_change_pending",
 ]);
 
 /**
@@ -227,6 +246,15 @@ export type RegenerateOutcome =
       readonly ownerPhotosKept?: readonly string[];
       /** A requested takedown the swap carried out, and how its ledger rows and removal email went. */
       readonly ownerTakedown?: OwnerChangeFinish & { readonly removed: readonly string[] };
+    }
+  | {
+      /** ADR-0041: an unpublished draft was written beside the served site. Nothing served changed. */
+      readonly kind: "drafted";
+      readonly ref: string;
+      readonly basedOn: string;
+      readonly costUsd: number;
+      readonly ms: number;
+      readonly ownerPhotosKept?: readonly string[];
     }
   | {
       readonly kind: "discarded";
@@ -284,6 +312,13 @@ export interface RegenerateDeps {
    * nothing while `FACT_CONFIRM_STEP_ENABLED` is false (`./facts-confirmed.ts`).
    */
   readonly factsConfirmation?: (slug: string, facts: ProspectRecord["facts"]) => Promise<PaidFactsRefusal | null>;
+  /**
+   * ADR-0041: writes an unpublished fact-edit draft. Absent, the draft branch
+   * is closed and KK6-F5 refuses as before.
+   */
+  readonly writeDraft?: (slug: string, draft: FactDraftInput) => Promise<FactDraft>;
+  /** Defaults to `FACT_EDIT_DRAFTS_ENABLED`. */
+  readonly draftsEnabled?: boolean;
   /** The candidate builder. Defaults to `buildCandidate`; a test may wrap it. */
   readonly build?: (req: CandidateRequest) => Promise<Candidate>;
   readonly now?: () => Date;
@@ -308,16 +343,19 @@ export async function regenerateSite(slug: string, deps: RegenerateDeps): Promis
   }
 }
 
-interface NoticeReady {
+export interface NoticeReady {
   readonly to: string;
   readonly replyTo: string;
   readonly siteUrl: string;
   readonly email: NoticeSender;
 }
 
-type Preflight = { readonly ok: true; readonly notice: NoticeReady | null } | { readonly ok: false; readonly reason: RegenerateRefusal };
+export type Preflight = { readonly ok: true; readonly notice: NoticeReady | null } | { readonly ok: false; readonly reason: RegenerateRefusal };
 
-async function preflightNotice(slug: string, deps: RegenerateDeps): Promise<Preflight> {
+export type NoticeDeps = Pick<RegenerateDeps, "email" | "replyTo" | "recipient" | "siteLink" | "noticeApproved">;
+
+/** The G1 notice's preflight: everything a send needs, or the refusal. Shared with the draft promote (`./fact-draft.ts`). */
+export async function preflightNotice(slug: string, deps: NoticeDeps): Promise<Preflight> {
   if (!deps.email) return { ok: false, reason: "no_email_sender" };
   if (!deps.replyTo) return { ok: false, reason: "no_reply_to" };
   const to = await deps.recipient(slug);
@@ -351,7 +389,9 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   // KK6-F5 first: the candidate is built from the facts on record now, so
   // that is the version a paid owner must have confirmed.
   const unconfirmed = await (deps.factsConfirmation ?? paidFactsRefusal)(slug, record.facts);
-  if (unconfirmed) return refused(unconfirmed);
+  // ADR-0041: unconfirmed paid facts build an unpublished draft, never a swap.
+  const drafting = unconfirmed === "facts_unconfirmed" && (deps.draftsEnabled ?? FACT_EDIT_DRAFTS_ENABLED) && deps.writeDraft !== undefined;
+  if (unconfirmed && !drafting) return refused(unconfirmed);
   const claimed = await deps.claimed(slug);
   let notice: NoticeReady | null = null;
   if (claimed) {
@@ -365,6 +405,7 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
   if (servedIds.size > 0 && served.inputs) {
     const pre = await preflightOwnerPhotos(slug, served.ref, served.inputs, servedIds, deps);
     if (!pre.ok) return refused(pre.reason);
+    if (drafting && pre.ready.asked.length > 0) return refused("owner_photo_change_pending");
     owners = pre.ready;
   }
 
@@ -485,6 +526,24 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
       planJson: { ...site.inputs.plan },
       blockers: blockers.length,
     });
+  }
+
+  // ADR-0041: the draft branch ends here. Written beside the served site,
+  // never swapped, no notice. Byte-equal pages still make a draft: its stored
+  // inputs name the new facts version, which is what the owner confirms.
+  if (drafting) {
+    const draft = await deps.writeDraft!(slug, {
+      basedOn: served.ref,
+      site: { pages: site.pages, inputs: site.inputs, generation: { ...site.generation, qa: gated.qa } },
+    });
+    return {
+      kind: "drafted",
+      ref: draft.ref,
+      basedOn: draft.basedOn,
+      costUsd: candidate.costUsd,
+      ms: candidate.ms,
+      ...(carried ? { ownerPhotosKept: [...idsOf(carried.map)].sort() } : {}),
+    };
   }
 
   // 6. Nothing to swap. On fixture replay that is a refusal the operator can
@@ -613,7 +672,7 @@ async function preflightOwnerPhotos(
   return { ok: true, ready: { carry, asked, deps: owner } };
 }
 
-async function sendNotice(record: ProspectRecord, createdAt: string, notice: NoticeReady | null, now: () => Date): Promise<NoticeOutcome> {
+export async function sendNotice(record: ProspectRecord, createdAt: string, notice: NoticeReady | null, now: () => Date): Promise<NoticeOutcome> {
   if (!notice) return { status: "not_claimed" };
   // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
   refuseSampleTenant(record.slug, "transactional_email", record.facts);

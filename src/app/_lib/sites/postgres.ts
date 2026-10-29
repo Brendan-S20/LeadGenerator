@@ -4,6 +4,7 @@ import type { Finding } from "@/lib/pipeline/qa";
 import { isDbError } from "@/lib/providers/db";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import {
+  FACT_DRAFT_CHANNEL,
   REGENERATE_DISCARD_CHANNEL,
   regenerateDiscardReasonOf,
   type Db,
@@ -15,6 +16,8 @@ import {
 import { parseStoredInputs, type StoredSiteInputs } from "./inputs";
 import { sitePromoteTableOf, type ServedSiteRow } from "./promote-tables";
 import type {
+  FactDraft,
+  FactDraftInput,
   FailureRecord,
   GenerationRecord,
   GenerationStart,
@@ -336,6 +339,39 @@ export async function readRegenerateDiscard(db: Db, slug: string): Promise<Regen
     costUsd: row.costUsd,
     ms: row.ms,
     at: row.finishedAt ?? row.createdAt,
+  };
+}
+
+/**
+ * The fact-edit draft as the third marked row (ADR-0041). The mark takes the
+ * `channel` column, so the candidate's own channel and the served ref it was
+ * built beside ride in `qa_report.draft`.
+ */
+const DraftMeta = z.object({ draft: z.object({ basedOn: z.string().min(1), channel: z.string() }) });
+
+export async function writeFactDraft(db: Db, slug: string, draft: FactDraftInput): Promise<FactDraft> {
+  const output = outputOf(draft.site);
+  const row = await db.sites.recordDraft(slug, {
+    ...output,
+    qaReport: { ...draft.site.generation.qa, draft: { basedOn: draft.basedOn, channel: draft.site.generation.channel } },
+  });
+  const written = await readFactDraft(db, slug);
+  if (!written || written.ref !== row.id) throw new Error(`The draft for ${slug} was not readable after its write.`);
+  return written;
+}
+
+export async function readFactDraft(db: Db, slug: string): Promise<FactDraft | null> {
+  const row = await db.sites.getDraft(slug);
+  if (!row || row.channel !== FACT_DRAFT_CHANNEL) return null;
+  const meta = DraftMeta.safeParse(row.qaReport);
+  if (!meta.success) return null;
+  return {
+    ref: row.id,
+    basedOn: meta.data.draft.basedOn,
+    pages: pagesOf(slug, row),
+    generation: { ...generationOf(row), channel: meta.data.draft.channel },
+    inputs: inputsFromRow(row),
+    createdAt: row.createdAt,
   };
 }
 

@@ -7,7 +7,7 @@ import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/a
 import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
-import { loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { draftPending, loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
 import {
   ACCOUNT_LINK_BUTTON,
   ACCOUNT_LINK_EMAIL_LABEL,
@@ -130,7 +130,12 @@ export default async function AccountPage({
   // and the confirm step is not read or shown (the hold wins, flag on or off).
   const saleHold: SaleHold | null = choosable ? await saleHoldOf(session.slug) : null;
   const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
-  const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
+  // ADR-0041: on an active or past-due plan the step is read too, and kept
+  // only when an operator updated the facts and a draft waits for the owner.
+  const paidGate: FactsGate =
+    subscription.state === "active" || subscription.state === "past_due" ? await loadFactsGate(session.slug) : { kind: "off" };
+  const factsGate: FactsGate =
+    choosable && heldLine === null ? await loadFactsGate(session.slug) : draftPending(paidGate) ? paidGate : { kind: "off" };
   // Issue #54: where a plan could be chosen, or the site could publish, the phone first.
   const phoneMissing = callablePhone(prospect?.facts) === null;
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);

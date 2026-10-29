@@ -145,6 +145,29 @@ export interface PromoteInput {
  */
 export type PromoteResult = { outcome: "promoted"; ref: string; createdAt: string } | { outcome: "stale" };
 
+/**
+ * A paid tenant's unpublished fact-edit draft (INV-9, ruled 2026-10-29,
+ * Option 1; ADR-0041): built beside the served site from facts the owner has
+ * not confirmed yet, never served, promoted only after the owner confirms.
+ * `basedOn` is the served ref it was built beside: once something else is
+ * swapped in, the draft is stale and is never promoted.
+ */
+export interface FactDraft {
+  readonly ref: string;
+  readonly basedOn: string;
+  readonly pages: Record<string, string>;
+  /** The candidate's own generation record, its channel included. */
+  readonly generation: GenerationRecord;
+  /** Null when the stored inputs do not parse: such a draft is never current. */
+  readonly inputs: StoredSiteInputs | null;
+  readonly createdAt: string;
+}
+
+export interface FactDraftInput {
+  readonly basedOn: string;
+  readonly site: StoredSite & { inputs: StoredSiteInputs };
+}
+
 /** A discarded regenerate candidate (ADR-0023 decision 4): the db provider's shape, in both backends. */
 export type RegenerateDiscardRecord = RegenerateDiscard;
 
@@ -263,6 +286,21 @@ export async function recordRegenerateDiscard(slug: string, discard: RegenerateD
  */
 export async function readRegenerateDiscard(slug: string, roots: StoreRoots = defaultRoots()): Promise<RegenerateDiscardView | null> {
   return BACKEND === "files" ? files.readRegenerateDiscard(slug, roots) : postgres.readRegenerateDiscard(storeDb(), slug);
+}
+
+/**
+ * Records an unpublished fact-edit draft (ADR-0041). Never touches what is
+ * served: files mode writes `draft/` beside the served files, postgres the
+ * marked `fact_edit_draft` row with its pages. A later draft replaces it.
+ */
+export async function writeFactDraft(slug: string, draft: FactDraftInput, roots: StoreRoots = defaultRoots()): Promise<FactDraft> {
+  refuseSampleTenant(slug, "tenant_store");
+  return BACKEND === "files" ? files.writeFactDraft(slug, draft, roots) : postgres.writeFactDraft(storeDb(), slug, draft);
+}
+
+/** The latest fact-edit draft, current or stale, or null. */
+export async function readFactDraft(slug: string, roots: StoreRoots = defaultRoots()): Promise<FactDraft | null> {
+  return BACKEND === "files" ? files.readFactDraft(slug, roots) : postgres.readFactDraft(storeDb(), slug);
 }
 
 /** Records that a generation for this slug started. */

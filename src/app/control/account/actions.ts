@@ -279,6 +279,9 @@ export async function confirmFactsAction(formData: FormData): Promise<void> {
     accountId: session.accountId,
   });
   if (!result.ok) redirect(publicPath(`/account?error=${result.error}`));
+  // ADR-0041: a draft's facts confirmed, and whether the draft went live.
+  if (result.published === "promoted") redirect(publicPath("/account?facts=published"));
+  if (result.published === "not_promoted") redirect(publicPath("/account?facts=publish_waiting"));
   redirect(publicPath("/account?facts=confirmed"));
 }
 

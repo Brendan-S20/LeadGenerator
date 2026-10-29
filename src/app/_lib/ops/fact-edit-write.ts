@@ -9,6 +9,7 @@ import { changeRequestStore } from "@/app/_lib/change-requests/store";
 import { FACT_EDIT_FIELDS } from "@/lib/providers/db/fact-edits";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
+import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
 import { applyFactEdit, paidTenantHeld, stageOf, type FactEditDeps } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
 import { OPS_SESSION_COOKIE } from "./gate";
@@ -82,8 +83,10 @@ async function readForm(req: NextRequest): Promise<URLSearchParams | null> {
 }
 
 export interface FactWriteDeps extends Omit<FactEditDeps, "now"> {
-  /** The tenant's subscription state: `none` is before a claim; a paid state holds the edit (INV-9 = A). */
+  /** The tenant's subscription state: `none` is before a claim; a paid state follows INV-9 Option 1 (ADR-0041). */
   readonly subscriptionState: (slug: string) => Promise<SubscriptionState>;
+  /** Defaults to `FACT_EDIT_DRAFTS_ENABLED`; false brings back the 2026-10-28 hold. */
+  readonly draftsEnabled?: boolean;
   readonly now?: () => Date;
 }
 
@@ -140,10 +143,11 @@ export async function applyFactWrite(
     } catch {
       return back("facts=unavailable");
     }
-    // INV-9 = A (Brendan, 2026-10-28): a paid tenant's facts are not edited
-    // until the rebuild and confirm order is designed. Refused before any
-    // ledger row or fact write.
-    if (paidTenantHeld(state)) return back("facts=paid_tenant_held");
+    // INV-9 Option 1 (2026-10-29, ADR-0041): a paid tenant's edit goes ahead
+    // and the live site keeps the last confirmed build; the regenerate then
+    // writes an unpublished draft for the owner to confirm. With the draft
+    // path off, the 2026-10-28 hold refuses before any ledger row or fact write.
+    if (paidTenantHeld(state, deps.draftsEnabled)) return back("facts=paid_tenant_held");
     const stage = stageOf(state !== "none");
     const outcome = await applyFactEdit(
       {
@@ -188,7 +192,9 @@ export async function applyFactWrite(
       },
     });
     const resolvedFlag = outcome.correctionResolved === false ? "&correction=unresolved" : "";
-    return back(`facts=saved&edit=${edit.id}${resolvedFlag}`, audited);
+    // A paid tenant's edit waits on an unpublished draft and the owner (ADR-0041).
+    const saved = isPaidState(state) ? "saved_paid" : "saved";
+    return back(`facts=${saved}&edit=${edit.id}${resolvedFlag}`, audited);
   }
 
   // resolve_correction
