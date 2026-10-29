@@ -30,6 +30,7 @@ import { paidFactsRefusal, type PaidFactsRefusal } from "./facts-confirmed";
 import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
 import { ownerTimeZone } from "@/lib/geo/us-states";
+import { FIXTURE_REPLAY_CHANNEL, LIVE_CHANNEL_ENV } from "./provider-bootstrap";
 import { renderFromInputs } from "./render";
 import { gateServedBytes } from "./served-gate";
 import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardRecord, ServedSite } from "./store";
@@ -98,6 +99,11 @@ import type { PromoteInput, PromoteResult, ProspectRecord, RegenerateDiscardReco
  *        carried (`gateOwnerPhotos`); with none carried its map is empty, so
  *        any owner photo the candidate draws fails the owner image rule.
  *     6. Byte-equal to what is served: nothing to swap and nothing to tell.
+ *        On the fixture replay channel this is REFUSED, not a quiet discard
+ *        (#114): replay serves the recorded fixture's copy for every tenant,
+ *        so no regenerate on it can change copy or brand, and the operator is
+ *        told the live model channel is what would. The candidate is still
+ *        recorded as an `unchanged` discard with its spend.
  *     7. The swap, compare and set on the served ref (`promote_site`, or the
  *        files lock plus ref digest). `stale` means a photo promote or another
  *        regenerate swapped first; the candidate is discarded and NEVER
@@ -146,7 +152,13 @@ export type RegenerateRefusal =
   /** KK6-F5: a paid tenant, and the owner has not confirmed the facts version this rebuild would serve. */
   | "facts_unconfirmed"
   /** KK6-F5: a paid tenant, and its subscription or confirmations cannot be read now. Fail closed. */
-  | "facts_confirm_unavailable";
+  | "facts_confirm_unavailable"
+  /**
+   * #114: the candidate came out byte-equal on the fixture replay channel. Replay
+   * cannot change copy or brand, so a regenerate here can never clear what the
+   * live model would. Refused after the build, recorded as an `unchanged` discard.
+   */
+  | "fixture_replay_unchanged";
 
 export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "not_found",
@@ -163,6 +175,7 @@ export const REGENERATE_REFUSALS: readonly RegenerateRefusal[] = Object.freeze([
   "pin_refused",
   "facts_unconfirmed",
   "facts_confirm_unavailable",
+  "fixture_replay_unchanged",
 ]);
 
 /**
@@ -189,7 +202,16 @@ export type NoticeOutcome = { readonly status: "sent" } | { readonly status: "no
 export type FirstGenerationStatus = "ready" | "pending" | "failed" | "not_found";
 
 export type RegenerateOutcome =
-  | { readonly kind: "refused"; readonly reason: RegenerateRefusal }
+  | {
+      readonly kind: "refused";
+      readonly reason: RegenerateRefusal;
+      /**
+       * Set only for a refusal after a build (`fixture_replay_unchanged`): the
+       * candidate was recorded as an `unchanged` discard with this spend, so the
+       * caller audits it as the recorded write it is (ADR-0024 condition 2).
+       */
+      readonly recorded?: { readonly costUsd: number; readonly ms: number };
+    }
   | { readonly kind: "in_progress" }
   | { readonly kind: "first_generation"; readonly clearedFailure: boolean; readonly status: FirstGenerationStatus }
   | {
@@ -465,8 +487,17 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     });
   }
 
-  // 6. Nothing to swap.
-  if (samePages(site.pages, served.pages)) return discard("unchanged", { detail: "the candidate's pages are byte-equal to the served pages" });
+  // 6. Nothing to swap. On fixture replay that is a refusal the operator can
+  // act on, never a quiet discard: replay cannot change copy or brand (#114).
+  if (samePages(site.pages, served.pages)) {
+    if (channel === FIXTURE_REPLAY_CHANNEL) {
+      await discard("unchanged", {
+        detail: `the candidate's pages are byte-equal to the served pages on the ${FIXTURE_REPLAY_CHANNEL} channel, which cannot change copy; set ${LIVE_CHANNEL_ENV.join(", ")} for the live model`,
+      });
+      return { kind: "refused", reason: "fixture_replay_unchanged", recorded: { costUsd: candidate.costUsd, ms: candidate.ms } };
+    }
+    return discard("unchanged", { detail: "the candidate's pages are byte-equal to the served pages" });
+  }
 
   // 7. The swap, through the one sanctioned replacement of a served site.
   const result = await deps.promote(slug, {

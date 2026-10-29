@@ -261,6 +261,23 @@ describe("each regenerate outcome lands on its own result, and only a recorded o
     expect(audit).toEqual([]);
   });
 
+  it("a fixture replay refusal after a build is a recorded write: one row naming the operator, the spend on the redirect (#114)", async () => {
+    const res = await applyGenerationWrite(
+      regenerateReq(),
+      GATE,
+      () => answering({ kind: "refused", reason: "fixture_replay_unchanged", recorded: { costUsd: 0, ms: 900 } }),
+    );
+    expect(location(res)).toBe(at("gen=refused_fixture_replay_unchanged&spent=0.0000"));
+    expect(audit).toEqual([
+      {
+        operatorId: "op-1",
+        action: "site.regenerate",
+        target: SLUG,
+        detail: { slug: SLUG, outcome: "refused", reason: "fixture_replay_unchanged", recordedAs: "discarded_unchanged", costUsd: 0, ms: 900 },
+      },
+    ]);
+  });
+
   it("in_progress writes nothing", async () => {
     const res = await applyGenerationWrite(regenerateReq(), GATE, () => answering({ kind: "in_progress" }));
     expect(location(res)).toBe(at("gen=in_progress"));

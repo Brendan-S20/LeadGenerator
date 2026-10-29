@@ -12,7 +12,7 @@ import type { RebuiltResendRefusal } from "@/app/_lib/ops/rebuilt-notice-resend"
  */
 
 export const REGENERATE_WHAT =
-  "Regenerate builds a new version of this tenant's site from its confirmed facts, beside the live one. The new version replaces the live site only if it passes the full QA gate. If it fails, goes stale, or comes out identical, it is discarded and recorded.";
+  "Regenerate builds a new version of this tenant's site from its confirmed facts, beside the live one. The new version replaces the live site only if it passes the full QA gate. If it fails, goes stale, or comes out identical, it is discarded and recorded. On the fixture replay channel, with no live model configured, an identical result is refused, because replay cannot change copy or brand.";
 
 export const REGENERATE_COST_AND_UPTIME =
   "This costs a model call whether or not the new version passes: an estimated $0.45 on the API channel, not yet measured. The live site stays up the whole time.";

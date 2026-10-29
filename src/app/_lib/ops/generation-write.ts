@@ -66,8 +66,10 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  *
  * One `ops_audit` row per completed write, naming the operator (condition 2): a
  * swap, a discard (a built candidate recorded with its spend), a first
- * generation, a cleared failure. A refusal, an `in_progress` answer and a no-op
- * clear write nothing, so they record nothing. Neither verb acts on customer
+ * generation, a cleared failure, and the one refusal that comes after a build
+ * (`fixture_replay_unchanged`, its candidate recorded as an `unchanged` discard,
+ * #114). Every other refusal, an `in_progress` answer and a no-op clear write
+ * nothing, so they record nothing. Neither verb acts on customer
  * property under a consent grant: a regeneration rebuilds the tenant's OWN site
  * from its OWN confirmed facts, and a `qa_failed` clear touches nothing served,
  * so INV-1 requires no `consent_grant_id` and none is invented (condition 3).
@@ -388,7 +390,22 @@ function regenerateResult(slug: string, outcome: RegenerateOutcome): { path: str
   const base = `/ops/prospects/${slug}`;
   switch (outcome.kind) {
     case "refused":
-      // Nothing written, nothing spent: no row.
+      // A refusal after a build recorded its candidate as a discard with its
+      // spend: that is a recorded write, so it gets its row (#114).
+      if (outcome.recorded) {
+        return {
+          path: `${base}?gen=refused_${outcome.reason}&spent=${spent(outcome.recorded.costUsd)}`,
+          detail: {
+            slug,
+            outcome: "refused",
+            reason: outcome.reason,
+            recordedAs: "discarded_unchanged",
+            costUsd: outcome.recorded.costUsd,
+            ms: outcome.recorded.ms,
+          },
+        };
+      }
+      // Every other refusal is before the build: nothing written, nothing spent, no row.
       return { path: `${base}?gen=refused_${outcome.reason}`, detail: null };
     case "in_progress":
       return { path: `${base}?gen=in_progress`, detail: null };
