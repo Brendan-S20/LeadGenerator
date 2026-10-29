@@ -202,7 +202,16 @@ export type NoticeOutcome = { readonly status: "sent" } | { readonly status: "no
 export type FirstGenerationStatus = "ready" | "pending" | "failed" | "not_found";
 
 export type RegenerateOutcome =
-  | { readonly kind: "refused"; readonly reason: RegenerateRefusal }
+  | {
+      readonly kind: "refused";
+      readonly reason: RegenerateRefusal;
+      /**
+       * Set only for a refusal after a build (`fixture_replay_unchanged`): the
+       * candidate was recorded as an `unchanged` discard with this spend, so the
+       * caller audits it as the recorded write it is (ADR-0024 condition 2).
+       */
+      readonly recorded?: { readonly costUsd: number; readonly ms: number };
+    }
   | { readonly kind: "in_progress" }
   | { readonly kind: "first_generation"; readonly clearedFailure: boolean; readonly status: FirstGenerationStatus }
   | {
@@ -485,7 +494,7 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
       await discard("unchanged", {
         detail: `the candidate's pages are byte-equal to the served pages on the ${FIXTURE_REPLAY_CHANNEL} channel, which cannot change copy; set ${LIVE_CHANNEL_ENV.join(", ")} for the live model`,
       });
-      return refused("fixture_replay_unchanged");
+      return { kind: "refused", reason: "fixture_replay_unchanged", recorded: { costUsd: candidate.costUsd, ms: candidate.ms } };
     }
     return discard("unchanged", { detail: "the candidate's pages are byte-equal to the served pages" });
   }

@@ -301,7 +301,9 @@ describe("something served: build beside it, swap only on a clean gate (decision
     modelCalls = 0;
     const spy = newSpy();
     const outcome = await regenerateSite(slug, deps(spy));
-    expect(outcome).toEqual({ kind: "refused", reason: "fixture_replay_unchanged" });
+    expect(outcome).toMatchObject({ kind: "refused", reason: "fixture_replay_unchanged", recorded: { ms: expect.any(Number) } });
+    // The recorded spend rides on the refusal so the caller can audit it (ADR-0024 condition 2).
+    expect(outcome.kind === "refused" ? outcome.recorded?.costUsd : undefined).toBeCloseTo(modelCalls * CALL_COST, 6);
     expect(modelCalls).toBeGreaterThan(0);
     expect(spy.promotes).toHaveLength(0);
     expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
@@ -603,7 +605,7 @@ describe("(d) the notice sends only on promoted (decision 5)", () => {
     await seed(same);
     await serve(same, notDerived("heritage", same));
     // On fixture replay that is refused (#114), and still tells no one.
-    expect(await regenerateSite(same, deps(newSpy(), claimed))).toEqual({ kind: "refused", reason: "fixture_replay_unchanged" });
+    expect(await regenerateSite(same, deps(newSpy(), claimed))).toMatchObject({ kind: "refused", reason: "fixture_replay_unchanged", recorded: { ms: expect.any(Number) } });
 
     // qa_failed: the served-bytes gate refuses.
     const failing = "claimed-gate-roofing";
