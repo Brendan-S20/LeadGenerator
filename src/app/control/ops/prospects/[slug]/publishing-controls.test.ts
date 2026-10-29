@@ -1,10 +1,11 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { READINESS_APPLIES, type Readiness, type ReadinessCode } from "@/app/_lib/publish/outreach";
 import { PublishingControls } from "./publishing-controls";
 import { publishingBanner, READINESS_TEXT } from "./publishing-copy";
 
-/** Issue #98: the Publishing block's readiness panel and forms, and the result lines. */
+/** Issue #98: the Publishing block's readiness panel and forms, and the result lines. A `.ts` file so vitest collects it. */
 
 function readiness(codes: ReadinessCode[], patch: Partial<Readiness> = {}): Readiness {
   const blockers = codes.map((code) => ({ code, ...READINESS_APPLIES[code] }));
@@ -20,9 +21,11 @@ function readiness(codes: ReadinessCode[], patch: Partial<Readiness> = {}): Read
   };
 }
 
+const render = (props: Parameters<typeof PublishingControls>[0]) => renderToStaticMarkup(createElement(PublishingControls, props));
+
 describe("PublishingControls", () => {
   it("a read-only session sees the dry run and no form", () => {
-    const html = renderToStaticMarkup(<PublishingControls slug="alpha-roofing" readiness={readiness(["launch_hold", "qa_blocked"], { rules: ["INV-9 unsourced"] })} write={null} banner={null} />);
+    const html = render({ slug: "alpha-roofing", readiness: readiness(["launch_hold", "qa_blocked"], { rules: ["INV-9 unsourced"] }), write: null, banner: null });
     expect(html).toContain(READINESS_TEXT.launch_hold);
     expect(html).toContain("INV-9 unsourced");
     expect(html).not.toContain("<form");
@@ -30,7 +33,7 @@ describe("PublishingControls", () => {
   });
 
   it("a write session gets both forms, each posting to the act route with the CSRF token and a typed slug", () => {
-    const html = renderToStaticMarkup(<PublishingControls slug="alpha-roofing" readiness={readiness([], { status: "live" })} write={{ csrf: "tok" }} banner={null} />);
+    const html = render({ slug: "alpha-roofing", readiness: readiness([], { status: "live" }), write: { csrf: "tok" }, banner: null });
     expect(html.match(/<form action="\/ops\/publishing\/act" method="post">/g)).toHaveLength(2);
     expect(html.match(/name="csrf" value="tok"/g)).toHaveLength(2);
     expect(html.match(/name="typedSlug"/g)).toHaveLength(2);
@@ -40,7 +43,7 @@ describe("PublishingControls", () => {
   });
 
   it("take offline is disabled when the site is not live", () => {
-    const html = renderToStaticMarkup(<PublishingControls slug="alpha-roofing" readiness={readiness([])} write={{ csrf: "tok" }} banner={null} />);
+    const html = render({ slug: "alpha-roofing", readiness: readiness([]), write: { csrf: "tok" }, banner: null });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Take offline/);
   });
 });

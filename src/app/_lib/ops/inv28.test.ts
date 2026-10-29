@@ -106,10 +106,10 @@ const INTAKE_ACT_ROUTE = join(OPS_ROUTES, "intake/act/route.ts");
  * held for this office's review.
  */
 const DOMAINS_ACT_ROUTE = join(OPS_ROUTES, "domains/act/route.ts");
+/**
  * Issue #98: the operator's Publish (outreach, or the owner's reviewed pages)
  * and Take offline, one route (`publishing/act/route.ts`). A clause 5
- * allowlist addition, held for this office's review with the ADR-0034
- * amendment.
+ * allowlist addition, approved by Product's ruling of 2026-10-28 (docs/03).
  */
 const PUBLISHING_ACT_ROUTE = join(OPS_ROUTES, "publishing/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([

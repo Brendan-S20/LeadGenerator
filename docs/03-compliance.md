@@ -6441,9 +6441,14 @@ unless the only `OpsAccounts` call reachable from sign-out is `revokeSession`, t
 `appendAudit`, a second import, a namespace import, a direct backing call and a raw
 `postgresOpsAccounts()` call, and each is refused. Run here: `inv28.test.ts` 35/35.
 
-**Clause 5 allowlist addition 2026-10-28, `/ops/publishing/act` (issue #98, the ADR-0034 amendment):
-PENDING this office's review.** Added to the scan's named write routes and form targets with the
-commit that builds it. The handler (`src/app/_lib/ops/publish-write.ts`) runs `requireWriteOperator`
+**Operator Publish and Take offline, `/ops/publishing/act` (clause 5 allowlist addition, issue #98, the ADR-0034 amendment): Ruled 2026-10-28, CustomerReady Product.** Approved as a clause 5 allowlist addition, on these conditions:
+- (a) the route's first statement stays `requireWriteOperator()`, and the scan keeps enforcing it;
+- (b) same-origin plus the session CSRF token run before any field is read;
+- (c) both actions keep the typed-slug confirm;
+- (d) one `ops_audit` row per publish attempt and per site taken offline, never including requester contact details;
+- (e) only the actions `publish` and `take_offline`, and only the causes `operator_hold` and `owner_takedown_request`. Anything new on this route needs a new entry here.
+
+This ruling covers only the write gate. It does **not** settle the legal questions at the end of this entry (publishing before the business agreed, from preview facts the owner has not confirmed; the notice and take-down wording; the SLA; retention). Those stay with Brendan and block turning `PUBLISH_LIVE` on. Added to the scan's named write routes and form targets with the commit that builds it. The handler (`src/app/_lib/ops/publish-write.ts`) runs `requireWriteOperator`
 as the route's first statement, then a same-origin check and the session CSRF token, before it reads
 a field. Both verbs change what the public sees, so both take the typed-slug confirm (condition 5); a
 mismatch writes nothing.
